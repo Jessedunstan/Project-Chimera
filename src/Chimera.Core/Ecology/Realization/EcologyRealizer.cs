@@ -1,0 +1,340 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Ecology.Agents;
+using Chimera.Core.Ecology.Behavior;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.MathEngine;
+
+namespace Chimera.Core.Ecology.Realization;
+
+/// <summary>
+/// Operational behavior classification for realized (on-screen) creatures.
+/// </summary>
+public enum RealizedBehaviorState : byte
+{
+    Idle = 0,
+    Hunting = 1,
+    Fleeing = 2,
+    ShelterSeeking = 3,
+    InShelter = 4,
+    Dead = 5
+}
+
+/// <summary>
+/// Evaluates on-screen 3D creature behaviors (Hunting, Fleeing, Hazard Shelter Evacuation)
+/// against environmental cycles and surrounding entities with zero steady-state heap allocation.
+/// Pure C# Core layer with discrete tick determinism.
+/// </summary>
+public sealed class EcologyRealizer
+{
+    public const float DefaultHuntingHungerThreshold = 0.4f;
+    public const float DefaultPerceptionRadius = 50.0f;
+    public const float DefaultSpeedMetersPerSecond = 3.0f;
+
+    private RealizedBehaviorState[] _internalStates = new RealizedBehaviorState[64];
+    private ulong[] _internalTargets = new ulong[64];
+    private ulong[] _internalEntityIds = new ulong[64];
+    private int _agentCount;
+
+    public float HuntingHungerThreshold { get; set; } = DefaultHuntingHungerThreshold;
+    public float PerceptionRadius { get; set; } = DefaultPerceptionRadius;
+    public float SpeedMetersPerSecond { get; set; } = DefaultSpeedMetersPerSecond;
+
+    /// <summary>
+    /// Checks whether the hazard cycle requires creatures to seek shelter dens.
+    /// Covers PrecycleTremor (warning tremors), WaterAccumulation (flood imminent / drizzle),
+    /// LethalDownpour, and emergency shelter lockouts.
+    /// </summary>
+    public static bool IsShelterSeekingPhase(in EnvironmentalHazardCycle cycle)
+    {
+        return cycle.SheltersLocked
+            || cycle.CurrentPhase == RainHazardPhase.PrecycleTremor
+            || cycle.CurrentPhase == RainHazardPhase.WaterAccumulation
+            || cycle.CurrentPhase == RainHazardPhase.LethalDownpour
+            || cycle.CurrentPhase == RainHazardPhase.ShelterHibernation
+            || cycle.TremorIntensity > 0.05f;
+    }
+
+    public static bool IsHazardWarning(in EnvironmentalHazardCycle cycle) => IsShelterSeekingPhase(cycle);
+
+    public static int GetTrophicRank(TrophicLevel level) => level switch
+    {
+        TrophicLevel.PrimaryProducer => 0,
+        TrophicLevel.PrimaryConsumer => 1,
+        TrophicLevel.Scavenger => 2,
+        TrophicLevel.SecondaryConsumer => 2,
+        TrophicLevel.ApexPredator => 3,
+        _ => (int)level
+    };
+
+    public RealizedBehaviorState GetAgentState(ulong entityId)
+    {
+        for (int i = 0; i < _agentCount; i++)
+        {
+            if (_internalEntityIds[i] == entityId)
+            {
+                return _internalStates[i];
+            }
+        }
+        return RealizedBehaviorState.Idle;
+    }
+
+    public ulong GetAgentTarget(ulong entityId)
+    {
+        for (int i = 0; i < _agentCount; i++)
+        {
+            if (_internalEntityIds[i] == entityId)
+            {
+                return _internalTargets[i];
+            }
+        }
+        return 0UL;
+    }
+
+    /// <summary>
+    /// Discrete tick evaluation of creature agent behaviors against the environmental hazard cycle,
+    /// den networks, and surrounding entities.
+    /// Zero heap allocations in steady-state execution.
+    /// </summary>
+    public void StepSimulation(
+        Span<CreatureAgent> agents,
+        in EnvironmentalHazardCycle hazardCycle,
+        ShelterEvacuationController? evacuationController = null,
+        Span<RealizedBehaviorState> outStates = default,
+        ulong tickIndex = 0)
+    {
+        int count = agents.Length;
+        _agentCount = count;
+
+        if (_internalStates.Length < count)
+        {
+            int newCap = Math.Max(_internalStates.Length * 2, count);
+            Array.Resize(ref _internalStates, newCap);
+            Array.Resize(ref _internalTargets, newCap);
+            Array.Resize(ref _internalEntityIds, newCap);
+        }
+
+        // 1. Shelter evacuation & lethal rain evaluation
+        if (evacuationController != null)
+        {
+            evacuationController.EvaluateEvacuation(agents, hazardCycle);
+        }
+
+        bool hazardSeeking = IsShelterSeekingPhase(hazardCycle);
+        float perceptionDistSq = PerceptionRadius * PerceptionRadius;
+        float dt = FixedTimeStep.MicroTickDeltaTime;
+        float moveDist = SpeedMetersPerSecond * dt;
+
+        for (int i = 0; i < count; i++)
+        {
+            ref var agent = ref agents[i];
+            _internalEntityIds[i] = agent.EntityId;
+            _internalTargets[i] = 0UL;
+
+            if (!agent.IsAlive)
+            {
+                _internalStates[i] = RealizedBehaviorState.Dead;
+                if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Dead;
+                continue;
+            }
+
+            // In shelter den check
+            if (evacuationController != null && evacuationController.IsCreatureInShelter(agent.EntityId))
+            {
+                _internalStates[i] = RealizedBehaviorState.InShelter;
+                if (outStates.Length > i) outStates[i] = RealizedBehaviorState.InShelter;
+                continue;
+            }
+
+            // Tier 1: Environmental Hazard Shelter Seeking
+            if (hazardSeeking)
+            {
+                _internalStates[i] = RealizedBehaviorState.ShelterSeeking;
+                if (outStates.Length > i) outStates[i] = RealizedBehaviorState.ShelterSeeking;
+
+                agent.Fear = MathF.Max(agent.Fear, hazardCycle.TremorIntensity > 0.0f ? hazardCycle.TremorIntensity : 0.85f);
+
+                if (evacuationController != null && evacuationController.TryGetNearestOpenDen(agent.Position, out var den))
+                {
+                    Vector3 diff = den.Position - agent.Position;
+                    float distSq = diff.LengthSquared();
+                    if (distSq > 0.0001f)
+                    {
+                        agent.HeadingRadians = MathF.Atan2(diff.X, diff.Z);
+                        float invLen = 1.0f / MathF.Sqrt(distSq);
+                        Vector3 step = new Vector3(diff.X * invLen, diff.Y * invLen, diff.Z * invLen) * moveDist;
+                        if (distSq <= moveDist * moveDist)
+                        {
+                            agent.Position = den.Position;
+                        }
+                        else
+                        {
+                            agent.Position += step;
+                        }
+                    }
+
+                    if (distSq <= evacuationController.EntryDistanceThresholdSquared)
+                    {
+                        if (evacuationController.TryEvacuate(den, agent.EntityId))
+                        {
+                            _internalStates[i] = RealizedBehaviorState.InShelter;
+                            if (outStates.Length > i) outStates[i] = RealizedBehaviorState.InShelter;
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // Tier 2 & Tier 3: Predator-prey evaluation among surrounding entities
+            int agentRank = GetTrophicRank(agent.Trophic);
+            float closestThreatDistSq = float.MaxValue;
+            int threatIndex = -1;
+            FearAggressionEvaluator.EvaluationResult bestThreatResult = default;
+
+            float closestPreyDistSq = float.MaxValue;
+            int preyIndex = -1;
+            FearAggressionEvaluator.EvaluationResult bestPreyResult = default;
+
+            for (int j = 0; j < count; j++)
+            {
+                if (i == j) continue;
+                ref readonly var other = ref agents[j];
+                if (!other.IsAlive) continue;
+
+                float distSq = Vector3.DistanceSquared(agent.Position, other.Position);
+                if (distSq > perceptionDistSq) continue;
+
+                int otherRank = GetTrophicRank(other.Trophic);
+
+                // Threat evaluation (higher trophic level predator)
+                if (otherRank > agentRank)
+                {
+                    var threatInput = new FearAggressionEvaluator.EvaluationInput(
+                        BaseFear: MathF.Max(0.5f, agent.Fear),
+                        BaseAggression: MathF.Max(0.05f, agent.Aggression),
+                        SelfMassKg: agent.MassKg,
+                        OtherMassKg: other.MassKg,
+                        SelfHealthRatio: 1.0f,
+                        SelfCaloricSatisfaction: 1.0f - Math.Clamp(agent.Hunger, 0.0f, 1.0f),
+                        TerritoryFamiliarity: 0.5f,
+                        Provocation: 0.0f,
+                        Personality: agent.Trophic == TrophicLevel.PrimaryConsumer
+                            ? CreaturePersonality.SkittishPrey
+                            : CreaturePersonality.Neutral
+                    );
+
+                    var result = FearAggressionEvaluator.Evaluate(threatInput, RelationshipType.Afraid);
+                    if (result.DynamicFear > result.DynamicAggression && distSq < closestThreatDistSq)
+                    {
+                        closestThreatDistSq = distSq;
+                        threatIndex = j;
+                        bestThreatResult = result;
+                    }
+                }
+                // Prey evaluation (lower trophic level creature targeted when Hunger > 0.4)
+                else if (agentRank > otherRank && agent.Hunger > HuntingHungerThreshold)
+                {
+                    var huntInput = new FearAggressionEvaluator.EvaluationInput(
+                        BaseFear: MathF.Max(0.05f, agent.Fear),
+                        BaseAggression: MathF.Max(0.6f, agent.Aggression),
+                        SelfMassKg: agent.MassKg,
+                        OtherMassKg: other.MassKg,
+                        SelfHealthRatio: 1.0f,
+                        SelfCaloricSatisfaction: 1.0f - Math.Clamp(agent.Hunger, 0.0f, 1.0f),
+                        TerritoryFamiliarity: 0.5f,
+                        Provocation: 0.0f,
+                        Personality: agent.Trophic == TrophicLevel.ApexPredator
+                            ? CreaturePersonality.PredatoryApex
+                            : CreaturePersonality.Neutral
+                    );
+
+                    var result = FearAggressionEvaluator.Evaluate(huntInput, RelationshipType.Eats);
+                    if (result.DynamicAggression >= result.DynamicFear && distSq < closestPreyDistSq)
+                    {
+                        closestPreyDistSq = distSq;
+                        preyIndex = j;
+                        bestPreyResult = result;
+                    }
+                }
+            }
+
+            // Tier 2: Fleeing when threatening predator is present
+            if (threatIndex >= 0)
+            {
+                ref readonly var threat = ref agents[threatIndex];
+                _internalTargets[i] = threat.EntityId;
+                _internalStates[i] = RealizedBehaviorState.Fleeing;
+                if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Fleeing;
+
+                agent.Fear = bestThreatResult.DynamicFear;
+                agent.Aggression = bestThreatResult.DynamicAggression;
+
+                Vector3 away = agent.Position - threat.Position;
+                float distSq = away.LengthSquared();
+                if (distSq > 0.0001f)
+                {
+                    agent.HeadingRadians = MathF.Atan2(away.X, away.Z);
+                    float invLen = 1.0f / MathF.Sqrt(distSq);
+                    agent.Position += new Vector3(away.X * invLen, away.Y * invLen, away.Z * invLen) * moveDist;
+                }
+            }
+            // Tier 3: Hunting when predator is hungry and prey detected
+            else if (preyIndex >= 0)
+            {
+                ref readonly var prey = ref agents[preyIndex];
+                _internalTargets[i] = prey.EntityId;
+                _internalStates[i] = RealizedBehaviorState.Hunting;
+                if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Hunting;
+
+                agent.Fear = bestPreyResult.DynamicFear;
+                agent.Aggression = bestPreyResult.DynamicAggression;
+
+                Vector3 towards = prey.Position - agent.Position;
+                float distSq = towards.LengthSquared();
+                if (distSq > 0.0001f)
+                {
+                    agent.HeadingRadians = MathF.Atan2(towards.X, towards.Z);
+                    if (distSq <= moveDist * moveDist)
+                    {
+                        agent.Position = prey.Position;
+                    }
+                    else
+                    {
+                        float invLen = 1.0f / MathF.Sqrt(distSq);
+                        agent.Position += new Vector3(towards.X * invLen, towards.Y * invLen, towards.Z * invLen) * moveDist;
+                    }
+                }
+            }
+            // Baseline: Idle
+            else
+            {
+                _internalStates[i] = RealizedBehaviorState.Idle;
+                if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Idle;
+            }
+        }
+    }
+
+    public void StepMicroTick(
+        Span<CreatureAgent> agents,
+        in EnvironmentalHazardCycle hazardCycle,
+        ShelterEvacuationController? evacuationController = null,
+        Span<RealizedBehaviorState> outStates = default,
+        ulong microTickIndex = 0)
+        => StepSimulation(agents, hazardCycle, evacuationController, outStates, microTickIndex);
+
+    public void StepSimulationTick(
+        Span<CreatureAgent> agents,
+        in EnvironmentalHazardCycle hazardCycle,
+        ShelterEvacuationController? evacuationController = null,
+        Span<RealizedBehaviorState> outStates = default,
+        ulong simulationTickIndex = 0)
+        => StepSimulation(agents, hazardCycle, evacuationController, outStates, simulationTickIndex);
+
+    public void Step(
+        Span<CreatureAgent> agents,
+        in EnvironmentalHazardCycle hazardCycle,
+        ShelterEvacuationController? evacuationController = null,
+        Span<RealizedBehaviorState> outStates = default)
+        => StepSimulation(agents, hazardCycle, evacuationController, outStates);
+}

@@ -1,0 +1,496 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Ecology.Agents;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.Ecology.Realization;
+using Xunit;
+
+namespace Chimera.Tests;
+
+public class EcologyRealizationTests
+{
+    [Fact]
+    public void StarvingPredator_PrioritizesHuntingPrey()
+    {
+        var realizer = new EcologyRealizer();
+        var cycle = new EnvironmentalHazardCycle(); // RainHazardPhase.Clear
+
+        var agents = new CreatureAgent[2];
+
+        // Starving apex predator (Hunger > 0.4)
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            BodySizeSlider = 2.0f,
+            BaseMassKg = 50.0f,
+            Hunger = 0.85f,
+            Fear = 0.0f,
+            Aggression = 0.8f,
+            IsAlive = true
+        };
+
+        // Primary consumer prey situated at (10, 0, 0)
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(10, 0, 0),
+            BodySizeSlider = 0.5f,
+            BaseMassKg = 5.0f,
+            Hunger = 0.1f,
+            Fear = 0.2f,
+            Aggression = 0.05f,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[2];
+        realizer.StepSimulation(agents, cycle, null, states);
+
+        // Predator must prioritize hunting
+        Assert.Equal(RealizedBehaviorState.Hunting, states[0]);
+        Assert.Equal(RealizedBehaviorState.Hunting, realizer.GetAgentState(1));
+        Assert.Equal(2UL, realizer.GetAgentTarget(1));
+
+        // Predator yaw heading points toward prey along +X axis (atan2(10, 0) = pi/2 approx 1.57 rad)
+        Assert.True(agents[0].HeadingRadians > 1.5f && agents[0].HeadingRadians < 1.65f);
+    }
+
+    [Fact]
+    public void SatiatedPredator_DoesNotHunt_RemainsIdle()
+    {
+        var realizer = new EcologyRealizer();
+        var cycle = new EnvironmentalHazardCycle(); // RainHazardPhase.Clear
+
+        var agents = new CreatureAgent[2];
+
+        // Satiated apex predator (Hunger <= 0.4)
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            BodySizeSlider = 2.0f,
+            BaseMassKg = 50.0f,
+            Hunger = 0.2f,
+            IsAlive = true
+        };
+
+        // Primary consumer prey nearby
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(10, 0, 0),
+            BodySizeSlider = 0.5f,
+            BaseMassKg = 5.0f,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[2];
+        realizer.StepSimulation(agents, cycle, null, states);
+
+        // Predator does not hunt because Hunger <= 0.4
+        Assert.Equal(RealizedBehaviorState.Idle, states[0]);
+        Assert.Equal(RealizedBehaviorState.Idle, realizer.GetAgentState(1));
+    }
+
+    [Fact]
+    public void VulnerablePrey_PrioritizesFleeingPredator()
+    {
+        var realizer = new EcologyRealizer();
+        var cycle = new EnvironmentalHazardCycle(); // RainHazardPhase.Clear
+
+        var agents = new CreatureAgent[2];
+
+        // Apex predator at origin
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            BodySizeSlider = 2.5f,
+            BaseMassKg = 70.0f,
+            Hunger = 0.2f,
+            IsAlive = true
+        };
+
+        // Vulnerable prey at (5, 0, 0) with elevated fear
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(5, 0, 0),
+            BodySizeSlider = 0.4f,
+            BaseMassKg = 3.0f,
+            Fear = 0.85f,
+            Aggression = 0.05f,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[2];
+        realizer.StepSimulation(agents, cycle, null, states);
+
+        // Prey must prioritize fleeing the predator
+        Assert.Equal(RealizedBehaviorState.Fleeing, states[1]);
+        Assert.Equal(RealizedBehaviorState.Fleeing, realizer.GetAgentState(2));
+        Assert.Equal(1UL, realizer.GetAgentTarget(2));
+
+        // Prey heading points away from predator along +X axis (atan2(5, 0) = pi/2 approx 1.57 rad)
+        Assert.True(agents[1].HeadingRadians > 1.5f && agents[1].HeadingRadians < 1.65f);
+    }
+
+    [Fact]
+    public void HazardWarning_ShiftsAllCreatureStatesToShelterSeeking()
+    {
+        var realizer = new EcologyRealizer();
+        var controller = new ShelterEvacuationController();
+        var den = new ShelterDen("DEN_ALPHA", "ROOM_01", new Vector3(50, 0, 50), maxCapacity: 10);
+        controller.RegisterDen(den);
+
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 400);
+
+        // Advance to PrecycleTremor warning phase (T - 120s = 280s)
+        for (ulong s = 1; s <= 285; s++)
+        {
+            cycle.StepSimulationTick(s);
+        }
+        Assert.Equal(RainHazardPhase.PrecycleTremor, cycle.CurrentPhase);
+        Assert.True(cycle.TremorIntensity > 0.0f);
+
+        var agents = new CreatureAgent[3];
+
+        // Starving apex predator
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            Hunger = 0.95f,
+            IsAlive = true
+        };
+
+        // Prey
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(5, 0, 0),
+            Hunger = 0.2f,
+            IsAlive = true
+        };
+
+        // Secondary consumer
+        agents[2] = new CreatureAgent
+        {
+            EntityId = 3,
+            Trophic = TrophicLevel.SecondaryConsumer,
+            Position = new Vector3(15, 0, 0),
+            Hunger = 0.6f,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[3];
+        realizer.StepSimulation(agents, cycle, controller, states);
+
+        // Warning tremor MUST shift all creature states to ShelterSeeking, overriding hunger and aggression
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, states[0]);
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, states[1]);
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, states[2]);
+
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, realizer.GetAgentState(1));
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, realizer.GetAgentState(2));
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, realizer.GetAgentState(3));
+    }
+
+    [Fact]
+    public void WaterAccumulation_FloodDrizzle_ShiftsToShelterSeeking()
+    {
+        var realizer = new EcologyRealizer();
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 400);
+
+        // Advance past cycle duration into WaterAccumulation (T = 405s)
+        for (ulong s = 1; s <= 405; s++)
+        {
+            cycle.StepSimulationTick(s);
+        }
+        Assert.Equal(RainHazardPhase.WaterAccumulation, cycle.CurrentPhase);
+
+        var agents = new CreatureAgent[1];
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 10,
+            Trophic = TrophicLevel.SecondaryConsumer,
+            Position = new Vector3(10, 0, 10),
+            Hunger = 0.8f,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[1];
+        realizer.StepSimulation(agents, cycle, null, states);
+
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, states[0]);
+    }
+
+    [Fact]
+    public void ShelterLockdown_SealsDen_OccupantsShieldedFromLethalCrushingRain()
+    {
+        var controller = new ShelterEvacuationController();
+        var den = new ShelterDen("DEN_SAFE", "ROOM_SHELTER", new Vector3(0, 0, 0), maxCapacity: 2);
+        controller.RegisterDen(den);
+
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 400);
+
+        var agents = new CreatureAgent[2];
+
+        // Creature 1 at den position
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 101,
+            Position = new Vector3(0, 0, 0),
+            IsAlive = true
+        };
+
+        // Creature 2 outside far from den
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 102,
+            Position = new Vector3(100, 0, 100),
+            IsAlive = true
+        };
+
+        // Creature 1 enters den
+        bool entered = controller.TryEvacuate(den, 101UL);
+        Assert.True(entered);
+        Assert.True(controller.IsCreatureInShelter(101UL));
+        Assert.False(controller.IsCreatureInShelter(102UL));
+
+        // Advance hazard cycle to LethalDownpour (400 + 30 = 430s)
+        for (ulong s = 1; s <= 440; s++)
+        {
+            cycle.StepSimulationTick(s);
+        }
+        Assert.Equal(RainHazardPhase.LethalDownpour, cycle.CurrentPhase);
+        Assert.True(cycle.SheltersLocked);
+        Assert.True(cycle.KineticCrushForceNewtons >= 15000.0f);
+
+        // Execute evacuation and damage resolution
+        controller.EvaluateEvacuation(agents, cycle);
+
+        // Dens must be automatically locked down
+        Assert.True(den.IsSealed);
+        Assert.True(controller.IsCreatureShielded(101UL));
+        Assert.False(controller.IsCreatureShielded(102UL));
+
+        // Occupant in sealed den suffered 0 crush force and survived
+        Assert.Equal(0.0f, controller.CalculateExposureCrushForce(101UL, cycle));
+        Assert.True(agents[0].IsAlive);
+
+        // Creature outside suffered lethal crushing force (>15,000 N) and perished
+        Assert.True(controller.CalculateExposureCrushForce(102UL, cycle) >= 15000.0f);
+        Assert.False(agents[1].IsAlive);
+    }
+
+    [Fact]
+    public void ShelterDen_CapacityLimit_PreventsOverfilling()
+    {
+        var controller = new ShelterEvacuationController();
+        var den = new ShelterDen("DEN_SOLO", "ROOM_01", new Vector3(0, 0, 0), maxCapacity: 1);
+        controller.RegisterDen(den);
+
+        Assert.True(controller.TryEvacuate(den, 1001UL));
+        Assert.False(controller.TryEvacuate(den, 1002UL));
+        Assert.True(den.IsFull);
+        Assert.Single(den.Occupants);
+    }
+
+    [Fact]
+    public void SteadyStateTick_ZeroHeapAllocation()
+    {
+        var realizer = new EcologyRealizer();
+        var controller = new ShelterEvacuationController();
+        var den = new ShelterDen("DEN_BENCH", "ROOM_01", new Vector3(100, 0, 100), maxCapacity: 4);
+        controller.RegisterDen(den);
+
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 600);
+
+        var agents = new CreatureAgent[4];
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            BodySizeSlider = 2.0f,
+            BaseMassKg = 50.0f,
+            Hunger = 0.8f,
+            IsAlive = true
+        };
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(10, 0, 10),
+            BodySizeSlider = 0.5f,
+            BaseMassKg = 5.0f,
+            Fear = 0.8f,
+            IsAlive = true
+        };
+        agents[2] = new CreatureAgent
+        {
+            EntityId = 3,
+            Trophic = TrophicLevel.SecondaryConsumer,
+            Position = new Vector3(20, 0, 20),
+            Hunger = 0.2f,
+            IsAlive = true
+        };
+        agents[3] = new CreatureAgent
+        {
+            EntityId = 4,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(30, 0, 30),
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> stateBuffer = stackalloc RealizedBehaviorState[4];
+
+        // Warm up JIT and internal buffers
+        for (int i = 0; i < 30; i++)
+        {
+            realizer.StepSimulation(agents, cycle, controller, stateBuffer);
+        }
+
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 1000; i++)
+        {
+            realizer.StepSimulation(agents, cycle, controller, stateBuffer);
+        }
+
+        long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        // Must allocate ZERO bytes on managed heap during steady-state discrete ticks
+        Assert.Equal(0L, allocatedAfter - allocatedBefore);
+    }
+
+    [Fact]
+    public void SteadyStateTick_InternalBuffers_ZeroHeapAllocation()
+    {
+        var realizer = new EcologyRealizer();
+        var controller = new ShelterEvacuationController();
+        var den = new ShelterDen("DEN_BENCH_2", "ROOM_02", new Vector3(25, 0, 25), maxCapacity: 4);
+        controller.RegisterDen(den);
+
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 600);
+
+        var agents = new CreatureAgent[4];
+        agents[0] = new CreatureAgent { EntityId = 1, Trophic = TrophicLevel.ApexPredator, Position = new Vector3(0, 0, 0), Hunger = 0.8f, IsAlive = true };
+        agents[1] = new CreatureAgent { EntityId = 2, Trophic = TrophicLevel.PrimaryConsumer, Position = new Vector3(10, 0, 10), Fear = 0.8f, IsAlive = true };
+        agents[2] = new CreatureAgent { EntityId = 3, Trophic = TrophicLevel.SecondaryConsumer, Position = new Vector3(20, 0, 20), Hunger = 0.2f, IsAlive = true };
+        agents[3] = new CreatureAgent { EntityId = 4, Trophic = TrophicLevel.PrimaryConsumer, Position = new Vector3(30, 0, 30), IsAlive = true };
+
+        // Warm up JIT and internal buffers
+        for (int i = 0; i < 30; i++)
+        {
+            realizer.StepSimulation(agents, cycle, controller);
+        }
+
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 1000; i++)
+        {
+            realizer.StepSimulation(agents, cycle, controller);
+        }
+
+        long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        // Must allocate ZERO bytes with internal buffers
+        Assert.Equal(0L, allocatedAfter - allocatedBefore);
+    }
+
+    [Fact]
+    public void TryExit_EvacuatedCreatureExitsDenSuccessfully()
+    {
+        var controller = new ShelterEvacuationController();
+        var den = new ShelterDen("DEN_EXIT_TEST", "ROOM_01", new Vector3(0, 0, 0), maxCapacity: 2);
+        controller.RegisterDen(den);
+
+        ulong entityId = 42;
+        Assert.True(controller.TryEvacuate(den, entityId));
+        Assert.True(controller.IsCreatureInShelter(entityId));
+
+        // Den is open, creature should exit cleanly
+        Assert.True(controller.TryExit(entityId));
+        Assert.False(controller.IsCreatureInShelter(entityId));
+        Assert.Empty(den.Occupants);
+
+        // Den in lockdown cannot be exited
+        Assert.True(controller.TryEvacuate(den, entityId));
+        den.Lockdown();
+        Assert.False(controller.TryExit(entityId));
+        Assert.True(controller.IsCreatureInShelter(entityId));
+    }
+
+    [Fact]
+    public void DeadAgents_PreserveDeadStateWithoutMoving()
+    {
+        var realizer = new EcologyRealizer();
+        var cycle = new EnvironmentalHazardCycle();
+        var agents = new CreatureAgent[2];
+
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            IsAlive = false // Dead
+        };
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(10, 0, 0),
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[2];
+        realizer.StepSimulation(agents, cycle, outStates: states);
+
+        Assert.Equal(RealizedBehaviorState.Dead, states[0]);
+        Assert.Equal(new Vector3(0, 0, 0), agents[0].Position);
+    }
+
+    [Fact]
+    public void CapacitySaturatedDens_UnshelteredCreaturesDieInLethalDownpour()
+    {
+        var realizer = new EcologyRealizer();
+        var controller = new ShelterEvacuationController();
+        // Single capacity den
+        var den = new ShelterDen("TINY_SHELTER", "ROOM_01", new Vector3(0, 0, 0), maxCapacity: 1);
+        controller.RegisterDen(den);
+
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 400);
+        // Advance cycle past flood onset (400 + 30 = 430s) to trigger LethalDownpour
+        for (int s = 0; s < 435; s++)
+        {
+            cycle.StepSimulationTick((ulong)s);
+        }
+        Assert.Equal(RainHazardPhase.LethalDownpour, cycle.CurrentPhase);
+
+        var agents = new CreatureAgent[2];
+        // Agent 1 already inside before lockdown
+        agents[0] = new CreatureAgent { EntityId = 1, Position = new Vector3(0, 0, 0), IsAlive = true };
+        controller.TryEvacuate(den, 1UL);
+
+        // Agent 2 stuck outside because den is full and locked
+        agents[1] = new CreatureAgent { EntityId = 2, Position = new Vector3(1, 0, 0), IsAlive = true };
+
+        controller.EvaluateEvacuation(agents, cycle);
+
+        // Agent 1 sheltered survives
+        Assert.True(agents[0].IsAlive);
+        // Agent 2 unshielded outside perishes
+        Assert.False(agents[1].IsAlive);
+    }
+}

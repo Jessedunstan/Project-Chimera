@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Chimera.Core.Ecology.Agents;
+using Chimera.Core.Ecology.Cycle;
+
+namespace Chimera.Core.Ecology.Realization;
+
+/// <summary>
+/// Manages shelter dens, creature evacuation routing, emergency lockdown sealing,
+/// and physical shielding calculations against lethal crushing rain (>15,000 N).
+/// Pure C# Core with zero heap allocation in steady-state evaluation.
+/// </summary>
+public sealed class ShelterEvacuationController
+{
+    public const float DefaultEntryDistanceThreshold = 2.0f;
+    public const float LethalCrushThresholdNewtons = 15000.0f;
+
+    private readonly List<ShelterDen> _dens = new();
+    private readonly List<ulong> _shelteredEntitiesList = new();
+    private readonly HashSet<ulong> _shelteredEntityIds = new();
+    private readonly HashSet<ulong> _shieldedEntityIds = new();
+    private readonly Dictionary<ulong, string> _entityIdStrings = new();
+
+    public float EntryDistanceThreshold { get; set; } = DefaultEntryDistanceThreshold;
+    public float EntryDistanceThresholdSquared => EntryDistanceThreshold * EntryDistanceThreshold;
+
+    public IReadOnlyList<ShelterDen> Dens => _dens;
+
+    public void RegisterDen(ShelterDen den)
+    {
+        if (!_dens.Contains(den))
+        {
+            _dens.Add(den);
+        }
+    }
+
+    public void RegisterDens(IEnumerable<ShelterDen> dens)
+    {
+        foreach (var den in dens)
+        {
+            RegisterDen(den);
+        }
+    }
+
+    public void ClearDens()
+    {
+        _dens.Clear();
+        _shelteredEntitiesList.Clear();
+        _shelteredEntityIds.Clear();
+        _shieldedEntityIds.Clear();
+    }
+
+    public bool TryGetNearestDen(Vector3 position, out ShelterDen nearestDen)
+    {
+        nearestDen = null!;
+        if (_dens.Count == 0) return false;
+
+        float minDistanceSq = float.MaxValue;
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            float distSq = Vector3.DistanceSquared(position, den.Position);
+            if (distSq < minDistanceSq)
+            {
+                minDistanceSq = distSq;
+                nearestDen = den;
+            }
+        }
+        return nearestDen != null;
+    }
+
+    public bool TryGetNearestOpenDen(Vector3 position, out ShelterDen nearestDen)
+    {
+        nearestDen = null!;
+        if (_dens.Count == 0) return false;
+
+        float minDistanceSq = float.MaxValue;
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            if (den.IsSealed || den.IsFull) continue;
+
+            float distSq = Vector3.DistanceSquared(position, den.Position);
+            if (distSq < minDistanceSq)
+            {
+                minDistanceSq = distSq;
+                nearestDen = den;
+            }
+        }
+
+        // Fallback to nearest den if all open are occupied or sealed
+        if (nearestDen == null)
+        {
+            return TryGetNearestDen(position, out nearestDen);
+        }
+
+        return true;
+    }
+
+    public string GetOrCreateEntityString(ulong entityId)
+    {
+        if (!_entityIdStrings.TryGetValue(entityId, out var idStr))
+        {
+            idStr = entityId.ToString();
+            _entityIdStrings[entityId] = idStr;
+        }
+        return idStr;
+    }
+
+    public bool TryEvacuate(ShelterDen den, ulong entityId)
+    {
+        if (_shelteredEntityIds.Contains(entityId)) return true;
+        if (den.IsSealed || den.IsFull) return false;
+
+        string idStr = GetOrCreateEntityString(entityId);
+        if (den.TryEnter(idStr))
+        {
+            _shelteredEntityIds.Add(entityId);
+            _shelteredEntitiesList.Add(entityId);
+            if (den.IsSealed)
+            {
+                _shieldedEntityIds.Add(entityId);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryEvacuate(ShelterDen den, string creatureId)
+    {
+        if (den.IsSealed || den.IsFull) return false;
+        if (den.TryEnter(creatureId))
+        {
+            if (ulong.TryParse(creatureId, out ulong entityId))
+            {
+                _shelteredEntityIds.Add(entityId);
+                _shelteredEntitiesList.Add(entityId);
+                if (den.IsSealed)
+                {
+                    _shieldedEntityIds.Add(entityId);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to exit a specific creature from whatever den it is currently occupying.
+    /// Fails if the den is sealed in emergency lockdown.
+    /// </summary>
+    public bool TryExit(ulong entityId)
+    {
+        if (!_shelteredEntityIds.Contains(entityId)) return false;
+
+        string idStr = GetOrCreateEntityString(entityId);
+        bool exited = false;
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            if (!den.IsSealed && den.Occupants.Contains(idStr))
+            {
+                den.Exit(idStr);
+                exited = true;
+            }
+        }
+
+        if (exited)
+        {
+            _shelteredEntityIds.Remove(entityId);
+            _shelteredEntitiesList.Remove(entityId);
+            _shieldedEntityIds.Remove(entityId);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to exit a creature by string ID.
+    /// </summary>
+    public bool TryExit(string creatureId)
+    {
+        if (ulong.TryParse(creatureId, out ulong entityId))
+        {
+            return TryExit(entityId);
+        }
+
+        bool exited = false;
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            if (!den.IsSealed && den.Occupants.Contains(creatureId))
+            {
+                den.Exit(creatureId);
+                exited = true;
+            }
+        }
+        return exited;
+    }
+
+    public bool IsCreatureInShelter(ulong entityId)
+    {
+        if (_shelteredEntityIds.Contains(entityId)) return true;
+
+        string idStr = GetOrCreateEntityString(entityId);
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            for (int j = 0; j < den.Occupants.Count; j++)
+            {
+                if (string.Equals(den.Occupants[j], idStr, StringComparison.Ordinal))
+                {
+                    _shelteredEntityIds.Add(entityId);
+                    _shelteredEntitiesList.Add(entityId);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public bool IsCreatureInShelter(string creatureId)
+    {
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            for (int j = 0; j < den.Occupants.Count; j++)
+            {
+                if (string.Equals(den.Occupants[j], creatureId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public bool IsCreatureShielded(ulong entityId)
+    {
+        if (_shieldedEntityIds.Contains(entityId)) return true;
+
+        string idStr = GetOrCreateEntityString(entityId);
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            if (den.IsSealed)
+            {
+                for (int j = 0; j < den.Occupants.Count; j++)
+                {
+                    if (string.Equals(den.Occupants[j], idStr, StringComparison.Ordinal))
+                    {
+                        _shieldedEntityIds.Add(entityId);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    public bool IsCreatureShielded(string creatureId)
+    {
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            var den = _dens[i];
+            if (den.IsSealed)
+            {
+                for (int j = 0; j < den.Occupants.Count; j++)
+                {
+                    if (string.Equals(den.Occupants[j], creatureId, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    public float CalculateExposureCrushForce(ulong entityId, in EnvironmentalHazardCycle cycle)
+    {
+        if (IsCreatureShielded(entityId))
+        {
+            return 0.0f;
+        }
+
+        float force = cycle.KineticCrushForceNewtons;
+        if (cycle.CurrentPhase == RainHazardPhase.LethalDownpour && force < LethalCrushThresholdNewtons)
+        {
+            force = LethalCrushThresholdNewtons;
+        }
+        return force;
+    }
+
+    public float CalculateExposureCrushForce(string creatureId, in EnvironmentalHazardCycle cycle)
+    {
+        if (IsCreatureShielded(creatureId))
+        {
+            return 0.0f;
+        }
+
+        float force = cycle.KineticCrushForceNewtons;
+        if (cycle.CurrentPhase == RainHazardPhase.LethalDownpour && force < LethalCrushThresholdNewtons)
+        {
+            force = LethalCrushThresholdNewtons;
+        }
+        return force;
+    }
+
+    public void LockdownAllDens()
+    {
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            if (!_dens[i].IsSealed)
+            {
+                _dens[i].Lockdown();
+            }
+        }
+
+        for (int i = 0; i < _shelteredEntitiesList.Count; i++)
+        {
+            _shieldedEntityIds.Add(_shelteredEntitiesList[i]);
+        }
+    }
+
+    public void OpenAllDens()
+    {
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            _dens[i].Open();
+        }
+        _shieldedEntityIds.Clear();
+    }
+
+    public void Reset()
+    {
+        OpenAllDens();
+        for (int i = 0; i < _dens.Count; i++)
+        {
+            _dens[i].ClearOccupants();
+        }
+        _shelteredEntitiesList.Clear();
+        _shelteredEntityIds.Clear();
+        _shieldedEntityIds.Clear();
+    }
+
+    public void EvaluateEvacuation(Span<CreatureAgent> agents, in EnvironmentalHazardCycle cycle)
+    {
+        bool shouldSeal = cycle.SheltersLocked || cycle.CurrentPhase == RainHazardPhase.LethalDownpour;
+        if (shouldSeal)
+        {
+            LockdownAllDens();
+        }
+
+        bool isLethalDownpour = cycle.CurrentPhase == RainHazardPhase.LethalDownpour 
+            || cycle.KineticCrushForceNewtons >= LethalCrushThresholdNewtons;
+
+        float entryDistSq = EntryDistanceThresholdSquared;
+
+        for (int i = 0; i < agents.Length; i++)
+        {
+            ref var agent = ref agents[i];
+            if (!agent.IsAlive) continue;
+
+            ulong entityId = agent.EntityId;
+            bool inShelter = IsCreatureInShelter(entityId);
+
+            if (!inShelter && !shouldSeal)
+            {
+                for (int d = 0; d < _dens.Count; d++)
+                {
+                    var den = _dens[d];
+                    if (den.IsSealed || den.IsFull) continue;
+
+                    float distSq = Vector3.DistanceSquared(agent.Position, den.Position);
+                    if (distSq <= entryDistSq)
+                    {
+                        if (TryEvacuate(den, entityId))
+                        {
+                            inShelter = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (isLethalDownpour)
+            {
+                if (!IsCreatureShielded(entityId))
+                {
+                    // Unshielded outside suffers catastrophic crush damage (>15,000 N)
+                    agent.IsAlive = false;
+                }
+            }
+        }
+    }
+
+    public void StepSimulation(Span<CreatureAgent> agents, in EnvironmentalHazardCycle cycle)
+        => EvaluateEvacuation(agents, cycle);
+
+    public void Step(Span<CreatureAgent> agents, in EnvironmentalHazardCycle cycle)
+        => EvaluateEvacuation(agents, cycle);
+}
