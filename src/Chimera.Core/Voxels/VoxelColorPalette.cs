@@ -1,0 +1,131 @@
+using System.Numerics;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine.Thermodynamics;
+
+namespace Chimera.Core.Voxels;
+
+/// <summary>
+/// Static palette mapping Dwarf Fortress MaterialIds and physical/thermal sliders to vertex colors.
+/// Combines base material albedo with continuous thermal blackbody radiation and bioluminescence.
+/// </summary>
+public static class VoxelColorPalette
+{
+    private static readonly Vector3[] Palette = new Vector3[512];
+
+    static VoxelColorPalette()
+    {
+        // Default gray fallback
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            Palette[i] = new Vector3(0.55f, 0.55f, 0.55f);
+        }
+
+        // Soils (Warm Earthy Tones)
+        Palette[(int)MaterialId.SoilLoam] = new Vector3(0.42f, 0.29f, 0.18f);
+        Palette[(int)MaterialId.SoilSand] = new Vector3(0.82f, 0.74f, 0.55f);
+        Palette[(int)MaterialId.SoilClay] = new Vector3(0.68f, 0.40f, 0.28f);
+        Palette[(int)MaterialId.SoilSilt] = new Vector3(0.48f, 0.42f, 0.35f);
+        Palette[(int)MaterialId.SoilPeat] = new Vector3(0.28f, 0.22f, 0.15f);
+        Palette[(int)MaterialId.SoilHumus] = new Vector3(0.25f, 0.18f, 0.12f);
+
+        // Sedimentary Rocks (Cream, Tan, Pale Gray, Coal)
+        Palette[(int)MaterialId.RockLimestone] = new Vector3(0.78f, 0.75f, 0.68f);
+        Palette[(int)MaterialId.RockSandstone] = new Vector3(0.85f, 0.65f, 0.45f);
+        Palette[(int)MaterialId.RockShale] = new Vector3(0.45f, 0.45f, 0.48f);
+        Palette[(int)MaterialId.RockChalk] = new Vector3(0.92f, 0.92f, 0.90f);
+        Palette[(int)MaterialId.RockDolomite] = new Vector3(0.70f, 0.68f, 0.65f);
+        Palette[(int)MaterialId.RockChert] = new Vector3(0.60f, 0.55f, 0.50f);
+        Palette[(int)MaterialId.RockMudstone] = new Vector3(0.50f, 0.40f, 0.35f);
+        Palette[(int)MaterialId.RockBituminousCoal] = new Vector3(0.18f, 0.18f, 0.18f);
+        Palette[(int)MaterialId.RockLignite] = new Vector3(0.25f, 0.22f, 0.20f);
+        Palette[(int)MaterialId.RockRockSalt] = new Vector3(0.88f, 0.85f, 0.88f);
+
+        // Metamorphic Rocks (White marble, Quartz, Slate, Banded Gneiss)
+        Palette[(int)MaterialId.RockMarble] = new Vector3(0.95f, 0.94f, 0.93f);
+        Palette[(int)MaterialId.RockQuartzite] = new Vector3(0.88f, 0.90f, 0.92f);
+        Palette[(int)MaterialId.RockSlate] = new Vector3(0.35f, 0.38f, 0.42f);
+        Palette[(int)MaterialId.RockPhyllite] = new Vector3(0.40f, 0.45f, 0.42f);
+        Palette[(int)MaterialId.RockSchist] = new Vector3(0.48f, 0.50f, 0.48f);
+        Palette[(int)MaterialId.RockGneiss] = new Vector3(0.62f, 0.60f, 0.58f);
+
+        // Igneous Extrusive (Dark basalt, deep black obsidian, andesite)
+        Palette[(int)MaterialId.RockBasalt] = new Vector3(0.22f, 0.22f, 0.24f);
+        Palette[(int)MaterialId.RockObsidian] = new Vector3(0.10f, 0.10f, 0.12f);
+        Palette[(int)MaterialId.RockAndesite] = new Vector3(0.52f, 0.50f, 0.50f);
+        Palette[(int)MaterialId.RockDacite] = new Vector3(0.58f, 0.56f, 0.54f);
+        Palette[(int)MaterialId.RockRhyolite] = new Vector3(0.72f, 0.62f, 0.60f);
+
+        // Igneous Intrusive (Granite pink/gray, Diorite salt/pepper, Gabbro)
+        Palette[(int)MaterialId.RockGranite] = new Vector3(0.70f, 0.58f, 0.55f);
+        Palette[(int)MaterialId.RockDiorite] = new Vector3(0.60f, 0.62f, 0.62f);
+        Palette[(int)MaterialId.RockGabbro] = new Vector3(0.30f, 0.32f, 0.32f);
+
+        // Ores & Native Metals
+        Palette[(int)MaterialId.OreHematite] = new Vector3(0.55f, 0.22f, 0.20f);
+        Palette[(int)MaterialId.OreMagnetite] = new Vector3(0.25f, 0.25f, 0.28f);
+        Palette[(int)MaterialId.OreLimonite] = new Vector3(0.65f, 0.50f, 0.20f);
+        Palette[(int)MaterialId.MetalCopper] = new Vector3(0.78f, 0.45f, 0.32f);
+        Palette[(int)MaterialId.OreNativeGold] = new Vector3(0.95f, 0.82f, 0.25f);
+        Palette[(int)MaterialId.OreNativeSilver] = new Vector3(0.85f, 0.88f, 0.92f);
+        Palette[(int)MaterialId.OreNativePlatinum] = new Vector3(0.90f, 0.90f, 0.95f);
+        Palette[(int)MaterialId.OreMalachite] = new Vector3(0.20f, 0.70f, 0.40f);
+        Palette[(int)MaterialId.OreGalena] = new Vector3(0.40f, 0.40f, 0.48f);
+        Palette[(int)MaterialId.OreCassiterite] = new Vector3(0.35f, 0.30f, 0.25f);
+        Palette[(int)MaterialId.OreTetrahedrite] = new Vector3(0.45f, 0.40f, 0.30f);
+        Palette[(int)MaterialId.OreBauxite] = new Vector3(0.80f, 0.35f, 0.20f);
+        Palette[(int)MaterialId.OreKimberlite] = new Vector3(0.30f, 0.35f, 0.38f);
+
+        // Deep Mythic (Adamantine)
+        Palette[(int)MaterialId.MetalAdamantine] = new Vector3(0.15f, 0.85f, 0.90f);
+    }
+
+    /// <summary>
+    /// Gets base RGB color for a given material.
+    /// </summary>
+    public static Vector3 GetBaseColor(MaterialId materialId)
+    {
+        ushort idx = (ushort)materialId;
+        return idx < Palette.Length ? Palette[idx] : new Vector3(0.5f, 0.5f, 0.5f);
+    }
+
+    /// <summary>
+    /// Calculates the full vertex color RGBA for a voxel face:
+    /// - RGB: Base material color modulated by continuous thermal blackbody radiation if heated or frozen.
+    /// - Alpha: Bioluminescence emission intensity [0.0 to 1.0].
+    /// </summary>
+    public static Vector4 GetVoxelVertexColor(MaterialId materialId, ushort temperatureK, byte bioluminescence)
+    {
+        Vector3 baseColor = GetBaseColor(materialId);
+
+        // If at room temperature (270K - 320K), use natural albedo
+        if (temperatureK >= 270 && temperatureK <= 320)
+        {
+            float alpha = bioluminescence / 255.0f;
+            return new Vector4(baseColor.X, baseColor.Y, baseColor.Z, alpha);
+        }
+
+        // Modulate with Planckian thermal color spectrum
+        Vector4 thermalColor = SpellPhysicsMath.MapTemperatureToParticleColor(temperatureK);
+
+        // Blend base color with thermal color
+        Vector3 finalRgb;
+        if (temperatureK < 270)
+        {
+            // Freezing/frost tint: blend cyan/frost
+            float frostStrength = Math.Clamp((270 - temperatureK) / 150.0f, 0.0f, 0.85f);
+            finalRgb = Vector3.Lerp(baseColor, new Vector3(thermalColor.X, thermalColor.Y, thermalColor.Z), frostStrength);
+        }
+        else
+        {
+            // Thermal heating/glow: hot cherry red -> yellow -> incandescent white
+            float heatStrength = Math.Clamp((temperatureK - 320) / 700.0f, 0.0f, 1.0f);
+            finalRgb = Vector3.Lerp(baseColor, new Vector3(thermalColor.X, thermalColor.Y, thermalColor.Z), heatStrength);
+        }
+
+        // Bioluminescence or thermal glow emission in Alpha
+        float thermalEmission = temperatureK > 500 ? Math.Clamp((temperatureK - 500) / 1000.0f, 0.0f, 1.0f) : 0.0f;
+        float finalEmission = Math.Clamp((bioluminescence / 255.0f) + thermalEmission, 0.0f, 1.0f);
+
+        return new Vector4(finalRgb.X, finalRgb.Y, finalRgb.Z, finalEmission);
+    }
+}

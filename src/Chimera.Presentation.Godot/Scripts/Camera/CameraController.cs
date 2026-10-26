@@ -1,0 +1,302 @@
+using System;
+using Godot;
+
+namespace Chimera.Presentation.Godot.Camera;
+
+public enum CameraMode
+{
+    CommanderOrbit,
+    HeroThirdPerson,
+    HeroFirstPerson
+}
+
+/// <summary>
+/// Dual-mode camera controller supporting:
+/// 1. Dwarf Fortress Commander Orbit / RTS Mode (WASD planar pan, Q/E elevation, mouse wheel zoom, orbit drag).
+/// 2. 1st / 3rd Person Hero Mode (Tab toggle, mouse look, WASD avatar walk, Space jump).
+/// </summary>
+public partial class CameraController : Node3D
+{
+    [Export] public CameraMode Mode { get; set; } = CameraMode.CommanderOrbit;
+
+    // --- Commander Orbit Parameters ---
+    [Export] public float PanSpeed { get; set; } = 25.0f;
+    [Export] public float ElevationSpeed { get; set; } = 15.0f;
+    [Export] public float ZoomSpeed { get; set; } = 4.0f;
+    [Export] public float MinZoom { get; set; } = 5.0f;
+    [Export] public float MaxZoom { get; set; } = 160.0f;
+    [Export] public float OrbitSensitivity { get; set; } = 0.005f;
+
+    // --- Hero Controller Parameters ---
+    [Export] public float HeroMoveSpeed { get; set; } = 7.0f;
+    [Export] public float HeroJumpVelocity { get; set; } = 6.5f;
+    [Export] public float MouseSensitivity { get; set; } = 0.003f;
+
+    // Child components
+    public Camera3D Camera { get; private set; } = null!;
+    public CharacterBody3D HeroAvatar { get; private set; } = null!;
+
+    private Vector3 _commanderTarget = new(8.0f, 65.0f, 8.0f);
+    private float _orbitYaw = Mathf.DegToRad(45.0f);
+    private float _orbitPitch = Mathf.DegToRad(-50.0f);
+    private float _orbitDistance = 45.0f;
+
+    private float _heroYaw;
+    private float _heroPitch;
+    private Vector3 _heroVelocity;
+    private const float Gravity = 18.0f;
+
+    private bool _isMiddleMouseDown;
+    private bool _isRightMouseDown;
+
+    public override void _Ready()
+    {
+        Camera = new Camera3D();
+        AddChild(Camera);
+
+        // Build Hero Avatar CharacterBody3D
+        HeroAvatar = new CharacterBody3D();
+        HeroAvatar.Name = "HeroAvatar";
+        HeroAvatar.Position = new Vector3(8.0f, 70.0f, 8.0f);
+
+        // Visual representation of hero
+        var avatarMesh = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.8f, 1.8f, 0.8f) }
+        };
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.15f, 0.7f, 0.9f) // Bright hero cyan
+        };
+        avatarMesh.MaterialOverride = mat;
+        avatarMesh.Position = new Vector3(0.0f, 0.9f, 0.0f);
+        HeroAvatar.AddChild(avatarMesh);
+
+        var colShape = new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(0.8f, 1.8f, 0.8f) },
+            Position = new Vector3(0.0f, 0.9f, 0.0f)
+        };
+        HeroAvatar.AddChild(colShape);
+
+        AddChild(HeroAvatar);
+
+        UpdateCameraTransform();
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        // Toggle camera modes with Tab or H key
+        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
+        {
+            if (keyEvent.Keycode == Key.Tab || keyEvent.Keycode == Key.H)
+            {
+                CycleMode();
+                return;
+            }
+            if (keyEvent.Keycode == Key.Escape)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+                return;
+            }
+        }
+
+        if (Mode == CameraMode.CommanderOrbit)
+        {
+            HandleCommanderInput(@event);
+        }
+        else
+        {
+            HandleHeroInput(@event);
+        }
+    }
+
+    private void CycleMode()
+    {
+        Mode = Mode switch
+        {
+            CameraMode.CommanderOrbit => CameraMode.HeroThirdPerson,
+            CameraMode.HeroThirdPerson => CameraMode.HeroFirstPerson,
+            CameraMode.HeroFirstPerson => CameraMode.CommanderOrbit,
+            _ => CameraMode.CommanderOrbit
+        };
+
+        if (Mode == CameraMode.CommanderOrbit)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+            _commanderTarget = HeroAvatar.Position;
+        }
+        else
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
+
+        GD.Print($"Camera Mode switched to: {Mode}");
+    }
+
+    private void HandleCommanderInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton mb)
+        {
+            if (mb.ButtonIndex == MouseButton.Middle)
+            {
+                _isMiddleMouseDown = mb.Pressed;
+            }
+            else if (mb.ButtonIndex == MouseButton.Right)
+            {
+                _isRightMouseDown = mb.Pressed;
+            }
+            else if (mb.ButtonIndex == MouseButton.WheelUp)
+            {
+                _orbitDistance = Mathf.Clamp(_orbitDistance - ZoomSpeed, MinZoom, MaxZoom);
+            }
+            else if (mb.ButtonIndex == MouseButton.WheelDown)
+            {
+                _orbitDistance = Mathf.Clamp(_orbitDistance + ZoomSpeed, MinZoom, MaxZoom);
+            }
+        }
+        else if (@event is InputEventMouseMotion mm && (_isMiddleMouseDown || _isRightMouseDown))
+        {
+            _orbitYaw -= mm.Relative.X * OrbitSensitivity;
+            _orbitPitch = Mathf.Clamp(_orbitPitch - (mm.Relative.Y * OrbitSensitivity), Mathf.DegToRad(-85.0f), Mathf.DegToRad(-10.0f));
+        }
+    }
+
+    private void HandleHeroInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
+        {
+            _heroYaw -= mm.Relative.X * MouseSensitivity;
+            _heroPitch = Mathf.Clamp(_heroPitch - (mm.Relative.Y * MouseSensitivity), Mathf.DegToRad(-89.0f), Mathf.DegToRad(89.0f));
+        }
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        float dt = (float)delta;
+
+        if (Mode == CameraMode.CommanderOrbit)
+        {
+            ProcessCommanderMovement(dt);
+        }
+        else
+        {
+            ProcessHeroMovement(dt);
+        }
+
+        UpdateCameraTransform();
+    }
+
+    private void ProcessCommanderMovement(float dt)
+    {
+        Vector3 forward = new Vector3(-Mathf.Sin(_orbitYaw), 0f, -Mathf.Cos(_orbitYaw)).Normalized();
+        Vector3 right = new Vector3(Mathf.Cos(_orbitYaw), 0f, -Mathf.Sin(_orbitYaw)).Normalized();
+
+        Vector3 move = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move += forward;
+        if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move -= forward;
+        if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move += right;
+        if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move -= right;
+        if (Input.IsKeyPressed(Key.E) || Input.IsKeyPressed(Key.Pageup)) move += Vector3.Up;
+        if (Input.IsKeyPressed(Key.Q) || Input.IsKeyPressed(Key.Pagedown)) move -= Vector3.Up;
+
+        if (move != Vector3.Zero)
+        {
+            _commanderTarget += move.Normalized() * PanSpeed * dt;
+        }
+    }
+
+    private void ProcessHeroMovement(float dt)
+    {
+        // Simple gravity and ground movement
+        if (!HeroAvatar.IsOnFloor())
+        {
+            _heroVelocity.Y -= Gravity * dt;
+        }
+        else
+        {
+            if (Input.IsKeyPressed(Key.Space))
+            {
+                _heroVelocity.Y = HeroJumpVelocity;
+            }
+            else
+            {
+                _heroVelocity.Y = 0f;
+            }
+        }
+
+        Vector3 forward = new Vector3(-Mathf.Sin(_heroYaw), 0f, -Mathf.Cos(_heroYaw)).Normalized();
+        Vector3 right = new Vector3(Mathf.Cos(_heroYaw), 0f, -Mathf.Sin(_heroYaw)).Normalized();
+
+        Vector3 inputDir = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W)) inputDir += forward;
+        if (Input.IsKeyPressed(Key.S)) inputDir -= forward;
+        if (Input.IsKeyPressed(Key.D)) inputDir += right;
+        if (Input.IsKeyPressed(Key.A)) inputDir -= right;
+
+        if (inputDir != Vector3.Zero)
+        {
+            inputDir = inputDir.Normalized() * HeroMoveSpeed;
+            _heroVelocity.X = inputDir.X;
+            _heroVelocity.Z = inputDir.Z;
+        }
+        else
+        {
+            _heroVelocity.X = Mathf.MoveToward(_heroVelocity.X, 0f, HeroMoveSpeed * dt * 4f);
+            _heroVelocity.Z = Mathf.MoveToward(_heroVelocity.Z, 0f, HeroMoveSpeed * dt * 4f);
+        }
+
+        HeroAvatar.Velocity = _heroVelocity;
+        HeroAvatar.MoveAndSlide();
+        _heroVelocity = HeroAvatar.Velocity;
+    }
+
+    private void UpdateCameraTransform()
+    {
+        if (Mode == CameraMode.CommanderOrbit)
+        {
+            // Position camera on sphere around _commanderTarget
+            float cosPitch = Mathf.Cos(_orbitPitch);
+            float sinPitch = Mathf.Sin(_orbitPitch);
+            float cosYaw = Mathf.Cos(_orbitYaw);
+            float sinYaw = Mathf.Sin(_orbitYaw);
+
+            Vector3 offset = new Vector3(
+                _orbitDistance * cosPitch * sinYaw,
+                -_orbitDistance * sinPitch,
+                _orbitDistance * cosPitch * cosYaw
+            );
+
+            Camera.GlobalPosition = _commanderTarget + offset;
+            Camera.LookAt(_commanderTarget, Vector3.Up);
+        }
+        else if (Mode == CameraMode.HeroFirstPerson)
+        {
+            // First Person: Camera placed at avatar eye height
+            Vector3 eyePos = HeroAvatar.GlobalPosition + new Vector3(0f, 1.7f, 0f);
+            Camera.GlobalPosition = eyePos;
+
+            Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
+        }
+        else if (Mode == CameraMode.HeroThirdPerson)
+        {
+            // Third Person: Camera behind avatar looking over shoulder
+            Vector3 target = HeroAvatar.GlobalPosition + new Vector3(0f, 1.5f, 0f);
+            float dist = 4.5f;
+
+            float cosPitch = Mathf.Cos(_heroPitch);
+            float sinPitch = Mathf.Sin(_heroPitch);
+            float cosYaw = Mathf.Cos(_heroYaw);
+            float sinYaw = Mathf.Sin(_heroYaw);
+
+            Vector3 offset = new Vector3(
+                dist * cosPitch * sinYaw,
+                dist * sinPitch,
+                dist * cosPitch * cosYaw
+            );
+
+            Camera.GlobalPosition = target + offset;
+            Camera.LookAt(target, Vector3.Up);
+        }
+    }
+}

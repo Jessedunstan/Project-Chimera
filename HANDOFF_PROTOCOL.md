@@ -35,4 +35,7 @@ The AI notifies the user with a formatted alert:
 > This chat has reached its optimal milestone threshold. `HANDOFF_STATE.md` has been compiled. Please open a new chat in this workspace and paste the prompt below.
 
 ### Step 3: Fast-Booting the Next Chat
-In the new conversation, the user pastes the handoff prompt. The new AI reads `HANDOFF_STATE.md`, runs the test verification command, and begins execution with zero friction.
+In the new conversation, the user pastes the handoff prompt. The new AI reads `HANDOFF_STATE.md`, **initiates the 8-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction.
+
+> [!IMPORTANT]
+> The root `AGENTS.md` is an always-on rule file that enforces this bootstrap automatically, even if the pasted prompt omits it. Every handoff prompt must still explicitly include the swarm initiation step as a second safeguard.

@@ -64,8 +64,8 @@ public class ContractsAndArchitectureTests
     {
         var buffer = new ContiguousBuffer<ParticleKinematics>(16);
 
-        buffer.Add(new ParticleKinematics { PosX = 10f, PosY = 20f, PosZ = 30f });
-        buffer.Add(new ParticleKinematics { PosX = 40f, PosY = 50f, PosZ = 60f });
+        buffer.Add(new ParticleKinematics { PosX = 10f, PosY = 20f, PosZ = 30f, VelX = 1f, VelY = 0f, VelZ = 0f });
+        buffer.Add(new ParticleKinematics { PosX = 40f, PosY = 50f, PosZ = 60f, VelX = 0f, VelY = 1f, VelZ = 0f });
 
         Assert.Equal(2, buffer.Count);
 
