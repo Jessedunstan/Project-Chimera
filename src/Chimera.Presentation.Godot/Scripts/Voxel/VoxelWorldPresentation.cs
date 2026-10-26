@@ -15,6 +15,7 @@ namespace Chimera.Presentation.Godot.Voxel;
 public partial class VoxelWorldPresentation : Node3D
 {
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
+    private readonly Dictionary<ulong, MeshInstance3D> _pawnNodes = new();
     private ShaderMaterial _terrainMaterial = null!;
     private ulong _lastRenderedMicroTick;
 
@@ -62,6 +63,73 @@ public partial class VoxelWorldPresentation : Node3D
                 }
 
                 chunkNode.UpdateMesh(meshData, _terrainMaterial);
+            }
+        }
+
+        // Render active creatures and pawns
+        IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
+        if (pawns != null)
+        {
+            var activeIds = new HashSet<ulong>();
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                var p = pawns[i];
+                activeIds.Add(p.EntityId);
+
+                if (!_pawnNodes.TryGetValue(p.EntityId, out MeshInstance3D? pawnMesh))
+                {
+                    pawnMesh = new MeshInstance3D
+                    {
+                        Name = $"Pawn_{p.EntityId}",
+                        Mesh = new CapsuleMesh { Radius = 0.35f, Height = 1.2f }
+                    };
+                    var mat = new StandardMaterial3D();
+                    pawnMesh.MaterialOverride = mat;
+                    AddChild(pawnMesh);
+                    _pawnNodes[p.EntityId] = pawnMesh;
+                }
+
+                pawnMesh.Position = new global::Godot.Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                pawnMesh.Rotation = new global::Godot.Vector3(p.RotationEuler.X, p.RotationEuler.Y, p.RotationEuler.Z);
+                pawnMesh.Scale = new global::Godot.Vector3(p.Scale.X, p.Scale.Y, p.Scale.Z);
+
+                if (pawnMesh.MaterialOverride is StandardMaterial3D pMat)
+                {
+                    pMat.AlbedoColor = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z, p.BaseColor.W);
+                    if (p.BioluminescenceIntensity > 0f)
+                    {
+                        pMat.EmissionEnabled = true;
+                        pMat.Emission = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
+                        pMat.EmissionEnergyMultiplier = p.BioluminescenceIntensity * 2.5f;
+                    }
+                    else
+                    {
+                        pMat.EmissionEnabled = false;
+                    }
+                }
+            }
+
+            // Remove despawned pawns
+            List<ulong>? toRemove = null;
+            foreach (var kvp in _pawnNodes)
+            {
+                if (!activeIds.Contains(kvp.Key))
+                {
+                    toRemove ??= new List<ulong>();
+                    toRemove.Add(kvp.Key);
+                }
+            }
+
+            if (toRemove != null)
+            {
+                for (int i = 0; i < toRemove.Count; i++)
+                {
+                    ulong id = toRemove[i];
+                    if (_pawnNodes.Remove(id, out var node))
+                    {
+                        node.QueueFree();
+                    }
+                }
             }
         }
 

@@ -4,20 +4,24 @@ using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
 /// Main World bootstrap scene.
 /// Connects the pure C# multi-threaded simulation pipeline to the Godot presentation layer.
-/// Spawns the sun, environment, greedy-meshed voxel terrain, camera, and tactical DF HUD.
+/// Spawns the sun, environment, greedy-meshed voxel terrain, camera, interactive mining, and tactical DF HUD.
 /// </summary>
 public partial class MainWorld : Node3D
 {
+    private VoxelWorld _voxelWorld = null!;
+    private GreedyVoxelMesher _mesher = null!;
     private DoubleBufferedSnapshot<WorldRenderSnapshot> _snapshotBuffer = null!;
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
@@ -25,17 +29,21 @@ public partial class MainWorld : Node3D
 
     private CancellationTokenSource? _simCts;
     private Task? _simTask;
+    private volatile bool _needsRemesh;
 
     private int _totalQuads;
     private int _totalTriangles;
 
     public override void _Ready()
     {
-        GD.Print("[Chimera] Initializing Phase 4 Godot Voxel Presentation Engine...");
+        GD.Print("[Chimera] Initializing Phase 5 Voxel World & Simulation Pipeline...");
 
         SetupEnvironment();
         SetupLighting();
         SetupHud();
+
+        _voxelWorld = new VoxelWorld();
+        _mesher = new GreedyVoxelMesher();
 
         // 1. Generate baseline terrain chunks via GeologicalStratigraphyGenerator
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL);
@@ -74,7 +82,7 @@ public partial class MainWorld : Node3D
         // 5. Start background deterministic simulation worker thread
         StartSimulationWorker();
 
-        GD.Print($"[Chimera] Voxel Engine Ready! Total Greedy Quads: {_totalQuads}, Triangles: {_totalTriangles}");
+        GD.Print($"[Chimera] Voxel World Ready! Total Greedy Quads: {_totalQuads}, Triangles: {_totalTriangles}");
     }
 
     private void SetupEnvironment()
@@ -132,63 +140,65 @@ public partial class MainWorld : Node3D
 
     private List<ChunkMeshData> GenerateInitialWorld(GeologicalStratigraphyGenerator stratigraphy)
     {
-        var chunks = new Dictionary<ChunkCoord, VoxelChunk>();
-        var mesher = new GreedyVoxelMesher();
+        var min = new ChunkCoord(-2, 1, -2);
+        var max = new ChunkCoord(2, 5, 2);
+
+        _voxelWorld.GenerateRegion(stratigraphy, min, max);
+
         var meshList = new List<ChunkMeshData>();
-
-        // Generate 4x4 horizontal chunks around origin, 5 vertical chunks (0 to 4: y=0m to y=80m)
-        int minChunkX = -2;
-        int maxChunkX = 2;
-        int minChunkZ = -2;
-        int maxChunkZ = 2;
-        int minChunkY = 1; // Deep rock strata (16m - 80m elevation)
-        int maxChunkY = 5;
-
-        for (int cx = minChunkX; cx <= maxChunkX; cx++)
-        {
-            for (int cy = minChunkY; cy <= maxChunkY; cy++)
-            {
-                for (int cz = minChunkZ; cz <= maxChunkZ; cz++)
-                {
-                    var coord = new ChunkCoord(cx, cy, cz);
-                    var chunk = new VoxelChunk(coord);
-                    chunk.PopulateFromStratigraphy(stratigraphy);
-                    chunks[coord] = chunk;
-                }
-            }
-        }
+        _voxelWorld.RemeshDirty(_mesher, meshList);
 
         _totalQuads = 0;
         _totalTriangles = 0;
-
-        // Mesh all chunks with neighbor boundary culling
-        foreach (var (coord, chunk) in chunks)
+        for (int i = 0; i < meshList.Count; i++)
         {
-            if (chunk.IsEmpty)
-            {
-                continue;
-            }
-
-            chunks.TryGetValue(coord.Step(-1, 0, 0), out var negX);
-            chunks.TryGetValue(coord.Step(1, 0, 0), out var posX);
-            chunks.TryGetValue(coord.Step(0, -1, 0), out var negY);
-            chunks.TryGetValue(coord.Step(0, 1, 0), out var posY);
-            chunks.TryGetValue(coord.Step(0, 0, -1), out var negZ);
-            chunks.TryGetValue(coord.Step(0, 0, 1), out var posZ);
-
-            var neighborhood = new ChunkNeighborhood(chunk, negX, posX, negY, posY, negZ, posZ);
-            var mesh = new ChunkMeshData();
-            mesher.GenerateMesh(chunk, mesh, neighborhood);
-
-            if (mesh.VertexCount > 0)
-            {
-                meshList.Add(mesh);
-                _totalQuads += mesh.QuadCount;
-                _totalTriangles += mesh.TriangleCount;
-            }
+            _totalQuads += meshList[i].QuadCount;
+            _totalTriangles += meshList[i].TriangleCount;
         }
 
         return meshList;
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        // Interactive Voxel Mining & Placing in 3D
+        if (@event is InputEventMouseButton mb && mb.Pressed)
+        {
+            if (_cameraController?.Camera != null)
+            {
+                var cam = _cameraController.Camera;
+                var camPos = cam.GlobalPosition;
+                var camFwd = -cam.GlobalTransform.Basis.Z;
+
+                var origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
+                var dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
+
+                // Left Click -> Mine Voxel
+                if (mb.ButtonIndex == MouseButton.Left)
+                {
+                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
+                    {
+                        if (_voxelWorld.MineVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out MaterialId mined))
+                        {
+                            GD.Print($"[Chimera] Mined voxel at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}): {mined}");
+                            _needsRemesh = true;
+                        }
+                    }
+                }
+                // Right Click -> Place Voxel (Limestone) in Hero mode
+                else if (mb.ButtonIndex == MouseButton.Right && _cameraController.Mode != CameraMode.CommanderOrbit)
+                {
+                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
+                    {
+                        if (_voxelWorld.PlaceVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, MaterialId.RockLimestone))
+                        {
+                            GD.Print($"[Chimera] Placed Limestone at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})");
+                            _needsRemesh = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private void StartSimulationWorker()
@@ -200,23 +210,46 @@ public partial class MainWorld : Node3D
         {
             ulong microTick = 0;
             ulong simTick = 0;
-
-            // 60 Hz fixed simulation step
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
                 microTick++;
 
-                if (microTick % 60 == 0)
+                // If user mined or placed voxels, remesh dirty chunks
+                List<ChunkMeshData>? dirtyMeshes = null;
+                if (_needsRemesh)
                 {
-                    simTick++;
-                    // Publish periodic 1Hz simulation update
+                    _needsRemesh = false;
+                    dirtyMeshes = new List<ChunkMeshData>();
+                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes);
+                    if (count > 0)
+                    {
+                        int newQuads = 0;
+                        int newTris = 0;
+                        foreach (var m in dirtyMeshes)
+                        {
+                            newQuads += m.QuadCount;
+                            newTris += m.TriangleCount;
+                        }
+                        _totalQuads = newQuads;
+                        _totalTriangles = newTris;
+                    }
+                }
+
+                // Publish snapshot on dirty mesh or 1Hz simulation tick
+                if (dirtyMeshes != null || microTick % 60 == 0)
+                {
+                    if (microTick % 60 == 0)
+                    {
+                        simTick++;
+                    }
+
                     var current = _snapshotBuffer.Current;
                     var updated = new WorldRenderSnapshot(
                         microTickIndex: microTick,
                         simulationTickIndex: simTick,
-                        dirtyMeshes: null,
+                        dirtyMeshes: dirtyMeshes,
                         pawns: current.Pawns,
                         environment: current.Environment);
 
@@ -234,11 +267,12 @@ public partial class MainWorld : Node3D
             string modeStr = _cameraController != null ? _cameraController.Mode.ToString() : "N/A";
 
             _hudLabel.Text =
-                $"Project Chimera — Phase 4 Voxel Engine\n" +
-                $"FPS: {fps} | Mode: {modeStr} (Press [Tab] or [H] to toggle)\n" +
+                $"Project Chimera — 3D Voxel Engine & Ecosystem\n" +
+                $"FPS: {fps} | Camera: {modeStr} (Press [Tab] or [H] to toggle)\n" +
                 $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0}\n" +
-                $"Commander Controls: WASD Pan | Q/E Elevation | MouseWheel Zoom | Right/Middle Mouse Orbit\n" +
-                $"Hero Controls: Mouse Look | WASD Walk | Space Jump";
+                $"Actions: [Left-Click] Mine Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
+                $"Commander: WASD Pan | Q/E Elevation | Scroll Zoom | Right-Drag Orbit\n" +
+                $"Hero: Mouse Look | WASD Move | Space Jump";
         }
     }
 

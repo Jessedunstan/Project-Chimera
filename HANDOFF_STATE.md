@@ -1,69 +1,71 @@
 # Project Chimera — Current Handoff State
 
-**Current Date / Session:** Phase 4 Milestone Completed & Fully Verified  
+**Current Date / Session:** Phase 5 Milestone Completed & Fully Verified  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Phase 4 Complete $\to$ Ready for Phase 5 (Creature ECS, Autonomous Pawns & Food Web Behavior in 3D)
+**Current Phase:** Phase 5 Complete (Voxel World, Interactive Mining/Placing, AABB Physics, Creature Projection, Workspace Skills)
 
 ---
 
-## 1. Verified Architecture Status (56/56 Tests Passing)
+## 1. Verified Architecture Status (74/74 Tests Passing)
 
-All foundational simulation layers and presentation voxel systems are implemented with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism:
+All foundational simulation layers, presentation systems, and interactive voxel editing are implemented with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism:
 
-1. **Pure C# 3D Voxel Engine & Greedy Meshing (`src/Chimera.Core/Voxels/`):**
-   - [`Voxel.cs`](src/Chimera.Core/Voxels/Voxel.cs): Unmanaged 8-byte struct with Dwarf Fortress `MaterialId`, Kelvin thermal state, bioluminescence byte, and simulation flags.
-   - [`ChunkCoord.cs`](src/Chimera.Core/Voxels/ChunkCoord.cs): 3D chunk coordinates with Manhattan distance and world space origin helpers.
-   - [`VoxelChunk.cs`](src/Chimera.Core/Voxels/VoxelChunk.cs): Contiguous unmanaged $16 \times 16 \times 16$ block grid with direct sampling from [`GeologicalStratigraphyGenerator.cs`](src/Chimera.Core/Macro/Geology/GeologicalStratigraphyGenerator.cs).
-   - [`ChunkNeighborhood.cs`](src/Chimera.Core/Voxels/ChunkNeighborhood.cs): Seamless cross-chunk neighbor voxel sampling enabling boundary face culling between adjacent chunks.
-   - [`VoxelColorPalette.cs`](src/Chimera.Core/Voxels/VoxelColorPalette.cs): Dwarf Fortress material albedo lookup combined with continuous Planckian blackbody thermal radiation and alpha-encoded bioluminescence.
-   - [`ChunkMeshData.cs`](src/Chimera.Core/Voxels/ChunkMeshData.cs): Contiguous vertex, normal, color, UV, and index buffers designed for zero-allocation cross-thread exchange.
-   - [`GreedyVoxelMesher.cs`](src/Chimera.Core/Voxels/GreedyVoxelMesher.cs): Zero-steady-state-allocation 3D greedy meshing algorithm reducing polygon count by up to 90% while respecting material boundaries, temperature gradients, and bioluminescence.
+1. **Workspace Skills & Guardrails (`.agents/skills/`):**
+   - [`chimera-invariants`](.agents/skills/chimera-invariants/SKILL.md): Enforces zero Godot references in Core, discrete 60Hz ticks, zero steady-state heap allocations, and lock-free `DoubleBufferedSnapshot`.
+   - [`chimera-swarm-protocol`](.agents/skills/chimera-swarm-protocol/SKILL.md): Standard operating runbook for defining and coordinating the 8-role swarm safely without triggering 429 quota exhaustion.
+   - [`chimera-toolchain`](.agents/skills/chimera-toolchain/SKILL.md): Portable .NET 8 SDK, Godot 4.7.2 Mono, and test execution procedures.
+   - [`AGENTS.md`](AGENTS.md) & [`docs/SWARM_ROSTER.md`](docs/SWARM_ROSTER.md): Always-on workspace rule guaranteeing mandatory session bootstrap.
 
-2. **Presentation Layer & Shaders (`src/Chimera.Presentation.Godot/`):**
-   - [`voxel_terrain.gdshader`](src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader): Godot 4 spatial shader with continuous chromatic adaptation, thermal emission glow, and bioluminescent boost.
-   - [`VoxelChunkNode.cs`](src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelChunkNode.cs): `StaticBody3D` managing `MeshInstance3D` (`ArrayMesh`) and `CollisionShape3D` (`ConcavePolygonShape3D`).
-   - [`VoxelWorldPresentation.cs`](src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs): Render consumer that reads [`DoubleBufferedSnapshot<WorldRenderSnapshot>`](src/Chimera.Core/Presentation/WorldRenderSnapshot.cs) lock-free, updating dirty chunk meshes and environmental shader uniforms.
-   - [`CameraController.cs`](src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs): Dual-mode camera supporting:
-     - **DF Commander Orbit / RTS Mode:** WASD planar pan, Q/E vertical elevation, mouse wheel zoom, right/middle-click orbit rotation.
-     - **1st / 3rd Person Hero Mode:** Tab hotkey toggle, mouse-look pitch/yaw, WASD avatar walk, Space jump, physical capsule avatar.
-   - [`MainWorld.cs`](src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs): Bootstraps environment sky, directional sun, generates natural Dwarf Fortress geological strata, initiates the background 60Hz simulation worker thread, and displays tactical HUD.
+2. **Sparse Voxel World & Dynamic Raycasting (`src/Chimera.Core/Voxels/`):**
+   - [`VoxelWorld.cs`](src/Chimera.Core/Voxels/VoxelWorld.cs): Sparse chunk manager with floor-division world-to-chunk coordinate translation, dirty neighbor boundary propagation, and deterministic `RemeshDirty`.
+   - [`VoxelRaycast.cs`](src/Chimera.Core/Voxels/VoxelRaycast.cs): Zero-allocation Amanatides & Woo 3D DDA raycaster computing exact hit voxel and adjacent placement cells.
+   - [`Voxel.cs`](src/Chimera.Core/Voxels/Voxel.cs), [`VoxelChunk.cs`](src/Chimera.Core/Voxels/VoxelChunk.cs), [`GreedyVoxelMesher.cs`](src/Chimera.Core/Voxels/GreedyVoxelMesher.cs), [`ChunkMeshData.cs`](src/Chimera.Core/Voxels/ChunkMeshData.cs).
 
-3. **Macro-Simulation Core (Dwarf Fortress Foundation):**
-   - Geological stratigraphy, raw material tensors, and historical chronicle ledger verified.
+3. **Deterministic Kinematics & AABB Collision (`src/Chimera.Core/Physics/`):**
+   - [`Aabb.cs`](src/Chimera.Core/Physics/Aabb.cs): Immutable AABB value type with intersection and containment tests.
+   - [`KinematicBodyState.cs`](src/Chimera.Core/Physics/KinematicBodyState.cs): Unmanaged feet-center state and collision flags.
+   - [`AabbVoxelCollider.cs`](src/Chimera.Core/Physics/AabbVoxelCollider.cs): Swept integer-cell voxel collision stepping at fixed 60Hz ($\Delta t = \frac{1}{60}\text{ s}$) with automatic 1-block step-up and anti-tunnelling guarantees.
 
-4. **Micro-Psychology & Autonomous Ecosystem (RimWorld & Rain World Layers):**
-   - Continuous mood model, mental break state machine, social affinity evaluator, trophic food web, and lethal crushing rain hazard cycles verified.
+4. **Creature Presentation Bridge (`src/Chimera.Core/Ecology/Agents/`):**
+   - [`CreatureAgent.cs`](src/Chimera.Core/Ecology/Agents/CreatureAgent.cs): Unmanaged blittable 3D creature and RimWorld pawn state.
+   - [`CreatureRenderProjector.cs`](src/Chimera.Core/Ecology/Agents/CreatureRenderProjector.cs): Zero-allocation projection of live simulation agents into [`PawnRenderState`](src/Chimera.Core/Presentation/WorldRenderSnapshot.cs) and [`EnvironmentalRenderState`](src/Chimera.Core/Presentation/WorldRenderSnapshot.cs).
+
+5. **Presentation Layer & Interactive Controls (`src/Chimera.Presentation.Godot/`):**
+   - [`voxel_terrain.gdshader`](src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader): Shader with thermal emission, bioluminescence, and chromatic adaptation.
+   - [`VoxelWorldPresentation.cs`](src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs): Subscribes to [`DoubleBufferedSnapshot<WorldRenderSnapshot>`](src/Chimera.Core/Presentation/WorldRenderSnapshot.cs), rendering greedy-meshed chunks and dynamic pawn capsule nodes.
+   - [`CameraController.cs`](src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs): DF Commander Orbit / RTS Mode + 1st/3rd Person Hero Mode.
+   - [`MainWorld.cs`](src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs): Interactive 3D voxel mining (Left-Click) and placing (Right-Click) streaming directly into the 60Hz simulation worker thread.
 
 ---
 
 ## 2. Invariants & Guardrails
-- **Model-View Decoupling:** `Chimera.Core` contains ZERO references to Godot classes or audio runtimes. Meshing and chunk logic in `Chimera.Core` use standard `System.Numerics`.
-- **Deterministic Discrete Ticks:** 60Hz micro-ticks (`ulong microTickIndex`), 1Hz simulation ticks.
+- **Model-View Decoupling:** `Chimera.Core` contains ZERO references to Godot classes or audio runtimes.
+- **Deterministic 60 Hz Micro-Ticks:** Discrete tick indexing (`ulong microTickIndex`), no variable floating-point `deltaTime`.
 - **Zero-Allocation Data-Oriented Design:** Inner loops operate over unmanaged structs and flat buffers (`Span<T>`).
 
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (56/56 Passing):**
+- **Unit & Concurrency Tests (74/74 Passing):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
   ```
 - **Headless Godot Engine Verification:**
   ```powershell
-  cd src\Chimera.Presentation.Godot
-  godot --headless --quit --verbose
+  $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+  cd src\Chimera.Presentation.Godot; godot --headless --quit --verbose
   ```
 
 ---
 
-## 4. Next Immediate Roadmap (Phase 5 Execution)
-1. **Pawn & Creature Presentation in 3D:**
-   - Visualizing RimWorld pawns and Rain World creatures (Batflies, Lizards, Slugcat avatar) with continuous biological sliders (size scaling $S^3$, bioluminescence emission, chromatic camouflage).
-2. **Interactive Voxel Manipulation:**
-   - Digging / Mining / Placing voxels in 3D with instant dynamic greedy remeshing of dirty chunks.
-3. **Environmental Cycles in Presentation:**
-   - Dynamic flood water level, rain particle visualizer, and shelter isolation doors during lethal crushing rain countdown.
+## 4. Next Immediate Roadmap (Phase 6 Execution)
+1. **Pawn Navigation & Pathfinding on Voxel Grid:**
+   - 3D jump-point / A* pathfinder navigating uneven voxel terrain and 1-block steps.
+2. **Food Web Realization:**
+   - Realized creature agents executing foraging, batfly hunting, and predator evasion behaviors in the 3D voxel space.
+3. **Shelter Doors & Hazard Sheltering:**
+   - Shelter entrances locking at $T-30s$, forcing creatures and pawns to seek shelter before lethal crushing rain onset.
 
 ---
 

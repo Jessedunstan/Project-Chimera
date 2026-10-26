@@ -1,0 +1,279 @@
+using System;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Chimera.Core.Common;
+using Chimera.Core.Voxels;
+
+namespace Chimera.Core.Physics;
+
+/// <summary>
+/// Deterministic fixed-timestep AABB-vs-voxel-grid kinematics (pure Core, zero heap allocation).
+/// <para>
+/// Voxel cell (x, y, z) occupies [x, x+1) × [y, y+1) × [z, z+1). Motion is resolved per axis in
+/// the order Y → X → Z using swept integer-cell layer scans, so arbitrarily large per-tick
+/// displacements cannot tunnel. Contacts snap EXACTLY onto the blocking voxel face; all occupancy
+/// queries shrink the body by <see cref="Skin"/> so resting face contact never counts as overlap
+/// (no sticking) and tiny float drift into a face is tolerated.
+/// </para>
+/// </summary>
+public static class AabbVoxelCollider
+{
+    /// <summary>Fixed micro-tick duration (1/60 s). There is intentionally no variable deltaTime.</summary>
+    public const float Dt = SimulationConstants.FixedMicroDeltaTime;
+
+    /// <summary>Contact tolerance used by occupancy queries (voxel units).</summary>
+    public const float Skin = 1e-4f;
+
+    /// <summary>Maximum automatic step-up height (voxel units).</summary>
+    public const float StepHeight = 1.0f;
+
+    private const int AxisX = 0;
+    private const int AxisY = 1;
+    private const int AxisZ = 2;
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by exactly one 60 Hz micro-tick against <paramref name="world"/>.
+    /// </summary>
+    public static void Step(IVoxelVolume world, ref KinematicBodyState body, in KinematicInput input)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        bool wasGrounded = body.IsGrounded;
+
+        // --- Velocity integration (semi-implicit Euler) ---
+        Vector2 dir = input.MoveDirection;
+        float lenSq = dir.X * dir.X + dir.Y * dir.Y;
+        if (lenSq > 1f)
+        {
+            float inv = 1f / MathF.Sqrt(lenSq);
+            dir = new Vector2(dir.X * inv, dir.Y * inv);
+        }
+
+        Vector3 v = body.Velocity;
+        v.X = dir.X * input.MoveSpeed;
+        v.Z = dir.Y * input.MoveSpeed;
+
+        if (input.Jump && wasGrounded)
+        {
+            v.Y = input.JumpVelocity;
+        }
+
+        v.Y -= input.Gravity * Dt;
+
+        float term = MathF.Abs(input.TerminalVelocity);
+        if (v.Y < -term) v.Y = -term;
+        else if (v.Y > term) v.Y = term;
+
+        Vector3 p = body.Position;
+        Vector3 h = body.HalfExtents;
+        float height = 2f * h.Y;
+        var flags = KinematicCollisionFlags.None;
+
+        // --- Y axis ---
+        float dy = v.Y * Dt;
+        if (dy != 0f)
+        {
+            Aabb box = Aabb.FromFeetCenter(p, h);
+            if (Sweep(world, box.Min, box.Max, AxisY, dy, out float face))
+            {
+                if (dy < 0f)
+                {
+                    p.Y = MathF.Min(p.Y, face);
+                    flags |= KinematicCollisionFlags.Grounded;
+                }
+                else
+                {
+                    p.Y = MathF.Max(p.Y, face - height);
+                    flags |= KinematicCollisionFlags.Ceiling;
+                }
+                v.Y = 0f;
+            }
+            else
+            {
+                p.Y += dy;
+            }
+        }
+
+        bool grounded = (flags & KinematicCollisionFlags.Grounded) != 0;
+
+        // --- X then Z ---
+        if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, grounded, ref flags))
+        {
+            v.X = 0f;
+            flags |= KinematicCollisionFlags.WallX;
+        }
+
+        if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, grounded, ref flags))
+        {
+            v.Z = 0f;
+            flags |= KinematicCollisionFlags.WallZ;
+        }
+
+        body.Position = p;
+        body.Velocity = v;
+        body.Flags = flags;
+    }
+
+    /// <summary>
+    /// Returns true if any solid voxel strictly overlaps <paramref name="bounds"/> (shrunk by <see cref="Skin"/>).
+    /// </summary>
+    public static bool Overlaps(IVoxelVolume world, in Aabb bounds)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        int x0 = FloorToInt(bounds.Min.X + Skin), x1 = FloorToInt(bounds.Max.X - Skin);
+        int y0 = FloorToInt(bounds.Min.Y + Skin), y1 = FloorToInt(bounds.Max.Y - Skin);
+        int z0 = FloorToInt(bounds.Min.Z + Skin), z1 = FloorToInt(bounds.Max.Z - Skin);
+        for (int y = y0; y <= y1; y++)
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (world.GetVoxel(x, y, z).IsSolid) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Horizontal axis move with Minecraft-style 1-voxel auto step-up. Returns true if motion was blocked.
+    /// </summary>
+    private static bool MoveHorizontal(
+        IVoxelVolume world, ref Vector3 p, Vector3 h, int axis, float d, bool grounded, ref KinematicCollisionFlags flags)
+    {
+        if (d == 0f) return false;
+
+        float ext = axis == AxisX ? h.X : h.Z;
+        float pa = Get(p, axis);
+        Aabb box = Aabb.FromFeetCenter(p, h);
+
+        if (!Sweep(world, box.Min, box.Max, axis, d, out float face))
+        {
+            Set(ref p, axis, pa + d);
+            return false;
+        }
+
+        float contact = d > 0f ? MathF.Max(pa, face - ext) : MathF.Min(pa, face + ext);
+
+        if (grounded && StepHeight > 0f)
+        {
+            // Headroom: can the body rise StepHeight in place?
+            if (!Sweep(world, box.Min, box.Max, AxisY, StepHeight, out _))
+            {
+                Vector3 raised = p;
+                raised.Y += StepHeight;
+                Aabb rb = Aabb.FromFeetCenter(raised, h);
+
+                bool raisedBlocked = Sweep(world, rb.Min, rb.Max, axis, d, out float rFace);
+                float target = raisedBlocked
+                    ? (d > 0f ? MathF.Max(pa, rFace - ext) : MathF.Min(pa, rFace + ext))
+                    : pa + d;
+
+                if (MathF.Abs(target - pa) > MathF.Abs(contact - pa) + Skin)
+                {
+                    Set(ref raised, axis, target);
+
+                    // Settle back down onto the step top.
+                    Aabb sb = Aabb.FromFeetCenter(raised, h);
+                    if (Sweep(world, sb.Min, sb.Max, AxisY, -StepHeight, out float floorFace))
+                    {
+                        raised.Y = MathF.Min(raised.Y, floorFace);
+                    }
+                    else
+                    {
+                        raised.Y -= StepHeight;
+                    }
+
+                    p = raised;
+                    flags |= KinematicCollisionFlags.SteppedUp;
+                    return raisedBlocked;
+                }
+            }
+        }
+
+        Set(ref p, axis, contact);
+        return true;
+    }
+
+    /// <summary>
+    /// Swept layer scan along <paramref name="axis"/>. Scans integer voxel layers crossed by the leading
+    /// face over displacement <paramref name="delta"/>. Returns true with the blocking face coordinate in
+    /// <paramref name="face"/> on the first solid voxel within the perpendicular footprint.
+    /// </summary>
+    private static bool Sweep(IVoxelVolume world, Vector3 min, Vector3 max, int axis, float delta, out float face)
+    {
+        face = 0f;
+        if (delta == 0f) return false;
+
+        int a1 = axis == AxisX ? AxisY : AxisX;
+        int a2 = axis == AxisZ ? AxisY : AxisZ;
+
+        int aStart = FloorToInt(Get(min, a1) + Skin);
+        int aEnd = FloorToInt(Get(max, a1) - Skin);
+        int bStart = FloorToInt(Get(min, a2) + Skin);
+        int bEnd = FloorToInt(Get(max, a2) - Skin);
+
+        if (delta > 0f)
+        {
+            float hi = Get(max, axis);
+            int first = CeilToInt(hi - Skin);
+            int last = CeilToInt(hi + delta) - 1;
+            for (int layer = first; layer <= last; layer++)
+            {
+                if (LayerSolid(world, axis, layer, a1, aStart, aEnd, bStart, bEnd))
+                {
+                    face = layer;
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            float lo = Get(min, axis);
+            int first = FloorToInt(lo + Skin) - 1;
+            int last = FloorToInt(lo + delta);
+            for (int layer = first; layer >= last; layer--)
+            {
+                if (LayerSolid(world, axis, layer, a1, aStart, aEnd, bStart, bEnd))
+                {
+                    face = layer + 1;
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool LayerSolid(
+        IVoxelVolume world, int axis, int layer, int a1, int aStart, int aEnd, int bStart, int bEnd)
+    {
+        for (int a = aStart; a <= aEnd; a++)
+        {
+            for (int b = bStart; b <= bEnd; b++)
+            {
+                int x, y, z;
+                switch (axis)
+                {
+                    case AxisX: x = layer; y = a; z = b; break;           // a1 = Y, a2 = Z
+                    case AxisY: x = a; y = layer; z = b; break;           // a1 = X, a2 = Z
+                    default: x = a; y = b; z = layer; break;              // a1 = X, a2 = Y
+                }
+                if (world.GetVoxel(x, y, z).IsSolid) return true;
+            }
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float Get(Vector3 v, int axis) => axis == AxisX ? v.X : axis == AxisY ? v.Y : v.Z;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Set(ref Vector3 v, int axis, float value)
+    {
+        if (axis == AxisX) v.X = value;
+        else if (axis == AxisY) v.Y = value;
+        else v.Z = value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FloorToInt(float f) => (int)MathF.Floor(f);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CeilToInt(float f) => (int)MathF.Ceiling(f);
+}

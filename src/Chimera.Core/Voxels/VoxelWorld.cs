@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
+
+namespace Chimera.Core.Voxels;
+
+/// <summary>
+/// Sparse, unbounded voxel world composed of 16x16x16 <see cref="VoxelChunk"/>s keyed by <see cref="ChunkCoord"/>.
+/// All public voxel accessors take WORLD coordinates; negative coordinates use floor division
+/// (e.g. world x = -1 maps to chunk -1, local 15).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Dirty tracking: any voxel edit marks its owning chunk dirty. If the edited voxel lies on a chunk border
+/// (local 0 or 15 on any axis) the corresponding existing face-neighbor chunk(s) are also marked dirty, because
+/// their boundary faces are culled against the edited voxel.
+/// </para>
+/// <para>
+/// Mesh ownership (see <see cref="RemeshDirty"/>): a FRESH <see cref="ChunkMeshData"/> is allocated for every
+/// remeshed chunk. Once appended to the output list the world never touches that instance again, so it is safe to
+/// hand it to the presentation layer through a <c>DoubleBufferedSnapshot&lt;T&gt;</c> and treat it as immutable.
+/// The allocation happens only on edit / generation events (not per tick), so steady-state simulation loops stay
+/// allocation-free.
+/// </para>
+/// <para>Not thread-safe: mutate and remesh from the simulation thread only.</para>
+/// </remarks>
+public sealed class VoxelWorld : IVoxelVolume
+{
+    // Chunk dimensions are 16 on every axis -> shift by 4 / mask by 15 gives floor division for negatives.
+    private const int ChunkShift = 4;
+    private const int ChunkMask = VoxelChunk.SizeX - 1;
+    private const int MaxLocal = VoxelChunk.SizeX - 1;
+
+    private static readonly Comparison<ChunkCoord> DirtyOrderComparison = CompareYZX;
+
+    private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
+    private readonly List<ChunkCoord> _dirtyScratch = new();
+
+    /// <summary>Number of chunks currently resident in the world.</summary>
+    public int ChunkCount => _chunks.Count;
+
+    /// <summary>Read-only view of the resident chunks (iteration order is NOT deterministic; sort if needed).</summary>
+    public IReadOnlyDictionary<ChunkCoord, VoxelChunk> Chunks => _chunks;
+
+    /// <summary>Converts a world voxel coordinate to its owning chunk coordinate and local (0..15) coordinates.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ChunkCoord WorldToChunk(int worldX, int worldY, int worldZ, out int localX, out int localY, out int localZ)
+    {
+        localX = worldX & ChunkMask;
+        localY = worldY & ChunkMask;
+        localZ = worldZ & ChunkMask;
+        return new ChunkCoord(worldX >> ChunkShift, worldY >> ChunkShift, worldZ >> ChunkShift);
+    }
+
+    /// <summary>Returns the voxel at WORLD coordinates; Air for unloaded chunks.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Voxel GetVoxel(int x, int y, int z)
+    {
+        ChunkCoord coord = WorldToChunk(x, y, z, out int lx, out int ly, out int lz);
+        return _chunks.TryGetValue(coord, out VoxelChunk? chunk) ? chunk.GetVoxel(lx, ly, lz) : Voxel.Air;
+    }
+
+    /// <summary>
+    /// Writes a voxel at WORLD coordinates. Creates the owning chunk on demand (except when writing Air into an
+    /// unloaded chunk, which is a no-op). Returns true if the stored voxel actually changed.
+    /// </summary>
+    public bool SetVoxel(int worldX, int worldY, int worldZ, in Voxel voxel)
+    {
+        ChunkCoord coord = WorldToChunk(worldX, worldY, worldZ, out int lx, out int ly, out int lz);
+
+        if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+        {
+            if (voxel.IsAir)
+            {
+                return false; // Unloaded space is already Air.
+            }
+
+            chunk = GetOrCreateChunk(coord);
+        }
+
+        if (!chunk.SetVoxel(lx, ly, lz, voxel))
+        {
+            return false;
+        }
+
+        // VoxelChunk.SetVoxel already marked the owner dirty; now dirty border neighbors.
+        if (lx == 0) MarkDirtyIfPresent(coord.Step(-1, 0, 0));
+        else if (lx == MaxLocal) MarkDirtyIfPresent(coord.Step(1, 0, 0));
+
+        if (ly == 0) MarkDirtyIfPresent(coord.Step(0, -1, 0));
+        else if (ly == MaxLocal) MarkDirtyIfPresent(coord.Step(0, 1, 0));
+
+        if (lz == 0) MarkDirtyIfPresent(coord.Step(0, 0, -1));
+        else if (lz == MaxLocal) MarkDirtyIfPresent(coord.Step(0, 0, 1));
+
+        return true;
+    }
+
+    /// <summary>Mines (removes) the non-air voxel at WORLD coordinates, replacing it with Air.</summary>
+    /// <param name="minedMaterial">Material that was removed, or <see cref="MaterialId.None"/> on failure.</param>
+    /// <returns>True if a non-air voxel was removed.</returns>
+    public bool MineVoxel(int worldX, int worldY, int worldZ, out MaterialId minedMaterial)
+    {
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsAir)
+        {
+            minedMaterial = MaterialId.None;
+            return false;
+        }
+
+        minedMaterial = current.Material;
+        return SetVoxel(worldX, worldY, worldZ, Voxel.Air);
+    }
+
+    /// <summary>Places a solid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
+    /// <returns>True if the voxel was placed.</returns>
+    public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material)
+    {
+        if (material == MaterialId.None)
+        {
+            return false;
+        }
+
+        if (!GetVoxel(worldX, worldY, worldZ).IsAir)
+        {
+            return false;
+        }
+
+        return SetVoxel(worldX, worldY, worldZ, Voxel.CreateSolid(material));
+    }
+
+    /// <summary>Returns the chunk at <paramref name="coord"/>, creating an empty (dirty) chunk if absent.</summary>
+    public VoxelChunk GetOrCreateChunk(ChunkCoord coord)
+    {
+        if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+        {
+            chunk = new VoxelChunk(coord);
+            _chunks.Add(coord, chunk);
+        }
+
+        return chunk;
+    }
+
+    /// <summary>Tries to fetch a resident chunk without creating it.</summary>
+    public bool TryGetChunk(ChunkCoord coord, [NotNullWhen(true)] out VoxelChunk? chunk)
+    {
+        return _chunks.TryGetValue(coord, out chunk);
+    }
+
+    /// <summary>
+    /// Populates every chunk in the inclusive box [<paramref name="minChunk"/>, <paramref name="maxChunk"/>] from the
+    /// geological stratigraphy generator. Existing resident face-neighbors outside the box are marked dirty because
+    /// their boundary faces may change. Returns the number of chunks generated.
+    /// </summary>
+    public int GenerateRegion(GeologicalStratigraphyGenerator stratigraphy, ChunkCoord minChunk, ChunkCoord maxChunk)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+
+        if (minChunk.X > maxChunk.X || minChunk.Y > maxChunk.Y || minChunk.Z > maxChunk.Z)
+        {
+            throw new ArgumentException("minChunk must be component-wise <= maxChunk.", nameof(minChunk));
+        }
+
+        int generated = 0;
+        for (int cy = minChunk.Y; cy <= maxChunk.Y; cy++)
+        {
+            for (int cz = minChunk.Z; cz <= maxChunk.Z; cz++)
+            {
+                for (int cx = minChunk.X; cx <= maxChunk.X; cx++)
+                {
+                    var coord = new ChunkCoord(cx, cy, cz);
+                    GetOrCreateChunk(coord).PopulateFromStratigraphy(stratigraphy);
+                    generated++;
+
+                    if (cx == minChunk.X) MarkDirtyIfPresent(coord.Step(-1, 0, 0));
+                    if (cx == maxChunk.X) MarkDirtyIfPresent(coord.Step(1, 0, 0));
+                    if (cy == minChunk.Y) MarkDirtyIfPresent(coord.Step(0, -1, 0));
+                    if (cy == maxChunk.Y) MarkDirtyIfPresent(coord.Step(0, 1, 0));
+                    if (cz == minChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, -1));
+                    if (cz == maxChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, 1));
+                }
+            }
+        }
+
+        return generated;
+    }
+
+    /// <summary>
+    /// Re-meshes every dirty chunk (seamless boundary culling against its 6 face-neighbors), clears the dirty flags,
+    /// and appends one mesh per chunk to <paramref name="output"/> in deterministic order (sorted by Y, then Z, then X).
+    /// </summary>
+    /// <remarks>
+    /// Ownership: each appended <see cref="ChunkMeshData"/> is a freshly allocated instance owned by the caller.
+    /// The world retains no reference and never mutates it afterwards, so it may be published to presentation
+    /// via a snapshot without copying. Empty chunks still emit an (empty) mesh so presentation can clear geometry.
+    /// </remarks>
+    /// <returns>Number of chunks re-meshed.</returns>
+    public int RemeshDirty(GreedyVoxelMesher mesher, List<ChunkMeshData> output)
+    {
+        ArgumentNullException.ThrowIfNull(mesher);
+        ArgumentNullException.ThrowIfNull(output);
+
+        _dirtyScratch.Clear();
+        foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in _chunks)
+        {
+            if (pair.Value.IsDirty)
+            {
+                _dirtyScratch.Add(pair.Key);
+            }
+        }
+
+        if (_dirtyScratch.Count == 0)
+        {
+            return 0;
+        }
+
+        _dirtyScratch.Sort(DirtyOrderComparison);
+
+        for (int i = 0; i < _dirtyScratch.Count; i++)
+        {
+            ChunkCoord coord = _dirtyScratch[i];
+            VoxelChunk chunk = _chunks[coord];
+
+            var neighborhood = new ChunkNeighborhood(
+                chunk,
+                neighborNegX: FindChunk(coord.Step(-1, 0, 0)),
+                neighborPosX: FindChunk(coord.Step(1, 0, 0)),
+                neighborNegY: FindChunk(coord.Step(0, -1, 0)),
+                neighborPosY: FindChunk(coord.Step(0, 1, 0)),
+                neighborNegZ: FindChunk(coord.Step(0, 0, -1)),
+                neighborPosZ: FindChunk(coord.Step(0, 0, 1)));
+
+            var mesh = new ChunkMeshData();
+            mesher.GenerateMesh(chunk, mesh, neighborhood);
+            chunk.IsDirty = false;
+            output.Add(mesh);
+        }
+
+        int count = _dirtyScratch.Count;
+        _dirtyScratch.Clear();
+        return count;
+    }
+
+    /// <summary>Counts chunks currently flagged dirty.</summary>
+    public int CountDirty()
+    {
+        int count = 0;
+        foreach (VoxelChunk chunk in _chunks.Values)
+        {
+            if (chunk.IsDirty)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private VoxelChunk? FindChunk(ChunkCoord coord)
+    {
+        return _chunks.TryGetValue(coord, out VoxelChunk? chunk) ? chunk : null;
+    }
+
+    private void MarkDirtyIfPresent(ChunkCoord coord)
+    {
+        if (_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+        {
+            chunk.IsDirty = true;
+        }
+    }
+
+    private static int CompareYZX(ChunkCoord a, ChunkCoord b)
+    {
+        int c = a.Y.CompareTo(b.Y);
+        if (c != 0) return c;
+        c = a.Z.CompareTo(b.Z);
+        if (c != 0) return c;
+        return a.X.CompareTo(b.X);
+    }
+}

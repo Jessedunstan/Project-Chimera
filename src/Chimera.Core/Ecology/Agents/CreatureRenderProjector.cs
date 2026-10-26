@@ -1,0 +1,122 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.MathEngine.Biology;
+using Chimera.Core.Presentation;
+
+namespace Chimera.Core.Ecology.Agents;
+
+/// <summary>
+/// Pure-C# bridge projecting live creature/pawn simulation state and the environmental hazard cycle
+/// into presentation render-snapshot structs (<see cref="PawnRenderState"/>,
+/// <see cref="EnvironmentalRenderState"/>). The Godot layer consumes only those structs.
+/// </summary>
+/// <remarks>
+/// Deterministic and allocation-free: no LINQ, no boxing, no captured closures.
+/// Non-finite inputs (NaN / Infinity) are sanitized so a corrupted agent can never poison the renderer.
+/// </remarks>
+public static class CreatureRenderProjector
+{
+    /// <summary>Minimum body-size slider (mirrors <see cref="PhysiologicalParameters"/> clamp).</summary>
+    public const float MinBodySize = 0.1f;
+
+    /// <summary>Maximum body-size slider (mirrors <see cref="PhysiologicalParameters"/> clamp).</summary>
+    public const float MaxBodySize = 5.0f;
+
+    /// <summary>
+    /// Kinetic crush force (N) at which the rain is rendered at full intensity.
+    /// Matches the onset force of <see cref="RainHazardPhase.LethalDownpour"/> in <see cref="EnvironmentalHazardCycle"/>.
+    /// </summary>
+    public const float FullRainCrushForceNewtons = 15000.0f;
+
+    /// <summary>
+    /// Projects all live agents into <paramref name="output"/> in input order.
+    /// Dead agents (<see cref="CreatureAgent.IsAlive"/> == false) are skipped.
+    /// If <paramref name="output"/> is smaller than the live agent count, projection stops when it is full
+    /// (deterministic truncation, no exception).
+    /// </summary>
+    public static void Project(ReadOnlySpan<CreatureAgent> agents, Span<PawnRenderState> output, out int written)
+    {
+        int count = 0;
+        int capacity = output.Length;
+
+        for (int i = 0; i < agents.Length && count < capacity; i++)
+        {
+            ref readonly CreatureAgent agent = ref agents[i];
+            if (!agent.IsAlive)
+                continue;
+
+            output[count++] = ProjectAgent(in agent);
+        }
+
+        written = count;
+    }
+
+    /// <summary>Projects a single agent (alive or not) to its render state.</summary>
+    public static PawnRenderState ProjectAgent(in CreatureAgent agent)
+    {
+        float scale = ComputeVisualScale(agent.BodySizeSlider);
+
+        return new PawnRenderState(
+            EntityId: agent.EntityId,
+            Position: agent.Position,
+            RotationEuler: new Vector3(0.0f, Sanitize(agent.HeadingRadians, 0.0f), 0.0f),
+            Scale: new Vector3(scale, scale, scale),
+            BaseColor: new Vector4(
+                Clamp01(agent.BaseColorRgb.X),
+                Clamp01(agent.BaseColorRgb.Y),
+                Clamp01(agent.BaseColorRgb.Z),
+                1.0f),
+            BioluminescenceIntensity: Clamp01(agent.BioluminescenceSlider),
+            StressLevel: ComputeStress(in agent),
+            IsInMentalBreak: agent.IsInMentalBreak);
+    }
+
+    /// <summary>
+    /// Linear visual scale = body-size slider S, clamped to the physiology slider range.
+    /// Because the render scale is linear in S, rendered volume scales with S^3, matching the
+    /// allometric mass law <see cref="MetabolismMath.CalculateMass"/> (M = BaseMass * S^3).
+    /// </summary>
+    public static float ComputeVisualScale(float bodySizeSlider)
+    {
+        return Math.Clamp(Sanitize(bodySizeSlider, 1.0f), MinBodySize, MaxBodySize);
+    }
+
+    /// <summary>
+    /// Stress scalar [0..1]. Pawns: 1 - mood (Micro psychology mood in [0..1]).
+    /// Non-pawn creatures: the fear drive.
+    /// </summary>
+    public static float ComputeStress(in CreatureAgent agent)
+    {
+        return agent.IsPawn ? Clamp01(1.0f - Sanitize(agent.Mood, 1.0f)) : Clamp01(agent.Fear);
+    }
+
+    /// <summary>
+    /// Projects the current state of the real <see cref="EnvironmentalHazardCycle"/>.
+    /// <list type="bullet">
+    /// <item><c>RainIntensity</c> = KineticCrushForce / <see cref="FullRainCrushForceNewtons"/>, clamped [0..1]
+    /// (0 when clear, ~0.1 at end of flood drizzle, 1 during lethal downpour).</item>
+    /// <item><c>HazardTimeRemainingSeconds</c> = seconds until lethal downpour onset
+    /// (CycleDuration + FloodOnset - timer), clamped at 0.</item>
+    /// </list>
+    /// </summary>
+    public static EnvironmentalRenderState ProjectEnvironment(EnvironmentalHazardCycle cycle)
+    {
+        ArgumentNullException.ThrowIfNull(cycle);
+
+        int lethalStart = cycle.CycleDurationSeconds + EnvironmentalHazardCycle.FloodOnsetDurationSeconds;
+        int remaining = Math.Max(0, lethalStart - cycle.CurrentCycleTimerSeconds);
+
+        return new EnvironmentalRenderState(
+            AmbientTemperatureK: cycle.AmbientTemperatureKelvin,
+            RainIntensity: Clamp01(cycle.KineticCrushForceNewtons / FullRainCrushForceNewtons),
+            FloodWaterLevel: cycle.FloodLevelMeters,
+            TremorIntensity: Clamp01(cycle.TremorIntensity),
+            LethalCrushingRainActive: cycle.CurrentPhase == RainHazardPhase.LethalDownpour,
+            HazardTimeRemainingSeconds: remaining);
+    }
+
+    private static float Clamp01(float value) => float.IsFinite(value) ? Math.Clamp(value, 0.0f, 1.0f) : 0.0f;
+
+    private static float Sanitize(float value, float fallback) => float.IsFinite(value) ? value : fallback;
+}
