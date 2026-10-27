@@ -1,0 +1,105 @@
+---
+title: "Sparse Voxel Engine, Raycasting & Swept AABB Physics"
+category: "simulation"
+status: "stable"
+last_updated: "2026-10-27"
+owner_role: "df-simulation"
+source_files:
+  - "src/Chimera.Core/Voxels/VoxelWorld.cs"
+  - "src/Chimera.Core/Voxels/VoxelChunk.cs"
+  - "src/Chimera.Core/Voxels/VoxelRaycast.cs"
+  - "src/Chimera.Core/Physics/AabbVoxelCollider.cs"
+  - "src/Chimera.Core/Navigation/VoxelPathfinder.cs"
+depends_on:
+  - "wiki/architecture/application_block_diagram.md"
+  - "wiki/architecture/model_view_isolation.md"
+---
+
+# Sparse Voxel Engine, Raycasting & Swept AABB Physics (Minecraft Core)
+
+[Wiki Home](../README.md) > Simulation > Voxels & Kinematics
+
+---
+
+## 1. Overview & Minecraft Java Core Lineage
+
+Project Chimera implements a high-performance 3D voxel sandbox engine designed as an extensible, pure C# evolution of **Minecraft Java Core**:
+- **Sparse Chunk Management:** Unbounded worlds divided into $16 \times 16 \times 16$ voxel chunks.
+- **Fast 3D DDA Raycasting:** Zero-allocation Amanatides & Woo ray traverser.
+- **Swept AABB Kinematics:** Fixed 60 Hz physics with integer-cell collision stepping, 1-block auto-step-up, and anti-tunneling guarantees.
+- **3D Voxel Pathfinder:** A* pathfinding with Euclidean heuristics, multi-level step-ups, and gravity drops.
+
+---
+
+## 2. Coordinate System & Floor Division
+
+Chunks are indexed by [`ChunkCoord`](../../src/Chimera.Core/Voxels/ChunkCoord.cs) $(X, Y, Z)$.  
+To correctly handle negative world coordinates without off-by-one errors, bitwise arithmetic with floor division is used:
+
+```csharp
+public static ChunkCoord WorldToChunk(int worldX, int worldY, int worldZ, out int localX, out int localY, out int localZ)
+{
+    int cx = worldX >> 4;
+    int cy = worldY >> 4;
+    int cz = worldZ >> 4;
+    localX = worldX & 15;
+    localY = worldY & 15;
+    localZ = worldZ & 15;
+    return new ChunkCoord(cx, cy, cz);
+}
+```
+
+```
+World X:  -17  -16  -15  ...   -1    0    1   ...   15   16   17
+Chunk X:   -2   -1   -1  ...   -1    0    0   ...    0    1    1
+Local X:   15    0    1  ...   15    0    1   ...   15    0    1
+```
+
+---
+
+## 3. Amanatides & Woo 3D DDA Raycasting (`VoxelRaycast.cs`)
+
+Voxel raycasting for mining, placement, and line-of-sight is solved using the canonical Amanatides & Woo Fast Voxel Traversal algorithm:
+- Operates in $O(\Delta x + \Delta y + \Delta z)$ discrete voxel steps.
+- Guarantees zero heap allocation.
+- Computes both the target voxel (`HitVoxel`) and the preceding empty voxel (`PlacementVoxel`) for instant block placement.
+
+---
+
+## 4. Swept AABB Physics & Anti-Tunneling (`AabbVoxelCollider.cs`)
+
+Entities step at fixed $\Delta t = \frac{1}{60}\text{ s}$ through [`AabbVoxelCollider`](../../src/Chimera.Core/Physics/AabbVoxelCollider.cs):
+
+```mermaid
+flowchart TD
+    Step["Fixed Micro-Tick (dt = 1/60s)"] --> SweepX["1. Sweep X-Axis Velocity"]
+    SweepX --> CollideX{"Voxel Collision?"}
+    CollideX -->|Yes| ResolveX["Snap to Cell Boundary\nVx = 0"]
+    CollideX -->|No| AdvanceX["X += Vx * dt"]
+
+    AdvanceX --> SweepZ["2. Sweep Z-Axis Velocity"]
+    SweepZ --> CollideZ{"Voxel Collision?"}
+    CollideZ -->|Yes| ResolveZ["Snap to Cell Boundary\nVz = 0"]
+    CollideZ -->|No| AdvanceZ["Z += Vz * dt"]
+
+    AdvanceZ --> SweepY["3. Sweep Y-Axis Velocity (Gravity)"]
+    SweepY --> CollideY{"Floor / Ceiling Hit?"}
+    CollideY -->|Floor| Ground["Snap to Top of Voxel\nVy = 0, IsGrounded = true"]
+    CollideY -->|Ceiling| Ceil["Snap to Bottom of Voxel\nVy = 0"]
+    CollideY -->|Air| Fall["Y += Vy * dt\nIsGrounded = false"]
+```
+
+### 1-Block Auto-Step-Up:
+When moving horizontally against a 1-block voxel wall, if the clearance above the block is at least entity height ($\ge 2\text{ voxels}$), the collider smoothly elevates the kinematic body onto the upper ledge without stopping.
+
+---
+
+## 5. 3D Voxel Pathfinder (`VoxelPathfinder.cs`)
+
+The pathfinder runs a 3D A* search over the voxel grid:
+- **Heuristic:** 3D Euclidean distance $h = \sqrt{\Delta x^2 + \Delta y^2 + \Delta z^2}$.
+- **Movement Capabilities:**
+  * 4-directional horizontal traversal.
+  * 1-block upward step-up (requires $2\text{ blocks}$ vertical clearance).
+  * 1 to 3 block gravity drops.
+- **Zero-Allocation Pools:** Uses pre-allocated static node and heap pools for up to 1024 search nodes.

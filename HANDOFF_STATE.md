@@ -1,41 +1,49 @@
 # Project Chimera — Current Handoff State
 
-**Current Date / Session:** Phase 6 Completed & Audited; Phase 7 Realized Ecology Presentation Wired  
+**Current Date / Session:** Living Wiki & Multi-Agent Checkpoint System Established  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Phase 7 Underway (Realized Creatures, Shelter Bunker Presentation, Rain Hazard Cycle Live in Godot)
+**Current Phase:** Phase 7 Underway (Realized Creatures, Shelter Bunker Presentation, Rain Hazard Cycle Live in Godot)  
+**Wiki Status:** Fully initialized living wiki in `wiki/` with master block diagram, waterfall charts, and PRD in `docs/PRD_WIKI_SYSTEM.md`.
 
 ---
 
 ## 1. Verified Architecture Status (99/99 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, and dynamic ecology realization are implemented with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism:
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism:
 
-1. **Workspace Skills & Guardrails (`.agents/skills/`):**
+1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
+   - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
+   - [`chimera-assessor`](.agents/skills/chimera-assessor/SKILL.md): Strategic task triage engine. Assesses next implementation steps, evaluates cognitive complexity, routes model tiers, and branches deep research into isolated staging folders (`src/Staging/<Module>`).
+   - [`chimera-gap-analysis`](.agents/skills/chimera-gap-analysis/SKILL.md): Audits the delta between baseline code and newly created features against `docs/PRD_MASTER.md`.
+   - [`chimera-core-integrator`](.agents/skills/chimera-core-integrator/SKILL.md): "PRINCIPLE SKINNER" governance gatekeeper. Ingests candidate staging code, convenes the Committee of Specialists, enforces zero-allocation invariants, and issues behavioral course-corrections.
    - [`chimera-invariants`](.agents/skills/chimera-invariants/SKILL.md): Enforces zero Godot references in Core, discrete 60Hz ticks, zero steady-state heap allocations, and lock-free `DoubleBufferedSnapshot`.
-   - [`chimera-swarm-protocol`](.agents/skills/chimera-swarm-protocol/SKILL.md): Standard operating runbook for defining and coordinating the 8-role swarm safely without triggering 429 quota exhaustion.
-   - [`chimera-toolchain`](.agents/skills/chimera-toolchain/SKILL.md): Portable .NET 8 SDK, Godot 4.7.2 Mono, and test execution procedures.
-   - [`AGENTS.md`](AGENTS.md) & [`docs/SWARM_ROSTER.md`](docs/SWARM_ROSTER.md): Always-on workspace rule guaranteeing mandatory session bootstrap.
+   - [`chimera-swarm-protocol`](.agents/skills/chimera-swarm-protocol/SKILL.md): Runbook for defining and coordinating the 8-role swarm safely without triggering 429 quota exhaustion.
+   - [`chimera-toolchain`](.agents/skills/chimera-toolchain/SKILL.md): Local toolchain procedures (.NET 8 SDK, Godot 4.7.2 Mono, test execution).
+   - [`chimera-wiki-manager`](.agents/skills/chimera-wiki-manager/SKILL.md): Operational protocol enforcing atomic doc-code synchronization on add, modify, or delete, eliminating architectural drift across sessions.
+   - [`chimera-checkpoint-handoff`](.agents/skills/chimera-checkpoint-handoff/SKILL.md): Standardized protocol for checkpointing progress, closing out sessions, auditing invariants, and synthesizing reports for orchestrating agents.
 
-2. **3D Voxel Grid Pathfinder (`src/Chimera.Core/Navigation/`):**
-   - [`VoxelPathfinder.cs`](src/Chimera.Core/Navigation/VoxelPathfinder.cs): Fast 3D A* search with Euclidean heuristic, pre-allocated node/heap/hash pools (up to 1024 steps), zero steady-state heap allocations, 1-block step-up ascent with vertical ceiling clearance checks, and 1-to-3 block gravity drops.
+2. **Living Software Engineering Wiki (`wiki/`):**
+   - [`README.md`](wiki/README.md): Master navigation hub, C4 preview, waterfall overview, and system health status.
+   - [`architecture/application_block_diagram.md`](wiki/architecture/application_block_diagram.md): Complete C4 Level 2 Container and Level 3 Component diagrams detailing classes, structs, contracts, and data-flow across Core and Godot.
+   - [`architecture/model_view_isolation.md`](wiki/architecture/model_view_isolation.md): Model-View isolation patterns, `DoubleBufferedSnapshot<T>`, and threading guarantees.
+   - [`simulation/geology_and_materials.md`](wiki/simulation/geology_and_materials.md): Dwarf Fortress 4-tier stratigraphy and unmanaged mechanical yield tensors.
+   - [`simulation/psychology_and_social.md`](wiki/simulation/psychology_and_social.md): RimWorld continuous mood curves, mental break state machine, and thought memory pools.
+   - [`simulation/ecology_and_food_webs.md`](wiki/simulation/ecology_and_food_webs.md): Rain World food webs, trophic biomass, shelter dens, and rain hazard cycles.
+   - [`simulation/voxels_and_kinematics.md`](wiki/simulation/voxels_and_kinematics.md): Minecraft Java Core sparse chunk manager, 3D DDA raycasting, swept AABB physics, and 3D A* pathfinder.
+   - [`simulation/slider_math_engine.md`](wiki/simulation/slider_math_engine.md): Universal slider math, thermodynamics, reaction kinetics, and Kleiber's Law.
+   - [`presentation/godot_voxel_rendering.md`](wiki/presentation/godot_voxel_rendering.md): Godot 4 presentation, greedy chunk meshing, and custom multi-spectrum shaders.
+   - [`roadmap/waterfall_milestones.md`](wiki/roadmap/waterfall_milestones.md): Comprehensive waterfall lifecycle roadmap, phase dependencies, deliverables, and risk gates.
+   - [`meta/wiki_guidelines.md`](wiki/meta/wiki_guidelines.md): Living wiki rules, page schemas, and LLM atomic update protocol.
+   - [`meta/swarm_coordination.md`](wiki/meta/swarm_coordination.md): 8-role swarm roster, anti-429 policies, and cross-chat lifecycle.
 
-3. **Ecology Realization & Shelter Evacuation (`src/Chimera.Core/Ecology/Realization/`):**
-   - [`EcologyRealizer.cs`](src/Chimera.Core/Ecology/Realization/EcologyRealizer.cs): Evaluates on-screen 3D creature behaviors (`Idle`, `Hunting`, `Fleeing`, `ShelterSeeking`, `InShelter`, `Dead`) against trophic levels, continuous fear/aggression math, and environmental hazards with zero per-tick allocations. Includes proximity overshoot clamping.
-   - [`ShelterEvacuationController.cs`](src/Chimera.Core/Ecology/Realization/ShelterEvacuationController.cs): Manages shelter dens, entry thresholds, early exit (`TryExit`), emergency lockdown sealing, and lethal crush protection (>15,000 N).
-
-4. **Sparse Voxel World & Dynamic Raycasting (`src/Chimera.Core/Voxels/`):**
-   - [`VoxelWorld.cs`](src/Chimera.Core/Voxels/VoxelWorld.cs): Sparse chunk manager with floor-division world-to-chunk coordinate translation, dirty neighbor boundary propagation, and deterministic `RemeshDirty`.
-   - [`VoxelRaycast.cs`](src/Chimera.Core/Voxels/VoxelRaycast.cs): Zero-allocation Amanatides & Woo 3D DDA raycaster computing exact hit voxel and adjacent placement cells.
-   - [`Voxel.cs`](src/Chimera.Core/Voxels/Voxel.cs), [`VoxelChunk.cs`](src/Chimera.Core/Voxels/VoxelChunk.cs), [`GreedyVoxelMesher.cs`](src/Chimera.Core/Voxels/GreedyVoxelMesher.cs), [`ChunkMeshData.cs`](src/Chimera.Core/Voxels/ChunkMeshData.cs).
-
-5. **Deterministic Kinematics & AABB Collision (`src/Chimera.Core/Physics/`):**
-   - [`Aabb.cs`](src/Chimera.Core/Physics/Aabb.cs), [`KinematicBodyState.cs`](src/Chimera.Core/Physics/KinematicBodyState.cs), [`AabbVoxelCollider.cs`](src/Chimera.Core/Physics/AabbVoxelCollider.cs): Swept integer-cell voxel collision stepping at fixed 60Hz ($\Delta t = \frac{1}{60}\text{ s}$) with automatic 1-block step-up and anti-tunnelling guarantees.
-
-6. **Presentation Layer & Interactive Controls (`src/Chimera.Presentation.Godot/`):**
-   - [`voxel_terrain.gdshader`](src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader): Shader with thermal emission, bioluminescence, and chromatic adaptation.
-   - [`VoxelWorldPresentation.cs`](src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs): Subscribes to [`DoubleBufferedSnapshot<WorldRenderSnapshot>`](src/Chimera.Core/Presentation/WorldRenderSnapshot.cs), rendering greedy-meshed chunks and dynamic pawn capsule nodes.
-   - [`CameraController.cs`](src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs): DF Commander Orbit / RTS Mode + 1st/3rd Person Hero Mode.
-   - [`MainWorld.cs`](src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs): Interactive 3D voxel mining (Left-Click) and placing (Right-Click) streaming directly into the 60Hz simulation worker thread.
+3. **Core Simulation & Presentation Components:**
+   - [`VoxelWorld.cs`](src/Chimera.Core/Voxels/VoxelWorld.cs) & [`VoxelChunk.cs`](src/Chimera.Core/Voxels/VoxelChunk.cs): Sparse 16x16x16 chunk grid with floor-division world coordinate conversions.
+   - [`VoxelRaycast.cs`](src/Chimera.Core/Voxels/VoxelRaycast.cs): Amanatides & Woo Fast 3D DDA raycaster.
+   - [`AabbVoxelCollider.cs`](src/Chimera.Core/Physics/AabbVoxelCollider.cs): Fixed 60Hz swept AABB collision with 1-block auto-step-up.
+   - [`VoxelPathfinder.cs`](src/Chimera.Core/Navigation/VoxelPathfinder.cs): 3D A* search with Euclidean heuristic, pre-allocated pools, step-up ascent, and gravity drops.
+   - [`EcologyRealizer.cs`](src/Chimera.Core/Ecology/Realization/EcologyRealizer.cs): 60Hz evaluation of realized creature behaviors (Apex Predator, Prey, Scavenger).
+   - [`ShelterEvacuationController.cs`](src/Chimera.Core/Ecology/Realization/ShelterEvacuationController.cs): Shelter den refuge management and emergency lockdown sealing.
+   - [`MainWorld.cs`](src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs): Interactive 3D voxel sandbox, live simulation thread loop, greedy mesh rendering, and tactical HUD.
 
 ---
 
@@ -44,6 +52,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 - **Deterministic 60 Hz Micro-Ticks:** Discrete tick indexing (`ulong microTickIndex`), no variable floating-point `deltaTime`.
 - **Zero-Allocation Data-Oriented Design:** Inner loops operate over unmanaged structs and flat buffers (`Span<T>`).
 - **Lock-Free Presentation Bridge:** Godot renders snapshots published via `DoubleBufferedSnapshot<T>`.
+- **Atomic Wiki Synchronization:** Any change to classes, structs, or algorithms in `src/` must be atomically updated in `wiki/` within the same turn.
 
 ---
 
@@ -61,14 +70,11 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 
 ---
 
-## 4. Next Immediate Roadmap (Phase 7 Execution)
-1. **Presentation Hookup for Realized Creatures & Shelters:**
-   - Update `MainWorld.cs` to spawn active `CreatureAgent` instances (Predators, Prey, Scavengers) and a sample `ShelterDen`.
-   - Wire `EcologyRealizer` and `ShelterEvacuationController` into the 60 Hz background simulation thread loop.
-2. **Visual Shelter Den Presentation:**
-   - Render physical shelter den entrance blocks and doors in Godot that visibly transition to sealed/locked when `hazardCycle.SheltersLocked` is active.
-3. **AI Navigation Integration:**
-   - Connect realized creature agents to `VoxelPathfinder` so that when hunting, fleeing, or seeking shelter, creatures follow multi-point paths over 3D terrain and around obstacles instead of simple line-of-sight steering.
+## 4. Next Immediate Roadmap (Phase 7 Realized Ecology)
+1. **AI Navigation Integration:**
+   - Connect realized creature agents in `MainWorld.cs` to `VoxelPathfinder` so that hunting, fleeing, and shelter evacuation behaviors navigate multi-point 3D paths around obstacles and up 1-block steps.
+2. **Audio/Tactical Alert Hookup:**
+   - Trigger tremor audio rumbles and HUD alert banners when `EnvironmentalHazardCycle` enters `PrecycleTremor` and `WaterAccumulation`.
 
 ---
 

@@ -1,0 +1,129 @@
+---
+name: chimera-flow
+description: >-
+  The unified Project Chimera operating system and meta-skill ("FLOW"). Automates strategic task assessment
+  (triage & isolated deep-dive chat branching), intelligent multi-model LLM tier routing (Flash vs Pro),
+  continuous invariant checking, swarm dispatch with file isolation, automated test verification, gap analysis,
+  atomic living-wiki synchronization, and turn/context handoff watchdogs.
+---
+
+# Project Chimera — Master Operating System ("FLOW")
+
+The **FLOW Protocol** is the unified meta-skill that runs across every prompt, turn, and continuation in Project Chimera. It prevents human and AI fatigue, eliminates hallucinations, guarantees zero-allocation invariants, selects the most efficient model tiers, enforces isolated sandbox branching for deep-dive tasks, and ensures nothing slips through the cracks.
+
+```mermaid
+flowchart TD
+    Prompt[User Prompt / Continue] --> F0[1. FLOW-Assess: Strategic Task Triage & Branching Decision]
+    F0 --> F1[2. FLOW-Tier: Model Routing & Economics: Pro vs Flash]
+    F1 --> F2[3. FLOW-Guard: Invariant Pre-Flight Audit: 0 Godot, 60Hz, 0-Alloc]
+    F2 --> F3[4. FLOW-Swarm: Isolated Multi-Agent Dispatch with File Ownership]
+    F3 --> F4[5. FLOW-Verify: Automated Toolchain & Test Gates: dotnet test]
+    F4 --> F5[6. FLOW-Gap: Gap Analysis vs Baseline & PRD Coverage]
+    F5 --> F6[7. FLOW-Wiki: Atomic Living Wiki Synchronization]
+    F6 --> F7[8. FLOW-Watchdog: Turn Lifecycle & Progress Reporting]
+    F7 --> Response[Deliver Verified Response + Summary & Next Steps]
+```
+
+---
+
+## 1. FLOW-Assess: Strategic Task Triage & Branching Decision
+*(Powered by `chimera-assessor`)*
+
+Before any code is modified, the agent assesses the strategic nature of the objective:
+- **Local / Incremental Task:** Can be safely executed in the active chat and committed directly.
+- **Deep-Dive / Multi-Pass Research Task:**
+  - If a task involves mapping massive external game systems (e.g. all Dwarf Fortress geological, hydrologic, and temperature interactions, or RimWorld complex thought trees), or requires deep multi-pass refinement before hitting `Chimera.Core`, **BRANCH IT OUT**.
+  - **Staging Directory Isolation:** Code in branched chats must be written into `src/Staging/<SubsystemName>/` first.
+  - **Core Protection:** No unverified staging code enters `src/Chimera.Core/` until audited by `chimera-core-integrator`.
+
+---
+
+## 2. FLOW-Tier: Adaptive Model Selection & Economics
+
+Project Chimera optimizes token efficiency and reasoning depth by matching the cognitive demands of each stage to the correct model tier:
+
+| Stage / Task | Cognitive Demands | Optimal Model Tier | Rationale |
+|---|---|---|---|
+| **Pre-planning & Brainstorming** | Breadth, fast ideation, structuring | `flash` (or Parent Flash) | Rapid synthesis without consuming heavy reasoning quotas. |
+| **Deep Architecture & Invariant Math** | Flawless logic, DoD struct layout, formal proofs | `pro` | Zero tolerance for memory leaks, heap allocations in simulation loops, or race conditions. |
+| **Simulation Core Codegen (`df-sim`, `slider-math`, `rainworld`, `rimworld`)** | Strict unmanaged structs, discrete 60Hz ticks, pointer/Span safety | `pro` | Complex algorithmic correctness (e.g., 3D A*, swept AABB, Kleiber's Law, yield tensors). |
+| **Presentation & UI (`MainWorld.cs`, Shaders, HUD)** | Godot node bindings, double buffer snapshot consumption | `flash` or `inherit` | Standard API glue code, high token volume, low algorithmic risk. |
+| **Documentation & Reference Lookup (`reference-coordinator`, `rea-extractor`)** | Manifest extraction, markdown synthesis, wiki indexing | `flash` | Fast text processing, highly cost-efficient. |
+| **Independent Peer Review (`qa-peer-auditor`)** | Skeptical scrutiny, edge-case discovery, invariant auditing | `pro` | Auditing requires equal or higher cognitive capacity than the authoring agent. |
+
+### Subagent Invocation Rule
+When invoking subagents via `invoke_subagent`:
+- Pass `Model: 'pro'` for: `qa-peer-auditor`, `df-simulation`, `slider-math-engine`, `rainworld-ecosystem`, `rimworld-psychology`.
+- Pass `Model: 'flash'` for: `reference-coordinator`, `rea-extractor`, repetitive test harness scripting, or markdown maintenance.
+- If parent session is in Flash and a massive architectural pivot is required, notify the user to toggle the top-level model selector to Pro.
+
+---
+
+## 3. FLOW-Guard: Unbreakable Invariants Pre-Flight
+
+Before drafting or modifying any code, verify adherence to the 4 Immutable Pillars:
+1. **Model-View Decoupling:** `src/Chimera.Core` contains **0** references to Godot namespaces, scenes, or audio runtimes. Use `System.Numerics.Vector3`.
+2. **Discrete Tick Determinism:** All state transitions advance via discrete tick integers (`microTickIndex` @ 60Hz, `simulationTickIndex` @ 1Hz). Variable float `deltaTime` is strictly forbidden in Core.
+3. **Zero-Allocation Data-Oriented Design (DoD):** Inner simulation loops must operate on unmanaged structs and flat buffers (`Span<T>`). Zero heap allocations during steady-state ticks.
+4. **Lock-Free Double Buffering:** Presentation reads simulation state solely through `DoubleBufferedSnapshot<T>`. No direct shared memory mutation.
+
+---
+
+## 4. FLOW-Swarm: Safe Multi-Agent Coordination
+
+When delegating work to the 8 swarm roles:
+- **Strict File Isolation:** No two concurrent subagents may be assigned the same file. Each subagent prompt must list its owned file paths explicitly.
+- **Anti-429 Rate Limiting:** Stagger subagent invocations or dispatch in batches of 2-3 rather than launching all 8 simultaneously.
+- **Auditor Gate:** Always run `qa-peer-auditor` (`Model: 'pro'`) over modified files prior to finalizing milestone deliverables.
+
+---
+
+## 5. FLOW-Verify: Automated Test & Toolchain Gates
+
+Every code modification must be verified using the local toolchain:
+```powershell
+$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User");
+dotnet test Chimera.sln
+```
+If Godot presentation files were modified:
+```powershell
+$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User");
+cd src\Chimera.Presentation.Godot; godot --headless --quit --verbose
+```
+Any test regression or non-zero exit code halts the workflow immediately until resolved.
+
+---
+
+## 6. FLOW-Gap: Gap Analysis Audit
+*(Powered by `chimera-gap-analysis`)*
+
+Systematically tracks what existed vs what was created in the current run:
+- Assesses functional coverage delta against `docs/PRD_MASTER.md`.
+- Verifies that new simulation data structures have presentation snapshot bindings.
+- Logs deltas into `docs/GAP_ANALYSIS_LATEST.md` whenever major features land.
+
+---
+
+## 7. FLOW-Wiki: Atomic Living-Wiki Synchronization
+
+In the exact same turn that code, structs, contracts, or systems are modified:
+- Update the relevant page in `wiki/` (e.g. `wiki/architecture/`, `wiki/simulation/`, `wiki/presentation/`).
+- Update `wiki/README.md` system health counters.
+- Update `HANDOFF_STATE.md` to reflect new verified capabilities.
+Code and documentation must never drift across conversation sessions.
+
+---
+
+## 8. FLOW-Watchdog: Turn Lifecycle & Progress Reporting
+
+Conversations degrade past ~25-35 turns or when context memory exceeds comfortable thresholds.
+- **Turn Counter:** The agent internally tracks turn density.
+- **Initiate Progress Report:** At the conclusion of significant milestones or state transitions, execute the `Initiate progress report` call to compile the latest status, delta, and visualizations for the dedicated `PROGRESS REPORT` chat.
+- **Handoff Trigger:** When turn count approaches 25 turns, or when a major milestone is certified:
+  1. Compile snapshot into `HANDOFF_STATE.md`.
+  2. Issue the alert:
+     > 📦 **CONVERSATION HANDOFF READY (FLOW Watchdog)**  
+     > Optimal turn boundary reached. `HANDOFF_STATE.md` is compiled and verified. Open a fresh chat and paste the bootstrap prompt to continue with zero context drift.
+- **Response Ending Mandate:** Every reply must conclude with:
+  1. **Summary of Recent Actions**
+  2. **Next Planned Run / Immediate Next Steps**

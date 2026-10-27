@@ -1,0 +1,154 @@
+---
+title: "Project Chimera — Living Wiki Front Door & Master Index"
+category: "index"
+status: "stable"
+last_updated: "2026-10-27"
+owner_role: "reference-coordinator"
+source_files:
+  - "docs/PRD_MASTER.md"
+  - "HANDOFF_STATE.md"
+depends_on:
+  - "wiki/architecture/application_block_diagram.md"
+  - "wiki/roadmap/waterfall_milestones.md"
+---
+
+# Project Chimera — Living Software Engineering Wiki
+
+Welcome to the **Project Chimera Living Wiki**. This wiki is the definitive, continuously updated Single Source of Truth (SSOT) for the architecture, simulation models, mathematical specifications, presentation systems, and development roadmap of Project Chimera.
+
+---
+
+## 1. Executive Summary & Vision
+
+**Project Chimera** is a 3D Voxel Sandbox Simulation Engine built in **pure C# (.NET 8.0)** and presented via **Godot 4.7.2 Mono**. It synthesizes four legendary simulation paradigms into a single unified architecture:
+
+```mermaid
+flowchart TD
+    Chimera["PROJECT CHIMERA\n(Unified 3D Voxel Engine & Multi-Tier Simulation)"]
+    
+    MC["Minecraft Java Core\n(Voxel Sandboxing, Greedy Meshing,\nSwept AABB Kinematics, 3D Raycasting)"]
+    DF["Dwarf Fortress\n(Macro Geology, Raw Material Yield Tensors,\nHistorical Event Ledger, Deterministic Prng)"]
+    RW["RimWorld\n(Continuous Mood Curves, Mental Breaks,\nThought Memory Pools, Dynamic Social Webs)"]
+    RN["Rain World\n(Autonomous Food Webs, Trophic Biomass,\nFear/Aggression Dynamics, Lethal Rain Cycles)"]
+
+    Chimera --> MC
+    Chimera --> DF
+    Chimera --> RW
+    Chimera --> RN
+```
+
+### The Universal Slider Invariant
+> **"Everything is a continuous mathematical slider."**  
+> Entity properties, material densities, metabolic costs, magic spell vectors, and social bonds operate on continuous scales rather than hardcoded discrete branches. Scaling parameters automatically transforms physics, behaviors, particle properties, and shader uniforms.
+
+---
+
+## 2. Master Wiki Directory & Navigation Index
+
+```text
+wiki/
+├── 📖 README.md                                  # You are here (Home Hub & Master Index)
+├── 🏛️ architecture/
+│   ├── application_block_diagram.md             # Complete Class, Interface, & Struct Block Diagram
+│   └── model_view_isolation.md                  # Pure C# Core vs Godot 4 Presentation Decoupling
+├── 🔬 simulation/
+│   ├── geology_and_materials.md                 # DF 4-Tier Stratigraphy & Mechanical Yield Tensors
+│   ├── psychology_and_social.md                 # RimWorld Continuous Mood, FSM Breaks, & Social Webs
+│   ├── ecology_and_food_webs.md                 # Rain World Trophic Biomass, Shelters, & Rain Hazard
+│   ├── voxels_and_kinematics.md                 # Sparse Voxel Chunks, 3D DDA, Swept AABB, & 3D A*
+│   └── slider_math_engine.md                    # Universal Slider Math, Thermodynamics, & Kleiber's Law
+├── 🎮 presentation/
+│   └── godot_voxel_rendering.md                 # Godot 4 Greedy Chunk Meshing, Shaders, & Cameras
+├── 🗺️ roadmap/
+│   └── waterfall_milestones.md                  # Waterfall Roadmap, Phase Dependencies, & Risk Gates
+└── ⚙️ meta/
+    ├── wiki_guidelines.md                       # Living Wiki Protocol & Atomic Update Rules for LLMs
+    └── swarm_coordination.md                    # 8-Role Specialized Swarm & Cross-Chat Lifecycle
+```
+
+---
+
+## 3. High-Level Architecture Block Diagram Preview
+
+The system enforces strict Model-View isolation. `Chimera.Core` contains **ZERO** references to Godot assemblies or audio backends:
+
+```mermaid
+flowchart LR
+    subgraph SimulationCore["Chimera.Core (.NET 8 Pure C#)"]
+        direction TB
+        VoxelSim["VoxelWorld (16x16x16 Chunks)"]
+        NavSim["VoxelPathfinder (3D A* Grid)"]
+        PhysSim["AabbVoxelCollider (Swept AABB)"]
+        EcoSim["EcologyRealizer & FoodWeb"]
+        MoodSim["ContinuousMoodModel & FSM"]
+        GeoSim["GeologicalStratigraphy & Materials"]
+    end
+
+    subgraph MemoryBoundary["Lock-Free Atomic Bridge"]
+        DBS["DoubleBufferedSnapshot<WorldRenderSnapshot>\nInterlocked.Exchange / Volatile.Read"]
+    end
+
+    subgraph PresentationGodot["Chimera.Presentation.Godot (Godot 4.7.2 Mono)"]
+        direction TB
+        MW["MainWorld.cs (Bootstrap & Loop)"]
+        VWP["VoxelWorldPresentation (ArrayMeshes)"]
+        GVM["GreedyVoxelMesher (Quad Merging)"]
+        Cam["CameraController (RTS & Hero Orbit)"]
+        Shader["voxel_terrain.gdshader (Thermal/Biolum)"]
+    end
+
+    SimulationCore -->|Publishes 60 Hz State| DBS
+    DBS -->|Reads Immutable Frames| PresentationGodot
+```
+
+*For complete class hierarchies, structs, interfaces, and function signatures, see [wiki/architecture/application_block_diagram.md](architecture/application_block_diagram.md).*
+
+---
+
+## 4. Master Waterfall Roadmap Overview
+
+Development progresses through disciplined, sequential waterfall phases:
+
+```mermaid
+flowchart LR
+    P1["P1: Macro Sim\n(DF Geology/Ledgers)"] --> P2["P2: Micro Sim\n(RimWorld Mood)"]
+    P2 --> P3["P3: Ecology\n(Rain World Hazard)"]
+    P3 --> P4["P4: Slider Math\n(Thermodynamics)"]
+    P4 --> P5["P5: Voxel Sandbox\n(Minecraft Physics)"]
+    P5 --> P6["P6: 3D Pathfinder\n(A* Step-Up/Drops)"]
+    P6 --> P7["P7: Presentation\n(Realized Ecology/Godot)"]
+    P7 --> P8["P8: Narrative\n(Ollama Voice Pipeline)"]
+
+    style P1 fill:#2e7d32,color:#fff
+    style P2 fill:#2e7d32,color:#fff
+    style P3 fill:#2e7d32,color:#fff
+    style P4 fill:#2e7d32,color:#fff
+    style P5 fill:#2e7d32,color:#fff
+    style P6 fill:#2e7d32,color:#fff
+    style P7 fill:#f57f17,color:#fff
+    style P8 fill:#424242,color:#fff
+```
+
+*For milestone deliverables, acceptance criteria, and risk gates, see [wiki/roadmap/waterfall_milestones.md](roadmap/waterfall_milestones.md).*
+
+---
+
+## 5. How to Use & Maintain This Wiki
+
+### For Human Developers:
+- Use this index as the starting point for exploring subsystem documentation, architectural invariants, and the active development roadmap.
+- Every page contains verified links to concrete source code in `src/`.
+
+### For AI Agents & Subagents (`chimera-wiki-manager`):
+- **Consult Before Coding:** Always read relevant wiki pages before modifying code.
+- **Atomic Modification Invariant:** When you add, modify, or delete a class, struct, interface, or invariant in `src/`, you **must** update the corresponding wiki page and [wiki/architecture/application_block_diagram.md](architecture/application_block_diagram.md) in the **same conversational turn**.
+- **Run Verification First:** Never commit wiki updates that fail `dotnet test Chimera.sln`.
+- For full instructions, refer to [.agents/skills/chimera-wiki-manager/SKILL.md](../.agents/skills/chimera-wiki-manager/SKILL.md), [.agents/skills/chimera-flow/SKILL.md](../.agents/skills/chimera-flow/SKILL.md), and [wiki/meta/wiki_guidelines.md](meta/wiki_guidelines.md).
+
+---
+
+## 6. Current System Health & Verification Status
+- **Unit & Concurrency Tests:** `99 / 99 Passing (100%)`  
+- **Compiler Warnings:** `0`  
+- **Model-View Purity:** `Zero Godot references in Chimera.Core`  
+- **Active Milestone:** `Phase 7 Realized Ecology Presentation`

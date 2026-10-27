@@ -31,6 +31,25 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Env
 - Zero steady-state heap allocation in inner simulation loops; unmanaged structs + `Span<T>`.
 - Presentation reads simulation state only through `DoubleBufferedSnapshot<T>`.
 
-## 5. Handoff
-At milestone completion, update `HANDOFF_STATE.md` per `HANDOFF_PROTOCOL.md`, including the swarm bootstrap
-reminder in the next-session prompt.
+## 5. Handoff & Context Degradation Protocol
+- Best-by limit: 25-35 turns or milestone completion.
+- When approaching limit, compile `HANDOFF_STATE.md` per `HANDOFF_PROTOCOL.md`, alert the user, and supply the fresh-boot prompt.
+
+## 6. The FLOW Master Protocol (Execute on EVERY Prompt & Continue)
+All actions must follow the 8-stage FLOW sequence (.agents/skills/chimera-flow/SKILL.md):
+1. **FLOW-Assess (Triage & Isolation):** Assess next steps via `chimera-assessor`. If research/refinement is exhaustive or multi-pass, branch to an isolated chat and staging folder (`src/Staging/<Module>`); never commit unverified code to Core.
+2. **FLOW-Tier (Model Economics):** Select optimal model tiers for subagents:
+   - `Model: 'pro'` for: `qa-peer-auditor`, `df-simulation`, `slider-math-engine`, `rainworld-ecosystem`, `rimworld-psychology`.
+   - `Model: 'flash'` for: `reference-coordinator`, `rea-extractor`, docs, and boilerplate.
+   - Advise the user if switching the top-level session model to Pro is needed for major architectural decisions.
+3. **FLOW-Guard (Invariants):** Verify 0 Godot references in Core, 60Hz discrete ticks, 0 heap allocs in DoD loops, and lock-free snapshots.
+4. **FLOW-Swarm (Isolation):** Enforce strict file ownership per subagent; no concurrent file collisions.
+5. **FLOW-Verify (Test Gates):** Run `dotnet test Chimera.sln` on any code change. Run headless Godot if presentation changed.
+6. **FLOW-Gap (Delta Audit):** Assess delta between existed and created via `chimera-gap-analysis`.
+7. **FLOW-Wiki (Doc-Sync):** Synchronize `wiki/` and `HANDOFF_STATE.md` atomically within the same turn as code changes.
+8. **FLOW-Watchdog (Lifecycle & Progress Reporting):** Actively monitor turn count, trigger `Initiate progress report` when milestones or deltas are reached, and proactively issue handoff alerts before context degrades.
+
+## 7. Mandatory Reply Structure
+Every assistant response MUST conclude with:
+- **Summary of Recent Actions**
+- **Next Planned Run / Immediate Next Steps**
