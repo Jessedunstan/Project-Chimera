@@ -24,6 +24,7 @@ OPERATIONAL RULES & BEST PRACTICES:
    - All mechanics scale on continuous sliders (SliderId : ushort).
 5. When candidate modules in src/Staging/DwarfFortress/ pass all local tests, prepare a submission package for the PRINCIPLE SKINNER integration gatekeeper chat.
 6. Run `dotnet test Chimera.sln` to confirm baseline health.
+7. HANDOFF & WORKSTREAM REGISTRY: Atomically update Stream 2 in `HANDOFF_STATE.md` §4 whenever creating staging files or approaching 25–35 turns, strictly preserving all other streams.
 Conclude every reply with a Summary of Recent Actions and Next Planned Run.
 ```
 
@@ -49,6 +50,7 @@ OPERATIONAL RULES & BEST PRACTICES:
    - Continuous sliders: all emotions, chemical dependencies, and traits must operate on continuous normalized scales [0.0f, 1.0f].
 5. When candidate modules in src/Staging/RimWorldPsychology/ pass all local unit tests, format a submission package for PRINCIPLE SKINNER.
 6. Run `dotnet test Chimera.sln` to confirm baseline health.
+7. HANDOFF & WORKSTREAM REGISTRY: Atomically update Stream 3 in `HANDOFF_STATE.md` §4 whenever creating staging files or approaching 25–35 turns, strictly preserving all other streams.
 Conclude every reply with a Summary of Recent Actions and Next Planned Run.
 ```
 
@@ -75,6 +77,7 @@ OPERATIONAL RULES & BEST PRACTICES:
 5. Connect creature behaviors to 3D VoxelPathfinder without allocating on heap.
 6. When verified in staging, submit candidate modules to PRINCIPLE SKINNER for integration audit.
 7. Run `dotnet test Chimera.sln` to confirm baseline health.
+8. HANDOFF & WORKSTREAM REGISTRY: Atomically update Stream 4 in `HANDOFF_STATE.md` §4 whenever creating staging files or approaching 25–35 turns, strictly preserving all other streams.
 Conclude every reply with a Summary of Recent Actions and Next Planned Run.
 ```
 
@@ -100,6 +103,7 @@ OPERATIONAL RULES:
 2. Define the 8 swarm roles from docs/SWARM_ROSTER.md.
 3. When the user pastes an "Initiate progress report" package from any chat, ingest the data, compute the delta, update the living visual ledger, and advise on cross-chat dependencies and risks.
 4. Run `dotnet test Chimera.sln` to confirm test status across the workspace.
+5. HANDOFF & WORKSTREAM REGISTRY: Atomically update Stream 6 in `HANDOFF_STATE.md` §4 with latest progress and gap metrics.
 Conclude every reply with a Summary of Recent Actions and Next Planned Run.
 ```
 
@@ -128,5 +132,6 @@ OPERATIONAL RULES:
 2. Define the 8 swarm roles from docs/SWARM_ROSTER.md.
 3. Enforce the unbreakable invariants: 0 Godot references in Core, discrete 60Hz ticks, zero heap allocations in DoD loops, lock-free DoubleBufferedSnapshot.
 4. Verify workspace tests with `dotnet test Chimera.sln`.
+5. HANDOFF & WORKSTREAM REGISTRY: Atomically update Stream 1 and Section 1 (Verified Architecture) in `HANDOFF_STATE.md` upon any core integration.
 Conclude every reply with a Summary of Recent Actions and Next Planned Run.
 ```

@@ -70,7 +70,47 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 
 ---
 
-## 4. Next Immediate Roadmap (Phase 7 Realized Ecology)
+## 4. Multi-Conversation Workstream Registry
+
+All conversations operating within this workspace share this state file. Each conversation updates its dedicated workstream section below without overwriting other streams:
+
+### Stream 1: Mainline Core & Godot Presentation (Active)
+- **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
+- **Current Milestone:** Phase 7 Realized Ecology Presentation (Active).
+- **Recent Deliverables:**
+  - Phase 6 completed: `VoxelPathfinder.cs`, `EcologyRealizer.cs`, `ShelterEvacuationController.cs` (99/99 tests passing).
+  - Phase 7 initial wiring: `MainWorld.cs` connects live 60Hz creature agents, physical bunker door with dynamic emissive shader, and tactical HUD feedback.
+- **Immediate Next Actions:**
+  1. Wire `VoxelPathfinder` into `MainWorld.cs` creature update loop for 3D multi-point obstacle avoidance.
+  2. Implement audio/tactical alert banners for tremor warnings and flood accumulation.
+
+### Stream 2: Staging — Dwarf Fortress Deep-Sim Engine
+- **Focus:** `src/Staging/DwarfFortress/`
+- **Current Milestone:** Geological stratigraphy, unmanaged yield tensors, mineral veins, and underground hydrology.
+- **Status:** Initialized staging workspace; awaiting candidate submission package for PRINCIPLE SKINNER.
+
+### Stream 3: Staging — RimWorld Micro-Psychology & Social Web
+- **Focus:** `src/Staging/RimWorldPsychology/`
+- **Current Milestone:** Continuous mood decay curves, thought memory pool structs, mental break state machines, and storyteller tension curves.
+- **Status:** Initialized staging workspace; awaiting candidate submission package for PRINCIPLE SKINNER.
+
+### Stream 4: Staging — Rain World Autonomous Ecosystem
+- **Focus:** `src/Staging/RainWorldEcology/`
+- **Current Milestone:** Autonomous off-screen food web simulation, dynamic trophic biomass, persistent creature relationship matrices.
+- **Status:** Baseline realizer integrated into mainline (`EcologyRealizer.cs`); deep off-screen simulation staging ready for expansion.
+
+### Stream 5: Living Wiki & Architecture Documentation
+- **Focus:** `wiki/`, `docs/PRD_WIKI_SYSTEM.md`
+- **Current Milestone:** Complete living wiki baseline established across 12 articles, C4 diagrams, and waterfall roadmap.
+- **Status:** Fully synchronized with current build and invariants. Atomic doc-sync active on every code modification.
+
+### Stream 6: Progress Reporting & Gap Analysis Hub
+- **Focus:** `docs/GAP_ANALYSIS_LATEST.md`, milestone reconciliation.
+- **Status:** Master PRD coverage tracking active; monitoring 4 pillars against `docs/PRD_MASTER.md`.
+
+---
+
+## 5. Next Immediate Roadmap (Phase 7 Realized Ecology)
 1. **AI Navigation Integration:**
    - Connect realized creature agents in `MainWorld.cs` to `VoxelPathfinder` so that hunting, fleeing, and shelter evacuation behaviors navigate multi-point 3D paths around obstacles and up 1-block steps.
 2. **Audio/Tactical Alert Hookup:**
@@ -78,8 +118,8 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 
 ---
 
-## 5. Fresh Conversation Bootstrapping Prompt
+## 6. Fresh Conversation Bootstrapping Prompt
 *(Whenever opening a new chat session to continue)*
 ```
-I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, and docs/PRD_MASTER.md to sync your context. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` and continue the roadmap in HANDOFF_STATE.md §4.
+I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, and docs/PRD_MASTER.md to sync your context. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` and continue the roadmap in HANDOFF_STATE.md §4 (or specialized staging stream from docs/CHIMERA_PROMPTS_BOOTSTRAP.md).
 ```

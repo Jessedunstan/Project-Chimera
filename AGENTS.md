@@ -31,9 +31,11 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Env
 - Zero steady-state heap allocation in inner simulation loops; unmanaged structs + `Span<T>`.
 - Presentation reads simulation state only through `DoubleBufferedSnapshot<T>`.
 
-## 5. Handoff & Context Degradation Protocol
+## 5. Multi-Conversation Handoff & Workstream Protocol
 - Best-by limit: 25-35 turns or milestone completion.
-- When approaching limit, compile `HANDOFF_STATE.md` per `HANDOFF_PROTOCOL.md`, alert the user, and supply the fresh-boot prompt.
+- **Mandatory Cross-Conversation Update**: ALL conversations in this workspace (Mainline, Staging, Wiki/Docs, Optimization) MUST update `HANDOFF_STATE.md` whenever completing a milestone, adding files to `src/Staging/`, editing Core/Presentation, or approaching the 25–35 turn boundary.
+- **Multi-Stream Workstream Registry**: Never delete or clobber work done by other chats. Update your conversation's dedicated workstream block in `HANDOFF_STATE.md` §3 (e.g., `Mainline Integration`, `Staging: Dwarf Fortress`, `Staging: RimWorld`, `Staging: Rain World`, `Wiki & Docs`). If a workstream block does not exist for your specialized topic, create one.
+- **Handoff Packaging**: When closing a session, compile your workstream's delta, alert the user with the close-out summary per `HANDOFF_PROTOCOL.md`, and supply the fresh-boot prompt from `docs/CHIMERA_PROMPTS_BOOTSTRAP.md` or `HANDOFF_STATE.md`.
 
 ## 6. The FLOW Master Protocol (Execute on EVERY Prompt & Continue)
 All actions must follow the 8-stage FLOW sequence (.agents/skills/chimera-flow/SKILL.md):
@@ -46,7 +48,7 @@ All actions must follow the 8-stage FLOW sequence (.agents/skills/chimera-flow/S
 4. **FLOW-Swarm (Isolation):** Enforce strict file ownership per subagent; no concurrent file collisions.
 5. **FLOW-Verify (Test Gates):** Run `dotnet test Chimera.sln` on any code change. Run headless Godot if presentation changed.
 6. **FLOW-Gap (Delta Audit):** Assess delta between existed and created via `chimera-gap-analysis`.
-7. **FLOW-Wiki (Doc-Sync):** Synchronize `wiki/` and `HANDOFF_STATE.md` atomically within the same turn as code changes.
+7. **FLOW-Wiki & Handoff (Atomic Multi-Stream Sync):** Synchronize `wiki/` and your workstream section in `HANDOFF_STATE.md` atomically within the same turn as code or research changes.
 8. **FLOW-Watchdog (Lifecycle & Progress Reporting):** Actively monitor turn count, trigger `Initiate progress report` when milestones or deltas are reached, and proactively issue handoff alerts before context degrades.
 
 ## 7. Mandatory Reply Structure

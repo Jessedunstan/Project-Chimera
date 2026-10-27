@@ -39,3 +39,23 @@ In the new conversation, the user pastes the handoff prompt. The new AI reads `H
 
 > [!IMPORTANT]
 > The root `AGENTS.md` is an always-on rule file that enforces this bootstrap automatically, even if the pasted prompt omits it. Every handoff prompt must still explicitly include the swarm initiation step as a second safeguard.
+
+---
+
+## 4. Multi-Conversation Workstream Architecture (Cross-Chat Coordination)
+
+When multiple conversations are operating in parallel or across staggered sessions (e.g. Mainline Integration, Dwarf Fortress Staging, RimWorld Psychology Staging, Rain World Ecology Staging, Living Wiki Management):
+
+1. **Dedicated Workstream Blocks:** `HANDOFF_STATE.md` maintains distinct workstream sections:
+   - **Stream 1: Core Engine & Presentation Integration (Mainline)**
+   - **Stream 2: Staging — Dwarf Fortress Deep-Sim Engine (`src/Staging/DwarfFortress/`)**
+   - **Stream 3: Staging — RimWorld Micro-Psychology & Social Web (`src/Staging/RimWorldPsychology/`)**
+   - **Stream 4: Staging — Rain World Autonomous Ecosystem (`src/Staging/RainWorldEcosystem/`)**
+   - **Stream 5: Living Wiki & Architecture Documentation (`wiki/`)**
+2. **Selective Atomic Updates (Never Clobber):** Each conversation edits only its own workstream block in `HANDOFF_STATE.md`. It must read the existing file first, preserve all other workstreams intact, and update:
+   - Current stream milestone and status.
+   - List of newly created/modified staged files or wiki docs.
+   - Verification status / passing unit tests.
+   - Next planned runs for that workstream.
+3. **Core Gatekeeper Reconciliation:** Only PRINCIPLE SKINNER / `chimera-core-integrator` merges verified staging packages into `src/Chimera.Core/` and updates the primary verified architecture block.
+4. **Universal Invariants Preservation:** No specialized conversation may alter or weaken the 4 unbreakable invariants in `HANDOFF_STATE.md`.
