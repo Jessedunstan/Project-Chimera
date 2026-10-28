@@ -35,9 +35,14 @@ As the codebase expands into tens of thousands of lines across 4 complex simulat
 Before any code is modified, the agent assesses the strategic nature of the objective:
 - **Local / Incremental Task:** Can be safely executed in the active chat and committed directly.
 - **Deep-Dive / Multi-Pass Research Task:**
-  - If a task involves mapping massive external game systems (e.g. all Dwarf Fortress geological, hydrologic, and temperature interactions, or RimWorld complex thought trees), or requires deep multi-pass refinement before hitting `Chimera.Core`, **BRANCH IT OUT**.
+  - If a task involves mapping massive external game systems (e.g. all Dwarf Fortress geological, hydrologic, and temperature interactions, or RimWorld complex thought trees), or requires deep multi-pass refinement before hitting `Chimera.Core`, **BRANCH IT OUT via the Hub-and-Spoke Protocol**.
+  - **The Mission Launch Package:** When branching, the Hub generates a dedicated launch card specifying:
+    1. **Suggested Chat Title** (e.g. `[Staging] Rain World Ecology Engine`)
+    2. **Single-Responsibility Purpose & Scope**
+    3. **Copyable Bootstrap Prompt** with exact leaf wiki pages, staging paths (`src/Staging/<Module>`), and test gates.
   - **Staging Directory Isolation:** Code in branched chats must be written into `src/Staging/<SubsystemName>/` first.
-  - **Core Protection:** No unverified staging code enters `src/Chimera.Core/` until audited by `chimera-core-integrator`.
+  - **Ephemeral Lifecycle:** The user works in that worker chat for 15-25 turns until tests pass, updates `HANDOFF_STATE.md`, and archives the chat.
+  - **Core Protection:** No unverified staging code enters `src/Chimera.Core/` until audited and merged by `chimera-core-integrator` (PRINCIPLE SKINNER).
 
 ---
 
@@ -126,11 +131,16 @@ Code and documentation must never drift across conversation sessions.
 Conversations degrade past ~25-35 turns or when context memory exceeds comfortable thresholds.
 - **Turn Counter:** The agent internally tracks turn density.
 - **Initiate Progress Report:** At the conclusion of significant milestones or state transitions, execute the `Initiate progress report` call to compile the latest status, delta, and visualizations for the dedicated `PROGRESS REPORT` chat.
-- **Handoff Trigger:** When turn count approaches 25 turns, or when a major milestone is certified:
+- **Handoff Trigger & One-Key Checkpoint ("Press 1 to Commit"):** When turn count approaches 25 turns, or when a major milestone is certified:
   1. Compile snapshot into `HANDOFF_STATE.md`.
-  2. Issue the alert:
-     > 📦 **CONVERSATION HANDOFF READY (FLOW Watchdog)**  
-     > Optimal turn boundary reached. `HANDOFF_STATE.md` is compiled and verified. Open a fresh chat and paste the bootstrap prompt to continue with zero context drift.
+  2. Issue the proactive milestone checkpoint alert:
+     > 📦 **[MILESTONE CHECKPOINT READY]**
+     > - Status: All tests passing (100% green).
+     > - Milestone: [Summary of completed sprint/features].
+     > - Action: Reply with `1` to execute the Git checkpoint immediately, or specify next instructions:
+     >   `[1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.`
+  3. When the user inputs `1`, immediately verify tests, run `git add .`, commit to Git, and verify a clean tree.
+
 
 ---
 

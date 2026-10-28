@@ -15,6 +15,7 @@ using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Needs;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Navigation;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
@@ -695,17 +696,22 @@ public partial class MainWorld : Node3D
                 ? _colonistMental.CurrentDirective.BreakType.ToString()
                 : "None";
 
+            string heroKinematics = _cameraController != null
+                ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}) | Grounded: {_cameraController.IsGrounded} | 1-Block Auto-Step: Active"
+                : "Hero: N/A";
+
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
                 $"FPS: {fps} | Camera: {modeStr} (Press [Tab] or [H] to toggle)\n" +
                 $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0}\n" +
+                $"{heroKinematics}\n" +
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
-                $"Colonist Hero: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
+                $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Actions: [Left-Click] Mine Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
                 $"Commander: WASD Pan | Q/E Elevation | Scroll Zoom | Right-Drag Orbit\n" +
-                $"Hero: Mouse Look | WASD Move | Space Jump";
+                $"Hero: Mouse Look | WASD Move | Space Jump (60Hz Swept AABB Physics)";
         }
     }
 

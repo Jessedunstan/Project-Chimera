@@ -92,6 +92,8 @@ flowchart TD
 ### 1-Block Auto-Step-Up:
 When moving horizontally against a 1-block voxel wall, if the clearance above the block is at least entity height ($\ge 2\text{ voxels}$), the collider smoothly elevates the kinematic body onto the upper ledge without stopping.
 
+Verified by integration test suite [`AabbVoxelWorldIntegrationTests.cs`](../../src/Chimera.Tests/Physics/AabbVoxelWorldIntegrationTests.cs) directly against sparse chunk [`VoxelWorld.cs`](../../src/Chimera.Core/Voxels/VoxelWorld.cs).
+
 ---
 
 ## 5. 3D Voxel Pathfinder (`VoxelPathfinder.cs`)

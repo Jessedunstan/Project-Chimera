@@ -94,4 +94,18 @@ When closing out, output the following structured format:
 ```
 I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (plus relevant domain sub-wikis in wiki/ matching your workstream) to sync your architectural context BEFORE processing prompt instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` and continue the roadmap in HANDOFF_STATE.md §4.
 ```
+
+---
+
+## 4. The One-Key Checkpoint Protocol ("Press 1 to Commit")
+At the conclusion of every milestone report or checkpoint trigger, the agent MUST include:
+```text
+📦 **[MILESTONE CHECKPOINT READY]**
+- Status: All tests passing (100% green).
+- Milestone: [Summary of completed sprint deliverables].
+- Action: Reply with `1` to execute the Git checkpoint immediately:
+  [1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.
+```
+When the user inputs `1`, the agent automatically runs test gates, stages changes (`git add .`), commits with a descriptive milestone message, and verifies a clean working tree.
+
 ```

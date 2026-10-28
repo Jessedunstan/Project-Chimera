@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (231/231 Tests Passing)
+## 1. Verified Architecture Status (236/236 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (196 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (201 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
@@ -58,7 +58,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (231/231 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (236/236 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -82,12 +82,13 @@ All conversations operating within this workspace share this state file. Each co
   - `ZeroAllocPathfinderSteering.cs` integrated into `Chimera.Core/Navigation/`: Pre-allocated 3D waypoint steering buffer advancing at 60Hz with zero steady-state heap allocations.
   - `EcologyRealizer.cs` wired with `VoxelPathfinder` and `ZeroAllocPathfinderSteering`: Enables hunting, fleeing, and shelter evacuation behaviors to steer through multi-point 3D paths around obstacles and up 1-block steps.
   - `MainWorld.cs` wired with live 3D pathfinding in the 60Hz worker thread loop, dynamic emissive bunker door shaders, procedural seismic tremor & downpour audio rumble synthesis (`AudioStreamGenerator`), and top-center tactical emergency alert banners (`RainHazardPhase` color/text transitions).
-  - Mainline Hero Kinematics: Wired `AabbVoxelCollider.cs` into `CameraController.cs` and `MainWorld.cs` Hero Camera mode with swept AABB obstacle collision, 1-block auto step-up, and discrete gravity/jump physics against `IVoxelVolume`.
+  - Mainline Hero Kinematics: Wired `AabbVoxelCollider.cs` and `VoxelWorld.cs` into `CameraController.cs` and `MainWorld.cs` with 60Hz swept AABB obstacle collision, discrete 1-block auto-step-up, discrete gravity ($28\text{ m/s}^2$), jumping ($6.5\text{ m/s}$), idle gravity stepping during Commander Orbit mode, first-person avatar mesh occlusion fix, and live tactical HUD telemetry.
+  - Dedicated Kinematics & Presentation Tests: Integrated `AabbVoxelWorldIntegrationTests.cs` (5 tests verifying falling/grounding, swept obstacle collision, 1-block auto-step-up, discrete jump arcs on sparse `VoxelWorld`, and creature snapshot presentation projection).
   - Core Micro Ingestion (PRINCIPLE SKINNER Pipeline): Graduated RimWorld high-fantasy alchemy (`FantasyAlchemicalRegistry`), runic prosthetics & grafts (`RunicAugmentationRegistry`), 3D humanoid locomotion (`UnifiedHumanoidLocomotionEngine`), 3D need-driven job driver (`PawnJobDriver3D`), humanoid sensory perception (`PawnSensoryPerception`), and religion dogma (`PawnFaithProfile`) directly into `src/Chimera.Core/Micro/`.
   - Core Macro Ingestion: Graduated complete Dwarf Fortress deep simulation into `src/Chimera.Core/Macro/`: materials & stress tensors (`DfMaterialTensor`), hydrology (`DfSubterraneanHydrologyEngine`), thermodynamics (`DfThermodynamicsEngine`), stratigraphy & caverns (`DfCavernStratigraphyGenerator`), structural integrity & cave-ins (`DfStructuralIntegrityScanner`), tissue anatomy (`DfBodyPartAnatomy`), mechanical power grids (`DfMechanicalPowerGrid`), rigid body minecart kinematics (`DfMinecartKinematicsEngine`), cavern spore flora (`DfSubterraneanEcosystemEngine`), syndromes & venoms (`DfSyndromeEngine`), and strange moods / artifact crafting (`DfArtifactWorkshopEngine`).
   - Phase 9 Narrative Director Foundation (`src/Chimera.Core/Director/`): Ingested deterministic directive records (`INarrativeDirective.cs`), world state telemetry digests (`SimTelemetrySnapshot.cs`), and lock-free thread-safe command sink (`NarrativeEventSink.cs`) with 3 comprehensive unit tests in `src/Chimera.Tests/Narrative/NarrativeDirectorTests.cs`.
   - Remediations Verified: Fixed quadratic compounding decay bug in `UnmanagedCreatureMemory.cs` (`LastDecayTicks`), synchronized minecart friction retarders (`FrictionStopHighest`), calibrated flora maturation growth rate (0.05/s), fixed syndrome symptom enum, and eliminated mojibake encoding corruption in `wiki/index.html`.
-  - 231/231 solution tests passing with 0 errors (196 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
+  - 236/236 solution tests passing with 0 errors (201 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
 - **Immediate Next Actions:**
   1. Phase 9 Voice Pipeline & Ollama Runner: Implement standalone streaming client in `src/Chimera.Narrative/` connecting to local Ollama (`http://localhost:11434/api/generate`) with PRD structured JSON prompt templates.
   2. Phase 9 Godot Audio Sink: Wire synthesized speech streams into Godot `AudioStreamPlayer3D` attached to pawn transforms with acoustic voxel occlusion.

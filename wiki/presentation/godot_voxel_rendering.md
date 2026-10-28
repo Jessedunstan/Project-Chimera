@@ -67,12 +67,18 @@ Terrain rendering utilizes a custom GLSL shader that responds dynamically to con
 ## 4. Camera & Input Controller (`CameraController.cs`)
 
 Provides dual operational perspectives:
-- **Dwarf Fortress Commander / RTS Mode:** Top-down angled perspective with WASD panning, mouse-wheel elevation zoom, and middle-mouse orbit rotation.
-- **Hero Mode (First/Third-Person):** Locked to player pawn with mouse freelook, WASD walking, and swept AABB physics.
+- **Dwarf Fortress Commander / RTS Mode:** Top-down angled perspective with WASD panning, mouse-wheel elevation zoom, and middle-mouse orbit rotation. In commander mode, the Hero kinematic body continues stepping with idle gravity inputs to ensure it rests realistically on voxel terrain.
+- **Hero Mode (First/Third-Person):** Locked to player pawn with mouse freelook, WASD walking, swept AABB physics, discrete gravity acceleration ($28.0\text{ m/s}^2$), jumping ($6.5\text{ m/s}$), and Minecraft-style 1-block auto-step-up without halting momentum. In first-person mode, the hero avatar mesh is automatically hidden to avoid view occlusion.
 
 ### Mining & Block Placement Controls:
 - **Left Mouse Click:** Raycasts via 3D DDA (`VoxelRaycast`), destroys hit voxel, marks chunk and face neighbors dirty, streams edit to simulation worker thread.
 - **Right Mouse Click:** Raycasts and places active material voxel in the adjacent free cell (`PlacementVoxel`).
+
+### Hero Kinematics & Discrete 60Hz Physics:
+The Hero controller links directly to pure C# [`AabbVoxelCollider.cs`](../../src/Chimera.Core/Physics/AabbVoxelCollider.cs):
+1. **Swept Collision Integration:** Sub-tick displacements are swept per axis (Y $\to$ X $\to$ Z), completely eliminating tunneling.
+2. **Discrete 1-Block Auto-Step-Up:** When horizontal movement hits a 1-block solid ledge with sufficient headroom, the collider elevates the kinematic body by 1.0 block and advances it onto the step top.
+3. **Live Tactical HUD Telemetry:** `MainWorld.cs` renders real-time position, velocity, and ground contact state directly on the HUD banner.
 
 ---
 

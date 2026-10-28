@@ -121,3 +121,23 @@ All conversations operating across Project Chimera are strictly bound to the Cen
 3. **Proposal Bus & Downstream Safety:**
    - If a conversation needs to introduce new mechanics, register a new `SliderId`, change component contracts, or add dependencies, it must register a `ChangeProposal` in `docs/MASTER_PLAN_SYNC.json`.
    - The Master Planning Chat evaluates the proposal through the 5-seat Panel of Experts, predicts downstream impacts across Levels 1–6, and authorizes integration.
+
+## 13. Proactive Milestone Checkpoint & One-Key Git Commit Protocol ("Press 1 to Commit")
+Whenever ANY conversation in Project Chimera completes an implementation sprint, reaches green tests across modified files, finishes a major phase task, or approaches turn boundaries:
+1. **The Proactive Milestone Checkpoint Banner:**
+   The agent MUST proactively alert the user that a milestone checkpoint has been reached, displaying:
+   ```text
+   📦 **[MILESTONE CHECKPOINT READY]**
+   - Status: All tests passing (100% green).
+   - Milestone: <Summary of completed sprint/features>.
+   - Action: Reply with `1` to execute the Git checkpoint immediately, or specify next instructions:
+     [1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.
+   ```
+2. **Instant "1" Execution:**
+   If the user replies with `1` (or chooses option 1), the agent MUST immediately and autonomously:
+   - Run `dotnet test Chimera.sln` to confirm 100% passing tests.
+   - Stage all modified and untracked files via `git add .`.
+   - Commit with a clear, structured message: `feat(<subsystem>): <milestone summary> (all tests green)`.
+   - Atomically synchronize `HANDOFF_STATE.md` and `docs/MASTER_PLAN_SYNC.json`.
+   - Confirm to the user: "✅ Checkpoint committed: <commit hash> | Tests verified: X/X passing | Working tree clean."
+

@@ -29,10 +29,14 @@ The active AI generates/updates `HANDOFF_STATE.md` at the root of the workspace.
 * Testing Status & Verification Commands
 * Ready-to-use Prompt for the Next Session
 
-### Step 2: User Notification
-The AI notifies the user with a formatted alert:
-> 📦 **CONVERSATION HANDOFF READY**
-> This chat has reached its optimal milestone threshold. `HANDOFF_STATE.md` has been compiled. Please open a new chat in this workspace and paste the prompt below.
+### Step 2: User Notification & The "Press 1 to Commit" Option
+The AI notifies the user with a formatted alert offering one-key commit execution:
+> 📦 **[MILESTONE CHECKPOINT & HANDOFF READY]**
+> This chat has reached its optimal milestone threshold. All tests are verified (100% green).
+> Reply with `1` to commit and close out:
+> `[1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.`
+> Or open a new chat in this workspace and paste the prompt below.
+
 
 ### Step 3: Fast-Booting the Next Chat
 In the new conversation, the user pastes the handoff prompt. The new AI reads `HANDOFF_STATE.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (and relevant domain sub-wikis), **initiates the 8-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction and complete architectural alignment.

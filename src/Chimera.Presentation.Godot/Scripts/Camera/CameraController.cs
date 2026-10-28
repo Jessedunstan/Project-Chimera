@@ -41,6 +41,12 @@ public partial class CameraController : Node3D
     public CharacterBody3D HeroAvatar { get; private set; } = null!;
     public IVoxelVolume? VoxelWorld { get; set; }
 
+    public KinematicBodyState KinematicBody => _kinematicBody;
+    public bool IsGrounded => _kinematicBody.IsGrounded;
+    public Vector3 HeroPosition => HeroAvatar.GlobalPosition;
+    public Vector3 HeroVelocity => new(_kinematicBody.Velocity.X, _kinematicBody.Velocity.Y, _kinematicBody.Velocity.Z);
+
+    private MeshInstance3D _avatarMesh = null!;
     private KinematicBodyState _kinematicBody;
     private bool _hasInitializedKinematicBody;
 
@@ -68,7 +74,7 @@ public partial class CameraController : Node3D
         HeroAvatar.Position = new Vector3(8.0f, 70.0f, 8.0f);
 
         // Visual representation of hero
-        var avatarMesh = new MeshInstance3D
+        _avatarMesh = new MeshInstance3D
         {
             Mesh = new BoxMesh { Size = new Vector3(0.8f, 1.8f, 0.8f) }
         };
@@ -76,9 +82,9 @@ public partial class CameraController : Node3D
         {
             AlbedoColor = new Color(0.15f, 0.7f, 0.9f) // Bright hero cyan
         };
-        avatarMesh.MaterialOverride = mat;
-        avatarMesh.Position = new Vector3(0.0f, 0.9f, 0.0f);
-        HeroAvatar.AddChild(avatarMesh);
+        _avatarMesh.MaterialOverride = mat;
+        _avatarMesh.Position = new Vector3(0.0f, 0.9f, 0.0f);
+        HeroAvatar.AddChild(_avatarMesh);
 
         var colShape = new CollisionShape3D
         {
@@ -139,6 +145,11 @@ public partial class CameraController : Node3D
             Input.MouseMode = Input.MouseModeEnum.Captured;
         }
 
+        if (_avatarMesh != null)
+        {
+            _avatarMesh.Visible = Mode != CameraMode.HeroFirstPerson;
+        }
+
         GD.Print($"Camera Mode switched to: {Mode}");
     }
 
@@ -186,6 +197,35 @@ public partial class CameraController : Node3D
         if (Mode == CameraMode.CommanderOrbit)
         {
             ProcessCommanderMovement(dt);
+
+            // Step hero with idle input so it falls to ground with discrete gravity
+            if (VoxelWorld != null)
+            {
+                if (!_hasInitializedKinematicBody)
+                {
+                    _kinematicBody = new KinematicBodyState(
+                        feetPosition: new SVector3(HeroAvatar.GlobalPosition.X, HeroAvatar.GlobalPosition.Y, HeroAvatar.GlobalPosition.Z),
+                        halfExtents: new SVector3(0.35f, 0.9f, 0.35f)
+                    );
+                    _hasInitializedKinematicBody = true;
+                }
+
+                var idleInput = new KinematicInput(
+                    moveDirection: SVector2.Zero,
+                    jump: false,
+                    moveSpeed: HeroMoveSpeed,
+                    jumpVelocity: HeroJumpVelocity,
+                    gravity: 28.0f
+                );
+
+                AabbVoxelCollider.Step(VoxelWorld, ref _kinematicBody, in idleInput);
+
+                HeroAvatar.GlobalPosition = new Vector3(
+                    _kinematicBody.Position.X,
+                    _kinematicBody.Position.Y,
+                    _kinematicBody.Position.Z
+                );
+            }
         }
         else
         {
