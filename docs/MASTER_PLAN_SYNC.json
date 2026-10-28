@@ -1,0 +1,193 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Project Chimera — Master Plan Cross-Chat Synchronization & Proposal Bus",
+  "version": "1.4.0",
+  "lastUpdated": "2026-10-29T02:05:00+13:00",
+  "masterPlanStatus": {
+    "currentActivePhase": 9,
+    "completedPhases": [1, 2, 3, 4, 5, 6, 7, 8],
+    "verifiedTests": "231/231",
+    "invariantsVerified": true,
+    "singleSourceOfTruth": "docs/STUDIO_MASTER_PLAN.md"
+  },
+  "hubAndSpokeGovernance": {
+    "hubRole": "Master Planning & Orchestration Architect",
+    "hubChatPurpose": "Supreme coordinator, waterfall roadmap director, and dependency authority",
+    "autonomousBatchingPolicy": "All conversations must formulate 5-10 step autonomous sprint queues and execute without micro-polling the user",
+    "syncCadence": "Read from Hub on session bootstrap; sync deltas back to Hub on every turn completion"
+  },
+  "activeWorkstreams": {
+    "Stream-1-Mainline": {
+      "name": "Mainline Core & Godot Presentation",
+      "ownerChat": "Mainline Integration Chat",
+      "lastActiveTurn": "Phase 8 Completed & Phase 9 Narrative Foundation Live (231 Tests Passing)",
+      "currentFocus": "Phase 9 Narrative Director & Voice Pipeline (9.1-9.5) & Presentation Spatialization",
+      "immediateNextSteps": [
+        "Step 9.1: Scaffold src/Chimera.Core/Director/ (INarrativeDirective.cs, SimTelemetrySnapshot.cs, NarrativeEventSink.cs) [COMPLETED & TESTED]",
+        "Step 9.2: Implement local Ollama streaming client in src/Chimera.Narrative/ (http://localhost:11434/api/generate) with structured JSON prompt templates",
+        "Step 9.3: Build procedural incident fallback generator in Chimera.Core.Director for offline/low-latency incident execution",
+        "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives",
+        "Step 9.5: Implement Piper ONNX TTS synthesis pipeline producing raw PCM/Vorbis buffers with timestamped word boundaries",
+        "Step 9.6: Wire Godot AudioStreamPlayer3D attached to pawn heads in Presentation, applying 3D DDA acoustic voxel occlusion",
+        "Step 9.7: Bind narrator audio stream to Godot 2D Master Narrator audio bus and synchronize dynamic typewriter subtitles in HUD"
+      ],
+      "activeInvariants": "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
+    },
+    "Stream-2-DF-Simulation": {
+      "name": "Dwarf Fortress Deep-Sim Engine",
+      "ownerChat": "DF Staging Specialist Chat",
+      "lastActiveTurn": "All 13 DF Deep-Sim Modules Graduated to Chimera.Core.Macro (35 Tests Passing)",
+      "currentFocus": "Cavern Biome Expansion, 3D Fluid Dynamics & Multi-Level Mechanical Networks",
+      "immediateNextSteps": [
+        "Step DF-1: Expand DfCavernStratigraphyGenerator with 3 distinct cavern biomes (Spore Forest, Sunken Sea, Adamantine Abyss)",
+        "Step DF-2: Implement 3D DDA hydrostatic U-tube siphon pressure equalization across connected cavern z-levels",
+        "Step DF-3: Connect Archimedes screw pumps to lift 0-7 fluid depth from subterranean aquifers into irrigation cisterns",
+        "Step DF-4: Wire Nether-Cap perpetual 10,000 Urist freezing physics into cavern water flows to create automatic ice dams",
+        "Step DF-5: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks",
+        "Step DF-6: Implement historical chronicle ledger query filters for exported civilization artifact history"
+      ],
+      "activeInvariants": "6-tensor SI calculations, 0-7 fluid volumes, degrees Urist temperature scale"
+    },
+    "Stream-3-RainWorld-Ecology": {
+      "name": "Rain World Autonomous Ecosystem",
+      "ownerChat": "Rain World Specialist Chat",
+      "lastActiveTurn": "Autonomous Ecosystem & Kinematics Fully Promoted to Core.Ecology (16 Tests Passing)",
+      "currentFocus": "Procedural 3D Ragdoll Locomotion, Aquatic Wave Undulation & Sensory Occlusion",
+      "immediateNextSteps": [
+        "Step RW-1: Connect SegmentedBodyChunk3D Verlet solver with 3D fluid buoyancy in subterranean water voxels",
+        "Step RW-2: Implement procedural 3D two-bone IK foot contact solver in Procedural3DLocomotionEngine.cs",
+        "Step RW-3: Tune 3D Verlet spring-damper stiffness across creature mass ranges (BioBodySize 0.5 to 3.0)",
+        "Step RW-4: Optimize 3D DDA sensory line-of-sight cone raycasting for multi-creature territorial skirmishes",
+        "Step RW-5: Connect lizard grasp tongue kinetic projectile to swept AABB terrain anchor points for vertical rope swing",
+        "Step RW-6: Verify territorial scent grid pheromone diffusion and rival den eviction in cavern environments"
+      ],
+      "activeInvariants": "Unmanaged memory tensors (LRU eviction), Kleiber metabolic burn (M^0.75), continuous sliders"
+    },
+    "Stream-4-RimWorld-Psychology": {
+      "name": "RimWorld Micro-Psychology & Social Dynamics",
+      "ownerChat": "RimWorld Specialist Chat",
+      "lastActiveTurn": "Micro Systems, Fantasy Alchemy & 3D Locomotion Graduated to Core.Micro (26 Tests Passing)",
+      "currentFocus": "Adventure Mode Social Dialogue, MTBDays Extreme Breaks & Runic Golem Grafts",
+      "immediateNextSteps": [
+        "Step RM-1: Connect unmanaged pairwise social relationship matrix to adventure mode hero interaction dialogue trees",
+        "Step RM-2: Implement extreme mental break catharsis recovery bonuses and trauma thought memories in ThoughtMemoryPool",
+        "Step RM-3: Expand RunicAugmentationRegistry with living wood and clockwork limb surgery crafting recipes",
+        "Step RM-4: Wire FantasyAlchemicalRegistry substance ingestion into pawn continuous need decay curves (joy, rest, pain)",
+        "Step RM-5: Connect IdeoligionDogmaAndRituals faith profiles to storyteller tension incident multipliers",
+        "Step RM-6: Implement pawn social fight escalation mechanics with body part damage roll integration"
+      ],
+      "activeInvariants": "Continuous mood ODE, unmanaged circular thought memory pools (N=32), Five Factor Model"
+    },
+    "Stream-5-Master-Plan-Clearinghouse": {
+      "name": "Master Plan Executive Clearinghouse",
+      "ownerChat": "Master Plan Executive Chat",
+      "lastActiveTurn": "Hub-and-Spoke Multi-Chat Synchronization Mandate Enacted",
+      "currentFocus": "Waterfall dependency tracking, multi-step autonomous queue orchestration, and Panel of Experts governance",
+      "immediateNextSteps": [
+        "Step MP-1: Maintain docs/STUDIO_MASTER_PLAN.md and docs/MASTER_PLAN_SYNC.json as the absolute SSOT",
+        "Step MP-2: Ingest and evaluate ChangeProposals across the 6-level architecture with predictive impact analysis",
+        "Step MP-3: Convene the 5-seat Panel of Experts to authorize proposals with user priority",
+        "Step MP-4: Synchronize interactive visualizer in docs/dashboard/index.html (open_plan.bat) and Living Wiki (wiki/)",
+        "Step MP-5: Ensure all specialized chats formulate 5-10 step autonomous queues and execute without micro-halting"
+      ],
+      "activeInvariants": "Absolute SSOT integrity, unanimous 5-panel clearance, user-priority authorization"
+    }
+  },
+  "proposals": [
+    {
+      "id": "PROP-001",
+      "originatingWorkstream": "Stream-1-Mainline",
+      "submittedBy": "User & Systems Architect",
+      "isUserInitiated": true,
+      "title": "Establish Real-Time Cross-Chat Synchronization & Predictive Impact Bus",
+      "description": "Bake real-time Master Plan synchronization into workspace rules (AGENTS.md), creating a central proposal clearinghouse where chats request updates, predict downstream dependency impacts, and the Panel of Experts authorizes changes with user priority.",
+      "affectedPhases": [7, 8, 9, 10],
+      "predictedDownstreamImpact": "Guarantees zero architectural drift across independent chat sessions. Enables long autonomous execution runs by ensuring all workstreams operate against an identical, live-synced dependency roadmap.",
+      "panelOfExpertsVerdict": {
+        "safetyFirst": "APPROVED (Eliminates desynchronization and clobbering risks)",
+        "velocity": "APPROVED (Allows chats to run 10+ steps autonomously without halting)",
+        "cognitiveBudget": "APPROVED (Structured JSON bus eliminates token-heavy conversational negotiation)",
+        "architecturalAlignment": "APPROVED (Preserves SSOT integrity mirroring Core-Presentation pattern)",
+        "riskReward": "APPROVED (Essential operational foundation for multi-chat scaling)"
+      },
+      "status": "APPROVED",
+      "resolutionNotes": "Authorized and baked into AGENTS.md §5 & §6, docs/MASTER_PLAN_SYNC.json, and docs/dashboard/index.html."
+    },
+    {
+      "id": "PROP-002",
+      "originatingWorkstream": "Stream-5-Master-Plan-Clearinghouse",
+      "submittedBy": "User Directive",
+      "isUserInitiated": true,
+      "title": "Enforce Central Hub-and-Spoke Multi-Chat Synchronization & 5-10 Step Autonomous Sprint Batching",
+      "description": "Establish the Master Planning & Orchestration Architect as the supreme central hub from which all conversations read their assignments and to which all conversations update their deltas. Mandate that all chats formulate concrete 5-10 step sprint queues and execute autonomously without micro-polling the user.",
+      "affectedPhases": [7, 8, 9, 10, 11, 12],
+      "predictedDownstreamImpact": "Dramatically increases agent velocity and eliminates frequent user interruptions. Guarantees that parallel conversations produce substantive, verified milestone deliverables per turn while strictly adhering to shared architecture and invariants.",
+      "panelOfExpertsVerdict": {
+        "safetyFirst": "APPROVED (Pre-planned 5-10 step queues with local test gates catch regressions early)",
+        "velocity": "APPROVED (Maximizes autonomous execution duration; minimizes user ping-pong friction)",
+        "cognitiveBudget": "APPROVED (Clear, structured sprint queues eliminate context drifting and guessing)",
+        "architecturalAlignment": "APPROVED (Reinforces Master Plan SSOT authority across all specialized workstreams)",
+        "riskReward": "APPROVED (Directly addresses the user's explicit mandate for extended autonomous runs)"
+      },
+      "status": "APPROVED",
+      "resolutionNotes": "Authorized and codified into AGENTS.md §12, HANDOFF_PROTOCOL.md §4, docs/STUDIO_MASTER_PLAN.md §6, and docs/MASTER_PLAN_SYNC.json."
+    },
+    {
+      "id": "PROP-003",
+      "originatingWorkstream": "Stream-5-Master-Plan-Clearinghouse",
+      "submittedBy": "User Directive",
+      "isUserInitiated": true,
+      "title": "Dual-Primary Master Plan Visualizer & 9-Chat Collaboration Matrix with Modal Zoom Inspection",
+      "description": "Redesigns docs/dashboard/index.html (open_plan.bat) to feature two primary views: View 1 (Main Plan & Milestones) rewritten cleanly and informatively for high-level tracking, and View 2 (9-Chat Collaboration Matrix) detailing the historical and active process across all 9 chats with 9 boxes across the screen at current state, scrollable backward through time, with modal zoom inspection of task output and visual collaboration connectors. All other views moved to an unobtrusive dropdown menu.",
+      "affectedPhases": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "predictedDownstreamImpact": "Provides supreme visibility for the user into what each of the 9 chats is doing, when and how chats collaborate, and what changes are made. Eliminates UI clutter by consolidating secondary views into a clean dropdown.",
+      "panelOfExpertsVerdict": {
+        "safetyFirst": "APPROVED (Zero runtime impact on Core; clean UTF-8 prevents encoding regressions)",
+        "velocity": "APPROVED (Allows user to inspect exact task inputs/outputs across all 9 chats instantaneously)",
+        "cognitiveBudget": "APPROVED (High-level clean roadmap prevents cognitive overload; swimlanes provide granular depth on demand)",
+        "architecturalAlignment": "APPROVED (Accurately mirrors 9-workstream central hub-and-spoke architecture)",
+        "riskReward": "APPROVED (Direct fulfillment of user UI and workflow requirements)"
+      },
+      "status": "APPROVED",
+      "resolutionNotes": "Implemented in docs/dashboard/index.html (v4.2), verified by 231/231 passing tests and headless Godot exit code 0."
+    },
+    {
+      "id": "PROP-004",
+      "originatingWorkstream": "Stream-5-Master-Plan-Clearinghouse",
+      "submittedBy": "User Directive",
+      "isUserInitiated": true,
+      "title": "Spatial Multi-Layer Semantic Zoom Overlay & Dynamic Inter-Conversation Connection Graph",
+      "description": "Unifies the Master Plan and the 9-Chat Collaboration Matrix into a single multi-depth spatial scroller (docs/dashboard/index.html). Layer 1 (Macro Roadmap) sits on top showing the high-level roadmap from Phase 1 to Phase 11 flowing downward. Holding Ctrl while scrolling or using the on-screen zoom controls zooms inward into Layer 2 (9-Chat Swarm Matrix), revealing all 9 conversation tracks at that time with live SVG Bezier connection curves between collaborating chats. Layer 3 (Deep Inward Inspection) provides detailed modal task outputs, logs, files, and copyable prompts.",
+      "affectedPhases": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "predictedDownstreamImpact": "Provides effortless semantic navigation from high-level roadmap down to granular conversation logs while maintaining full visual linkage between collaborating streams across time.",
+      "panelOfExpertsVerdict": {
+        "safetyFirst": "APPROVED (Zero runtime impact on Core; clean UTF-8 prevents encoding regressions)",
+        "velocity": "APPROVED (Ctrl+Wheel zooming accelerates visual exploration across parallel chat sessions)",
+        "cognitiveBudget": "APPROVED (Multi-depth semantic zoom allows seeing both forest and trees without tab switching)",
+        "architecturalAlignment": "APPROVED (Preserves the 9-workstream central hub-and-spoke model perfectly)",
+        "riskReward": "APPROVED (High-value UX and workflow enhancement fulfilling user specification)"
+      },
+      "status": "APPROVED",
+      "resolutionNotes": "Implemented in docs/dashboard/index.html (v4.3), verified by 231/231 passing tests and headless Godot exit code 0."
+    },
+    {
+      "id": "PROP-005",
+      "originatingWorkstream": "Stream-5-Master-Plan-Clearinghouse",
+      "submittedBy": "User Directive",
+      "isUserInitiated": true,
+      "title": "Executive Tooling Hub & Shortcut Launchpad Transformation",
+      "description": "Completely erased heavy master plan charts from docs/dashboard/index.html (open_plan.bat) and transformed it into a clean, instant-access Command Center and Tooling Hub for users, testers, and developers. Features one-click shortcuts to all interactive visualizers (Living Wiki Hub, DF/RimWorld/Rain World sub-wikis, C4 diagrams), game launchers (run_game.bat, open_editor.bat, run_tests.bat, rebuild_wiki.bat), architectural SSOT specifications (PRD Master, Naming Dictionary, Studio Master Plan), and one-click copyable CLI commands with live search filtering.",
+      "affectedPhases": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "predictedDownstreamImpact": "Provides immediate, zero-friction access to every development and testing tool without cognitive clutter or heavy roadmap charts. Drastically accelerates tester and developer velocity.",
+      "panelOfExpertsVerdict": {
+        "safetyFirst": "APPROVED (Zero simulation impact on Core; clean UTF-8 prevents encoding regressions)",
+        "velocity": "APPROVED (One-click launch shortcuts and instant copy CLI buttons save tremendous developer time)",
+        "cognitiveBudget": "APPROVED (Replaces heavy charts with clean, searchable shortcut tiles tailored to human users)",
+        "architecturalAlignment": "APPROVED (Preserves the separation: UI hub for humans, compact JSON for LLMs)",
+        "riskReward": "APPROVED (Direct, unambiguous fulfillment of user instruction)"
+      },
+      "status": "APPROVED",
+      "resolutionNotes": "Implemented in docs/dashboard/index.html (v5.0), verified by 231/231 passing tests and headless Godot exit code 0."
+    }
+  ]
+}

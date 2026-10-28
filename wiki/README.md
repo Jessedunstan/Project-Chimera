@@ -48,6 +48,10 @@ flowchart TD
 ```text
 wiki/
 ├── 📖 README.md                                  # You are here (Home Hub & Master Index)
+├── 🎮 user_guide/
+│   └── getting_started.md                       # Player & Playtester Guide: Controls, Cameras, Mining, & Survival
+├── 🛠️ operations/
+│   └── developer_runbook.md                     # Developer Runbook: Toolchains, Build Commands, Godot Editor, & CI
 ├── 🏛️ architecture/
 │   ├── application_block_diagram.md             # Complete Class, Interface, & Struct Block Diagram
 │   └── model_view_isolation.md                  # Pure C# Core vs Godot 4 Presentation Decoupling
@@ -57,6 +61,12 @@ wiki/
 │   ├── ecology_and_food_webs.md                 # Rain World Trophic Biomass, Shelters, & Rain Hazard
 │   ├── voxels_and_kinematics.md                 # Sparse Voxel Chunks, 3D DDA, Swept AABB, & 3D A*
 │   └── slider_math_engine.md                    # Universal Slider Math, Thermodynamics, & Kleiber's Law
+├── ⛏️ dwarf_fortress/
+│   └── README.md                                # Dedicated DF Macro-Simulation Sub-Wiki (Materials, Fluids, Heat, Caverns, Sliders)
+├── 🧠 rimworld/
+│   └── README.md                                # Dedicated RimWorld Micro-Psychology Sub-Wiki (Anatomy, Needs, FSM, Social, Storyteller, Sliders)
+├── 🌧️ rain_world/
+│   └── README.md                                # Dedicated Rain World Autonomous Ecosystem Sub-Wiki (Anatomy, Physics, AI, 3D Voxel, Sliders)
 ├── 🎮 presentation/
 │   └── godot_voxel_rendering.md                 # Godot 4 Greedy Chunk Meshing, Shaders, & Cameras
 ├── 🗺️ roadmap/
@@ -136,7 +146,8 @@ flowchart LR
 ## 5. How to Use & Maintain This Wiki
 
 ### For Human Developers:
-- Use this index as the starting point for exploring subsystem documentation, architectural invariants, and the active development roadmap.
+- **Interactive Browser View:** Double-click [`open_wiki.bat`](../open_wiki.bat) in the root directory (or [`wiki/index.html`](index.html)) to open the living wiki web application in Chrome/Edge/default browser with full search, dark theme, and rendered Mermaid diagrams.
+- **In-Editor Markdown Preview:** Press `Ctrl+Shift+V` on this file in the editor to browse with clickable relative links to all source files in `src/`.
 - Every page contains verified links to concrete source code in `src/`.
 
 ### For AI Agents & Subagents (`chimera-wiki-manager`):
@@ -148,7 +159,7 @@ flowchart LR
 ---
 
 ## 6. Current System Health & Verification Status
-- **Unit & Concurrency Tests:** `99 / 99 Passing (100%)`  
+- **Unit & Concurrency Tests:** `204 / 204 Passing (100% Green)`  
 - **Compiler Warnings:** `0`  
 - **Model-View Purity:** `Zero Godot references in Chimera.Core`  
-- **Active Milestone:** `Phase 7 Realized Ecology Presentation`
+- **Active Milestone:** `Phase 7 Realized Ecology Presentation & Deep Integration`

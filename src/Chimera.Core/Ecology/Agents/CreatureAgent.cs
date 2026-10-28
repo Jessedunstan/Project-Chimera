@@ -70,6 +70,12 @@ public struct CreatureAgent
     /// <summary>Mirrors <c>MentalBreakStateMachine.IsInMentalBreak</c> for pawns.</summary>
     public bool IsInMentalBreak;
 
+    /// <summary>Procedural leg swing angle in radians for presentation animation.</summary>
+    public float LegSwingAngleRad;
+
+    /// <summary>Procedural arm swing angle in radians for presentation animation.</summary>
+    public float ArmSwingAngleRad;
+
     /// <summary>False once the agent has died; dead agents are skipped by the render projector.</summary>
     public bool IsAlive;
 

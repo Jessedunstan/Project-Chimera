@@ -15,7 +15,10 @@ public readonly record struct PawnRenderState(
     Vector4 BaseColor,
     float BioluminescenceIntensity,
     float StressLevel,
-    bool IsInMentalBreak);
+    bool IsInMentalBreak,
+    float LegSwingAngleRad = 0.0f,
+    float ArmSwingAngleRad = 0.0f,
+    bool IsHumanoid = false);
 
 /// <summary>
 /// Environmental rendering state (rain, hazard, ambient lighting).

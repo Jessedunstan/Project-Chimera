@@ -1,0 +1,3 @@
+@echo off
+echo Opening Project Chimera Executive Tooling Hub & Launchpad in your default browser...
+start "" "%~dp0docs\dashboard\index.html"

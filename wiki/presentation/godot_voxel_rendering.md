@@ -73,3 +73,15 @@ Provides dual operational perspectives:
 ### Mining & Block Placement Controls:
 - **Left Mouse Click:** Raycasts via 3D DDA (`VoxelRaycast`), destroys hit voxel, marks chunk and face neighbors dirty, streams edit to simulation worker thread.
 - **Right Mouse Click:** Raycasts and places active material voxel in the adjacent free cell (`PlacementVoxel`).
+
+---
+
+## 5. Tactical Alert Banners & Procedural Audio Feedback
+
+`MainWorld.cs` translates environmental cycle thresholds into visual banners and real-time audio:
+- **Tactical Alert Banner:** Top-center emergency status display reflecting `RainHazardPhase` transitions:
+  - *PrecycleTremor:* Amber warning with tremor intensity percentage (`⚠ TACTICAL WARNING: PRECYCLE SEISMIC TREMORS DETECTED`).
+  - *WaterAccumulation:* Orange alert with countdown to bunker sealing (`🌧 CRITICAL ALERT: WATER ACCUMULATION & FLOOD DETECTED`).
+  - *LethalDownpour:* Flashing crimson banner (`☠ DILUVIAN EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH)`).
+  - *ShelterHibernation:* Cyan safe indicator (`🛡 HIBERNATION ACTIVE: CREATURES SAFE IN BUNKER ALPHA`).
+- **Procedural Seismic Audio Generator (`AudioStreamGenerator`):** Synthesizes low-frequency rumble (30-60 Hz modulated brownian noise) scaled to `TremorIntensity` and kinetic crush force without external audio asset dependencies, executing safely in headless mode.

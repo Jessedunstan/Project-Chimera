@@ -7,6 +7,8 @@ owner_role: "rainworld-ecosystem"
 source_files:
   - "src/Chimera.Core/Ecology/Realization/EcologyRealizer.cs"
   - "src/Chimera.Core/Ecology/Realization/ShelterEvacuationController.cs"
+  - "src/Chimera.Core/Navigation/ZeroAllocPathfinderSteering.cs"
+  - "src/Chimera.Core/Navigation/VoxelPathfinder.cs"
   - "src/Chimera.Core/Ecology/Cycle/EnvironmentalHazardCycle.cs"
   - "src/Chimera.Core/Ecology/FoodWeb/FoodWebEcosystem.cs"
   - "src/Chimera.Core/Ecology/Behavior/FearAggressionEvaluator.cs"
@@ -86,3 +88,38 @@ Shelter Dens (e.g. `DEN_SURFACE_ALPHA`) act as reinforced bunkers:
 - **Capacity Limits:** Maximum occupants tracked per den.
 - **Safe Zone Sealing:** Automatically seals entrance doors when `hazardCycle.SheltersLocked` is triggered.
 - **Crush Protection:** Shielded from the lethal $>15,000\text{ N}$ hydraulic rain forces.
+
+---
+
+## 5. Staged Deep Ecosystem Architecture (`src/Staging/RainWorldEcology/`)
+
+Developed in an isolated staging sandbox adhering to zero-allocation DoD rules and discrete 60Hz determinism:
+
+### 5.1 Unmanaged Memory & Dynamic Relationships
+- **`UnmanagedCreatureMemory`**: Fixed-buffer unmanaged struct (`fixed ulong EntityIds[16]`, `fixed float FearScores[16]`, `fixed float AggressionScores[16]`). Zero GC allocations in inner loops; LRU eviction on saturation; exponential temporal decay.
+- **`UnmanagedRelationshipMatrix`**: Contiguous 2D table (`UnmanagedRelationshipRecord[16 * 16]`) providing $O(1)$ relationship lookups and allometric mass-scaled dynamic threat responses.
+
+### 5.2 3D Territorial Dynamics
+- **`TerritoryGrid` & `TerritoryCell`**: Flat 3D spatial scent grid tracking pheromone deposition, rival takeovers, and discrete decay.
+
+### 5.3 Autonomous Off-Screen Food Web
+- **`AutonomousOffscreenEcosystem` & `TrophicBiomassRegister`**: Room adjacency graph, Lindeman energy transfer cascades, logistic growth for producers, starvation culling, and deterministic lineage replacement upon creature elimination.
+
+### 5.4 Zero-Allocation Voxel Navigation (`ZeroAllocPathfinderSteering.cs`)
+- **`ZeroAllocPathfinderSteering`**: Integrated directly into `Chimera.Core.Navigation`. Bridges realized agents and `EcologyRealizer` directly to `VoxelPathfinder` using pre-allocated waypoint buffers and horizontal distance thresholds. Enables hunting, fleeing, and evacuation behaviors to steer through multi-point 3D paths around obstacles and navigate up 1-block steps with zero steady-state heap allocations.
+
+### 5.5 Diluvian Hazard & Shelter Refuge
+- **`DiluvianRainHazardEngine`**: Full barometric pressure drop, micro-seismic tremor intensity, flood water accumulation, and $>15,000\text{ N}$ hydraulic crush force with solid voxel ceiling occlusion checks.
+- **`ShelterDenRefugeController`**: Hydraulic blast door sealing, distance-based entry admission, and food pip hibernation verification (evaluating full pips, starvation penalty, double-starvation demise, and lockout).
+
+---
+
+## 6. Dedicated Rain World Sub-Wiki
+
+For an exhaustive architectural deep-dive into Rain World creature anatomy, 3D Verlet ragdoll kinematics, continuous slider math, allometric power laws, and 3D voxel presentation, visit the dedicated sub-wiki:
+👉 [**Rain World Autonomous Ecosystem Sub-Wiki Hub (`wiki/rain_world/README.md`)**](../rain_world/README.md)
+- [Creature Anatomy & Physical Ragdolls](../rain_world/creature_anatomy_and_physics.md)
+- [Dynamic AI, Relationship Matrices & Unmanaged Memory](../rain_world/dynamic_ai_and_relationship_matrices.md)
+- [Trophic Food Webs, Energy & Lineage](../rain_world/trophic_food_webs_and_spawning.md)
+- [3D Voxel Adaptation & Compound Presentation](../rain_world/3d_voxel_adaptation_and_presentation.md)
+- [Universal Slider Mapping & Chimera Core](../rain_world/slider_mapping_and_chimera_core.md)

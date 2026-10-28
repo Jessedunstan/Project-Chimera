@@ -4,6 +4,9 @@ using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Realization;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Navigation;
+using Chimera.Core.Voxels;
 using Xunit;
 
 namespace Chimera.Tests;
@@ -492,5 +495,142 @@ public class EcologyRealizationTests
         Assert.True(agents[0].IsAlive);
         // Agent 2 unshielded outside perishes
         Assert.False(agents[1].IsAlive);
+    }
+
+    [Fact]
+    public void EcologyRealizer_WithVoxelPathfinder_NavigatesAroundObstacleToHuntPrey()
+    {
+        var world = new VoxelWorld();
+        // Flat floor at y = -1 from x=-5..15, z=-10..10
+        for (int x = -5; x <= 15; x++)
+        {
+            for (int z = -10; z <= 10; z++)
+            {
+                world.SetVoxel(x, -1, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+            }
+        }
+
+        // Blocking wall at x = 4 from z = -2 to z = 2, height y = 0..1
+        for (int z = -2; z <= 2; z++)
+        {
+            world.SetVoxel(4, 0, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(4, 1, z, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+
+        var pathfinder = new VoxelPathfinder();
+        var realizer = new EcologyRealizer();
+        var cycle = new EnvironmentalHazardCycle();
+
+        var agents = new CreatureAgent[2];
+        // Predator at (0, 0, 0)
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 1,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = new Vector3(0, 0, 0),
+            BodySizeSlider = 1.5f,
+            BaseMassKg = 60.0f,
+            Hunger = 0.9f,
+            Aggression = 0.9f,
+            IsAlive = true
+        };
+
+        // Prey at (8, 0, 0) behind the wall
+        agents[1] = new CreatureAgent
+        {
+            EntityId = 2,
+            Trophic = TrophicLevel.PrimaryConsumer,
+            Position = new Vector3(8, 0, 0),
+            BodySizeSlider = 0.5f,
+            BaseMassKg = 8.0f,
+            Hunger = 0.1f,
+            Fear = 0.0f,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[2];
+
+        // Step 60 ticks (1 second) with pathfinder
+        for (ulong tick = 1; tick <= 60; tick++)
+        {
+            realizer.StepSimulation(agents, cycle, null, states, tick, world, pathfinder);
+        }
+
+        // Predator must have engaged in hunting and navigated around the wall (Z deviated from 0 or advanced towards prey)
+        Assert.Equal(RealizedBehaviorState.Hunting, states[0]);
+        Assert.True(agents[0].Position.X > 0.5f, $"Predator should advance forward: pos={agents[0].Position}");
+        Assert.True(MathF.Abs(agents[0].Position.Z) > 0.2f || agents[0].Position.X > 4.5f,
+            $"Predator should navigate around obstacle: pos={agents[0].Position}");
+    }
+
+    [Fact]
+    public void EcologyRealizer_WithVoxelPathfinder_AscendsStairsDuringShelterEvacuation()
+    {
+        var world = new VoxelWorld();
+        // Lower ground at y = -1 for x=0..2
+        for (int x = 0; x <= 2; x++)
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                world.SetVoxel(x, -1, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+            }
+        }
+
+        // Step up at x = 3 (foot block y = 0, standing level y = 1)
+        for (int z = -2; z <= 2; z++)
+        {
+            world.SetVoxel(3, -1, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+            world.SetVoxel(3, 0, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+        }
+
+        // Elevated plateau at x = 4..8 (foot block y = 1, standing level y = 2)
+        for (int x = 4; x <= 8; x++)
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                world.SetVoxel(x, -1, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+                world.SetVoxel(x, 0, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+                world.SetVoxel(x, 1, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+            }
+        }
+
+        var pathfinder = new VoxelPathfinder();
+        var realizer = new EcologyRealizer();
+        var controller = new ShelterEvacuationController();
+
+        // Shelter den on elevated plateau at (6, 2, 0)
+        var elevatedDen = new ShelterDen("DEN_ELEVATED", "ROOM_01", new Vector3(6, 2, 0), maxCapacity: 2);
+        controller.RegisterDen(elevatedDen);
+
+        var cycle = new EnvironmentalHazardCycle();
+        // Advance into PrecycleTremor
+        for (int s = 0; s < 580; s++)
+        {
+            cycle.StepSimulationTick((ulong)s);
+        }
+        Assert.Equal(RainHazardPhase.PrecycleTremor, cycle.CurrentPhase);
+
+        var agents = new CreatureAgent[1];
+        agents[0] = new CreatureAgent
+        {
+            EntityId = 101,
+            Position = new Vector3(0, 0, 0),
+            Trophic = TrophicLevel.PrimaryConsumer,
+            IsAlive = true
+        };
+
+        Span<RealizedBehaviorState> states = stackalloc RealizedBehaviorState[1];
+
+        // Step 120 ticks
+        for (ulong tick = 1; tick <= 120; tick++)
+        {
+            realizer.StepSimulation(agents, cycle, controller, states, tick, world, pathfinder);
+        }
+
+        // Creature reached the elevated den and successfully entered shelter
+        Assert.True(states[0] == RealizedBehaviorState.InShelter || states[0] == RealizedBehaviorState.ShelterSeeking);
+        Assert.True(controller.IsCreatureInShelter(101UL), "Creature should have successfully reached and entered the elevated den");
+        Assert.True(agents[0].Position.X > 1.0f, $"Creature should advance along path: pos={agents[0].Position}");
+        Assert.True(agents[0].Position.Y > 0.2f, $"Creature should ascend up staircase: pos={agents[0].Position}");
     }
 }

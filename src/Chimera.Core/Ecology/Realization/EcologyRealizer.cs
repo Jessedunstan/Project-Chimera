@@ -5,6 +5,8 @@ using Chimera.Core.Ecology.Behavior;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Navigation;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Ecology.Realization;
 
@@ -32,14 +34,27 @@ public sealed class EcologyRealizer
     public const float DefaultPerceptionRadius = 50.0f;
     public const float DefaultSpeedMetersPerSecond = 3.0f;
 
-    private RealizedBehaviorState[] _internalStates = new RealizedBehaviorState[64];
-    private ulong[] _internalTargets = new ulong[64];
-    private ulong[] _internalEntityIds = new ulong[64];
+    private RealizedBehaviorState[] _internalStates;
+    private ulong[] _internalTargets;
+    private ulong[] _internalEntityIds;
+    private ZeroAllocPathfinderSteering[] _steerings;
     private int _agentCount;
 
     public float HuntingHungerThreshold { get; set; } = DefaultHuntingHungerThreshold;
     public float PerceptionRadius { get; set; } = DefaultPerceptionRadius;
     public float SpeedMetersPerSecond { get; set; } = DefaultSpeedMetersPerSecond;
+
+    public EcologyRealizer(int initialCapacity = 64)
+    {
+        _internalStates = new RealizedBehaviorState[initialCapacity];
+        _internalTargets = new ulong[initialCapacity];
+        _internalEntityIds = new ulong[initialCapacity];
+        _steerings = new ZeroAllocPathfinderSteering[initialCapacity];
+        for (int k = 0; k < initialCapacity; k++)
+        {
+            _steerings[k] = new ZeroAllocPathfinderSteering();
+        }
+    }
 
     /// <summary>
     /// Checks whether the hazard cycle requires creatures to seek shelter dens.
@@ -95,6 +110,7 @@ public sealed class EcologyRealizer
     /// <summary>
     /// Discrete tick evaluation of creature agent behaviors against the environmental hazard cycle,
     /// den networks, and surrounding entities.
+    /// Optional 3D voxel volume and pathfinder enable multi-point obstacle avoidance and staircase steps.
     /// Zero heap allocations in steady-state execution.
     /// </summary>
     public void StepSimulation(
@@ -102,17 +118,25 @@ public sealed class EcologyRealizer
         in EnvironmentalHazardCycle hazardCycle,
         ShelterEvacuationController? evacuationController = null,
         Span<RealizedBehaviorState> outStates = default,
-        ulong tickIndex = 0)
+        ulong tickIndex = 0,
+        IVoxelVolume? voxelVolume = null,
+        VoxelPathfinder? pathfinder = null)
     {
         int count = agents.Length;
         _agentCount = count;
 
         if (_internalStates.Length < count)
         {
+            int oldLen = _internalStates.Length;
             int newCap = Math.Max(_internalStates.Length * 2, count);
             Array.Resize(ref _internalStates, newCap);
             Array.Resize(ref _internalTargets, newCap);
             Array.Resize(ref _internalEntityIds, newCap);
+            Array.Resize(ref _steerings, newCap);
+            for (int k = oldLen; k < newCap; k++)
+            {
+                _steerings[k] = new ZeroAllocPathfinderSteering();
+            }
         }
 
         // 1. Shelter evacuation & lethal rain evaluation
@@ -136,6 +160,7 @@ public sealed class EcologyRealizer
             {
                 _internalStates[i] = RealizedBehaviorState.Dead;
                 if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Dead;
+                _steerings[i].CancelPath();
                 continue;
             }
 
@@ -144,6 +169,7 @@ public sealed class EcologyRealizer
             {
                 _internalStates[i] = RealizedBehaviorState.InShelter;
                 if (outStates.Length > i) outStates[i] = RealizedBehaviorState.InShelter;
+                _steerings[i].CancelPath();
                 continue;
             }
 
@@ -157,29 +183,51 @@ public sealed class EcologyRealizer
 
                 if (evacuationController != null && evacuationController.TryGetNearestOpenDen(agent.Position, out var den))
                 {
-                    Vector3 diff = den.Position - agent.Position;
-                    float distSq = diff.LengthSquared();
-                    if (distSq > 0.0001f)
+                    bool steered = false;
+                    if (voxelVolume != null && pathfinder != null)
                     {
-                        agent.HeadingRadians = MathF.Atan2(diff.X, diff.Z);
-                        float invLen = 1.0f / MathF.Sqrt(distSq);
-                        Vector3 step = new Vector3(diff.X * invLen, diff.Y * invLen, diff.Z * invLen) * moveDist;
-                        if (distSq <= moveDist * moveDist)
+                        if (!_steerings[i].HasActivePath || (tickIndex > 0 && tickIndex - _steerings[i].LastPathTick >= 30))
                         {
-                            agent.Position = den.Position;
+                            _steerings[i].RequestPath(pathfinder, voxelVolume, agent.Position, den.Position, tickIndex);
                         }
-                        else
+
+                        Vector3 vel = _steerings[i].StepSteering(agent.Position, SpeedMetersPerSecond);
+                        if (vel != Vector3.Zero)
                         {
-                            agent.Position += step;
+                            agent.HeadingRadians = MathF.Atan2(vel.X, vel.Z);
+                            agent.Position += vel * dt;
+                            steered = true;
                         }
                     }
 
-                    if (distSq <= evacuationController.EntryDistanceThresholdSquared)
+                    if (!steered)
+                    {
+                        Vector3 diff = den.Position - agent.Position;
+                        float distSq = diff.LengthSquared();
+                        if (distSq > 0.0001f)
+                        {
+                            agent.HeadingRadians = MathF.Atan2(diff.X, diff.Z);
+                            float invLen = 1.0f / MathF.Sqrt(distSq);
+                            Vector3 step = new Vector3(diff.X * invLen, diff.Y * invLen, diff.Z * invLen) * moveDist;
+                            if (distSq <= moveDist * moveDist)
+                            {
+                                agent.Position = den.Position;
+                            }
+                            else
+                            {
+                                agent.Position += step;
+                            }
+                        }
+                    }
+
+                    float reachSq = Vector3.DistanceSquared(agent.Position, den.Position);
+                    if (reachSq <= evacuationController.EntryDistanceThresholdSquared)
                     {
                         if (evacuationController.TryEvacuate(den, agent.EntityId))
                         {
                             _internalStates[i] = RealizedBehaviorState.InShelter;
                             if (outStates.Length > i) outStates[i] = RealizedBehaviorState.InShelter;
+                            _steerings[i].CancelPath();
                         }
                     }
                 }
@@ -270,13 +318,38 @@ public sealed class EcologyRealizer
                 agent.Fear = bestThreatResult.DynamicFear;
                 agent.Aggression = bestThreatResult.DynamicAggression;
 
-                Vector3 away = agent.Position - threat.Position;
-                float distSq = away.LengthSquared();
-                if (distSq > 0.0001f)
+                bool steered = false;
+                if (voxelVolume != null && pathfinder != null)
                 {
-                    agent.HeadingRadians = MathF.Atan2(away.X, away.Z);
-                    float invLen = 1.0f / MathF.Sqrt(distSq);
-                    agent.Position += new Vector3(away.X * invLen, away.Y * invLen, away.Z * invLen) * moveDist;
+                    if (!_steerings[i].HasActivePath || (tickIndex > 0 && tickIndex - _steerings[i].LastPathTick >= 30))
+                    {
+                        Vector3 away = agent.Position - threat.Position;
+                        float awayLen = away.Length();
+                        Vector3 escapeDest = awayLen > 0.001f
+                            ? agent.Position + (away / awayLen) * 12.0f
+                            : agent.Position + new Vector3(5.0f, 0, 0);
+                        _steerings[i].RequestPath(pathfinder, voxelVolume, agent.Position, escapeDest, tickIndex);
+                    }
+
+                    Vector3 vel = _steerings[i].StepSteering(agent.Position, SpeedMetersPerSecond);
+                    if (vel != Vector3.Zero)
+                    {
+                        agent.HeadingRadians = MathF.Atan2(vel.X, vel.Z);
+                        agent.Position += vel * dt;
+                        steered = true;
+                    }
+                }
+
+                if (!steered)
+                {
+                    Vector3 away = agent.Position - threat.Position;
+                    float distSq = away.LengthSquared();
+                    if (distSq > 0.0001f)
+                    {
+                        agent.HeadingRadians = MathF.Atan2(away.X, away.Z);
+                        float invLen = 1.0f / MathF.Sqrt(distSq);
+                        agent.Position += new Vector3(away.X * invLen, away.Y * invLen, away.Z * invLen) * moveDist;
+                    }
                 }
             }
             // Tier 3: Hunting when predator is hungry and prey detected
@@ -290,19 +363,39 @@ public sealed class EcologyRealizer
                 agent.Fear = bestPreyResult.DynamicFear;
                 agent.Aggression = bestPreyResult.DynamicAggression;
 
-                Vector3 towards = prey.Position - agent.Position;
-                float distSq = towards.LengthSquared();
-                if (distSq > 0.0001f)
+                bool steered = false;
+                if (voxelVolume != null && pathfinder != null)
                 {
-                    agent.HeadingRadians = MathF.Atan2(towards.X, towards.Z);
-                    if (distSq <= moveDist * moveDist)
+                    if (!_steerings[i].HasActivePath || (tickIndex > 0 && tickIndex - _steerings[i].LastPathTick >= 20))
                     {
-                        agent.Position = prey.Position;
+                        _steerings[i].RequestPath(pathfinder, voxelVolume, agent.Position, prey.Position, tickIndex);
                     }
-                    else
+
+                    Vector3 vel = _steerings[i].StepSteering(agent.Position, SpeedMetersPerSecond);
+                    if (vel != Vector3.Zero)
                     {
-                        float invLen = 1.0f / MathF.Sqrt(distSq);
-                        agent.Position += new Vector3(towards.X * invLen, towards.Y * invLen, towards.Z * invLen) * moveDist;
+                        agent.HeadingRadians = MathF.Atan2(vel.X, vel.Z);
+                        agent.Position += vel * dt;
+                        steered = true;
+                    }
+                }
+
+                if (!steered)
+                {
+                    Vector3 towards = prey.Position - agent.Position;
+                    float distSq = towards.LengthSquared();
+                    if (distSq > 0.0001f)
+                    {
+                        agent.HeadingRadians = MathF.Atan2(towards.X, towards.Z);
+                        if (distSq <= moveDist * moveDist)
+                        {
+                            agent.Position = prey.Position;
+                        }
+                        else
+                        {
+                            float invLen = 1.0f / MathF.Sqrt(distSq);
+                            agent.Position += new Vector3(towards.X * invLen, towards.Y * invLen, towards.Z * invLen) * moveDist;
+                        }
                     }
                 }
             }
@@ -311,6 +404,7 @@ public sealed class EcologyRealizer
             {
                 _internalStates[i] = RealizedBehaviorState.Idle;
                 if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Idle;
+                _steerings[i].CancelPath();
             }
         }
     }
@@ -320,21 +414,27 @@ public sealed class EcologyRealizer
         in EnvironmentalHazardCycle hazardCycle,
         ShelterEvacuationController? evacuationController = null,
         Span<RealizedBehaviorState> outStates = default,
-        ulong microTickIndex = 0)
-        => StepSimulation(agents, hazardCycle, evacuationController, outStates, microTickIndex);
+        ulong microTickIndex = 0,
+        IVoxelVolume? voxelVolume = null,
+        VoxelPathfinder? pathfinder = null)
+        => StepSimulation(agents, hazardCycle, evacuationController, outStates, microTickIndex, voxelVolume, pathfinder);
 
     public void StepSimulationTick(
         Span<CreatureAgent> agents,
         in EnvironmentalHazardCycle hazardCycle,
         ShelterEvacuationController? evacuationController = null,
         Span<RealizedBehaviorState> outStates = default,
-        ulong simulationTickIndex = 0)
-        => StepSimulation(agents, hazardCycle, evacuationController, outStates, simulationTickIndex);
+        ulong simulationTickIndex = 0,
+        IVoxelVolume? voxelVolume = null,
+        VoxelPathfinder? pathfinder = null)
+        => StepSimulation(agents, hazardCycle, evacuationController, outStates, simulationTickIndex, voxelVolume, pathfinder);
 
     public void Step(
         Span<CreatureAgent> agents,
         in EnvironmentalHazardCycle hazardCycle,
         ShelterEvacuationController? evacuationController = null,
-        Span<RealizedBehaviorState> outStates = default)
-        => StepSimulation(agents, hazardCycle, evacuationController, outStates);
+        Span<RealizedBehaviorState> outStates = default,
+        IVoxelVolume? voxelVolume = null,
+        VoxelPathfinder? pathfinder = null)
+        => StepSimulation(agents, hazardCycle, evacuationController, outStates, 0, voxelVolume, pathfinder);
 }

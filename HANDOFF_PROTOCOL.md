@@ -35,27 +35,48 @@ The AI notifies the user with a formatted alert:
 > This chat has reached its optimal milestone threshold. `HANDOFF_STATE.md` has been compiled. Please open a new chat in this workspace and paste the prompt below.
 
 ### Step 3: Fast-Booting the Next Chat
-In the new conversation, the user pastes the handoff prompt. The new AI reads `HANDOFF_STATE.md`, **initiates the 8-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction.
+In the new conversation, the user pastes the handoff prompt. The new AI reads `HANDOFF_STATE.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (and relevant domain sub-wikis), **initiates the 8-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction and complete architectural alignment.
 
 > [!IMPORTANT]
-> The root `AGENTS.md` is an always-on rule file that enforces this bootstrap automatically, even if the pasted prompt omits it. Every handoff prompt must still explicitly include the swarm initiation step as a second safeguard.
+> The root `AGENTS.md` is an always-on rule file that enforces this bootstrap automatically, even if the pasted prompt omits it. Reading the living wiki (`wiki/README.md`) before processing the user's prompt ensures that as the codebase scales, no LLM loses track of architectural invariants, data models, or subsystem contracts. Every handoff prompt must still explicitly include the swarm initiation and wiki reading steps.
 
 ---
 
-## 4. Multi-Conversation Workstream Architecture (Cross-Chat Coordination)
+## 4. Multi-Conversation Workstream Architecture & Central Hub-and-Spoke Protocol
 
-When multiple conversations are operating in parallel or across staggered sessions (e.g. Mainline Integration, Dwarf Fortress Staging, RimWorld Psychology Staging, Rain World Ecology Staging, Living Wiki Management):
+All parallel and specialized conversations (Mainline Integration, DF Staging, RimWorld Psychology, Rain World Ecology, Living Wiki) operate under a **Strict Hub-and-Spoke Orchestration Model** governed by the Master Planning & Orchestration Architect:
 
-1. **Dedicated Workstream Blocks:** `HANDOFF_STATE.md` maintains distinct workstream sections:
-   - **Stream 1: Core Engine & Presentation Integration (Mainline)**
-   - **Stream 2: Staging — Dwarf Fortress Deep-Sim Engine (`src/Staging/DwarfFortress/`)**
-   - **Stream 3: Staging — RimWorld Micro-Psychology & Social Web (`src/Staging/RimWorldPsychology/`)**
-   - **Stream 4: Staging — Rain World Autonomous Ecosystem (`src/Staging/RainWorldEcosystem/`)**
-   - **Stream 5: Living Wiki & Architecture Documentation (`wiki/`)**
-2. **Selective Atomic Updates (Never Clobber):** Each conversation edits only its own workstream block in `HANDOFF_STATE.md`. It must read the existing file first, preserve all other workstreams intact, and update:
-   - Current stream milestone and status.
-   - List of newly created/modified staged files or wiki docs.
-   - Verification status / passing unit tests.
-   - Next planned runs for that workstream.
-3. **Core Gatekeeper Reconciliation:** Only PRINCIPLE SKINNER / `chimera-core-integrator` merges verified staging packages into `src/Chimera.Core/` and updates the primary verified architecture block.
-4. **Universal Invariants Preservation:** No specialized conversation may alter or weaken the 4 unbreakable invariants in `HANDOFF_STATE.md`.
+```mermaid
+flowchart TD
+    Hub["🏛️ MASTER PLANNING ORCHESTRATION HUB\n(docs/STUDIO_MASTER_PLAN.md & docs/MASTER_PLAN_SYNC.json)"]
+    S1["Stream 1: Mainline Core & Presentation"]
+    S2["Stream 2: Dwarf Fortress Deep-Sim Staging"]
+    S3["Stream 3: RimWorld Micro-Psychology Staging"]
+    S4["Stream 4: Rain World Autonomous Ecology Staging"]
+    S5["Stream 5: Living Wiki & Architecture Documentation"]
+
+    Hub -->|1. Reads Multi-Step Sprint Assignments| S1
+    Hub -->|1. Reads Multi-Step Sprint Assignments| S2
+    Hub -->|1. Reads Multi-Step Sprint Assignments| S3
+    Hub -->|1. Reads Multi-Step Sprint Assignments| S4
+    Hub -->|1. Reads Multi-Step Sprint Assignments| S5
+
+    S1 -->|2. Updates Deliverables & Test Gates| Hub
+    S2 -->|2. Updates Deliverables & Test Gates| Hub
+    S3 -->|2. Updates Deliverables & Test Gates| Hub
+    S4 -->|2. Updates Deliverables & Test Gates| Hub
+    S5 -->|2. Updates Deliverables & Test Gates| Hub
+```
+
+1. **Reading from the Hub at Boot:**
+   - On every new turn or fresh session, every conversation reads `docs/MASTER_PLAN_SYNC.json` under `activeWorkstreams` and `docs/STUDIO_MASTER_PLAN.md` to identify its current phase, critical path dependencies, and assigned next steps.
+2. **Deep Autonomous Sprint Execution ("Work Longer Before Coming Back"):**
+   - The user mandates that agents must formulate larger, more detailed plans and work autonomously for extended durations without pausing to ask micro-permission.
+   - **Mandatory 5–10 Step Sprint Queues:** Before execution, each chat formulates a concrete 5–10 step sprint queue (covering contract interfaces, unmanaged DoD algorithms, test suites, and living wiki updates).
+   - **Autonomous Non-Stop Execution:** The agent executes all steps in the sprint in sequence, diagnosing and resolving compiler errors or test failures on its own before presenting the completed milestone to the user.
+3. **Updating to the Hub on Every Reply:**
+   - At the conclusion of each turn, every chat updates its dedicated section in `docs/MASTER_PLAN_SYNC.json` and `HANDOFF_STATE.md` with completed steps, active tests, and newly proposed actions.
+4. **Proposal Clearinghouse:**
+   - Cross-cutting architectural changes, new `SliderId` blocks, or modified component contracts must be registered as a `ChangeProposal` in `docs/MASTER_PLAN_SYNC.json`. The Master Planning Chat evaluates proposals through the 5-seat Panel of Experts before integration.
+5. **Universal Invariants Preservation:**
+   - No specialized conversation may alter or weaken the 4 unbreakable invariants: Pure C# Model-View Isolation, discrete 60Hz ticks, zero steady-state heap allocations, and lock-free DoubleBufferedSnapshot.

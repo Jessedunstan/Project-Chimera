@@ -22,10 +22,11 @@ depends_on:
 The Project Chimera Living Wiki is designed for dual consumption: human software architects and autonomous LLM agent swarms. It adheres to **Ward Cunningham’s Wiki Principles** and modern **Docs-As-Code** practices.
 
 ### Core Tenets:
-1. **Single Source of Truth (SSOT):** No architectural concept exists solely in conversational memory; if it is not documented in `wiki/` or `docs/`, it is not part of the system specification.
-2. **Atomic Synchronization:** Any code addition, modification, or deletion in `src/` must be paired with an immediate update to the relevant wiki page in the same conversational turn.
-3. **Grounding in Real Code:** Every class, struct, function signature, and formula in the wiki must match executable C# code verified by `dotnet build`.
-4. **Navigability & Graph Integrity:** Every page must include breadcrumbs pointing back to [wiki/README.md](../README.md) and use valid forward-slash relative links.
+1. **The Wiki-First Bootstrap Invariant:** As the project scales, LLMs cannot retain sprawling multi-pillar architectures across context limits. Every LLM session in this workspace MUST read [wiki/README.md](../README.md) (and domain sub-wikis) BEFORE interpreting user instructions, anchoring against ground-truth contracts.
+2. **Single Source of Truth (SSOT):** No architectural concept exists solely in conversational memory; if it is not documented in `wiki/` or `docs/`, it is not part of the system specification.
+3. **Atomic Synchronization:** Any code addition, modification, or deletion in `src/` must be paired with an immediate update to the relevant wiki page in the same conversational turn.
+4. **Grounding in Real Code:** Every class, struct, function signature, and formula in the wiki must match executable C# code verified by `dotnet build`.
+5. **Navigability & Graph Integrity:** Every page must include breadcrumbs pointing back to [wiki/README.md](../README.md) and use valid forward-slash relative links.
 
 ---
 

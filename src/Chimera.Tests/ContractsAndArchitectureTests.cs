@@ -28,6 +28,18 @@ public class ContractsAndArchitectureTests
     }
 
     [Fact]
+    public void ModelViewIsolation_CoreAssemblyHasZeroGodotReferences()
+    {
+        var coreAssembly = typeof(SliderId).Assembly;
+        var referencedAssemblies = coreAssembly.GetReferencedAssemblies();
+
+        foreach (var assemblyRef in referencedAssemblies)
+        {
+            Assert.DoesNotContain("Godot", assemblyRef.Name, System.StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public void DoubleBufferedSnapshot_PublishAndRead_AreAtomicAndThreadSafe()
     {
         var initial = new MockSnapshot { MicroTickIndex = 0, SimulationTickIndex = 0, PrimarySliderValue = 1.0f };
@@ -99,5 +111,39 @@ public class ContractsAndArchitectureTests
         Assert.Equal(120UL, entity.LastMicroTick);
         Assert.Equal(2UL, entity.LastSimulationTick);
         Assert.Equal(1UL, entity.LastMacroTick);
+    }
+
+    [Fact]
+    public void RepositoryIntegrity_NoMojibakeOrCorruptedEncodingInDocsOrWeb()
+    {
+        // Locate project root directory
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string wikiDir = System.IO.Path.Combine(solutionDir, "wiki");
+        string docsDir = System.IO.Path.Combine(solutionDir, "docs");
+
+        var badPatterns = new[] { "ðŸ", "â€”", "Ã©", "Â§", "\uFFFD" };
+        var violations = new System.Collections.Generic.List<string>();
+
+        foreach (var dir in new[] { wikiDir, docsDir })
+        {
+            if (!System.IO.Directory.Exists(dir)) continue;
+            foreach (var file in System.IO.Directory.EnumerateFiles(dir, "*.*", System.IO.SearchOption.AllDirectories))
+            {
+                string ext = System.IO.Path.GetExtension(file).ToLowerInvariant();
+                if (ext is not (".html" or ".md" or ".ps1" or ".json")) continue;
+
+                string text = System.IO.File.ReadAllText(file, System.Text.Encoding.UTF8);
+                foreach (var pattern in badPatterns)
+                {
+                    if (text.Contains(pattern, System.StringComparison.Ordinal))
+                    {
+                        violations.Add($"{System.IO.Path.GetRelativePath(solutionDir, file)} contains mojibake sequence '{pattern}'");
+                        break;
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Mojibake/Encoding corruption detected:\n" + string.Join("\n", violations));
     }
 }

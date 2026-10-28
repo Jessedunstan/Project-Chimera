@@ -1,0 +1,83 @@
+# Minecart Physics, Rail Dynamics & Ballistic Derailments
+**Project Chimera — Living Sub-Wiki**  
+**Category:** Dwarf Fortress Simulation | Kinematics & Transportation  
+**Source Implementation:** [`src/Staging/DwarfFortress/Minecarts/`](../../src/Staging/DwarfFortress/Minecarts/)
+
+---
+
+## 1. Dwarf Fortress Minecart Dynamics Overview
+
+In Dwarf Fortress, minecarts are not scripted cinematic props. They are **fully simulated rigid bodies** governed by Newtonian momentum, friction tensors, gravity slopes, and centrifugal rail dynamics:
+
+```mermaid
+flowchart TD
+    Cart["Minecart (Empty Mass M_cart + Payload Mass M_cargo)"] --> Track["Track Interaction: Direction, Slope & Friction"]
+    Track --> Slopes["Gravity Down-Slopes: a = g * sin(theta)"]
+    Track --> Rollers["Powered Rollers: Kinetic Acceleration via Power Grid"]
+    Track --> Stops["Friction Stops: Low, Medium, High, Dump"]
+    Track --> Curves["Track Curves (90° Turn, T-Junction)"]
+    Curves --> Check{"Velocity v vs Critical Derailment Speed v_crit"}
+    Check -- "v <= v_crit" --> Guided["Normal Guided Rail Motion"]
+    Check -- "v > v_crit" --> Derail["BALLISTIC DERAILMENT! Flung into 3D Free Flight"]
+    Derail --> Impact["Kinetic Impact: Collision with Voxel Wall or Entity"]
+```
+
+---
+
+## 2. Mathematical Equations of Motion
+
+### 2.1 Gravity Down Slopes
+When a minecart traverses a sloped rail (e.g. descending from $y$ to $y - 1$):
+$$a_{\text{slope}} = g \cdot \sin(\theta) \approx 9.81 \cdot \frac{1}{\sqrt{2}} \approx 6.94\text{ m/s}^2$$
+Over discrete micro-tick $\Delta t = \frac{1}{60}\text{ s}$:
+$$\Delta v = a_{\text{slope}} \cdot \Delta t$$
+
+### 2.2 Friction Retardation
+Track friction is parameterized continuously:
+$$F_{\text{friction}} = \mu_{\text{track}} \cdot M_{\text{total}} \cdot g$$
+- **Standard Iron Rail on Rock:** $\mu \approx 0.005$ (near-zero rolling resistance).
+- **Wood Track:** $\mu \approx 0.02$.
+- **Track Stops:**
+  - *Low Friction:* $\mu \approx 0.10$
+  - *Medium Friction:* $\mu \approx 0.25$
+  - *High Friction:* $\mu \approx 0.50$
+  - *Maximum Friction:* $\mu \approx 1.00$ (Halts cart within $1$ meter).
+
+### 2.3 Curvature Centrifugal Force & Derailment Velocity
+When entering a curved track piece of radius $R$:
+$$F_{\text{centrifugal}} = \frac{M_{\text{total}} \cdot v^2}{R}$$
+The rail flange can only withstand lateral shear force:
+$$F_{\text{lateral\_max}} = \mu_{\text{rail\_flange}} \cdot M_{\text{total}} \cdot g$$
+Thus, the **Critical Derailment Velocity ($v_{\text{crit}}$)** is:
+$$v_{\text{crit}} = \sqrt{\mu_{\text{rail\_flange}} \cdot g \cdot R}$$
+In Dwarf Fortress, standard 1-voxel $90^\circ$ turns have $v_{\text{crit}} \approx 20\text{ m/s}$ ($20\text{ tiles/sec}$). If a minecart laden with gold ore enters the turn at $25\text{ m/s}$, the wheel flanges jump the rail, launching the cart into **ballistic free-flight**!
+
+---
+
+## 3. Ballistic Free-Flight & High-Velocity Impacts
+
+Once derailed, a minecart transitions into a free 3D projectile:
+1. **Trajectory:** Guided by gravity and aerodynamic drag:
+   $$\vec{v}(t + \Delta t) = \vec{v}(t) + \vec{g} \cdot \Delta t$$
+2. **Terminal Kinetic Impact:**
+   When the airborne cart collides with a voxel wall or creature, its entire momentum is delivered into the contact area:
+   $$E_k = \frac{1}{2} M_{\text{total}} v^2, \quad p = M_{\text{total}} \cdot v$$
+   - A $2000\text{ kg}$ cart moving at $25\text{ m/s}$ delivers $625,000\text{ Joules}$ of kinetic crush energy—far exceeding the impact fracture threshold of stone and humanoid bones, instantly pulverizing targets into red mist.
+
+---
+
+## 4. Powered Rollers & Machine Grid Integration
+
+Track rollers are mechanical devices installed directly onto rail voxels:
+- Connected to the **Mechanical Power Grid** ([`wiki/dwarf_fortress/mechanisms_and_mechanical_power.md`](mechanisms_and_mechanical_power.md)).
+- Consumes $2$ units of mechanical power.
+- When an active minecart passes over an engaged roller, the roller's circumferential velocity injects an acceleration boost:
+  $$\Delta v_{\text{boost}} = k_{\text{roller}} \cdot (v_{\text{roller}} - v_{\text{cart}})$$
+
+---
+
+## 5. Continuous Slider Hooks
+
+- `RailFrictionCoefficientSliderId` ($271$): Scales track rolling resistance ($0.1\times$ to $3.0\times$).
+- `DerailmentSpeedThresholdSliderId` ($272$): Tunes turn flange grip ($0.5\times$ to $2.0\times$).
+- `MinecartElasticitySliderId` ($273$): Adjusts restitution coefficient during bounces.

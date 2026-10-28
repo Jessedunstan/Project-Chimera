@@ -60,6 +60,9 @@ public enum SliderId : ushort
     SocialMoodBreakMinorThreshold = 309,
     SocialMoodBreakMajorThreshold = 310,
     SocialMoodBreakExtremeThreshold = 311,
+    MicroMoodHungerRate = 312,
+    MicroMoodRestExhaustionRate = 313,
+    MicroMoodJoyDepletionRate = 314,
 
     // --- Autonomous Ecology & Environmental Hazards (400 - 499) ---
     EcologyFearScore = 400,
@@ -73,5 +76,32 @@ public enum SliderId : ushort
     EcologySeasonalScarcityFactor = 408,
     EcologyHypothermiaExposure = 409,
     EcologyTrophicBiomassDensity = 410,
-    EcologyLineageTier = 411
+    EcologyLineageTier = 411,
+    EcologySpineFlexibility = 412,
+    EcologySegmentCount = 413,
+    EcologyLocomotionAgility = 414,
+    EcologyGripFactor = 415,
+    EcologyBiteForceMultiplier = 416,
+    EcologyScentEmissionRate = 417,
+    EcologyAquaticPropulsionForce = 418,
+    EcologyBuoyancyFactor = 419,
+    EcologySubmersionTolerance = 420,
+
+    // --- Macro Geology, Stratigraphy & Subterranean Hydrology (500 - 599) ---
+    GeologyAge = 500,
+    GeologyTectonicActivity = 501,
+    HydrologyAquiferPermeability = 502,
+    GeologyGeothermalGradient = 503,
+    MaterialMetalTensileMultiplier = 504,
+    GeologyMineralVeinAbundance = 505,
+    GeologyCavernFrequency = 506,
+    HydrologyFlowRate = 507,
+    ThermodynamicsAtmosphericConduction = 508,
+    SyndromeIncubationRate = 519,
+    SyndromeSeverityMultiplier = 520,
+    MetabolicClearanceRate = 521,
+    StrangeMoodFrequency = 522,
+    ArtifactValueMultiplier = 523,
+    MoodInsanityBerserkRatio = 524,
+    SiegeEngineTensionForce = 525
 }

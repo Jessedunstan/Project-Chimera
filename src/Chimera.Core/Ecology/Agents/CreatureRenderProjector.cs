@@ -69,7 +69,10 @@ public static class CreatureRenderProjector
                 1.0f),
             BioluminescenceIntensity: Clamp01(agent.BioluminescenceSlider),
             StressLevel: ComputeStress(in agent),
-            IsInMentalBreak: agent.IsInMentalBreak);
+            IsInMentalBreak: agent.IsInMentalBreak,
+            LegSwingAngleRad: agent.LegSwingAngleRad,
+            ArmSwingAngleRad: agent.ArmSwingAngleRad,
+            IsHumanoid: agent.IsPawn);
     }
 
     /// <summary>

@@ -11,6 +11,8 @@ source_files:
   - "src/Chimera.Core/Ecology/Realization/EcologyRealizer.cs"
   - "src/Chimera.Core/Ecology/Realization/ShelterEvacuationController.cs"
   - "src/Chimera.Core/Presentation/DoubleBufferedSnapshot.cs"
+  - "src/Chimera.Core/Macro/Anatomy/DfBodyPartAnatomy.cs"
+  - "src/Chimera.Core/Macro/Mechanisms/DfMechanicalPowerGrid.cs"
   - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"
   - "src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs"
 depends_on:
@@ -181,11 +183,83 @@ classDiagram
         +StepCycle(float dt) void
     }
 
+    %% Dwarf Fortress Macro Subsystems
+    class DfMinecart {
+        <<struct>>
+        +ushort CartId
+        +ushort MaterialCode
+        +float EmptyMassKg
+        +float CargoMassKg
+        +Vector3 Position
+        +Vector3 Velocity
+        +bool IsDerailed
+        +float KineticEnergyJoules
+    }
+
+    class DfMinecartKinematicsEngine {
+        +StepCart(ref DfMinecart cart, DfTrackType track, bool isRollerPowered, float frictionMultiplier) void
+    }
+
+    %% RimWorld Micro Subsystems
+    class UnifiedHumanoidLocomotionEngine {
+        -ZeroAllocPathfinderSteering _steering
+        +bool HasActivePath
+        +RequestPath(pathfinder, volume, start, dest, tick) bool
+        +StepMicroTick(microTick, volume, in health, ref pos, ref vel, out legSwing, out armSwing) bool
+    }
+
+    class PawnJobDriver3D {
+        +PawnJobKind CurrentJob
+        +Vector3 CurrentGoalPosition
+        +bool IsInteractingAtGoal
+        +EvaluateHighestPriorityJob(needTracker, breakSystem, out utility) PawnJobKind
+        +StartJob(job, goal, pathfinder, volume, pos, tick) bool
+        +StepJobMicroTick(tick, volume, in health, needTracker, ref pos, ref vel, out legSwing, out armSwing) void
+    }
+
+    class PawnSensoryPerception {
+        +CanPawnSeeTarget(volume, eyePos, forward, targetPos, in health, lux, hasDragonEye)$ bool
+        +CanPawnHearSound(volume, earPos, soundOrigin, loudness, in health)$ bool
+        +ObserveEvents(volume, eyePos, forward, events, in health, in profile, pool, tick)$ void
+    }
+
+    class RunicAugmentationRegistry {
+        +GetDef(RunicAugmentationKind kind)$ RunicAugmentationDef
+    }
+
     %% Presentation Bridge
     class DoubleBufferedSnapshot~T~ {
         -T _publishedSnapshot
         +T Current
         +Publish(T newSnapshot) T
+    }
+
+    %% Macro Anatomy & Mechanisms Subsystem
+    class DfBodyPartAnatomy {
+        <<struct>>
+        +byte PartId
+        +byte ParentPartId
+        +DfTissueLayer Layer0
+        +DfTissueLayer Layer1
+        +DfTissueLayer Layer2
+        +DfTissueLayer Layer3
+        +float CurrentBleedRateMlPerTick
+        +bool IsAmputated
+        +bool HasBone
+    }
+
+    class DfAnatomicalDamageEvaluator {
+        +EvaluateStrike(ref DfBodyPartAnatomy, in DfMaterialTensor, float, float, float, bool)$ DfWoundOutcome
+    }
+
+    class DfMechanicalPowerGrid {
+        +int TotalPowerGenerated
+        +int TotalPowerLoad
+        +bool IsGridOperational
+        +TryAddComponent(in DfMachineComponent) bool
+        +TrySetGearClutch(ushort, bool) bool
+        +EvaluatePowerGrid() void
+        +StepScrewPumps(DfSubterraneanHydrologyEngine) int
     }
 
     %% Relationships
@@ -198,6 +272,8 @@ classDiagram
     AabbVoxelCollider ..> KinematicBodyState : Updates
     EcologyRealizer ..> EnvironmentalHazardCycle : Evaluates
     ShelterEvacuationController ..> EnvironmentalHazardCycle : Responds to
+    DfAnatomicalDamageEvaluator ..> DfBodyPartAnatomy : Updates
+    DfMechanicalPowerGrid ..> DfSubterraneanHydrologyEngine : Pumps fluid
 ```
 
 ---

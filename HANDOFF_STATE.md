@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (99/99 Tests Passing)
+## 1. Verified Architecture Status (231/231 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism:
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (196 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
@@ -21,6 +21,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
    - [`chimera-toolchain`](.agents/skills/chimera-toolchain/SKILL.md): Local toolchain procedures (.NET 8 SDK, Godot 4.7.2 Mono, test execution).
    - [`chimera-wiki-manager`](.agents/skills/chimera-wiki-manager/SKILL.md): Operational protocol enforcing atomic doc-code synchronization on add, modify, or delete, eliminating architectural drift across sessions.
    - [`chimera-checkpoint-handoff`](.agents/skills/chimera-checkpoint-handoff/SKILL.md): Standardized protocol for checkpointing progress, closing out sessions, auditing invariants, and synthesizing reports for orchestrating agents.
+   - [`chimera-sentinel`](.agents/skills/chimera-sentinel/SKILL.md): Project Immune System and Adaptive Safeguard Advisor. Dynamically analyzes incoming prompts and side projects to provision skills and roles, generates subsystem quality control gates, and turns discovered defects into automated regression tests.
 
 2. **Living Software Engineering Wiki (`wiki/`):**
    - [`README.md`](wiki/README.md): Master navigation hub, C4 preview, waterfall overview, and system health status.
@@ -57,7 +58,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (99/99 Passing):**
+- **Unit & Concurrency Tests (231/231 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -76,28 +77,114 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Phase 7 Realized Ecology Presentation (Active).
+- **Current Milestone:** Phase 8 Completed & Phase 9 Narrative Director Foundation Live.
 - **Recent Deliverables:**
-  - Phase 6 completed: `VoxelPathfinder.cs`, `EcologyRealizer.cs`, `ShelterEvacuationController.cs` (99/99 tests passing).
-  - Phase 7 initial wiring: `MainWorld.cs` connects live 60Hz creature agents, physical bunker door with dynamic emissive shader, and tactical HUD feedback.
+  - `ZeroAllocPathfinderSteering.cs` integrated into `Chimera.Core/Navigation/`: Pre-allocated 3D waypoint steering buffer advancing at 60Hz with zero steady-state heap allocations.
+  - `EcologyRealizer.cs` wired with `VoxelPathfinder` and `ZeroAllocPathfinderSteering`: Enables hunting, fleeing, and shelter evacuation behaviors to steer through multi-point 3D paths around obstacles and up 1-block steps.
+  - `MainWorld.cs` wired with live 3D pathfinding in the 60Hz worker thread loop, dynamic emissive bunker door shaders, procedural seismic tremor & downpour audio rumble synthesis (`AudioStreamGenerator`), and top-center tactical emergency alert banners (`RainHazardPhase` color/text transitions).
+  - Mainline Hero Kinematics: Wired `AabbVoxelCollider.cs` into `CameraController.cs` and `MainWorld.cs` Hero Camera mode with swept AABB obstacle collision, 1-block auto step-up, and discrete gravity/jump physics against `IVoxelVolume`.
+  - Core Micro Ingestion (PRINCIPLE SKINNER Pipeline): Graduated RimWorld high-fantasy alchemy (`FantasyAlchemicalRegistry`), runic prosthetics & grafts (`RunicAugmentationRegistry`), 3D humanoid locomotion (`UnifiedHumanoidLocomotionEngine`), 3D need-driven job driver (`PawnJobDriver3D`), humanoid sensory perception (`PawnSensoryPerception`), and religion dogma (`PawnFaithProfile`) directly into `src/Chimera.Core/Micro/`.
+  - Core Macro Ingestion: Graduated complete Dwarf Fortress deep simulation into `src/Chimera.Core/Macro/`: materials & stress tensors (`DfMaterialTensor`), hydrology (`DfSubterraneanHydrologyEngine`), thermodynamics (`DfThermodynamicsEngine`), stratigraphy & caverns (`DfCavernStratigraphyGenerator`), structural integrity & cave-ins (`DfStructuralIntegrityScanner`), tissue anatomy (`DfBodyPartAnatomy`), mechanical power grids (`DfMechanicalPowerGrid`), rigid body minecart kinematics (`DfMinecartKinematicsEngine`), cavern spore flora (`DfSubterraneanEcosystemEngine`), syndromes & venoms (`DfSyndromeEngine`), and strange moods / artifact crafting (`DfArtifactWorkshopEngine`).
+  - Phase 9 Narrative Director Foundation (`src/Chimera.Core/Director/`): Ingested deterministic directive records (`INarrativeDirective.cs`), world state telemetry digests (`SimTelemetrySnapshot.cs`), and lock-free thread-safe command sink (`NarrativeEventSink.cs`) with 3 comprehensive unit tests in `src/Chimera.Tests/Narrative/NarrativeDirectorTests.cs`.
+  - Remediations Verified: Fixed quadratic compounding decay bug in `UnmanagedCreatureMemory.cs` (`LastDecayTicks`), synchronized minecart friction retarders (`FrictionStopHighest`), calibrated flora maturation growth rate (0.05/s), fixed syndrome symptom enum, and eliminated mojibake encoding corruption in `wiki/index.html`.
+  - 231/231 solution tests passing with 0 errors (196 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
 - **Immediate Next Actions:**
-  1. Wire `VoxelPathfinder` into `MainWorld.cs` creature update loop for 3D multi-point obstacle avoidance.
-  2. Implement audio/tactical alert banners for tremor warnings and flood accumulation.
+  1. Phase 9 Voice Pipeline & Ollama Runner: Implement standalone streaming client in `src/Chimera.Narrative/` connecting to local Ollama (`http://localhost:11434/api/generate`) with PRD structured JSON prompt templates.
+  2. Phase 9 Godot Audio Sink: Wire synthesized speech streams into Godot `AudioStreamPlayer3D` attached to pawn transforms with acoustic voxel occlusion.
 
-### Stream 2: Staging — Dwarf Fortress Deep-Sim Engine
-- **Focus:** `src/Staging/DwarfFortress/`
-- **Current Milestone:** Geological stratigraphy, unmanaged yield tensors, mineral veins, and underground hydrology.
-- **Status:** Initialized staging workspace; awaiting candidate submission package for PRINCIPLE SKINNER.
+### Stream 2: Staging — Dwarf Fortress Deep-Sim Engine (Candidate Package Ready)
+- **Focus:** `src/Staging/DwarfFortress/`, `wiki/dwarf_fortress/`
+- **Current Milestone:** Complete reverse-engineering & mapping of Dwarf Fortress physical, geological, metallurgical, hydrological, thermal, and chronicle systems into pure unmanaged C# (.NET 8.0) and comprehensive living sub-wiki.
+- **Deliverables Completed:**
+  - **Living Sub-Wiki (`wiki/dwarf_fortress/`):**
+    - `README.md`: Master interconnectivity graph linking all DF physical, anatomical, engineering, and historical domains.
+    - `material_tensors_and_combat.md`: The 6 mechanical stress tensors, elastic moduli ($E, G, K, \nu$), edged shear cut depth vs blunt kinetic shockwave.
+    - `subterranean_hydrology_and_fluids.md`: Light/heavy aquifers, hydrostatic pressure heads (U-tube siphons), fluid depths 0-7, dynamic mud silt farming.
+    - `thermodynamics_and_phase_changes.md`: Degrees Urist scale, geothermal depth gradient, 3D Fourier conduction, phase changes, flash ignition.
+    - `stratigraphy_caverns_and_mineralogy.md`: 4 rock strata, 3 cavern biomes, Magma Sea, SMR bedrock, and raw adamantine hollow spires.
+    - `civilization_history_and_worldgen.md`: Civilization entities, historical figures, wars, artifact creation, lock-free chronicle.
+    - `slider_mapping_and_core_integration.md`: Complete continuous slider transfer function formulas (`SliderId : ushort`).
+    - `tissue_layers_and_wound_penetration.md`: Concentric tissue layers (Skin, Fat, Muscle, Bone), layer-by-layer kinetic energy absorption, complete limb severing physics, and vascular hemodynamics blood loss.
+    - `mechanisms_and_mechanical_power.md`: Rotational power grids (Waterwheels, Windmills), power transmission via horizontal/vertical axles, clutch gear assemblies, and screw pump fluid lifting.
+    - `minecart_physics_and_rail_dynamics.md`: Rigid body momentum on tracks, gravity down-slopes, friction retarders, powered track rollers, and centrifugal derailment ballistic collisions.
+    - `subterranean_flora_and_spore_ecosystem.md`: Domestic crops (Plump Helmets, Pig Tails), giant spore trees (Tower Caps, Goblin Caps), Nether-Cap perpetual freezing physics (fixed 10000 Urist), and cavern spore inoculation.
+    - `syndromes_venom_and_pathogens.md`: Transmission vectors (contact, inhaled, injected), symptom bitmasks (paralysis, necrosis, fever), 4-phase progression envelopes, and continuous metabolic clearance.
+    - `strange_moods_and_artifact_crafting.md`: Fey, Secretive, Possessed, Fell, and Macabre moods, workshop claiming, demand checking, masterwork artifact generation ($120\times$ value), and psychological insanity breakdowns.
+    - `siege_engines_and_ballistics.md`: Catapult parabolic boulder arcs, high-velocity flat ballista spear flight, multi-target piercing penetration mechanics, and torsion spring tension sliders.
+    - `evil_weather_and_atmospheric_precipitation.md`: Degrees Urist temperature phase coupling (rain to snow/ice), dynamic mud silt farming deposition, and evil biome hazardous weather (blood rain, thrilling sludge, foul fog).
+    - `drainage_basins_and_fluvial_erosion.md`: Worldgen fluvial hydrology, D8 steepest descent drainage routing, cumulative catchment basin accumulation, and stream power bedrock canyon incision.
+    - `traps_and_bridge_engineering.md`: Retracting and raising drawbridges, pressure plate triggers (weight & fluid), and the canonical Dwarven Atom Smasher infinite compressive crush physics.
+  - **Research & Data Dictionaries:**
+    - `src/Staging/DwarfFortress/Research/DF_PHYSICS_AND_MECHANICS_SPECIFICATION.md`: Exhaustive physics & tensor specifications.
+    - `src/Staging/DwarfFortress/Research/DF_RAW_MATERIAL_DICTIONARY.md`: Exact numerical raw constants for 40+ metals, rocks, ores, and gems.
+  - **Candidate Unmanaged Modules:**
+    - `src/Staging/DwarfFortress/Materials/DfMaterialTensor.cs`: 6-tensor mechanical deformation struct with derived elastic moduli.
+    - `src/Staging/DwarfFortress/Materials/DfMaterialCalculations.cs`: Zero-allocation edged strike cut penetration and blunt trauma kinetic shockwave evaluators.
+    - `src/Staging/DwarfFortress/Materials/DfMaterialManifest.cs`: Static $O(1)$ table of canonical DF materials with true raw properties.
+    - `src/Staging/DwarfFortress/Hydrology/DfHydrologyCell.cs` & `DfSubterraneanHydrologyEngine.cs`: 60Hz 3D cellular engine modeling light/heavy aquifers, hydrostatic pressure heads, mud silt deposition, and hydrothermal obsidianization with steam pressure expansion.
+    - `src/Staging/DwarfFortress/Hydrology/DfFluvialBasinEngine.cs`: Deterministic D8 drainage basin flow accumulator and stream power bedrock incision canyon carver.
+    - `src/Staging/DwarfFortress/Thermodynamics/DfThermalCell.cs` & `DfThermodynamicsEngine.cs`: Urist heat diffusion grid with Fourier conduction, continuous geothermal depth gradient, ignition flashpoints, and phase transitions.
+    - `src/Staging/DwarfFortress/Geology/DfCavernStratigraphyGenerator.cs`: 3D procedural generator with surface soil, 4 rock tiers, 3 open cavern layers, subterranean magma sea, SMR bedrock, and raw adamantine hollow spires.
+    - `src/Staging/DwarfFortress/Geology/DfStructuralIntegrityScanner.cs`: Cantilever beam bending stress and structural cave-in collapse scanner.
+    - `src/Staging/DwarfFortress/Anatomy/DfTissueLayer.cs`, `DfBodyPartAnatomy.cs` & `DfAnatomicalDamageEvaluator.cs`: Multi-layer tissue wound penetration (Skin -> Fat -> Muscle -> Bone), arterial hemorrhage, and complete limb severing.
+    - `src/Staging/DwarfFortress/Mechanisms/DfMachineComponent.cs` & `DfMechanicalPowerGrid.cs`: Mechanical power grid solver (Waterwheels, Windmills, Axles, Gear clutches, Screw pumps).
+    - `src/Staging/DwarfFortress/Minecarts/DfTrackType.cs`, `DfMinecart.cs` & `DfMinecartKinematicsEngine.cs`: 60Hz rigid body minecart kinematics, slope gravity acceleration, friction stops, powered rollers, centrifugal derailments, and ballistic kinetic collisions.
+    - `src/Staging/DwarfFortress/Ecology/DfSubterraneanFloraType.cs`, `DfSubterraneanFloraCell.cs` & `DfSubterraneanEcosystemEngine.cs`: Fungal crops on mud silt, giant spore trees, cavern spore inoculation, and Nether-Cap perpetual 10,000 Urist thermal chilling.
+    - `src/Staging/DwarfFortress/Syndromes/DfSyndromeType.cs`, `DfSyndromeDefinition.cs`, `DfActiveSyndrome.cs` & `DfSyndromeEngine.cs`: 60Hz syndrome infection progression, symptom bitmasks, and metabolic clearance.
+    - `src/Staging/DwarfFortress/Crafting/DfStrangeMoodType.cs`, `DfStrangeMoodState.cs`, `DfArtifactRecord.cs` & `DfArtifactWorkshopEngine.cs`: Artisan strange mood progression, material demands, masterwork artifact creation, and insanity failure states.
+    - `src/Staging/DwarfFortress/Siege/DfSiegeEngineType.cs`, `DfSiegeEngineState.cs`, `DfSiegeProjectile.cs` & `DfSiegeBallisticsEngine.cs`: Catapult parabolic lob & ballista flat piercing trajectories with multi-target kinetic drag.
+    - `src/Staging/DwarfFortress/Atmosphere/DfWeatherType.cs`, `DfAtmosphericCell.cs` & `DfAtmosphericWeatherEngine.cs`: 60Hz precipitation engine, Urist phase coupling (rain to snow/ice), dynamic mud silt farming, and evil weather sludge/blood biohazards.
+    - `src/Staging/DwarfFortress/Engineering/DfBridgeType.cs`, `DfPressurePlate.cs`, `DfBridgeComponent.cs` & `DfBridgeEngine.cs`: Mechanical bridge state machine, pressure plate triggers, and Dwarven Atom Smasher infinite compressive crush physics.
+    - `src/Staging/DwarfFortress/History/DfHistoricalLedger.cs` & `DfHistoricalChronicleTypes.cs`: Lock-free unmanaged chronicle ledger with zero-alloc event filtering and `DfFixedString64`.
+    - `src/Staging/DwarfFortress/Sliders/DfSliderDefinitions.cs` & `DfUniversalSliderAdapter.cs`: Continuous slider engine adapter dynamically binding sliders to physics at runtime (`SliderId : ushort` 500-532).
+  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**35/35 unit tests passing**).
+- **Status:** **COMMITTEE OF SPECIALISTS AUDIT: APPROVED (100%)**. Remediations verified (deterministic 60Hz `FixedDeltaTime`, memory safety with `ObjectDisposedException`, conservative cellular steam double-buffering, division-by-zero guards, complete ore/gem manifest, tissue wound severing, machine grids, minecart kinematics, subterranean spore ecosystem, biological syndromes, strange mood artifacts, heavy siege ballistics, evil atmospheric weather, fluvial river canyon carving, Dwarven Atom Smasher physics, and registered `SliderId` block 500-532). Ready for promotion into `src/Chimera.Core/Macro/`.
 
-### Stream 3: Staging — RimWorld Micro-Psychology & Social Web
-- **Focus:** `src/Staging/RimWorldPsychology/`
-- **Current Milestone:** Continuous mood decay curves, thought memory pool structs, mental break state machines, and storyteller tension curves.
-- **Status:** Initialized staging workspace; awaiting candidate submission package for PRINCIPLE SKINNER.
+### Stream 3: Staging — RimWorld Micro-Psychology & Social Web (Audited, Verified in Core & Godot Presentation Live)
+- **Focus:** `src/Chimera.Core/Micro/`, `src/Chimera.Presentation.Godot/`, `wiki/rimworld/`
+- **Current Milestone:** Deep RimWorld Micro-Psychology, Creature Anatomy, 3D Blockbench Voxel Rig, Fantasy Alchemy/Grafts, 11-Article Sub-Wiki & Live Godot Presentation Complete.
+- **Recent Deliverables:**
+  - `wiki/rimworld/`: Dedicated 11-article living sub-wiki mapping all interconnected RimWorld systems at a glance:
+    - `README.md`: Master systemic linkage graph and C4 overview.
+    - `creature_anatomy_and_hediffs.md`: Deep-dive analysis of pawn construction: 2D composite sprite stacks vs 3D Voxel Rigs, BodyDef trees, Hediffs, and continuous capacities.
+    - `continuous_mood_and_need_curves.md`: Kleiber's Law metabolic scaling, recreation tolerance boredom ($15\%$ floor), non-linear cabin fever, and chemical withdrawal kinetics.
+    - `thought_workers_and_personality_matrices.md`: Situational vs memory thoughts, exponential decay, Big Five continuous dimensions, and trait moral reaction filters.
+    - `mental_break_state_machine_and_directives.md`: MTBDays Poisson hazard accumulator, trait-directed break selection (Pyromaniac, Gourmand, Wimp, Berserk), and catharsis recovery.
+    - `social_affinity_and_interaction_webs.md`: Unmanaged pairwise social affinity matrices, romance success probability curves, and social fight risk escalation.
+    - `storyteller_tension_and_adaptation.md`: Pacing curves for Cassandra, Phoebe, and Randy; wealth/population raid point equations; and psychological sympathy dampening.
+    - `slider_mapping_and_chimera_core.md`: Universal slider mapping table linking RimWorld stats to Chimera Core `SliderId` identifiers.
+    - `fantasy_adaptations_and_runic_alchemy.md`: Systematic high-fantasy adaptation of sci-fi bionics to living wood, dwarven clockwork, and arcane golem grafts; and industrial drugs to dwarven ales, dreamweeds, moon-dust, and berserker draughts.
+    - `unified_3d_locomotion_and_jobs.md`: Shared 3D locomotion, swept voxel auto-step-up, procedural limb swing, and need-driven 3D pathfinding job driver connecting RimWorld and Rain World creature pipelines.
+    - `sensory_perception_and_ideoligion.md`: 3D visual cones, DDA line-of-sight occlusion, ambient lux darkness falloff, Dragon-Eye infravision, and high-fantasy faith dogmas & sacred rituals.
+  - `HumanoidVoxelRigNode.cs`: 3D Compound Voxel Rig node in Godot presentation composed of 6 articulated cuboid boxes (Head, Torso, LeftArm, RightArm, LeftLeg, RightLeg) with shoulder/hip pivots, procedural limb swings, and mood/mental break warning emotes.
+  - `MainWorld.cs` Live Colonist Integration: Wired active colonist hero pawn into the 60Hz worker thread alongside Rain World creatures, evaluating `PawnNeedTracker`, `AdvancedMentalBreakSystem`, and `PawnJobDriver3D` across interactive stations (dining table, straw bed, shrine) with live tactical HUD telemetry.
+  - `Anatomy/RunicProstheticsAndGrafts.cs`: High-fantasy runic augmentations (Ironwood peg legs, dwarven clockwork limbs, mythril runic spine, dragon-eye jewels, troll blood grafts) with efficiency overrides.
+  - `Fantasy/FantasyAlchemicalRegistry.cs`: Authentic medieval-fantasy alchemical substances (Dwarven Malt Ale, Dreamweed Leaf, Refined Moon-Dust, Cinder Tincture, Berserker Draught) with pain numbness, wakefulness, and fury scaling.
+  - `Kinematics/UnifiedHumanoidLocomotionEngine.cs`: Unified 60Hz 3D locomotion engine connecting bodily capacities (Moving, Spine) to `ZeroAllocPathfinderSteering`, swept 1-block voxel auto-step-up, and procedural limb swing for Godot presentation.
+  - `AI/PawnJobDriver3D.cs`: 3D voxel job driver translating psychological needs (hunger, exhaustion, joy) and mental break directives directly into 3D navigation and goal block interaction.
+  - Core Ingestion: All foundational anatomy (`PawnBodyPartDef.cs`, `PawnHealthSet.cs`, `PawnVoxelRigDescriptor.cs`, `ContinuousCapacityCalculations.cs`), needs, thoughts, mental break FSM, social web, and storyteller engine promoted into `src/Chimera.Core/Micro/`.
+  - `src/Chimera.Tests/Micro/RimWorldPsychologyTests.cs` (17 tests) & `src/Chimera.Tests/Micro/RimWorldFantasyAndLocomotionTests.cs` (12 tests): **29/29 RimWorld tests passing**.
+- **Status:** **VERIFIED & LIVE IN GODOT ENGINE**. Full 4-pillar integration verified. Total solution tests: **211/211 passing (100% green)**. Headless Godot boot exit code 0.
 
-### Stream 4: Staging — Rain World Autonomous Ecosystem
-- **Focus:** `src/Staging/RainWorldEcology/`
-- **Current Milestone:** Autonomous off-screen food web simulation, dynamic trophic biomass, persistent creature relationship matrices.
-- **Status:** Baseline realizer integrated into mainline (`EcologyRealizer.cs`); deep off-screen simulation staging ready for expansion.
+### Stream 4: Staging — Rain World Autonomous Ecosystem (Audited & Verified in Core)
+- **Focus:** `src/Staging/RainWorldEcology/`, `src/Chimera.Core/Ecology/`, `wiki/rain_world/`
+- **Current Milestone:** Deep Rain World Autonomous Ecosystem Complete, Audited by Committee of Specialists, Remediated, and Verified in Core.
+- **Candidate Submission Package:** Compiled in [`src/Staging/RainWorldEcology/CANDIDATE_SUBMISSION_PACKAGE.md`](src/Staging/RainWorldEcology/CANDIDATE_SUBMISSION_PACKAGE.md).
+- **Recent Deliverables & Remediations:**
+  - `wiki/rain_world/`: Complete 7-article living sub-wiki mapping all interconnected RW systems at a glance:
+    - `README.md`: Master interconnectivity flowchart and system overview.
+    - `creature_anatomy_and_physics.md`: Deep-dive teardown of `BodyChunk` physics, spring joints, Verlet integration, procedural IK, `TriangleMesh` skinning, 3D wall-climbing, camouflage, and jet leaps.
+    - `dynamic_ai_and_relationship_matrices.md`: Static species relationships, allometric threat evaluation, persistent unmanaged memory, and community reputation.
+    - `trophic_food_webs_and_spawning.md`: 5-tier trophic energy cascades, Lindeman efficiency ($\eta = 0.10$), Kleiber metabolic scaling, and categorical lineage evolution.
+    - `3d_voxel_adaptation_and_presentation.md`: Technical blueprint for compound 3D voxel representations (Minecraft/Blockbench style), 3D DDA foot contact raycasting, and future procedural skinned tube mesh polish.
+    - `slider_mapping_and_chimera_core.md`: Universal Slider mappings (`SliderId : ushort`), sigmoid aggression, and spring stiffness transfer curves.
+    - `aquatic_and_vertical_kinematics.md`: Hydrodynamic viscous drag, Archimedean buoyancy, sinusoidal wave undulation thrust, overhead ceiling adhesion, and compound voxel rigs (`SegmentedCreatureVoxelRigNode`).
+  - `Kinematics/AquaticCreatureKinematicsEngine.cs`: Discrete 60Hz aquatic physics engine simulating Archimedean buoyancy ($F_b = M \cdot (-g) \cdot \text{BuoyancyFactor}$), quadratic fluid drag, and anguilliform transverse wave undulation thrust with zero steady-state heap allocations.
+  - `Kinematics/Procedural3DLocomotionEngine.cs`: Enhanced with overhead ceiling adhesion ($\vec{N} = (0, -1, 0)$), effective gravity cancellation, and dynamic 3D surface-normal foot anchor raycasting across floors, walls, and cavern ceilings.
+  - `SegmentedCreatureVoxelRigNode.cs`: Godot presentation compound 3D voxel rig composed of discrete articulated cuboid boxes deriving yaw, pitch, and roll from adjacent body chunks, with procedural stepping feet and dynamic chromatic camouflage skin shaders.
+  - `SliderId.cs`: Added continuous slider IDs 418–420 (`EcologyAquaticPropulsionForce`, `EcologyBuoyancyFactor`, `EcologySubmersionTolerance`).
+  - `src/Chimera.Tests/RainWorldStagingTests.cs`: 20 comprehensive unit tests covering all 6 pillars + 3D kinematics + wall/ceiling climbing + sensory occlusion + tongue combat + camouflage + jet leaps + aquatic swimming & buoyancy (**20/20 passing**).
+- **Status:** Staging remediations integrated and tested. Solution test suite: **228/228 passing (100% green)**. Headless Godot boot exit code 0.
 
 ### Stream 5: Living Wiki & Architecture Documentation
 - **Focus:** `wiki/`, `docs/PRD_WIKI_SYSTEM.md`
@@ -105,21 +192,35 @@ All conversations operating within this workspace share this state file. Each co
 - **Status:** Fully synchronized with current build and invariants. Atomic doc-sync active on every code modification.
 
 ### Stream 6: Progress Reporting & Gap Analysis Hub
-- **Focus:** `docs/GAP_ANALYSIS_LATEST.md`, milestone reconciliation.
-- **Status:** Master PRD coverage tracking active; monitoring 4 pillars against `docs/PRD_MASTER.md`.
+- **Focus:** `docs/GAP_ANALYSIS_LATEST.md`, milestone reconciliation, visual progress telemetry.
+- **Current Milestone:** Master 4-Pillar Gap Analysis Audit generated and synchronized.
+- **Status:** Active. Initialized `docs/GAP_ANALYSIS_LATEST.md` with PRD 4-pillar coverage, bridge gap audits (VoxelPathfinder linking & pawn mood snapshot bridge), and invariant compliance matrix. Verified 99/99 unit tests passing.
 
 ---
 
-## 5. Next Immediate Roadmap (Phase 7 Realized Ecology)
-1. **AI Navigation Integration:**
-   - Connect realized creature agents in `MainWorld.cs` to `VoxelPathfinder` so that hunting, fleeing, and shelter evacuation behaviors navigate multi-point 3D paths around obstacles and up 1-block steps.
-2. **Audio/Tactical Alert Hookup:**
-   - Trigger tremor audio rumbles and HUD alert banners when `EnvironmentalHazardCycle` enters `PrecycleTremor` and `WaterAccumulation`.
+## 5. Next Immediate Roadmap (Phase 8 Staging Ingestion & Governance)
+1. **Staging Candidate Governance & Integration:**
+   - Convene PRINCIPLE SKINNER (`chimera-core-integrator`) to audit and graduate candidate staging packages (`src/Staging/DwarfFortress/` [22 tests] and `src/Staging/RainWorldEcology/` [8 tests]) into `src/Chimera.Core/`.
+2. **Master Planning & Executive Visualization:**
+   - Utilize the dedicated Master Planning Chat (bootstrap prompt in §6) and the interactive visualizer in `docs/dashboard/index.html` (`open_plan.bat`) to orchestrate milestone dependencies and release readiness.
 
 ---
 
 ## 6. Fresh Conversation Bootstrapping Prompt
 *(Whenever opening a new chat session to continue)*
 ```
-I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, and docs/PRD_MASTER.md to sync your context. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` and continue the roadmap in HANDOFF_STATE.md §4 (or specialized staging stream from docs/CHIMERA_PROMPTS_BOOTSTRAP.md).
+I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (plus relevant domain sub-wikis in wiki/ matching your workstream) to sync your architectural context BEFORE processing prompt instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` and continue the roadmap in HANDOFF_STATE.md §4 (or specialized staging stream from docs/CHIMERA_PROMPTS_BOOTSTRAP.md).
 ```
+
+### PRINCIPLE SKINNER Integration Log
+- **RimWorld Micro-Psychology: MERGED into `src/Chimera.Core/Micro/`** (Anatomy, Needs, Mental, SocialWeb, Storyteller, Thoughts). Staged social types live in namespace `Chimera.Core.Micro.SocialWeb` to avoid collision with existing `SocialRelationshipRecord`. Tests moved to `src/Chimera.Tests/Micro/RimWorldPsychologyTests.cs`. Staging project removed. BV-01..03 remediated.
+- **Dwarf Fortress Macro-Simulation: GRADUATED into `src/Chimera.Core/Macro/`** (Materials, Hydrology, Thermodynamics, Geology, History, Sliders, Anatomy, Mechanisms). `DfTissueLayer`, `DfBodyPartAnatomy`, `DfAnatomicalDamageEvaluator` live in `Chimera.Core.Macro.Anatomy`. `DfMachineComponent` and `DfMechanicalPowerGrid` live in `Chimera.Core.Macro.Mechanisms`. Unit tests added to `src/Chimera.Tests/DwarfFortressMacroTests.cs`.
+- **Rain World Ecology: GRADUATED into `src/Chimera.Core/Ecology/`** (`UnmanagedCreatureMemory`, `TerritoryGrid`, `DiluvianRainHazardEngine`, `Procedural3DLocomotionEngine`, `SegmentedBodyChunk3D`, `LizardGraspKineticEngine`, `VoxelChromaticCamouflageEngine`, `CyanLizardJetImpulseEngine`, `VoxelSensoryPerceptionEngine`, `AutonomousOffscreenEcosystem`, `SliderDrivenCreatureAI`). All 16 unit tests unified into `src/Chimera.Tests/RainWorldStagingTests.cs` using Core namespaces. Total tests: **187/187 passing (100% green)**.
+- **Executive Tooling Hub & Shortcut Launchpad:** Transformed [`docs/dashboard/index.html`](docs/dashboard/index.html) (`open_plan.bat`) into an instant-access Command Center for users, testers, and developers:
+  1. **Visualizers & Wikis:** One-click shortcuts to Living Wiki Hub (`wiki/index.html`), DF Deep-Sim sub-wiki, RimWorld Psychology sub-wiki, Rain World Ecology sub-wiki, and C4 Architecture block diagrams.
+  2. **One-Click Launchers:** Direct batch shortcuts for `run_game.bat` (Godot 3D Sandbox), `open_editor.bat` (Godot Editor), `run_tests.bat` (231 tests), and `rebuild_wiki.bat`.
+  3. **Architectural SSOTs:** Instant links to `PRD_MASTER.md`, `NAMING_AND_CONTRACT_DICTIONARY.md`, `STUDIO_MASTER_PLAN.md`, `MASTER_PLAN_SYNC.json`, and `GAP_ANALYSIS_LATEST.md`.
+  4. **Instant CLI Copy:** One-click clipboard copy for all test, headless Godot, and compilation commands.
+  5. **Desktop Shortcut Created:** Created `Project Chimera — Command Hub.lnk` on Windows Desktop pointing to `open_plan.bat`.
+  6. Verified across 231/231 passing tests and headless Godot 4.7.2 boot (Exit Code 0).
+

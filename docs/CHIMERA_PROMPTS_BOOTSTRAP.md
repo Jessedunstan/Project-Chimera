@@ -13,7 +13,7 @@ MISSION & SCOPE:
 Your goal is to deeply research, reverse-engineer, and map all physical and geological systems from Dwarf Fortress (geological stratigraphy, raw material yield/shear/compressive stress tensors, mineral veins, subterranean hydrology, atmospheric thermodynamics, and historical civilization ledgers) into pure, unmanaged C# (.NET 8.0).
 
 OPERATIONAL RULES & BEST PRACTICES:
-1. Read AGENTS.md, HANDOFF_STATE.md, and docs/PRD_MASTER.md.
+1. Read AGENTS.md, HANDOFF_STATE.md, docs/PRD_MASTER.md, wiki/README.md, and the DF sub-wiki wiki/dwarf_fortress/README.md BEFORE processing user prompt instructions.
 2. Initialize the agent swarm by calling define_subagent for all 8 roles in docs/SWARM_ROSTER.md.
 3. ISOLATED STAGING RULE: Do NOT directly edit src/Chimera.Core/. All research notes, constant tables, data dictionaries, and candidate structs MUST be developed inside:
    `src/Staging/DwarfFortress/`
@@ -39,7 +39,7 @@ MISSION & SCOPE:
 Your goal is to deeply research, model, and map all psychological, social, and emotional systems from RimWorld (continuous mood curves, thought memory pools, need decay curves, mental break state machines, social affinity matrices, and storyteller tension curves) into high-performance C# (.NET 8.0).
 
 OPERATIONAL RULES & BEST PRACTICES:
-1. Read AGENTS.md, HANDOFF_STATE.md, and docs/PRD_MASTER.md.
+1. Read AGENTS.md, HANDOFF_STATE.md, docs/PRD_MASTER.md, wiki/README.md, and the RimWorld sub-wiki wiki/rimworld/README.md BEFORE processing user prompt instructions.
 2. Initialize the agent swarm by calling define_subagent for all 8 roles in docs/SWARM_ROSTER.md.
 3. ISOLATED STAGING RULE: Do NOT directly edit src/Chimera.Core/. All mathematical models, thought dictionaries, and candidate state machines MUST be developed inside:
    `src/Staging/RimWorldPsychology/`
@@ -65,7 +65,7 @@ MISSION & SCOPE:
 Your goal is to deeply research, design, and simulate autonomous off-screen food webs, dynamic trophic biomass, persistent creature fear/aggression memory vectors, territorial dynamics, shelter den hibernation cycles, and catastrophic environmental hazard cycles (diluvian rain pressure) in high-performance C# (.NET 8.0).
 
 OPERATIONAL RULES & BEST PRACTICES:
-1. Read AGENTS.md, HANDOFF_STATE.md, and docs/PRD_MASTER.md.
+1. Read AGENTS.md, HANDOFF_STATE.md, docs/PRD_MASTER.md, wiki/README.md, and the Rain World sub-wiki wiki/rain_world/README.md BEFORE processing user prompt instructions.
 2. Initialize the agent swarm by calling define_subagent for all 8 roles in docs/SWARM_ROSTER.md.
 3. ISOLATED STAGING RULE: Do NOT directly edit src/Chimera.Core/. All biome trophic tables, creature dynamic AI state machines, and den refuge controllers MUST be developed inside:
    `src/Staging/RainWorldEcology/`
@@ -99,7 +99,7 @@ On every interaction and report submission, you automatically execute the Gap An
 4. Output structured visual status diagrams (Mermaid flowcharts, C4 containers, progress heatmaps) and write/update `docs/GAP_ANALYSIS_LATEST.md`.
 
 OPERATIONAL RULES:
-1. Read AGENTS.md, HANDOFF_STATE.md, and docs/PRD_MASTER.md.
+1. Read AGENTS.md, HANDOFF_STATE.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (including wiki/roadmap/waterfall_milestones.md) BEFORE processing user prompt instructions.
 2. Define the 8 swarm roles from docs/SWARM_ROSTER.md.
 3. When the user pastes an "Initiate progress report" package from any chat, ingest the data, compute the delta, update the living visual ledger, and advise on cross-chat dependencies and risks.
 4. Run `dotnet test Chimera.sln` to confirm test status across the workspace.
@@ -128,7 +128,7 @@ If a candidate module or chat drifts from the PRD, introduces heap allocations, 
 If (and only if) the Committee approves 100% of the code and all tests pass with zero warnings, merge the staging code into `src/Chimera.Core/`, atomically update `wiki/` and `HANDOFF_STATE.md`, and notify the `PROGRESS REPORT` hub.
 
 OPERATIONAL RULES:
-1. Read AGENTS.md, HANDOFF_STATE.md, and docs/PRD_MASTER.md.
+1. Read AGENTS.md, HANDOFF_STATE.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (including wiki/architecture/application_block_diagram.md) BEFORE processing user prompt instructions.
 2. Define the 8 swarm roles from docs/SWARM_ROSTER.md.
 3. Enforce the unbreakable invariants: 0 Godot references in Core, discrete 60Hz ticks, zero heap allocations in DoD loops, lock-free DoubleBufferedSnapshot.
 4. Verify workspace tests with `dotnet test Chimera.sln`.

@@ -9,6 +9,12 @@ using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.AI;
+using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Mental;
+using Chimera.Core.Micro.Needs;
+using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Navigation;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
@@ -31,18 +37,37 @@ public partial class MainWorld : Node3D
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
     private Label _hudLabel = null!;
+    private Label _alertBanner = null!;
 
     // Ecology & Hazard Simulation components
     private EnvironmentalHazardCycle _hazardCycle = null!;
     private ShelterEvacuationController _evacuationController = null!;
     private EcologyRealizer _ecologyRealizer = null!;
+    private VoxelPathfinder _pathfinder = null!;
     private ShelterDen _surfaceDen = null!;
     private CreatureAgent[] _creatureAgents = null!;
     private RealizedBehaviorState[] _agentStates = null!;
 
+    // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
+    private PawnNeedTracker _colonistNeeds = null!;
+    private PawnHealthSet _colonistHealth;
+    private AdvancedMentalBreakSystem _colonistMental = null!;
+    private PawnJobDriver3D _colonistJobDriver = null!;
+    private TraitPsychologyProfile _colonistProfile;
+    private SVector3 _diningTablePos;
+    private SVector3 _strawBedPos;
+    private SVector3 _shrinePos;
+    private SVector3 _colonistVelocity;
+
     // Shelter visual elements
     private MeshInstance3D _shelterDoor = null!;
     private StandardMaterial3D _shelterDoorMaterial = null!;
+
+    // Procedural Seismic Tremor & Flood Audio
+    private AudioStreamPlayer? _rumblePlayer;
+    private AudioStreamGeneratorPlayback? _rumblePlayback;
+    private float _rumblePhase;
+    private readonly Random _audioRng = new(42);
 
     private CancellationTokenSource? _simCts;
     private Task? _simTask;
@@ -58,9 +83,11 @@ public partial class MainWorld : Node3D
         SetupEnvironment();
         SetupLighting();
         SetupHud();
+        SetupAudio();
 
         _voxelWorld = new VoxelWorld();
         _mesher = new GreedyVoxelMesher();
+        _pathfinder = new VoxelPathfinder();
 
         // 1. Generate baseline terrain chunks via GeologicalStratigraphyGenerator
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL);
@@ -76,7 +103,7 @@ public partial class MainWorld : Node3D
         _hazardCycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 600);
         _ecologyRealizer = new EcologyRealizer();
 
-        _creatureAgents = new CreatureAgent[4];
+        _creatureAgents = new CreatureAgent[5];
         _agentStates = new RealizedBehaviorState[4];
 
         // Apex Predator: Red, large, aggressive, hungry
@@ -163,6 +190,38 @@ public partial class MainWorld : Node3D
             IsAlive = true
         };
 
+        // Colonist Humanoid Pawn (RimWorld Micro-Psychology & 3D Voxel Rig)
+        _colonistNeeds = new PawnNeedTracker(entityId: 201);
+        _colonistHealth = PawnHealthSet.CreateFresh();
+        _colonistMental = new AdvancedMentalBreakSystem();
+        _colonistJobDriver = new PawnJobDriver3D();
+        _colonistProfile = new TraitPsychologyProfile(TraitBitmask.None, neuroticism: 0.35f, agreeableness: 0.65f, conscientiousness: 0.70f, extraversion: 0.50f, openness: 0.50f);
+        _colonistMental.UpdateThresholds(in _colonistProfile);
+
+        _diningTablePos = new SVector3(12, groundY + 1, 10);
+        _strawBedPos = new SVector3(6, groundY + 1, 6);
+        _shrinePos = new SVector3(10, groundY + 1, 14);
+
+        _creatureAgents[4] = new CreatureAgent
+        {
+            EntityId = 201,
+            SpeciesId = 10,
+            Trophic = TrophicLevel.SecondaryConsumer,
+            Position = new SVector3(8, groundY + 1, 8),
+            HeadingRadians = 0.0f,
+            BodySizeSlider = 1.0f,
+            BaseMassKg = 70.0f,
+            BioluminescenceSlider = 0.0f,
+            ChromaticAdaptationRate = 0.0f,
+            BaseColorRgb = new SVector3(0.25f, 0.45f, 0.85f), // Blue colonist tunic
+            Hunger = 0.2f,
+            Fear = 0.0f,
+            Aggression = 0.0f,
+            IsPawn = true,
+            Mood = 0.75f,
+            IsAlive = true
+        };
+
         SetupShelterVisual(denPos);
 
         // 3. Initialize DoubleBufferedSnapshot
@@ -187,12 +246,14 @@ public partial class MainWorld : Node3D
         };
         AddChild(_voxelPresentation);
 
-        // 5. Initialize CameraController
+        // 5. Initialize CameraController with pure C# swept AABB kinematics
         _cameraController = new CameraController
         {
-            Name = "CameraController"
+            Name = "CameraController",
+            VoxelWorld = _voxelWorld
         };
         AddChild(_cameraController);
+        _cameraController.SetHeroPosition(new Vector3(8.0f, groundY + 1.0f, 8.0f));
 
         // 6. Start background deterministic simulation worker thread
         StartSimulationWorker();
@@ -289,7 +350,47 @@ public partial class MainWorld : Node3D
         _hudLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.9f));
         _hudLabel.AddThemeFontSizeOverride("font_size", 14);
         canvas.AddChild(_hudLabel);
+
+        // Tactical Emergency Alert Banner (Top-Center)
+        _alertBanner = new Label
+        {
+            Position = new Vector2(240, 20),
+            Size = new Vector2(800, 32),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visible = false
+        };
+        _alertBanner.AddThemeFontSizeOverride("font_size", 15);
+        canvas.AddChild(_alertBanner);
+
         AddChild(canvas);
+    }
+
+    private void SetupAudio()
+    {
+        try
+        {
+            var gen = new AudioStreamGenerator
+            {
+                MixRate = 22050.0f,
+                BufferLength = 0.1f
+            };
+            _rumblePlayer = new AudioStreamPlayer
+            {
+                Name = "TremorRumblePlayer",
+                Stream = gen,
+                VolumeDb = -4.0f,
+                Bus = "Master"
+            };
+            AddChild(_rumblePlayer);
+            _rumblePlayer.Play();
+            _rumblePlayback = _rumblePlayer.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+            GD.Print("[Chimera] Procedural Tremor/Diluvian Audio Generator online.");
+        }
+        catch (Exception ex)
+        {
+            GD.Print($"[Chimera] Audio setup notice (running headless or no physical audio hardware): {ex.Message}");
+        }
     }
 
     private List<ChunkMeshData> GenerateInitialWorld(GeologicalStratigraphyGenerator stratigraphy)
@@ -371,15 +472,18 @@ public partial class MainWorld : Node3D
             {
                 microTick++;
 
-                // 60 Hz Micro-tick continuous ecology evaluation (Hunting, Fleeing, ShelterSeeking)
-                _ecologyRealizer.StepMicroTick(_creatureAgents, _hazardCycle, _evacuationController, _agentStates, microTick);
+                // 60 Hz Micro-tick continuous ecology evaluation with 3D VoxelPathfinder obstacle avoidance
+                _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, _pathfinder);
+
+                // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion)
+                StepColonistMicroTick(microTick, simTick);
 
                 // 1 Hz Simulation tick for weather progression & den lockdowns
                 if (microTick % 60 == 0)
                 {
                     simTick++;
                     _hazardCycle.StepSimulationTick(simTick);
-                    _evacuationController.StepSimulation(_creatureAgents, _hazardCycle);
+                    _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
                 }
 
                 // If user mined or placed voxels, remesh dirty chunks
@@ -423,6 +527,72 @@ public partial class MainWorld : Node3D
         }, token);
     }
 
+    private void StepColonistMicroTick(ulong microTick, ulong simTick)
+    {
+        // 1. Advance needs every second (60 micro-ticks)
+        if (microTick % 60 == 0)
+        {
+            _colonistNeeds.StepSimulationTicks(simTick, 1);
+
+            // Compute mood and evaluate mental state
+            float needOffset = _colonistNeeds.CalculateTotalNeedMoodOffset(out _, out _, out _, out _, out _, out _, out _);
+            float mood = Math.Clamp(0.50f + (needOffset / 100.0f), 0.0f, 1.0f);
+            _colonistMental.StepMentalState((long)microTick, mood, in _colonistProfile, memoryPool: null, elapsedTicks: 60);
+
+            _creatureAgents[4].Mood = mood;
+            _creatureAgents[4].IsInMentalBreak = _colonistMental.IsInMentalBreak;
+        }
+
+        // 2. Job Evaluation if idle and no active path
+        if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath)
+        {
+            var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, out _);
+            SVector3 targetPos = _diningTablePos;
+
+            switch (nextJob)
+            {
+                case PawnJobKind.SeekFood:
+                    targetPos = _diningTablePos;
+                    break;
+                case PawnJobKind.SeekBed:
+                    targetPos = _strawBedPos;
+                    break;
+                case PawnJobKind.SeekRecreation:
+                    targetPos = _shrinePos;
+                    break;
+                case PawnJobKind.ExecuteBreakDirective:
+                    targetPos = new SVector3(14, _diningTablePos.Y, 14);
+                    break;
+                default:
+                    // When idle, alternate leisurely stroll between resting area and hearth
+                    targetPos = (microTick / 600) % 2 == 0 ? _diningTablePos : _strawBedPos;
+                    break;
+            }
+
+            _colonistJobDriver.StartJob(nextJob, targetPos, _pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick);
+        }
+
+        // 3. Step active job & locomotion (60Hz)
+        var pos = _creatureAgents[4].Position;
+        _colonistJobDriver.StepJobMicroTick(
+            microTick,
+            _voxelWorld,
+            in _colonistHealth,
+            _colonistNeeds,
+            ref pos,
+            ref _colonistVelocity,
+            out float legSwing,
+            out float armSwing);
+
+        _creatureAgents[4].Position = pos;
+        if (_colonistVelocity.LengthSquared() > 0.001f)
+        {
+            _creatureAgents[4].HeadingRadians = MathF.Atan2(_colonistVelocity.X, _colonistVelocity.Z);
+        }
+        _creatureAgents[4].LegSwingAngleRad = legSwing;
+        _creatureAgents[4].ArmSwingAngleRad = armSwing;
+    }
+
     public override void _Process(double delta)
     {
         // Update physical shelter door appearance based on lockdown state
@@ -439,6 +609,64 @@ public partial class MainWorld : Node3D
                 _shelterDoorMaterial.AlbedoColor = new Color(0.1f, 0.85f, 0.4f);
                 _shelterDoorMaterial.Emission = new Color(0.2f, 1.0f, 0.5f);
                 _shelterDoorMaterial.EmissionEnergyMultiplier = 2.0f;
+            }
+        }
+
+        // Tactical Emergency Alert Banner update
+        if (_alertBanner != null && _hazardCycle != null && _snapshotBuffer != null)
+        {
+            var env = _snapshotBuffer.Current.Environment;
+            switch (_hazardCycle.CurrentPhase)
+            {
+                case RainHazardPhase.PrecycleTremor:
+                    _alertBanner.Visible = true;
+                    _alertBanner.Text = $"⚠ TACTICAL WARNING: PRECYCLE SEISMIC TREMORS DETECTED [FORCE: {_hazardCycle.TremorIntensity * 100:F0}%] — SEEK SHELTER IMMEDIATELY";
+                    _alertBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.85f, 0.2f));
+                    break;
+                case RainHazardPhase.WaterAccumulation:
+                    _alertBanner.Visible = true;
+                    _alertBanner.Text = $"🌧 CRITICAL ALERT: WATER ACCUMULATION & FLOOD DETECTED — SHELTER DOORS LOCKING IN {env.HazardTimeRemainingSeconds:F0}s";
+                    _alertBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.5f, 0.1f));
+                    break;
+                case RainHazardPhase.LethalDownpour:
+                    _alertBanner.Visible = true;
+                    _alertBanner.Text = $"☠ DILUVIAN EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH) — BUNKER LOCKED — EVACUATION SEALED";
+                    _alertBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.2f, 0.2f));
+                    break;
+                case RainHazardPhase.ShelterHibernation:
+                    _alertBanner.Visible = true;
+                    _alertBanner.Text = $"🛡 HIBERNATION ACTIVE: CREATURES SAFE IN BUNKER ALPHA — ATMOSPHERIC EQUALIZATION";
+                    _alertBanner.AddThemeColorOverride("font_color", new Color(0.2f, 0.85f, 0.95f));
+                    break;
+                default:
+                    _alertBanner.Visible = false;
+                    break;
+            }
+        }
+
+        // Procedural Audio Rumble Generation for seismic tremors and downpour
+        if (_rumblePlayback != null && _hazardCycle != null)
+        {
+            float intensity = Math.Clamp(_hazardCycle.TremorIntensity, 0.0f, 1.0f);
+            if (_hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+            {
+                intensity = 1.0f;
+            }
+
+            if (intensity > 0.02f)
+            {
+                int framesAvailable = _rumblePlayback.GetFramesAvailable();
+                for (int f = 0; f < framesAvailable; f++)
+                {
+                    _rumblePhase += 45.0f * (float)Math.PI * 2.0f / 22050.0f;
+                    if (_rumblePhase > (float)Math.PI * 2.0f) _rumblePhase -= (float)Math.PI * 2.0f;
+
+                    float sine = MathF.Sin(_rumblePhase);
+                    float noise = (float)(_audioRng.NextDouble() * 2.0 - 1.0);
+                    float sample = (sine * 0.6f + noise * 0.4f) * intensity * 0.35f;
+
+                    _rumblePlayback.PushFrame(new Vector2(sample, sample));
+                }
             }
         }
 
@@ -463,6 +691,9 @@ public partial class MainWorld : Node3D
             string prey1State = _agentStates != null && _agentStates.Length > 1 ? _agentStates[1].ToString() : "N/A";
             string prey2State = _agentStates != null && _agentStates.Length > 2 ? _agentStates[2].ToString() : "N/A";
             string scavState = _agentStates != null && _agentStates.Length > 3 ? _agentStates[3].ToString() : "N/A";
+            string colonistBreak = _colonistMental != null && _colonistMental.IsInMentalBreak
+                ? _colonistMental.CurrentDirective.BreakType.ToString()
+                : "None";
 
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
@@ -471,6 +702,7 @@ public partial class MainWorld : Node3D
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
+                $"Colonist Hero: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Actions: [Left-Click] Mine Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
                 $"Commander: WASD Pan | Q/E Elevation | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump";

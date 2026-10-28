@@ -1,0 +1,3 @@
+@echo off
+echo Opening Project Chimera Living Engineering Wiki in your default browser...
+start "" "%~dp0wiki\index.html"

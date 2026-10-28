@@ -9,6 +9,17 @@ source_files:
   - "src/Chimera.Core/Micro/Mental/MentalBreakStateMachine.cs"
   - "src/Chimera.Core/Micro/Psychology/ThoughtMemoryPool.cs"
   - "src/Chimera.Core/Micro/Social/SocialAffinityEvaluator.cs"
+  - "src/Staging/RimWorldPsychology/Needs/ContinuousNeedCurves.cs"
+  - "src/Staging/RimWorldPsychology/Needs/PawnNeedTracker.cs"
+  - "src/Staging/RimWorldPsychology/Needs/ChemicalDependencyRecord.cs"
+  - "src/Staging/RimWorldPsychology/Thoughts/ThoughtDefRegistry.cs"
+  - "src/Staging/RimWorldPsychology/Thoughts/TraitPsychologyProfile.cs"
+  - "src/Staging/RimWorldPsychology/Thoughts/SituationalThoughtEvaluator.cs"
+  - "src/Staging/RimWorldPsychology/Social/UnmanagedSocialMatrix.cs"
+  - "src/Staging/RimWorldPsychology/Social/SocialInteractionSimulator.cs"
+  - "src/Staging/RimWorldPsychology/Mental/AdvancedMentalBreakSystem.cs"
+  - "src/Staging/RimWorldPsychology/Mental/MentalBreakDirective.cs"
+  - "src/Staging/RimWorldPsychology/Storyteller/StorytellerTensionEngine.cs"
 depends_on:
   - "wiki/architecture/application_block_diagram.md"
   - "wiki/simulation/slider_math_engine.md"
@@ -24,20 +35,21 @@ depends_on:
 
 Project Chimera models individual pawn psychology on **RimWorld**, evolved to use continuous mathematical sliders:
 - **Continuous Mood Curves:** Mood is not an integer state; it is a normalized continuous value $[0.0, 1.0]$ driven by exponential moving averages of active thought memories.
-- **Mental Break State Machine:** Major and minor break thresholds with continuous risk accumulators.
+- **Mental Break State Machine:** Major, minor, and extreme break thresholds with continuous MTBDays Poisson hazard accumulators.
 - **Dynamic Social Webs:** Inter-pawn affinity modeled through multi-variable weighted matrices (ideology, clan feuds, shared history, and neuroses).
+- **Narrative Pacing:** Storyteller tension curves (Cassandra, Phoebe, Randy) with psychological sympathy feedback loops.
 
 ---
 
 ## 2. Continuous Mood Dynamics
 
-Mood tracks toward a target equilibrium calculated from the sum of all active thought memories:
+Mood tracks toward a target equilibrium calculated from the sum of all active thought memories and physiological need deficits:
 
 $$\text{TargetMood} = \text{BaseMood} + \sum_{i} \text{ThoughtOffset}_i$$
 
 $$\frac{d(\text{Mood})}{dt} = \frac{\text{TargetMood} - \text{Mood}}{\tau}$$
 
-Where $\tau$ is the psychological adaptation time constant.
+Where $\tau$ is the psychological adaptation time constant ($12\%\text{ rise/hour}, 8\%\text{ fall/hour}$).
 
 ```mermaid
 stateDiagram-v2
@@ -46,9 +58,9 @@ stateDiagram-v2
     Stressed --> Distressed: Mood < 0.20 (Major Break Risk)
     Distressed --> ExtremeBreakRisk: Mood < 0.05 (Extreme Break Risk)
 
-    Stressed --> MinorBreak: Accumulator Triggered
-    Distressed --> MajorBreak: Accumulator Triggered
-    ExtremeBreakRisk --> ExtremeBreak: Catatonia / Berserk
+    Stressed --> MinorBreak: MTBDays Poisson Triggered
+    Distressed --> MajorBreak: MTBDays Poisson Triggered
+    ExtremeBreakRisk --> ExtremeBreak: Berserk / FireStartingSpree / Catatonia
 
     MinorBreak --> Content: Catharsis (+0.40 Mood Boost)
     MajorBreak --> Content: Catharsis (+0.50 Mood Boost)
@@ -57,22 +69,64 @@ stateDiagram-v2
 
 ---
 
-## 3. Zero-Allocation Thought Memory Pool (`ThoughtMemoryPool.cs`)
+## 3. Physiological Needs & Chemical Dependency Engine (`PawnNeedTracker.cs`)
 
-Pawn thoughts (e.g. `AteWithoutTable`, `SleptInCold`, `WitnessedDeath`, `Catharsis`) expire over time:
-- Stored in contiguous unmanaged buffers (`Span<ThoughtMemory>`).
-- Expired memories are reclaimed via circular index tracking with zero managed heap churn.
-- Multiple stacking thoughts obey logarithmic diminishing returns:
-  $$\text{StackValue}(n) = \text{BaseValue} \times n^{0.6}$$
+Located in [`src/Staging/RimWorldPsychology/Needs/`](../../src/Staging/RimWorldPsychology/Needs/):
+- **Allometric Metabolic Nutrition:** Food consumption scales via Kleiber's Law ($M \propto \text{Mass}^{0.75} \times \text{Exertion}$).
+- **Recreation Boredom & Tolerance:** Repeated recreation in the same category builds tolerance $\in [0.0, 1.0]$, reducing joy yield down to a $15\%$ floor:
+  $$\text{EffectiveJoy} = \text{RawJoy} \times (1.0 - \text{Tolerance} \times 0.85)$$
+- **Cabin Fever Curve:** Outdoors exposure decays indoors and recovers under open sky; exposure $< 0.20$ triggers continuous non-linear mood penalties scaling to $-15.0$:
+  $$\Delta_{\text{cabin}} = -15.0 \times \left(\frac{0.20 - \text{Outdoors}}{0.20}\right)^{1.3}$$
+- **Chemical Addiction & Withdrawal:** Unmanaged struct records track blood saturation, addiction level, and tolerance. Withdrawal begins once saturation falls below the $0.15$ craving buffer:
+  $$\text{Severity} = \text{AddictionLevel} \times \left(\frac{0.15 - \text{Saturation}}{0.15}\right)$$
 
 ---
 
-## 4. Social Affinity & Ideological Compatibility
+## 4. Situational & Trait Psychology Profiles (`TraitPsychologyProfile.cs`)
 
-Inter-pawn relationships are evaluated in [`SocialAffinityEvaluator.cs`](../../src/Chimera.Core/Micro/Social/SocialAffinityEvaluator.cs):
+Located in [`src/Staging/RimWorldPsychology/Thoughts/`](../../src/Staging/RimWorldPsychology/Thoughts/):
+- **Trait Flags:** `Bloodlust`, `Psychopath`, `Cannibal`, `Masochist`, `Wimp`, `NightOwl`, `Undergrounder`, `Greedy`, `Jealous`, `IronWilled`, `Steadfast`, `Nervous`, `Volatile`, `TooSmart`, `Pyromaniac`, `Abrasive`, `Kind`.
+- **Big Five Continuous Dimensions:** Neuroticism, Agreeableness, Conscientiousness, Extraversion, Openness $[0.0, 1.0]$.
+- **Inverted & Filtered Moral Reactions:**
+  - `Bloodlust`: $+12.0$ mood on kill, $+8.0$ mood on witnessing death.
+  - `Cannibal`: $+15.0$ mood when eating human meat; immune to butchering penalties.
+  - `Psychopath`: Immune to death witnessing, organ harvesting, and butchering penalties.
+  - `Masochist`: Inverts pain penalties into positive mood boosters up to $+20.0$.
+  - `Night Owl`: $-10.0$ during daylight hours (11:00-18:00), $+16.0$ at night (23:00-06:00).
 
-$$\text{Affinity}(A, B) = w_{\text{faith}} \Delta_{\text{faith}} + w_{\text{clan}} \Delta_{\text{clan}} + w_{\text{trait}} \Delta_{\text{trait}} + \text{SharedExperienceScore}$$
+---
 
-- **Ideological Alignment:** Ranges from $+1.0$ (identical religious dogma) to $-1.0$ (opposing heresies).
-- **Clan Bias:** Inherited generational affinity or blood feud modifiers.
-- **Neuroticism Multiplier:** Highly neurotic pawns experience amplified negative social friction and steeper mood drops during social slights.
+## 5. Unmanaged Social Matrix & Social Interactions (`UnmanagedSocialMatrix.cs`)
+
+Located in [`src/Staging/RimWorldPsychology/Social/`](../../src/Staging/RimWorldPsychology/Social/):
+- **Pairwise Affinity:** Fixed-capacity struct records store base opinion $[-100.0, +100.0]$, ideological compatibility, personality compatibility, romance attraction, and interaction counts.
+- **Romance Attempt Probability:** Continuous function of net opinion, attraction, and partner status:
+  $$P(\text{Romance}) = \left(0.05 + 0.75 \times \frac{\text{Opinion} - 5}{95}\right) \times (0.2 + 1.6 \times \text{Attraction}) \times (1.0 + 0.5 \times \text{Compatibility})$$
+- **Social Fight Risk:** Escalates when an insult occurs with low target opinion and volatile/abrasive traits:
+  $$P(\text{Fight}) = \left(0.05 + 0.35 \times \frac{-\text{Opinion}}{100}\right) \times \text{TraitMultiplier}$$
+
+---
+
+## 6. Advanced Mental Break System (`AdvancedMentalBreakSystem.cs`)
+
+Located in [`src/Staging/RimWorldPsychology/Mental/`](../../src/Staging/RimWorldPsychology/Mental/):
+- **MTBDays Poisson Hazard Accumulator:** Hazard rate scales with depth below threshold:
+  $$\lambda = \frac{1}{\text{BaseMTBTicks}} \times \left(1.0 + 2.5 \times \frac{\text{Threshold} - \text{Mood}}{\text{Threshold}}\right)$$
+  - Minor MTB: 3.0 days ($180,000$ ticks).
+  - Major MTB: 1.5 days ($90,000$ ticks).
+  - Extreme MTB: 0.6 days ($36,000$ ticks).
+- **Actionable Directives (`MentalBreakDirective`):** Emits concrete behavioral directives (e.g. `FireStartingSpree` for Pyromaniacs, `BingingFood` for Gourmands, `Berserk` for Bloodlust/Neurotic, `Catatonia` for Wimps).
+- **Catharsis Recovery:** Post-break recovery adds an exponential decaying Catharsis thought ($+40$ for minor, $+50$ for major, $+60$ for extreme) with $100,000$-tick half-life.
+
+---
+
+## 7. Storyteller Tension Pacing Engine (`StorytellerTensionEngine.cs`)
+
+Located in [`src/Staging/RimWorldPsychology/Storyteller/`](../../src/Staging/RimWorldPsychology/Storyteller/):
+- **Classic Pacing Curves:**
+  - `CassandraClassic`: 4.6-day on-phase tension ramp to peak, major incident, followed by 6.0-day lull cooldown.
+  - `PhoebeChillax`: 8.0-day on-phase followed by 12.0-day lull.
+  - `RandyRandom`: Stochastic continuous Poisson tension pulses with random spike distribution.
+- **Raid Points & Colony Wealth Scaling:**
+  $$\text{Points} = (\text{PawnCount} \times 40 + \text{ColonyWealth} \times 0.005) \times \text{Difficulty} \times \text{MoodSympathyDampener}$$
+- **Psychological Sympathy Dampening:** When colony average mood falls below $0.25$, storyteller scales down threat points by up to $50\%$ and suppresses lethal crises to avoid cascading colony doom.

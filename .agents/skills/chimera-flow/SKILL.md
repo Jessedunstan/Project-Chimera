@@ -26,8 +26,11 @@ flowchart TD
 
 ---
 
-## 1. FLOW-Assess: Strategic Task Triage & Branching Decision
-*(Powered by `chimera-assessor`)*
+## 1. FLOW-Assess: Strategic Task Triage & Wiki-First Grounding
+*(Powered by `chimera-assessor` & `chimera-wiki-manager`)*
+
+**The Wiki-First Invariant:**
+As the codebase expands into tens of thousands of lines across 4 complex simulation pillars, LLMs cannot rely on raw conversational memory or fragmented prompts. Every conversation MUST read `wiki/README.md` (and relevant domain sub-wikis in `wiki/`) BEFORE reading or executing user prompt instructions. This anchors the LLM to ground-truth contracts, structs, and active roadmap priorities.
 
 Before any code is modified, the agent assesses the strategic nature of the objective:
 - **Local / Incremental Task:** Can be safely executed in the active chat and committed directly.
@@ -51,11 +54,15 @@ Project Chimera optimizes token efficiency and reasoning depth by matching the c
 | **Documentation & Reference Lookup (`reference-coordinator`, `rea-extractor`)** | Manifest extraction, markdown synthesis, wiki indexing | `flash` | Fast text processing, highly cost-efficient. |
 | **Independent Peer Review (`qa-peer-auditor`)** | Skeptical scrutiny, edge-case discovery, invariant auditing | `pro` | Auditing requires equal or higher cognitive capacity than the authoring agent. |
 
-### Subagent Invocation Rule
-When invoking subagents via `invoke_subagent`:
-- Pass `Model: 'pro'` for: `qa-peer-auditor`, `df-simulation`, `slider-math-engine`, `rainworld-ecosystem`, `rimworld-psychology`.
-- Pass `Model: 'flash'` for: `reference-coordinator`, `rea-extractor`, repetitive test harness scripting, or markdown maintenance.
-- If parent session is in Flash and a massive architectural pivot is required, notify the user to toggle the top-level model selector to Pro.
+### Subagent Invocation & Multi-Model Escalation Pipeline
+1. **Intake Tier (Flash):** The primary session runs on the fast, token-efficient tier (e.g. Gemini 3.8 Flash). It triages every prompt at minimal cost.
+2. **Review Tag Banner:** Every reply displays a structured status banner at the very top:
+   `> 🏷️ **[FLOW-Tier Pipeline]** Evaluated by: <Model> | Status: <Ready for Execution / Escalated for Review> | Next Stage: To be processed by <Model/Role> next | Complexity: <Low / Medium / High>`
+3. **Escalation Trigger:** If a prompt involves in-depth logic, unmanaged C# memory layouts, swept AABB physics, or core simulation math, Flash does not commit unreviewed code. It escalates to `Model: 'pro'` via subagent review (`qa-peer-auditor` or the relevant domain subagent).
+4. **Execution Rules:**
+   - Pass `Model: 'pro'` for: `qa-peer-auditor`, `df-simulation`, `slider-math-engine`, `rainworld-ecosystem`, `rimworld-psychology`.
+   - Pass `Model: 'flash'` for: `reference-coordinator`, `rea-extractor`, repetitive test harness scripting, or markdown maintenance.
+   - If parent session is in Flash and a massive architectural pivot is required, notify the user to toggle the top-level model selector to Pro.
 
 ---
 
@@ -124,6 +131,47 @@ Conversations degrade past ~25-35 turns or when context memory exceeds comfortab
   2. Issue the alert:
      > 📦 **CONVERSATION HANDOFF READY (FLOW Watchdog)**  
      > Optimal turn boundary reached. `HANDOFF_STATE.md` is compiled and verified. Open a fresh chat and paste the bootstrap prompt to continue with zero context drift.
+
+---
+
+## 9. FLOW-Improve: Continuous Optimization & Proactive Skill Discovery
+
+On every turn, the agent actively inspects the project environment to identify opportunities to improve efficiency, eliminate friction, and innovate across the workspace, while continuously evaluating our own research and scanning methods:
+
+### The Panel of Experts Review Protocol
+No upgrade, new skill, or architectural optimization is adopted or merged into production without formal clearance across the 5 evaluation criteria:
+1. 🛡️ **Breakage & Safety Guardian (`qa-peer-auditor` - Pro):** *Will it break existing code, invalidate tests, or cause subtle regressions?*
+2. 🔧 **Remediation Specialist (`chimera-core-integrator` / Skinner):** *Does it fix known bugs, eliminate friction, or resolve architectural technical debt?*
+3. ⚡ **Value & Performance Evaluator:** *Does it deliver measurable runtime speedups, token economy, or cognitive fidelity?*
+4. 📐 **Design & Invariant Alignment Officer (`reference-coordinator`):** *Does it align 100% with the Master PRD and the 4 unbreakable invariants (zero Godot in Core, 60Hz ticks, 0-alloc DoD, lock-free double buffering)?*
+5. ⚖️ **Risk vs. Reward Arbiter:** *Is the implementation overhead and complexity justified by the payoff? What are the edge failure modes?*
+
+### Meta-Assessment: Scanning & Research Ability Self-Audit
+Alongside the workspace scan, the agent audits its own cognitive and information-retrieval performance:
+- Are file reads targeted to avoid context token waste? (e.g. Using AST symbol extractors vs dumping whole files)
+- Are search queries discovering relevant cross-chat staging artifacts accurately?
+- Are cross-conversation state handoffs reflecting true delta coverage without omissions?
+
+### The Tri-Council Multi-Domain Expert Panels & "Challenge Me" Sparring Protocol
+All conversations must actively challenge suboptimal ideas, stress-test user directions, and provide prompt optimization candidates:
+1. **Council 1: First-Principles Natural Sciences:**
+   - *Evolutionary Biologists:* Trophic carrying capacity, niche competition, Kleiber's metabolic scaling, natural selection, continuous trait drift.
+   - *Statistical & Quantum Physicists:* Entropy, thermodynamics, Fourier heat diffusion grids, phase transitions, wave functions, Planckian thermal curves.
+2. **Council 2: Specialist Game Systems Designers:**
+   - *Dwarf Fortress Macro Architect:* Geological stratigraphy, fluid pressure, shear/compressive yield tensors, historical chronicle ledgers.
+   - *RimWorld Micro-Psychology & Narrative Director:* Need-decay curves, mood break Poisson hazard accumulators, social fight escalation, storyteller tension.
+   - *Rain World Autonomous Ecology Specialist:* Predator-prey fear/aggression memory vectors, territorial boundaries, diluvian hazard cycles, den refuge controllers.
+   - *Minecraft Voxel & Spatial Engine Designer:* Greedy chunk meshing, swept AABB collision, 3D DDA raycasting, 60Hz tick budgets.
+3. **Council 3: Zero-Allocation Engine & Software Architecture:**
+   - *High-Performance C# / DoD Architect:* Pointer arithmetic, unmanaged struct packing, memory cache locality, zero GC heap allocation in hot loops.
+   - *Model-View Separation & Thread Concurrency Guardian:* Pure C# backend, lock-free `DoubleBufferedSnapshot`, atomic swaps.
+
+### Prompt Review & Upgraded Prompt Candidates
+When reviewing user prompts or architectural decisions:
+- Point out potential bugs, performance cliffs, or anti-patterns explicitly.
+- Provide copyable **Upgraded Prompt Candidates** that refine specifications, add mathematical constraints, or break down massive tasks into safe staging steps.
+
 - **Response Ending Mandate:** Every reply must conclude with:
-  1. **Summary of Recent Actions**
-  2. **Next Planned Run / Immediate Next Steps**
+  1. **Process & Skill Improvement Scan** (Including Tri-Council critiques & prompt upgrades)
+  2. **Summary of Recent Actions**
+  3. **Next Planned Run / Immediate Next Steps**

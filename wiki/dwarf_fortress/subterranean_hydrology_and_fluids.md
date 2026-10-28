@@ -1,0 +1,89 @@
+# Subterranean Hydrology, Aquifers & Fluid Dynamics
+**Project Chimera — Living Sub-Wiki**  
+**Category:** Dwarf Fortress Simulation | Hydrology  
+**Source Implementation:** [`src/Staging/DwarfFortress/Hydrology/`](../../src/Staging/DwarfFortress/Hydrology/)
+
+---
+
+## 1. Dwarf Fortress Fluid Representation
+
+Dwarf Fortress simulates fluid dynamics using a 3D cellular automata model where each $1\text{ m}^3$ voxel tracks fluid volume as an integer from $0$ to $7$:
+- **$0/7$:** Dry cell.
+- **$1/7$:** Shallow puddle; walkable, evaporates rapidly when exposed to air.
+- **$2/7 - 3/7$:** Ankle-to-knee-deep water; slows creature movement.
+- **$4/7 - 6/7$:** Chest-deep water; requires swimming skill; non-swimming creatures risk drowning.
+- **$7/7$:** Completely submerged pressurized water tile.
+
+```mermaid
+flowchart TD
+    Cell["Hydrology Cell (DfHydrologyCell)"] --> V["Fluid Volume: WaterDepth (0-7), MagmaDepth (0-7)"]
+    Cell --> P["Pressure Head Level (0-255)"]
+    Cell --> A["Aquifer Classification: None, Light, Heavy"]
+    Cell --> M["Mud Silt Accumulation (0-3) for Subterranean Farming"]
+
+    V --> FlowDown["Step 1: Vertical Gravity Drop (y -> y-1)"]
+    FlowDown --> Press["Step 2: Hydrostatic Pressure Upward Push (U-Tube)"]
+    Press --> FlowLat["Step 3: Horizontal Lateral Equalization (x, z)"]
+    FlowLat --> Hydro["Step 4: Hydrothermal Reaction (Water + Magma -> Obsidian)"]
+```
+
+---
+
+## 2. Aquifer Physics: Light vs. Heavy Transmissivity
+
+Aquifers in Dwarf Fortress are geological rock/soil layers saturated with high-pressure groundwater:
+
+### 2.1 Aquifer Types
+1. **Light Aquifer:**
+   - Moderate permeability rock (e.g. Limestone, Sandstone).
+   - Generates $1/7$ water into adjacent excavated cavities on a slow discrete tick cycle (every $60$ ticks = $1\text{ second}$).
+   - Manageable by dwarf digging teams using normal drainage ditches, wood/stone walls, or pumps.
+2. **Heavy Aquifer:**
+   - Highly porous, saturated gravels or unconsolidated sands.
+   - Extremely high hydraulic transmissivity. Emits $1/7$ to $7/7$ water every $6$ ticks ($0.1\text{ second}$).
+   - Excavating into a heavy aquifer causes rapid flooding, requiring advanced engineering countermeasures: flash-freezing with cold air, cave-in plugs, or magma pumping.
+
+### 2.2 Damp Stone Warning
+In Dwarf Fortress, mining directly adjacent to an aquifer or water reservoir triggers a **"Damp Stone"** safety cancellation to prevent sudden drownings. In Chimera's unmanaged cell struct:
+```csharp
+public bool IsDamp { get => (Flags & 0x04) != 0; set => ... }
+```
+When an adjacent cell contains an active aquifer or water volume $\ge 4/7$, `IsDamp` is set to `true`, allowing AI miners and pathfinders to plan around hazard breaches.
+
+---
+
+## 3. Hydrostatic Pressure & Bernoulli Siphons (U-Tubes)
+
+Dwarf Fortress accurately models the **U-Tube Principle**:
+When water is fed from a source at elevation $y_{\text{source}}$, all connected unblocked fluid cells inherit a hydrostatic pressure head equal to $y_{\text{source}}$.
+
+$$\text{Pressure Head } H = y_{\text{source}}$$
+
+If a tunnel descends deep underground and then ascends through a vertical shaft, water will be forced **upwards** against gravity until it reaches elevation $y_{\text{source}}$!
+- **Diagonal Flow Pressure Release:** Dwarf Fortress mechanics feature a famous architectural quirk: forcing pressurized water through a diagonal doorway eliminates its pressure head! Water emerging from a diagonal corner becomes non-pressurized ($H = y_{\text{local}}$), allowing fortress pumps and reservoirs to be safely managed.
+
+---
+
+## 4. Dynamic Mud Silt Deposition & Subterranean Farming
+
+In Dwarf Fortress, crops cannot be grown on bare dry stone. Subterranean agriculture (Plump Helmets, Cave Wheat, Pig Tails) requires **Mud**:
+1. When water of depth $\ge 1/7$ flows over a dry rock floor and subsequently evaporates or drains away, it leaves a layer of **Mud Silt** (`MudLevel : byte`, $0$ to $3$).
+2. Higher mud levels increase subterranean crop yield and accelerate growth rates.
+3. If an area remains dry for hundreds of ticks, mud slowly desiccates into dry dust.
+
+---
+
+## 5. Hydrothermal Obsidianization (Water + Magma)
+
+When cold water ($10000\text{ Urist}$) contacts molten magma ($12000\text{ Urist}$):
+1. **Instant Solidification:** The magma cell cools catastrophically below its melting point, precipitating into **solid Obsidian** rock (`IsSolid = true`, `MaterialCode = MatObsidian`).
+2. **Steam Flash Explosion:** The water cell instantly boils into high-pressure **Steam** ($T > 10212\text{ Urist}$). In confined cavern tunnels, the $1700\times$ volumetric expansion of steam generates acoustic shockwaves and kinetic knockback on nearby entities.
+
+---
+
+## 6. Continuous Slider Control
+
+Subterranean hydrology is parameterized continuously via:
+- `AquiferPermeabilitySliderId` ($258$): Smoothly scales aquifer recharge rates from $0\times$ (arid/desert) to $3.0\times$ (heavy diluvian saturation).
+- `HydrologyFlowRateSliderId` ($263$): Adjusts fluid viscosity and lateral equalization speed ($0.1\times$ to $2.1\times$).
+- `MudDepositionRateSliderId`: Controls silt accumulation thickness upon fluid drainage.

@@ -1,5 +1,9 @@
 using System;
 using Godot;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
+using SVector3 = System.Numerics.Vector3;
+using SVector2 = System.Numerics.Vector2;
 
 namespace Chimera.Presentation.Godot.Camera;
 
@@ -35,6 +39,10 @@ public partial class CameraController : Node3D
     // Child components
     public Camera3D Camera { get; private set; } = null!;
     public CharacterBody3D HeroAvatar { get; private set; } = null!;
+    public IVoxelVolume? VoxelWorld { get; set; }
+
+    private KinematicBodyState _kinematicBody;
+    private bool _hasInitializedKinematicBody;
 
     private Vector3 _commanderTarget = new(8.0f, 65.0f, 8.0f);
     private float _orbitYaw = Mathf.DegToRad(45.0f);
@@ -206,9 +214,68 @@ public partial class CameraController : Node3D
         }
     }
 
+    public void SetHeroPosition(Vector3 position)
+    {
+        HeroAvatar.GlobalPosition = position;
+        _commanderTarget = position;
+        _kinematicBody = new KinematicBodyState(
+            feetPosition: new SVector3(position.X, position.Y, position.Z),
+            halfExtents: new SVector3(0.35f, 0.9f, 0.35f)
+        );
+        _hasInitializedKinematicBody = true;
+    }
+
     private void ProcessHeroMovement(float dt)
     {
-        // Simple gravity and ground movement
+        // 1. Swept AABB discrete kinematics over pure C# VoxelWorld
+        if (VoxelWorld != null)
+        {
+            Vector3 forward = new Vector3(-Mathf.Sin(_heroYaw), 0f, -Mathf.Cos(_heroYaw)).Normalized();
+            Vector3 right = new Vector3(Mathf.Cos(_heroYaw), 0f, -Mathf.Sin(_heroYaw)).Normalized();
+
+            Vector3 inputDir = Vector3.Zero;
+            if (Input.IsKeyPressed(Key.W)) inputDir += forward;
+            if (Input.IsKeyPressed(Key.S)) inputDir -= forward;
+            if (Input.IsKeyPressed(Key.D)) inputDir += right;
+            if (Input.IsKeyPressed(Key.A)) inputDir -= right;
+
+            SVector2 moveDir = SVector2.Zero;
+            if (inputDir != Vector3.Zero)
+            {
+                inputDir = inputDir.Normalized();
+                moveDir = new SVector2(inputDir.X, inputDir.Z);
+            }
+
+            bool jump = Input.IsKeyPressed(Key.Space);
+
+            if (!_hasInitializedKinematicBody)
+            {
+                _kinematicBody = new KinematicBodyState(
+                    feetPosition: new SVector3(HeroAvatar.GlobalPosition.X, HeroAvatar.GlobalPosition.Y, HeroAvatar.GlobalPosition.Z),
+                    halfExtents: new SVector3(0.35f, 0.9f, 0.35f)
+                );
+                _hasInitializedKinematicBody = true;
+            }
+
+            var input = new KinematicInput(
+                moveDirection: moveDir,
+                jump: jump,
+                moveSpeed: HeroMoveSpeed,
+                jumpVelocity: HeroJumpVelocity,
+                gravity: 28.0f
+            );
+
+            AabbVoxelCollider.Step(VoxelWorld, ref _kinematicBody, in input);
+
+            HeroAvatar.GlobalPosition = new Vector3(
+                _kinematicBody.Position.X,
+                _kinematicBody.Position.Y,
+                _kinematicBody.Position.Z
+            );
+            return;
+        }
+
+        // 2. Fallback basic controller if VoxelWorld is unassigned
         if (!HeroAvatar.IsOnFloor())
         {
             _heroVelocity.Y -= Gravity * dt;
@@ -225,20 +292,20 @@ public partial class CameraController : Node3D
             }
         }
 
-        Vector3 forward = new Vector3(-Mathf.Sin(_heroYaw), 0f, -Mathf.Cos(_heroYaw)).Normalized();
-        Vector3 right = new Vector3(Mathf.Cos(_heroYaw), 0f, -Mathf.Sin(_heroYaw)).Normalized();
+        Vector3 fwd = new Vector3(-Mathf.Sin(_heroYaw), 0f, -Mathf.Cos(_heroYaw)).Normalized();
+        Vector3 rgt = new Vector3(Mathf.Cos(_heroYaw), 0f, -Mathf.Sin(_heroYaw)).Normalized();
 
-        Vector3 inputDir = Vector3.Zero;
-        if (Input.IsKeyPressed(Key.W)) inputDir += forward;
-        if (Input.IsKeyPressed(Key.S)) inputDir -= forward;
-        if (Input.IsKeyPressed(Key.D)) inputDir += right;
-        if (Input.IsKeyPressed(Key.A)) inputDir -= right;
+        Vector3 fallbackDir = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W)) fallbackDir += fwd;
+        if (Input.IsKeyPressed(Key.S)) fallbackDir -= fwd;
+        if (Input.IsKeyPressed(Key.D)) fallbackDir += rgt;
+        if (Input.IsKeyPressed(Key.A)) fallbackDir -= rgt;
 
-        if (inputDir != Vector3.Zero)
+        if (fallbackDir != Vector3.Zero)
         {
-            inputDir = inputDir.Normalized() * HeroMoveSpeed;
-            _heroVelocity.X = inputDir.X;
-            _heroVelocity.Z = inputDir.Z;
+            fallbackDir = fallbackDir.Normalized() * HeroMoveSpeed;
+            _heroVelocity.X = fallbackDir.X;
+            _heroVelocity.Z = fallbackDir.Z;
         }
         else
         {

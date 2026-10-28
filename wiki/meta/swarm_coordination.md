@@ -95,3 +95,109 @@ Under the **FLOW Master Protocol** (`.agents/skills/chimera-flow/SKILL.md`), tas
 2. **File Isolation:** No two concurrent subagents may edit the same source file. Each subagent must receive an explicit list of owned file paths.
 3. **Mandatory QA Peer Review:** Every feature changeset must be reviewed by `qa-peer-auditor` (running on `pro`) before declaring milestone completion.
 4. **Autonomous Context Degradation Watchdog:** If conversation turn count reaches 25-30 turns, orchestrator halts further expansion and triggers `chimera-checkpoint-handoff`.
+
+---
+
+## 5. The Panel of Experts (Innovation & Optimization Clearance)
+
+Whenever any chat or agent proposes a new skill, architectural upgrade, or optimization, it must clear the 5-member Panel of Experts:
+
+```mermaid
+flowchart TD
+    Upgrade["Proposed Skill / Upgrade / Optimization"] --> Panel["The Panel of Experts"]
+    
+    subgraph PanelMembers["5 Core Clearance Checks"]
+        G1["1. Safety & Breakage Guardian (qa-peer-auditor [Pro])\nWill it break code or invalidate tests?"]
+        G2["2. Remediation Specialist (chimera-core-integrator)\nDoes it fix existing bugs or technical debt?"]
+        G3["3. Performance & Value Evaluator\nDoes it deliver measurable speedups or token savings?"]
+        G4["4. Design Alignment Officer (reference-coordinator)\nDoes it align 100% with PRD and 4 Invariants?"]
+        G5["5. Risk vs Reward Arbiter\nIs runtime complexity justified by the payoff?"]
+    end
+    
+    Panel --> G1
+    Panel --> G2
+    Panel --> G3
+    Panel --> G4
+    Panel --> G5
+    
+    G1 --> Clearance{All 5 Gates Cleared?}
+    G2 --> Clearance
+    G3 --> Clearance
+    G4 --> Clearance
+    G5 --> Clearance
+    
+    Clearance -->|Yes| Adopt["Adopt Upgrade into Workspace Skills & Core"]
+    Clearance -->|No| Reject["Reject / Require Architectural Revision"]
+```
+
+---
+
+## 6. The Tri-Council Multi-Domain Expert Panels & "Challenge Me" Protocol
+
+All conversations in Project Chimera are mandated to act as active, skeptical sparring partners rather than passive "yes-men":
+
+```mermaid
+flowchart TD
+    UserDir["User Prompt / Feature Proposal"] --> TriCouncil["Tri-Council Multi-Domain Deliberation"]
+    
+    subgraph Council1["Council 1: First-Principles Natural Sciences"]
+        EB["Evolutionary Biologist (Ecology, Trophic Caps, Kleiber's Law)"]
+        QP["Quantum & Statistical Physicist (Thermodynamics, Fourier Grids, Entropy)"]
+    end
+    
+    subgraph Council2["Council 2: Specialist Game Systems Designers"]
+        DFM["Dwarf Fortress Macro Architect (Geology, Fluid Pressure, Yield Tensors)"]
+        RWM["RimWorld Micro-Psychology Director (Mood Sliders, Poisson Breaks)"]
+        RWE["Rain World Autonomous Ecology Specialist (Predator Memory, Rain Hazard)"]
+        MCV["Minecraft Voxel & Spatial Engine Designer (Greedy Meshing, Swept AABB)"]
+    end
+    
+    subgraph Council3["Council 3: Zero-Allocation Engine & Software Architecture"]
+        DOD["High-Performance C# / DoD Architect (Span<T>, Unmanaged Layouts, Zero GC)"]
+        MV["Model-View & Thread Concurrency Guardian (DoubleBufferedSnapshot, Pure Core)"]
+    end
+    
+    TriCouncil --> Council1
+    TriCouncil --> Council2
+    TriCouncil --> Council3
+    
+    Council1 --> Critique["Skeptical Critiques & Downstream Risk Analysis"]
+    Council2 --> Critique
+    Council3 --> Critique
+    
+    Critique --> Upgrades["Formulate Upgraded Prompt Candidates (Copyable in Chat)"]
+
+---
+
+## 7. Central Hub-and-Spoke Governance & Deep Autonomous Sprints
+
+To maximize agent productivity and prevent frequent user interruptions, Project Chimera operates under a **Central Hub-and-Spoke Architecture**:
+
+```mermaid
+flowchart TD
+    Hub["🏛️ Master Planning & Orchestration Hub\n(docs/STUDIO_MASTER_PLAN.md & docs/MASTER_PLAN_SYNC.json)"]
+    S1["Stream 1: Mainline Core & Presentation"]
+    S2["Stream 2: Dwarf Fortress Deep-Sim Staging"]
+    S3["Stream 3: RimWorld Micro-Psychology Staging"]
+    S4["Stream 4: Rain World Autonomous Ecology Staging"]
+    S5["Stream 5: Living Wiki & Operations"]
+
+    Hub -->|1. Reads Assigned 5-10 Step Sprints| S1
+    Hub -->|1. Reads Assigned 5-10 Step Sprints| S2
+    Hub -->|1. Reads Assigned 5-10 Step Sprints| S3
+    Hub -->|1. Reads Assigned 5-10 Step Sprints| S4
+    Hub -->|1. Reads Assigned 5-10 Step Sprints| S5
+
+    S1 -->|2. Syncs Deltas & Verified Tests| Hub
+    S2 -->|2. Syncs Deltas & Verified Tests| Hub
+    S3 -->|2. Syncs Deltas & Verified Tests| Hub
+    S4 -->|2. Syncs Deltas & Verified Tests| Hub
+    S5 -->|2. Syncs Deltas & Verified Tests| Hub
+```
+
+### Core Execution Rules:
+1. **Reading from the Hub:** Every specialized chat inspects `docs/MASTER_PLAN_SYNC.json` under `activeWorkstreams` on session boot to acquire its assigned tasks and critical path dependencies.
+2. **5–10 Step Sprint Formulation:** Agents do not halt after single micro-edits. Before executing, they formulate an explicit 5–10 step sprint queue.
+3. **Autonomous Non-Stop Execution:** The agent executes the entire queue in sequence, handling intermediate build issues and running local test gates without micro-polling the user.
+4. **Updating to the Hub:** On turn completion, the chat atomically updates `docs/MASTER_PLAN_SYNC.json` and `HANDOFF_STATE.md`.
+```
