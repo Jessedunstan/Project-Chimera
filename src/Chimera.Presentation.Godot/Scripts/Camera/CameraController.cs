@@ -31,6 +31,7 @@ public partial class CameraController : Node3D
     [Export] public float MinZoom { get; set; } = 5.0f;
     [Export] public float MaxZoom { get; set; } = 160.0f;
     [Export] public float OrbitSensitivity { get; set; } = 0.005f;
+    [Export] public bool IsometricFocusLock { get; set; } = false; // Locks pitch to ~58° to prevent underground cave clipping!
 
     // --- Minecraft Java / Better MC Grounded Kinematics Constants ---
     public const float PlayerWidth = 0.58f;
@@ -42,6 +43,11 @@ public partial class CameraController : Node3D
     [Export] public float HeroSprintSpeed { get; set; } = 6.2f;      // m/s sprint speed
     [Export] public float HeroJumpVelocity { get; set; } = 8.65f;    // ~1.33 blocks, cleanly clearing 1-block steps
     [Export] public float MouseSensitivity { get; set; } = 0.003f;
+
+    /// <summary>
+    /// Possession Ride-Along flag: when swapping to a pawn/hero, camera rides along with AI until user inputs movement/action.
+    /// </summary>
+    public bool FollowingAI { get; set; } = true;
 
     // Child components
     public Camera3D Camera { get; private set; } = null!;
@@ -118,6 +124,16 @@ public partial class CameraController : Node3D
                 CycleMode();
                 return;
             }
+            if (keyEvent.Keycode == Key.L && Mode == CameraMode.CommanderOrbit)
+            {
+                IsometricFocusLock = !IsometricFocusLock;
+                if (IsometricFocusLock)
+                {
+                    _orbitPitch = Mathf.DegToRad(-58.0f);
+                }
+                GD.Print($"Isometric Focus Lock: {IsometricFocusLock}");
+                return;
+            }
             if (keyEvent.Keycode == Key.Escape)
             {
                 Input.MouseMode = Input.MouseModeEnum.Visible;
@@ -150,6 +166,9 @@ public partial class CameraController : Node3D
             CameraMode.HeroFirstPerson => CameraMode.CommanderOrbit,
             _ => CameraMode.CommanderOrbit
         };
+
+        // When entering Hero mode, enable Ride-Along AI until first user input
+        FollowingAI = Mode != CameraMode.CommanderOrbit;
 
         if (Mode == CameraMode.CommanderOrbit)
         {
@@ -193,7 +212,14 @@ public partial class CameraController : Node3D
         else if (@event is InputEventMouseMotion mm && (_isMiddleMouseDown || _isRightMouseDown))
         {
             _orbitYaw -= mm.Relative.X * OrbitSensitivity;
-            _orbitPitch = Mathf.Clamp(_orbitPitch - (mm.Relative.Y * OrbitSensitivity), Mathf.DegToRad(-85.0f), Mathf.DegToRad(-10.0f));
+            if (IsometricFocusLock)
+            {
+                _orbitPitch = Mathf.DegToRad(-58.0f);
+            }
+            else
+            {
+                _orbitPitch = Mathf.Clamp(_orbitPitch - (mm.Relative.Y * OrbitSensitivity), Mathf.DegToRad(-85.0f), Mathf.DegToRad(-10.0f));
+            }
         }
     }
 
@@ -210,6 +236,7 @@ public partial class CameraController : Node3D
     /// Captures the player's movement intent into a pure C# <see cref="KinematicInput"/> struct.
     /// In Commander mode, produces Idle input so the hero continues stepping with gravity on the sim worker.
     /// In Hero mode, computes horizontal direction from camera yaw, checks sprint (Shift), and jump (Space).
+    /// If FollowingAI is active (Ride-Along mode), user movement or mouse click automatically disengages AI control.
     /// </summary>
     public KinematicInput GetHeroInputIntent()
     {
@@ -227,16 +254,27 @@ public partial class CameraController : Node3D
         if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) inputDir += right;
         if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) inputDir -= right;
 
+        bool jump = Input.IsKeyPressed(Key.Space);
+        bool sprint = Input.IsKeyPressed(Key.Shift);
+        float speed = sprint ? HeroSprintSpeed : HeroMoveSpeed;
+
+        // Disengage Ride-Along AI possession on first player movement or click input
+        if (inputDir != Vector3.Zero || jump || Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right))
+        {
+            FollowingAI = false;
+        }
+
+        if (FollowingAI)
+        {
+            return KinematicInput.Idle;
+        }
+
         SVector2 moveDir = SVector2.Zero;
         if (inputDir != Vector3.Zero)
         {
             inputDir = inputDir.Normalized();
             moveDir = new SVector2(inputDir.X, inputDir.Z);
         }
-
-        bool jump = Input.IsKeyPressed(Key.Space);
-        bool sprint = Input.IsKeyPressed(Key.Shift);
-        float speed = sprint ? HeroSprintSpeed : HeroMoveSpeed;
 
         return new KinematicInput(
             moveDirection: moveDir,

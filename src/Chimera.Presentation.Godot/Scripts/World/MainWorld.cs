@@ -44,6 +44,10 @@ public partial class MainWorld : Node3D
     private KinematicBodyState _heroKinematicBody;
     private KinematicInput _heroInput = KinematicInput.Idle;
 
+    // Z-Level Slicing & Focus Cutaway Uniforms
+    private float _currentSliceY = 256.0f;
+    private float _focusAlpha = 0.0f;
+
     // Ecology & Hazard Simulation components
     private EnvironmentalHazardCycle _hazardCycle = null!;
     private ShelterEvacuationController _evacuationController = null!;
@@ -431,7 +435,39 @@ public partial class MainWorld : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        // Interactive Voxel Mining & Placing in 3D
+        // 1. Z-Level Slice Controls (Q/E, PageUp/PageDown, or Ctrl + MouseWheel)
+        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && _cameraController?.Mode == CameraMode.CommanderOrbit)
+        {
+            if (keyEvent.Keycode == Key.E || keyEvent.Keycode == Key.Pageup)
+            {
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, 2.0f, 256.0f);
+                _voxelPresentation?.SetSliceY(_currentSliceY);
+            }
+            else if (keyEvent.Keycode == Key.Q || keyEvent.Keycode == Key.Pagedown)
+            {
+                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, 2.0f, 256.0f);
+                _voxelPresentation?.SetSliceY(_currentSliceY);
+            }
+        }
+        else if (@event is InputEventMouseButton mbWheel && mbWheel.Pressed && (mbWheel.CtrlPressed || Input.IsKeyPressed(Key.Ctrl)))
+        {
+            if (mbWheel.ButtonIndex == MouseButton.WheelUp)
+            {
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, 2.0f, 256.0f);
+                _voxelPresentation?.SetSliceY(_currentSliceY);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (mbWheel.ButtonIndex == MouseButton.WheelDown)
+            {
+                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, 2.0f, 256.0f);
+                _voxelPresentation?.SetSliceY(_currentSliceY);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+        }
+
+        // 2. Interactive Voxel Mining & Placing in 3D
         if (@event is InputEventMouseButton mb && mb.Pressed)
         {
             if (_cameraController?.Camera != null)
@@ -636,6 +672,16 @@ public partial class MainWorld : Node3D
             _cameraController.ApplyAuthoritativeHeroState(snapshot.HeroKinematicState);
         }
 
+        // 3. Update Bayer-Dithered Ray Roof Cutaway Uniforms
+        if (_voxelPresentation != null && _cameraController != null)
+        {
+            float targetAlpha = _cameraController.Mode != CameraMode.CommanderOrbit ? 1.0f : 0.0f;
+            _focusAlpha = Mathf.MoveToward(_focusAlpha, targetAlpha, (float)delta * 3.0f);
+            var focusPos = _cameraController.HeroPosition;
+            var camPos = _cameraController.Camera.GlobalPosition;
+            _voxelPresentation.SetCutawayFocus(focusPos, _focusAlpha, radius: 12.0f, height: 10.0f, camPos);
+        }
+
         // Update physical shelter door appearance based on lockdown state
         if (_shelterDoorMaterial != null && _hazardCycle != null)
         {
@@ -744,15 +790,15 @@ public partial class MainWorld : Node3D
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
                 $"FPS: {fps} | Camera: {modeStr} (Press [Tab] or [H] to toggle)\n" +
-                $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0}\n" +
+                $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0} | Z-Slice: {_currentSliceY:F0} (Q/E or Ctrl+Wheel) | Cutaway: {_focusAlpha * 100:F0}%\n" +
                 $"{heroKinematics}\n" +
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Actions: [Left-Click] Mine Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
-                $"Commander: WASD Pan | Q/E Elevation | Scroll Zoom | Right-Drag Orbit\n" +
-                $"Hero: Mouse Look | WASD Move | Space Jump (60Hz Swept AABB Physics)";
+                $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
+                $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }
     }
 

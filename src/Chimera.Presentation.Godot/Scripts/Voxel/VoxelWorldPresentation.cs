@@ -34,6 +34,33 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("chromatic_adaptation", 0.0f);
         _terrainMaterial.SetShaderParameter("bioluminescence_boost", 2.0f);
         _terrainMaterial.SetShaderParameter("global_ambient_color", new GColor(0.2f, 0.25f, 0.35f, 1.0f));
+        _terrainMaterial.SetShaderParameter("u_slice_y", 256.0f);
+        _terrainMaterial.SetShaderParameter("u_slice_cap_darkness", 0.28f);
+        _terrainMaterial.SetShaderParameter("u_focus_alpha", 0.0f);
+        _terrainMaterial.SetShaderParameter("u_focus_radius", 12.0f);
+        _terrainMaterial.SetShaderParameter("u_focus_height", 10.0f);
+    }
+
+    /// <summary>
+    /// Sets the active Z-level slicing height in world units.
+    /// Terrain voxels with Y &gt; sliceY are clipped instantly by the GPU spatial shader.
+    /// </summary>
+    public void SetSliceY(float sliceY)
+    {
+        _terrainMaterial?.SetShaderParameter("u_slice_y", sliceY);
+    }
+
+    /// <summary>
+    /// Sets camera-to-target cutaway uniforms for dissolving front walls and roofs via 4x4 Bayer dithering.
+    /// </summary>
+    public void SetCutawayFocus(global::Godot.Vector3 focusPos, float alpha, float radius, float height, global::Godot.Vector3 cameraPos)
+    {
+        if (_terrainMaterial == null) return;
+        _terrainMaterial.SetShaderParameter("u_focus_pos", focusPos);
+        _terrainMaterial.SetShaderParameter("u_focus_alpha", alpha);
+        _terrainMaterial.SetShaderParameter("u_focus_radius", radius);
+        _terrainMaterial.SetShaderParameter("u_focus_height", height);
+        _terrainMaterial.SetShaderParameter("u_camera_pos", cameraPos);
     }
 
     public override void _Process(double delta)

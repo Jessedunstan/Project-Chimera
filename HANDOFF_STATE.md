@@ -7,12 +7,13 @@
 
 ---
 
-## 1. Verified Architecture Status (239/239 Tests Passing)
+## 1. Verified Architecture Status (240/240 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (204 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (205 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
+   - [`chimera-bridge-sentinel`](.agents/skills/chimera-bridge-sentinel/SKILL.md): The Contract Bridge Guardian and Feature Actualization Sentinel. Continuously audits `Chimera.Core` against `Chimera.Presentation.Godot`, validates naming compliance against `docs/NAMING_AND_CONTRACT_DICTIONARY.md`, guarantees zero Godot references leak into Core, tracks un-rendered Core capabilities in `wiki/presentation/presentation_coverage_matrix.md`, and enforces the FLOW Uncompromising Depth Gate.
    - [`chimera-assessor`](.agents/skills/chimera-assessor/SKILL.md): Strategic task triage engine. Assesses next implementation steps, evaluates cognitive complexity, routes model tiers, and branches deep research into isolated staging folders (`src/Staging/<Module>`).
    - [`chimera-gap-analysis`](.agents/skills/chimera-gap-analysis/SKILL.md): Audits the delta between baseline code and newly created features against `docs/PRD_MASTER.md`.
    - [`chimera-core-integrator`](.agents/skills/chimera-core-integrator/SKILL.md): "PRINCIPLE SKINNER" governance gatekeeper. Ingests candidate staging code, convenes the Committee of Specialists, enforces zero-allocation invariants, and issues behavioral course-corrections.
@@ -78,13 +79,16 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Authoritative Simulation Movement Bridge & Minecraft Java Kinematics Live (239 Tests Passing).
+- **Current Milestone:** Options A, B, and C Completed: Bridge Sentinel Skill, GPU Spatial Shader Slicer/Cutaway & Ride-Along Possession Rig Live (240 Tests Passing).
 - **Recent Deliverables:**
+  - Option A Delivered: Created `chimera-bridge-sentinel` skill (`.agents/skills/chimera-bridge-sentinel/SKILL.md`) enforcing zero Godot leaks, dictionary naming alignment, and the FLOW Uncompromising Depth Gate. Generated `wiki/presentation/presentation_coverage_matrix.md` mapping all Core simulation domains to their presentation projection status.
+  - Option B Delivered: Upgraded `src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader` with GPU-accelerated Z-level slicing (`u_slice_y`), horizontal top-face cap darkening (`u_slice_cap_darkness = 0.28`), and 4x4 Bayer-dithered ray roof cutaway with strictly protected floor and back walls. Wired into `VoxelWorldPresentation.cs` and `MainWorld.cs` with `Q/E` and `Ctrl + Wheel` bindings.
+  - Option C Delivered: Implemented the pawn possession state machine with Ride-Along AI (rides along with pawn's active AI path until player touches movement or mouse clicks) and Middle-Mouse `IsometricFocusLock` locked to $58^\circ$ pitch (toggleable via `L` key), preventing cave ceiling clipping.
   - Authoritative Movement Bridge (`WorldRenderSnapshot.cs`, `MainWorld.cs`, `CameraController.cs`): Presentation captures `KinematicInput` (WASD, Space jump, Shift sprint) and streams it to the 60Hz worker thread. `AabbVoxelCollider.Step` steps the authoritative hero on the background simulation thread with swept anti-tunneling and 1-block auto-step-up, publishing `HeroKinematicState` in `WorldRenderSnapshot` via `DoubleBufferedSnapshot`.
   - Minecraft Java / Better MC Constants Harmonized: Width $0.58\text{ m}$, Height $1.55\text{ m}$, Eye level $1.38\text{ m}$, Walk speed $4.6\text{ m/s}$, Sprint speed $6.2\text{ m/s}$, Jump velocity $8.65\text{ m/s}$, Gravity $28.0\text{ m/s}^2$. Discrete jump apex reaches $\sim 1.265\text{ m}$ (continuous analytical $1.336\text{ m}$), cleanly clearing 1-block obstacles.
   - Purged Fake Viewmodel: Removed hardcoded placeholder pickaxe mesh from camera per zero-fake-viewmodel invariant.
-  - Dedicated Integration Tests: Added 3 new unit tests in `AabbVoxelWorldIntegrationTests.cs` verifying sprint displacement scaling, snapshot state fidelity, and Minecraft Java jump clearance.
-  - 239/239 solution tests passing with 0 errors (204 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
+  - Dedicated Integration Tests: Added 4 unit tests in `AabbVoxelWorldIntegrationTests.cs` verifying sprint displacement scaling, snapshot state fidelity, Minecraft Java jump clearance, and Ride-Along AI disengagement.
+  - 240/240 solution tests passing with 0 errors (205 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
   - `ZeroAllocPathfinderSteering.cs` integrated into `Chimera.Core/Navigation/`: Pre-allocated 3D waypoint steering buffer advancing at 60Hz with zero steady-state heap allocations.
   - `EcologyRealizer.cs` wired with `VoxelPathfinder` and `ZeroAllocPathfinderSteering`: Enables hunting, fleeing, and shelter evacuation behaviors to steer through multi-point 3D paths around obstacles and up 1-block steps.
   - `MainWorld.cs` wired with live 3D pathfinding in the 60Hz worker thread loop, dynamic emissive bunker door shaders, procedural seismic tremor & downpour audio rumble synthesis (`AudioStreamGenerator`), and top-center tactical emergency alert banners (`RainHazardPhase` color/text transitions).

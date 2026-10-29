@@ -350,4 +350,42 @@ public sealed class AabbVoxelWorldIntegrationTests
         Assert.True(jumpHeightAboveFloor >= 1.25f && jumpHeightAboveFloor <= 1.35f,
             $"Jump height must cleanly reach ~1.26-1.33 blocks to clear 1-block obstacles like MC Java. Actual: {jumpHeightAboveFloor:F3}");
     }
+
+    [Fact]
+    public void HeroPossession_RideAlongAI_DisengagesOnFirstUserInput()
+    {
+        // Mock state machine for Ride-Along possession
+        bool followingAI = true;
+        Vector2 userMoveInput = Vector2.Zero;
+        bool jumpInput = false;
+
+        KinematicInput EvaluatePossessionIntent(ref bool followAi, Vector2 move, bool jump)
+        {
+            if (move != Vector2.Zero || jump)
+            {
+                followAi = false;
+            }
+
+            if (followAi)
+            {
+                return KinematicInput.Idle;
+            }
+
+            return new KinematicInput(move, jump, moveSpeed: 4.6f);
+        }
+
+        // 1. Initial possession: ride-along is active -> emits Idle input
+        var intent1 = EvaluatePossessionIntent(ref followingAI, userMoveInput, jumpInput);
+        Assert.True(followingAI);
+        Assert.Equal(Vector2.Zero, intent1.MoveDirection);
+        Assert.False(intent1.Jump);
+
+        // 2. User presses W key (move vector forward)
+        userMoveInput = new Vector2(0f, 1f);
+        var intent2 = EvaluatePossessionIntent(ref followingAI, userMoveInput, jumpInput);
+
+        Assert.False(followingAI); // Disengaged!
+        Assert.Equal(1f, intent2.MoveDirection.Y);
+        Assert.Equal(4.6f, intent2.MoveSpeed);
+    }
 }

@@ -1,0 +1,91 @@
+---
+title: "Project Chimera — Simulation-to-Presentation Coverage Matrix"
+category: "presentation"
+status: "stable"
+last_updated: "2026-10-30"
+owner_role: "reference-coordinator"
+source_files:
+  - "src/Chimera.Core/Presentation/WorldRenderSnapshot.cs"
+  - "src/Chimera.Core/Presentation/DoubleBufferedSnapshot.cs"
+  - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"
+  - "src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs"
+depends_on:
+  - "wiki/architecture/application_block_diagram.md"
+  - "wiki/presentation/godot_voxel_rendering.md"
+---
+
+# Project Chimera — Simulation-to-Presentation Coverage Matrix
+
+[Wiki Home](../README.md) > Presentation > Coverage Matrix
+
+This living matrix tracks the **bi-directional actualization** between pure C# simulation engines in `Chimera.Core` and the Godot 4.7.2 Mono presentation layer. It ensures that every mechanical breakthrough in Core is visible, tangible, and interactable in the game view.
+
+---
+
+## 1. Systemic Coverage Dashboard
+
+```mermaid
+pie title Presentation Actualization Status
+    "🟢 Fully Rendered & Verified" : 12
+    "🟡 Core Ready (Presentation Hook In Flight)" : 5
+    "⚪ Simulation Staged / Planned" : 4
+```
+
+---
+
+## 2. Granular Feature Coverage Matrix
+
+### 2.1 Minecraft Java Voxel Sandboxing & Kinematics
+| Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
+|---|---|---|---|---|
+| **Sparse 16x16x16 Voxel Chunks** | `VoxelWorld.cs`, `VoxelChunk.cs` | `VoxelWorldPresentation.cs`, `VoxelChunkNode.cs` | 🟢 Fully Rendered | Meshed via `GreedyVoxelMesher` ($85\%$ polygon reduction). |
+| **Fast 3D DDA Raycasting** | `VoxelRaycast.cs` | `MainWorld._UnhandledInput` | 🟢 Fully Rendered | Left-click mining and right-click voxel placement active. |
+| **Swept AABB Kinematics** | `AabbVoxelCollider.cs` | `CameraController.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Simulation-authoritative movement bridge active at 60 Hz. |
+| **1-Block Auto-Step-Up** | `AabbVoxelCollider.cs` | `CameraController.cs` | 🟢 Fully Rendered | Swept obstacle detection elevates body onto 1-block steps. |
+| **Minecraft Java Bounding Box** | `KinematicBodyState.cs` | `CameraController.HeroAvatar` | 🟢 Fully Rendered | $0.58\text{m} \times 1.55\text{m}$, $1.38\text{m}$ eye level, $28\text{ m/s}^2$ gravity. |
+| **Z-Level Cutaway Slicing** | `VoxelWorld.cs` | `voxel_terrain.gdshader` | 🟡 In Flight (Option B) | GPU-based discard slicing (`u_slice_y`) and top-face dark caps. |
+| **Bayer 4x4 Dithered Roof Cutaway** | `VoxelWorld.cs` | `voxel_terrain.gdshader` | 🟡 In Flight (Option B) | Ray tube dither dissolve with back-wall and floor protection. |
+| **Hero Possession & Ride-Along AI** | `PawnJobDriver3D.cs` | `CameraController.cs` | 🟡 In Flight (Option C) | Seamless swap to pawn with ride-along until user input. |
+
+---
+
+### 2.2 Dwarf Fortress Macro-Physics & Engineering
+| Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
+|---|---|---|---|---|
+| **Material Tensors & Manifest** | `DfMaterialTensor.cs`, `DfMaterialManifest.cs` | `voxel_terrain.gdshader` (Albedo/Roughness) | 🟢 Fully Rendered | Material colors and physical roughness mapped onto voxels. |
+| **Structural Integrity & Cave-Ins** | `DfStructuralIntegrityScanner.cs` | `MainWorld._pendingEdits` | 🟡 Core Ready (Step 2) | Ready to trigger falling voxel debris and dust clouds on mine. |
+| **Subterranean Hydrology (0–7 Fluid)** | `DfSubterraneanHydrologyEngine.cs` | `WorldRenderSnapshot.Environment` | 🟡 Core Ready | Ready to stream fluid cellular surfaces to Godot mesher. |
+| **Thermodynamics & Heat Diffusion** | `DfThermodynamicsEngine.cs` | `voxel_terrain.gdshader` (Emission) | 🟢 Fully Rendered | Thermal radiance and incandescent glow active in shader. |
+| **Tissue Anatomy & Damage Tensors** | `DfBodyPartAnatomy.cs`, `DfTissueLayer.cs` | `HumanoidVoxelRigNode.cs` | 🟡 Core Ready | Ready to bind fractured tibia to procedural limping locomotion. |
+| **Rotational Power Grids & Minecarts** | `DfMechanicalPowerGrid.cs`, `DfMinecart.cs` | Presentation Node Pending | ⚪ Staged | Visual gear rotations and 3D track mesh rendering planned. |
+
+---
+
+### 2.3 RimWorld Micro-Psychology & Social Dynamics
+| Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
+|---|---|---|---|---|
+| **Continuous Needs & Mood ODE** | `PawnNeedTracker.cs`, `ContinuousMoodModel.cs` | Tactical HUD Banner (`MainWorld.cs`) | 🟢 Fully Rendered | Real-time Food, Rest, Joy, and Mood displayed on HUD. |
+| **Mental Break State Machine** | `AdvancedMentalBreakSystem.cs` | Emissive Alert & Rig Animation | 🟢 Fully Rendered | Displays break state in HUD; triggers procedural agitated swing. |
+| **3D Need-Driven Job Driver** | `PawnJobDriver3D.cs` | `MainWorld.cs` (60Hz Worker Loop) | 🟢 Fully Rendered | Colonist autonomously walks between dining table, bed, shrine. |
+| **Compound Voxel Humanoid Rig** | `PawnVoxelRigDescriptor.cs` | `HumanoidVoxelRigNode.cs` | 🟢 Fully Rendered | 6 articulated cuboid boxes with shoulder/hip procedural swings. |
+| **Runic Grafts & Fantasy Alchemy** | `RunicAugmentationRegistry.cs` | Rig Shader & Telemetry | 🟡 Core Ready | Efficiency multipliers live; visual graft models staged. |
+
+---
+
+### 2.4 Rain World Autonomous Ecosystem & Hazards
+| Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
+|---|---|---|---|---|
+| **Trophic Food Web & Spawning** | `AutonomousOffscreenEcosystem.cs` | `CreatureRenderProjector.cs` | 🟢 Fully Rendered | Spawns Apex Predator, Preys, Scavenger into active world. |
+| **Diluvian Rain Hazard Cycle** | `DiluvianRainHazardEngine.cs` | Tactical Banner & Pressure Door | 🟢 Fully Rendered | Tremor, accumulation, lethal downpour, and hibernation active. |
+| **Procedural Seismic Tremor Sound** | `DiluvianRainHazardEngine.cs` | `AudioStreamGeneratorPlayback` | 🟢 Fully Rendered | Real-time modulated brownian rumble scaled to crush force. |
+| **Shelter Den Evacuation & Lockdown** | `ShelterEvacuationController.cs` | Dynamic Door Material (`MainWorld.cs`) | 🟢 Fully Rendered | Emissive green open $\to$ crimson sealed bunker lockdown. |
+| **3D VoxelPathfinder Waypoint Steering** | `VoxelPathfinder.cs`, `ZeroAllocSteering.cs` | Creature Capsule Transforms | 🟢 Fully Rendered | Creatures navigate around cliffs, obstacles, and up 1-block steps. |
+| **Segmented Creature Verlet Ragdoll** | `SegmentedCreatureVoxelRigNode.cs` | Godot 3D Multi-Chunk Rig | 🟢 Fully Rendered | Derives segment yaw/pitch from adjacent body chunks. |
+
+---
+
+## 3. Protocol for Maintaining this Matrix
+
+1. **Before Closing Any Session:** The agent runs `chimera-bridge-sentinel` to review any new methods or fields added to `Chimera.Core`.
+2. **Flagging Gaps:** If Core has a feature with no presentation projection, it must be logged above with an explicit next sprint assignment.
+3. **Purity Verification:** Run `dotnet test Chimera.sln` to confirm zero compiler errors and zero Godot dependencies in Core.

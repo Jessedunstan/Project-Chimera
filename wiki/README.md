@@ -68,7 +68,8 @@ wiki/
 ├── 🌧️ rain_world/
 │   └── README.md                                # Dedicated Rain World Autonomous Ecosystem Sub-Wiki (Anatomy, Physics, AI, 3D Voxel, Sliders)
 ├── 🎮 presentation/
-│   └── godot_voxel_rendering.md                 # Godot 4 Greedy Chunk Meshing, Shaders, & Cameras
+│   ├── godot_voxel_rendering.md                 # Godot 4 Greedy Chunk Meshing, Shaders, & Cameras
+│   └── presentation_coverage_matrix.md          # Core-to-Godot Bi-Directional Actualization Matrix
 ├── 🗺️ roadmap/
 │   └── waterfall_milestones.md                  # Waterfall Roadmap, Phase Dependencies, & Risk Gates
 └── ⚙️ meta/
