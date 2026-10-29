@@ -209,18 +209,20 @@ All conversations operating within this workspace share this state file. Each co
 
 ---
 
-## 5. Next Immediate Roadmap (Phase 8 Staging Ingestion & Governance)
-1. **Staging Candidate Governance & Integration:**
-   - Convene PRINCIPLE SKINNER (`chimera-core-integrator`) to audit and graduate candidate staging packages (`src/Staging/DwarfFortress/` [22 tests] and `src/Staging/RainWorldEcology/` [8 tests]) into `src/Chimera.Core/`.
-2. **Master Planning & Executive Visualization:**
-   - Utilize the dedicated Master Planning Chat (bootstrap prompt in §6) and the interactive visualizer in `docs/dashboard/index.html` (`open_plan.bat`) to orchestrate milestone dependencies and release readiness.
+## 5. Next Immediate Roadmap: Step 2 — Dwarf Fortress Structural Cave-Ins & Voxel Mining
+1. **Interactive Structural Cave-In Integration (`Step 2`):**
+   - Connect [`DfStructuralIntegrityScanner`](src/Chimera.Core/Macro/Geology/DfStructuralIntegrityScanner.cs) (already verified in Core) to `MainWorld.cs` voxel mining pipeline.
+   - When a player or pawn mines a voxel, scan the local region for unsupported overhangs, cantilever beam failures, and floating blocks (no floating blocks invariant).
+   - If unsupported rock is detected, trigger an authentic Dwarf Fortress cave-in: unsupported voxels drop as falling kinetic blocks, crush entities beneath, produce dust clouds, and trigger dirty chunk remeshing.
+   - Wire cave-in audio shockwaves and alert telemetry into HUD.
+   - Add unit tests in `src/Chimera.Tests/DwarfFortressMacroTests.cs` and `VoxelWorldTests.cs`.
 
 ---
 
 ## 6. Fresh Conversation Bootstrapping Prompt
-*(Whenever opening a new chat session to continue)*
+*(Whenever opening a new chat session to continue with Step 2)*
 ```
-I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (plus relevant domain sub-wikis in wiki/ matching your workstream) to sync your architectural context BEFORE processing prompt instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` and continue the roadmap in HANDOFF_STATE.md §4 (or specialized staging stream from docs/CHIMERA_PROMPTS_BOOTSTRAP.md).
+I am continuing development on Project Chimera to implement Step 2: Dwarf Fortress Structural Cave-In Integration. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (plus wiki/presentation/presentation_coverage_matrix.md and wiki/presentation/godot_voxel_rendering.md) BEFORE processing prompt instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` (240 tests passing). Then autonomously execute Step 2: Connect DfStructuralIntegrityScanner to MainWorld.cs interactive voxel mining, enforce the no-floating-blocks invariant, trigger falling debris on cave-in collapses, update the living wiki, and add comprehensive unit tests.
 ```
 
 ### PRINCIPLE SKINNER Integration Log
