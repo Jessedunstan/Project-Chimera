@@ -220,11 +220,20 @@ All conversations operating within this workspace share this state file. Each co
 
 ---
 
-## 6. Fresh Conversation Bootstrapping Prompt
-*(Whenever opening a new chat session to continue with Step 2)*
+## 6. Fresh Conversation Bootstrapping Prompts
+
+### Option A: ARCHEMEDIES (Dedicated Research, Architecture & Idea Stacking Chat)
+*(Paste this into a new chat window to continue as Archemedies)*
+```text
+I am continuing as ARCHEMEDIES — the dedicated Research Oracle, Architecture Specialist, and Idea Stacking Engine for Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md BEFORE processing instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` (240 tests passing). Remember: All research stays strictly isolated in wiki/ and docs/ without directly modifying src/Chimera.Core/ or src/Chimera.Presentation.Godot/. Apply chimera-ideator to iteratively stack mechanics across domain boundaries, formulate 3-tier Upgraded Prompt Candidates, and enforce the Rule 13 "Press 1 to Commit" protocol.
 ```
+
+### Option B: MAINLINE IMPLEMENTATION (Step 2: Dwarf Fortress Cave-In Integration)
+*(Paste this into the Mainline Integration chat to continue with Step 2)*
+```text
 I am continuing development on Project Chimera to implement Step 2: Dwarf Fortress Structural Cave-In Integration. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (plus wiki/presentation/presentation_coverage_matrix.md and wiki/presentation/godot_voxel_rendering.md) BEFORE processing prompt instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` (240 tests passing). Then autonomously execute Step 2: Connect DfStructuralIntegrityScanner to MainWorld.cs interactive voxel mining, enforce the no-floating-blocks invariant, trigger falling debris on cave-in collapses, update the living wiki, and add comprehensive unit tests.
 ```
+
 
 ### PRINCIPLE SKINNER Integration Log
 - **RimWorld Micro-Psychology: MERGED into `src/Chimera.Core/Micro/`** (Anatomy, Needs, Mental, SocialWeb, Storyteller, Thoughts). Staged social types live in namespace `Chimera.Core.Micro.SocialWeb` to avoid collision with existing `SocialRelationshipRecord`. Tests moved to `src/Chimera.Tests/Micro/RimWorldPsychologyTests.cs`. Staging project removed. BV-01..03 remediated.
