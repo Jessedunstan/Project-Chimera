@@ -161,3 +161,14 @@ All systems documented here and implemented in `src/Staging/DwarfFortress/` adhe
 2. **Deterministic 60 Hz Discrete Ticks:** Time is indexed by `ulong microTickIndex`. Floating-point delta times are forbidden in simulation updates.
 3. **Zero-Allocation Data-Oriented Design:** Contiguous unmanaged structs (`readonly struct`, `Span<T>`, native memory buffers). Zero GC churn during simulation hot loops.
 4. **Universal Continuous Sliders:** All discrete parameters are exposed as smooth mathematical continuous functions governed by `SliderId : ushort`.
+
+---
+
+## 4. Emergent Multi-System Chain Reactions (Integration Tested)
+
+Dwarf Fortress complexity is defined by multi-system chain reactions. In addition to unit tests for individual modules, 5 cross-cutting interaction pipelines are verified in `Chimera.Staging.DwarfFortress.Tests`:
+1. **Hydrothermal Magma Contact & Steam Wave:** Water at 10,015 Urist meets Magma at 12,000 Urist $\to$ solidifies into Obsidian rock and emits expanding steam pressure wavefronts into adjacent air.
+2. **Closed-Loop Agricultural Brewing:** Hydrostatic water recession deposits mud silt $\to$ Plump Helmet spores grow to maturity $\to$ fermented in vats into Dwarven Wine $\to$ 1:1 seed preservation invariant verified for replanting.
+3. **Ballistic Minecart Collision:** A 500kg iron minecart traveling at 14 m/s collides with standing humanoid anatomy $\to$ blunt kinetic impulse penetrates skin, fat, and muscle $\to$ fractures skeletal bone.
+4. **Procedural Beast Venom Puncture:** A generated beast strikes a limb $\to$ tip sharpness pierces muscle $\to$ neurotoxic syndrome inoculated into the circulatory stream $\to$ incubation ramps to peak paralysis.
+5. **Nether-Cap Thermal Shielding:** A mature Nether-Cap wood cell strictly clamps temperature to 10,000 Urist against adjacent 12,000 Urist magma Fourier conduction, insulating surrounding chambers from ignition.

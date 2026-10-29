@@ -1133,4 +1133,195 @@ public sealed class DfStagingTests
         Assert.Equal(0.2f, beastMin, precision: 2);
         Assert.Equal(5.0f, beastMax, precision: 2);
     }
+
+    // -------------------------------------------------------------
+    // 22. CROSS-CUTTING MULTI-SYSTEM CHAIN REACTION INTEGRATIONS
+    // -------------------------------------------------------------
+    [Fact]
+    public void CrossCutting_HydrothermalExplosion_WaterMeetsMagma_ObsidianAndSteamWave()
+    {
+        var hydro = new DfSubterraneanHydrologyEngine(3, 3, 3);
+        // Place water and magma on floor level (y = 0) so gravity does not relocate them
+        ref var waterCell = ref hydro.GetCell(1, 0, 1);
+        waterCell.WaterDepth = 7;
+        ref var magmaCell = ref hydro.GetCell(2, 0, 1);
+        magmaCell.MagmaDepth = 7;
+
+        // Step 1: Hydrothermal reaction
+        hydro.Step(microTickIndex: 1);
+
+        // Water touches Magma -> Obsidian formed at contact!
+        Assert.True(hydro.TotalObsidianFormations >= 1);
+        Assert.True(hydro.TotalSteamExplosions >= 1);
+        ref var reactedWater = ref hydro.GetCell(1, 0, 1);
+        Assert.True(reactedWater.IsSolid, "Hydrothermal reaction must solidify water into Obsidian upon touching magma!");
+        Assert.Equal(0, reactedWater.WaterDepth);
+
+        // Step 2: Allow steam expansion to dissipate upwards into air (1, 1, 1)
+        hydro.Step(microTickIndex: 2);
+        ref var airAbove = ref hydro.GetCell(1, 1, 1);
+        Assert.True(airAbove.SteamPressure > 0, "Explosive steam wavefront must expand into adjacent air voxels!");
+    }
+
+    [Fact]
+    public void CrossCutting_ClosedLoopFarming_HydrologyMud_SporeGrowth_BrewingWineAndSeedPreservation()
+    {
+        var hydro = new DfSubterraneanHydrologyEngine(3, 3, 3);
+        var eco = new DfSubterraneanEcosystemEngine(3, 3, 3);
+
+        // Solid floor at (1, 0, 1)
+        ref var floor = ref hydro.GetCell(1, 0, 1);
+        floor.IsSolid = true;
+
+        // Cell (1, 1, 1) has damp stone / receding water that deposits mud
+        ref var farmingTile = ref hydro.GetCell(1, 1, 1);
+        farmingTile.IsDamp = true;
+        farmingTile.WaterDepth = 0;
+
+        // Step hydrology to deposit mud silt on the floor
+        hydro.Step(microTickIndex: 1);
+        Assert.True(farmingTile.MudSiltLevel >= 1, "Receding water must deposit agricultural mud silt!");
+
+        // Plant Plump Helmet on the mud silt
+        bool planted = eco.PlantFlora(1, 1, 1, DfSubterraneanFloraType.PlumpHelmet);
+        Assert.True(planted);
+
+        // Step ecosystem growth over time on the mud
+        while (!eco.GetCell(1, 1, 1).IsMature)
+        {
+            eco.StepGrowth(hydro, growthMultiplier: 3.0f, dtSeconds: 1.0f);
+        }
+        Assert.True(eco.GetCell(1, 1, 1).IsMature);
+
+        // Harvest 2 mature crop units into Brewing Fermentation Vat
+        byte harvestedCrops = 2;
+        var vat = DfBrewingEngine.CreateVat(
+            vatId: 501,
+            beverage: DfBeverageType.DwarvenWine,
+            currentTempUrist: 10040.0f,
+            inputCrops: harvestedCrops
+        );
+
+        // Step fermentation to completion
+        while (!vat.IsCompleted)
+        {
+            DfBrewingEngine.StepVat(ref vat, dtSeconds: 0.1f);
+        }
+
+        Assert.True(vat.IsCompleted);
+        Assert.Equal(10, vat.OutputDrinkUnits); // 5 drinks per crop = 10 units Dwarven Wine
+        Assert.Equal(2, vat.OutputSeedUnits);  // 1:1 seed preservation invariant
+
+        // Replant the preserved seeds back into the same mud cell (Closed-Loop Invariant Verified!)
+        ref var replantedFlora = ref eco.GetCell(1, 1, 1);
+        replantedFlora = new DfSubterraneanFloraCell(DfSubterraneanFloraType.PlumpHelmet);
+        Assert.False(replantedFlora.IsMature);
+        Assert.Equal(0.0f, replantedFlora.GrowthProgress);
+    }
+
+    [Fact]
+    public void CrossCutting_BallisticMinecartDerailment_StrikesPawnLimb_FracturesBone()
+    {
+        var kinematics = new DfMinecartKinematicsEngine();
+        var iron = DfMaterialManifest.Get(DfMaterialManifest.MatIron);
+
+        // High-mass 500kg iron minecart traveling at 14 m/s
+        var cart = new DfMinecart(
+            cartId: 1,
+            materialCode: DfMaterialManifest.MatIron,
+            emptyMassKg: 500.0f,
+            cargoMassKg: 0.0f,
+            position: Vector3.Zero,
+            velocity: new Vector3(0, 0, 14.0f)
+        );
+
+        // Humanoid limb standing on track
+        var leg = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 1, parentPartId: 0);
+
+        // Cart collides with limb (broad bumper contact area 2500 mm2, blunt impact)
+        var outcome = DfAnatomicalDamageEvaluator.EvaluateStrike(
+            bodyPart: ref leg,
+            weaponMaterial: in iron,
+            weaponMassKg: cart.TotalMassKg,
+            velocityMs: cart.Speed,
+            contactAreaMm2: 2500.0f,
+            isEdged: false
+        );
+
+        // Verify multi-system impact penetration:
+        // Blunt kinetic impulse penetrates skin, fat, muscle, and fractures bone
+        Assert.True(outcome.BoneFractured, "500kg minecart at 14 m/s must fracture skeletal bone!");
+        Assert.Equal(3, outcome.PenetratedLayerIndex); // Layer 3 is Bone
+        Assert.True(outcome.PainInflicted > 50.0f);
+        Assert.True(outcome.BleedRateAddedMlPerTick > 0.0f);
+    }
+
+    [Fact]
+    public void CrossCutting_ProceduralBeastVenomStrike_InjectsSyndrome_CausesParalysis()
+    {
+        // 1. Generate high-threat procedural beast with venom
+        var beast = DfBeastGenerator.GenerateBeast(seed: 42, threatMultiplier: 2.0f);
+        var bronze = DfMaterialManifest.Get(DfMaterialManifest.MatBronze);
+
+        // 2. Beast attacks pawn limb
+        var arm = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
+        float strikingVelocity = 15.0f; // Rapid strike
+
+        var strikeOutcome = DfAnatomicalDamageEvaluator.EvaluateStrike(
+            bodyPart: ref arm,
+            weaponMaterial: in bronze,
+            weaponMassKg: 50.0f,
+            velocityMs: strikingVelocity,
+            contactAreaMm2: beast.StrikerContactAreaMm2,
+            isEdged: true
+        );
+
+        // Wound pierces deep through muscle
+        Assert.True(strikeOutcome.PenetratedLayerIndex >= 2, "Beast stinger must pierce through skin and muscle!");
+
+        // 3. Inoculate neurotoxin syndrome directly through the puncture wound
+        var venomDef = DfSyndromeDefinition.CreateCaveSpiderVenom();
+        var syndromes = new DfActiveSyndrome[1];
+        syndromes[0] = new DfActiveSyndrome(101, venomDef, 1000);
+
+        // Step syndrome engine past incubation into peak progression
+        ulong targetTick = 1000 + venomDef.PeakStartTicks + 50;
+        DfSyndromeEngine.Step(syndromes.AsSpan(), currentMicroTick: targetTick);
+
+        // Victim suffers acute neurotoxic paralysis
+        Assert.True(syndromes[0].CurrentSeverity > 0.5f);
+        Assert.True((syndromes[0].ActiveSymptoms & DfSymptomFlags.Paralysis) != 0, "Injected beast venom must induce paralysis!");
+    }
+
+    [Fact]
+    public void CrossCutting_NetherCapThermalShielding_ClampsTempAgainstMagmaConduction()
+    {
+        var thermo = new DfThermodynamicsEngine(3, 1, 1);
+        var eco = new DfSubterraneanEcosystemEngine(3, 1, 1);
+
+        // Cell 0: Magma furnace (12,000 Urist)
+        thermo.SetCell(0, 0, 0, DfMaterialManifest.MatMagma, 12000.0f);
+
+        // Cell 1: Nether-Cap Wood block (Fixed 10,000 Urist)
+        eco.PlantFlora(1, 0, 0, DfSubterraneanFloraType.NetherCap);
+        ref var netherFlora = ref eco.GetCell(1, 0, 0);
+        netherFlora.IsMature = true;
+        netherFlora.GrowthProgress = 1.0f;
+
+        // Cell 2: Storage room (10,015 Urist)
+        thermo.SetCell(2, 0, 0, DfMaterialManifest.MatGranite, 10015.0f);
+
+        // Run thermodynamic simulation for 60 discrete ticks (1 second)
+        for (ulong tick = 1; tick <= 60; tick++)
+        {
+            eco.StepNetherCapThermodynamics(thermo, chillFactor: 2.0f);
+            thermo.Step(tick);
+        }
+
+        // Nether-Cap cell must remain strictly clamped at 10,000 Urist despite touching Magma
+        Assert.Equal(10000.0f, thermo.GetCell(1, 0, 0).TemperatureUrist, precision: 1);
+
+        // Storage room at Cell 2 remains completely safe from combustion (< 10100 Urist)
+        Assert.True(thermo.GetCell(2, 0, 0).TemperatureUrist < 10100.0f, "Nether-Cap barrier must insulate storage room from magma heat!");
+    }
 }

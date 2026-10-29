@@ -13,6 +13,13 @@ source_files:
   - "src/Chimera.Core/Presentation/DoubleBufferedSnapshot.cs"
   - "src/Chimera.Core/Macro/Anatomy/DfBodyPartAnatomy.cs"
   - "src/Chimera.Core/Macro/Mechanisms/DfMechanicalPowerGrid.cs"
+  - "src/Chimera.Core/Macro/Atmosphere/DfAtmosphericWeatherEngine.cs"
+  - "src/Chimera.Core/Macro/Hydrology/DfFluvialBasinEngine.cs"
+  - "src/Chimera.Core/Macro/Engineering/DfBridgeEngine.cs"
+  - "src/Chimera.Core/Macro/Beasts/DfBeastGenerator.cs"
+  - "src/Chimera.Core/Macro/Metallurgy/DfMetallurgyEngine.cs"
+  - "src/Chimera.Core/Macro/Brewing/DfBrewingEngine.cs"
+  - "src/Chimera.Core/Macro/Diplomacy/DfTradeAndDiplomacyEngine.cs"
   - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"
   - "src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs"
 depends_on:
@@ -360,6 +367,141 @@ classDiagram
         +ImpactSolidRock(ref DfSiegeProjectile, in DfMaterialTensor, in Vector3, Span~ShrapnelFragment~, Span~DfBodyPartAnatomy~, ReadOnlySpan~Vector3~, Span~DfWoundOutcome~, out VoxelExcavationOutcome)$ int
     }
 
+    %% Graduated Dwarf Fortress Macro Systems
+    class DfAtmosphericCell {
+        <<struct>>
+        +DfPrecipitationType Precipitation
+        +float PrecipitationIntensity
+        +float CloudDensity
+        +float WindSpeedX
+        +float WindSpeedZ
+        +float EvilTaint
+        +float SurfaceAccumulationMm
+    }
+
+    class DfAtmosphericWeatherEngine {
+        +int Width
+        +int Length
+        +GetCell(x, z) ref DfAtmosphericCell
+        +Step(ambientTempUrist, densitySliderVal, evilFrequencySliderVal, dtSeconds) void
+    }
+
+    class DfFluvialCell {
+        <<struct>>
+        +float Elevation
+        +float FlowAccumulation
+        +float ChannelDepth
+        +int DownhillDirection
+        +bool IsRiver
+    }
+
+    class DfFluvialBasinEngine {
+        +int Width
+        +int Length
+        +GetCell(x, z) ref DfFluvialCell
+        +ComputeDrainageBasins(basinThresholdSliderVal) void
+        +StepErosion(erosionSliderVal, dtYears) void
+    }
+
+    class DfPressurePlate {
+        <<struct>>
+        +uint PlateId
+        +Vector3 Position
+        +DfPressurePlateTriggerType TriggerType
+        +float ThresholdValue
+        +bool IsTriggered
+        +uint LinkedTargetId
+    }
+
+    class DfBridgeComponent {
+        <<struct>>
+        +uint BridgeId
+        +DfBridgeType Type
+        +DfBridgeState State
+        +Vector3 Origin
+        +uint TransitionProgressTicks
+        +bool AtomSmashCrushExecuted
+    }
+
+    class DfBridgeEngine {
+        +EvaluatePlate(ref DfPressurePlate, currentInputValue, sensitivitySliderVal)$ bool
+        +StepBridge(ref DfBridgeComponent, signalActive, speedSliderVal)$ void
+    }
+
+    class DfBeastDescriptor {
+        <<struct>>
+        +uint BeastId
+        +DfBeastMaterialClass MaterialClass
+        +DfBeastMorphology Morphology
+        +DfBeastAttackVector AttackVector
+        +float MassKg
+        +float TemperatureUrist
+        +CalculateKineticStrikeImpulse(strikingVelocityMps) float
+        +CalculateContactShearStressKPa(strikingVelocityMps, contactDurationSeconds) float
+    }
+
+    class DfBeastGenerator {
+        +GenerateBeast(seed, threatMultiplier)$ DfBeastDescriptor
+    }
+
+    class DfSmeltingCrucible {
+        <<struct>>
+        +uint CrucibleId
+        +DfAlloyType TargetAlloy
+        +float CurrentTemperatureUrist
+        +float RequiredTemperatureUrist
+        +float ReactionProgress
+        +float FluxPurity
+        +byte OutputBarYield
+    }
+
+    class DfMetallurgyEngine {
+        +CreateCrucible(id, alloy, currentTempUrist, fluxPurity, baseRatePerSecond)$ DfSmeltingCrucible
+        +StepCrucible(ref DfSmeltingCrucible, dtSeconds, sliderMultiplier)$ void
+    }
+
+    class DfFermentationVat {
+        <<struct>>
+        +uint VatId
+        +DfBeverageType BeverageType
+        +float CurrentTemperatureUrist
+        +float FermentationProgress
+        +byte OutputDrinkUnits
+        +byte OutputSeedUnits
+    }
+
+    class DfBrewingEngine {
+        +CreateVat(vatId, beverage, currentTempUrist, inputCrops)$ DfFermentationVat
+        +StepVat(ref DfFermentationVat, dtSeconds, sliderMultiplier)$ void
+        +CalculateDwarvenWorkModifier(bloodAlcoholPercent, secondsSinceLastDrink)$ float
+        +StepBloodAlcoholClearance(currentBac, dtSeconds, liverEfficiency)$ float
+    }
+
+    class DfEntityEthicProfile {
+        <<struct>>
+        +float NatureSanctity
+        +float SlaveryTolerance
+        +float AnthropophagyAcceptance
+        +float MercantileHonesty
+    }
+
+    class DfCaravanRecord {
+        <<struct>>
+        +uint CaravanId
+        +DfCaravanSeason Season
+        +float TotalWagonCapacityKg
+        +float CurrentCarriedWeightKg
+        +float AccumulatedTradeValue
+        +float DiplomaticFriction
+    }
+
+    class DfTradeAndDiplomacyEngine {
+        +CalculateCommodityPrice(baseValue, qualityMultiplier, demandMultiplier, tariffMultiplier)$ float
+        +TryExecuteTrade(ref DfCaravanRecord, ref DfTradeAgreement, merchantEthics, itemBaseValue, itemWeightKg, itemUnits, isWoodenGood)$ bool
+        +AccumulateLoggingFriction(ref float, neighborEthics, felledTreesCount, allowedTreeQuota)$ void
+        +IsStateOfWar(diplomaticFriction)$ bool
+    }
+
     %% Relationships
     VoxelWorld ..|> IVoxelVolume
     VoxelWorld *-- VoxelChunk
@@ -378,6 +520,15 @@ classDiagram
     UniversalKineticStrikerEngine ..> ShrapnelFragment : Generates on tau >= Fracture
     DfSiegeProjectile ..> StrikerGeometry : Converts to continuous continuum
     DfSiegeBallisticsEngine ..> UniversalKineticStrikerEngine : Evaluates rock impacts and shrapnel
+    DfAtmosphericWeatherEngine *-- DfAtmosphericCell : Cellular grid
+    DfFluvialBasinEngine *-- DfFluvialCell : Flow accumulation grid
+    DfBridgeEngine ..> DfBridgeComponent : Drives state machine
+    DfBridgeEngine ..> DfPressurePlate : Evaluates triggers
+    DfBeastGenerator ..> DfBeastDescriptor : Deterministic synthesis
+    DfMetallurgyEngine ..> DfSmeltingCrucible : Advances thermal reaction
+    DfBrewingEngine ..> DfFermentationVat : Advances yeast kinetics
+    DfTradeAndDiplomacyEngine ..> DfCaravanRecord : Processes trades
+    DfTradeAndDiplomacyEngine ..> DfEntityEthicProfile : Checks taboos
 ```
 
 ---

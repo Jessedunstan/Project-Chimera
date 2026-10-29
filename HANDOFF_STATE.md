@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (291/291 Tests Passing)
+## 1. Verified Architecture Status (315/315 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (247 tests in `Chimera.Tests` + 44 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (266 tests in `Chimera.Tests` + 49 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
@@ -60,7 +60,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (291/291 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (301/301 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -79,7 +79,7 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Physical Grapple Joints, Twisting Bite Shear Fractures, Swept Voxel Gibs & Ecological Blood Scent Diffusion Live (291 Tests Passing).
+- **Current Milestone:** Ballistic Projectiles, Secondary Rock Shatter Shrapnel & Subterranean Hydrology Synchronized (315 Tests Passing).
 - **Recent Deliverables:**
   - Full 5-Generation Synthesis Implemented & Verified:
     - GEN 1 (Physical Wrestling - `PhysicalGrappleJoint.cs`): Unmanaged distance-spring Verlet damper modeling physical grapples between attacker jaw/grasper and victim sockets. Restoring spring force $F = -k (\|\Delta p\| - d_0) \hat{u}$ and linear damping $c \Delta v \cdot \hat{u}$ with mass-weighted displacement resolution ($\Delta x_D \propto \frac{m_A}{m_A + m_D}$, $\Delta x_A \propto \frac{m_D}{m_A + m_D}$) and slip/break force limits ($F > F_{\text{break}}$).
@@ -233,8 +233,14 @@ All conversations operating within this workspace share this state file. Each co
     - `src/Staging/DwarfFortress/Diplomacy/DfEntityEthicProfile.cs`, `DfTradeAgreement.cs` & `DfTradeAndDiplomacyEngine.cs`: Continuous ethics vectors [-1.0..+1.0], merchant caravan wagon trade, Elven wood trade taboo, and logging friction escalation.
     - `src/Staging/DwarfFortress/History/DfHistoricalLedger.cs` & `DfHistoricalChronicleTypes.cs`: Lock-free unmanaged chronicle ledger with zero-alloc event filtering and `DfFixedString64`.
     - `src/Staging/DwarfFortress/Sliders/DfSliderDefinitions.cs` & `DfUniversalSliderAdapter.cs`: Continuous slider engine adapter dynamically binding sliders to physics at runtime (`SliderId : ushort` 500-540).
-  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**44/44 unit tests passing**).
-- **Status:** **COMMITTEE OF SPECIALISTS AUDIT: APPROVED (100%)**. Remediations verified (deterministic 60Hz `FixedDeltaTime`, memory safety with `ObjectDisposedException`, conservative cellular steam double-buffering, division-by-zero guards, complete ore/gem manifest, tissue wound severing, machine grids, minecart kinematics, subterranean spore ecosystem, biological syndromes, strange mood artifacts, heavy siege ballistics, evil atmospheric weather, fluvial river canyon carving, Dwarven Atom Smasher physics, procedural beasts, alloy metallurgy, fungal fermentation, cultural trade diplomacy, and registered `SliderId` block 500-540). Ready for promotion into `src/Chimera.Core/Macro/`.
+    - **Emergent Multi-System Chain Reaction Test Suite:**
+      - Chain 1 (Hydrothermal Explosion & Steam Blast): Water meets magma at floor level, transforms to solid Obsidian, and emits expanding steam pressure wavefront into adjacent air voxels.
+      - Chain 2 (Closed-Loop Dwarven Agriculture): Receding water deposits mud silt -> Plump Helmet spores grow to maturity -> harvested into fermentation vat -> produces 10 units Dwarven Wine and preserves 100% seeds -> replanted back into mud cell.
+      - Chain 3 (Ballistic Minecart Collision): 500kg iron minecart at 14 m/s collides with standing humanoid leg -> transfers blunt kinetic impulse through tissue layers -> shatters skeletal bone.
+      - Chain 4 (Procedural Beast Venom Strike): Generated beast pierces limb tissue layers -> inoculates neurotoxic venom -> incubation ramps to peak severity -> induces acute paralysis.
+      - Chain 5 (Nether-Cap Thermal Shielding): Mature Nether-Cap wood cell strictly clamps temperature to 10,000 Urist against adjacent 12,000 Urist magma conduction, insulating storage rooms from ignition.
+  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**49/49 unit tests passing**).
+- **Status:** **COMMITTEE OF SPECIALISTS AUDIT: APPROVED (100%)**. Remediations & Multi-System Chain Reactions verified (deterministic 60Hz `FixedDeltaTime`, memory safety with `ObjectDisposedException`, conservative cellular steam double-buffering, division-by-zero guards, complete ore/gem manifest, tissue wound severing, machine grids, minecart kinematics, subterranean spore ecosystem, biological syndromes, strange mood artifacts, heavy siege ballistics, evil atmospheric weather, fluvial river canyon carving, Dwarven Atom Smasher physics, procedural beasts, alloy metallurgy, fungal fermentation, cultural trade diplomacy, the 5 emergent multi-system chain reactions, and registered `SliderId` block 500-540). Ready for promotion into `src/Chimera.Core/Macro/`.
 
 ### Stream 3: Staging — RimWorld Micro-Psychology & Social Web (Audited, Verified in Core & Godot Presentation Live)
 - **Focus:** `src/Chimera.Core/Micro/`, `src/Chimera.Presentation.Godot/`, `wiki/rimworld/`

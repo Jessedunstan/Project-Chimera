@@ -243,8 +243,8 @@ public sealed class UniversalKineticStrikerTests
         // Verify residual micro-fissure strain was written to Voxel.CustomData
         var damagedVoxel = world.GetVoxel(wx, wy, wz);
         Assert.False(damagedVoxel.IsAir);
-        Assert.True(damagedVoxel.CustomData > 0, "Sub-fracture strike must write residual micro-fissure strain into Voxel.CustomData");
-        Assert.Equal(outcomeFirst.ResidualStrainByte, damagedVoxel.CustomData);
+        Assert.True(damagedVoxel.CustomData.StrainQuantum > 0, "Sub-fracture strike must write residual micro-fissure strain into Voxel.CustomData");
+        Assert.Equal(outcomeFirst.ResidualStrain6Bit, damagedVoxel.CustomData.StrainQuantum);
 
         // Second sub-fracture strike: accumulates on top of existing CustomData strain
         bool minedSecond = world.MineVoxelWithStriker(wx, wy, wz, in subFractureTool, out var matSecond, out var outcomeSecond);
@@ -253,11 +253,11 @@ public sealed class UniversalKineticStrikerTests
         if (!minedSecond)
         {
             var voxelStrike2 = world.GetVoxel(wx, wy, wz);
-            Assert.True(voxelStrike2.CustomData > damagedVoxel.CustomData, "Consecutive sub-fracture strikes must accumulate strain");
+            Assert.True(voxelStrike2.CustomData.StrainQuantum > damagedVoxel.CustomData.StrainQuantum, "Consecutive sub-fracture strikes must accumulate strain");
 
             // Third strike fractures the block
             bool minedThird = world.MineVoxelWithStriker(wx, wy, wz, in subFractureTool, out var matThird, out var outcomeThird);
-            Assert.True(minedThird || world.GetVoxel(wx, wy, wz).CustomData > voxelStrike2.CustomData);
+            Assert.True(minedThird || world.GetVoxel(wx, wy, wz).CustomData.StrainQuantum > voxelStrike2.CustomData.StrainQuantum);
         }
         else
         {

@@ -116,3 +116,39 @@ Unified integration of Rain World physics, Dwarf Fortress tissue mechanics, and 
 - **`DfTwistingBiteEvaluator.cs`:** Evaluates twisting torque $\vec{\tau}$ and bite force $F_{\text{bite}}$ against polar moment of inertia $J = \frac{\pi R^4}{2}$. Traverses concentric layers (Skin $\rightarrow$ Fat $\rightarrow$ Muscle $\rightarrow$ Cartilage/Bone). When combined shear stress exceeds material fracture limit ($\tau \ge S_f$), limb detachment (`SeveredLimb = true`) occurs.
 - **`SeveredVoxelGibEntity.cs`:** Unmanaged swept AABB gib physics entity stepping at 60Hz. Bounces off solid voxels with restitution ($e = 0.35$), applies surface friction, drains blood droplets, and settles on terrain.
 - **`TerritoryGrid.cs`:** Blood shed by severed tissue diffuses through 3D cells via `DepositBloodScent` and guides carnivores via `EvaluateScentGradient` ($\nabla C$). Verified by [`PhysicalWrestlingAndFractureTests.cs`](../../src/Chimera.Tests/Physics/PhysicalWrestlingAndFractureTests.cs).
+
+---
+
+## 7. Zero-Allocation Voxel Struct & Bit-Packed `VoxelCustomData`
+
+To adhere to the Data-Oriented Design (DoD) zero-heap allocation invariant, [`Voxel`](../../src/Chimera.Core/Voxels/Voxel.cs) is strictly packed into 8 unmanaged bytes (`[StructLayout(LayoutKind.Sequential, Pack = 1)]`):
+
+| Offset | Field | Type | Size | Description |
+|---|---|---|---|---|
+| 0 | `Material` | `MaterialId` | 2 bytes | Dwarf Fortress geological rock, soil, or metal identifier |
+| 2 | `TemperatureK` | `ushort` | 2 bytes | Ambient thermodynamic temperature in Kelvin |
+| 4 | `Bioluminescence` | `byte` | 1 byte | Native biological light emission (Rain World glow) |
+| 5 | `Flags` | `VoxelFlags` | 1 byte | Bitmask (`Solid`, `Transparent`, `Fluid`, `Emissive`) |
+| 6 | `LightLevel` | `byte` | 1 byte | Ambient daylight / synthetic lighting (0..15) |
+| 7 | `CustomData` | `VoxelCustomData` | 1 byte | Unmanaged 1-byte bit-packed auxiliary state |
+
+### `VoxelCustomData` Bitfield Layout:
+[`VoxelCustomData`](../../src/Chimera.Core/Voxels/VoxelCustomData.cs) packs two orthogonal physical properties into a single byte with absolute zero bit collisions:
+
+```
+ Bit:   7     6     5     4     3     2     1     0
+      [ Silt ][ Silt ][ Strain  ][ Strain  ][ Strain  ][ Strain  ][ Strain  ][ Strain  ]
+      <-- Mud Silt --> <----------------- Micro-Fissure Plastic Strain ----------------->
+         (Bits 6..7)                                 (Bits 0..5)
+```
+
+1. **Bits 0..5 (`0x3F`, range 0..63):** Residual micro-fissure plastic strain ($1/63 \approx 1.587\%$ per quantum). Quantizes accumulated sub-fracture work-hardening fatigue from kinetic striker impacts.
+2. **Bits 6..7 (`0xC0`, shift 6, range 0..3):** Subterranean mud silt depth from hydrology simulation:
+   - `0 = CleanBedrock`
+   - `1 = LightDust`
+   - `2 = MoistSilt`
+   - `3 = ArableSporeSoil` (required for subterranean flora farming, e.g. Plump Helmets).
+3. **Orthogonal Mutators:**
+   - `WithStrainQuantum(byte)` preserves bits 6..7 while updating strain.
+   - `WithMudSiltLevel(byte)` preserves bits 0..5 while updating mud silt.
+4. **Zero Heap Allocation:** Fully blittable, unmanaged, with implicit conversions to/from `byte` for backwards compatibility with fluid depth buffers. Verified by [`VoxelCustomDataTests.cs`](../../src/Chimera.Tests/Voxels/VoxelCustomDataTests.cs).

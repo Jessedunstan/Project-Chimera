@@ -164,7 +164,7 @@ public static class AdventureSocialDialogueEngine
                 }
                 else if (opinion <= -25.0f)
                 {
-                    float risk = npcProfile.HasTrait(TraitKind.Bloodlust) ? 0.30f : 0.05f;
+                    float risk = npcProfile.HasTrait(PawnTraitFlags.Bloodlust) ? 0.30f : 0.05f;
                     return new DialogueInteractionResult(
                         DialogueResponseTone.ColdDismissive,
                         DialogueDirectiveToken.AidRefused,
@@ -284,7 +284,7 @@ public static class AdventureSocialDialogueEngine
                 else if (ideoCompat <= -0.35f)
                 {
                     float heresyPenalty = -20.0f * MathF.Abs(ideoCompat);
-                    float fightRisk = npcProfile.HasTrait(TraitKind.Bloodlust) ? 0.65f : 0.25f;
+                    float fightRisk = npcProfile.HasTrait(PawnTraitFlags.Bloodlust) ? 0.65f : 0.25f;
                     bool violent = fightRisk >= 0.60f && opinion < -30.0f;
                     
                     return new DialogueInteractionResult(
@@ -328,7 +328,7 @@ public static class AdventureSocialDialogueEngine
                 }
                 else
                 {
-                    float insultRisk = npcProfile.HasTrait(TraitKind.Abrasive) ? 0.20f : 0.0f;
+                    float insultRisk = npcProfile.HasTrait(PawnTraitFlags.Abrasive) ? 0.20f : 0.0f;
                     return new DialogueInteractionResult(
                         DialogueResponseTone.ColdDismissive,
                         DialogueDirectiveToken.FlirtRebuffed,
@@ -345,12 +345,12 @@ public static class AdventureSocialDialogueEngine
                 float basePenalty = -25.0f;
                 float fightRisk = 0.35f;
 
-                if (npcProfile.HasTrait(TraitKind.Bloodlust))
+                if (npcProfile.HasTrait(PawnTraitFlags.Bloodlust))
                 {
                     fightRisk += 0.45f;
                     basePenalty -= 15.0f;
                 }
-                if (npcProfile.HasTrait(TraitKind.Abrasive))
+                if (npcProfile.HasTrait(PawnTraitFlags.Abrasive))
                 {
                     fightRisk += 0.20f;
                     basePenalty -= 10.0f;
@@ -377,7 +377,7 @@ public static class AdventureSocialDialogueEngine
             case DialogueTopicKind.PraiseVirtues:
             {
                 float boost = 8.0f + charisma * 8.0f;
-                if (npcProfile.HasTrait(TraitKind.Jealous))
+                if (npcProfile.HasTrait(PawnTraitFlags.Jealous))
                 {
                     boost *= 1.4f; // Jealous pawns relish praise
                 }

@@ -458,6 +458,31 @@ public partial class MainWorld : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        // 0. Continuous Tool Hotbar Slot Switching (Keys 1-4)
+        if (@event is InputEventKey hotbarKey && hotbarKey.Pressed && !hotbarKey.Echo)
+        {
+            if (hotbarKey.Keycode == Key.Key1)
+            {
+                _activeHotbarSlot = 1;
+                _lastMiningFeedback = "Selected Hotbar [1]: Heavy Pickaxe (1.8kg, 2mm², S=0.85)";
+            }
+            else if (hotbarKey.Keycode == Key.Key2)
+            {
+                _activeHotbarSlot = 2;
+                _lastMiningFeedback = "Selected Hotbar [2]: Precision Chisel (0.75kg, 1mm², S=0.95)";
+            }
+            else if (hotbarKey.Keycode == Key.Key3)
+            {
+                _activeHotbarSlot = 3;
+                _lastMiningFeedback = "Selected Hotbar [3]: Heavy Warhammer (4.0kg, 350mm², S=0.02)";
+            }
+            else if (hotbarKey.Keycode == Key.Key4)
+            {
+                _activeHotbarSlot = 4;
+                _lastMiningFeedback = "Selected Hotbar [4]: Broad Battleaxe (2.5kg, 20mm², S=0.90)";
+            }
+        }
+
         // 1. Z-Level Slice Controls (Q/E, PageUp/PageDown, or Ctrl + MouseWheel)
         if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && _cameraController?.Mode == CameraMode.CommanderOrbit)
         {
@@ -507,16 +532,11 @@ public partial class MainWorld : Node3D
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                     {
-                        // Continuous Striker Geometry: base 1.8 kg pickaxe, 14.0 m/s swing velocity scaled by hero work capacity
-                        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeed(ref _colonistHealth);
-                        var pickaxe = StrikerGeometry.CreatePickaxe(
-                            massKg: 1.8f,
-                            velocityMs: 14.0f * MathF.Max(0.2f, workSpeed),
-                            tipAreaMm2: 2.0f,
-                            sharpnessRatio: 0.85f
-                        );
+                        _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+                        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+                        var (_, toolStriker) = GetActiveStriker(workSpeed);
 
-                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.Air, IsMine: true, Striker: pickaxe));
+                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker));
                     }
                 }
                 // Right Click -> Place Voxel (Limestone) in Hero mode
@@ -543,6 +563,7 @@ public partial class MainWorld : Node3D
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
             var publishedPawns = new PawnRenderState[_creatureAgents.Length];
             var activeCaveIns = new List<DfCaveInEvent>();
+            var caveInEvents = new DfCaveInEvent[32];
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
@@ -566,11 +587,10 @@ public partial class MainWorld : Node3D
                             _lastMiningFeedback = $"Fractured {minedMaterial}! Applied Shear: {outcome.AppliedShearStressKpa:N0} kPa >= Fracture";
                             GD.Print($"[Chimera.Mining] {minedMaterial} shattered at ({edit.X},{edit.Y},{edit.Z})! Stress: {outcome.AppliedShearStressKpa:N0} kPa");
 
-                            Span<DfCaveInEvent> caveInSpan = stackalloc DfCaveInEvent[32];
-                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInSpan);
+                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
                             for (int i = 0; i < caveInCount; i++)
                             {
-                                activeCaveIns.Add(caveInSpan[i]);
+                                activeCaveIns.Add(caveInEvents[i]);
                             }
                         }
                         else
@@ -593,11 +613,10 @@ public partial class MainWorld : Node3D
                         if (_voxelWorld.PlaceVoxel(edit.X, edit.Y, edit.Z, edit.Material))
                         {
                             _needsRemesh = true;
-                            Span<DfCaveInEvent> caveInSpan = stackalloc DfCaveInEvent[32];
-                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInSpan, scanRadius: 4, scanHeight: 4);
+                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan(), scanRadius: 4, scanHeight: 4);
                             for (int i = 0; i < caveInCount; i++)
                             {
-                                activeCaveIns.Add(caveInSpan[i]);
+                                activeCaveIns.Add(caveInEvents[i]);
                             }
                         }
                     }
@@ -867,13 +886,24 @@ public partial class MainWorld : Node3D
             string prey2State = _agentStates != null && _agentStates.Length > 2 ? _agentStates[2].ToString() : "N/A";
             string scavState = _agentStates != null && _agentStates.Length > 3 ? _agentStates[3].ToString() : "N/A";
             string colonistBreak = _colonistMental != null && _colonistMental.IsInMentalBreak
-                ? _colonistMental.CurrentDirective.BreakType.ToString()
+                ? _colonistMental.CurrentDirective.Kind.ToString()
                 : "None";
 
             string sprintStr = Input.IsKeyPressed(Key.Shift) ? " [SPRINT]" : "";
             string heroKinematics = _cameraController != null
                 ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}){sprintStr} | Grounded: {_cameraController.IsGrounded} | Sim Authority: 60Hz Core"
                 : "Hero: N/A";
+
+            _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+            float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+            var (activeName, activeStriker) = GetActiveStriker(workSpeed);
+
+            string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
+            string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
+            string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
+            string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
+            string hotbarStr = $"Tool Hotbar: {h1} | {h2} | {h3} | {h4}";
+            string strikerTelemetry = $"Active Tool: {activeName} | Mass: {activeStriker.MassKg:F2}kg | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Sharpness: {activeStriker.SharpnessRatio:F2} | Momentum: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J";
 
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
@@ -884,8 +914,10 @@ public partial class MainWorld : Node3D
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
+                $"{hotbarStr}\n" +
+                $"{strikerTelemetry}\n" +
                 $"Striker Mining: {_lastMiningFeedback}\n" +
-                $"Actions: [Left-Click] Kinetic Strike Voxel (Shear Stress / Cave-In) | [Right-Click] Place Voxel (Hero Mode)\n" +
+                $"Actions: [1-4] Switch Tool | [Left-Click] Kinetic Strike Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }

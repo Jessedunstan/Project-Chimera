@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Materials;
 
@@ -27,6 +27,7 @@ public readonly struct DfStratumSample
     public ushort VeinMaterialCode { get; }
     public float OreGrade { get; }
     public byte Flags { get; } // Bit 0 = IsVein, Bit 1 = IsCavernVoid, Bit 2 = IsMagma, Bit 3 = IsAdamantineSpire
+    public DfCavernBiomeType CavernBiome { get; }
 
     public bool IsVein => (Flags & 0x01) != 0;
     public bool IsCavernVoid => (Flags & 0x02) != 0;
@@ -43,12 +44,14 @@ public readonly struct DfStratumSample
         bool isVein,
         bool isCavernVoid,
         bool isMagma,
-        bool isAdamantineSpire)
+        bool isAdamantineSpire,
+        DfCavernBiomeType cavernBiome = DfCavernBiomeType.None)
     {
         Layer = layer;
         HostMaterialCode = hostMaterial;
         VeinMaterialCode = veinMaterial;
         OreGrade = oreGrade;
+        CavernBiome = cavernBiome;
 
         byte flags = 0;
         if (isVein) flags |= 0x01;
@@ -190,6 +193,14 @@ public sealed class DfCavernStratigraphyGenerator
             float caveNoise = DeterministicNoise3D(x * 0.035f, y * 0.05f, z * 0.035f, _worldSeed + 888UL);
             if (caveNoise > 0.15f) // Open hollow cavern space
             {
+                DfCavernBiomeType biome = cavernLayer switch
+                {
+                    DfStratumLayerType.Cavern1 => DfCavernBiomeType.SporeForest,
+                    DfStratumLayerType.Cavern2 => DfCavernBiomeType.SunkenSea,
+                    DfStratumLayerType.Cavern3 => DfCavernBiomeType.AdamantineAbyss,
+                    _ => DfCavernBiomeType.None
+                };
+
                 return new DfStratumSample(
                     cavernLayer,
                     DfMaterialManifest.MatNone,
@@ -198,7 +209,8 @@ public sealed class DfCavernStratigraphyGenerator
                     isVein: false,
                     isCavernVoid: true,
                     isMagma: false,
-                    isAdamantineSpire: false);
+                    isAdamantineSpire: false,
+                    cavernBiome: biome);
             }
         }
 
@@ -284,6 +296,17 @@ public sealed class DfCavernStratigraphyGenerator
 
         cavernType = DfStratumLayerType.Air;
         return false;
+    }
+
+    /// <summary>
+    /// Returns the canonical Dwarf Fortress cavern biome associated with the elevation z-level.
+    /// </summary>
+    public DfCavernBiomeType GetCavernBiomeAtElevation(int y)
+    {
+        if (y >= 75 && y <= 95) return DfCavernBiomeType.SporeForest;
+        if (y >= 45 && y <= 70) return DfCavernBiomeType.SunkenSea;
+        if (y >= 16 && y <= 40) return DfCavernBiomeType.AdamantineAbyss;
+        return DfCavernBiomeType.None;
     }
 
     private ushort PickSedimentaryRock(int x, int y, int z)

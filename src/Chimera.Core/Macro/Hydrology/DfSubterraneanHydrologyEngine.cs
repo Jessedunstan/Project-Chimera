@@ -23,6 +23,8 @@ public sealed class DfSubterraneanHydrologyEngine
     public int TotalWaterTiles { get; private set; }
     public int TotalMagmaTiles { get; private set; }
     public int TotalMudTiles { get; private set; }
+    public int TotalIceFormations { get; private set; }
+    public int TotalSiphonTransfers { get; private set; }
 
     // Continuous Slider Modifiers
     public float PermeabilityMultiplier { get; set; } = 1.0f;
@@ -118,10 +120,16 @@ public sealed class DfSubterraneanHydrologyEngine
         // 6. Lateral flow equalization
         StepLateralEqualization();
 
-        // 7. Mud silt deposition (water drained/receded)
+        // 7. Hydrostatic pressure head & U-Tube Siphon equalization across vertical z-levels
+        StepHydrostaticPressure();
+
+        // 8. Nether-Cap 10,000 Urist perpetual thermal chill & natural ice dam formation
+        StepNetherCapFreezing();
+
+        // 9. Mud silt deposition (water drained/receded)
         StepMudDeposition();
 
-        // 8. Update global metrics
+        // 10. Update global metrics
         UpdateMetrics();
     }
 
@@ -324,6 +332,50 @@ public sealed class DfSubterraneanHydrologyEngine
         TotalMudTiles = mudCount;
     }
 
+    /// <summary>
+    /// Synchronizes subterranean mud silt deposition levels (0..3) to floor voxels in <see cref="VoxelWorld"/>.
+    /// Zero bit collision: writes mud silt levels into bits 6..7 of <see cref="VoxelCustomData"/>, strictly preserving
+    /// bits 0..5 (residual micro-fissure plastic strain).
+    /// </summary>
+    public int SynchronizeMudSiltToVoxelWorld(VoxelWorld voxelWorld, int offsetX = 0, int offsetY = 0, int offsetZ = 0)
+    {
+        int syncedCount = 0;
+        for (int y = 0; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    ref readonly var cell = ref _cells[GetIndex(x, y, z)];
+                    if (cell.MudSiltLevel > 0)
+                    {
+                        int floorY = (y > 0 && _cells[GetIndex(x, y - 1, z)].IsSolid) ? (y - 1) : y;
+                        int wx = x + offsetX;
+                        int wy = floorY + offsetY;
+                        int wz = z + offsetZ;
+
+                        Voxel floorVoxel = voxelWorld.GetVoxel(wx, wy, wz);
+                        if (!floorVoxel.IsAir)
+                        {
+                            voxelWorld.SetVoxel(wx, wy, wz, floorVoxel.WithMudSiltLevel(cell.MudSiltLevel));
+                            syncedCount++;
+                        }
+                    }
+                }
+            }
+        }
+
+        return syncedCount;
+    }
+
+    /// <summary>
+    /// Deposits mud silt to an individual voxel cell, strictly preserving bits 0..5 (micro-fissure strain).
+    /// </summary>
+    public static Voxel DepositMudSilt(in Voxel voxel, byte mudSiltLevel)
+    {
+        return voxel.WithMudSiltLevel(mudSiltLevel);
+    }
+
     private bool CheckAdjacentMagma(int x, int y, int z)
     {
         if (!InBounds(x, y, z)) return false;
@@ -376,6 +428,163 @@ public sealed class DfSubterraneanHydrologyEngine
             source.WaterDepth -= transfer;
             target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
         }
+    }
+
+    private void StepHydrostaticPressure()
+    {
+        // 1. Calculate pressure heads from top to bottom
+        for (int y = SizeY - 1; y >= 0; y--)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    ref var cell = ref _cells[idx];
+                    if (cell.IsSolid || cell.WaterDepth == 0)
+                    {
+                        cell.PressureHead = 0;
+                        cell.IsPressurized = false;
+                        continue;
+                    }
+
+                    // If cell above has fluid and is full, inherit its pressure head
+                    if (y + 1 < SizeY)
+                    {
+                        ref readonly var above = ref _cells[GetIndex(x, y + 1, z)];
+                        if (!above.IsSolid && above.WaterDepth == 7)
+                        {
+                            cell.PressureHead = above.PressureHead > 0 ? above.PressureHead : (byte)Math.Clamp(y + 1, 0, 255);
+                            cell.IsPressurized = true;
+                            continue;
+                        }
+                    }
+
+                    // Otherwise, the pressure head is its own elevation
+                    cell.PressureHead = (byte)Math.Clamp(y, 0, 255);
+                    cell.IsPressurized = false;
+                }
+            }
+        }
+
+        // 2. U-Tube Siphon equalization: pressurized water pushes upward into lower-head outlets
+        for (int y = 0; y < SizeY - 1; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    ref var cell = ref _cells[idx];
+                    if (cell.IsSolid || cell.WaterDepth == 0 || cell.PressureHead <= y + 1) continue;
+
+                    // Check if adjacent cells can push upward into a rising pipe/channel
+                    TrySiphonUpward(ref cell, x + 1, y, z);
+                    TrySiphonUpward(ref cell, x - 1, y, z);
+                    TrySiphonUpward(ref cell, x, y, z + 1);
+                    TrySiphonUpward(ref cell, x, y, z - 1);
+                }
+            }
+        }
+    }
+
+    private void TrySiphonUpward(ref DfHydrologyCell source, int targetX, int targetY, int targetZ)
+    {
+        if (!InBounds(targetX, targetY + 1, targetZ)) return;
+        int targetAboveIdx = GetIndex(targetX, targetY + 1, targetZ);
+        ref var targetAbove = ref _cells[targetAboveIdx];
+
+        // If target cell above is not solid and has room for fluid, and source pressure head exceeds target elevation
+        if (!targetAbove.IsSolid && targetAbove.WaterDepth < 7 && source.PressureHead > targetY + 1 && source.WaterDepth > 1)
+        {
+            byte transfer = (byte)Math.Min((int)source.WaterDepth - 1, 7 - targetAbove.WaterDepth);
+            if (transfer > 0)
+            {
+                source.WaterDepth -= transfer;
+                targetAbove.WaterDepth += transfer;
+                targetAbove.PressureHead = source.PressureHead;
+                targetAbove.IsPressurized = true;
+                TotalSiphonTransfers++;
+            }
+        }
+    }
+
+    private void StepNetherCapFreezing()
+    {
+        for (int y = 0; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    ref var cell = ref _cells[idx];
+                    if (cell.IsSolid || cell.WaterDepth == 0) continue;
+
+                    // If adjacent to a Nether-Cap chilled cell, water freezes into solid ice dam!
+                    if (CheckAdjacentNetherCap(x + 1, y, z) ||
+                        CheckAdjacentNetherCap(x - 1, y, z) ||
+                        CheckAdjacentNetherCap(x, y + 1, z) ||
+                        CheckAdjacentNetherCap(x, y - 1, z) ||
+                        CheckAdjacentNetherCap(x, y, z + 1) ||
+                        CheckAdjacentNetherCap(x, y, z - 1))
+                    {
+                        cell.IsSolid = true;
+                        cell.WaterDepth = 0;
+                        cell.PressureHead = 0;
+                        TotalIceFormations++;
+                    }
+                }
+            }
+        }
+    }
+
+    private bool CheckAdjacentNetherCap(int x, int y, int z)
+    {
+        if (!InBounds(x, y, z)) return false;
+        ref readonly var neighbor = ref _cells[GetIndex(x, y, z)];
+        return (neighbor.Flags & 0x08) != 0;
+    }
+
+    /// <summary>
+    /// Configures a solid cell as a Nether-Cap spore tree trunk exhibiting perpetual 10,000 Urist thermal chill (0 C).
+    /// </summary>
+    public void SetNetherCapChilled(int x, int y, int z, bool isNetherCap)
+    {
+        if (!InBounds(x, y, z)) return;
+        ref var cell = ref _cells[GetIndex(x, y, z)];
+        cell.IsSolid = true;
+        if (isNetherCap)
+        {
+            cell.Flags |= 0x08;
+        }
+        else
+        {
+            cell.Flags &= unchecked((byte)~0x08);
+        }
+    }
+
+    /// <summary>
+    /// Executes an Archimedes screw pump cycle, lifting fluid from intake to output cistern by +1 z-level.
+    /// </summary>
+    public bool StepArchimedesScrewPump(int inX, int inY, int inZ, int outX, int outY, int outZ, byte maxTransfer = 7)
+    {
+        if (!InBounds(inX, inY, inZ) || !InBounds(outX, outY, outZ)) return false;
+
+        ref var source = ref _cells[GetIndex(inX, inY, inZ)];
+        ref var dest = ref _cells[GetIndex(outX, outY, outZ)];
+
+        if (source.IsSolid || dest.IsSolid || source.WaterDepth == 0 || dest.WaterDepth >= 7) return false;
+
+        byte transfer = (byte)Math.Min(Math.Min(source.WaterDepth, (byte)(7 - dest.WaterDepth)), maxTransfer);
+        if (transfer > 0)
+        {
+            source.WaterDepth -= transfer;
+            dest.WaterDepth += transfer;
+            return true;
+        }
+
+        return false;
     }
 
     private void UpdateMetrics()

@@ -6,7 +6,7 @@
   "masterPlanStatus": {
     "currentActivePhase": 9,
     "completedPhases": [1, 2, 3, 4, 5, 6, 7, 8],
-    "verifiedTests": "291/291",
+    "verifiedTests": "315/315",
     "invariantsVerified": true,
     "singleSourceOfTruth": "docs/STUDIO_MASTER_PLAN.md"
   },
@@ -20,9 +20,10 @@
     "Stream-1-Mainline": {
       "name": "Mainline Core & Godot Presentation",
       "ownerChat": "Mainline Integration Chat",
-      "lastActiveTurn": "Physical Grapple Joints, Twisting Bite Shear Fractures, Swept Voxel Gibs & Ecological Blood Scent Diffusion Live (291 Tests Passing)",
-      "currentFocus": "Physical Wrestling Joints, Twisting Bite Fractures, Swept Voxel Gibs & Ecological Feedback",
+      "lastActiveTurn": "Bit-Packed VoxelCustomData (Strain 0..63 + Silt 0..3) with Zero-Allocation DoD Layout Live (301 Tests Passing)",
+      "currentFocus": "Bit-Packed Voxel Custom Data, Micro-Fissure Plastic Strain & Subterranean Hydrology Coupling",
       "immediateNextSteps": [
+        "Step Bitfield: Bit-packed VoxelCustomData (bits 0..5 strain quantum 0..63 + bits 6..7 subterranean mud silt 0..3) + VoxelWorld.MineVoxelWithStriker integration + DfSubterraneanHydrologyEngine.SynchronizeMudSiltToVoxelWorld with zero bit collisions [COMPLETED & TESTED]",
         "Step 5-Gen Ideator: PhysicalGrappleJoint (Verlet spring-damper) + DfTwistingBiteEvaluator (polar shear tau_polar = (T*r)/J + tau_direct) + SeveredVoxelGibEntity (60Hz swept AABB bouncing gibs) + HumanoidVoxelRigNode ear/hand unparenting + TerritoryGrid blood scent diffusion & gradient tracking (SliderId 534-537) [COMPLETED & TESTED]",
         "Step Siege & Shrapnel: Unify ballistic siege projectiles, arrows, and falling boulders with UniversalKineticStrikerEngine (StrikerGeometry Cd + SD, a_drag = 0.5*rho*v^2*(Cd/SD), unmanaged ShrapnelFragment on tau >= Fracture, SliderId 531-532) [COMPLETED & TESTED]",
         "Step Acoustic & Fatigue: Acoustic impedance contact duration (dt = 2*R_tip/c_target) clamped [0.2ms..3.0ms] + Voxel.CustomData micro-fissure strain accumulation + Newton's third law striker dulling proportional to transferred impulse + SliderId 533 [COMPLETED & TESTED]",

@@ -111,8 +111,9 @@ Where $E_{\text{target}}$ is the target material Young's modulus (in Pascals) an
 ### Plastic Strain Accumulation & Micro-Fissure Fatigue:
 When a striker impacts rock with shear stress between yield and fracture ($\tau_{\text{yield}} \le \tau < \tau_{\text{fracture}}$):
 - The rock does not immediately shatter, but undergoes plastic deformation and micro-fissuring.
-- Residual micro-fissure strain is written into the 8-byte cell's **`Voxel.CustomData`** (`byte` $0..255$, where $255$ represents $100\%$ strain at fracture).
-- Subsequent strikes to the cell read prior accumulated damage from `Voxel.CustomData`, accumulating fatigue until the fracture threshold is reached and the voxel cleanly breaks into `Voxel.Air`.
+- Residual micro-fissure strain is written into the 8-byte cell's **`Voxel.CustomData`** (`VoxelCustomData` bits 0..5, range $0..63$, where $63$ represents $100\%$ strain at fracture, $\approx 1.587\%$ resolution per quantum).
+- Bits 6..7 independently store subterranean mud silt depth ($0..3$), guaranteeing absolute zero bit collisions between physical excavation fatigue and hydrological silt deposition.
+- Subsequent strikes to the cell read prior accumulated damage from `Voxel.CustomData.StrainNormalized`, accumulating fatigue until the fracture threshold is reached and the voxel cleanly breaks into `Voxel.Air`.
 
 ### Newton's Third Law & Striker Dulling:
 By Newton's third law, the counter-force exerted by the rock on the striker tip causes tool wear:

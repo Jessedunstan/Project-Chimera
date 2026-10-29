@@ -170,7 +170,7 @@ public static class TraumaAndCatharsisSystem
         }
 
         // Psychopaths feel minimal trauma from deaths or massacres
-        if (profile.HasTrait(TraitKind.Psychopath) && 
+        if (profile.HasTrait(PawnTraitFlags.Psychopath) && 
             (kind == ChronicTraumaKind.WitnessedMassacre || kind == ChronicTraumaKind.LostBondedKin))
         {
             baseInitial *= 0.10f;
@@ -184,15 +184,15 @@ public static class TraumaAndCatharsisSystem
     /// Creates a catharsis state triggered upon resolution of a mental break.
     /// </summary>
     public static CatharsisState CreateCatharsis(
-        MentalBreakIntensity intensity,
+        MentalBreakTier intensity,
         long startTick,
         long durationTicks = 180000)
     {
         float bonus = intensity switch
         {
-            MentalBreakIntensity.Extreme => 60.0f,
-            MentalBreakIntensity.Major => 50.0f,
-            MentalBreakIntensity.Minor => 40.0f,
+            MentalBreakTier.Extreme => 60.0f,
+            MentalBreakTier.Major => 50.0f,
+            MentalBreakTier.Minor => 40.0f,
             _ => 25.0f
         };
 
