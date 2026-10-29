@@ -752,4 +752,176 @@ public class RainWorldStagingTests
         // Did not fall to floor: remains suspended at y > 5.0m
         Assert.True(locomotion.Chunks[0].Position.Y >= 5.2f);
     }
+
+    [Fact]
+    public void AquaticCreatureKinematics_FluidDepthCoupling_ScalesBuoyancyAndDrag()
+    {
+        var world = new VoxelWorld();
+        // Set deep water voxel (CustomData = 7) and shallow water voxel (CustomData = 2)
+        world.SetVoxel(0, 0, 0, new Voxel(MaterialId.LiquidWater, 295, 0, VoxelFlags.Fluid, 15, customData: 7));
+        world.SetVoxel(10, 0, 0, new Voxel(MaterialId.LiquidWater, 295, 0, VoxelFlags.Fluid, 15, customData: 2));
+
+        var engineDeep = new AquaticCreatureKinematicsEngine { BuoyancyFactor = 1.0f };
+        var engineShallow = new AquaticCreatureKinematicsEngine { BuoyancyFactor = 1.0f };
+
+        var chunksDeep = new SegmentedBodyChunk3D[]
+        {
+            new(new Vector3(0.5f, 0.5f, 0.5f), 0.3f, 10.0f, 0.5f),
+            new(new Vector3(0.5f, 0.5f, 0.0f), 0.3f, 10.0f, 0.5f)
+        };
+
+        var chunksShallow = new SegmentedBodyChunk3D[]
+        {
+            new(new Vector3(10.5f, 0.5f, 0.5f), 0.3f, 10.0f, 0.5f),
+            new(new Vector3(10.5f, 0.5f, 0.0f), 0.3f, 10.0f, 0.5f)
+        };
+
+        // Step single tick with zero forward thrust to isolate buoyancy vs gravity
+        engineDeep.StepAquaticSimulation(chunksDeep.AsSpan(), Vector3.Zero, microTickIndex: 1, waterSurfaceY: -100.0f, voxelVolume: world, gravity: -9.81f);
+        engineShallow.StepAquaticSimulation(chunksShallow.AsSpan(), Vector3.Zero, microTickIndex: 1, waterSurfaceY: -100.0f, voxelVolume: world, gravity: -9.81f);
+
+        // Deep fluid (depth 7/7 = 1.0) perfectly counterbalances gravity (neutral buoyancy, velocity Y ~ 0)
+        Assert.InRange(chunksDeep[0].Velocity.Y, -0.05f, 0.05f);
+
+        // Shallow fluid (depth 2/7 ~= 0.285) only provides ~28.5% buoyancy, so net downward force accelerates creature downward
+        Assert.True(chunksShallow[0].Velocity.Y < -0.04f);
+        Assert.True(chunksShallow[0].Velocity.Y < chunksDeep[0].Velocity.Y);
+    }
+
+    [Fact]
+    public void DropbugAmbush_CeilingStalking_DetectsLeadInterceptAndDrops()
+    {
+        var dropbug = new DropbugAmbushEngine(initialCeilingPos: new Vector3(0, 10.0f, 0), massKg: 35.0f);
+        Assert.Equal(DropbugState.CeilingStalking, dropbug.State);
+        Assert.Equal(1.0f, dropbug.GripFactor);
+
+        // Prey target at (0, 2, 0) moving along +Z at 3 m/s
+        var targetPos = new Vector3[] { new Vector3(0, 2.0f, 0) };
+        var targetVel = new Vector3[] { new Vector3(0, 0, 0.5f) };
+        var targetIds = new ulong[] { 501UL };
+
+        // Step simulation tick
+        dropbug.StepSimulation(microTickIndex: 1, targetPos.AsSpan(), targetVel.AsSpan(), targetIds.AsSpan(), gravity: 9.81f);
+
+        // Dropbug should have detected intercept and transitioned to AmbushDescent
+        Assert.Equal(DropbugState.AmbushDescent, dropbug.State);
+        Assert.Equal(0.0f, dropbug.GripFactor);
+        Assert.Equal(501UL, dropbug.TargetEntityId);
+
+        // Simulate descent until connecting with victim
+        for (int i = 0; i < 90; i++)
+        {
+            dropbug.StepSimulation((ulong)(2 + i), targetPos.AsSpan(), targetVel.AsSpan(), targetIds.AsSpan(), gravity: 9.81f);
+            if (dropbug.State == DropbugState.MandibularClamp) break;
+        }
+
+        Assert.Equal(DropbugState.MandibularClamp, dropbug.State);
+        Assert.True(dropbug.LastImpactShearStressMpa > 10.0f);
+    }
+
+    [Fact]
+    public void DropbugAmbush_MissedDrop_ImpactsFloorAndRecovers()
+    {
+        var world = new VoxelWorld();
+        // Create solid floor at y = 1
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+                world.SetVoxel(x, 1, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+
+        var dropbug = new DropbugAmbushEngine(initialCeilingPos: new Vector3(0, 8.0f, 0), massKg: 35.0f);
+        // Force drop descent with no targets
+        var emptyPos = Array.Empty<Vector3>();
+        var emptyVel = Array.Empty<Vector3>();
+        var emptyIds = Array.Empty<ulong>();
+
+        // Trigger drop
+        var targetPos = new Vector3[] { new Vector3(0, 2.0f, 0) };
+        var targetVel = new Vector3[] { new Vector3(0, 0, 0) };
+        var targetIds = new ulong[] { 888UL };
+        dropbug.StepSimulation(1, targetPos.AsSpan(), targetVel.AsSpan(), targetIds.AsSpan(), world, 9.81f);
+        Assert.Equal(DropbugState.AmbushDescent, dropbug.State);
+
+        // Now victim moves away completely (simulate missed dive)
+        for (int i = 0; i < 90; i++)
+        {
+            dropbug.StepSimulation((ulong)(2 + i), emptyPos.AsSpan(), emptyVel.AsSpan(), emptyIds.AsSpan(), world, 9.81f);
+            if (dropbug.State == DropbugState.FloorStunned) break;
+        }
+
+        Assert.Equal(DropbugState.FloorStunned, dropbug.State);
+        Assert.True(dropbug.StunRemainingSeconds > 0.0f);
+    }
+
+    [Fact]
+    public void CentipedeKinematics_BiDirectionalLocomotionAndShockDischarge()
+    {
+        var centipede = new CentipedeKinematicsEngine();
+        centipede.Initialize(startingPos: new Vector3(0, 5, 0), segmentCount: 6, chunkRadius: 0.35f, chunkMass: 5.0f, carapaceHardness: 1.2f);
+
+        Assert.Equal(0, centipede.ActiveLeadSegmentIndex);
+        Assert.Equal(6, centipede.SegmentCount);
+
+        // Reverse locomotion driver to tail
+        centipede.ReverseLocomotionDirection();
+        Assert.Equal(5, centipede.ActiveLeadSegmentIndex);
+
+        // Advance 10 ticks moving backwards along -Z
+        for (int i = 0; i < 10; i++)
+        {
+            centipede.StepSimulation(new Vector3(0, 0, -1.0f), targetSpeed: 3.0f, voxelVolume: null, gravity: -9.81f);
+        }
+
+        // Test Carapace armor deflection
+        bool deflected = centipede.DeflectKineticStrike(segmentIndex: 2, strikeKineticEnergyJoules: 40.0f, out float remainingDamage);
+        Assert.True(deflected);
+        Assert.Equal(0.0f, remainingDamage);
+
+        // Test dual-contact electrocution
+        // Place prey right near head and adjacent segments
+        Vector3 preyPos = centipede.Chunks[0].Position + new Vector3(0.1f, 0, 0);
+        bool shocked = centipede.TryDischargeElectrocution(preyPos, targetRadius: 0.5f, out float shockJoules, out float peakVolts);
+        Assert.True(shocked);
+        Assert.True(shockJoules > 100.0f);
+        Assert.True(peakVolts > 100.0f);
+        Assert.Equal(0.0f, centipede.BioChargeLevel01);
+    }
+
+    [Fact]
+    public void VultureAndScavenger_MaskDeflectionAndSpearBallistics()
+    {
+        var vulture = new VultureKinematicsAndHarpoonEngine(spawnPosition: new Vector3(0, 20.0f, 0));
+        Assert.True(vulture.HasMask);
+
+        // Step flight simulation
+        vulture.StepFlightSimulation(1, new Vector3(0, 0, 1.0f), targetSpeed: 8.0f);
+        Assert.True(vulture.Velocity.Z > 0.05f);
+
+        // Strike below fracture threshold deflects
+        bool hitDeflected = vulture.EvaluateMaskKineticStrike(incomingShearStressMpa: 80.0f, out bool knockedOff);
+        Assert.True(hitDeflected);
+        Assert.False(knockedOff);
+        Assert.True(vulture.HasMask);
+
+        // Strike exceeding 120 MPa knocks mask off
+        hitDeflected = vulture.EvaluateMaskKineticStrike(incomingShearStressMpa: 135.0f, out knockedOff);
+        Assert.True(hitDeflected);
+        Assert.True(knockedOff);
+        Assert.True(vulture.IsDeMasked);
+
+        // Scavenger engine tests
+        var scavenger = new ScavengerTribeAndBallisticsEngine(initialKarma: 0.0f);
+        Assert.Equal(ScavengerSocialStance.WaryDefensive, scavenger.EvaluateStance());
+
+        // Donating pearl improves karma
+        scavenger.ReceiveGift(ScavengerTool.CreatePearl());
+        Assert.Equal(25.0f, scavenger.TribalKarmaScore);
+        Assert.Equal(ScavengerSocialStance.TollAllowedAndTrade, scavenger.EvaluateStance());
+
+        // Throwing spear consumes spear and computes shear stress
+        bool thrown = scavenger.TryThrowSpear(new Vector3(0, 1, 0), Vector3.UnitZ, out var initVel, out float massKg, out float impactShear);
+        Assert.True(thrown);
+        Assert.Equal(1.2f, massKg);
+        Assert.True(initVel.Z > 20.0f);
+        Assert.True(impactShear > 10.0f);
+    }
 }

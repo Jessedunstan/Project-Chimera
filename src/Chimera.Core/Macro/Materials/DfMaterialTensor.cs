@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices;
 
 namespace Chimera.Core.Macro.Materials;
@@ -130,6 +130,18 @@ public readonly struct DfMaterialTensor : IEquatable<DfMaterialTensor>
     public bool IsFlammable => (Flags & 0x2) != 0;
     public bool IsFlux => (Flags & 0x4) != 0;
     public bool IsMetal => (Flags & 0x8) != 0;
+
+    /// <summary>
+    /// Material indentation hardness in kPa, directly measuring yield resistance to plastic indentation/crushing.
+    /// </summary>
+    public float Hardness => ImpactYield;
+
+    /// <summary>
+    /// Longitudinal acoustic speed in meters per second: c = sqrt(E / rho).
+    /// </summary>
+    public float AcousticSpeedMs => SolidDensity > 0.01f && TensileYoungsModulusPa > 0.01f
+        ? MathF.Sqrt(TensileYoungsModulusPa / SolidDensity)
+        : 3000.0f;
 
     /// <summary>
     /// Computes Young's Modulus in Pascals (Pa): E = (Yield / StrainAtYield) * 10^8

@@ -19,6 +19,7 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
     private ShaderMaterial _terrainMaterial = null!;
+    private Shader? _severedCapShader;
     private ulong _lastRenderedMicroTick;
 
     public DoubleBufferedSnapshot<WorldRenderSnapshot>? SnapshotBuffer { get; set; }
@@ -39,6 +40,9 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_focus_alpha", 0.0f);
         _terrainMaterial.SetShaderParameter("u_focus_radius", 12.0f);
         _terrainMaterial.SetShaderParameter("u_focus_height", 10.0f);
+
+        // Load severed tissue cap shader
+        _severedCapShader = ResourceLoader.Load<Shader>("res://Shaders/severed_tissue_cap.gdshader");
     }
 
     /// <summary>
@@ -181,6 +185,69 @@ public partial class VoxelWorldPresentation : Node3D
                 if (_pawnNodes.Remove(id, out var node))
                 {
                     node.QueueFree();
+                }
+            }
+
+            // Clear prior frame IK targets on humanoid rigs
+            foreach (var node in _pawnNodes.Values)
+            {
+                if (node is HumanoidVoxelRigNode rig)
+                {
+                    rig.ClearIkTargets();
+                }
+            }
+
+            // Apply procedural contact combat IK targets
+            if (snapshot.CombatIkTargets != null && snapshot.CombatIkTargets.Count > 0)
+            {
+                for (int i = 0; i < snapshot.CombatIkTargets.Count; i++)
+                {
+                    var ik = snapshot.CombatIkTargets[i];
+                    if (_pawnNodes.TryGetValue(ik.AttackerEntityId, out var attackerNode) &&
+                        attackerNode is HumanoidVoxelRigNode attackerRig &&
+                        _pawnNodes.TryGetValue(ik.TargetEntityId, out var targetNode) &&
+                        targetNode is HumanoidVoxelRigNode targetRig)
+                    {
+                        var socketPos = targetRig.GetSocketPosition(ik.TargetSocket);
+                        if (ik.Effector == ProceduralIkEffectorType.Jaw)
+                        {
+                            attackerRig.SetJawBiteContactIk(socketPos, bitePhase: 0.5f, ik.Weight);
+                        }
+                        else
+                        {
+                            attackerRig.SetHandContactIk(ik.Effector, socketPos, ik.Weight);
+                        }
+                    }
+                }
+            }
+
+            // Process dynamic dismemberment events (DfWoundOutcome.SeveredLimb)
+            if (snapshot.SeveredLimbs != null && snapshot.SeveredLimbs.Count > 0)
+            {
+                for (int i = 0; i < snapshot.SeveredLimbs.Count; i++)
+                {
+                    var limbEvt = snapshot.SeveredLimbs[i];
+                    if (_pawnNodes.TryGetValue(limbEvt.VictimEntityId, out var victimNode) &&
+                        victimNode is HumanoidVoxelRigNode victimRig)
+                    {
+                        if (victimRig.TrySeverLimb(limbEvt.PartId, out var detachedPos, out var detachedExtents, out var limbColor))
+                        {
+                            if (_severedCapShader != null)
+                            {
+                                var flyingLimb = new SeveredVoxelLimbNode();
+                                flyingLimb.Initialize(
+                                    limbEvt.VictimEntityId,
+                                    limbEvt.PartId,
+                                    detachedPos,
+                                    new Vector3(limbEvt.LinearVelocity.X, limbEvt.LinearVelocity.Y, limbEvt.LinearVelocity.Z),
+                                    new Vector3(limbEvt.AngularVelocity.X, limbEvt.AngularVelocity.Y, limbEvt.AngularVelocity.Z),
+                                    detachedExtents,
+                                    limbColor,
+                                    _severedCapShader);
+                                AddChild(flyingLimb);
+                            }
+                        }
+                    }
                 }
             }
         }

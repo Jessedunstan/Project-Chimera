@@ -59,6 +59,32 @@ public struct DfBodyPartAnatomy : IEquatable<DfBodyPartAnatomy>
         PainLevel = 0.0f;
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public readonly DfTissueLayer GetLayer(int index)
+    {
+        return index switch
+        {
+            0 => Layer0,
+            1 => Layer1,
+            2 => Layer2,
+            3 => Layer3,
+            _ => Layer0
+        };
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public readonly DfTissueLayer GetLayerReadOnly(int index)
+    {
+        return index switch
+        {
+            0 => Layer0,
+            1 => Layer1,
+            2 => Layer2,
+            3 => Layer3,
+            _ => Layer0
+        };
+    }
+
     public static DfBodyPartAnatomy CreateStandardHumanoidLimb(byte partId, byte parentPartId)
     {
         return new DfBodyPartAnatomy(
@@ -68,6 +94,18 @@ public struct DfBodyPartAnatomy : IEquatable<DfBodyPartAnatomy>
             fat: new DfTissueLayer(DfTissueType.Fat, thicknessMm: 4.0f, vascularity: 0.05f, materialCode: 202),
             muscle: new DfTissueLayer(DfTissueType.Muscle, thicknessMm: 12.0f, vascularity: 0.8f, materialCode: 203),
             bone: new DfTissueLayer(DfTissueType.Bone, thicknessMm: 15.0f, vascularity: 0.2f, materialCode: 204)
+        );
+    }
+
+    public static DfBodyPartAnatomy CreateEarOrCartilageAppendage(byte partId, byte parentPartId)
+    {
+        return new DfBodyPartAnatomy(
+            partId,
+            parentPartId,
+            skin: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 1.2f, vascularity: 0.15f, materialCode: 201),
+            fat: new DfTissueLayer(DfTissueType.Fat, thicknessMm: 0.8f, vascularity: 0.05f, materialCode: 202),
+            muscle: new DfTissueLayer(DfTissueType.Cartilage, thicknessMm: 2.5f, vascularity: 0.05f, materialCode: 205),
+            bone: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 1.2f, vascularity: 0.15f, materialCode: 201)
         );
     }
 

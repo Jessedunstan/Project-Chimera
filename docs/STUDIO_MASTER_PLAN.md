@@ -1,9 +1,12 @@
 # Project Chimera — Studio Master Engineering Plan & Technical Dependency Architecture
 
-**Document Version:** 4.1.0-STUDIO  
-**Classification:** Living Single Source of Truth (SSOT) & Autonomous Execution Matrix  
+**Document Version:** 4.2.0-STUDIO  
+**Classification:** Executive Roadmap & Visualizer Backend (Powers `docs/dashboard/index.html` & `open_plan.bat`)  
 **Engine Baseline:** Pure C# (.NET 8.0) Core + Godot 4.7.2 Mono (Presentation)  
-**Verification Baseline:** 231/231 Tests Passing (100% Green), Zero Heap Allocations in Hot Loops, Discrete 60Hz micro-ticks  
+**Verification Baseline:** 270/270 Tests Passing (100% Green), Zero Heap Allocations in Hot Loops, Discrete 60Hz micro-ticks  
+
+> [!NOTE]
+> **ACCESS RESTRICTION (Option A):** This document is reserved strictly for human producers/designers via the interactive dashboard (`open_plan.bat`), PRINCIPLE SKINNER, and Archemedies. Specialized worker chats (DF Sim, RimWorld, Rain World) are forbidden from loading this file to eliminate context token bloat and role drift.
 
 ---
 

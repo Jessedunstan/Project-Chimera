@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Chimera.Core.MathEngine;
 
 namespace Chimera.Core.Ecology.Sliders;
@@ -30,7 +30,16 @@ public static class EcologySliderDefinitions
     public const SliderId EcologyLocomotionAgility = (SliderId)414;
     public const SliderId EcologyGripFactor = (SliderId)415;
     public const SliderId EcologyBiteForceMultiplier = (SliderId)416;
-    public const SliderId EcologyScentEmissionRate = (SliderId)417;
+    public const SliderId EcologyAquaticPropulsionForce = (SliderId)418;
+    public const SliderId EcologyBuoyancyFactor = (SliderId)419;
+    public const SliderId EcologySubmersionTolerance = (SliderId)420;
+    public const SliderId EcologyDropbugAmbushRadius = (SliderId)421;
+    public const SliderId EcologyCentipedeShockVoltage = (SliderId)422;
+    public const SliderId EcologyCentipedeCarapaceHardness = (SliderId)423;
+    public const SliderId EcologyVultureWingFlapLift = (SliderId)424;
+    public const SliderId EcologyVultureHarpoonWinchSpeed = (SliderId)425;
+    public const SliderId EcologyScavengerKarmaScore = (SliderId)426;
+    public const SliderId EcologySpearThrowVelocity = (SliderId)427;
 
     /// <summary>
     /// Computes physical mass from body scale slider (Kleiber / Cube law).

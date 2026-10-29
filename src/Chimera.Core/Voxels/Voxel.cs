@@ -29,11 +29,11 @@ public readonly struct Voxel : IEquatable<Voxel>
     public readonly byte Bioluminescence;
     public readonly VoxelFlags Flags;
     public readonly byte LightLevel;
-    public readonly byte CustomData;
+    public readonly VoxelCustomData CustomData;
 
     public const ushort StandardRoomTemperatureK = 293;
 
-    public static readonly Voxel Air = new(MaterialId.None, StandardRoomTemperatureK, 0, VoxelFlags.Transparent, 0, 0);
+    public static readonly Voxel Air = new(MaterialId.None, StandardRoomTemperatureK, 0, VoxelFlags.Transparent, 0, default);
 
     public bool IsAir => Material == MaterialId.None;
     public bool IsSolid => Material != MaterialId.None && (Flags & VoxelFlags.Solid) != 0;
@@ -47,7 +47,7 @@ public readonly struct Voxel : IEquatable<Voxel>
         byte bioluminescence = 0,
         VoxelFlags flags = VoxelFlags.Solid,
         byte lightLevel = 0,
-        byte customData = 0)
+        VoxelCustomData customData = default)
     {
         Material = material;
         TemperatureK = temperatureK;
@@ -67,6 +67,40 @@ public readonly struct Voxel : IEquatable<Voxel>
 
         return new Voxel(material, temperatureK, bioluminescence, flags);
     }
+
+    /// <summary>
+    /// Returns a copy of this <see cref="Voxel"/> with updated <see cref="CustomData"/> (bitfield of strain and silt).
+    /// </summary>
+    public Voxel WithCustomData(VoxelCustomData customData) =>
+        new(Material, TemperatureK, Bioluminescence, Flags, LightLevel, customData);
+
+    /// <summary>
+    /// Returns a copy of this <see cref="Voxel"/> with updated strain quantum (0..63) in bits 0..5,
+    /// preserving bits 6..7 mud silt depth.
+    /// </summary>
+    public Voxel WithStrainQuantum(byte strainQuantum6Bit) =>
+        new(Material, TemperatureK, Bioluminescence, Flags, LightLevel, CustomData.WithStrainQuantum(strainQuantum6Bit));
+
+    /// <summary>
+    /// Returns a copy of this <see cref="Voxel"/> with updated normalized strain [0.0..1.0] in bits 0..5,
+    /// preserving bits 6..7 mud silt depth.
+    /// </summary>
+    public Voxel WithStrainNormalized(float strain01) =>
+        new(Material, TemperatureK, Bioluminescence, Flags, LightLevel, CustomData.WithStrainNormalized(strain01));
+
+    /// <summary>
+    /// Returns a copy of this <see cref="Voxel"/> with updated mud silt depth in bits 6..7,
+    /// preserving bits 0..5 residual micro-fissure strain.
+    /// </summary>
+    public Voxel WithMudSilt(MudSiltDepth silt) =>
+        new(Material, TemperatureK, Bioluminescence, Flags, LightLevel, CustomData.WithMudSilt(silt));
+
+    /// <summary>
+    /// Returns a copy of this <see cref="Voxel"/> with updated mud silt level [0..3] in bits 6..7,
+    /// preserving bits 0..5 residual micro-fissure strain.
+    /// </summary>
+    public Voxel WithMudSiltLevel(byte level) =>
+        new(Material, TemperatureK, Bioluminescence, Flags, LightLevel, CustomData.WithMudSiltLevel(level));
 
     public bool Equals(Voxel other)
     {

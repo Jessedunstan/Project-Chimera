@@ -2,8 +2,10 @@
 
 ## 1. MANDATORY Session Bootstrap (do this BEFORE any other work)
 Every new conversation in this workspace MUST, in order:
-1. Read `HANDOFF_STATE.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, `docs/STUDIO_MASTER_PLAN.md`, `docs/MASTER_PLAN_SYNC.json`, and the living wiki index `wiki/README.md` (plus any domain-specific sub-wiki pages in `wiki/` corresponding to your assigned task or workstream) BEFORE reading and processing the user's prompt.
+1. Read `HANDOFF_STATE.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (plus any domain-specific sub-wiki pages in `wiki/` corresponding to your assigned task or workstream) BEFORE reading and processing the user's prompt.  
+   *(Note: `docs/STUDIO_MASTER_PLAN.md` and `docs/MASTER_PLAN_SYNC.json` are reserved strictly for the Master Planning Hub, PRINCIPLE SKINNER, and Archemedies. Domain specialist chats like DF Sim, RimWorld, and Rain World MUST NOT read the full master plan to avoid context bloat and role drift).*
 2. **Initiate the agent swarm**: call `define_subagent` for ALL 8 roles listed in `docs/SWARM_ROSTER.md`
+
    (exact names, descriptions, and system prompts are in that file). Subagent definitions do NOT persist
    between conversations, so this must be redone every session.
 3. Confirm to the user: "Swarm initiated: 8/8 roles defined" and list the role names.
@@ -80,6 +82,13 @@ No upgrade, new skill, tool modification, or workflow rule may be enacted withou
 4. **Architectural & Design Aligner:** Guarantees absolute alignment with PRD Master architecture (4 Pillars, discrete 60Hz ticks, pure C# Core, continuous sliders).
 5. **Pragmatic Risk-Reward Evaluator:** Evaluates whether the upgrade justifies the operational surface area. Denies over-engineering.
 
+### Zero Silent Rejection Policy (Mandatory User Escalation)
+No LLM, Panel of Experts seat, or swarm subagent may unilaterally reject, drop, or silently omit any requested feature, mechanic, or architectural proposal:
+1. **Never Discard in Silence:** If an LLM or Panel identifies critical risks, invariant conflicts (e.g. potential GC allocations, physics performance cliffs), or high complexity with a feature, it is strictly forbidden from silently omitting or rejecting it.
+2. **Mandatory User Escalation:** The agent MUST explicitly present the concern to the user: state the exact technical friction, lay out viable engineering mitigations or alternative architectures, and ask the user for the final decision.
+3. **Supreme User Authority:** The USER holds absolute executive authority over all feature inclusions and trade-offs. Agents serve as advisors, analyzers, and sparring partners—they warn and suggest, but NEVER unilaterally veto or drop features without user approval.
+
+
 ## 10. Master Plan Architecture & Cross-Chat Clearinghouse
 The Studio Master Plan (`docs/STUDIO_MASTER_PLAN.md` and `docs/MASTER_PLAN_SYNC.json`) is the supreme architectural Single Source of Truth (SSOT):
 1. **SSOT Primacy:** Just as `Chimera.Core` is the absolute runtime authority and Godot is the renderer, the Master Plan is the design and dependency authority that all chats synchronize to.
@@ -123,14 +132,20 @@ All conversations operating across Project Chimera are strictly bound to the Cen
    - The Master Planning Chat evaluates the proposal through the 5-seat Panel of Experts, predicts downstream impacts across Levels 1–6, and authorizes integration.
 
 ## 13. Proactive Milestone Checkpoint & One-Key Git Commit Protocol ("Press 1 to Commit")
-Whenever ANY conversation in Project Chimera completes an implementation sprint, reaches green tests across modified files, finishes a major phase task, or approaches turn boundaries:
-1. **The Proactive Milestone Checkpoint Banner:**
-   The agent MUST proactively alert the user that a milestone checkpoint has been reached, displaying:
+**ANTI-SPAM & ANTI-NAG POLICY:** Do NOT ask to commit after every single prompt or minor edit. Committing or asking to commit on every turn is strictly prohibited. Tests being green is the standard baseline, NOT an automatic trigger to commit.
+
+A Milestone Checkpoint is triggered **ONLY** when:
+- An entire multi-step implementation sprint (e.g. 5–10 steps) is fully finished and verified.
+- A major roadmap phase feature is completed (e.g. Step 2 Cave-Ins, Phase 9 Voice Pipeline).
+- The conversation reaches its handoff boundary (~25–35 turns) or the user explicitly asks for a checkpoint.
+
+1. **The Milestone Checkpoint Banner (Triggered RARELY at True Milestones Only):**
+   When a genuine milestone is reached:
    ```text
    📦 **[MILESTONE CHECKPOINT READY]**
    - Status: All tests passing (100% green).
-   - Milestone: <Summary of completed sprint/features>.
-   - Action: Reply with `1` to execute the Git checkpoint immediately, or specify next instructions:
+   - Milestone: <Summary of completed multi-step sprint/feature>.
+   - Action: Reply with `1` to execute the Git checkpoint immediately, or continue:
      [1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.
    ```
 2. **Instant "1" Execution:**
@@ -140,4 +155,5 @@ Whenever ANY conversation in Project Chimera completes an implementation sprint,
    - Commit with a clear, structured message: `feat(<subsystem>): <milestone summary> (all tests green)`.
    - Atomically synchronize `HANDOFF_STATE.md` and `docs/MASTER_PLAN_SYNC.json`.
    - Confirm to the user: "✅ Checkpoint committed: <commit hash> | Tests verified: X/X passing | Working tree clean."
+
 

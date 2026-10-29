@@ -1,0 +1,93 @@
+using System;
+
+namespace Chimera.Staging.DwarfFortress.Diplomacy;
+
+/// <summary>
+/// Unmanaged trade economics, cultural ethics, and diplomatic friction engine for Dwarf Fortress.
+/// Pure C#, zero steady-state heap allocations.
+/// </summary>
+public static class DfTradeAndDiplomacyEngine
+{
+    public const float WarThresholdFriction = 100.0f;
+
+    /// <summary>
+    /// Calculates commodity transaction valuation: V = Base * Quality * Demand * Tariff.
+    /// </summary>
+    public static float CalculateCommodityPrice(
+        float baseValue,
+        float qualityMultiplier = 1.0f,
+        float demandMultiplier = 1.0f,
+        float tariffMultiplier = 1.0f)
+    {
+        return MathF.Max(0.01f, baseValue * MathF.Max(0.1f, qualityMultiplier) * MathF.Max(0.5f, demandMultiplier) * MathF.Max(0.1f, tariffMultiplier));
+    }
+
+    /// <summary>
+    /// Processes a trade transaction with an active caravan.
+    /// Rejects trade if weight exceeds remaining wagon capacity or if merchant is gravely offended.
+    /// </summary>
+    public static bool TryExecuteTrade(
+        ref DfCaravanRecord caravan,
+        ref DfTradeAgreement agreement,
+        DfEntityEthicProfile merchantEthics,
+        float itemBaseValue,
+        float itemWeightKg,
+        uint itemUnits,
+        bool isWoodenGood)
+    {
+        if (!caravan.IsActive || caravan.IsOffended || caravan.HasDeparted)
+            return false;
+
+        // Check Elven / Nature taboo: offering clear-cut wooden items to high Nature Sanctity entities
+        if (isWoodenGood && merchantEthics.NatureSanctity > 0.50f)
+        {
+            caravan.Flags |= 0x2; // Offended!
+            caravan.DiplomaticFriction += 45.0f; // Massive friction spike
+            return false;
+        }
+
+        float totalWeight = itemWeightKg * itemUnits;
+        if (totalWeight > caravan.RemainingCapacityKg)
+            return false; // Wagon overload
+
+        // Determine demand multiplier from agreement
+        float demandMult = agreement.ValueMultiplier > 0.0f ? agreement.ValueMultiplier : 1.0f;
+        float unitPrice = CalculateCommodityPrice(itemBaseValue, 1.0f, demandMult);
+        float batchValue = unitPrice * itemUnits;
+
+        caravan.CurrentCarriedWeightKg += totalWeight;
+        caravan.AccumulatedTradeValue += batchValue;
+        agreement.DeliveredUnits += itemUnits;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Evaluates environmental friction from logging / tree harvesting.
+    /// High NatureSanctity entities accumulate severe diplomatic tension when trees exceed quota.
+    /// </summary>
+    public static void AccumulateLoggingFriction(
+        ref float currentFriction,
+        DfEntityEthicProfile neighborEthics,
+        int felledTreesCount,
+        int allowedTreeQuota = 20)
+    {
+        if (neighborEthics.NatureSanctity <= 0.0f)
+            return; // Dwarves/Humans don't care about felled trees
+
+        int excessTrees = Math.Max(0, felledTreesCount - allowedTreeQuota);
+        if (excessTrees > 0)
+        {
+            float rate = neighborEthics.NatureSanctity * 2.5f; // Friction per excess tree
+            currentFriction += excessTrees * rate;
+        }
+    }
+
+    /// <summary>
+    /// Returns true if diplomatic tension has crossed into active warfare.
+    /// </summary>
+    public static bool IsStateOfWar(float diplomaticFriction)
+    {
+        return diplomaticFriction >= WarThresholdFriction;
+    }
+}

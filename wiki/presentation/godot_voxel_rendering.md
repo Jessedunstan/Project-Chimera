@@ -98,4 +98,31 @@ The Hero controller links directly to pure C# [`AabbVoxelCollider.cs`](../../src
   - *WaterAccumulation:* Orange alert with countdown to bunker sealing (`🌧 CRITICAL ALERT: WATER ACCUMULATION & FLOOD DETECTED`).
   - *LethalDownpour:* Flashing crimson banner (`☠ DILUVIAN EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH)`).
   - *ShelterHibernation:* Cyan safe indicator (`🛡 HIBERNATION ACTIVE: CREATURES SAFE IN BUNKER ALPHA`).
+
+---
+
+## 6. Procedural Contact Combat & Dynamic Dismemberment
+
+The contact combat presentation architecture bridges Dwarf Fortress anatomical wound physics (`DfAnatomicalDamageEvaluator`) and RimWorld dismemberment directly into Godot 4.7.2 presentation:
+
+### 1. Analytical Two-Bone & FABRIK Inverse Kinematics (`ProceduralContactIkSolver.cs`)
+- **Analytical 2-Bone IK:** Drives attacker arm bones (shoulder $\to$ elbow $\to$ hand) to defender anatomical sockets using the Law of Cosines with pole-vector orientation. Clamps reach cleanly at $L_1 + L_2 - \epsilon$.
+- **Cranial & Mandibular Bite Aiming:** Dynamically steers attacker skull pitch/yaw within physiological neck limits ($\pm 45^\circ$ pitch, $\pm 65^\circ$ yaw) to face defender sockets (e.g. `"LeftEar"`, `"Throat"`). Mandibular jaw bone articulates through an opening/closing gape trajectory $[0.0 \to 1.0]$.
+- **Anatomical Socket Registry:** `HumanoidVoxelRigNode.GetSocket("LeftEar")` queries global coordinates for standard anatomical targets (`Head`, `Jaw`, `LeftEar`, `RightEar`, `Throat`, `Torso`, `Heart`, `LeftShoulder`, `RightShoulder`, `LeftHand`, `RightHand`, `LeftFoot`, `RightFoot`).
+
+### 2. Dynamic Unparenting & Swept AABB Rigid Body (`SeveredVoxelLimbNode.cs`)
+- When `DfWoundOutcome.SeveredLimb` triggers in simulation, `WorldRenderSnapshot` emits an unmanaged `SeveredLimbRenderEvent`.
+- `HumanoidVoxelRigNode.TrySeverLimb` detaches/hides the severed sub-box (`LeftArm`, `RightArm`, `LeftLeg`, `RightLeg`, or `Head`) and attaches an amputation stump cap.
+- `SeveredVoxelLimbNode` instantiates as an independent flying rigid body:
+  - Inherits strike momentum ($\vec{v} + \Delta\vec{v}_{\text{impact}}$) and tumbling angular velocity ($\vec{\omega}$).
+  - Simulates 60Hz swept AABB terrain collision against `VoxelWorld`: gravity ($28\text{ m/s}^2$), coefficient of restitution ($0.32$), and surface friction ($0.75$), settling as persistent battlefield gore.
+
+### 3. Severed Tissue Cap Shader (`severed_tissue_cap.gdshader`)
+- Procedural GLSL concentric cross-section shader representing the 4 Dwarf Fortress tissue layers:
+  - **Bone Core & Marrow ($r < 0.25$):** Ivory cortical bone with porous hemorrhagic marrow center ($r < 0.10$).
+  - **Skeletal Muscle Mantle ($0.25 \le r < 0.72$):** Dark arterial crimson with fibrous striations and glistening wet specular highlight ($0.85$).
+  - **Subcutaneous Adipose Fat ($0.72 \le r < 0.86$):** Pale yellowish adipose perimeter.
+  - **Epidermal Skin Cuff ($r \ge 0.86$):** Dermal margin matching pawn base color.
+  - **Arterial Hemorrhage:** Dynamic pulsating systolic bleed uniform (`u_bleed_intensity`, `u_pulse_frequency`).
+
 - **Procedural Seismic Audio Generator (`AudioStreamGenerator`):** Synthesizes low-frequency rumble (30-60 Hz modulated brownian noise) scaled to `TremorIntensity` and kinetic crush force without external audio asset dependencies, executing safely in headless mode.

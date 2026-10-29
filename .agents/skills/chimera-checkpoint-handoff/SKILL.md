@@ -98,7 +98,9 @@ I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_S
 ---
 
 ## 4. The One-Key Checkpoint Protocol ("Press 1 to Commit")
-At the conclusion of every milestone report or checkpoint trigger, the agent MUST include:
+**Anti-Spam Policy:** This banner is triggered ONLY at significant milestone boundaries (end of a 5–10 step sprint, major phase completion, or 25+ turn handoff). NEVER trigger it on routine conversational turns or single-file edits.
+
+When a genuine milestone is reached:
 ```text
 📦 **[MILESTONE CHECKPOINT READY]**
 - Status: All tests passing (100% green).
@@ -106,6 +108,7 @@ At the conclusion of every milestone report or checkpoint trigger, the agent MUS
 - Action: Reply with `1` to execute the Git checkpoint immediately:
   [1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.
 ```
+
 When the user inputs `1`, the agent automatically runs test gates, stages changes (`git add .`), commits with a descriptive milestone message, and verifies a clean working tree.
 
 ```

@@ -91,6 +91,18 @@ public readonly struct DfTissueLayer
                 bendingYield: 120000f, bendingFracture: 160000f, bendingStrainAtYield: 160f,
                 maxEdge: 1000f),
 
+            DfTissueType.Cartilage => new DfMaterialTensor(
+                materialCode: 205, category: 7, flags: 0,
+                solidDensity: 1150f, specificHeat: 3200f, meltingPointK: 373f, boilingPointK: 450f,
+                ignitePointK: 550f, heatDamagePointK: 340f, coldDamagePointK: 250f,
+                impactYield: 15000f, impactFracture: 30000f, impactStrainAtYield: 700f,
+                compressiveYield: 15000f, compressiveFracture: 30000f, compressiveStrainAtYield: 700f,
+                tensileYield: 12000f, tensileFracture: 25000f, tensileStrainAtYield: 800f,
+                torsionYield: 12000f, torsionFracture: 25000f, torsionStrainAtYield: 800f,
+                shearYield: 12000f, shearFracture: 25000f, shearStrainAtYield: 800f,
+                bendingYield: 15000f, bendingFracture: 30000f, bendingStrainAtYield: 800f,
+                maxEdge: 100f),
+
             _ => DfMaterialManifest.Get(MaterialCode)
         };
     }

@@ -105,3 +105,14 @@ The pathfinder runs a 3D A* search over the voxel grid:
   * 1-block upward step-up (requires $2\text{ blocks}$ vertical clearance).
   * 1 to 3 block gravity drops.
 - **Zero-Allocation Pools:** Uses pre-allocated static node and heap pools for up to 1024 search nodes.
+
+---
+
+## 6. Physical Grappling, Twisting Shear Fracture & Voxel Gibs
+
+Unified integration of Rain World physics, Dwarf Fortress tissue mechanics, and Minecraft voxel kinematics:
+- **`PhysicalGrappleJoint.cs`:** 3D unmanaged distance-spring Verlet damper modeling physical grapples between pawn body chunks and anatomical sockets (rest length $d_0$, stiffness $k$, damping $c$). Displacements scale by inverse mass ratio:
+  $$\Delta \vec{x}_D = \vec{F} \cdot \frac{m_A}{m_A + m_D} \cdot \frac{(\Delta t)^2}{m_D}, \quad \Delta \vec{x}_A = -\vec{F} \cdot \frac{m_D}{m_A + m_D} \cdot \frac{(\Delta t)^2}{m_A}$$
+- **`DfTwistingBiteEvaluator.cs`:** Evaluates twisting torque $\vec{\tau}$ and bite force $F_{\text{bite}}$ against polar moment of inertia $J = \frac{\pi R^4}{2}$. Traverses concentric layers (Skin $\rightarrow$ Fat $\rightarrow$ Muscle $\rightarrow$ Cartilage/Bone). When combined shear stress exceeds material fracture limit ($\tau \ge S_f$), limb detachment (`SeveredLimb = true`) occurs.
+- **`SeveredVoxelGibEntity.cs`:** Unmanaged swept AABB gib physics entity stepping at 60Hz. Bounces off solid voxels with restitution ($e = 0.35$), applies surface friction, drains blood droplets, and settles on terrain.
+- **`TerritoryGrid.cs`:** Blood shed by severed tissue diffuses through 3D cells via `DepositBloodScent` and guides carnivores via `EvaluateScentGradient` ($\nabla C$). Verified by [`PhysicalWrestlingAndFractureTests.cs`](../../src/Chimera.Tests/Physics/PhysicalWrestlingAndFractureTests.cs).

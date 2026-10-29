@@ -140,6 +140,18 @@ Explore the specialized deep-dive articles for every facet of the Dwarf Fortress
 16. [**Traps, Bridges & Atom-Smasher Physics**](traps_and_bridge_engineering.md)  
     Retracting and raising drawbridges, pressure plate triggers (weight & fluid), and the canonical Dwarven Atom Smasher infinite compressive crush physics.
 
+17. [**Procedural Forgotten Beasts & Titans**](procedural_beasts_and_titans.md)  
+    Combinatorial generation from physical material tensors, unmanaged anatomical morphology, mass and volume scaling, and biochemical syndrome attack vectors (rot dust, deadly webs, toxic stings).
+
+18. [**Metallurgical Smelting & Alloy Reactions**](metallurgy_and_alloy_reactions.md)  
+    Arrhenius thermal reaction kinetics, stoichiometric alloy recipes (Bronze, Bismuth Bronze, Brass, Electrum, Steel), flux stone catalysis (calcite, marble, limestone), and crucible thermal gating in Degrees Urist.
+
+19. [**Fermentation, Brewing & Alcohol Chemistry**](fermentation_and_brewing_chemistry.md)  
+    Subterranean fungal fermentation (Plump Helmet wine, Cave Wheat beer, Pig Tail ale, Sweet Pod rum), continuous enzyme kinetics, seed preservation invariants, dwarven alcohol dependency, and BAC clearance curves.
+
+20. [**Entity Ethics, Caravan Trade & Diplomacy**](entity_ethics_and_caravan_trade.md)  
+    Continuous cultural ethics vectors $[-1.0..+1.0]$ (nature sanctity, slavery, anthropophagy, mercantile honesty), seasonal merchant caravans, trade agreements, logging friction, and war escalation triggers.
+
 ---
 
 ## 3. The 4 Chimera Core Invariants Applied to DF Simulation

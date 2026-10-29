@@ -6,7 +6,7 @@
   "masterPlanStatus": {
     "currentActivePhase": 9,
     "completedPhases": [1, 2, 3, 4, 5, 6, 7, 8],
-    "verifiedTests": "240/240",
+    "verifiedTests": "291/291",
     "invariantsVerified": true,
     "singleSourceOfTruth": "docs/STUDIO_MASTER_PLAN.md"
   },
@@ -20,9 +20,15 @@
     "Stream-1-Mainline": {
       "name": "Mainline Core & Godot Presentation",
       "ownerChat": "Mainline Integration Chat",
-      "lastActiveTurn": "Phase 8 Completed & Phase 9 Narrative Foundation Live (231 Tests Passing)",
-      "currentFocus": "Phase 9 Narrative Director & Voice Pipeline (9.1-9.5) & Presentation Spatialization",
+      "lastActiveTurn": "Physical Grapple Joints, Twisting Bite Shear Fractures, Swept Voxel Gibs & Ecological Blood Scent Diffusion Live (291 Tests Passing)",
+      "currentFocus": "Physical Wrestling Joints, Twisting Bite Fractures, Swept Voxel Gibs & Ecological Feedback",
       "immediateNextSteps": [
+        "Step 5-Gen Ideator: PhysicalGrappleJoint (Verlet spring-damper) + DfTwistingBiteEvaluator (polar shear tau_polar = (T*r)/J + tau_direct) + SeveredVoxelGibEntity (60Hz swept AABB bouncing gibs) + HumanoidVoxelRigNode ear/hand unparenting + TerritoryGrid blood scent diffusion & gradient tracking (SliderId 534-537) [COMPLETED & TESTED]",
+        "Step Siege & Shrapnel: Unify ballistic siege projectiles, arrows, and falling boulders with UniversalKineticStrikerEngine (StrikerGeometry Cd + SD, a_drag = 0.5*rho*v^2*(Cd/SD), unmanaged ShrapnelFragment on tau >= Fracture, SliderId 531-532) [COMPLETED & TESTED]",
+        "Step Acoustic & Fatigue: Acoustic impedance contact duration (dt = 2*R_tip/c_target) clamped [0.2ms..3.0ms] + Voxel.CustomData micro-fissure strain accumulation + Newton's third law striker dulling proportional to transferred impulse + SliderId 533 [COMPLETED & TESTED]",
+        "Step 2: Connect DfStructuralIntegrityScanner to MainWorld.cs interactive voxel mining + enforce no-floating-blocks invariant + trigger falling debris on cave-in collapses [COMPLETED & TESTED]",
+        "Step Striker: Universal Kinetic Striker Engine (tau = (p * s) / (A * dt)) + StrikerGeometry + VoxelWorld.MineVoxelWithStriker + SliderId 526-530 [COMPLETED & TESTED]",
+        "Step Combat: Procedural Contact IK Solver (Two-Bone & FABRIK) + Dismemberment Unparenting Pipeline + Severed Tissue Cap Shader live [COMPLETED & TESTED]",
         "Step 9.1: Scaffold src/Chimera.Core/Director/ (INarrativeDirective.cs, SimTelemetrySnapshot.cs, NarrativeEventSink.cs) [COMPLETED & TESTED]",
         "Step 9.2: Implement local Ollama streaming client in src/Chimera.Narrative/ (http://localhost:11434/api/generate) with structured JSON prompt templates",
         "Step 9.3: Build procedural incident fallback generator in Chimera.Core.Director for offline/low-latency incident execution",
@@ -36,30 +42,31 @@
     "Stream-2-DF-Simulation": {
       "name": "Dwarf Fortress Deep-Sim Engine",
       "ownerChat": "DF Staging Specialist Chat",
-      "lastActiveTurn": "All 13 DF Deep-Sim Modules Graduated to Chimera.Core.Macro (35 Tests Passing)",
-      "currentFocus": "Cavern Biome Expansion, 3D Fluid Dynamics & Multi-Level Mechanical Networks",
+      "lastActiveTurn": "All 16 DF Deep-Sim Modules, 16 Wiki Articles, and Continuous Sliders (500-532) Staged & Verified (35/35 Staged Tests Passing, 218/218 Total Passing)",
+      "currentFocus": "Atmospheric Weather, Fluvial Drainage Basins, Engineering Traps/Bridges & Presentation Bridges",
       "immediateNextSteps": [
-        "Step DF-1: Expand DfCavernStratigraphyGenerator with 3 distinct cavern biomes (Spore Forest, Sunken Sea, Adamantine Abyss)",
-        "Step DF-2: Implement 3D DDA hydrostatic U-tube siphon pressure equalization across connected cavern z-levels",
-        "Step DF-3: Connect Archimedes screw pumps to lift 0-7 fluid depth from subterranean aquifers into irrigation cisterns",
-        "Step DF-4: Wire Nether-Cap perpetual 10,000 Urist freezing physics into cavern water flows to create automatic ice dams",
-        "Step DF-5: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks",
-        "Step DF-6: Implement historical chronicle ledger query filters for exported civilization artifact history"
+        "Step DF-1: Hand off candidate package to PRINCIPLE SKINNER (chimera-core-integrator) to audit and graduate Atmospheric Weather, Fluvial Hydrology, and Engineering Bridges from src/Staging/DwarfFortress/ into src/Chimera.Core/Macro/",
+        "Step DF-2: Wire Atmospheric weather precipitation particles, rain/snow phase changes, and evil sludge into presentation snapshots (WorldRenderSnapshot.cs)",
+        "Step DF-3: Expand DfCavernStratigraphyGenerator with 3 distinct cavern biomes (Spore Forest, Sunken Sea, Adamantine Abyss)",
+        "Step DF-4: Connect Archimedes screw pumps to lift 0-7 fluid depth from subterranean aquifers into irrigation cisterns",
+        "Step DF-5: Wire Nether-Cap perpetual 10,000 Urist freezing physics into cavern water flows to create automatic ice dams",
+        "Step DF-6: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks"
       ],
       "activeInvariants": "6-tensor SI calculations, 0-7 fluid volumes, degrees Urist temperature scale"
     },
     "Stream-3-RainWorld-Ecology": {
       "name": "Rain World Autonomous Ecosystem",
       "ownerChat": "Rain World Specialist Chat",
-      "lastActiveTurn": "Autonomous Ecosystem & Kinematics Fully Promoted to Core.Ecology (16 Tests Passing)",
-      "currentFocus": "Procedural 3D Ragdoll Locomotion, Aquatic Wave Undulation & Sensory Occlusion",
+      "lastActiveTurn": "Subterranean Fluid Coupling, Dropbug Ambush, Centipede Electrocution, Vulture Harpoons & Scavenger Tool/Karma Web Verified (25/25 Rain World Tests Passing, 284/284 Solution Total)",
+      "currentFocus": "Autonomous Off-Screen Ecosystems, Trophic Biomass Lineage & Micro Realization",
       "immediateNextSteps": [
-        "Step RW-1: Connect SegmentedBodyChunk3D Verlet solver with 3D fluid buoyancy in subterranean water voxels",
-        "Step RW-2: Implement procedural 3D two-bone IK foot contact solver in Procedural3DLocomotionEngine.cs",
-        "Step RW-3: Tune 3D Verlet spring-damper stiffness across creature mass ranges (BioBodySize 0.5 to 3.0)",
-        "Step RW-4: Optimize 3D DDA sensory line-of-sight cone raycasting for multi-creature territorial skirmishes",
-        "Step RW-5: Connect lizard grasp tongue kinetic projectile to swept AABB terrain anchor points for vertical rope swing",
-        "Step RW-6: Verify territorial scent grid pheromone diffusion and rival den eviction in cavern environments"
+        "Step RW-1: Connect SegmentedBodyChunk3D Verlet solver with 3D fluid buoyancy in subterranean water voxels [COMPLETED & TESTED]",
+        "Step RW-2: Dropbug 3D ceiling ambush engine with parabolic lead intercept trajectory and mandibular clamp [COMPLETED & TESTED]",
+        "Step RW-3: Centipede bi-directional reversible kinematics, carapace armor deflection, and biomass electrocution [COMPLETED & TESTED]",
+        "Step RW-4: Vulture flapping flight aerodynamics, detachable mask fracture mechanics, and King Vulture pneumatic harpoons [COMPLETED & TESTED]",
+        "Step RW-5: Scavenger micro-tribe unmanaged tool inventory, muscle spear ballistics, and continuous tribal karma web [COMPLETED & TESTED]",
+        "Step RW-6: Continuous SliderId 421-427 registered and validated [COMPLETED & TESTED]",
+        "Step RW-7: Author sub-wiki articles dropbug_and_centipede_kinematics.md and vultures_and_scavenger_tribes.md [COMPLETED]"
       ],
       "activeInvariants": "Unmanaged memory tensors (LRU eviction), Kleiber metabolic burn (M^0.75), continuous sliders"
     },

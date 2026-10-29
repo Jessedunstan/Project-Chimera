@@ -78,13 +78,19 @@ public sealed class AquaticCreatureKinematicsEngine
         {
             ref var chunk = ref chunks[i];
             bool inWater = chunk.Position.Y <= waterSurfaceY;
+            float fluidDepthFraction = 1.0f;
 
             if (voxelVolume != null)
             {
                 int bx = (int)MathF.Floor(chunk.Position.X);
                 int by = (int)MathF.Floor(chunk.Position.Y);
                 int bz = (int)MathF.Floor(chunk.Position.Z);
-                if (voxelVolume.GetVoxel(bx, by, bz).IsFluid) inWater = true;
+                Voxel v = voxelVolume.GetVoxel(bx, by, bz);
+                if (v.IsFluid)
+                {
+                    inWater = true;
+                    fluidDepthFraction = v.CustomData > 0 ? Math.Clamp(v.CustomData / 7.0f, 0.1f, 1.0f) : 1.0f;
+                }
             }
 
             // Downward gravitational force: W = M * g
@@ -92,9 +98,9 @@ public sealed class AquaticCreatureKinematicsEngine
 
             if (inWater)
             {
-                // Archimedean Buoyancy: F_b = M * (-g) * BuoyancyFactor
+                // Archimedean Buoyancy: F_b = M * (-g) * BuoyancyFactor * fluidDepthFraction
                 // Perfectly counters gravity when BuoyancyFactor = 1.0 (neutral buoyancy)
-                float buoyancyN = chunk.MassKg * (-gravity) * BuoyancyFactor;
+                float buoyancyN = chunk.MassKg * (-gravity) * BuoyancyFactor * fluidDepthFraction;
                 totalForce += new Vector3(0, buoyancyN, 0);
 
                 // Hydrodynamic Viscous Drag: F_d = -0.5 * rho * Cd * A * v * |v|
@@ -103,7 +109,8 @@ public sealed class AquaticCreatureKinematicsEngine
                 {
                     float radius = chunk.Radius;
                     float crossSectionArea = MathF.PI * radius * radius;
-                    float dragMag = 0.5f * WaterDensityKgM3 * DefaultDragCoefficient * crossSectionArea * (speed * speed);
+                    float effectiveDensity = WaterDensityKgM3 * fluidDepthFraction;
+                    float dragMag = 0.5f * effectiveDensity * DefaultDragCoefficient * crossSectionArea * (speed * speed);
                     totalForce -= Vector3.Normalize(chunk.Velocity) * dragMag;
                 }
             }

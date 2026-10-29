@@ -118,3 +118,9 @@ Explore the specialized deep-dive articles for every facet of the Rain World aut
 
 6. [**Aquatic Undulation, Overhead Ceiling Crawling & 3D Voxel Compound Kinematics**](aquatic_and_vertical_kinematics.md)  
    Archimedean buoyancy, hydrodynamic viscous drag, anguilliform wave undulation, overhead ceiling adhesion, dynamic surface-normal foot raycasting, and Minecraft/Blockbench compound voxel rigs (`SegmentedCreatureVoxelRigNode`).
+
+7. [**Dropbug Ambush Dynamics & Centipede Electrocution Kinematics**](dropbug_and_centipede_kinematics.md)  
+   3D parabolic lead intercept trajectories, free-fall drop dynamics, mandibular clamp grappling, reversible bi-directional locomotion, carapace plate armor deflection, and allometric bio-electric discharge physics.
+
+8. [**Vultures, King Harpoons & Scavenger Tribal Economics**](vultures_and_scavenger_tribes.md)  
+   Gas sac levitation, rhythmic 1.5Hz flapping aerodynamics, detachable bone mask fracture mechanics, pneumatic harpoon winches, unmanaged scavenger tool inventories, muscle ballistic spear throws, and tribal karma webs.

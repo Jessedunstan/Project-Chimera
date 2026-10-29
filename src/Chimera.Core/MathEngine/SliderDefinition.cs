@@ -65,7 +65,7 @@ public readonly struct SliderDefinition
 /// </summary>
 public sealed class ContinuousParameterBank : ISliderModifiable
 {
-    private const int MaxSliderCapacity = 512;
+    private const int MaxSliderCapacity = 1024;
     private readonly float[] _values = new float[MaxSliderCapacity];
     private static readonly Dictionary<string, SliderId> StringToIdMap = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<SliderId, SliderDefinition> Registry = new();

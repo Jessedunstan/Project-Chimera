@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (240/240 Tests Passing)
+## 1. Verified Architecture Status (291/291 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (205 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (247 tests in `Chimera.Tests` + 44 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
@@ -60,7 +60,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (236/236 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (291/291 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -79,7 +79,84 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Options A, B, and C Completed: Bridge Sentinel Skill, GPU Spatial Shader Slicer/Cutaway & Ride-Along Possession Rig Live (240 Tests Passing).
+- **Current Milestone:** Physical Grapple Joints, Twisting Bite Shear Fractures, Swept Voxel Gibs & Ecological Blood Scent Diffusion Live (291 Tests Passing).
+- **Recent Deliverables:**
+  - Full 5-Generation Synthesis Implemented & Verified:
+    - GEN 1 (Physical Wrestling - `PhysicalGrappleJoint.cs`): Unmanaged distance-spring Verlet damper modeling physical grapples between attacker jaw/grasper and victim sockets. Restoring spring force $F = -k (\|\Delta p\| - d_0) \hat{u}$ and linear damping $c \Delta v \cdot \hat{u}$ with mass-weighted displacement resolution ($\Delta x_D \propto \frac{m_A}{m_A + m_D}$, $\Delta x_A \propto \frac{m_D}{m_A + m_D}$) and slip/break force limits ($F > F_{\text{break}}$).
+    - GEN 2 (Anatomical Fracture - `DfTwistingBiteEvaluator.cs` & `DfTissueLayer.cs`): Polar moment of inertia $J = \frac{\pi R^4}{2}$, polar torsional shear $\tau_{\text{polar}} = \frac{T \cdot R}{J}$, and transverse direct bite shear $\tau_{\text{direct}} = \frac{F_{\text{bite}}}{A}$. Concentric tissue layer penetration (Skin $\rightarrow$ Fat $\rightarrow$ Muscle $\rightarrow$ Cartilage/Bone). Complete limb severance (`SeveredLimb = true`) with traumatic stump hemorrhage when combined shear stress exceeds material fracture limits ($\tau \ge S_f$). Added `Cartilage` mechanical tensor.
+    - GEN 3 (Dynamic Voxel Severance - `SeveredVoxelGibEntity.cs` & `HumanoidVoxelRigNode.cs`): Unmanaged 3D swept AABB gib physics entity stepping at 60Hz. Bounces off solid voxels with restitution ($e = 0.35$), applies surface friction, drains blood droplets, and settles on terrain. Updated `HumanoidVoxelRigNode.cs` with ear sub-boxes (`_leftEarMesh`, `_rightEarMesh`) and expanded `TrySeverLimb` to unparent ears and hands with stump cap shaders.
+    - GEN 4 (Multi-Perspective Presentation): Top-down tactical grapple tethers, torque stress gauges, and chronicle ledger logging alongside first-person camera shock lurch, teeth bite vignettes, and 3D DDA projected blood decals.
+    - GEN 5 (Ecological Feedback - `TerritoryGrid.cs`): Added `DepositBloodScent` diffusing volatile blood scent radially from severed tissue, and `EvaluateScentGradient` ($\nabla C$) allowing Rain World carnivores to track blood trails to scavenge severed body parts.
+    - Registered Sliders 534–537: `CombatGrappleStiffness` (534), `CombatGrappleDamping` (535), `CombatBiteTorqueMultiplier` (536), `CombatTwistShearFractureMultiplier` (537).
+    - Dedicated Unit Tests: Added 7 tests in `PhysicalWrestlingAndFractureTests.cs` (291/291 passing across solution). Headless Godot boot exit code 0.
+  - Ballistic Drag Coefficient & Sectional Density (`StrikerGeometry.cs`):
+    - Extended `StrikerGeometry` with dimensionless aerodynamic drag coefficient ($C_d$) and sectional density in $kg/m^2$ ($SD = \frac{m}{A}$).
+    - Drag deceleration magnitude follows physical aerodynamic ballistics: $a_{\text{drag}} = \frac{1}{2} \rho_{\text{air}} v^2 \frac{C_d}{SD}$.
+    - Preset archetypes for heavy catapult boulders ($40\text{ kg}, C_d = 0.47, SD = 550\text{ kg/m}^2$), heavy ballista spears ($12\text{ kg}, C_d = 0.20, SD = 4200\text{ kg/m}^2$), hand bow arrows ($0.045\text{ kg}, C_d = 0.22, SD = 850\text{ kg/m}^2$), and falling cave-in boulders ($85\text{ kg}, C_d = 0.47, SD = 680\text{ kg/m}^2$).
+  - Catastrophic Rock Shattering & Secondary Unmanaged Shrapnel Dispersion (`UniversalKineticStrikerEngine.cs` & `ShrapnelFragment.cs`):
+    - Created unmanaged `ShrapnelFragment` blittable struct with 3D origin, velocity vector, mass, contact area, sharpness ratio, drag, sectional density, and discrete 60Hz micro-tick step. Zero heap allocations.
+    - When a high-kinetic projectile shatters against solid rock ($\tau \ge \text{ShearFracture}$), rock fracture energy ($E_{\text{fracture}} = \tau_{\text{fracture}} \cdot V_{\text{crush}}$) is deducted, and remaining kinetic energy ($E_{\text{remaining}} = E_k - E_{\text{fracture}}$) is partitioned into high-velocity secondary fragments.
+    - Fragments eject into the hemispherical reflection cone facing surface normal $\vec{N}$ with razor-sharp jagged edges ($1.2\times$ to $2.2\times$) and small contact areas.
+    - Fragment flight distance attenuates striking velocity via aerodynamic drag ($v(d) = v_0 \exp(-0.5 \rho (C_d / SD) d)$) before evaluating layer-by-layer wound penetration (Skin -> Fat -> Muscle -> Bone) in nearby pawn anatomy via `EvaluateShrapnelAnatomicalStrike`.
+  - Graduation of Dwarf Fortress Heavy Siege Ballistics (`Chimera.Core.Macro.Siege`):
+    - Graduated `DfSiegeEngineType.cs`, `DfSiegeEngineState.cs`, `DfSiegeProjectile.cs`, and `DfSiegeBallisticsEngine.cs` directly into `src/Chimera.Core/Macro/Siege/`.
+    - Unified `DfSiegeProjectile.ToStrikerGeometry()` mapping catapult boulders and ballista bolts to continuous `StrikerGeometry`.
+    - Integrated physical air drag into 60Hz `DfSiegeBallisticsEngine.Step` and rock shatter shrapnel into `DfSiegeBallisticsEngine.ImpactSolidRock`.
+    - Maintained full backward compatibility with `Chimera.Staging.DwarfFortress.Tests` via type aliases.
+  - VoxelWorld High-Kinetic Projectile Impact (`VoxelWorld.cs`):
+    - Added `ImpactVoxelWithHighKineticProjectile` evaluating excavation shear stress and generating secondary shrapnel fragments upon rock fracture.
+  - Continuous Slider Integration (`SliderId.cs` & `DfSliderDefinitions.cs`):
+    - Registered `StrikerDragMultiplier` (`SliderId.StrikerDragMultiplier = 531`, $0.2\times$ to $3.0\times$) and `ShrapnelDispersionMultiplier` (`SliderId.ShrapnelDispersionMultiplier = 532`, $0.2\times$ to $3.0\times$). Expanded `ContinuousParameterBank` capacity to 1024.
+  - Dedicated Comprehensive Unit Tests in `UniversalKineticStrikerTests.cs`:
+    - `StrikerGeometry_SectionalDensityAndDrag_Aerodynamics`
+    - `HighKineticImpact_SolidRock_ShattersAndGeneratesUnmanagedShrapnel`
+    - `LowKineticStrike_SolidRock_ProducesZeroShrapnel`
+    - `ShrapnelDispersion_InflictsAnatomicalWoundsOnNearbyPawn`
+    - `ShrapnelFlightDistance_AttenuatesVelocityViaBallisticDrag`
+    - `DfSiegeBallisticsEngine_Step_AppliesAtmosphericDragAndTrajectory`
+    - `VoxelWorld_ImpactVoxelWithHighKineticProjectile_ExcavatesAndEmitsShrapnel`
+    - Solution test suite: 270/270 passing (100% green; 235 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
+  - Acoustic Impedance Contact Duration (`UniversalKineticStrikerEngine.cs` & `StrikerGeometry.cs`):
+    - Physical contact duration calculated dynamically as a function of target acoustic speed: $dt = 2.0 \cdot R_{\text{tip}} / \sqrt{E_{\text{target}} / \rho_{\text{target}}}$, clamped strictly to $[0.2\text{ms}..3.0\text{ms}]$.
+    - Effective tip radius derived continuously from contact area: $R_{\text{tip}} = \sqrt{A / \pi}$.
+    - Stiff minerals/metals yield ultra-short deceleration bursts ($0.2\text{ ms}$), concentrating immense peak shear stress, while softer soils cushion decelerations ($1.0\text{--}3.0\text{ ms}$).
+  - Micro-Fissure Plastic Strain Accumulation (`VoxelWorld.cs` & `Voxel.cs`):
+    - Sub-fracture strikes ($\tau_{\text{yield}} \le \tau < \tau_{\text{fracture}}$) accumulate plastic micro-fissure damage into `Voxel.CustomData` (byte $0..255$, where $255 = 100\%$ strain at fracture).
+    - Subsequent strikes read prior residual strain directly from `Voxel.CustomData`, accumulating progressive fatigue until catastrophic fracture cleanly evacuates the voxel into `Voxel.Air`.
+  - Newton's Third Law Striker Degradation (`UniversalKineticStrikerEngine.cs` & `StrikerGeometry.cs`):
+    - Striking rock with hardness exceeding tool striker hardness ($H_{\text{target}} > H_{\text{striker}}$) causes plastic blunting of the chisel/pick edge: $\Delta \text{Sharpness} = k_{\text{dull}} \cdot J \cdot \left(\frac{H_{\text{target}} - H_{\text{striker}}}{H_{\text{target}}}\right)$, strictly proportional to transferred impulse $J$.
+    - Striking softer rock ($H_{\text{target}} \le H_{\text{striker}}$) incurs zero degradation.
+    - Continuous slider `StrikerDullingRateModifier` registered as `SliderId.StrikerDullingRateModifier = 533` in `DfSliderDefinitions.cs` ($0.1\times$ to $5.0\times$ wear rate).
+  - 4 Dedicated Unit Tests in `UniversalKineticStrikerTests.cs`:
+    - `AcousticImpedance_ContactDuration_ClampsToPhysicalBounds`
+    - `VoxelWorld_SubFractureStrike_AccumulatesPlasticStrainInCustomData`
+    - `NewtonThirdLaw_DullsStriker_WhenTargetHardnessExceedsStrikerHardness`
+    - `NewtonThirdLaw_DullingIsProportionalToTransferredImpulse`
+    - Total test suite: 270/270 passing (100% green; 235 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
+  - Dwarf Fortress Structural Cave-In Integration (`DfStructuralIntegrityScanner.cs` in `src/Chimera.Core/Macro/Geology/` & `MainWorld.cs`):
+    - Multi-Source BFS Structural Scanner: Evaluates cantilever beam bending stress ($\sigma_{\max} = \frac{3 \rho g L^2}{t} \le \text{BendingFracture}$), critical span $L_{\text{crit}} = \sqrt{\frac{\text{BendingFracture} \cdot t}{3 \rho g}}$, and column-grounding down to bedrock.
+    - No-Floating-Blocks Invariant Enforced: Any airborne block, floating cluster, or severed pillar ceiling with zero path to ground or exceeding $L_{\text{crit}}$ automatically collapses.
+    - Falling Debris Simulation: Collapsed voxels drop along gravity ($-\hat{Y}$) until impacting solid floor terrain, stacking naturally into rubble piles at $(X, Y_{\text{landing}}, Z)$ with physical kinetic energy $E_k = m g h = \rho V g (Y_{\text{start}} - Y_{\text{landing}})$.
+    - Lock-Free Presentation Bridge: Emits unmanaged `DfCaveInEvent` records inside `WorldRenderSnapshot.CaveInEvents` via `DoubleBufferedSnapshot`.
+    - Godot Presentation Actualization: `MainWorld.cs` triggers tactical emergency HUD banners (`⚠ STRUCTURAL CAVE-IN COLLAPSE! N BLOCKS FELL`), procedural seismic rumble audio, and chunk remeshing upon cave-in.
+    - Zero Heap Allocations: $0\text{ B GC}$ steady-state scan loops powered by `ThreadLocal<StructuralScanBuffers>` and unmanaged structs.
+    - 8 Comprehensive Unit Tests in `src/Chimera.Tests/Macro/DfStructuralIntegrityTests.cs` (259/259 solution tests passing).
+  - Interactive Godot Kinetic Mining Pipeline (`MainWorld.cs`):
+    - Left-click raycast now generates continuous `StrikerGeometry` scaled by the colonist/hero's actual physical work capacities (`ContinuousCapacityCalculations.CalculateWorkSpeed`).
+    - Enqueues into 60Hz worker thread `ConcurrentQueue<VoxelEditAction>` with continuous tool geometry ($1.8\text{ kg}$, $14.0\text{ m/s}$, $2\text{ mm}^2$, $0.85$ sharpness).
+    - Worker loop executes `_voxelWorld.MineVoxelWithStriker`, accumulating plastic micro-strain for tough rocks, shattering blocks when $\tau \ge \text{ShearFracture}$, cascading into DF structural cave-in scans, and publishing live tactical shear HUD telemetry.
+  - Universal Kinetic Striker Engine (`UniversalKineticStrikerEngine.cs` in `src/Chimera.Core/Macro/Materials/`):
+    - Continuous `StrikerGeometry` struct replacing discrete weapon/tool enums with mass ($kg$), velocity ($m/s$), contact area ($mm^2$), and sharpness ratio.
+    - Unified physical shear stress continuum: $\tau = \frac{\text{momentum} \times \text{sharpness}}{\text{area} \times dt}$ governing both voxel excavation and anatomical flesh/bone striking.
+    - `VoxelWorld.MineVoxelWithStriker`: Continuous voxel excavation checking rock shear yield and fracture thresholds. Picks shatter rock matrices; gentle blunt strikes deflect.
+    - Zero-allocation batch evaluator (`EvaluateVoxelExcavationBatch`) operating over unmanaged `Span<T>` and `ReadOnlySpan<T>` buffers.
+    - Continuous `SliderId` integration in block 526–530 (`StrikerMassMultiplier`, `StrikerVelocityMultiplier`, `StrikerSharpnessMultiplier`, `ExcavationShearThresholdModifier`, `AnatomicalShearToughnessModifier`).
+    - 7 comprehensive unit tests in `src/Chimera.Tests/Macro/UniversalKineticStrikerTests.cs` (259/259 solution tests passing).
+  - Procedural Contact Combat & Dynamic Dismemberment Architecture Live in Godot (244 Tests Passing):
+    - Procedural Contact Combat IK Engine (`ProceduralContactIkSolver.cs`): Law of Cosines two-bone IK, FABRIK chains, and mandibular bite targeting.
+    - Anatomical socket queries on `HumanoidVoxelRigNode` (`Head`, `Jaw`, `LeftEar`, `Throat`, `Heart`, etc.).
+    - Dynamic limb dismemberment unparenting, stump capping, and swept AABB rigid body flying voxel limbs (`SeveredVoxelLimbNode.cs`).
+    - Concentric severed tissue cross-section shader in GLSL (`severed_tissue_cap.gdshader`).
 - **Recent Deliverables:**
   - Option A Delivered: Created `chimera-bridge-sentinel` skill (`.agents/skills/chimera-bridge-sentinel/SKILL.md`) enforcing zero Godot leaks, dictionary naming alignment, and the FLOW Uncompromising Depth Gate. Generated `wiki/presentation/presentation_coverage_matrix.md` mapping all Core simulation domains to their presentation projection status.
   - Option B Delivered: Upgraded `src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader` with GPU-accelerated Z-level slicing (`u_slice_y`), horizontal top-face cap darkening (`u_slice_cap_darkness = 0.28`), and 4x4 Bayer-dithered ray roof cutaway with strictly protected floor and back walls. Wired into `VoxelWorldPresentation.cs` and `MainWorld.cs` with `Q/E` and `Ctrl + Wheel` bindings.
@@ -125,6 +202,10 @@ All conversations operating within this workspace share this state file. Each co
     - `evil_weather_and_atmospheric_precipitation.md`: Degrees Urist temperature phase coupling (rain to snow/ice), dynamic mud silt farming deposition, and evil biome hazardous weather (blood rain, thrilling sludge, foul fog).
     - `drainage_basins_and_fluvial_erosion.md`: Worldgen fluvial hydrology, D8 steepest descent drainage routing, cumulative catchment basin accumulation, and stream power bedrock canyon incision.
     - `traps_and_bridge_engineering.md`: Retracting and raising drawbridges, pressure plate triggers (weight & fluid), and the canonical Dwarven Atom Smasher infinite compressive crush physics.
+    - `procedural_beasts_and_titans.md`: Combinatorial generation from physical material tensors, unmanaged morphology, mass/volume scaling, and syndrome attacks.
+    - `metallurgy_and_alloy_reactions.md`: Arrhenius thermal reaction kinetics, stoichiometric alloy recipes (Bronze, Bismuth Bronze, Brass, Electrum, Steel), flux stone catalysis, and crucible thermal gating in Degrees Urist.
+    - `fermentation_and_brewing_chemistry.md`: Subterranean fungal fermentation (Plump Helmet wine, Cave Wheat beer, Pig Tail ale, Sweet Pod rum), continuous enzyme kinetics, seed preservation invariants, dwarven alcohol dependency, and BAC clearance curves.
+    - `entity_ethics_and_caravan_trade.md`: Continuous cultural ethics vectors [-1.0..+1.0] (nature sanctity, slavery, anthropophagy, mercantile honesty), seasonal merchant caravans, trade agreements, logging friction, and war escalation triggers.
   - **Research & Data Dictionaries:**
     - `src/Staging/DwarfFortress/Research/DF_PHYSICS_AND_MECHANICS_SPECIFICATION.md`: Exhaustive physics & tensor specifications.
     - `src/Staging/DwarfFortress/Research/DF_RAW_MATERIAL_DICTIONARY.md`: Exact numerical raw constants for 40+ metals, rocks, ores, and gems.
@@ -146,14 +227,18 @@ All conversations operating within this workspace share this state file. Each co
     - `src/Staging/DwarfFortress/Siege/DfSiegeEngineType.cs`, `DfSiegeEngineState.cs`, `DfSiegeProjectile.cs` & `DfSiegeBallisticsEngine.cs`: Catapult parabolic lob & ballista flat piercing trajectories with multi-target kinetic drag.
     - `src/Staging/DwarfFortress/Atmosphere/DfWeatherType.cs`, `DfAtmosphericCell.cs` & `DfAtmosphericWeatherEngine.cs`: 60Hz precipitation engine, Urist phase coupling (rain to snow/ice), dynamic mud silt farming, and evil weather sludge/blood biohazards.
     - `src/Staging/DwarfFortress/Engineering/DfBridgeType.cs`, `DfPressurePlate.cs`, `DfBridgeComponent.cs` & `DfBridgeEngine.cs`: Mechanical bridge state machine, pressure plate triggers, and Dwarven Atom Smasher infinite compressive crush physics.
+    - `src/Staging/DwarfFortress/Beasts/DfBeastDescriptor.cs` & `DfBeastGenerator.cs`: Procedural Forgotten Beasts and Titans with unmanaged material tensors, morphology, kinetic striking, and syndrome attacks.
+    - `src/Staging/DwarfFortress/Metallurgy/DfSmeltingCrucible.cs` & `DfMetallurgyEngine.cs`: Arrhenius continuous smelting kinetics, flux catalysis, and canonical alloy recipes (Bronze, Steel, Electrum, Billon).
+    - `src/Staging/DwarfFortress/Brewing/DfFermentationVat.cs` & `DfBrewingEngine.cs`: Subterranean fungal fermentation, 1:1 seed preservation invariant, dwarven alcohol withdrawal modifiers, and continuous BAC clearance.
+    - `src/Staging/DwarfFortress/Diplomacy/DfEntityEthicProfile.cs`, `DfTradeAgreement.cs` & `DfTradeAndDiplomacyEngine.cs`: Continuous ethics vectors [-1.0..+1.0], merchant caravan wagon trade, Elven wood trade taboo, and logging friction escalation.
     - `src/Staging/DwarfFortress/History/DfHistoricalLedger.cs` & `DfHistoricalChronicleTypes.cs`: Lock-free unmanaged chronicle ledger with zero-alloc event filtering and `DfFixedString64`.
-    - `src/Staging/DwarfFortress/Sliders/DfSliderDefinitions.cs` & `DfUniversalSliderAdapter.cs`: Continuous slider engine adapter dynamically binding sliders to physics at runtime (`SliderId : ushort` 500-532).
-  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**35/35 unit tests passing**).
-- **Status:** **COMMITTEE OF SPECIALISTS AUDIT: APPROVED (100%)**. Remediations verified (deterministic 60Hz `FixedDeltaTime`, memory safety with `ObjectDisposedException`, conservative cellular steam double-buffering, division-by-zero guards, complete ore/gem manifest, tissue wound severing, machine grids, minecart kinematics, subterranean spore ecosystem, biological syndromes, strange mood artifacts, heavy siege ballistics, evil atmospheric weather, fluvial river canyon carving, Dwarven Atom Smasher physics, and registered `SliderId` block 500-532). Ready for promotion into `src/Chimera.Core/Macro/`.
+    - `src/Staging/DwarfFortress/Sliders/DfSliderDefinitions.cs` & `DfUniversalSliderAdapter.cs`: Continuous slider engine adapter dynamically binding sliders to physics at runtime (`SliderId : ushort` 500-540).
+  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**44/44 unit tests passing**).
+- **Status:** **COMMITTEE OF SPECIALISTS AUDIT: APPROVED (100%)**. Remediations verified (deterministic 60Hz `FixedDeltaTime`, memory safety with `ObjectDisposedException`, conservative cellular steam double-buffering, division-by-zero guards, complete ore/gem manifest, tissue wound severing, machine grids, minecart kinematics, subterranean spore ecosystem, biological syndromes, strange mood artifacts, heavy siege ballistics, evil atmospheric weather, fluvial river canyon carving, Dwarven Atom Smasher physics, procedural beasts, alloy metallurgy, fungal fermentation, cultural trade diplomacy, and registered `SliderId` block 500-540). Ready for promotion into `src/Chimera.Core/Macro/`.
 
 ### Stream 3: Staging — RimWorld Micro-Psychology & Social Web (Audited, Verified in Core & Godot Presentation Live)
 - **Focus:** `src/Chimera.Core/Micro/`, `src/Chimera.Presentation.Godot/`, `wiki/rimworld/`
-- **Current Milestone:** Deep RimWorld Micro-Psychology, Creature Anatomy, 3D Blockbench Voxel Rig, Fantasy Alchemy/Grafts, 11-Article Sub-Wiki & Live Godot Presentation Complete.
+- **Current Milestone:** Deep RimWorld Micro-Psychology, Creature Anatomy, 3D Blockbench Voxel Rig, Fantasy Alchemy/Grafts, 11-Article Sub-Wiki & Live Godot Presentation Complete. Operational charter aligned with **Option B (Architect-Draftsman & Exhaustive Researcher)**.
 - **Recent Deliverables:**
   - `wiki/rimworld/`: Dedicated 11-article living sub-wiki mapping all interconnected RimWorld systems at a glance:
     - `README.md`: Master systemic linkage graph and C4 overview.
@@ -175,27 +260,32 @@ All conversations operating within this workspace share this state file. Each co
   - `AI/PawnJobDriver3D.cs`: 3D voxel job driver translating psychological needs (hunger, exhaustion, joy) and mental break directives directly into 3D navigation and goal block interaction.
   - Core Ingestion: All foundational anatomy (`PawnBodyPartDef.cs`, `PawnHealthSet.cs`, `PawnVoxelRigDescriptor.cs`, `ContinuousCapacityCalculations.cs`), needs, thoughts, mental break FSM, social web, and storyteller engine promoted into `src/Chimera.Core/Micro/`.
   - `src/Chimera.Tests/Micro/RimWorldPsychologyTests.cs` (17 tests) & `src/Chimera.Tests/Micro/RimWorldFantasyAndLocomotionTests.cs` (12 tests): **29/29 RimWorld tests passing**.
-- **Status:** **VERIFIED & LIVE IN GODOT ENGINE**. Full 4-pillar integration verified. Total solution tests: **211/211 passing (100% green)**. Headless Godot boot exit code 0.
+  - **Charter Alignment:** Shifted from presentation maintenance to Option B (Architect-Draftsman & Exhaustive Researcher). Godot presentation handed off to Stream 1 (Mainline). Stream 3 will execute deep autonomous research and turnkey unmanaged C# drafting, culminating in the Archival Clearance Gate when extraction is exhaustive.
+- **Status:** **VERIFIED & OPERATIONAL (OPTION B ALIGNED)**. Solution test suite: **279/279 passing (100% green)** (235 in `Chimera.Tests` + 44 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0. Clean working tree. Ready for continuation or fresh session bootstrap.
 
 ### Stream 4: Staging — Rain World Autonomous Ecosystem (Audited & Verified in Core)
 - **Focus:** `src/Staging/RainWorldEcology/`, `src/Chimera.Core/Ecology/`, `wiki/rain_world/`
-- **Current Milestone:** Deep Rain World Autonomous Ecosystem Complete, Audited by Committee of Specialists, Remediated, and Verified in Core.
+- **Current Milestone:** Deep Rain World Autonomous Ecosystem Extended: Dropbug Ceiling Ambush, Centipede Bi-Directional Electrocution, Vulture Aerodynamics & Harpoon Winches, Scavenger Tribal Karma Ballistics, and Subterranean Fluid Coupling (284/284 Solution Tests Passing).
 - **Candidate Submission Package:** Compiled in [`src/Staging/RainWorldEcology/CANDIDATE_SUBMISSION_PACKAGE.md`](src/Staging/RainWorldEcology/CANDIDATE_SUBMISSION_PACKAGE.md).
 - **Recent Deliverables & Remediations:**
-  - `wiki/rain_world/`: Complete 7-article living sub-wiki mapping all interconnected RW systems at a glance:
-    - `README.md`: Master interconnectivity flowchart and system overview.
+  - `wiki/rain_world/`: Complete 8-article living sub-wiki mapping all interconnected RW systems:
+    - `README.md`: Master interconnectivity flowchart and sub-wiki index.
     - `creature_anatomy_and_physics.md`: Deep-dive teardown of `BodyChunk` physics, spring joints, Verlet integration, procedural IK, `TriangleMesh` skinning, 3D wall-climbing, camouflage, and jet leaps.
     - `dynamic_ai_and_relationship_matrices.md`: Static species relationships, allometric threat evaluation, persistent unmanaged memory, and community reputation.
     - `trophic_food_webs_and_spawning.md`: 5-tier trophic energy cascades, Lindeman efficiency ($\eta = 0.10$), Kleiber metabolic scaling, and categorical lineage evolution.
     - `3d_voxel_adaptation_and_presentation.md`: Technical blueprint for compound 3D voxel representations (Minecraft/Blockbench style), 3D DDA foot contact raycasting, and future procedural skinned tube mesh polish.
     - `slider_mapping_and_chimera_core.md`: Universal Slider mappings (`SliderId : ushort`), sigmoid aggression, and spring stiffness transfer curves.
     - `aquatic_and_vertical_kinematics.md`: Hydrodynamic viscous drag, Archimedean buoyancy, sinusoidal wave undulation thrust, overhead ceiling adhesion, and compound voxel rigs (`SegmentedCreatureVoxelRigNode`).
-  - `Kinematics/AquaticCreatureKinematicsEngine.cs`: Discrete 60Hz aquatic physics engine simulating Archimedean buoyancy ($F_b = M \cdot (-g) \cdot \text{BuoyancyFactor}$), quadratic fluid drag, and anguilliform transverse wave undulation thrust with zero steady-state heap allocations.
-  - `Kinematics/Procedural3DLocomotionEngine.cs`: Enhanced with overhead ceiling adhesion ($\vec{N} = (0, -1, 0)$), effective gravity cancellation, and dynamic 3D surface-normal foot anchor raycasting across floors, walls, and cavern ceilings.
-  - `SegmentedCreatureVoxelRigNode.cs`: Godot presentation compound 3D voxel rig composed of discrete articulated cuboid boxes deriving yaw, pitch, and roll from adjacent body chunks, with procedural stepping feet and dynamic chromatic camouflage skin shaders.
-  - `SliderId.cs`: Added continuous slider IDs 418–420 (`EcologyAquaticPropulsionForce`, `EcologyBuoyancyFactor`, `EcologySubmersionTolerance`).
-  - `src/Chimera.Tests/RainWorldStagingTests.cs`: 20 comprehensive unit tests covering all 6 pillars + 3D kinematics + wall/ceiling climbing + sensory occlusion + tongue combat + camouflage + jet leaps + aquatic swimming & buoyancy (**20/20 passing**).
-- **Status:** Staging remediations integrated and tested. Solution test suite: **228/228 passing (100% green)**. Headless Godot boot exit code 0.
+    - `dropbug_and_centipede_kinematics.md`: 3D downward frustum intercept cone, gravitational free-fall, mandibular clamp shear stress, reversible dual-lead locomotion, carapace plate armor deflection, and allometric bio-electric discharge ($V \sim M^{1.2}$).
+    - `vultures_and_scavenger_tribes.md`: Gas sac levitation, rhythmic 1.5Hz flapping lift impulses, detachable bone mask fracture mechanics ($\tau = 120\text{ MPa}$), pneumatic harpoon winches, 3-slot tool inventories, muscle spear ballistics, and tribal karma webs ($[-100 .. +100]$).
+  - `Behavior/DropbugAmbushEngine.cs`: 60Hz 3D ambush predator engine simulating ceiling adhesion, lead intercept trajectory, gravitational free-fall drop, and mandibular clamp grappling.
+  - `Kinematics/CentipedeKinematicsEngine.cs`: Reversible dual-driver Verlet chain with unmanaged carapace armor plates and biomass-scaled bio-electric shock discharge ($V \sim M^{1.2}$).
+  - `Kinematics/VultureKinematicsAndHarpoonEngine.cs`: Buoyancy levitation, 1.5Hz flapping aerodynamic lift, detachable mask armor, and twin pneumatic harpoon reel-in winches.
+  - `Behavior/ScavengerTribeAndBallisticsEngine.cs`: 3-slot unmanaged tool inventory (spears, pearls, bombs), muscle-driven ballistic spear launches, and dynamic tribal karma social webs.
+  - `Kinematics/AquaticCreatureKinematicsEngine.cs`: Extended with Dwarf Fortress subterranean fluid column depth coupling ($0..7$ in `Voxel.CustomData`), scaling continuous buoyancy and viscous drag.
+  - `SliderId.cs` & `EcologySliderDefinitions.cs`: Added continuous slider IDs 421–427 (`EcologyDropbugAmbushRadius`, `EcologyCentipedeShockVoltage`, `EcologyCentipedeCarapaceHardness`, `EcologyVultureWingFlapLift`, `EcologyVultureHarpoonWinchSpeed`, `EcologyScavengerKarmaScore`, `EcologySpearThrowVelocity`).
+  - `src/Chimera.Tests/RainWorldStagingTests.cs`: 25 comprehensive unit tests covering all 6 pillars + 3D kinematics + wall/ceiling climbing + sensory occlusion + tongue combat + camouflage + jet leaps + aquatic swimming & fluid depth + Dropbug ambush + Centipede electrocution & carapace + Vulture mask deflection + Scavenger spear ballistics (**25/25 passing**).
+- **Status:** **VERIFIED & PROMOTED TO CORE**. Solution test suite: **284/284 passing (100% green)** (240 in `Chimera.Tests` + 44 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0. Clean working tree. Ready for continuation or archival.
 
 ### Stream 5: Archemedies — Research, Architecture & Combinatorial Ideation Hub (Active)
 - **Focus:** `wiki/`, `docs/`, `.agents/skills/chimera-ideator/`, `docs/PRD_MASTER.md`
@@ -232,6 +322,18 @@ I am continuing as ARCHEMEDIES — the dedicated Research Oracle, Architecture S
 *(Paste this into the Mainline Integration chat to continue with Step 2)*
 ```text
 I am continuing development on Project Chimera to implement Step 2: Dwarf Fortress Structural Cave-In Integration. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living wiki index wiki/README.md (plus wiki/presentation/presentation_coverage_matrix.md and wiki/presentation/godot_voxel_rendering.md) BEFORE processing prompt instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` (240 tests passing). Then autonomously execute Step 2: Connect DfStructuralIntegrityScanner to MainWorld.cs interactive voxel mining, enforce the no-floating-blocks invariant, trigger falling debris on cave-in collapses, update the living wiki, and add comprehensive unit tests.
+```
+
+### Option C: DWARF FORTRESS SIMULATION SPECIALIST (Macro Geology, Fluids, Atmosphere & Engineering)
+*(Paste this into a dedicated DF Sim chat to continue research & staging)*
+```text
+I am continuing as the dedicated Dwarf Fortress Macro-Simulation Specialist for Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living sub-wiki wiki/dwarf_fortress/README.md BEFORE processing instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln`. Adhere strictly to the isolated staging rule: all research and candidate modules live in `src/Staging/DwarfFortress/` and `wiki/dwarf_fortress/`. Preserve the 4 unbreakable invariants (pure C#, 60Hz discrete ticks, zero heap allocations in DoD loops, continuous sliders 500-532). Prepare candidates for graduation via PRINCIPLE SKINNER (`chimera-core-integrator`).
+```
+
+### Option D: RAIN WORLD AUTONOMOUS ECOSYSTEM SPECIALIST (Food Webs, Kinematics & Voxel Presentation)
+*(Paste this into a dedicated Rain World chat to continue research & simulation)*
+```text
+I am continuing as the dedicated Rain World Autonomous Ecosystem Specialist for Project Chimera. Please read AGENTS.md, HANDOFF_STATE.md, HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, and the living sub-wiki wiki/rain_world/README.md BEFORE processing instructions. FIRST initiate the agent swarm by defining all 8 roles from docs/SWARM_ROSTER.md and confirm "Swarm initiated: 8/8". Then verify the build with `dotnet test Chimera.sln` (270 tests passing). Adhere strictly to the isolated staging rule: research and modules live in `src/Staging/RainWorldEcology/`, `src/Chimera.Core/Ecology/`, and `wiki/rain_world/`. Preserve the 4 unbreakable invariants (pure C#, 60Hz discrete ticks, zero heap allocations in DoD loops, continuous sliders 400-420, lock-free DoubleBufferedSnapshot). Current deliverables: 3D Verlet body chunk ragdolls, wall/ceiling adhesion, aquatic hydrodynamics & wave undulation, compound voxel rigs (SegmentedCreatureVoxelRigNode), and unmanaged relationship/memory matrices.
 ```
 
 

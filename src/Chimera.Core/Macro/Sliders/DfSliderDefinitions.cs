@@ -27,6 +27,14 @@ public static class DfSliderDefinitions
     public const ushort ArtifactValueMultiplierSliderId = (ushort)SliderId.ArtifactValueMultiplier;
     public const ushort MoodInsanityBerserkRatioSliderId = (ushort)SliderId.MoodInsanityBerserkRatio;
     public const ushort SiegeEngineTensionForceSliderId = (ushort)SliderId.SiegeEngineTensionForce;
+    public const ushort StrikerMassMultiplierSliderId = (ushort)SliderId.StrikerMassMultiplier;
+    public const ushort StrikerVelocityMultiplierSliderId = (ushort)SliderId.StrikerVelocityMultiplier;
+    public const ushort StrikerSharpnessMultiplierSliderId = (ushort)SliderId.StrikerSharpnessMultiplier;
+    public const ushort ExcavationShearThresholdModifierSliderId = (ushort)SliderId.ExcavationShearThresholdModifier;
+    public const ushort AnatomicalShearToughnessModifierSliderId = (ushort)SliderId.AnatomicalShearToughnessModifier;
+    public const ushort StrikerDullingRateModifierSliderId = (ushort)SliderId.StrikerDullingRateModifier;
+    public const ushort StrikerDragMultiplierSliderId = (ushort)SliderId.StrikerDragMultiplier;
+    public const ushort ShrapnelDispersionMultiplierSliderId = (ushort)SliderId.ShrapnelDispersionMultiplier;
 
     /// <summary>
     /// Evaluates continuous scalar modifier for a given slider value [0.0..1.0].
@@ -52,6 +60,14 @@ public static class DfSliderDefinitions
             ArtifactValueMultiplierSliderId => 10.0f + (clamped * 290.0f),      // 10x to 300x value multiplier
             MoodInsanityBerserkRatioSliderId => clamped,                       // 0.0 to 1.0
             SiegeEngineTensionForceSliderId => 0.5f + (clamped * 2.0f),        // 0.5x to 2.5x launch impulse
+            StrikerMassMultiplierSliderId => 0.2f + (clamped * 2.8f),           // 0.2x to 3.0x mass
+            StrikerVelocityMultiplierSliderId => 0.2f + (clamped * 2.8f),       // 0.2x to 3.0x swing speed
+            StrikerSharpnessMultiplierSliderId => 0.1f + (clamped * 3.9f),      // 0.1x to 4.0x edge sharpness
+            ExcavationShearThresholdModifierSliderId => 0.5f + (clamped * 1.5f),// 0.5x to 2.0x rock toughness
+            AnatomicalShearToughnessModifierSliderId => 0.5f + (clamped * 1.5f),// 0.5x to 2.0x flesh/bone resistance
+            StrikerDullingRateModifierSliderId => 0.1f + (clamped * 4.9f),      // 0.1x to 5.0x fatigue wear rate
+            StrikerDragMultiplierSliderId => 0.2f + (clamped * 2.8f),           // 0.2x to 3.0x aerodynamic drag
+            ShrapnelDispersionMultiplierSliderId => 0.2f + (clamped * 2.8f),    // 0.2x to 3.0x shrapnel velocity/mass
             _ => 1.0f
         };
     }

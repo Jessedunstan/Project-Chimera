@@ -116,9 +116,51 @@ Blunt weapons (warhammers, maces, morningstars, falling boulders) do not cut arm
 
 ---
 
-## 5. Universal Slider Scaling for Materials
+## 5. Universal Kinetic Striker Engine & Continuous StrikerGeometry
 
-In Project Chimera, materials are not locked into hardcoded discrete values. All tensors scale dynamically via continuous sliders:
-- `MetalTensileMultiplierSliderId` ($260$): Modulates tensile and shear strength by $0.5\times$ to $1.5\times$.
-- `GlobalBrittlenessSliderId`: Adjusts the ratio between compressive yield and tensile yield.
-- `UniversalSharpnessSliderId`: Continuous multiplier on `MaxEdge` ($0.1\times$ to $5.0\times$).
+In `Chimera.Core.Macro.Materials`, discrete weapon/tool enums are abolished in favor of the continuous **`StrikerGeometry`** unmanaged struct:
+- $\text{MassKg}$ ($kg$): total tool/weapon/head mass.
+- $\text{VelocityMs}$ ($m/s$): swing or impact velocity.
+- $\text{ContactAreaMm2}$ ($mm^2$): effective contact area at the leading tip/edge.
+- $\text{SharpnessRatio}$: dimensionless sharpness multiplier ($1.0 = \text{standard razor}$, $0.85 = \text{pickaxe chisel tip}$, $0.02 = \text{blunt hammer face}$, $\ge 2.0 = \text{obsidian/adamantine}$).
+- $\text{BallisticDragCoefficient}$ ($C_d$): dimensionless aerodynamic drag coefficient ($0.47$ for boulders, $0.20-0.25$ for arrows/spears).
+- $\text{SectionalDensity}$ ($kg/m^2$): ratio of mass to cross-sectional area, governing aerodynamic drag deceleration.
+
+```mermaid
+flowchart LR
+    Striker["StrikerGeometry\n(Mass, Velocity, ContactArea, Sharpness, Cd, SD)"] --> Engine["UniversalKineticStrikerEngine\ntau = (p * sharpness) / (area * dt)"]
+    Engine --> Voxel["Voxel Excavation (Mining)\n(Rock / Soil / Ore Fracture)"]
+    Engine --> Anatomy["Anatomical Striking\n(Skin -> Fat -> Muscle -> Bone)"]
+    Engine --> Shrapnel["Secondary Shrapnel Dispersion\n(tau >= ShearFracture Rock Splinters)"]
+    Shrapnel --> Anatomy
+```
+
+### 5.1 The Unified Shear Stress Equation
+Both mining voxel excavation and creature combat striking are governed by the exact same physical law:
+$$\tau = \frac{\text{momentum} \times \text{sharpness}}{\text{area} \times \Delta t_{\text{impact}}}$$
+- **Voxel Excavation:**
+  - $\tau < \text{ShearYield}$: Deflected; 0 excavation progress, tool bounces.
+  - $\text{ShearYield} \le \tau < \text{ShearFracture}$: Plastic chipping; surface spalling & strain accumulation.
+  - $\tau \ge \text{ShearFracture}$: Catastrophic fracture; rock cell is cleanly excavated into rubble and replaced with `Voxel.Air`.
+- **Secondary Unmanaged Shrapnel Dispersion:**
+  - When high-kinetic projectiles (catapult boulders, ballista spears, arrows, falling cave-in rocks) shatter solid rock ($\tau \ge \text{ShearFracture}$), secondary unmanaged `ShrapnelFragment`s are generated.
+  - Fragments carry remaining kinetic energy ($E_{\text{remaining}} = E_k - E_{\text{fracture}}$) into a hemispherical reflection cone around the impact normal.
+  - Velocity attenuates via aerodynamic ballistic drag ($v(d) = v_0 \exp(-0.5 \rho (C_d / SD) d)$) before impacting nearby pawn anatomy.
+- **Anatomical Tissue Penetration:**
+  - Evaluates $\tau$ sequentially across concentric layers (Skin $\rightarrow$ Fat $\rightarrow$ Muscle $\rightarrow$ Bone).
+  - Energy is consumed proportional to fracture volume: $\Delta E = \tau_{\text{fracture}} \times A_{\text{contact}} \times t_{\text{layer}}$.
+  - If bone layer fractures with sufficient energy and mass $\ge 1.0\text{ kg}$, limb is cleanly severed with arterial hemorrhage!
+
+---
+
+## 6. Universal Slider Scaling for Materials & Strikers
+
+In Project Chimera, materials and strikers scale dynamically via continuous `SliderId`:
+- `StrikerMassMultiplier` ($526$): Continuous multiplier on striker mass ($0.2\times$ to $3.0\times$).
+- `StrikerVelocityMultiplier` ($527$): Continuous multiplier on swing speed ($0.2\times$ to $3.0\times$).
+- `StrikerSharpnessMultiplier` ($528$): Continuous multiplier on edge sharpness ($0.1\times$ to $4.0\times$).
+- `ExcavationShearThresholdModifier` ($529$): Modulates rock matrix shear fracture resistance ($0.5\times$ to $2.0\times$).
+- `AnatomicalShearToughnessModifier` ($530$): Modulates anatomical tissue toughness ($0.5\times$ to $2.0\times$).
+- `StrikerDragMultiplier` ($531$): Modulates aerodynamic ballistic drag ($0.2\times$ to $3.0\times$).
+- `ShrapnelDispersionMultiplier` ($532$): Modulates shrapnel fragmentation energy and speed ($0.2\times$ to $3.0\times$).
+- `MaterialMetalTensileMultiplier` ($504$): Modulates metal tensile and shear strength by $0.5\times$ to $1.5\times$.

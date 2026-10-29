@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.CompilerServices;
 
 namespace Chimera.Core.Ecology.Territory;
@@ -82,6 +82,70 @@ public sealed class TerritoryGrid
         ownerEntityId = cell.OwnerEntityId;
         scentStrength = cell.ScentStrength;
         return scentStrength > 0.01f;
+    }
+
+    /// <summary>
+    /// Deposits organic blood scent from severed tissue or open arterial wounds,
+    /// diffusing radially across neighboring cells to attract carnivores and scavengers.
+    /// </summary>
+    public void DepositBloodScent(int centerX, int centerY, int centerZ, ulong sourceEntityId, float bloodVolumeMl, ulong currentTick, int radius = 2)
+    {
+        if (bloodVolumeMl <= 0.001f) return;
+
+        float baseStrength = Math.Clamp(bloodVolumeMl * 0.05f, 0.05f, 1.0f);
+        int rad = Math.Clamp(radius, 1, 3);
+
+        for (int dy = -rad; dy <= rad; dy++)
+        {
+            int py = centerY + dy;
+            if ((uint)py >= (uint)_sizeY) continue;
+
+            for (int dz = -rad; dz <= rad; dz++)
+            {
+                int pz = centerZ + dz;
+                if ((uint)pz >= (uint)_sizeZ) continue;
+
+                for (int dx = -rad; dx <= rad; dx++)
+                {
+                    int px = centerX + dx;
+                    if ((uint)px >= (uint)_sizeX) continue;
+
+                    float distSq = dx * dx + dy * dy + dz * dz;
+                    float dist = MathF.Sqrt(distSq);
+                    if (dist > rad) continue;
+
+                    float falloff = 1.0f - (dist / (rad + 0.5f));
+                    float depositStrength = baseStrength * falloff;
+
+                    DepositScent(px, py, pz, sourceEntityId, depositStrength, currentTick);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Evaluates the 3D scent concentration gradient vector at (x, y, z).
+    /// Returns true if a perceptible scent gradient exists pointing towards blood/prey.
+    /// </summary>
+    public bool EvaluateScentGradient(int x, int y, int z, out System.Numerics.Vector3 gradient)
+    {
+        float sX1 = 0f, sX2 = 0f, sY1 = 0f, sY2 = 0f, sZ1 = 0f, sZ2 = 0f;
+
+        if (x > 0) TryGetScent(x - 1, y, z, out _, out sX1);
+        if (x < _sizeX - 1) TryGetScent(x + 1, y, z, out _, out sX2);
+
+        if (y > 0) TryGetScent(x, y - 1, z, out _, out sY1);
+        if (y < _sizeY - 1) TryGetScent(x, y + 1, z, out _, out sY2);
+
+        if (z > 0) TryGetScent(x, y, z - 1, out _, out sZ1);
+        if (z < _sizeZ - 1) TryGetScent(x, y, z + 1, out _, out sZ2);
+
+        gradient = new System.Numerics.Vector3(
+            (sX2 - sX1) * 0.5f,
+            (sY2 - sY1) * 0.5f,
+            (sZ2 - sZ1) * 0.5f);
+
+        return gradient.LengthSquared() > 1e-4f;
     }
 
     /// <summary>

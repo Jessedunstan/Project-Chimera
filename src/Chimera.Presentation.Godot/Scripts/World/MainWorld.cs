@@ -80,7 +80,9 @@ public partial class MainWorld : Node3D
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
 
-    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine);
+    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default);
+    private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
+    private volatile string _lastMiningFeedback = "Ready (Universal Kinetic Striker: Pickaxe 1.8kg @ 14m/s)";
 
     private CancellationTokenSource? _simCts;
     private Task? _simTask;
@@ -208,7 +210,15 @@ public partial class MainWorld : Node3D
         _colonistHealth = PawnHealthSet.CreateFresh();
         _colonistMental = new AdvancedMentalBreakSystem();
         _colonistJobDriver = new PawnJobDriver3D();
-        _colonistProfile = new TraitPsychologyProfile(TraitBitmask.None, neuroticism: 0.35f, agreeableness: 0.65f, conscientiousness: 0.70f, extraversion: 0.50f, openness: 0.50f);
+        _colonistProfile = new TraitPsychologyProfile
+        {
+            Traits = PawnTraitFlags.None,
+            Neuroticism = 0.35f,
+            Agreeableness = 0.65f,
+            Conscientiousness = 0.70f,
+            Extraversion = 0.50f,
+            Openness = 0.50f
+        };
         _colonistMental.UpdateThresholds(in _colonistProfile);
 
         _diningTablePos = new SVector3(12, groundY + 1, 10);
@@ -479,12 +489,21 @@ public partial class MainWorld : Node3D
                 var origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
                 var dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
 
-                // Left Click -> Mine Voxel
+                // Left Click -> Mine Voxel via Universal Kinetic Striker
                 if (mb.ButtonIndex == MouseButton.Left)
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                     {
-                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.Air, IsMine: true));
+                        // Continuous Striker Geometry: base 1.8 kg pickaxe, 14.0 m/s swing velocity scaled by hero work capacity
+                        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeed(ref _colonistHealth);
+                        var pickaxe = StrikerGeometry.CreatePickaxe(
+                            massKg: 1.8f,
+                            velocityMs: 14.0f * MathF.Max(0.2f, workSpeed),
+                            tipAreaMm2: 2.0f,
+                            sharpnessRatio: 0.85f
+                        );
+
+                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.Air, IsMine: true, Striker: pickaxe));
                     }
                 }
                 // Right Click -> Place Voxel (Limestone) in Hero mode
@@ -510,19 +529,50 @@ public partial class MainWorld : Node3D
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
             var publishedPawns = new PawnRenderState[_creatureAgents.Length];
+            var activeCaveIns = new List<DfCaveInEvent>();
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
                 microTick++;
+                activeCaveIns.Clear();
 
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
                 while (_pendingEdits.TryDequeue(out var edit))
                 {
                     if (edit.IsMine)
                     {
-                        if (_voxelWorld.MineVoxel(edit.X, edit.Y, edit.Z, out _))
+                        var key = (edit.X, edit.Y, edit.Z);
+                        _accumulatedMiningDamage.TryGetValue(key, out float priorDamage);
+
+                        var striker = edit.Striker.MassKg > 0.01f ? edit.Striker : StrikerGeometry.CreatePickaxe();
+
+                        if (_voxelWorld.MineVoxelWithStriker(edit.X, edit.Y, edit.Z, in striker, out var minedMaterial, out var outcome, priorDamage))
                         {
                             _needsRemesh = true;
+                            _accumulatedMiningDamage.Remove(key);
+                            _lastMiningFeedback = $"Fractured {minedMaterial}! Applied Shear: {outcome.AppliedShearStressKpa:N0} kPa >= Fracture";
+                            GD.Print($"[Chimera.Mining] {minedMaterial} shattered at ({edit.X},{edit.Y},{edit.Z})! Stress: {outcome.AppliedShearStressKpa:N0} kPa");
+
+                            Span<DfCaveInEvent> caveInSpan = stackalloc DfCaveInEvent[32];
+                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInSpan);
+                            for (int i = 0; i < caveInCount; i++)
+                            {
+                                activeCaveIns.Add(caveInSpan[i]);
+                            }
+                        }
+                        else
+                        {
+                            if (outcome.StrikeType == DfStrikeResultType.Deflected)
+                            {
+                                _lastMiningFeedback = $"Deflected off {minedMaterial}! Shear: {outcome.AppliedShearStressKpa:N0} kPa < Yield";
+                                GD.Print($"[Chimera.Mining] Deflected off {minedMaterial} at ({edit.X},{edit.Y},{edit.Z})");
+                            }
+                            else
+                            {
+                                _accumulatedMiningDamage[key] = priorDamage + outcome.DamageDealt;
+                                _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%)";
+                                GD.Print($"[Chimera.Mining] Chipped {minedMaterial} at ({edit.X},{edit.Y},{edit.Z}) (Progress: {outcome.ExcavationProgress * 100:F0}%)");
+                            }
                         }
                     }
                     else
@@ -530,6 +580,12 @@ public partial class MainWorld : Node3D
                         if (_voxelWorld.PlaceVoxel(edit.X, edit.Y, edit.Z, edit.Material))
                         {
                             _needsRemesh = true;
+                            Span<DfCaveInEvent> caveInSpan = stackalloc DfCaveInEvent[32];
+                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInSpan, scanRadius: 4, scanHeight: 4);
+                            for (int i = 0; i < caveInCount; i++)
+                            {
+                                activeCaveIns.Add(caveInSpan[i]);
+                            }
                         }
                     }
                 }
@@ -584,7 +640,8 @@ public partial class MainWorld : Node3D
                     dirtyMeshes: dirtyMeshes,
                     pawns: publishedPawns,
                     environment: projectedEnv,
-                    heroKinematicState: _heroKinematicBody);
+                    heroKinematicState: _heroKinematicBody,
+                    caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null);
 
                 _snapshotBuffer.Publish(updated);
             }
@@ -670,6 +727,24 @@ public partial class MainWorld : Node3D
         {
             var snapshot = _snapshotBuffer.Current;
             _cameraController.ApplyAuthoritativeHeroState(snapshot.HeroKinematicState);
+
+            // Cave-In Telemetry & Alert Banner
+            if (snapshot.CaveInEvents.Count > 0)
+            {
+                float totalJoules = 0;
+                for (int i = 0; i < snapshot.CaveInEvents.Count; i++)
+                {
+                    totalJoules += snapshot.CaveInEvents[i].KineticEnergyJoules;
+                }
+
+                if (_alertBanner != null)
+                {
+                    _alertBanner.Visible = true;
+                    _alertBanner.Text = $"⚠ STRUCTURAL CAVE-IN COLLAPSE! {snapshot.CaveInEvents.Count} BLOCKS FELL ({totalJoules:N0} J) — IMPACT DEBRIS ON FLOOR";
+                    _alertBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.35f, 0.15f));
+                }
+                GD.Print($"[MainWorld] DF Cave-in collapse triggered! {snapshot.CaveInEvents.Count} blocks fell ({totalJoules:F1} J).");
+            }
         }
 
         // 3. Update Bayer-Dithered Ray Roof Cutaway Uniforms
@@ -796,7 +871,8 @@ public partial class MainWorld : Node3D
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
-                $"Actions: [Left-Click] Mine Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
+                $"Striker Mining: {_lastMiningFeedback}\n" +
+                $"Actions: [Left-Click] Kinetic Strike Voxel (Shear Stress / Cave-In) | [Right-Click] Place Voxel (Hero Mode)\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }

@@ -158,6 +158,13 @@ No upgrade, new skill, or architectural optimization is adopted or merged into p
 4. 📐 **Design & Invariant Alignment Officer (`reference-coordinator`):** *Does it align 100% with the Master PRD and the 4 unbreakable invariants (zero Godot in Core, 60Hz ticks, 0-alloc DoD, lock-free double buffering)?*
 5. ⚖️ **Risk vs. Reward Arbiter:** *Is the implementation overhead and complexity justified by the payoff? What are the edge failure modes?*
 
+### Zero Silent Rejection Policy (Mandatory User Escalation)
+No LLM, Panel of Experts seat, or swarm subagent may unilaterally reject, drop, or silently omit any requested feature, mechanic, or architectural proposal:
+1. **Never Discard in Silence:** If an LLM or Panel identifies critical risks, invariant conflicts, or high complexity with a feature, it is strictly forbidden from silently omitting or rejecting it.
+2. **Mandatory User Escalation:** The agent MUST explicitly present the concern to the user: state the exact technical friction, lay out viable engineering mitigations or alternative architectures, and ask the user for the final decision.
+3. **Supreme User Authority:** The USER holds absolute executive authority over all feature inclusions and trade-offs. Agents serve as advisors, analyzers, and sparring partners—they warn and suggest, but NEVER unilaterally veto or drop features without user approval.
+
+
 ### Meta-Assessment: Scanning & Research Ability Self-Audit
 Alongside the workspace scan, the agent audits its own cognitive and information-retrieval performance:
 - Are file reads targeted to avoid context token waste? (e.g. Using AST symbol extractors vs dumping whole files)

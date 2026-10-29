@@ -115,6 +115,178 @@ public sealed class VoxelWorld : IVoxelVolume
         return SetVoxel(worldX, worldY, worldZ, Voxel.Air);
     }
 
+    /// <summary>
+    /// Attempts to excavate a solid voxel at WORLD coordinates using continuous striker geometry.
+    /// Evaluates shear stress: tau = (momentum * sharpness) / (area * dt) via UniversalKineticStrikerEngine.
+    /// Incorporates acoustic impedance contact duration, residual micro-fissure strain accumulation in Voxel.CustomData,
+    /// and Newton's third law work-hardening wear.
+    /// Returns true if the block was successfully fractured and removed.
+    /// </summary>
+    public bool MineVoxelWithStriker(
+        int worldX,
+        int worldY,
+        int worldZ,
+        in StrikerGeometry striker,
+        out MaterialId minedMaterial,
+        out VoxelExcavationOutcome outcome,
+        float priorAccumulatedDamage = 0.0f,
+        float shearThresholdModifier = 1.0f)
+    {
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsAir)
+        {
+            minedMaterial = MaterialId.None;
+            outcome = default;
+            return false;
+        }
+
+        minedMaterial = current.Material;
+        var targetProps = MaterialRegistry.GetProperties(current.Material);
+
+        // 1. Calculate acoustic impedance contact duration: dt = 2.0 * R_tip / sqrt(E_target / rho_target), clamped to [0.2ms..3.0ms]
+        float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in striker, in targetProps);
+
+        // 2. Read prior micro-fissure plastic strain from Voxel.CustomData if priorAccumulatedDamage is unspecified
+        float effectivePriorDamage = priorAccumulatedDamage;
+        if (effectivePriorDamage <= 0.0f && current.CustomData > 0)
+        {
+            float targetFracture = MathF.Max(1.0f, targetProps.ShearFracture * MathF.Max(0.1f, shearThresholdModifier));
+            effectivePriorDamage = (current.CustomData / 255.0f) * targetFracture;
+        }
+
+        outcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
+            in striker,
+            in targetProps,
+            effectivePriorDamage,
+            shearThresholdModifier,
+            dt
+        );
+
+        if (outcome.IsExcavated)
+        {
+            return SetVoxel(worldX, worldY, worldZ, Voxel.Air);
+        }
+
+        // Sub-fracture strike (tau_yield <= tau < tau_fracture): write residual micro-fissure strain into Voxel.CustomData
+        if (outcome.StrikeType == DfStrikeResultType.PlasticDeformation)
+        {
+            byte residualStrain = outcome.ResidualStrainByte;
+            if (residualStrain > current.CustomData)
+            {
+                SetVoxel(worldX, worldY, worldZ, current.WithCustomData(residualStrain));
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Overload evaluating voxel excavation and applying Newton's third law to the striker geometry:
+    /// striking rock with hardness exceeding striker material hardness dulls SharpnessRatio proportionally
+    /// to transferred impulse.
+    /// </summary>
+    public bool MineVoxelWithStriker(
+        int worldX,
+        int worldY,
+        int worldZ,
+        in StrikerGeometry striker,
+        out MaterialId minedMaterial,
+        out VoxelExcavationOutcome outcome,
+        out StrikerGeometry resultingStriker,
+        float priorAccumulatedDamage = 0.0f,
+        float shearThresholdModifier = 1.0f,
+        float dullingCoefficient = UniversalKineticStrikerEngine.DefaultDullingCoefficient)
+    {
+        bool mined = MineVoxelWithStriker(
+            worldX,
+            worldY,
+            worldZ,
+            in striker,
+            out minedMaterial,
+            out outcome,
+            priorAccumulatedDamage,
+            shearThresholdModifier
+        );
+
+        if (minedMaterial != MaterialId.None)
+        {
+            var targetProps = MaterialRegistry.GetProperties(minedMaterial);
+            resultingStriker = UniversalKineticStrikerEngine.ApplyNewtonThirdLawDulling(
+                in striker,
+                in targetProps,
+                outcome.TransferredMomentum,
+                dullingCoefficient
+            );
+        }
+        else
+        {
+            resultingStriker = striker;
+        }
+
+        return mined;
+    }
+
+    /// <summary>
+    /// Impacts a solid voxel at world coordinates with a high-kinetic projectile or falling boulder:
+    /// Evaluates shear stress via UniversalKineticStrikerEngine.
+    /// If tau >= ShearFracture, the voxel fractures into Air and generates secondary unmanaged shrapnel
+    /// fragments carrying remaining kinetic energy along the surface reflection normal.
+    /// Returns true if the voxel was fractured and excavated. Zero heap allocations.
+    /// </summary>
+    public bool ImpactVoxelWithHighKineticProjectile(
+        int worldX,
+        int worldY,
+        int worldZ,
+        in StrikerGeometry striker,
+        in System.Numerics.Vector3 impactNormal,
+        Span<ShrapnelFragment> outShrapnel,
+        out MaterialId minedMaterial,
+        out VoxelExcavationOutcome outcome,
+        out int shrapnelCount,
+        float priorAccumulatedDamage = 0.0f,
+        float shearThresholdModifier = 1.0f)
+    {
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsAir)
+        {
+            minedMaterial = MaterialId.None;
+            outcome = default;
+            shrapnelCount = 0;
+            return false;
+        }
+
+        minedMaterial = current.Material;
+        var targetProps = MaterialRegistry.GetProperties(current.Material);
+        var rockTensor = targetProps.ToDfMaterialTensor();
+        var impactPos = new System.Numerics.Vector3(worldX + 0.5f, worldY + 0.5f, worldZ + 0.5f);
+
+        outcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
+            in striker,
+            in targetProps,
+            priorAccumulatedDamage,
+            shearThresholdModifier
+        );
+
+        shrapnelCount = 0;
+        if (outcome.StrikeType == DfStrikeResultType.Shattered && outcome.IsExcavated)
+        {
+            SetVoxel(worldX, worldY, worldZ, Voxel.Air);
+
+            shrapnelCount = UniversalKineticStrikerEngine.GenerateRockShatterShrapnel(
+                in striker,
+                in rockTensor,
+                impactPos,
+                impactNormal,
+                outShrapnel,
+                sourceMaterialCode: (ushort)current.Material
+            );
+
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Places a solid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
     /// <returns>True if the voxel was placed.</returns>
     public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material)

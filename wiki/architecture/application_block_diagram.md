@@ -159,6 +159,30 @@ classDiagram
         +bool IsGrounded
     }
 
+    class PhysicalGrappleJoint {
+        <<struct>>
+        +ulong AttackerEntityId
+        +ulong DefenderEntityId
+        +float RestDistanceMeters
+        +float SpringStiffnessK
+        +float DampingCoefficient
+        +EvaluateTension(posA, velA, posD, velD, out tension) Vector3
+        +CalculateDisplacements(force, massA, massD, dt, out dispA, out dispD) void
+    }
+
+    class DfTwistingBiteEvaluator {
+        +EvaluateBiteTorque(ref bodyPart, biteForceN, twistTorqueNm, radiusM, toughness) DfWoundOutcome$
+    }
+
+    class SeveredVoxelGibEntity {
+        <<struct>>
+        +ulong FormerOwnerEntityId
+        +byte PartId
+        +Vector3 Position
+        +Vector3 Velocity
+        +StepPhysics(world, dt, gravity) float
+    }
+
     %% Ecology & Realization Subsystem
     class EcologyRealizer {
         -RealizedBehaviorState[] _internalStates
@@ -262,6 +286,80 @@ classDiagram
         +StepScrewPumps(DfSubterraneanHydrologyEngine) int
     }
 
+    class DfCaveInEvent {
+        <<struct>>
+        +int X
+        +int Y
+        +int Z
+        +ushort MaterialCode
+        +float KineticEnergyJoules
+        +bool TriggeredCollapse
+        +int ImpactY
+        +float FallDistanceMeters
+    }
+
+    class DfStructuralIntegrityScanner {
+        +CalculateMaxUnsupportedSpan(in DfMaterialTensor, float)$ float
+        +CalculateMaxUnsupportedSpan(MaterialId, float)$ float
+        +CheckStructuralIntegrity(IVoxelVolume, int, int, int, out int, out float, int)$ bool
+        +ScanAndExecuteCaveIns(VoxelWorld, int, int, int, Span~DfCaveInEvent~, int, int)$ int
+    }
+
+    class StrikerGeometry {
+        <<struct>>
+        +float MassKg
+        +float VelocityMs
+        +float ContactAreaMm2
+        +float SharpnessRatio
+        +float BallisticDragCoefficient
+        +float SectionalDensity
+        +float Momentum
+        +float KineticEnergyJoules
+        +CalculateDragDeceleration(float)$ float
+    }
+
+    class ShrapnelFragment {
+        <<struct>>
+        +Vector3 Position
+        +Vector3 Velocity
+        +float MassKg
+        +float ContactAreaMm2
+        +float SharpnessRatio
+        +float BallisticDragCoefficient
+        +float SectionalDensity
+        +ushort SourceMaterialId
+        +ToStrikerGeometry() StrikerGeometry
+        +Step(float, float, float) ShrapnelFragment
+    }
+
+    class UniversalKineticStrikerEngine {
+        +CalculateShearStressKpa(in StrikerGeometry, float)$ float
+        +EvaluateVoxelExcavation(in StrikerGeometry, in DfMaterialTensor, float, float, float)$ VoxelExcavationOutcome
+        +EvaluateAnatomicalStrike(ref DfBodyPartAnatomy, in StrikerGeometry, float, float, float)$ DfWoundOutcome
+        +GenerateRockShatterShrapnel(in StrikerGeometry, in DfMaterialTensor, Vector3, Vector3, Span~ShrapnelFragment~, ushort, float, float)$ int
+        +EvaluateShrapnelAnatomicalStrike(ref DfBodyPartAnatomy, in ShrapnelFragment, float, float)$ DfWoundOutcome
+    }
+
+    class DfSiegeProjectile {
+        <<struct>>
+        +uint ProjectileId
+        +DfSiegeEngineType Type
+        +ushort MaterialId
+        +float MassKg
+        +Vector3 Position
+        +Vector3 Velocity
+        +bool IsActive
+        +ToStrikerGeometry() StrikerGeometry
+    }
+
+    class DfSiegeBallisticsEngine {
+        +Windup(ref DfSiegeEngineState)$ bool
+        +Fire(ref DfSiegeEngineState, out DfSiegeProjectile, uint, float)$ bool
+        +Step(Span~DfSiegeProjectile~, float, float, float)$ void
+        +SimulatePiercing(ref DfSiegeProjectile, float, float)$ bool
+        +ImpactSolidRock(ref DfSiegeProjectile, in DfMaterialTensor, in Vector3, Span~ShrapnelFragment~, Span~DfBodyPartAnatomy~, ReadOnlySpan~Vector3~, Span~DfWoundOutcome~, out VoxelExcavationOutcome)$ int
+    }
+
     %% Relationships
     VoxelWorld ..|> IVoxelVolume
     VoxelWorld *-- VoxelChunk
@@ -274,6 +372,12 @@ classDiagram
     ShelterEvacuationController ..> EnvironmentalHazardCycle : Responds to
     DfAnatomicalDamageEvaluator ..> DfBodyPartAnatomy : Updates
     DfMechanicalPowerGrid ..> DfSubterraneanHydrologyEngine : Pumps fluid
+    DfStructuralIntegrityScanner ..> VoxelWorld : Evaluates support & executes collapses
+    DfStructuralIntegrityScanner ..> DfCaveInEvent : Emits
+    UniversalKineticStrikerEngine ..> StrikerGeometry : Evaluates shear stress
+    UniversalKineticStrikerEngine ..> ShrapnelFragment : Generates on tau >= Fracture
+    DfSiegeProjectile ..> StrikerGeometry : Converts to continuous continuum
+    DfSiegeBallisticsEngine ..> UniversalKineticStrikerEngine : Evaluates rock impacts and shrapnel
 ```
 
 ---

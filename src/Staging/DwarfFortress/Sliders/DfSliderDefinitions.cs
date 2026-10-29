@@ -45,13 +45,23 @@ public static class DfSliderDefinitions
     public const ushort SiegeEngineTensionForceSliderId = 525;
     public const ushort BallistaPiercingMomentumLossSliderId = 526;
 
-    // Atmospheric Weather, Fluvial Hydrology & Engineering (527-532)
+    // Atmospheric Weather, Fluvial Hydrology & Engineering (527-533)
     public const ushort PrecipitationDensitySliderId = 527;
     public const ushort EvilWeatherFrequencySliderId = 528;
     public const ushort FluvialErosionRateSliderId = 529;
     public const ushort DrainageBasinThresholdSliderId = 530;
     public const ushort BridgeOperationSpeedSliderId = 531;
     public const ushort PressurePlateSensitivitySliderId = 532;
+    public const ushort StrikerDullingRateModifier = 533;
+
+    // Metallurgy, Brewing, Diplomacy & Procedural Beasts (534-540)
+    public const ushort SmeltingReactionRateSliderId = 534;
+    public const ushort FluxCatalysisEfficiencySliderId = 535;
+    public const ushort FermentationKineticsSliderId = 536;
+    public const ushort DwarvenAlcoholDependencySliderId = 537;
+    public const ushort CaravanWagonCapacitySliderId = 538;
+    public const ushort DiplomaticFrictionRateSliderId = 539;
+    public const ushort ProceduralBeastThreatSliderId = 540;
 
     /// <summary>
     /// Evaluates continuous scalar modifier for a given slider value [0.0..1.0].
@@ -94,6 +104,14 @@ public static class DfSliderDefinitions
             DrainageBasinThresholdSliderId => 0.2f + (clamped * 1.8f),         // 0.2x to 2.0x basin threshold
             BridgeOperationSpeedSliderId => 0.5f + (clamped * 2.5f),           // 0.5x to 3.0x transition speed
             PressurePlateSensitivitySliderId => 0.2f + (clamped * 1.8f),       // 0.2x to 2.0x plate trigger sensitivity
+            StrikerDullingRateModifier => 0.1f + (clamped * 4.9f),             // 0.1x to 5.0x wear rate
+            SmeltingReactionRateSliderId => 0.1f + (clamped * 2.9f),           // 0.1x to 3.0x reaction speed
+            FluxCatalysisEfficiencySliderId => 0.5f + (clamped * 1.5f),        // 0.5x to 2.0x flux purification
+            FermentationKineticsSliderId => 0.1f + (clamped * 2.9f),           // 0.1x to 3.0x brewing speed
+            DwarvenAlcoholDependencySliderId => 0.2f + (clamped * 1.8f),       // 0.2x to 2.0x sobriety penalty
+            CaravanWagonCapacitySliderId => 0.5f + (clamped * 2.5f),           // 0.5x to 3.0x trade capacity
+            DiplomaticFrictionRateSliderId => 0.2f + (clamped * 4.8f),         // 0.2x to 5.0x tension escalation
+            ProceduralBeastThreatSliderId => 0.2f + (clamped * 4.8f),          // 0.2x to 5.0x titan mass
             _ => 1.0f
         };
     }

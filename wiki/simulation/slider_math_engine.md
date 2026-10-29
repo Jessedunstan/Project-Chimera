@@ -81,3 +81,27 @@ The shader calculates blackbody chromaticity along the Planckian locus, shifting
 - $500\text{ K} - 1200\text{ K}$: Dull red to cherry red glow.
 - $1200\text{ K} - 3000\text{ K}$: Bright orange to incandescent yellow.
 - $3000\text{ K} +$: Blinding white-hot incandescence.
+
+---
+
+## 5. Acoustic Impedance & Work-Hardening Fatigue Continuum
+
+Mechanical kinetic impacts, tool strikes, and voxel excavation operate along continuous physical sliders:
+
+### 1. Acoustic Impedance Contact Duration ($dt$):
+$$dt = \text{clamp}\left( \frac{2.0 \cdot R_{\text{tip}}}{\sqrt{E_{\text{target}} / \rho_{\text{target}}}}, 0.0002\text{ s}, 0.0030\text{ s} \right)$$
+Deceleration duration $dt$ scales continuously between $0.2\text{ ms}$ (supersonic shockwave in stiff rock/metal) and $3.0\text{ ms}$ (cushioned deceleration in soft soils).
+
+### 2. Work-Hardening Striker Degradation (Newton's Third Law):
+$$\Delta \text{Sharpness} = k_{\text{dull}} \cdot \text{Slider}(533) \cdot J \cdot \left(\frac{H_{\text{target}} - H_{\text{striker}}}{H_{\text{target}}}\right)$$
+Where $H = \text{ImpactYield}$ (indentation hardness in $kPa$) and $J$ is transferred impulse in $N \cdot s$.
+
+### 3. Dedicated Macro Striker Sliders (Block 526–533):
+- `526`: `StrikerMassMultiplier` ($0.2\times$ to $3.0\times$)
+- `527`: `StrikerVelocityMultiplier` ($0.2\times$ to $3.0\times$)
+- `528`: `StrikerSharpnessMultiplier` ($0.1\times$ to $4.0\times$)
+- `529`: `ExcavationShearThresholdModifier` ($0.5\times$ to $2.0\times$)
+- `530`: `AnatomicalShearToughnessModifier` ($0.5\times$ to $2.0\times$)
+- `531`: `StrikerDragMultiplier` ($0.2\times$ to $3.0\times$)
+- `532`: `ShrapnelDispersionMultiplier` ($0.2\times$ to $3.0\times$)
+- `533`: `StrikerDullingRateModifier` ($0.1\times$ to $5.0\times$)

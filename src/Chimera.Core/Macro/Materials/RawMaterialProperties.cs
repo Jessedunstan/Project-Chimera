@@ -122,6 +122,18 @@ public readonly struct RawMaterialProperties : IEquatable<RawMaterialProperties>
     public float CompressiveYoungsModulusPa => CalculateYoungsModulusPa(CompressiveYield, CompressiveStrainAtYield);
 
     /// <summary>
+    /// Material indentation hardness in kPa, directly measuring yield resistance to plastic indentation/crushing.
+    /// </summary>
+    public float Hardness => ImpactYield;
+
+    /// <summary>
+    /// Longitudinal acoustic speed in meters per second: c = sqrt(E / rho).
+    /// </summary>
+    public float AcousticSpeedMs => SolidDensity > 0.01f && TensileYoungsModulusPa > 0.01f
+        ? MathF.Sqrt(TensileYoungsModulusPa / SolidDensity)
+        : 3000.0f;
+
+    /// <summary>
     /// Converts Dwarf Fortress Degrees Urist to Kelvin:
     /// T_K = (T_U - 10000) / 1.8 + 273.15
     /// </summary>
@@ -223,6 +235,44 @@ public readonly struct RawMaterialProperties : IEquatable<RawMaterialProperties>
             BoilingPointK,
             friction,
             tensileYieldMpa
+        );
+    }
+
+    /// <summary>
+    /// Converts this raw property set into a full 6-tensor DfMaterialTensor struct.
+    /// </summary>
+    public DfMaterialTensor ToDfMaterialTensor()
+    {
+        return new DfMaterialTensor(
+            materialCode: (ushort)Id,
+            category: (byte)Category,
+            flags: 0,
+            solidDensity: SolidDensity,
+            specificHeat: SpecificHeat,
+            meltingPointK: MeltingPointK,
+            boilingPointK: BoilingPointK,
+            ignitePointK: 0f,
+            heatDamagePointK: 0f,
+            coldDamagePointK: 0f,
+            impactYield: ImpactYield,
+            impactFracture: ImpactFracture,
+            impactStrainAtYield: ImpactStrainAtYield,
+            compressiveYield: CompressiveYield,
+            compressiveFracture: CompressiveFracture,
+            compressiveStrainAtYield: CompressiveStrainAtYield,
+            tensileYield: TensileYield,
+            tensileFracture: TensileFracture,
+            tensileStrainAtYield: TensileStrainAtYield,
+            torsionYield: ShearYield,
+            torsionFracture: ShearFracture,
+            torsionStrainAtYield: ShearStrainAtYield,
+            shearYield: ShearYield,
+            shearFracture: ShearFracture,
+            shearStrainAtYield: ShearStrainAtYield,
+            bendingYield: TensileYield,
+            bendingFracture: TensileFracture,
+            bendingStrainAtYield: TensileStrainAtYield,
+            maxEdge: MaxEdge
         );
     }
 

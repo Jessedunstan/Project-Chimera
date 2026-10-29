@@ -26,8 +26,8 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 12
-    "🟡 Core Ready (Presentation Hook In Flight)" : 5
+    "🟢 Fully Rendered & Verified" : 15
+    "🟡 Core Ready (Presentation Hook In Flight)" : 3
     "⚪ Simulation Staged / Planned" : 4
 ```
 
@@ -39,13 +39,13 @@ pie title Presentation Actualization Status
 | Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
 |---|---|---|---|---|
 | **Sparse 16x16x16 Voxel Chunks** | `VoxelWorld.cs`, `VoxelChunk.cs` | `VoxelWorldPresentation.cs`, `VoxelChunkNode.cs` | 🟢 Fully Rendered | Meshed via `GreedyVoxelMesher` ($85\%$ polygon reduction). |
-| **Fast 3D DDA Raycasting** | `VoxelRaycast.cs` | `MainWorld._UnhandledInput` | 🟢 Fully Rendered | Left-click mining and right-click voxel placement active. |
+| **Fast 3D DDA & Kinetic Striker Mining** | `VoxelRaycast.cs`, `UniversalKineticStrikerEngine.cs` | `MainWorld._UnhandledInput`, `MainWorld.cs` | 🟢 Fully Rendered | Continuous `StrikerGeometry` mining via `MineVoxelWithStriker`, shear stress checks, and DF cave-ins. |
 | **Swept AABB Kinematics** | `AabbVoxelCollider.cs` | `CameraController.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Simulation-authoritative movement bridge active at 60 Hz. |
 | **1-Block Auto-Step-Up** | `AabbVoxelCollider.cs` | `CameraController.cs` | 🟢 Fully Rendered | Swept obstacle detection elevates body onto 1-block steps. |
 | **Minecraft Java Bounding Box** | `KinematicBodyState.cs` | `CameraController.HeroAvatar` | 🟢 Fully Rendered | $0.58\text{m} \times 1.55\text{m}$, $1.38\text{m}$ eye level, $28\text{ m/s}^2$ gravity. |
-| **Z-Level Cutaway Slicing** | `VoxelWorld.cs` | `voxel_terrain.gdshader` | 🟡 In Flight (Option B) | GPU-based discard slicing (`u_slice_y`) and top-face dark caps. |
-| **Bayer 4x4 Dithered Roof Cutaway** | `VoxelWorld.cs` | `voxel_terrain.gdshader` | 🟡 In Flight (Option B) | Ray tube dither dissolve with back-wall and floor protection. |
-| **Hero Possession & Ride-Along AI** | `PawnJobDriver3D.cs` | `CameraController.cs` | 🟡 In Flight (Option C) | Seamless swap to pawn with ride-along until user input. |
+| **Z-Level Cutaway Slicing** | `VoxelWorld.cs` | `voxel_terrain.gdshader`, `MainWorld.cs` | 🟢 Fully Rendered | GPU-based discard slicing (`u_slice_y`) and horizontal top-face dark caps (`Q/E`, `Ctrl+Wheel`). |
+| **Bayer 4x4 Dithered Roof Cutaway** | `VoxelWorld.cs` | `voxel_terrain.gdshader`, `MainWorld.cs` | 🟢 Fully Rendered | Ray tube dither dissolve with strictly protected floor and back walls. |
+| **Hero Possession & Ride-Along AI** | `PawnJobDriver3D.cs` | `CameraController.cs` | 🟢 Fully Rendered | Seamless possession with ride-along AI and Isometric focus lock (`L` key). |
 
 ---
 
@@ -53,10 +53,10 @@ pie title Presentation Actualization Status
 | Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
 |---|---|---|---|---|
 | **Material Tensors & Manifest** | `DfMaterialTensor.cs`, `DfMaterialManifest.cs` | `voxel_terrain.gdshader` (Albedo/Roughness) | 🟢 Fully Rendered | Material colors and physical roughness mapped onto voxels. |
-| **Structural Integrity & Cave-Ins** | `DfStructuralIntegrityScanner.cs` | `MainWorld._pendingEdits` | 🟡 Core Ready (Step 2) | Ready to trigger falling voxel debris and dust clouds on mine. |
+| **Structural Integrity & Cave-Ins** | `DfStructuralIntegrityScanner.cs` | `MainWorld._pendingEdits`, `WorldRenderSnapshot.CaveInEvents` | 🟢 Fully Rendered | Connected to interactive mining; no-floating-blocks invariant enforced; falling debris simulation with kinetic energy $E_k = m g h$ landed on floor as rubble pile and emitted in `WorldRenderSnapshot`. |
 | **Subterranean Hydrology (0–7 Fluid)** | `DfSubterraneanHydrologyEngine.cs` | `WorldRenderSnapshot.Environment` | 🟡 Core Ready | Ready to stream fluid cellular surfaces to Godot mesher. |
 | **Thermodynamics & Heat Diffusion** | `DfThermodynamicsEngine.cs` | `voxel_terrain.gdshader` (Emission) | 🟢 Fully Rendered | Thermal radiance and incandescent glow active in shader. |
-| **Tissue Anatomy & Damage Tensors** | `DfBodyPartAnatomy.cs`, `DfTissueLayer.cs` | `HumanoidVoxelRigNode.cs` | 🟡 Core Ready | Ready to bind fractured tibia to procedural limping locomotion. |
+| **Tissue Anatomy & Damage Tensors** | `DfBodyPartAnatomy.cs`, `DfAnatomicalDamageEvaluator.cs` | `HumanoidVoxelRigNode.cs`, `SeveredVoxelLimbNode.cs`, `severed_tissue_cap.gdshader` | 🟢 Fully Rendered | Procedural contact combat IK, dismemberment unparenting, and concentric tissue cap shader active. |
 | **Rotational Power Grids & Minecarts** | `DfMechanicalPowerGrid.cs`, `DfMinecart.cs` | Presentation Node Pending | ⚪ Staged | Visual gear rotations and 3D track mesh rendering planned. |
 
 ---
@@ -68,6 +68,7 @@ pie title Presentation Actualization Status
 | **Mental Break State Machine** | `AdvancedMentalBreakSystem.cs` | Emissive Alert & Rig Animation | 🟢 Fully Rendered | Displays break state in HUD; triggers procedural agitated swing. |
 | **3D Need-Driven Job Driver** | `PawnJobDriver3D.cs` | `MainWorld.cs` (60Hz Worker Loop) | 🟢 Fully Rendered | Colonist autonomously walks between dining table, bed, shrine. |
 | **Compound Voxel Humanoid Rig** | `PawnVoxelRigDescriptor.cs` | `HumanoidVoxelRigNode.cs` | 🟢 Fully Rendered | 6 articulated cuboid boxes with shoulder/hip procedural swings. |
+| **Procedural Contact IK & Dismemberment** | `WorldRenderSnapshot.cs`, `DfAnatomicalDamageEvaluator.cs` | `ProceduralContactIkSolver.cs`, `HumanoidVoxelRigNode.cs`, `SeveredVoxelLimbNode.cs` | 🟢 Fully Rendered | Two-bone analytical IK for hands, cranial/jaw bite aiming to defender sockets, dynamic unparenting with swept AABB tumbling. |
 | **Runic Grafts & Fantasy Alchemy** | `RunicAugmentationRegistry.cs` | Rig Shader & Telemetry | 🟡 Core Ready | Efficiency multipliers live; visual graft models staged. |
 
 ---

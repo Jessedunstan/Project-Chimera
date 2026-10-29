@@ -86,6 +86,13 @@ public enum SliderId : ushort
     EcologyAquaticPropulsionForce = 418,
     EcologyBuoyancyFactor = 419,
     EcologySubmersionTolerance = 420,
+    EcologyDropbugAmbushRadius = 421,
+    EcologyCentipedeShockVoltage = 422,
+    EcologyCentipedeCarapaceHardness = 423,
+    EcologyVultureWingFlapLift = 424,
+    EcologyVultureHarpoonWinchSpeed = 425,
+    EcologyScavengerKarmaScore = 426,
+    EcologySpearThrowVelocity = 427,
 
     // --- Macro Geology, Stratigraphy & Subterranean Hydrology (500 - 599) ---
     GeologyAge = 500,
@@ -105,10 +112,19 @@ public enum SliderId : ushort
     MoodInsanityBerserkRatio = 524,
     SiegeEngineTensionForce = 525,
 
-    // --- Universal Kinetic Striker & Material Stress (526 - 535) ---
+    // --- Universal Kinetic Striker & Material Stress (526 - 533) ---
     StrikerMassMultiplier = 526,
     StrikerVelocityMultiplier = 527,
     StrikerSharpnessMultiplier = 528,
     ExcavationShearThresholdModifier = 529,
-    AnatomicalShearToughnessModifier = 530
+    AnatomicalShearToughnessModifier = 530,
+    StrikerDragMultiplier = 531,
+    ShrapnelDispersionMultiplier = 532,
+    StrikerDullingRateModifier = 533,
+
+    // --- Physical Combat, Grappling & Fracture (534 - 540) ---
+    CombatGrappleStiffness = 534,
+    CombatGrappleDamping = 535,
+    CombatBiteTorqueMultiplier = 536,
+    CombatTwistShearFractureMultiplier = 537
 }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Numerics;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 
@@ -109,6 +110,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public KinematicBodyState HeroKinematicState { get; }
     public IReadOnlyList<SeveredLimbRenderEvent> SeveredLimbs { get; }
     public IReadOnlyList<ProceduralIkTarget> CombatIkTargets { get; }
+    public IReadOnlyList<DfCaveInEvent> CaveInEvents { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -118,7 +120,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         EnvironmentalRenderState environment = default,
         KinematicBodyState heroKinematicState = default,
         IReadOnlyList<SeveredLimbRenderEvent>? severedLimbs = null,
-        IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null)
+        IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null,
+        IReadOnlyList<DfCaveInEvent>? caveInEvents = null)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -128,5 +131,6 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         HeroKinematicState = heroKinematicState;
         SeveredLimbs = severedLimbs ?? System.Array.Empty<SeveredLimbRenderEvent>();
         CombatIkTargets = combatIkTargets ?? System.Array.Empty<ProceduralIkTarget>();
+        CaveInEvents = caveInEvents ?? System.Array.Empty<DfCaveInEvent>();
     }
 }
