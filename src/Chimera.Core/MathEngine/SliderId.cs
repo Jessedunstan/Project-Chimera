@@ -103,5 +103,12 @@ public enum SliderId : ushort
     StrangeMoodFrequency = 522,
     ArtifactValueMultiplier = 523,
     MoodInsanityBerserkRatio = 524,
-    SiegeEngineTensionForce = 525
+    SiegeEngineTensionForce = 525,
+
+    // --- Universal Kinetic Striker & Material Stress (526 - 535) ---
+    StrikerMassMultiplier = 526,
+    StrikerVelocityMultiplier = 527,
+    StrikerSharpnessMultiplier = 528,
+    ExcavationShearThresholdModifier = 529,
+    AnatomicalShearToughnessModifier = 530
 }

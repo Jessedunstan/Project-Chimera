@@ -33,6 +33,67 @@ public readonly record struct EnvironmentalRenderState(
     float HazardTimeRemainingSeconds);
 
 /// <summary>
+/// Standard anatomical socket identifiers for procedural contact combat IK and dismemberment targeting.
+/// </summary>
+public enum AnatomicalSocketId : byte
+{
+    Head = 0,
+    Jaw = 1,
+    LeftEar = 2,
+    RightEar = 3,
+    Throat = 4,
+    Torso = 5,
+    Heart = 6,
+    LeftShoulder = 7,
+    RightShoulder = 8,
+    LeftHand = 9,
+    RightHand = 10,
+    LeftHip = 11,
+    RightHip = 12,
+    LeftKnee = 13,
+    RightKnee = 14,
+    LeftFoot = 15,
+    RightFoot = 16
+}
+
+/// <summary>
+/// Effector bones articulated by the procedural contact IK solver.
+/// </summary>
+public enum ProceduralIkEffectorType : byte
+{
+    LeftHand = 0,
+    RightHand = 1,
+    Jaw = 2,
+    LeftFoot = 3,
+    RightFoot = 4
+}
+
+/// <summary>
+/// Directs a procedural contact combat IK solver in presentation to drive an attacker effector
+/// towards a defender anatomical socket (e.g., "LeftEar", "Throat", "LeftShoulder").
+/// Unmanaged struct passed via DoubleBufferedSnapshot with zero heap allocations.
+/// </summary>
+public readonly record struct ProceduralIkTarget(
+    ulong AttackerEntityId,
+    ProceduralIkEffectorType Effector,
+    ulong TargetEntityId,
+    AnatomicalSocketId TargetSocket,
+    float Weight = 1.0f);
+
+/// <summary>
+/// Event emitted when an anatomical body part is severed in simulation (e.g. via DfAnatomicalDamageEvaluator).
+/// Informs the presentation layer to dynamically unparent the voxel sub-mesh and spawn an independent tumbling rigid body.
+/// </summary>
+public readonly record struct SeveredLimbRenderEvent(
+    ulong VictimEntityId,
+    byte PartId,
+    Vector3 WorldPosition,
+    Vector3 LinearVelocity,
+    Vector3 AngularVelocity,
+    Vector3 Dimensions,
+    Vector4 BaseColor);
+
+/// <summary>
 /// Immutable state snapshot passed from the pure C# simulation worker to the Godot presentation thread
 /// via <see cref="DoubleBufferedSnapshot{TSnapshot}"/>.
 /// Guarantees lock-free, zero-tear frame reading.
@@ -46,6 +107,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<PawnRenderState> Pawns { get; }
     public EnvironmentalRenderState Environment { get; }
     public KinematicBodyState HeroKinematicState { get; }
+    public IReadOnlyList<SeveredLimbRenderEvent> SeveredLimbs { get; }
+    public IReadOnlyList<ProceduralIkTarget> CombatIkTargets { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -53,7 +116,9 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<ChunkMeshData>? dirtyMeshes = null,
         IReadOnlyList<PawnRenderState>? pawns = null,
         EnvironmentalRenderState environment = default,
-        KinematicBodyState heroKinematicState = default)
+        KinematicBodyState heroKinematicState = default,
+        IReadOnlyList<SeveredLimbRenderEvent>? severedLimbs = null,
+        IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -61,5 +126,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         Pawns = pawns ?? System.Array.Empty<PawnRenderState>();
         Environment = environment;
         HeroKinematicState = heroKinematicState;
+        SeveredLimbs = severedLimbs ?? System.Array.Empty<SeveredLimbRenderEvent>();
+        CombatIkTargets = combatIkTargets ?? System.Array.Empty<ProceduralIkTarget>();
     }
 }

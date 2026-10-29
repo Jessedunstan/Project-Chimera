@@ -197,10 +197,11 @@ All conversations operating within this workspace share this state file. Each co
   - `src/Chimera.Tests/RainWorldStagingTests.cs`: 20 comprehensive unit tests covering all 6 pillars + 3D kinematics + wall/ceiling climbing + sensory occlusion + tongue combat + camouflage + jet leaps + aquatic swimming & buoyancy (**20/20 passing**).
 - **Status:** Staging remediations integrated and tested. Solution test suite: **228/228 passing (100% green)**. Headless Godot boot exit code 0.
 
-### Stream 5: Living Wiki & Architecture Documentation
-- **Focus:** `wiki/`, `docs/PRD_WIKI_SYSTEM.md`
-- **Current Milestone:** Complete living wiki baseline established across 12 articles, C4 diagrams, and waterfall roadmap.
-- **Status:** Fully synchronized with current build and invariants. Atomic doc-sync active on every code modification.
+### Stream 5: Archemedies — Research, Architecture & Combinatorial Ideation Hub (Active)
+- **Focus:** `wiki/`, `docs/`, `.agents/skills/chimera-ideator/`, `docs/PRD_MASTER.md`
+- **Current Milestone:** Enacted universal Rule 13 "Press 1 to Commit" protocol in `AGENTS.md` and `HANDOFF_PROTOCOL.md`; codified `chimera-ideator` combinatorial idea stacking skill in FLOW; formulated procedural 3D DF anatomical combat (Two-Bone Contact IK, Verlet joint wrestling, dynamic voxel rig severance) and the physical tool continuum.
+- **Status:** Verified & synchronized. 240/240 tests passing (100% green). Working tree clean. Ready for continuation in a fresh research session.
+
 
 ### Stream 6: Progress Reporting & Gap Analysis Hub
 - **Focus:** `docs/GAP_ANALYSIS_LATEST.md`, milestone reconciliation, visual progress telemetry.
