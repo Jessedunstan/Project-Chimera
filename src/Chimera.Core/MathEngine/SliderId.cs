@@ -94,7 +94,7 @@ public enum SliderId : ushort
     EcologyScavengerKarmaScore = 426,
     EcologySpearThrowVelocity = 427,
 
-    // --- Macro Geology, Stratigraphy & Subterranean Hydrology (500 - 599) ---
+    // --- Macro Geology, Stratigraphy & Subterranean Hydrology (500 - 540) ---
     GeologyAge = 500,
     GeologyTectonicActivity = 501,
     HydrologyAquiferPermeability = 502,
@@ -104,6 +104,22 @@ public enum SliderId : ushort
     GeologyCavernFrequency = 506,
     HydrologyFlowRate = 507,
     ThermodynamicsAtmosphericConduction = 508,
+
+    // Advanced Anatomy & Engineering Sliders (509 - 514)
+    TissueThicknessMultiplier = 509,
+    BoneMineralization = 510,
+    BleedingRateMultiplier = 511,
+    PainTolerance = 512,
+    MechanicalFriction = 513,
+    FluidPumpCapacity = 514,
+
+    // Minecarts & Subterranean Ecology Sliders (515 - 518)
+    RailFrictionCoefficient = 515,
+    DerailmentSpeedThreshold = 516,
+    FungalGrowthRate = 517,
+    NetherCapChillFactor = 518,
+
+    // Syndromes, Moods & Siege Sliders (519 - 526)
     SyndromeIncubationRate = 519,
     SyndromeSeverityMultiplier = 520,
     MetabolicClearanceRate = 521,
@@ -111,20 +127,38 @@ public enum SliderId : ushort
     ArtifactValueMultiplier = 523,
     MoodInsanityBerserkRatio = 524,
     SiegeEngineTensionForce = 525,
+    BallistaPiercingMomentumLoss = 526,
 
-    // --- Universal Kinetic Striker & Material Stress (526 - 533) ---
-    StrikerMassMultiplier = 526,
-    StrikerVelocityMultiplier = 527,
-    StrikerSharpnessMultiplier = 528,
-    ExcavationShearThresholdModifier = 529,
-    AnatomicalShearToughnessModifier = 530,
-    StrikerDragMultiplier = 531,
-    ShrapnelDispersionMultiplier = 532,
+    // Atmospheric Weather, Fluvial Hydrology & Engineering (527 - 533)
+    PrecipitationDensity = 527,
+    EvilWeatherFrequency = 528,
+    FluvialErosionRate = 529,
+    DrainageBasinThreshold = 530,
+    BridgeOperationSpeed = 531,
+    PressurePlateSensitivity = 532,
     StrikerDullingRateModifier = 533,
 
-    // --- Physical Combat, Grappling & Fracture (534 - 540) ---
-    CombatGrappleStiffness = 534,
-    CombatGrappleDamping = 535,
-    CombatBiteTorqueMultiplier = 536,
-    CombatTwistShearFractureMultiplier = 537
+    // Metallurgy, Brewing, Diplomacy & Procedural Beasts (534 - 540)
+    SmeltingReactionRate = 534,
+    FluxCatalysisEfficiency = 535,
+    FermentationKinetics = 536,
+    DwarvenAlcoholDependency = 537,
+    CaravanWagonCapacity = 538,
+    DiplomaticFrictionRate = 539,
+    ProceduralBeastThreat = 540,
+
+    // --- Universal Kinetic Striker & Material Stress (541 - 547) ---
+    StrikerMassMultiplier = 541,
+    StrikerVelocityMultiplier = 542,
+    StrikerSharpnessMultiplier = 543,
+    ExcavationShearThresholdModifier = 544,
+    AnatomicalShearToughnessModifier = 545,
+    StrikerDragMultiplier = 546,
+    ShrapnelDispersionMultiplier = 547,
+
+    // --- Physical Combat, Grappling & Fracture (548 - 551) ---
+    CombatGrappleStiffness = 548,
+    CombatGrappleDamping = 549,
+    CombatBiteTorqueMultiplier = 550,
+    CombatTwistShearFractureMultiplier = 551
 }

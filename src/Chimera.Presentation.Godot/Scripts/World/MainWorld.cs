@@ -83,6 +83,19 @@ public partial class MainWorld : Node3D
     private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default);
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
     private volatile string _lastMiningFeedback = "Ready (Universal Kinetic Striker: Pickaxe 1.8kg @ 14m/s)";
+    private int _activeHotbarSlot = 1;
+
+    private (string Name, StrikerGeometry Striker) GetActiveStriker(float workSpeed)
+    {
+        float velScale = MathF.Max(0.2f, workSpeed);
+        return _activeHotbarSlot switch
+        {
+            2 => ("Precision Chisel", StrikerGeometry.CreateChisel(velocityMs: 10.0f * velScale)),
+            3 => ("Heavy Warhammer", StrikerGeometry.CreateWarhammer(velocityMs: 11.0f * velScale)),
+            4 => ("Broad Battleaxe", StrikerGeometry.CreateBattleaxe(velocityMs: 15.0f * velScale)),
+            _ => ("Heavy Pickaxe", StrikerGeometry.CreatePickaxe(velocityMs: 14.0f * velScale))
+        };
+    }
 
     private CancellationTokenSource? _simCts;
     private Task? _simTask;

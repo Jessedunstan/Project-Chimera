@@ -146,12 +146,12 @@ public sealed class VoxelWorld : IVoxelVolume
         // 1. Calculate acoustic impedance contact duration: dt = 2.0 * R_tip / sqrt(E_target / rho_target), clamped to [0.2ms..3.0ms]
         float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in striker, in targetProps);
 
-        // 2. Read prior micro-fissure plastic strain from Voxel.CustomData if priorAccumulatedDamage is unspecified
+        // 2. Read prior micro-fissure plastic strain from Voxel.CustomData (bits 0..5) if priorAccumulatedDamage is unspecified
         float effectivePriorDamage = priorAccumulatedDamage;
-        if (effectivePriorDamage <= 0.0f && current.CustomData > 0)
+        if (effectivePriorDamage <= 0.0f && current.CustomData.StrainQuantum > 0)
         {
             float targetFracture = MathF.Max(1.0f, targetProps.ShearFracture * MathF.Max(0.1f, shearThresholdModifier));
-            effectivePriorDamage = (current.CustomData / 255.0f) * targetFracture;
+            effectivePriorDamage = current.CustomData.StrainNormalized * targetFracture;
         }
 
         outcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
@@ -167,13 +167,13 @@ public sealed class VoxelWorld : IVoxelVolume
             return SetVoxel(worldX, worldY, worldZ, Voxel.Air);
         }
 
-        // Sub-fracture strike (tau_yield <= tau < tau_fracture): write residual micro-fissure strain into Voxel.CustomData
+        // Sub-fracture strike (tau_yield <= tau < tau_fracture): write residual micro-fissure strain into Voxel.CustomData (bits 0..5), preserving bits 6..7 mud silt
         if (outcome.StrikeType == DfStrikeResultType.PlasticDeformation)
         {
-            byte residualStrain = outcome.ResidualStrainByte;
-            if (residualStrain > current.CustomData)
+            byte residualStrain6Bit = outcome.ResidualStrain6Bit;
+            if (residualStrain6Bit > current.CustomData.StrainQuantum)
             {
-                SetVoxel(worldX, worldY, worldZ, current.WithCustomData(residualStrain));
+                SetVoxel(worldX, worldY, worldZ, current.WithStrainQuantum(residualStrain6Bit));
             }
         }
 
@@ -429,6 +429,57 @@ public sealed class VoxelWorld : IVoxelVolume
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Gets the subterranean mud silt depth enum (bits 6..7) for the voxel at the specified world coordinate.
+    /// </summary>
+    public MudSiltDepth GetVoxelMudSilt(int worldX, int worldY, int worldZ) =>
+        GetVoxel(worldX, worldY, worldZ).CustomData.MudSilt;
+
+    /// <summary>
+    /// Sets the subterranean mud silt depth (bits 6..7) for the voxel at the specified world coordinate,
+    /// strictly preserving bits 0..5 (residual micro-fissure plastic strain).
+    /// </summary>
+    public bool SetVoxelMudSilt(int worldX, int worldY, int worldZ, MudSiltDepth silt)
+    {
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsAir) return false;
+        return SetVoxel(worldX, worldY, worldZ, current.WithMudSilt(silt));
+    }
+
+    /// <summary>
+    /// Sets the subterranean mud silt level [0..3] (bits 6..7) for the voxel at the specified world coordinate,
+    /// strictly preserving bits 0..5 (residual micro-fissure plastic strain).
+    /// </summary>
+    public bool SetVoxelMudSilt(int worldX, int worldY, int worldZ, byte level)
+    {
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsAir) return false;
+        return SetVoxel(worldX, worldY, worldZ, current.WithMudSiltLevel(level));
+    }
+
+    /// <summary>
+    /// Gets the normalized residual plastic strain [0.0..1.0] (bits 0..5) for the voxel at the specified world coordinate.
+    /// </summary>
+    public float GetVoxelPlasticStrain(int worldX, int worldY, int worldZ) =>
+        GetVoxel(worldX, worldY, worldZ).CustomData.StrainNormalized;
+
+    /// <summary>
+    /// Gets the 6-bit discrete plastic strain quantum [0..63] (bits 0..5) for the voxel at the specified world coordinate.
+    /// </summary>
+    public byte GetVoxelStrainQuantum(int worldX, int worldY, int worldZ) =>
+        GetVoxel(worldX, worldY, worldZ).CustomData.StrainQuantum;
+
+    /// <summary>
+    /// Sets the 6-bit discrete plastic strain quantum [0..63] (bits 0..5) for the voxel at the specified world coordinate,
+    /// strictly preserving bits 6..7 (mud silt depth).
+    /// </summary>
+    public bool SetVoxelStrainQuantum(int worldX, int worldY, int worldZ, byte strainQuantum)
+    {
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsAir) return false;
+        return SetVoxel(worldX, worldY, worldZ, current.WithStrainQuantum(strainQuantum));
     }
 
     private VoxelChunk? FindChunk(ChunkCoord coord)
