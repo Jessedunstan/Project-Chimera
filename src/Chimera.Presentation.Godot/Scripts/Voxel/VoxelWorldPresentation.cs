@@ -16,6 +16,8 @@ public partial class VoxelWorldPresentation : Node3D
 {
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
+    private readonly HashSet<ulong> _activePawnIds = new();
+    private readonly List<ulong> _pawnIdsToRemove = new();
     private ShaderMaterial _terrainMaterial = null!;
     private ulong _lastRenderedMicroTick;
 
@@ -70,11 +72,11 @@ public partial class VoxelWorldPresentation : Node3D
         IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
         if (pawns != null)
         {
-            var activeIds = new HashSet<ulong>();
+            _activePawnIds.Clear();
             for (int i = 0; i < pawns.Count; i++)
             {
                 var p = pawns[i];
-                activeIds.Add(p.EntityId);
+                _activePawnIds.Add(p.EntityId);
 
                 if (p.IsHumanoid)
                 {
@@ -137,25 +139,21 @@ public partial class VoxelWorldPresentation : Node3D
             }
 
             // Remove despawned pawns
-            List<ulong>? toRemove = null;
+            _pawnIdsToRemove.Clear();
             foreach (var kvp in _pawnNodes)
             {
-                if (!activeIds.Contains(kvp.Key))
+                if (!_activePawnIds.Contains(kvp.Key))
                 {
-                    toRemove ??= new List<ulong>();
-                    toRemove.Add(kvp.Key);
+                    _pawnIdsToRemove.Add(kvp.Key);
                 }
             }
 
-            if (toRemove != null)
+            for (int i = 0; i < _pawnIdsToRemove.Count; i++)
             {
-                for (int i = 0; i < toRemove.Count; i++)
+                ulong id = _pawnIdsToRemove[i];
+                if (_pawnNodes.Remove(id, out var node))
                 {
-                    ulong id = toRemove[i];
-                    if (_pawnNodes.Remove(id, out var node))
-                    {
-                        node.QueueFree();
-                    }
+                    node.QueueFree();
                 }
             }
         }

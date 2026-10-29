@@ -103,7 +103,10 @@ public static class AabbVoxelCollider
             flags |= KinematicCollisionFlags.WallX;
         }
 
-        if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, grounded, ref flags))
+        // Only allow step-up on Z if X did not already step up this micro-tick
+        bool allowStepZ = grounded && (flags & KinematicCollisionFlags.SteppedUp) == 0;
+
+        if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, allowStepZ, ref flags))
         {
             v.Z = 0f;
             flags |= KinematicCollisionFlags.WallZ;

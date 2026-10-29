@@ -70,6 +70,10 @@ public partial class MainWorld : Node3D
     private float _rumblePhase;
     private readonly Random _audioRng = new(42);
 
+    private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
+
+    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine);
+
     private CancellationTokenSource? _simCts;
     private Task? _simTask;
     private volatile bool _needsRemesh;
@@ -434,11 +438,7 @@ public partial class MainWorld : Node3D
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                     {
-                        if (_voxelWorld.MineVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out MaterialId mined))
-                        {
-                            GD.Print($"[Chimera] Mined voxel at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}): {mined}");
-                            _needsRemesh = true;
-                        }
+                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.Air, IsMine: true));
                     }
                 }
                 // Right Click -> Place Voxel (Limestone) in Hero mode
@@ -446,11 +446,7 @@ public partial class MainWorld : Node3D
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                     {
-                        if (_voxelWorld.PlaceVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, MaterialId.RockLimestone))
-                        {
-                            GD.Print($"[Chimera] Placed Limestone at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})");
-                            _needsRemesh = true;
-                        }
+                        _pendingEdits.Enqueue(new VoxelEditAction(hit.PlaceX, hit.PlaceY, hit.PlaceZ, MaterialId.RockLimestone, IsMine: false));
                     }
                 }
             }
@@ -467,11 +463,30 @@ public partial class MainWorld : Node3D
             ulong microTick = 0;
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
-            var pawnScratch = new PawnRenderState[_creatureAgents.Length];
+            var publishedPawns = new PawnRenderState[_creatureAgents.Length];
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
                 microTick++;
+
+                // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
+                while (_pendingEdits.TryDequeue(out var edit))
+                {
+                    if (edit.IsMine)
+                    {
+                        if (_voxelWorld.MineVoxel(edit.X, edit.Y, edit.Z, out _))
+                        {
+                            _needsRemesh = true;
+                        }
+                    }
+                    else
+                    {
+                        if (_voxelWorld.PlaceVoxel(edit.X, edit.Y, edit.Z, edit.Material))
+                        {
+                            _needsRemesh = true;
+                        }
+                    }
+                }
 
                 // 60 Hz Micro-tick continuous ecology evaluation with 3D VoxelPathfinder obstacle avoidance
                 _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, _pathfinder);
@@ -508,10 +523,8 @@ public partial class MainWorld : Node3D
                     }
                 }
 
-                // Project creature agent states into presentation structs
-                CreatureRenderProjector.Project(_creatureAgents, pawnScratch, out int written);
-                var publishedPawns = new PawnRenderState[written];
-                Array.Copy(pawnScratch, publishedPawns, written);
+                // Project creature agent states into presentation structs (zero steady-state allocation)
+                CreatureRenderProjector.Project(_creatureAgents, publishedPawns, out int written);
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle);
 

@@ -121,6 +121,12 @@ public partial class CameraController : Node3D
         }
         else
         {
+            if (@event is InputEventMouseButton mb && mb.Pressed && Input.MouseMode != Input.MouseModeEnum.Captured)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+                return;
+            }
+
             HandleHeroInput(@event);
         }
     }
@@ -138,7 +144,7 @@ public partial class CameraController : Node3D
         if (Mode == CameraMode.CommanderOrbit)
         {
             Input.MouseMode = Input.MouseModeEnum.Visible;
-            _commanderTarget = HeroAvatar.Position;
+            _commanderTarget = HeroAvatar.GlobalPosition;
         }
         else
         {
@@ -387,23 +393,12 @@ public partial class CameraController : Node3D
         }
         else if (Mode == CameraMode.HeroThirdPerson)
         {
-            // Third Person: Camera behind avatar looking over shoulder
+            // Third Person: Camera behind avatar along view rotation, eliminating gimbal flip
             Vector3 target = HeroAvatar.GlobalPosition + new Vector3(0f, 1.5f, 0f);
             float dist = 4.5f;
 
-            float cosPitch = Mathf.Cos(_heroPitch);
-            float sinPitch = Mathf.Sin(_heroPitch);
-            float cosYaw = Mathf.Cos(_heroYaw);
-            float sinYaw = Mathf.Sin(_heroYaw);
-
-            Vector3 offset = new Vector3(
-                dist * cosPitch * sinYaw,
-                dist * sinPitch,
-                dist * cosPitch * cosYaw
-            );
-
-            Camera.GlobalPosition = target + offset;
-            Camera.LookAt(target, Vector3.Up);
+            Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
+            Camera.GlobalPosition = target + Camera.GlobalTransform.Basis.Z * dist;
         }
     }
 }
