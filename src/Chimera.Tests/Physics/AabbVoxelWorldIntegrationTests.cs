@@ -240,4 +240,114 @@ public sealed class AabbVoxelWorldIntegrationTests
         Assert.Equal(101UL, readSnapshot.Pawns[0].EntityId);
         Assert.Equal(201UL, readSnapshot.Pawns[1].EntityId);
     }
+
+    [Fact]
+    public void HeroKinematics_SprintInput_DisplacesFurtherThanWalk()
+    {
+        var world = CreateTestVoxelWorldWithFloor(floorY: 0);
+        var halfExtents = new Vector3(0.29f, 0.775f, 0.29f); // Canonical 0.58m x 1.55m
+
+        // Walk 30 ticks (0.5 s)
+        var walkBody = new KinematicBodyState(new Vector3(0f, 1f, 0f), halfExtents);
+        var walkInput = new KinematicInput(
+            moveDirection: new Vector2(1f, 0f),
+            jump: false,
+            moveSpeed: 4.6f,
+            jumpVelocity: 8.65f,
+            gravity: 28.0f
+        );
+
+        for (int i = 0; i < 30; i++)
+        {
+            AabbVoxelCollider.Step(world, ref walkBody, in walkInput);
+        }
+
+        // Sprint 30 ticks (0.5 s)
+        var sprintBody = new KinematicBodyState(new Vector3(0f, 1f, 0f), halfExtents);
+        var sprintInput = new KinematicInput(
+            moveDirection: new Vector2(1f, 0f),
+            jump: false,
+            moveSpeed: 6.2f,
+            jumpVelocity: 8.65f,
+            gravity: 28.0f
+        );
+
+        for (int i = 0; i < 30; i++)
+        {
+            AabbVoxelCollider.Step(world, ref sprintBody, in sprintInput);
+        }
+
+        Assert.True(sprintBody.Position.X > walkBody.Position.X,
+            $"Sprint displacement ({sprintBody.Position.X:F2}) must exceed walk displacement ({walkBody.Position.X:F2})");
+        Assert.True(walkBody.Position.X > 2.0f, $"Walk must cover >2m in 0.5s. Actual: {walkBody.Position.X:F2}");
+        Assert.True(sprintBody.Position.X > 2.8f, $"Sprint must cover >2.8m in 0.5s. Actual: {sprintBody.Position.X:F2}");
+    }
+
+    [Fact]
+    public void HeroKinematics_AuthoritativeState_PublishedInWorldRenderSnapshot()
+    {
+        var world = CreateTestVoxelWorldWithFloor(floorY: 0);
+        var halfExtents = new Vector3(0.29f, 0.775f, 0.29f);
+        var body = new KinematicBodyState(new Vector3(1f, 1f, 2f), halfExtents);
+
+        // Advance 1 tick
+        var input = new KinematicInput(new Vector2(0f, 1f), jump: false, moveSpeed: 4.6f);
+        AabbVoxelCollider.Step(world, ref body, in input);
+
+        // Package authoritative state in WorldRenderSnapshot
+        var snapshot = new WorldRenderSnapshot(
+            microTickIndex: 1,
+            simulationTickIndex: 0,
+            heroKinematicState: body
+        );
+
+        var buffer = new DoubleBufferedSnapshot<WorldRenderSnapshot>(snapshot);
+        var read = buffer.Current;
+
+        Assert.NotNull(read);
+        Assert.Equal(body.Position.X, read.HeroKinematicState.Position.X, 4);
+        Assert.Equal(body.Position.Y, read.HeroKinematicState.Position.Y, 4);
+        Assert.Equal(body.Position.Z, read.HeroKinematicState.Position.Z, 4);
+        Assert.True(read.HeroKinematicState.IsGrounded);
+    }
+
+    [Fact]
+    public void HeroKinematics_MinecraftJavaJumpArc_ReachesApexAbove1Point3Blocks()
+    {
+        var world = CreateTestVoxelWorldWithFloor(floorY: 0);
+        var halfExtents = new Vector3(0.29f, 0.775f, 0.29f);
+        var body = new KinematicBodyState(new Vector3(0f, 1f, 0f), halfExtents);
+
+        // Step 1 tick idle to settle onto floor and establish grounded status
+        AabbVoxelCollider.Step(world, ref body, KinematicInput.Idle);
+        Assert.True(body.IsGrounded);
+
+        // Jump input on ground
+        var jumpInput = new KinematicInput(
+            moveDirection: Vector2.Zero,
+            jump: true,
+            moveSpeed: 4.6f,
+            jumpVelocity: 8.65f,
+            gravity: 28.0f
+        );
+
+        AabbVoxelCollider.Step(world, ref body, in jumpInput);
+
+        float apexHeight = body.Position.Y;
+        var idleFall = new KinematicInput(Vector2.Zero, jump: false, moveSpeed: 4.6f, jumpVelocity: 8.65f, gravity: 28.0f);
+
+        for (int i = 0; i < 40; i++)
+        {
+            AabbVoxelCollider.Step(world, ref body, in idleFall);
+            if (body.Position.Y > apexHeight)
+            {
+                apexHeight = body.Position.Y;
+            }
+        }
+
+        // In discrete 60Hz semi-implicit Euler integration, jump apex reaches ~1.265 blocks (continuous v^2 / 2g = 1.336m), cleanly clearing 1-block steps
+        float jumpHeightAboveFloor = apexHeight - 1.0f;
+        Assert.True(jumpHeightAboveFloor >= 1.25f && jumpHeightAboveFloor <= 1.35f,
+            $"Jump height must cleanly reach ~1.26-1.33 blocks to clear 1-block obstacles like MC Java. Actual: {jumpHeightAboveFloor:F3}");
+    }
 }

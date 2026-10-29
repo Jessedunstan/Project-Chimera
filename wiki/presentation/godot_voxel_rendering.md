@@ -66,9 +66,16 @@ Terrain rendering utilizes a custom GLSL shader that responds dynamically to con
 
 ## 4. Camera & Input Controller (`CameraController.cs`)
 
-Provides dual operational perspectives:
+Provides dual operational perspectives powered by the **Authoritative Simulation Bridge**:
 - **Dwarf Fortress Commander / RTS Mode:** Top-down angled perspective with WASD panning, mouse-wheel elevation zoom, and middle-mouse orbit rotation. In commander mode, the Hero kinematic body continues stepping with idle gravity inputs to ensure it rests realistically on voxel terrain.
-- **Hero Mode (First/Third-Person):** Locked to player pawn with mouse freelook, WASD walking, swept AABB physics, discrete gravity acceleration ($28.0\text{ m/s}^2$), jumping ($6.5\text{ m/s}$), and Minecraft-style 1-block auto-step-up without halting momentum. In first-person mode, the hero avatar mesh is automatically hidden to avoid view occlusion.
+- **Hero Mode (First/Third-Person):** Locked to player pawn with mouse freelook, WASD walking ($4.6\text{ m/s}$), Shift sprinting ($6.2\text{ m/s}$), discrete gravity ($28.0\text{ m/s}^2$), jumping ($8.65\text{ m/s}$ reaching $\sim 1.26\text{–}1.33$ blocks apex), swept AABB physics, and Minecraft-style 1-block auto-step-up. In first-person mode, the hero avatar mesh is automatically hidden to avoid view occlusion, and camera eye level is locked at $1.38\text{ m}$ above feet.
+
+### Simulation-Authoritative Input Streaming Architecture:
+1. **Presentation Captures Intent:** `CameraController.GetHeroInputIntent()` packages WASD direction, `Space` jump, and `Shift` sprint into an unmanaged, pure C# `KinematicInput` struct.
+2. **Worker Thread 60Hz Step:** The simulation worker loop in `MainWorld.cs` advances `AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in _heroInput)` on the background thread.
+3. **Atomic Snapshot Publishing:** Authoritative `HeroKinematicState` is bundled into `WorldRenderSnapshot` and published via `DoubleBufferedSnapshot`.
+4. **Presentation Interpolation:** Godot's `_Process()` reads the front snapshot and aligns `Camera3D` and `HeroAvatar` smoothly with zero thread contention and zero simulation desync.
+5. **Zero Fake Viewmodels:** Hardcoded placeholder viewmodels are purged; tool meshes appear only when an authentic crafted tool is held in Core inventory.
 
 ### Mining & Block Placement Controls:
 - **Left Mouse Click:** Raycasts via 3D DDA (`VoxelRaycast`), destroys hit voxel, marks chunk and face neighbors dirty, streams edit to simulation worker thread.
@@ -77,8 +84,9 @@ Provides dual operational perspectives:
 ### Hero Kinematics & Discrete 60Hz Physics:
 The Hero controller links directly to pure C# [`AabbVoxelCollider.cs`](../../src/Chimera.Core/Physics/AabbVoxelCollider.cs):
 1. **Swept Collision Integration:** Sub-tick displacements are swept per axis (Y $\to$ X $\to$ Z), completely eliminating tunneling.
-2. **Discrete 1-Block Auto-Step-Up:** When horizontal movement hits a 1-block solid ledge with sufficient headroom, the collider elevates the kinematic body by 1.0 block and advances it onto the step top.
-3. **Live Tactical HUD Telemetry:** `MainWorld.cs` renders real-time position, velocity, and ground contact state directly on the HUD banner.
+2. **Canonical Minecraft Java Bounding Box:** Width $0.58\text{ m}$ (half-extents $0.29\text{ m}$), Height $1.55\text{ m}$ (half-extents $0.775\text{ m}$), Eye Height $1.38\text{ m}$.
+3. **Discrete 1-Block Auto-Step-Up:** When horizontal movement hits a 1-block solid ledge with sufficient headroom, the collider elevates the kinematic body by 1.0 block and advances it onto the step top.
+4. **Live Tactical HUD Telemetry:** `MainWorld.cs` renders real-time position, velocity, sprint status, and ground contact state directly on the HUD banner.
 
 ---
 

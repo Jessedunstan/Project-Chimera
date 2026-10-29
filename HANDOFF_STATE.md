@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (236/236 Tests Passing)
+## 1. Verified Architecture Status (239/239 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (201 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (204 tests in `Chimera.Tests` + 35 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
@@ -22,6 +22,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
    - [`chimera-wiki-manager`](.agents/skills/chimera-wiki-manager/SKILL.md): Operational protocol enforcing atomic doc-code synchronization on add, modify, or delete, eliminating architectural drift across sessions.
    - [`chimera-checkpoint-handoff`](.agents/skills/chimera-checkpoint-handoff/SKILL.md): Standardized protocol for checkpointing progress, closing out sessions, auditing invariants, and synthesizing reports for orchestrating agents.
    - [`chimera-sentinel`](.agents/skills/chimera-sentinel/SKILL.md): Project Immune System and Adaptive Safeguard Advisor. Dynamically analyzes incoming prompts and side projects to provision skills and roles, generates subsystem quality control gates, and turns discovered defects into automated regression tests.
+   - [`chimera-ideator`](.agents/skills/chimera-ideator/SKILL.md): Combinatorial Synthesis & Iterative Idea Stacking Engine. Surveys diverse mechanics, crosses domain boundaries, stacks ideas iteratively, and stress-tests designs through the Tri-Council.
 
 2. **Living Software Engineering Wiki (`wiki/`):**
    - [`README.md`](wiki/README.md): Master navigation hub, C4 preview, waterfall overview, and system health status.
@@ -77,8 +78,13 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Phase 8 Completed & Phase 9 Narrative Director Foundation Live.
+- **Current Milestone:** Authoritative Simulation Movement Bridge & Minecraft Java Kinematics Live (239 Tests Passing).
 - **Recent Deliverables:**
+  - Authoritative Movement Bridge (`WorldRenderSnapshot.cs`, `MainWorld.cs`, `CameraController.cs`): Presentation captures `KinematicInput` (WASD, Space jump, Shift sprint) and streams it to the 60Hz worker thread. `AabbVoxelCollider.Step` steps the authoritative hero on the background simulation thread with swept anti-tunneling and 1-block auto-step-up, publishing `HeroKinematicState` in `WorldRenderSnapshot` via `DoubleBufferedSnapshot`.
+  - Minecraft Java / Better MC Constants Harmonized: Width $0.58\text{ m}$, Height $1.55\text{ m}$, Eye level $1.38\text{ m}$, Walk speed $4.6\text{ m/s}$, Sprint speed $6.2\text{ m/s}$, Jump velocity $8.65\text{ m/s}$, Gravity $28.0\text{ m/s}^2$. Discrete jump apex reaches $\sim 1.265\text{ m}$ (continuous analytical $1.336\text{ m}$), cleanly clearing 1-block obstacles.
+  - Purged Fake Viewmodel: Removed hardcoded placeholder pickaxe mesh from camera per zero-fake-viewmodel invariant.
+  - Dedicated Integration Tests: Added 3 new unit tests in `AabbVoxelWorldIntegrationTests.cs` verifying sprint displacement scaling, snapshot state fidelity, and Minecraft Java jump clearance.
+  - 239/239 solution tests passing with 0 errors (204 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
   - `ZeroAllocPathfinderSteering.cs` integrated into `Chimera.Core/Navigation/`: Pre-allocated 3D waypoint steering buffer advancing at 60Hz with zero steady-state heap allocations.
   - `EcologyRealizer.cs` wired with `VoxelPathfinder` and `ZeroAllocPathfinderSteering`: Enables hunting, fleeing, and shelter evacuation behaviors to steer through multi-point 3D paths around obstacles and up 1-block steps.
   - `MainWorld.cs` wired with live 3D pathfinding in the 60Hz worker thread loop, dynamic emissive bunker door shaders, procedural seismic tremor & downpour audio rumble synthesis (`AudioStreamGenerator`), and top-center tactical emergency alert banners (`RainHazardPhase` color/text transitions).

@@ -145,8 +145,10 @@ Conversations degrade past ~25-35 turns or when context memory exceeds comfortab
 ---
 
 ## 9. FLOW-Improve: Continuous Optimization & Proactive Skill Discovery
+*(Powered by `chimera-ideator` for Combinatorial Ideation & Idea Stacking)*
 
-On every turn, the agent actively inspects the project environment to identify opportunities to improve efficiency, eliminate friction, and innovate across the workspace, while continuously evaluating our own research and scanning methods:
+On every turn, the agent actively inspects the project environment to identify opportunities to improve efficiency, eliminate friction, and innovate across the workspace, while continuously evaluating our own research and scanning methods. When developing new gameplay mechanics, apply `chimera-ideator` to stack first-principles ideas iteratively across domain boundaries (e.g. Verlet springs + DF tissue tensors + Voxel rig severance).
+
 
 ### The Panel of Experts Review Protocol
 No upgrade, new skill, or architectural optimization is adopted or merged into production without formal clearance across the 5 evaluation criteria:

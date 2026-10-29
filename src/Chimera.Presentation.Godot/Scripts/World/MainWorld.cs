@@ -40,6 +40,10 @@ public partial class MainWorld : Node3D
     private Label _hudLabel = null!;
     private Label _alertBanner = null!;
 
+    // Authoritative Hero Kinematics Bridge
+    private KinematicBodyState _heroKinematicBody;
+    private KinematicInput _heroInput = KinematicInput.Idle;
+
     // Ecology & Hazard Simulation components
     private EnvironmentalHazardCycle _hazardCycle = null!;
     private ShelterEvacuationController _evacuationController = null!;
@@ -229,7 +233,12 @@ public partial class MainWorld : Node3D
 
         SetupShelterVisual(denPos);
 
-        // 3. Initialize DoubleBufferedSnapshot
+        // 3. Initialize Authoritative Hero Kinematics & DoubleBufferedSnapshot
+        _heroKinematicBody = new KinematicBodyState(
+            feetPosition: new SVector3(8.0f, 70.0f, 8.0f),
+            halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
+        );
+
         var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle);
         var initialPawns = new PawnRenderState[_creatureAgents.Length];
         CreatureRenderProjector.Project(_creatureAgents, initialPawns, out int written);
@@ -239,7 +248,8 @@ public partial class MainWorld : Node3D
             simulationTickIndex: 0,
             dirtyMeshes: initialMeshes,
             pawns: initialPawns,
-            environment: initialEnv);
+            environment: initialEnv,
+            heroKinematicState: _heroKinematicBody);
 
         _snapshotBuffer = new DoubleBufferedSnapshot<WorldRenderSnapshot>(initialSnapshot);
 
@@ -494,6 +504,9 @@ public partial class MainWorld : Node3D
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion)
                 StepColonistMicroTick(microTick, simTick);
 
+                // 60 Hz Micro-tick Authoritative Hero Kinematics stepped against VoxelWorld
+                AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in _heroInput);
+
                 // 1 Hz Simulation tick for weather progression & den lockdowns
                 if (microTick % 60 == 0)
                 {
@@ -534,7 +547,8 @@ public partial class MainWorld : Node3D
                     simulationTickIndex: simTick,
                     dirtyMeshes: dirtyMeshes,
                     pawns: publishedPawns,
-                    environment: projectedEnv);
+                    environment: projectedEnv,
+                    heroKinematicState: _heroKinematicBody);
 
                 _snapshotBuffer.Publish(updated);
             }
@@ -609,6 +623,19 @@ public partial class MainWorld : Node3D
 
     public override void _Process(double delta)
     {
+        // 1. Capture Player Input Intent from CameraController and stream to Sim Worker
+        if (_cameraController != null)
+        {
+            _heroInput = _cameraController.GetHeroInputIntent();
+        }
+
+        // 2. Apply Authoritative Hero State from Simulation Snapshot to Presentation CameraController
+        if (_snapshotBuffer != null && _cameraController != null)
+        {
+            var snapshot = _snapshotBuffer.Current;
+            _cameraController.ApplyAuthoritativeHeroState(snapshot.HeroKinematicState);
+        }
+
         // Update physical shelter door appearance based on lockdown state
         if (_shelterDoorMaterial != null && _hazardCycle != null)
         {
@@ -709,8 +736,9 @@ public partial class MainWorld : Node3D
                 ? _colonistMental.CurrentDirective.BreakType.ToString()
                 : "None";
 
+            string sprintStr = Input.IsKeyPressed(Key.Shift) ? " [SPRINT]" : "";
             string heroKinematics = _cameraController != null
-                ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}) | Grounded: {_cameraController.IsGrounded} | 1-Block Auto-Step: Active"
+                ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}){sprintStr} | Grounded: {_cameraController.IsGrounded} | Sim Authority: 60Hz Core"
                 : "Hero: N/A";
 
             _hudLabel.Text =

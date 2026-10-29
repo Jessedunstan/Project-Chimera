@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Numerics;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Presentation;
@@ -44,18 +45,21 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<ChunkMeshData> DirtyMeshes { get; }
     public IReadOnlyList<PawnRenderState> Pawns { get; }
     public EnvironmentalRenderState Environment { get; }
+    public KinematicBodyState HeroKinematicState { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
         ulong simulationTickIndex,
         IReadOnlyList<ChunkMeshData>? dirtyMeshes = null,
         IReadOnlyList<PawnRenderState>? pawns = null,
-        EnvironmentalRenderState environment = default)
+        EnvironmentalRenderState environment = default,
+        KinematicBodyState heroKinematicState = default)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
         DirtyMeshes = dirtyMeshes ?? System.Array.Empty<ChunkMeshData>();
         Pawns = pawns ?? System.Array.Empty<PawnRenderState>();
         Environment = environment;
+        HeroKinematicState = heroKinematicState;
     }
 }
