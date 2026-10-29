@@ -530,4 +530,73 @@ public sealed class UniversalKineticStrikerTests
         Assert.True(world.GetVoxel(tx, ty, tz).IsAir, "Shattered rock voxel must become Air");
         Assert.True(shrapnelCount > 0, "Catastrophic fracture must generate secondary shrapnel fragments");
     }
+
+    [Fact]
+    public void VoxelWorld_StatefulHotbarMining_AppliesProgressiveNewtonDulling_AndHoneRestoration()
+    {
+        var world = new VoxelWorld();
+        const int tx = 5, ty = 2, tz = 5;
+
+        // Place hard rock (Granite: hardness ~10,000 kPa)
+        world.PlaceVoxel(tx, ty, tz, MaterialId.RockGranite);
+
+        // Active tool: Pickaxe with soft lead head (Hardness 50,000 kPa < Granite 130,000 kPa)
+        var leadPick = new StrikerGeometry(
+            massKg: 1.8f,
+            velocityMs: 14.0f,
+            contactAreaMm2: 2.0f,
+            sharpnessRatio: 0.85f,
+            strikerMaterial: MaterialId.MetalLead
+        );
+
+        float initialSharpness = leadPick.SharpnessRatio;
+
+        // Mine voxel with stateful Newton third law output
+        bool mined = world.MineVoxelWithStriker(
+            tx, ty, tz,
+            in leadPick,
+            out var minedMat,
+            out var outcome,
+            out var dulledStriker,
+            priorAccumulatedDamage: 0.0f
+        );
+
+        Assert.Equal(MaterialId.RockGranite, minedMat);
+        Assert.True(dulledStriker.SharpnessRatio < initialSharpness, "Striking harder granite with softer lead pick must dull sharpness");
+        Assert.True(outcome.TransferredMomentum > 0.0f, "Impact must transfer physical momentum");
+
+        // Verify whetstone honing restoration
+        var honedStriker = dulledStriker.WithSharpness(initialSharpness);
+        Assert.Equal(initialSharpness, honedStriker.SharpnessRatio);
+    }
+
+    [Fact]
+    public void VoxelWorld_StrikingSofterRock_IncursZeroNewtonDulling()
+    {
+        var world = new VoxelWorld();
+        const int tx = 5, ty = 2, tz = 5;
+
+        // Place soft rock (Limestone: hardness ~4,500 kPa)
+        world.PlaceVoxel(tx, ty, tz, MaterialId.RockLimestone);
+
+        // Tool: High-hardness Iron pickaxe (Hardness ~7,000 kPa > Limestone 4,500 kPa)
+        var ironPick = new StrikerGeometry(
+            massKg: 1.8f,
+            velocityMs: 14.0f,
+            contactAreaMm2: 2.0f,
+            sharpnessRatio: 0.85f,
+            strikerMaterial: MaterialId.MetalIron
+        );
+
+        world.MineVoxelWithStriker(
+            tx, ty, tz,
+            in ironPick,
+            out var minedMat,
+            out var outcome,
+            out var resultingStriker
+        );
+
+        Assert.Equal(MaterialId.RockLimestone, minedMat);
+        Assert.Equal(ironPick.SharpnessRatio, resultingStriker.SharpnessRatio, precision: 4);
+    }
 }

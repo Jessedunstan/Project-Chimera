@@ -258,6 +258,36 @@ classDiagram
         +GetDef(RunicAugmentationKind kind)$ RunicAugmentationDef
     }
 
+    class AdventureSocialDialogueEngine {
+        +EvaluateDialogue(in DialogueEvaluationContext ctx, in TraitPsychologyProfile profile)$ DialogueInteractionResult
+    }
+
+    class TraumaAndCatharsisSystem {
+        +CreateTrauma(ChronicTraumaKind kind, in TraitPsychologyProfile profile, long startTick)$ ChronicTraumaRecord
+        +CreateCatharsis(MentalBreakTier intensity, long startTick)$ CatharsisState
+        +EvaluateAggregateTraumaPenalty(ReadOnlySpan~ChronicTraumaRecord~, long)$ float
+    }
+
+    class FantasyProstheticCraftingAndSurgeryEngine {
+        +GetRecipe(RunicAugmentationKind kind)$ ProstheticCraftingRequirement
+        +EvaluateSurgicalInstallation(RunicAugmentationKind, float, float, float, float, float, bool, float)$ SurgicalProcedureResult
+    }
+
+    class AlchemicalPharmacokineticsEngine {
+        +IngestDose(ref PawnAlchemicalState state, FantasySubstanceKind substance, float dose, long tick)$ void
+        +Step(ref PawnAlchemicalState state, float deltaSeconds)$ void
+        +EvaluateActiveEffects(in PawnAlchemicalState, out float, out float, out float, out float, out float)$ void
+    }
+
+    class IdeoligionStorytellerCoupler {
+        +ComputeCensus(ReadOnlySpan~PawnFaithProfile~ profiles)$ ColonyIdeologyCensus
+        +EvaluateStorytellerModifiers(in ColonyIdeologyCensus census)$ IdeologyStorytellerModifiers
+    }
+
+    class SocialBrawlCombatResolver {
+        +ResolveBrawlStrike(in BrawlStrikeAttempt attempt, ref DfBodyPartAnatomy targetPart)$ BrawlStrikeOutcome
+    }
+
     %% Presentation Bridge
     class DoubleBufferedSnapshot~T~ {
         -T _publishedSnapshot

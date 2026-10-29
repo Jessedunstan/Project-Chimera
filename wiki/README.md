@@ -160,7 +160,7 @@ flowchart LR
 ---
 
 ## 6. Current System Health & Verification Status
-- **Unit & Concurrency Tests:** `204 / 204 Passing (100% Green)`  
+- **Unit & Concurrency Tests:** `322 / 322 Passing (100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests)`  
 - **Compiler Warnings:** `0`  
 - **Model-View Purity:** `Zero Godot references in Chimera.Core`  
-- **Active Milestone:** `Phase 7 Realized Ecology Presentation & Deep Integration`
+- **Active Milestone:** `RimWorld Micro-Psychology Staging Sprint Complete (RM-1 to RM-6 Verified)`

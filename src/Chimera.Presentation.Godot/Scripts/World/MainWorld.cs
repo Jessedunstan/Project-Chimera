@@ -80,21 +80,50 @@ public partial class MainWorld : Node3D
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
 
-    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default);
+    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0);
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
     private volatile string _lastMiningFeedback = "Ready (Universal Kinetic Striker: Pickaxe 1.8kg @ 14m/s)";
     private int _activeHotbarSlot = 1;
 
-    private (string Name, StrikerGeometry Striker) GetActiveStriker(float workSpeed)
+    private struct HotbarToolSlot
+    {
+        public string Name;
+        public StrikerGeometry PristineGeometry;
+        public StrikerGeometry CurrentGeometry;
+
+        public HotbarToolSlot(string name, StrikerGeometry pristine)
+        {
+            Name = name;
+            PristineGeometry = pristine;
+            CurrentGeometry = pristine;
+        }
+
+        public void ResetSharpness()
+        {
+            CurrentGeometry = PristineGeometry;
+        }
+    }
+
+    private readonly object _hotbarLock = new();
+    private readonly HotbarToolSlot[] _hotbarSlots = new HotbarToolSlot[]
+    {
+        new("Heavy Pickaxe", StrikerGeometry.CreatePickaxe()),
+        new("Precision Chisel", StrikerGeometry.CreateChisel()),
+        new("Heavy Warhammer", StrikerGeometry.CreateWarhammer()),
+        new("Broad Battleaxe", StrikerGeometry.CreateBattleaxe())
+    };
+
+    private (string Name, StrikerGeometry Striker, float ConditionPct, float PristineSharpness) GetActiveStriker(float workSpeed)
     {
         float velScale = MathF.Max(0.2f, workSpeed);
-        return _activeHotbarSlot switch
+        int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+        lock (_hotbarLock)
         {
-            2 => ("Precision Chisel", StrikerGeometry.CreateChisel(velocityMs: 10.0f * velScale)),
-            3 => ("Heavy Warhammer", StrikerGeometry.CreateWarhammer(velocityMs: 11.0f * velScale)),
-            4 => ("Broad Battleaxe", StrikerGeometry.CreateBattleaxe(velocityMs: 15.0f * velScale)),
-            _ => ("Heavy Pickaxe", StrikerGeometry.CreatePickaxe(velocityMs: 14.0f * velScale))
-        };
+            var slot = _hotbarSlots[idx];
+            var scaled = slot.CurrentGeometry.WithSliders(velocityMultiplier: velScale);
+            float conditionPct = (slot.CurrentGeometry.SharpnessRatio / MathF.Max(0.001f, slot.PristineGeometry.SharpnessRatio)) * 100.0f;
+            return (slot.Name, scaled, conditionPct, slot.PristineGeometry.SharpnessRatio);
+        }
     }
 
     private CancellationTokenSource? _simCts;
@@ -458,28 +487,38 @@ public partial class MainWorld : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        // 0. Continuous Tool Hotbar Slot Switching (Keys 1-4)
+        // 0. Continuous Tool Hotbar Slot Switching (Keys 1-4) & Sharpening (Key R)
         if (@event is InputEventKey hotbarKey && hotbarKey.Pressed && !hotbarKey.Echo)
         {
             if (hotbarKey.Keycode == Key.Key1)
             {
                 _activeHotbarSlot = 1;
-                _lastMiningFeedback = "Selected Hotbar [1]: Heavy Pickaxe (1.8kg, 2mm², S=0.85)";
+                _lastMiningFeedback = "Selected Hotbar [1]: Heavy Pickaxe (1.8kg, 2mm², Pristine S=0.85)";
             }
             else if (hotbarKey.Keycode == Key.Key2)
             {
                 _activeHotbarSlot = 2;
-                _lastMiningFeedback = "Selected Hotbar [2]: Precision Chisel (0.75kg, 1mm², S=0.95)";
+                _lastMiningFeedback = "Selected Hotbar [2]: Precision Chisel (0.75kg, 1mm², Pristine S=0.95)";
             }
             else if (hotbarKey.Keycode == Key.Key3)
             {
                 _activeHotbarSlot = 3;
-                _lastMiningFeedback = "Selected Hotbar [3]: Heavy Warhammer (4.0kg, 350mm², S=0.02)";
+                _lastMiningFeedback = "Selected Hotbar [3]: Heavy Warhammer (4.0kg, 350mm², Pristine S=0.02)";
             }
             else if (hotbarKey.Keycode == Key.Key4)
             {
                 _activeHotbarSlot = 4;
-                _lastMiningFeedback = "Selected Hotbar [4]: Broad Battleaxe (2.5kg, 20mm², S=0.90)";
+                _lastMiningFeedback = "Selected Hotbar [4]: Broad Battleaxe (2.5kg, 20mm², Pristine S=0.90)";
+            }
+            else if (hotbarKey.Keycode == Key.R)
+            {
+                int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+                lock (_hotbarLock)
+                {
+                    _hotbarSlots[idx].ResetSharpness();
+                    _lastMiningFeedback = $"Honed [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} with Whetstone! Restored to 100% (S={_hotbarSlots[idx].PristineGeometry.SharpnessRatio:F2})";
+                }
+                GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name} back to pristine condition.");
             }
         }
 
@@ -534,9 +573,10 @@ public partial class MainWorld : Node3D
                     {
                         _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
                         float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
-                        var (_, toolStriker) = GetActiveStriker(workSpeed);
+                        var (_, toolStriker, _, _) = GetActiveStriker(workSpeed);
+                        int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
-                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker));
+                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx));
                     }
                 }
                 // Right Click -> Place Voxel (Limestone) in Hero mode
@@ -580,12 +620,35 @@ public partial class MainWorld : Node3D
 
                         var striker = edit.Striker.MassKg > 0.01f ? edit.Striker : StrikerGeometry.CreatePickaxe();
 
-                        if (_voxelWorld.MineVoxelWithStriker(edit.X, edit.Y, edit.Z, in striker, out var minedMaterial, out var outcome, priorDamage))
+                        if (_voxelWorld.MineVoxelWithStriker(
+                            edit.X, edit.Y, edit.Z,
+                            in striker,
+                            out var minedMaterial,
+                            out var outcome,
+                            out var resultingStriker,
+                            priorDamage))
                         {
                             _needsRemesh = true;
                             _accumulatedMiningDamage.Remove(key);
-                            _lastMiningFeedback = $"Fractured {minedMaterial}! Applied Shear: {outcome.AppliedShearStressKpa:N0} kPa >= Fracture";
-                            GD.Print($"[Chimera.Mining] {minedMaterial} shattered at ({edit.X},{edit.Y},{edit.Z})! Stress: {outcome.AppliedShearStressKpa:N0} kPa");
+
+                            float deltaSharpness = striker.SharpnessRatio - resultingStriker.SharpnessRatio;
+                            if (edit.SlotIndex >= 0 && edit.SlotIndex < _hotbarSlots.Length)
+                            {
+                                lock (_hotbarLock)
+                                {
+                                    _hotbarSlots[edit.SlotIndex].CurrentGeometry = resultingStriker;
+                                }
+                            }
+
+                            if (deltaSharpness > 0.0001f)
+                            {
+                                _lastMiningFeedback = $"Fractured {minedMaterial}! Newton Dulling: S={resultingStriker.SharpnessRatio:F3} (-{deltaSharpness:F4} wear)";
+                            }
+                            else
+                            {
+                                _lastMiningFeedback = $"Fractured {minedMaterial}! Applied Shear: {outcome.AppliedShearStressKpa:N0} kPa >= Fracture";
+                            }
+                            GD.Print($"[Chimera.Mining] {minedMaterial} shattered at ({edit.X},{edit.Y},{edit.Z})! Stress: {outcome.AppliedShearStressKpa:N0} kPa | Dulling: S={resultingStriker.SharpnessRatio:F3}");
 
                             int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
                             for (int i = 0; i < caveInCount; i++)
@@ -595,16 +658,39 @@ public partial class MainWorld : Node3D
                         }
                         else
                         {
+                            float deltaSharpness = striker.SharpnessRatio - resultingStriker.SharpnessRatio;
+                            if (edit.SlotIndex >= 0 && edit.SlotIndex < _hotbarSlots.Length)
+                            {
+                                lock (_hotbarLock)
+                                {
+                                    _hotbarSlots[edit.SlotIndex].CurrentGeometry = resultingStriker;
+                                }
+                            }
+
                             if (outcome.StrikeType == DfStrikeResultType.Deflected)
                             {
-                                _lastMiningFeedback = $"Deflected off {minedMaterial}! Shear: {outcome.AppliedShearStressKpa:N0} kPa < Yield";
-                                GD.Print($"[Chimera.Mining] Deflected off {minedMaterial} at ({edit.X},{edit.Y},{edit.Z})");
+                                if (deltaSharpness > 0.0001f)
+                                {
+                                    _lastMiningFeedback = $"Deflected off {minedMaterial}! Newton Dulling: S={resultingStriker.SharpnessRatio:F3} (-{deltaSharpness:F4} wear)";
+                                }
+                                else
+                                {
+                                    _lastMiningFeedback = $"Deflected off {minedMaterial}! Shear: {outcome.AppliedShearStressKpa:N0} kPa < Yield";
+                                }
+                                GD.Print($"[Chimera.Mining] Deflected off {minedMaterial} at ({edit.X},{edit.Y},{edit.Z}) | Dulling: S={resultingStriker.SharpnessRatio:F3}");
                             }
                             else
                             {
                                 _accumulatedMiningDamage[key] = priorDamage + outcome.DamageDealt;
-                                _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%)";
-                                GD.Print($"[Chimera.Mining] Chipped {minedMaterial} at ({edit.X},{edit.Y},{edit.Z}) (Progress: {outcome.ExcavationProgress * 100:F0}%)");
+                                if (deltaSharpness > 0.0001f)
+                                {
+                                    _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%, S={resultingStriker.SharpnessRatio:F3}, -{deltaSharpness:F4} wear)";
+                                }
+                                else
+                                {
+                                    _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%)";
+                                }
+                                GD.Print($"[Chimera.Mining] Chipped {minedMaterial} at ({edit.X},{edit.Y},{edit.Z}) (Progress: {outcome.ExcavationProgress * 100:F0}%) | Dulling: S={resultingStriker.SharpnessRatio:F3}");
                             }
                         }
                     }
@@ -896,14 +982,14 @@ public partial class MainWorld : Node3D
 
             _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
             float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
-            var (activeName, activeStriker) = GetActiveStriker(workSpeed);
+            var (activeName, activeStriker, condPct, pristineSharpness) = GetActiveStriker(workSpeed);
 
             string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
             string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
             string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
             string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
-            string hotbarStr = $"Tool Hotbar: {h1} | {h2} | {h3} | {h4}";
-            string strikerTelemetry = $"Active Tool: {activeName} | Mass: {activeStriker.MassKg:F2}kg | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Sharpness: {activeStriker.SharpnessRatio:F2} | Momentum: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J";
+            string hotbarStr = $"Tool Hotbar: {h1} | {h2} | {h3} | {h4} | [R] Hone Edge";
+            string strikerTelemetry = $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F2}kg | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J";
 
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
@@ -917,7 +1003,7 @@ public partial class MainWorld : Node3D
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
                 $"Striker Mining: {_lastMiningFeedback}\n" +
-                $"Actions: [1-4] Switch Tool | [Left-Click] Kinetic Strike Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
+                $"Actions: [1-4] Switch Tool | [R] Hone/Sharpen with Whetstone | [Left-Click] Kinetic Strike Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }

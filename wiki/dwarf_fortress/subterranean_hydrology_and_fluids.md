@@ -60,11 +60,26 @@ When water is fed from a source at elevation $y_{\text{source}}$, all connected 
 $$\text{Pressure Head } H = y_{\text{source}}$$
 
 If a tunnel descends deep underground and then ascends through a vertical shaft, water will be forced **upwards** against gravity until it reaches elevation $y_{\text{source}}$!
+- **Core Implementation (`DfSubterraneanHydrologyEngine.cs`):**
+  - Contiguous full-fluid ducts ($7/7$) transmit hydrostatic pressure laterally across $(x, z)$ and upwards $(y+1)$ into unpressurized open shafts when `PressureHead > targetY`.
+  - Upward fluid pushing transfers $1/7$ volume per tick, decrementing local cell depth and equalizing heads across the connected hydraulic column.
+- **Archimedes Screw Pump Mechanics:**
+  - `StepArchimedesScrewPump(int intakeX, int intakeY, int intakeZ, int outputX, int outputY, int outputZ, int volume)` lifts fluid mechanically from low basins to elevated aqueducts against gravity.
 - **Diagonal Flow Pressure Release:** Dwarf Fortress mechanics feature a famous architectural quirk: forcing pressurized water through a diagonal doorway eliminates its pressure head! Water emerging from a diagonal corner becomes non-pressurized ($H = y_{\text{local}}$), allowing fortress pumps and reservoirs to be safely managed.
 
 ---
 
-## 4. Dynamic Mud Silt Deposition & Subterranean Farming
+## 4. Nether-Cap Freezing & Ice Dam Dynamics
+
+In Dwarf Fortress, the **Nether-Cap** mushroom tree maintains a perpetual, immutable internal temperature of exactly **$10,000\text{ Urist}$** (the freezing point of pure water in DF thermal units):
+1. **Perpetual Thermal Sink:** Regardless of ambient magma heat or hot cavern air, Nether-Cap wood cannot catch fire and continuously chills adjacent voxels.
+2. **Ice Dam Formation (`StepNetherCapFreezing`):** When water flows adjacent to a Nether-Cap trunk (`SetNetherCapChilled`), fluid cells freeze instantly into solid Ice dams:
+   - Sets voxel material to `MaterialId.WaterIce` and flags cell as solid rock (`IsSolid = true`).
+   - Arrests fluid flow, allowing dwarves to construct natural watertight cofferdams and fluid valves without stone masonry.
+
+---
+
+## 5. Dynamic Mud Silt Deposition & Subterranean Farming
 
 In Dwarf Fortress, crops cannot be grown on bare dry stone. Subterranean agriculture (Plump Helmets, Cave Wheat, Pig Tails) requires **Mud**:
 1. When water of depth $\ge 1/7$ flows over a dry rock floor and subsequently evaporates or drains away, it leaves a layer of **Mud Silt** (`MudLevel : byte`, $0$ to $3$).

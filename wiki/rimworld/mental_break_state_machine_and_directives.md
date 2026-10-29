@@ -71,3 +71,36 @@ public struct MentalBreakDirective
 - **FireStartingSpree:** Pyromaniac wanders seeking flammable structures/voxels to ignite.
 - **Catatonia:** Wimp or traumatized pawn collapses into coma; duration 2 days.
 - **Catharsis:** Upon timer expiration or medical resolution, the pawn gains an exponential decaying Catharsis thought memory ($+40, +50, \text{or } +60$ mood) with a $100,000$-tick half-life.
+
+---
+
+## 4. Enduring Psychological Trauma & Chronic Asymptotes
+
+Unlike temporary situational thoughts, severe psychological trauma (witnessing massacres, surviving cave-ins, suffering amputation without anesthesia) leaves permanent neuro-chemical scars modeled in `TraumaAndCatharsisSystem.cs`:
+
+$$S(t) = S_{\infty} + (S_0 - S_{\infty}) \cdot 2^{-\frac{\Delta t}{t_{\text{half}}}}$$
+
+```mermaid
+flowchart LR
+    Event["Traumatic Event\n(Massacre, Mutilation, Starvation)"] --> Trauma["ChronicTraumaRecord\n(Initial: S₀ [10..45], Asymptote: S_inf [2..15])"]
+    Traits["Neuroticism Slider\n(Multiplies S₀ and S_inf by up to 2.5x)"] --> Trauma
+    Trauma --> MoodPen["Persistent Mood Penalty\nS(t) >= S_inf"]
+    Trauma --> ThresholdElev["Break Threshold Elevation\nΔThreshold = S(t) * 0.002 (up to +0.08)"]
+```
+
+- **Permanent Asymptote ($S_{\infty}$):** Even after years of recovery, the trauma penalty never completely drops to zero.
+- **Neurotic Modulation:** Pawns with elevated Neuroticism ($> 0.50$) suffer substantially higher permanent asymptotes ($S_{\infty} \times (1 + 1.5(\text{Neuroticism} - 0.5))$).
+- **Psychopath Immunity:** Pawns possessing the `Psychopath` trait ignore trauma from witnessing massacres or losing bonded kin ($S_0 \times 0.10$, $S_{\infty} = 0$).
+
+---
+
+## 5. Dynamic Catharsis Stabilization & Secondary Break Immunity
+
+When an extreme or major mental break concludes, the pawn enters a state of psychological exhaustion and relief captured by `CatharsisState`:
+
+$$C(t) = C_0 \cdot \max\left(0, 1 - \frac{\Delta t}{\text{Duration}}\right)$$
+
+$$\text{HazardMultiplier}(t) = 0.10 + 0.90 \cdot \left(\frac{\Delta t}{\text{Duration}}\right)$$
+
+- **Linear Mood Bonus:** Provides immediate $+40$ (Minor), $+50$ (Major), or $+60$ (Extreme) mood relief that gradually returns to baseline over 3 in-game days ($180,000$ ticks @ 60Hz).
+- **Secondary Break Immunity:** During early catharsis, the pawn enjoys a $90\%$ reduction in mental break hazard accumulation ($\text{HazardMultiplier} = 0.10$), preventing destructive feedback loops of repeated consecutive breaks.

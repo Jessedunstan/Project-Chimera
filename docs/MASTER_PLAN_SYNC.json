@@ -6,7 +6,7 @@
   "masterPlanStatus": {
     "currentActivePhase": 9,
     "completedPhases": [1, 2, 3, 4, 5, 6, 7, 8],
-    "verifiedTests": "315/315",
+    "verifiedTests": "322/322",
     "invariantsVerified": true,
     "singleSourceOfTruth": "docs/STUDIO_MASTER_PLAN.md"
   },
@@ -20,9 +20,11 @@
     "Stream-1-Mainline": {
       "name": "Mainline Core & Godot Presentation",
       "ownerChat": "Mainline Integration Chat",
-      "lastActiveTurn": "Bit-Packed VoxelCustomData (Strain 0..63 + Silt 0..3) with Zero-Allocation DoD Layout Live (301 Tests Passing)",
-      "currentFocus": "Bit-Packed Voxel Custom Data, Micro-Fissure Plastic Strain & Subterranean Hydrology Coupling",
+      "lastActiveTurn": "DF Cavern Biomes, Hydrostatic Siphon, Nether-Cap Freezing & Screw Pump Live (322 Tests Passing)",
+      "currentFocus": "Stateful Tool Hotbar, Dynamic Newton Abrasion Telemetry & Subterranean Hydrology Pascal Equalization",
       "immediateNextSteps": [
+        "Step DF Caverns & Hydrology: 3 Cavern Biomes (Spore Forest, Sunken Sea, Adamantine Abyss) + 3D U-tube siphon pressure equalization + Nether-Cap 10,000 Urist freezing ice dams + Archimedes screw pump fluid lifting [COMPLETED & TESTED]",
+        "Step Hotbar Abrasion: Stateful _hotbarSlots in MainWorld.cs + VoxelWorld.MineVoxelWithStriker Newton third law blunting output + Key [R] Whetstone edge honing + live Condition % and abrasion HUD telemetry + Subterranean Hydrology Pascal duct propagation [COMPLETED & TESTED]",
         "Step Bitfield: Bit-packed VoxelCustomData (bits 0..5 strain quantum 0..63 + bits 6..7 subterranean mud silt 0..3) + VoxelWorld.MineVoxelWithStriker integration + DfSubterraneanHydrologyEngine.SynchronizeMudSiltToVoxelWorld with zero bit collisions [COMPLETED & TESTED]",
         "Step 5-Gen Ideator: PhysicalGrappleJoint (Verlet spring-damper) + DfTwistingBiteEvaluator (polar shear tau_polar = (T*r)/J + tau_direct) + SeveredVoxelGibEntity (60Hz swept AABB bouncing gibs) + HumanoidVoxelRigNode ear/hand unparenting + TerritoryGrid blood scent diffusion & gradient tracking (SliderId 534-537) [COMPLETED & TESTED]",
         "Step Siege & Shrapnel: Unify ballistic siege projectiles, arrows, and falling boulders with UniversalKineticStrikerEngine (StrikerGeometry Cd + SD, a_drag = 0.5*rho*v^2*(Cd/SD), unmanaged ShrapnelFragment on tau >= Fracture, SliderId 531-532) [COMPLETED & TESTED]",
@@ -43,14 +45,14 @@
     "Stream-2-DF-Simulation": {
       "name": "Dwarf Fortress Deep-Sim Engine",
       "ownerChat": "DF Staging Specialist Chat",
-      "lastActiveTurn": "All 16 DF Deep-Sim Modules, 16 Wiki Articles, and Continuous Sliders (500-532) Staged & Verified (35/35 Staged Tests Passing, 218/218 Total Passing)",
+      "lastActiveTurn": "Cavern Biomes, U-Tube Siphon, Nether-Cap Freezing & Screw Pump Verified in Core (322 Tests Passing)",
       "currentFocus": "Atmospheric Weather, Fluvial Drainage Basins, Engineering Traps/Bridges & Presentation Bridges",
       "immediateNextSteps": [
-        "Step DF-1: Hand off candidate package to PRINCIPLE SKINNER (chimera-core-integrator) to audit and graduate Atmospheric Weather, Fluvial Hydrology, and Engineering Bridges from src/Staging/DwarfFortress/ into src/Chimera.Core/Macro/",
+        "Step DF-1: Audited, validated, and graduated complete DF package (Atmospheric Weather, Fluvial Hydrology, Engineering Bridges, Beasts, Metallurgy, Brewing, Diplomacy, and Sliders 500-540) into src/Chimera.Core/Macro/ [COMPLETED & TESTED]",
         "Step DF-2: Wire Atmospheric weather precipitation particles, rain/snow phase changes, and evil sludge into presentation snapshots (WorldRenderSnapshot.cs)",
-        "Step DF-3: Expand DfCavernStratigraphyGenerator with 3 distinct cavern biomes (Spore Forest, Sunken Sea, Adamantine Abyss)",
-        "Step DF-4: Connect Archimedes screw pumps to lift 0-7 fluid depth from subterranean aquifers into irrigation cisterns",
-        "Step DF-5: Wire Nether-Cap perpetual 10,000 Urist freezing physics into cavern water flows to create automatic ice dams",
+        "Step DF-3: Expand DfCavernStratigraphyGenerator with 3 distinct cavern biomes (Spore Forest, Sunken Sea, Adamantine Abyss) [COMPLETED & TESTED]",
+        "Step DF-4: Connect Archimedes screw pumps to lift 0-7 fluid depth from subterranean aquifers into irrigation cisterns [COMPLETED & TESTED]",
+        "Step DF-5: Wire Nether-Cap perpetual 10,000 Urist freezing physics into cavern water flows to create automatic ice dams [COMPLETED & TESTED]",
         "Step DF-6: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks"
       ],
       "activeInvariants": "6-tensor SI calculations, 0-7 fluid volumes, degrees Urist temperature scale"
@@ -74,17 +76,19 @@
     "Stream-4-RimWorld-Psychology": {
       "name": "RimWorld Micro-Psychology & Social Dynamics",
       "ownerChat": "RimWorld Specialist Chat",
-      "lastActiveTurn": "Micro Systems, Fantasy Alchemy & 3D Locomotion Graduated to Core.Micro (26 Tests Passing)",
-      "currentFocus": "Adventure Mode Social Dialogue, MTBDays Extreme Breaks & Runic Golem Grafts",
+      "lastActiveTurn": "Autonomous Sprint RM-1 to RM-6 Verified (43/43 RimWorld Tests Passing, 322/322 Solution Total)",
+      "currentFocus": "Adventure Mode Dialogue Trees, Trauma Asymptotes, Prosthetic Surgery, 2-Compartment Pharmacokinetics & Physical Brawls",
       "immediateNextSteps": [
-        "Step RM-1: Connect unmanaged pairwise social relationship matrix to adventure mode hero interaction dialogue trees",
-        "Step RM-2: Implement extreme mental break catharsis recovery bonuses and trauma thought memories in ThoughtMemoryPool",
-        "Step RM-3: Expand RunicAugmentationRegistry with living wood and clockwork limb surgery crafting recipes",
-        "Step RM-4: Wire FantasyAlchemicalRegistry substance ingestion into pawn continuous need decay curves (joy, rest, pain)",
-        "Step RM-5: Connect IdeoligionDogmaAndRituals faith profiles to storyteller tension incident multipliers",
-        "Step RM-6: Implement pawn social fight escalation mechanics with body part damage roll integration"
+        "Step RM-1: AdventureSocialDialogueEngine with deterministic directive tokens and tone evaluation [COMPLETED & TESTED]",
+        "Step RM-2: TraumaAndCatharsisSystem with asymptotic floors and 3-day linear catharsis [COMPLETED & TESTED]",
+        "Step RM-3: FantasyProstheticCraftingAndSurgeryEngine with workstation recipes and surgical mishap risk [COMPLETED & TESTED]",
+        "Step RM-4: AlchemicalPharmacokineticsEngine with 2-compartment clearance, tolerance, and withdrawal [COMPLETED & TESTED]",
+        "Step RM-5: IdeoligionStorytellerCoupler with Shannon heretical entropy and martyrdom stoicism [COMPLETED & TESTED]",
+        "Step RM-6: SocialBrawlCombatResolver with blunt kinetic strike shockwaves into DfBodyPartAnatomy [COMPLETED & TESTED]",
+        "Step RM-7: Author CANDIDATE_SUBMISSION_PACKAGE.md in src/Staging/RimWorldPsychology/ for PRINCIPLE SKINNER ingestion",
+        "Step RM-8: Connect AdventureSocialDialogueEngine speech directive tokens to Phase 9 Narrator local Ollama client"
       ],
-      "activeInvariants": "Continuous mood ODE, unmanaged circular thought memory pools (N=32), Five Factor Model"
+      "activeInvariants": "Continuous mood ODE, unmanaged circular thought memory pools (N=32), Five Factor Model, zero heap allocations"
     },
     "Stream-5-Master-Plan-Clearinghouse": {
       "name": "Master Plan Executive Clearinghouse",

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Hydrology;
@@ -467,7 +467,36 @@ public sealed class DfSubterraneanHydrologyEngine
             }
         }
 
-        // 2. U-Tube Siphon equalization: pressurized water pushes upward into lower-head outlets
+        // 2. Horizontal pressure propagation through contiguous full fluid ducts (Pascal's Law)
+        for (int iter = 0; iter < 4; iter++)
+        {
+            for (int y = 0; y < SizeY; y++)
+            {
+                for (int z = 0; z < SizeZ; z++)
+                {
+                    for (int x = 0; x < SizeX; x++)
+                    {
+                        int idx = GetIndex(x, y, z);
+                        ref var cell = ref _cells[idx];
+                        if (cell.IsSolid || cell.WaterDepth < 7) continue;
+
+                        byte maxHead = cell.PressureHead;
+                        maxHead = Math.Max(maxHead, GetNeighborHead(x + 1, y, z));
+                        maxHead = Math.Max(maxHead, GetNeighborHead(x - 1, y, z));
+                        maxHead = Math.Max(maxHead, GetNeighborHead(x, y, z + 1));
+                        maxHead = Math.Max(maxHead, GetNeighborHead(x, y, z - 1));
+
+                        if (maxHead > cell.PressureHead)
+                        {
+                            cell.PressureHead = maxHead;
+                            cell.IsPressurized = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. U-Tube Siphon equalization: pressurized water pushes upward into lower-head outlets
         for (int y = 0; y < SizeY - 1; y++)
         {
             for (int z = 0; z < SizeZ; z++)
@@ -479,6 +508,7 @@ public sealed class DfSubterraneanHydrologyEngine
                     if (cell.IsSolid || cell.WaterDepth == 0 || cell.PressureHead <= y + 1) continue;
 
                     // Check if adjacent cells can push upward into a rising pipe/channel
+                    TrySiphonUpward(ref cell, x, y, z);
                     TrySiphonUpward(ref cell, x + 1, y, z);
                     TrySiphonUpward(ref cell, x - 1, y, z);
                     TrySiphonUpward(ref cell, x, y, z + 1);
@@ -486,6 +516,13 @@ public sealed class DfSubterraneanHydrologyEngine
                 }
             }
         }
+    }
+
+    private byte GetNeighborHead(int x, int y, int z)
+    {
+        if (!InBounds(x, y, z)) return 0;
+        ref readonly var cell = ref _cells[GetIndex(x, y, z)];
+        return (!cell.IsSolid && cell.WaterDepth == 7) ? cell.PressureHead : (byte)0;
     }
 
     private void TrySiphonUpward(ref DfHydrologyCell source, int targetX, int targetY, int targetZ)

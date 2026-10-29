@@ -49,7 +49,7 @@ All actions must follow the 8-stage FLOW sequence (.agents/skills/chimera-flow/S
    - `Model: 'flash'` for: `reference-coordinator`, `rea-extractor`, docs, and boilerplate.
    - Advise the user if switching the top-level session model to Pro is needed for major architectural decisions.
 3. **FLOW-Guard (Invariants):** Verify 0 Godot references in Core, 60Hz discrete ticks, 0 heap allocs in DoD loops, and lock-free snapshots.
-4. **FLOW-Swarm (Isolation):** Enforce strict file ownership per subagent; no concurrent file collisions.
+4. **FLOW-Swarm (Isolation & Concurrency Locks):** Enforce strict file ownership per subagent; no concurrent file collisions. When editing shared `src/Chimera.Core/` or `src/Chimera.Presentation.Godot/`, verify/acquire the resource lock via `powershell -ExecutionPolicy Bypass -File .\scripts\manage_locks.ps1 -Action Acquire -Resource "core" -Owner "<ChatRole>"`. Isolated work in `src/Staging/<Module>` does not require a core lock.
 5. **FLOW-Verify (Test Gates):** Run `dotnet test Chimera.sln` on any code change. Run headless Godot if presentation changed.
 6. **FLOW-Gap (Delta Audit):** Assess delta between existed and created via `chimera-gap-analysis`.
 7. **FLOW-Wiki & Handoff (Atomic Multi-Stream Sync):** Synchronize `wiki/` and your workstream section in `HANDOFF_STATE.md` atomically within the same turn as code or research changes.

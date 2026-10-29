@@ -50,18 +50,21 @@ flowchart LR
     C3 --> MS["Magma Sea & Raw Adamantine Spires"]
 ```
 
-### 3.1 Cavern Characteristics
-1. **Cavern 1 (Elevation $y = 75 - 95\text{m}$):**
-   - High humidity, shallow subterranean lakes, mud deposits.
-   - Flora: Tower caps (subterranean wood), sweet pods, quarry bushes.
+### 3.1 Cavern Characteristics & Biome Types
+
+In `DfCavernBiomeType.cs` and `DfCavernStratigraphyGenerator.cs`, the subterranean strata are categorized into 3 distinct procedural cavern biomes:
+
+1. **Cavern Layer 1 — Spore Forest (`DfCavernBiomeType.SporeForest`, $y = 75 - 95\text{m}$):**
+   - Dense subterranean fungal jungles, massive multi-tile spore trunks, and spore trees.
+   - Flora: Tower caps (subterranean timber), sweet pods, quarry bushes, goblin-cap (crimson fungus).
    - Fauna: Blind cave bears, troglodytes, giant bats.
-2. **Cavern 2 (Elevation $y = 45 - 70\text{m}$):**
-   - Dense subterranean fungal jungles, massive multi-tile spore trunks.
-   - Flora: Goblin-cap (crimson fungus), nether-cap (freezing cold wood), fungiwood.
+2. **Cavern Layer 2 — Sunken Sea (`DfCavernBiomeType.SunkenSea`, $y = 45 - 70\text{m}$):**
+   - Vast subterranean lakes, high humidity, submerged gravel beds, and Nether-Cap groves.
+   - Flora: Nether-cap (perpetual $10,000\text{ Urist}$ freezing wood creating natural ice dams), fungiwood.
    - Fauna: Giant olms, subterranean toad riders, voracious cave crawlers.
-3. **Cavern 3 (Elevation $y = 16 - 40\text{m}$):**
-   - Dangerous deep abyss, sheer precipices, natural stone bridges over bottomless chasms.
-   - Flora: Spore trees clinging to sheer rock cliffs.
+3. **Cavern Layer 3 — Adamantine Abyss (`DfCavernBiomeType.AdamantineAbyss`, $y = 16 - 40\text{m}$):**
+   - Dangerous deep abyss, bottomless chasms, sheer magma fissures, and divine Adamantine hollow spires.
+   - Flora: Deep spore lichen clinging to sheer rock cliffs.
    - Fauna: Deadly procedurally generated **Forgotten Beasts** wielding poisonous vapors, web-spinning, and diamond scales.
 
 ---

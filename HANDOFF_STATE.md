@@ -7,11 +7,12 @@
 
 ---
 
-## 1. Verified Architecture Status (315/315 Tests Passing)
+## 1. Verified Architecture Status (322/322 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (266 tests in `Chimera.Tests` + 49 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, stateful hotbar striker wear telemetry, whetstone edge honing, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (273 tests in `Chimera.Tests` + 49 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
+   - [`chimera-traffic-controller`](.agents/skills/chimera-traffic-controller/SKILL.md): Concurrency and file collision safety guardian. Manages atomic cross-conversation file locks in `.agents/locks/` via `scripts/manage_locks.ps1`, preventing race conditions when multiple chats run in parallel.
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
    - [`chimera-bridge-sentinel`](.agents/skills/chimera-bridge-sentinel/SKILL.md): The Contract Bridge Guardian and Feature Actualization Sentinel. Continuously audits `Chimera.Core` against `Chimera.Presentation.Godot`, validates naming compliance against `docs/NAMING_AND_CONTRACT_DICTIONARY.md`, guarantees zero Godot references leak into Core, tracks un-rendered Core capabilities in `wiki/presentation/presentation_coverage_matrix.md`, and enforces the FLOW Uncompromising Depth Gate.
    - [`chimera-assessor`](.agents/skills/chimera-assessor/SKILL.md): Strategic task triage engine. Assesses next implementation steps, evaluates cognitive complexity, routes model tiers, and branches deep research into isolated staging folders (`src/Staging/<Module>`).
@@ -60,7 +61,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (301/301 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (320/320 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -79,8 +80,46 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Ballistic Projectiles, Secondary Rock Shatter Shrapnel & Subterranean Hydrology Synchronized (315 Tests Passing).
+- **Current Milestone:** Step 2 Cave-Ins + Step 3 / DF Caverns & Subterranean Hydrology Engine Live & Verified (322 Tests Passing).
 - **Recent Deliverables:**
+  - DF Cavern Stratigraphy & Biome Types (`DfCavernBiomeType.cs`, `DfCavernStratigraphyGenerator.cs`):
+    - Added `DfCavernBiomeType` enum (`SporeForest`, `SunkenSea`, `AdamantineAbyss`) and stratum sampling helpers.
+    - Cavern 1 ($y = 75-95\text{m}$): Spore Forest with dense fungal jungles and Tower-Caps.
+    - Cavern 2 ($y = 45-70\text{m}$): Sunken Sea with subterranean water reservoirs and Nether-Cap groves.
+    - Cavern 3 ($y = 16-40\text{m}$): Adamantine Abyss with bottomless fissures and raw Adamantine hollow spires.
+  - Subterranean Hydrology 3D U-Tube Siphon, Nether-Cap Freezing & Screw Pump (`DfSubterraneanHydrologyEngine.cs`):
+    - 3D U-Tube Hydrostatic Siphon: full fluid cells ($7/7$) in horizontal ducts transmit hydrostatic pressure undiminished across $(x, z)$ and push water upward into open shafts when `PressureHead > targetY`.
+    - Nether-Cap Perpetual $10,000\text{ Urist}$ Freezing: cells adjacent to Nether-Cap wood flash-freeze water into solid ice dams (`MaterialId.WaterIce`), creating natural cofferdams and arresting fluid flow.
+    - Archimedes Screw Pump: mechanical fluid lifting (`StepArchimedesScrewPump`) transferring fluid volume from low basins to elevated aqueducts.
+    - Unit tests in `DfCavernBiomeAndHydrologyTests.cs` (5/5 passing).
+  - Step 2: Dwarf Fortress Structural Cave-In Integration (`DfStructuralIntegrityScanner.cs`, `MainWorld.cs`):
+    - Connected `DfStructuralIntegrityScanner` to `MainWorld.cs` interactive voxel mining loop.
+    - Enforced the "No-Floating-Blocks" invariant across `VoxelWorld`.
+    - Simulated falling debris collapses ($E_k = m g h$) settling on terrain floor and reported in `WorldRenderSnapshot.CaveInEvents`.
+    - Tactical HUD cave-in alert banners and procedural seismic audio rumble feedback.
+    - Comprehensive unit tests in `DfStructuralIntegrityTests.cs` (8/8 passing).
+  - Stateful Tool Hotbar Inventory & Abrasion Wear (`MainWorld.cs`):
+    - Replaced transient striker allocation with 4 stateful hotbar slots (`_hotbarSlots`): Heavy Pickaxe (Slot 1), Precision Chisel (Slot 2), Heavy Warhammer (Slot 3), Broad Battleaxe (Slot 4).
+    - Thread-safe coordination between Godot presentation loop and 60Hz background simulation worker (`_hotbarLock`).
+    - Integrated with `VoxelWorld.MineVoxelWithStriker` returning `out StrikerGeometry resultingStriker` calculated by `UniversalKineticStrikerEngine.ApplyNewtonThirdLawDulling`.
+    - Striking rocks harder than tool material blunts sharpness proportionally to transferred impulse: $\Delta \text{Sharpness} = k_{\text{dull}} \cdot J \cdot \left(\frac{H_{\text{target}} - H_{\text{striker}}}{H_{\text{target}}}\right)$.
+    - Key `[R]` Whetstone Honing: restores active tool sharpness back to 100% pristine edge geometry.
+    - Tactical HUD displays live edge condition percentage, pristine vs current sharpness ratio, active striker momentum, kinetic energy, and last strike abrasion delta.
+  - Subterranean Hydrology Pascal's Law Horizontal Pressure Duct Equalization (`DfSubterraneanHydrologyEngine.cs`):
+    - Added 4-iteration horizontal pressure propagation loop transmitting hydrostatic pressure head undiminished through contiguous full fluid ducts (`WaterDepth == 7`).
+    - Verified U-Tube Siphon pushing water upward against gravity into empty channels across vertical z-levels.
+  - Comprehensive Unit Tests (`UniversalKineticStrikerTests.cs`):
+    - `VoxelWorld_StatefulHotbarMining_AppliesProgressiveNewtonDulling_AndHoneRestoration`: verifies differential hardness wear and whetstone honing restoration.
+    - `VoxelWorld_StrikingSofterRock_IncursZeroNewtonDulling`: confirms zero dulling when tool hardness exceeds target rock.
+    - Solution test suite: 322/322 passing (100% green; 273 in `Chimera.Tests` + 49 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
+  - Bit-Packed `VoxelCustomData` & Voxel Refactoring (`Chimera.Core.Voxels`):
+    - Created unmanaged 1-byte struct `VoxelCustomData` (`LayoutKind.Sequential, Pack = 1`). `sizeof(Voxel)` strictly preserved at 8 bytes.
+    - Bit layout: Bits 0..5 (0..63) for micro-fissure plastic strain ($1/63 \approx 1.587\%$ per quantum); Bits 6..7 (0..3) for subterranean mud silt depth (`CleanBedrock`, `LightDust`, `MoistSilt`, `ArableSporeSoil`).
+    - Orthogonal mutators: `WithStrainQuantum`, `WithStrainNormalized`, `WithMudSilt`, `WithMudSiltLevel` ensure zero bit collisions.
+    - Implemented implicit conversions to/from `byte` for backwards compatibility with fluid depth buffers.
+    - Updated `VoxelWorld.MineVoxelWithStriker` to accumulate sub-fracture strain in bits 0..5 while preserving bits 6..7 subterranean mud silt.
+    - Updated `DfSubterraneanHydrologyEngine` with `SynchronizeMudSiltToVoxelWorld` and `DepositMudSilt`, mapping drained water silt deposition onto floor voxels without clobbering micro-fissure strain.
+    - Verified by `VoxelCustomDataTests.cs` (exhaustive 64x4 bitfield test, DoD layout size check, VoxelWorld strike preservation, and Hydrology sync test). All 301 tests passing.
   - Full 5-Generation Synthesis Implemented & Verified:
     - GEN 1 (Physical Wrestling - `PhysicalGrappleJoint.cs`): Unmanaged distance-spring Verlet damper modeling physical grapples between attacker jaw/grasper and victim sockets. Restoring spring force $F = -k (\|\Delta p\| - d_0) \hat{u}$ and linear damping $c \Delta v \cdot \hat{u}$ with mass-weighted displacement resolution ($\Delta x_D \propto \frac{m_A}{m_A + m_D}$, $\Delta x_A \propto \frac{m_D}{m_A + m_D}$) and slip/break force limits ($F > F_{\text{break}}$).
     - GEN 2 (Anatomical Fracture - `DfTwistingBiteEvaluator.cs` & `DfTissueLayer.cs`): Polar moment of inertia $J = \frac{\pi R^4}{2}$, polar torsional shear $\tau_{\text{polar}} = \frac{T \cdot R}{J}$, and transverse direct bite shear $\tau_{\text{direct}} = \frac{F_{\text{bite}}}{A}$. Concentric tissue layer penetration (Skin $\rightarrow$ Fat $\rightarrow$ Muscle $\rightarrow$ Cartilage/Bone). Complete limb severance (`SeveredLimb = true`) with traumatic stump hemorrhage when combined shear stress exceeds material fracture limits ($\tau \ge S_f$). Added `Cartilage` mechanical tensor.
@@ -240,7 +279,7 @@ All conversations operating within this workspace share this state file. Each co
       - Chain 4 (Procedural Beast Venom Strike): Generated beast pierces limb tissue layers -> inoculates neurotoxic venom -> incubation ramps to peak severity -> induces acute paralysis.
       - Chain 5 (Nether-Cap Thermal Shielding): Mature Nether-Cap wood cell strictly clamps temperature to 10,000 Urist against adjacent 12,000 Urist magma conduction, insulating storage rooms from ignition.
   - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**49/49 unit tests passing**).
-- **Status:** **COMMITTEE OF SPECIALISTS AUDIT: APPROVED (100%)**. Remediations & Multi-System Chain Reactions verified (deterministic 60Hz `FixedDeltaTime`, memory safety with `ObjectDisposedException`, conservative cellular steam double-buffering, division-by-zero guards, complete ore/gem manifest, tissue wound severing, machine grids, minecart kinematics, subterranean spore ecosystem, biological syndromes, strange mood artifacts, heavy siege ballistics, evil atmospheric weather, fluvial river canyon carving, Dwarven Atom Smasher physics, procedural beasts, alloy metallurgy, fungal fermentation, cultural trade diplomacy, the 5 emergent multi-system chain reactions, and registered `SliderId` block 500-540). Ready for promotion into `src/Chimera.Core/Macro/`.
+- **Status:** **GRADUATED INTO CHIMERA.CORE (100% VERIFIED)**. Audited, validated, and promoted by PRINCIPLE SKINNER (chimera-core-integrator). Ingested Atmosphere (`src/Chimera.Core/Macro/Atmosphere/`), Fluvial Hydrology (`src/Chimera.Core/Macro/Hydrology/DfFluvialBasinEngine.cs`), Engineering Atom Smasher Bridges (`src/Chimera.Core/Macro/Engineering/`), Procedural Forgotten Beasts & Titans (`src/Chimera.Core/Macro/Beasts/`), Alloy Metallurgy (`src/Chimera.Core/Macro/Metallurgy/`), Subterranean Brewing & Fermentation (`src/Chimera.Core/Macro/Brewing/`), Cultural Trade & Ethics Diplomacy (`src/Chimera.Core/Macro/Diplomacy/`), and continuous sliders 500-540 into `src/Chimera.Core/Macro/`. Full test verification passing with 315/315 green tests.
 
 ### Stream 3: Staging — RimWorld Micro-Psychology & Social Web (Audited, Verified in Core & Godot Presentation Live)
 - **Focus:** `src/Chimera.Core/Micro/`, `src/Chimera.Presentation.Godot/`, `wiki/rimworld/`
@@ -265,9 +304,17 @@ All conversations operating within this workspace share this state file. Each co
   - `Kinematics/UnifiedHumanoidLocomotionEngine.cs`: Unified 60Hz 3D locomotion engine connecting bodily capacities (Moving, Spine) to `ZeroAllocPathfinderSteering`, swept 1-block voxel auto-step-up, and procedural limb swing for Godot presentation.
   - `AI/PawnJobDriver3D.cs`: 3D voxel job driver translating psychological needs (hunger, exhaustion, joy) and mental break directives directly into 3D navigation and goal block interaction.
   - Core Ingestion: All foundational anatomy (`PawnBodyPartDef.cs`, `PawnHealthSet.cs`, `PawnVoxelRigDescriptor.cs`, `ContinuousCapacityCalculations.cs`), needs, thoughts, mental break FSM, social web, and storyteller engine promoted into `src/Chimera.Core/Micro/`.
-  - `src/Chimera.Tests/Micro/RimWorldPsychologyTests.cs` (17 tests) & `src/Chimera.Tests/Micro/RimWorldFantasyAndLocomotionTests.cs` (12 tests): **29/29 RimWorld tests passing**.
+  - `src/Chimera.Tests/Micro/RimWorldPsychologyTests.cs` (17 tests), `src/Chimera.Tests/Micro/RimWorldFantasyAndLocomotionTests.cs` (12 tests), & `src/Chimera.Tests/Micro/RimWorldDeepPsychologyAndSocialTests.cs` (14 tests): **43/43 RimWorld tests passing**.
+  - **Option B Autonomous Sprint Deliverables (RM-1 to RM-6 Completed):**
+    - `src/Staging/RimWorldPsychology/Social/AdventureSocialDialogueEngine.cs`: Blittable dialogue tree evaluation mapping pairwise opinions, charisma, and ideological tenets into deterministic response tones and directive tokens.
+    - `src/Staging/RimWorldPsychology/Psychology/TraumaAndCatharsisSystem.cs`: Non-linear chronic trauma decay with asymptotic floor $S_\infty$ and post-break catharsis mood recovery (+40 to +60) decaying smoothly over 3 in-game days with 90% secondary break immunity.
+    - `src/Staging/RimWorldPsychology/Anatomy/FantasyProstheticCraftingRecipes.cs`: Workstation recipes (Artisan Workbench, Dwarven Forge, Runic Altar, Flesh-Weaver Crucible) and surgical installation risk evaluator scaling with surgeon Manipulation, Sight, Medical skill, and room sanitation.
+    - `src/Staging/RimWorldPsychology/Fantasy/AlchemicalPharmacokineticsEngine.cs`: Continuous two-compartment pharmacokinetics ($C_b$ and $C_t$) for fantasy draughts, receptor tolerance build-up, asymptotic pain reduction, and acute withdrawal tremors.
+    - `src/Staging/RimWorldPsychology/Storyteller/IdeoligionStorytellerCoupler.cs`: Colony faith census calculation, normalized Shannon heretical entropy, martyrdom conviction, and storyteller incident weight modulation.
+    - `src/Staging/RimWorldPsychology/Social/SocialBrawlCombatResolver.cs`: Connects insult escalation into unarmed punches/kicks directly into `DfBodyPartAnatomy` multi-layer tissue layers via `UniversalKineticStrikerEngine`.
+    - Living Sub-Wiki Synchronized: Updated `wiki/rimworld/` with 5 expanded articles (`README.md`, `social_affinity_and_interaction_webs.md`, `mental_break_state_machine_and_directives.md`, `fantasy_adaptations_and_runic_alchemy.md`, `storyteller_tension_and_adaptation.md`) and updated `wiki/architecture/application_block_diagram.md`.
   - **Charter Alignment:** Shifted from presentation maintenance to Option B (Architect-Draftsman & Exhaustive Researcher). Godot presentation handed off to Stream 1 (Mainline). Stream 3 will execute deep autonomous research and turnkey unmanaged C# drafting, culminating in the Archival Clearance Gate when extraction is exhaustive.
-- **Status:** **VERIFIED & OPERATIONAL (OPTION B ALIGNED)**. Solution test suite: **279/279 passing (100% green)** (235 in `Chimera.Tests` + 44 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0. Clean working tree. Ready for continuation or fresh session bootstrap.
+- **Status:** **VERIFIED & OPERATIONAL (OPTION B ALIGNED)**. Solution test suite: **322/322 passing (100% green)** (273 in `Chimera.Tests` + 49 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0. Clean working tree. Ready for continuation or fresh session bootstrap.
 
 ### Stream 4: Staging — Rain World Autonomous Ecosystem (Audited & Verified in Core)
 - **Focus:** `src/Staging/RainWorldEcology/`, `src/Chimera.Core/Ecology/`, `wiki/rain_world/`

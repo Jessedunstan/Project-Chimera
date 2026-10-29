@@ -41,14 +41,14 @@ public readonly struct VoxelCustomData : IEquatable<VoxelCustomData>
 
     public VoxelCustomData(byte strainQuantum6Bit, MudSiltDepth mudSilt)
     {
-        byte strain = (byte)(strainQuantum6Bit & StrainMask);
+        byte strain = (byte)Math.Min((int)MaxStrainQuantum, (int)strainQuantum6Bit);
         byte silt = (byte)(((byte)mudSilt & 0x03) << MudSiltShift);
         RawValue = (byte)(strain | silt);
     }
 
     public VoxelCustomData(byte strainQuantum6Bit, byte mudSiltLevel)
     {
-        byte strain = (byte)(strainQuantum6Bit & StrainMask);
+        byte strain = (byte)Math.Min((int)MaxStrainQuantum, (int)strainQuantum6Bit);
         byte silt = (byte)((Math.Clamp((int)mudSiltLevel, 0, 3)) << MudSiltShift);
         RawValue = (byte)(strain | silt);
     }
