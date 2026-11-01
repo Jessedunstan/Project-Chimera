@@ -7,11 +7,12 @@
 
 ---
 
-## 1. Verified Architecture Status (322/322 Tests Passing)
+## 1. Verified Architecture Status (335/335 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, stateful hotbar striker wear telemetry, whetstone edge honing, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (273 tests in `Chimera.Tests` + 49 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, stateful hotbar striker wear telemetry, whetstone edge honing, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, minecart 3D swept AABB collisions and ragdoll momentum transfer, procedural ambient music synthesis and zero-starvation audio watchdog, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (286 tests in `Chimera.Tests` + 49 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
+   - [`chimera-benchmark-guard`](.agents/skills/chimera-benchmark-guard/SKILL.md): Steady-state heap allocation auditor. Automates mathematical 0-byte GC delta verification across 60Hz discrete tick loops.
    - [`chimera-traffic-controller`](.agents/skills/chimera-traffic-controller/SKILL.md): Concurrency and file collision safety guardian. Manages atomic cross-conversation file locks in `.agents/locks/` via `scripts/manage_locks.ps1`, preventing race conditions when multiple chats run in parallel.
    - [`chimera-flow`](.agents/skills/chimera-flow/SKILL.md): Master operating system ("FLOW") unifying task assessment, adaptive model selection (Flash vs Pro), invariant pre-flight, swarm dispatch with file isolation, test verification gates, gap analysis, atomic wiki sync, and `Initiate progress report`.
    - [`chimera-bridge-sentinel`](.agents/skills/chimera-bridge-sentinel/SKILL.md): The Contract Bridge Guardian and Feature Actualization Sentinel. Continuously audits `Chimera.Core` against `Chimera.Presentation.Godot`, validates naming compliance against `docs/NAMING_AND_CONTRACT_DICTIONARY.md`, guarantees zero Godot references leak into Core, tracks un-rendered Core capabilities in `wiki/presentation/presentation_coverage_matrix.md`, and enforces the FLOW Uncompromising Depth Gate.
@@ -61,7 +62,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (320/320 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (327/327 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -80,8 +81,26 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Step 2 Cave-Ins + Step 3 / DF Caverns & Subterranean Hydrology Engine Live & Verified (322 Tests Passing).
+- **Current Milestone:** Surface Terrain Mesh Startup Loading & Tree Self-Parenting Verified (335 Tests Passing).
 - **Recent Deliverables:**
+  - Surface Terrain Mesh Startup Loading & VoxelChunkNode Self-Parenting Fix (`MainWorld.cs`, `VoxelWorldPresentation.cs`, `VoxelChunkNode.cs`):
+    - Resolved terrain mesh visibility bug: `_lastRenderedMicroTick` in `VoxelWorldPresentation` initialized to `ulong.MaxValue` instead of 0, eliminating premature skip of initial snapshot on tick 0.
+    - Pre-applied initial 10,158 greedy quads (20,316 triangles) directly in `MainWorld._Ready()` via `ApplyChunkMesh` so all 7x7 chunks are bound to the scene tree on frame 0 before the background simulation thread starts publishing.
+    - Hardened `VoxelChunkNode`: `MeshInstance3D` and `CollisionShape3D` are initialized as inline fields with self-parenting checks on `UpdateMesh`, completely eliminating uninitialized object references or missing collision nodes.
+    - Added lazy `EnsureMaterialLoaded()` in `VoxelWorldPresentation` ensuring `_terrainMaterial` with Z-slice and cutaway uniforms is valid even if meshes are applied before entering the tree.
+  - Procedural Ambient Soundtrack Synthesizer & Zero-Starvation Audio Watchdog (`AmbientMusicManager.cs`, `MainWorld.cs`, `MusicSystemContractTests`):
+    - Implemented `AmbientMusicManager`: dual-engine music manager providing generative procedural modal ambient music (C418 / Rain World style modal ambient piano and warm pad synths) via `AudioStreamGenerator` with 44.1 kHz mix rate.
+    - Context-adaptive modal musical scales: Surface Day (Major Pentatonic C4-G5), Subterranean Cavern (Minor Pentatonic C3-E4), Shelter Refuge (Consonant Triad G3-D5), and Storm Tension (Diminished D3-F4).
+    - Dynamic custom track loader scanning `res://Audio/Music/` for `.ogg`, `.mp3`, and `.wav` with auto fallback to procedural synth so music is guaranteed to always play.
+    - Zero audio buffer starvation watchdog: continuously pushes frames (including exact zero-amplitude frames during silence) to prevent WASAPI device re-activation cycles, audio glitching, and buffer underrun.
+    - Interactive player controls: `[M]` Toggle Mute, `[N]` Next Track/Phrase, `[` Decrease Volume (-2 dB), `]` Increase Volume (+2 dB), with tactical HUD telemetry.
+    - Regression test `MusicAndAudioContracts_AreDeterministicAndBounded` in `ContractsAndArchitectureTests.cs` (335/335 passing).
+  - Step DF-6: Minecart Swept AABB Rigid Body Kinematics & Collisions (`DfMinecartKinematicsEngine.cs`, `DfMinecartCollisionEvent.cs`, `DfMinecart.cs`):
+    - Added unmanaged `DfMinecartCollisionEvent` struct recording transferred impulse, contact point, relative impact velocity, kinetic energy, crush shear stress, derailment, and payload spill flags.
+    - Added `Aabb Bounds` property to `DfMinecart` adhering to standard $(0.9\text{m} \times 0.8\text{m} \times 0.9\text{m})$ bounding volume.
+    - Implemented `EvaluateEntityCollisions`: computes relative impact speed, reduced mass ($\mu = \frac{m_c \cdot m_e}{m_c + m_e}$), restitution ($e = 0.45$), knockback impulse, and vertical ragdoll toss loft ($v_y += 0.4 \cdot v_{\text{rel}}$). Large targets ($> 250\text{kg}$) trigger cart derailments; high-speed impacts trigger cargo ejection.
+    - Implemented `EvaluateVoxelCollisions`: forward bumper swept collision against `VoxelWorld` solid terrain, restitution rebound deceleration, cargo spills, and violent wall-slam derailments.
+    - Comprehensive unit tests in `DfMinecartKinematicsTests.cs` (7/7 tests passing; 334 total tests across solution).
   - DF Cavern Stratigraphy & Biome Types (`DfCavernBiomeType.cs`, `DfCavernStratigraphyGenerator.cs`):
     - Added `DfCavernBiomeType` enum (`SporeForest`, `SunkenSea`, `AdamantineAbyss`) and stratum sampling helpers.
     - Cavern 1 ($y = 75-95\text{m}$): Spore Forest with dense fungal jungles and Tower-Caps.

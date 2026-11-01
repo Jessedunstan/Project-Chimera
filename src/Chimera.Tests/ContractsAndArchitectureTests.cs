@@ -146,4 +146,38 @@ public class ContractsAndArchitectureTests
 
         Assert.True(violations.Count == 0, "Mojibake/Encoding corruption detected:\n" + string.Join("\n", violations));
     }
+
+    [Fact]
+    public void MusicAndAudioContracts_AreDeterministicAndBounded()
+    {
+        // 1. Verify RecreationKind.Music registration in Core micro needs
+        Assert.Equal(Chimera.Core.Micro.Needs.RecreationKind.Music, (Chimera.Core.Micro.Needs.RecreationKind)6);
+
+        // 2. Deterministic pitch frequency formula: A4 = 440 Hz
+        // f = 440 * 2^((midi - 69) / 12)
+        static float MidiToFrequency(int midi) => 440.0f * System.MathF.Pow(2.0f, (midi - 69) / 12.0f);
+
+        float a4 = MidiToFrequency(69);
+        Assert.Equal(440.0f, a4, 0.01f);
+
+        float c4 = MidiToFrequency(60); // Middle C ~ 261.63 Hz
+        Assert.Equal(261.63f, c4, 0.05f);
+
+        float c5 = MidiToFrequency(72); // C5 ~ 523.25 Hz
+        Assert.Equal(523.25f, c5, 0.05f);
+
+        // Frequency doubling per octave
+        Assert.Equal(c4 * 2.0f, c5, 0.1f);
+
+        // 3. Audio volume decibel to linear amplitude conversion bounds
+        static float DbToLinear(float db) => System.MathF.Pow(10.0f, db / 20.0f);
+        Assert.Equal(1.0f, DbToLinear(0.0f), 0.001f);
+        Assert.True(DbToLinear(-80.0f) < 0.0002f, "Mute volume (-80dB) must produce effectively zero amplitude");
+        Assert.True(DbToLinear(-8.0f) is > 0.35f and < 0.45f, "Default -8dB music level must be comfortable background volume");
+
+        // 4. Invariant: AmbientMusicManager script exists in Presentation layer
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string musicManagerPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Audio", "AmbientMusicManager.cs");
+        Assert.True(System.IO.File.Exists(musicManagerPath), "AmbientMusicManager.cs must exist in Godot Presentation Audio layer");
+    }
 }

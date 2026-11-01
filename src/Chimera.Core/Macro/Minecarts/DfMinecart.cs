@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Chimera.Core.Physics;
 
 namespace Chimera.Core.Macro.Minecarts;
 
@@ -43,6 +44,12 @@ public struct DfMinecart : IEquatable<DfMinecart>
     public float Speed => Velocity.Length();
     public float KineticEnergyJoules => 0.5f * TotalMassKg * Velocity.LengthSquared();
     public float Momentum => TotalMassKg * Speed;
+
+    /// <summary>
+    /// World-space AABB of the minecart at its current position (feet-center base).
+    /// Dimensions: 0.9m width, 0.8m height, 0.9m length.
+    /// </summary>
+    public readonly Aabb Bounds => Aabb.FromFeetCenter(Position, new Vector3(0.45f, 0.4f, 0.45f));
 
     public DfMinecart(
         ushort cartId,

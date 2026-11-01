@@ -14,16 +14,24 @@ namespace Chimera.Presentation.Godot.Voxel;
 public partial class VoxelChunkNode : StaticBody3D
 {
     public ChunkCoord Coord { get; private set; }
-    public MeshInstance3D MeshInstance { get; private set; } = null!;
-    public CollisionShape3D CollisionShape { get; private set; } = null!;
+    public MeshInstance3D MeshInstance { get; private set; } = new MeshInstance3D();
+    public CollisionShape3D CollisionShape { get; private set; } = new CollisionShape3D();
 
     public override void _Ready()
     {
-        MeshInstance = new MeshInstance3D();
-        AddChild(MeshInstance);
+        EnsureChildrenAttached();
+    }
 
-        CollisionShape = new CollisionShape3D();
-        AddChild(CollisionShape);
+    private void EnsureChildrenAttached()
+    {
+        if (MeshInstance.GetParent() == null)
+        {
+            AddChild(MeshInstance);
+        }
+        if (CollisionShape.GetParent() == null)
+        {
+            AddChild(CollisionShape);
+        }
     }
 
     /// <summary>
@@ -33,6 +41,8 @@ public partial class VoxelChunkNode : StaticBody3D
     {
         ArgumentNullException.ThrowIfNull(data);
         Coord = data.Coord;
+
+        EnsureChildrenAttached();
 
         // Position chunk at its discrete world origin (16m voxel grid)
         Position = new GVector3(data.Coord.X * VoxelChunk.SizeX, data.Coord.Y * VoxelChunk.SizeY, data.Coord.Z * VoxelChunk.SizeZ);

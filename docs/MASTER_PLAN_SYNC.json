@@ -6,7 +6,7 @@
   "masterPlanStatus": {
     "currentActivePhase": 9,
     "completedPhases": [1, 2, 3, 4, 5, 6, 7, 8],
-    "verifiedTests": "322/322",
+    "verifiedTests": "335/335",
     "invariantsVerified": true,
     "singleSourceOfTruth": "docs/STUDIO_MASTER_PLAN.md"
   },
@@ -20,9 +20,12 @@
     "Stream-1-Mainline": {
       "name": "Mainline Core & Godot Presentation",
       "ownerChat": "Mainline Integration Chat",
-      "lastActiveTurn": "DF Cavern Biomes, Hydrostatic Siphon, Nether-Cap Freezing & Screw Pump Live (322 Tests Passing)",
-      "currentFocus": "Stateful Tool Hotbar, Dynamic Newton Abrasion Telemetry & Subterranean Hydrology Pascal Equalization",
+      "lastActiveTurn": "Surface Terrain Startup Mesh Loading & VoxelChunkNode Tree Fix Live (335 Tests Passing)",
+      "currentFocus": "Presentation Immersion, Immediate Chunk Mesh Binding, Procedural Ambient Soundtrack & Audio Watchdog",
       "immediateNextSteps": [
+        "Step Presentation Terrain: Fixed frame 0 snapshot skip in VoxelWorldPresentation (_lastRenderedMicroTick = ulong.MaxValue) + safe pre-applied chunk meshes in MainWorld._Ready() + self-parenting MeshInstance3D/CollisionShape3D in VoxelChunkNode [COMPLETED & TESTED]",
+        "Step Ambient Music: Procedural Ambient Soundtrack Synthesizer (AmbientMusicManager.cs) + Custom Track Loader (res://Audio/Music/) + Zero-Starvation Audio Watchdog + Interactive Hotkeys [M, N, [, ]] + Tactical HUD telemetry [COMPLETED & TESTED]",
+        "Step DF-6: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks + ragdoll toss + voxel obstacle rebound + payload spill [COMPLETED & TESTED]",
         "Step DF Caverns & Hydrology: 3 Cavern Biomes (Spore Forest, Sunken Sea, Adamantine Abyss) + 3D U-tube siphon pressure equalization + Nether-Cap 10,000 Urist freezing ice dams + Archimedes screw pump fluid lifting [COMPLETED & TESTED]",
         "Step Hotbar Abrasion: Stateful _hotbarSlots in MainWorld.cs + VoxelWorld.MineVoxelWithStriker Newton third law blunting output + Key [R] Whetstone edge honing + live Condition % and abrasion HUD telemetry + Subterranean Hydrology Pascal duct propagation [COMPLETED & TESTED]",
         "Step Bitfield: Bit-packed VoxelCustomData (bits 0..5 strain quantum 0..63 + bits 6..7 subterranean mud silt 0..3) + VoxelWorld.MineVoxelWithStriker integration + DfSubterraneanHydrologyEngine.SynchronizeMudSiltToVoxelWorld with zero bit collisions [COMPLETED & TESTED]",
@@ -53,7 +56,7 @@
         "Step DF-3: Expand DfCavernStratigraphyGenerator with 3 distinct cavern biomes (Spore Forest, Sunken Sea, Adamantine Abyss) [COMPLETED & TESTED]",
         "Step DF-4: Connect Archimedes screw pumps to lift 0-7 fluid depth from subterranean aquifers into irrigation cisterns [COMPLETED & TESTED]",
         "Step DF-5: Wire Nether-Cap perpetual 10,000 Urist freezing physics into cavern water flows to create automatic ice dams [COMPLETED & TESTED]",
-        "Step DF-6: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks"
+        "Step DF-6: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks [COMPLETED & TESTED]"
       ],
       "activeInvariants": "6-tensor SI calculations, 0-7 fluid volumes, degrees Urist temperature scale"
     },

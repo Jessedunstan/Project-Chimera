@@ -58,7 +58,7 @@ pie title Presentation Actualization Status
 | **Subterranean Hydrology (0–7 Fluid & Siphons)** | `DfSubterraneanHydrologyEngine.cs` | `WorldRenderSnapshot.Environment` | 🟡 Core Ready | 3D U-tube hydrostatic siphon, Nether-Cap 10,000 Urist ice dam freezing, and Archimedes screw pump fluid lifting active in Core. |
 | **Thermodynamics & Heat Diffusion** | `DfThermodynamicsEngine.cs` | `voxel_terrain.gdshader` (Emission) | 🟢 Fully Rendered | Thermal radiance and incandescent glow active in shader. |
 | **Tissue Anatomy & Damage Tensors** | `DfBodyPartAnatomy.cs`, `DfAnatomicalDamageEvaluator.cs` | `HumanoidVoxelRigNode.cs`, `SeveredVoxelLimbNode.cs`, `severed_tissue_cap.gdshader` | 🟢 Fully Rendered | Procedural contact combat IK, dismemberment unparenting, and concentric tissue cap shader active. |
-| **Rotational Power Grids & Minecarts** | `DfMechanicalPowerGrid.cs`, `DfMinecart.cs` | Presentation Node Pending | ⚪ Staged | Visual gear rotations and 3D track mesh rendering planned. |
+| **Rotational Power Grids & Minecarts** | `DfMechanicalPowerGrid.cs`, `DfMinecart.cs`, `DfMinecartKinematicsEngine.cs` | Presentation Node Pending | 🟡 Core Ready | 3D swept AABB entity collisions, momentum transfer, vertical ragdoll loft, beast derailments, and voxel obstacle rebound live in Core. |
 
 ---
 
@@ -83,6 +83,16 @@ pie title Presentation Actualization Status
 | **Shelter Den Evacuation & Lockdown** | `ShelterEvacuationController.cs` | Dynamic Door Material (`MainWorld.cs`) | 🟢 Fully Rendered | Emissive green open $\to$ crimson sealed bunker lockdown. |
 | **3D VoxelPathfinder Waypoint Steering** | `VoxelPathfinder.cs`, `ZeroAllocSteering.cs` | Creature Capsule Transforms | 🟢 Fully Rendered | Creatures navigate around cliffs, obstacles, and up 1-block steps. |
 | **Segmented Creature Verlet Ragdoll** | `SegmentedCreatureVoxelRigNode.cs` | Godot 3D Multi-Chunk Rig | 🟢 Fully Rendered | Derives segment yaw/pitch from adjacent body chunks. |
+
+---
+
+### 2.5 Audio, Music & Immersion
+| Core Simulation Component | Core Authority File | Presentation Hook / Visual Node | Status | Notes / Next Sprint |
+|---|---|---|---|---|
+| **Procedural Ambient Music Synthesizer** | `RecreationKind.Music` | `AmbientMusicManager.cs` (`AudioStreamGenerator`) | 🟢 Fully Rendered | Real-time C418/Rain World style modal pentatonic ambient synth; adaptive to surface/cavern/shelter/storm. |
+| **Custom Music Track Loader** | `Audio/Music/*.ogg, *.mp3, *.wav` | `AmbientMusicManager.cs` (`AudioStreamPlayer`) | 🟢 Fully Rendered | Auto-scans and loops custom soundtrack files with crossfading and fallback to procedural synth. |
+| **Zero-Starvation Audio Watchdog** | `AmbientMusicManager.cs` | Buffer Priming & Silence Pushing | 🟢 Fully Rendered | Feeds zero-amplitude frames during rests to eliminate WASAPI device re-activation cycles. |
+| **Interactive Music Controls** | Presentation Input Event | `AmbientMusicManager.HandleInput` | 🟢 Fully Rendered | [M] Mute, [N] Skip/Next, [[] Vol-, []] Vol+ with live tactical HUD telemetry. |
 
 ---
 

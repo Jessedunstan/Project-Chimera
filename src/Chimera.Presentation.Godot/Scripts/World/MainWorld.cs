@@ -18,6 +18,7 @@ using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Audio;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
@@ -77,6 +78,7 @@ public partial class MainWorld : Node3D
     private AudioStreamGeneratorPlayback? _rumblePlayback;
     private float _rumblePhase;
     private readonly Random _audioRng = new(42);
+    private AmbientMusicManager _musicManager = null!;
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
 
@@ -132,6 +134,8 @@ public partial class MainWorld : Node3D
 
     private int _totalQuads;
     private int _totalTriangles;
+    private readonly Dictionary<ChunkCoord, int> _chunkQuadCounts = new();
+    private readonly Dictionary<ChunkCoord, int> _chunkTriCounts = new();
 
     public override void _Ready()
     {
@@ -317,6 +321,12 @@ public partial class MainWorld : Node3D
         };
         AddChild(_voxelPresentation);
 
+        // Pre-apply initial chunk meshes so all terrain quads are attached and visible on frame 0
+        for (int i = 0; i < initialMeshes.Count; i++)
+        {
+            _voxelPresentation.ApplyChunkMesh(initialMeshes[i]);
+        }
+
         // 5. Initialize CameraController with pure C# swept AABB kinematics
         _cameraController = new CameraController
         {
@@ -377,18 +387,25 @@ public partial class MainWorld : Node3D
         var sky = new Sky();
         var skyMaterial = new ProceduralSkyMaterial
         {
-            SkyTopColor = new Color(0.25f, 0.45f, 0.75f),
-            SkyHorizonColor = new Color(0.65f, 0.75f, 0.85f),
-            GroundBottomColor = new Color(0.12f, 0.12f, 0.14f),
-            GroundHorizonColor = new Color(0.55f, 0.60f, 0.65f)
+            SkyTopColor = new Color(0.32f, 0.52f, 0.82f),
+            SkyHorizonColor = new Color(0.72f, 0.82f, 0.92f),
+            GroundBottomColor = new Color(0.38f, 0.46f, 0.54f),
+            GroundHorizonColor = new Color(0.68f, 0.78f, 0.88f)
         };
         sky.SkyMaterial = skyMaterial;
         env.BackgroundMode = global::Godot.Environment.BGMode.Sky;
         env.Sky = sky;
         env.AmbientLightSource = global::Godot.Environment.AmbientSource.Sky;
-        env.AmbientLightColor = new Color(0.7f, 0.75f, 0.85f);
+        env.AmbientLightColor = new Color(0.85f, 0.90f, 0.98f);
+        env.AmbientLightEnergy = 0.65f;
         env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
         env.SsaoEnabled = true;
+
+        // Atmospheric Distance Fog (Natural Mountain Haze replacing the void)
+        env.FogEnabled = true;
+        env.FogLightColor = new Color(0.68f, 0.78f, 0.88f);
+        env.FogDensity = 0.0035f;
+        env.FogSkyAffect = 0.35f;
 
         var worldEnv = new WorldEnvironment
         {
@@ -402,9 +419,9 @@ public partial class MainWorld : Node3D
         var sun = new DirectionalLight3D
         {
             Name = "SunLight",
-            RotationDegrees = new Vector3(-50.0f, 35.0f, 0.0f),
-            LightColor = new Color(1.0f, 0.95f, 0.88f),
-            LightEnergy = 1.3f,
+            RotationDegrees = new Vector3(-45.0f, 40.0f, 0.0f),
+            LightColor = new Color(1.0f, 0.96f, 0.90f),
+            LightEnergy = 1.4f,
             ShadowEnabled = true
         };
         AddChild(sun);
@@ -441,10 +458,18 @@ public partial class MainWorld : Node3D
     {
         try
         {
+            // 1. Authoritative Ambient Music & Procedural Soundtrack Manager
+            _musicManager = new AmbientMusicManager
+            {
+                Name = "AmbientMusicManager"
+            };
+            AddChild(_musicManager);
+
+            // 2. Procedural Seismic Tremor & Flood Rumble Generator
             var gen = new AudioStreamGenerator
             {
                 MixRate = 22050.0f,
-                BufferLength = 0.1f
+                BufferLength = 0.2f
             };
             _rumblePlayer = new AudioStreamPlayer
             {
@@ -466,8 +491,8 @@ public partial class MainWorld : Node3D
 
     private List<ChunkMeshData> GenerateInitialWorld(GeologicalStratigraphyGenerator stratigraphy)
     {
-        var min = new ChunkCoord(-2, 1, -2);
-        var max = new ChunkCoord(2, 5, 2);
+        var min = new ChunkCoord(-3, 0, -3);
+        var max = new ChunkCoord(3, 6, 3);
 
         _voxelWorld.GenerateRegion(stratigraphy, min, max);
 
@@ -476,8 +501,12 @@ public partial class MainWorld : Node3D
 
         _totalQuads = 0;
         _totalTriangles = 0;
+        _chunkQuadCounts.Clear();
+        _chunkTriCounts.Clear();
         for (int i = 0; i < meshList.Count; i++)
         {
+            _chunkQuadCounts[meshList[i].Coord] = meshList[i].QuadCount;
+            _chunkTriCounts[meshList[i].Coord] = meshList[i].TriangleCount;
             _totalQuads += meshList[i].QuadCount;
             _totalTriangles += meshList[i].TriangleCount;
         }
@@ -487,7 +516,14 @@ public partial class MainWorld : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        // 0. Continuous Tool Hotbar Slot Switching (Keys 1-4) & Sharpening (Key R)
+        // 0a. Background Music Controls ([M] Mute, [N] Next, [[] Vol-, []] Vol+)
+        if (_musicManager != null && _musicManager.HandleInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        // 0b. Continuous Tool Hotbar Slot Switching (Keys 1-4) & Sharpening (Key R)
         if (@event is InputEventKey hotbarKey && hotbarKey.Pressed && !hotbarKey.Echo)
         {
             if (hotbarKey.Keycode == Key.Key1)
@@ -734,15 +770,17 @@ public partial class MainWorld : Node3D
                     int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes);
                     if (count > 0)
                     {
-                        int newQuads = 0;
-                        int newTris = 0;
                         foreach (var m in dirtyMeshes)
                         {
-                            newQuads += m.QuadCount;
-                            newTris += m.TriangleCount;
+                            _chunkQuadCounts[m.Coord] = m.QuadCount;
+                            _chunkTriCounts[m.Coord] = m.TriangleCount;
                         }
-                        _totalQuads = newQuads;
-                        _totalTriangles = newTris;
+                        int totalQ = 0;
+                        int totalT = 0;
+                        foreach (var q in _chunkQuadCounts.Values) totalQ += q;
+                        foreach (var t in _chunkTriCounts.Values) totalT += t;
+                        _totalQuads = totalQ;
+                        _totalTriangles = totalT;
                     }
                 }
 
@@ -924,6 +962,25 @@ public partial class MainWorld : Node3D
             }
         }
 
+        // Update contextual background music state
+        if (_musicManager != null)
+        {
+            var musicCtx = MusicContext.SurfaceDay;
+            if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+            {
+                musicCtx = MusicContext.StormTension;
+            }
+            else if (_cameraController != null && _cameraController.HeroPosition.Y < 32.0f)
+            {
+                musicCtx = MusicContext.Subterranean;
+            }
+            else if (_hazardCycle != null && _hazardCycle.SheltersLocked)
+            {
+                musicCtx = MusicContext.ShelterRefuge;
+            }
+            _musicManager.UpdateContext(musicCtx);
+        }
+
         // Procedural Audio Rumble Generation for seismic tremors and downpour
         if (_rumblePlayback != null && _hazardCycle != null)
         {
@@ -933,9 +990,9 @@ public partial class MainWorld : Node3D
                 intensity = 1.0f;
             }
 
+            int framesAvailable = _rumblePlayback.GetFramesAvailable();
             if (intensity > 0.02f)
             {
-                int framesAvailable = _rumblePlayback.GetFramesAvailable();
                 for (int f = 0; f < framesAvailable; f++)
                 {
                     _rumblePhase += 45.0f * (float)Math.PI * 2.0f / 22050.0f;
@@ -946,6 +1003,14 @@ public partial class MainWorld : Node3D
                     float sample = (sine * 0.6f + noise * 0.4f) * intensity * 0.35f;
 
                     _rumblePlayback.PushFrame(new Vector2(sample, sample));
+                }
+            }
+            else
+            {
+                // Feed smooth zero frames to prevent WASAPI buffer starvation & device re-activations
+                for (int f = 0; f < framesAvailable; f++)
+                {
+                    _rumblePlayback.PushFrame(Vector2.Zero);
                 }
             }
         }
@@ -1003,6 +1068,7 @@ public partial class MainWorld : Node3D
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
                 $"Striker Mining: {_lastMiningFeedback}\n" +
+                $"{_musicManager?.StatusSummary ?? ""}\n" +
                 $"Actions: [1-4] Switch Tool | [R] Hone/Sharpen with Whetstone | [Left-Click] Kinetic Strike Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
@@ -1013,5 +1079,10 @@ public partial class MainWorld : Node3D
     {
         _simCts?.Cancel();
         _simCts?.Dispose();
+        _rumblePlayback = null;
+        if (_rumblePlayer != null)
+        {
+            _rumblePlayer.Stop();
+        }
     }
 }

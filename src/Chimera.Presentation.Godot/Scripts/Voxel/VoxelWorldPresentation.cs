@@ -20,13 +20,23 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly List<ulong> _pawnIdsToRemove = new();
     private ShaderMaterial _terrainMaterial = null!;
     private Shader? _severedCapShader;
-    private ulong _lastRenderedMicroTick;
+    private bool _hasRenderedAtLeastOnce;
+    private ulong _lastRenderedMicroTick = ulong.MaxValue;
 
     public DoubleBufferedSnapshot<WorldRenderSnapshot>? SnapshotBuffer { get; set; }
 
     public override void _Ready()
     {
-        // Load terrain shader
+        EnsureMaterialLoaded();
+
+        // Load severed tissue cap shader
+        _severedCapShader = ResourceLoader.Load<Shader>("res://Shaders/severed_tissue_cap.gdshader");
+    }
+
+    private void EnsureMaterialLoaded()
+    {
+        if (_terrainMaterial != null) return;
+
         var shader = GD.Load<Shader>("res://Shaders/voxel_terrain.gdshader");
         _terrainMaterial = new ShaderMaterial
         {
@@ -40,9 +50,6 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_focus_alpha", 0.0f);
         _terrainMaterial.SetShaderParameter("u_focus_radius", 12.0f);
         _terrainMaterial.SetShaderParameter("u_focus_height", 10.0f);
-
-        // Load severed tissue cap shader
-        _severedCapShader = ResourceLoader.Load<Shader>("res://Shaders/severed_tissue_cap.gdshader");
     }
 
     /// <summary>
@@ -51,7 +58,8 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void SetSliceY(float sliceY)
     {
-        _terrainMaterial?.SetShaderParameter("u_slice_y", sliceY);
+        EnsureMaterialLoaded();
+        _terrainMaterial.SetShaderParameter("u_slice_y", sliceY);
     }
 
     /// <summary>
@@ -59,7 +67,7 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void SetCutawayFocus(global::Godot.Vector3 focusPos, float alpha, float radius, float height, global::Godot.Vector3 cameraPos)
     {
-        if (_terrainMaterial == null) return;
+        EnsureMaterialLoaded();
         _terrainMaterial.SetShaderParameter("u_focus_pos", focusPos);
         _terrainMaterial.SetShaderParameter("u_focus_alpha", alpha);
         _terrainMaterial.SetShaderParameter("u_focus_radius", radius);
@@ -75,10 +83,12 @@ public partial class VoxelWorldPresentation : Node3D
         }
 
         WorldRenderSnapshot snapshot = SnapshotBuffer.Current;
-        if (snapshot == null || snapshot.MicroTickIndex == _lastRenderedMicroTick)
+        if (snapshot == null || (_hasRenderedAtLeastOnce && snapshot.MicroTickIndex == _lastRenderedMicroTick))
         {
             return;
         }
+
+        _hasRenderedAtLeastOnce = true;
 
         // Apply dirty chunk mesh updates
         IReadOnlyList<ChunkMeshData> dirtyMeshes = snapshot.DirtyMeshes;
@@ -277,6 +287,7 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void ApplyChunkMesh(ChunkMeshData meshData)
     {
+        EnsureMaterialLoaded();
         if (!_chunkNodes.TryGetValue(meshData.Coord, out VoxelChunkNode? chunkNode))
         {
             chunkNode = new VoxelChunkNode();

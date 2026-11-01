@@ -1,4 +1,4 @@
----
+﻿---
 title: "Project Chimera — Living Wiki Front Door & Master Index"
 category: "index"
 status: "stable"

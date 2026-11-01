@@ -492,21 +492,24 @@ $html = @'
     <div class="shortcut-grid">
 
       <!-- Launch Interactive Game -->
-      <div class="shortcut-card" onclick="copyLaunchCommand('.\\run_game.bat', 'Copied: .\\run_game.bat')">
+      <a class="shortcut-card" href="../../run_game.bat" title="Click to launch run_game.bat directly">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-green);">&#127918;</div>
           <span class="card-badge badge-live">Game Launcher</span>
         </div>
         <div class="card-title">Launch Godot 3D Sandbox</div>
         <div class="card-desc">Builds Chimera.sln and launches Godot 4.7.2 Mono interactive 3D simulation with swept hero camera, pawns, and weather.</div>
+        <div style="background:rgba(0, 230, 118, 0.1); border:1px solid rgba(0, 230, 118, 0.25); border-radius:6px; padding:6px 10px; margin-bottom:0.75rem; font-size:0.75rem; color:#4ade80;">
+          &#128421;&#65039; <b>Desktop Shortcut Ready:</b> You also have a 1-click icon on your Windows Desktop: <b>Play Project Chimera (3D Game)</b>
+        </div>
         <div class="card-action-bar">
           <span style="color:var(--text-muted);">run_game.bat</span>
-          <button class="copy-btn">Click to Copy Command</button>
+          <span class="action-btn" style="background:var(--accent-green); color:#000; font-weight:800; border-color:var(--accent-green);">&#9654; Launch Game</span>
         </div>
-      </div>
+      </a>
 
       <!-- Open Godot Editor -->
-      <div class="shortcut-card" onclick="copyLaunchCommand('.\\open_editor.bat', 'Copied: .\\open_editor.bat')">
+      <a class="shortcut-card" href="../../open_editor.bat" title="Click to open Godot Project Editor">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-blue);">&#128736;&#65039;</div>
           <span class="card-badge badge-tool">Godot 4 Editor</span>
@@ -515,32 +518,38 @@ $html = @'
         <div class="card-desc">Opens the Project Chimera presentation scene tree, voxel shaders, and camera controller inside Godot 4.7.2 Mono editor.</div>
         <div class="card-action-bar">
           <span style="color:var(--text-muted);">open_editor.bat</span>
-          <button class="copy-btn">Click to Copy Command</button>
+          <span class="action-btn" style="background:var(--accent-blue); color:#fff; font-weight:800; border-color:var(--accent-blue);">&#128736; Open Editor</span>
         </div>
-      </div>
+      </a>
 
       <!-- Run Test Suite -->
-      <div class="shortcut-card" onclick="copyLaunchCommand('.\\run_tests.bat', 'Copied: .\\run_tests.bat')">
+      <a class="shortcut-card" href="../../run_tests.bat" title="Click to run full test suite">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-cyan);">&#9889;</div>
-          <span class="card-badge badge-live">231/231 Tests</span>
+          <span class="card-badge badge-live">270/270 Tests</span>
         </div>
         <div class="card-title">Run Full Test Suite</div>
-        <div class="card-desc">Executes all 231 unit, concurrency, and architecture tests across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests.</div>
+        <div class="card-desc">Executes all 270 unit, concurrency, and architecture tests across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests.</div>
         <div class="card-action-bar">
           <span style="color:var(--text-muted);">run_tests.bat</span>
-          <button class="copy-btn">Click to Copy Command</button>
+          <span class="action-btn" style="background:var(--accent-cyan); color:#000; font-weight:800; border-color:var(--accent-cyan);">&#9889; Run Tests</span>
         </div>
-      </div>
+      </a>
 
       <!-- Recompile Living Wiki -->
-      <div class="shortcut-card" onclick="copyLaunchCommand('.\\rebuild_wiki.bat', 'Copied: .\\rebuild_wiki.bat')">
+      <a class="shortcut-card" href="../../rebuild_wiki.bat" title="Click to recompile Living Wiki">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-purple);">&#128257;</div>
           <span class="card-badge badge-wiki">Wiki Compiler</span>
         </div>
         <div class="card-title">Recompile Living Wiki</div>
         <div class="card-desc">Scans all 51 markdown articles in wiki/ and recompiles the standalone interactive wiki/index.html viewer.</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">rebuild_wiki.bat</span>
+          <span class="action-btn" style="background:var(--accent-purple); color:#fff; font-weight:800; border-color:var(--accent-purple);">&#128257; Rebuild</span>
+        </div>
+      </a>
+
         <div class="card-action-bar">
           <span style="color:var(--text-muted);">rebuild_wiki.bat</span>
           <button class="copy-btn">Click to Copy Command</button>

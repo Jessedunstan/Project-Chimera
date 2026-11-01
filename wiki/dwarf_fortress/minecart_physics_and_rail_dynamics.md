@@ -64,6 +64,21 @@ Once derailed, a minecart transitions into a free 3D projectile:
    $$E_k = \frac{1}{2} M_{\text{total}} v^2, \quad p = M_{\text{total}} \cdot v$$
    - A $2000\text{ kg}$ cart moving at $25\text{ m/s}$ delivers $625,000\text{ Joules}$ of kinetic crush energy—far exceeding the impact fracture threshold of stone and humanoid bones, instantly pulverizing targets into red mist.
 
+### 3.1 3D Swept AABB Entity Collisions & Ragdoll Loft (`EvaluateEntityCollisions`)
+The 60Hz kinematics engine implements physical collision evaluation against living entities:
+- **Impulse & Reduced Mass:**
+  $$J = (1 + e) \cdot \frac{m_{\text{cart}} \cdot m_{\text{entity}}}{m_{\text{cart}} + m_{\text{entity}}} \cdot v_{\text{rel}}$$
+- **Dwarf Fortress Ragdoll Toss:** Entity velocity receives $\vec{v}_{\text{entity}} += \frac{\vec{J}}{m_e}$ along with vertical loft ($v_y += 0.4 \cdot v_{\text{rel}}$), throwing dwarves and goblins down corridors.
+- **Crush Shear Stress:** $\tau = \frac{J}{A \cdot \Delta t}$. When $\tau \ge 100\text{ kPa}$, blunt impact inflicts severe skeletal fractures and traumatic bleed.
+- **Massive Target Derailment:** Striking a large entity ($m > 250\text{ kg}$, such as a Forgotten Beast) at speed $> 10\text{ m/s}$ derails the cart.
+- **Payload Spill:** Speeds $> 12\text{ m/s}$ eject cart cargo (`HasPayload = false`), scattering items onto the tracks.
+
+### 3.2 Voxel Obstacle & Bumper Crashes (`EvaluateVoxelCollisions`)
+- Evaluates forward bumper collision against solid voxels in `VoxelWorld`.
+- Rebound deceleration with $20\%$ restitution.
+- Crashes $> 5\text{ m/s}$ trigger cargo dumping.
+- Violent wall impacts $> 14\text{ m/s}$ trigger cart derailment.
+
 ---
 
 ## 4. Powered Rollers & Machine Grid Integration
