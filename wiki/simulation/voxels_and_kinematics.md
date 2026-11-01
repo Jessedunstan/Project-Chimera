@@ -152,3 +152,8 @@ To adhere to the Data-Oriented Design (DoD) zero-heap allocation invariant, [`Vo
    - `WithStrainQuantum(byte)` preserves bits 6..7 while updating strain.
    - `WithMudSiltLevel(byte)` preserves bits 0..5 while updating mud silt.
 4. **Zero Heap Allocation:** Fully blittable, unmanaged, with implicit conversions to/from `byte` for backwards compatibility with fluid depth buffers. Verified by [`VoxelCustomDataTests.cs`](../../src/Chimera.Tests/Voxels/VoxelCustomDataTests.cs).
+5. **Coupled Subsystem Behaviors:**
+   - **Subterranean Farming:** `DfSubterraneanEcosystemEngine.StepGrowth` checks floor `MudSiltLevel >= LightDust` for Plump Helmet and spore tree viability.
+   - **Stress-Corrosion Cracking:** Damp silt (`MudSiltLevel >= 2`) reduces rock shear fracture threshold by 10% to 15% via micro-fissure water absorption.
+   - **Kinetic Mud Dispersal:** Blunt kinetic strikes ($p \ge 0.5\text{ N}\cdot\text{s}$) blast away surface mud silt by 1 level while accumulating fatigue.
+   - **Greedy Meshing Silt Patina:** `GreedyVoxelMesher` and `VoxelColorPalette` render upward-facing floor quads with rich subterranean silt and spore patinas without extra draw calls.

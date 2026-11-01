@@ -154,12 +154,14 @@ public sealed class VoxelWorld : IVoxelVolume
             effectivePriorDamage = current.CustomData.StrainNormalized * targetFracture;
         }
 
+        var targetTensor = targetProps.ToDfMaterialTensor();
         outcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
             in striker,
-            in targetProps,
+            in targetTensor,
             effectivePriorDamage,
             shearThresholdModifier,
-            dt
+            dt,
+            current.CustomData.MudSiltLevel
         );
 
         if (outcome.IsExcavated)
@@ -171,9 +173,22 @@ public sealed class VoxelWorld : IVoxelVolume
         if (outcome.StrikeType == DfStrikeResultType.PlasticDeformation)
         {
             byte residualStrain6Bit = outcome.ResidualStrain6Bit;
+            Voxel updated = current;
             if (residualStrain6Bit > current.CustomData.StrainQuantum)
             {
-                SetVoxel(worldX, worldY, worldZ, current.WithStrainQuantum(residualStrain6Bit));
+                updated = updated.WithStrainQuantum(residualStrain6Bit);
+            }
+
+            // Kinetic mud dispersal: heavy sub-fracture blows (e.g. transferred momentum >= 0.5) disperse a layer of surface silt
+            if (current.CustomData.MudSiltLevel > 0 && outcome.TransferredMomentum >= 0.5f)
+            {
+                byte dispersedSilt = (byte)Math.Max(0, current.CustomData.MudSiltLevel - 1);
+                updated = updated.WithMudSiltLevel(dispersedSilt);
+            }
+
+            if (updated != current)
+            {
+                SetVoxel(worldX, worldY, worldZ, updated);
             }
         }
 
@@ -262,7 +277,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
         outcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
             in striker,
-            in targetProps,
+            in rockTensor,
             priorAccumulatedDamage,
             shearThresholdModifier
         );
@@ -345,6 +360,44 @@ public sealed class VoxelWorld : IVoxelVolume
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
                     GetOrCreateChunk(coord).PopulateFromStratigraphy(stratigraphy);
+                    generated++;
+
+                    if (cx == minChunk.X) MarkDirtyIfPresent(coord.Step(-1, 0, 0));
+                    if (cx == maxChunk.X) MarkDirtyIfPresent(coord.Step(1, 0, 0));
+                    if (cy == minChunk.Y) MarkDirtyIfPresent(coord.Step(0, -1, 0));
+                    if (cy == maxChunk.Y) MarkDirtyIfPresent(coord.Step(0, 1, 0));
+                    if (cz == minChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, -1));
+                    if (cz == maxChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, 1));
+                }
+            }
+        }
+
+        return generated;
+    }
+
+    /// <summary>
+    /// Populates every chunk in the inclusive box [<paramref name="minChunk"/>, <paramref name="maxChunk"/>] from the
+    /// Dwarf Fortress 3-tier subterranean cavern stratigraphy generator.
+    /// Exposes Cavern Layer 1 (Spore Forest), Layer 2 (Sunken Sea), and Layer 3 (Adamantine Abyss).
+    /// </summary>
+    public int GenerateCavernRegion(Chimera.Core.Macro.Geology.DfCavernStratigraphyGenerator cavernGen, ChunkCoord minChunk, ChunkCoord maxChunk)
+    {
+        ArgumentNullException.ThrowIfNull(cavernGen);
+
+        if (minChunk.X > maxChunk.X || minChunk.Y > maxChunk.Y || minChunk.Z > maxChunk.Z)
+        {
+            throw new ArgumentException("minChunk must be component-wise <= maxChunk.", nameof(minChunk));
+        }
+
+        int generated = 0;
+        for (int cy = minChunk.Y; cy <= maxChunk.Y; cy++)
+        {
+            for (int cz = minChunk.Z; cz <= maxChunk.Z; cz++)
+            {
+                for (int cx = minChunk.X; cx <= maxChunk.X; cx++)
+                {
+                    var coord = new ChunkCoord(cx, cy, cz);
+                    GetOrCreateChunk(coord).PopulateFromCavernStratigraphy(cavernGen);
                     generated++;
 
                     if (cx == minChunk.X) MarkDirtyIfPresent(coord.Step(-1, 0, 0));

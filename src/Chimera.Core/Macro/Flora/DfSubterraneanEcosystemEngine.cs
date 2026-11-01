@@ -1,6 +1,8 @@
 using System;
 using Chimera.Core.Macro.Hydrology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Thermodynamics;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Flora;
 
@@ -96,6 +98,82 @@ public sealed class DfSubterraneanEcosystemEngine
                     if (hydrologyEngine.InBounds(x, y, z))
                     {
                         hasMud = hydrologyEngine.GetCell(x, y, z).MudSiltLevel >= 1;
+                    }
+
+                    if (hasMud || CavernsInoculated)
+                    {
+                        cell.GrowthProgress = MathF.Min(1.0f, cell.GrowthProgress + (cell.GrowthRate * effectiveMultiplier * dtSeconds));
+                        if (cell.GrowthProgress >= 0.999f)
+                        {
+                            cell.GrowthProgress = 1.0f;
+                            cell.IsMature = true;
+                            mature++;
+                        }
+                    }
+                }
+            }
+        }
+
+        TotalFungalCrops = crops;
+        TotalSporeTrees = trees;
+        TotalMatureFlora = mature;
+    }
+
+    /// <summary>
+    /// Evaluates discrete tick growth step across all subterranean flora using VoxelWorld floor mud silt.
+    /// Underground fungal crops (Plump Helmets, Pig Tails) require floor MudSiltLevel >= LightDust or native Soil.
+    /// Zero heap allocations.
+    /// </summary>
+    public void StepGrowth(
+        VoxelWorld voxelWorld,
+        int offsetX = 0,
+        int offsetY = 0,
+        int offsetZ = 0,
+        float growthMultiplier = 1.0f,
+        float dtSeconds = 0.016667f)
+    {
+        int crops = 0;
+        int trees = 0;
+        int mature = 0;
+
+        float effectiveMultiplier = Math.Clamp(growthMultiplier, 0.1f, 3.0f);
+
+        for (int y = 0; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    ref var cell = ref _cells[idx];
+                    if (cell.FloraType == DfSubterraneanFloraType.None) continue;
+
+                    if (cell.IsTree) trees++;
+                    else crops++;
+
+                    if (cell.IsMature)
+                    {
+                        mature++;
+                        continue;
+                    }
+
+                    // Growth condition: check floor voxel directly beneath flora (wy - 1) or flora voxel itself
+                    int wx = x + offsetX;
+                    int wy = y + offsetY;
+                    int wz = z + offsetZ;
+
+                    bool hasMud = false;
+                    Voxel floorVoxel = voxelWorld.GetVoxel(wx, wy - 1, wz);
+                    if (!floorVoxel.IsAir)
+                    {
+                        hasMud = floorVoxel.CustomData.MudSilt >= MudSiltDepth.LightDust ||
+                                 MaterialRegistry.GetProperties(floorVoxel.Material).Category == MaterialCategory.Soil;
+                    }
+
+                    if (!hasMud)
+                    {
+                        Voxel cellVoxel = voxelWorld.GetVoxel(wx, wy, wz);
+                        hasMud = cellVoxel.CustomData.MudSilt >= MudSiltDepth.LightDust;
                     }
 
                     if (hasMud || CavernsInoculated)

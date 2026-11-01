@@ -63,6 +63,13 @@ public static class DfSliderDefinitions
     public const ushort DiplomaticFrictionRateSliderId = 539;
     public const ushort ProceduralBeastThreatSliderId = 540;
 
+    // Necromancy & Micro-Anatomical Reanimation (541-545)
+    public const ushort NecromanticAuraRadiusSliderId = 541;
+    public const ushort ReanimationSpeedMultiplierSliderId = 542;
+    public const ushort UndeadStructuralDurabilitySliderId = 543;
+    public const ushort SeveredPartBiteTorqueModifierSliderId = 544;
+    public const ushort EvilBiomeReanimationChanceSliderId = 545;
+
     /// <summary>
     /// Evaluates continuous scalar modifier for a given slider value [0.0..1.0].
     /// </summary>
@@ -112,6 +119,11 @@ public static class DfSliderDefinitions
             CaravanWagonCapacitySliderId => 0.5f + (clamped * 2.5f),           // 0.5x to 3.0x trade capacity
             DiplomaticFrictionRateSliderId => 0.2f + (clamped * 4.8f),         // 0.2x to 5.0x tension escalation
             ProceduralBeastThreatSliderId => 0.2f + (clamped * 4.8f),          // 0.2x to 5.0x titan mass
+            NecromanticAuraRadiusSliderId => 2.0f + (clamped * 48.0f),         // 2.0m to 50.0m pulse radius
+            ReanimationSpeedMultiplierSliderId => 0.2f + (clamped * 2.8f),     // 0.2x to 3.0x undead crawl speed
+            UndeadStructuralDurabilitySliderId => 0.5f + (clamped * 4.5f),     // 0.5x to 5.0x bone durability
+            SeveredPartBiteTorqueModifierSliderId => 0.2f + (clamped * 2.3f),  // 0.2x to 2.5x bite torque
+            EvilBiomeReanimationChanceSliderId => clamped,                     // 0.0 to 1.0 chance
             _ => 1.0f
         };
     }

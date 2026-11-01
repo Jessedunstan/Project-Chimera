@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (335/335 Tests Passing)
+## 1. Verified Architecture Status (357/357 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, stateful hotbar striker wear telemetry, whetstone edge honing, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, minecart 3D swept AABB collisions and ragdoll momentum transfer, procedural ambient music synthesis and zero-starvation audio watchdog, and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (286 tests in `Chimera.Tests` + 49 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, subterranean mud silt agriculture, stress-corrosion cracking, kinetic mud dispersal, greedy meshed floor silt patinas, storyteller dramatic tension curves, procedural incident generation, local Ollama narrative orchestrator, stateful hotbar striker wear telemetry, whetstone edge honing with abrasive mass erosion, anvil reforging metallurgy restoring pristine tool mass, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, minecart 3D swept AABB collisions and ragdoll momentum transfer, procedural ambient music synthesis and zero-starvation audio watchdog, subterranean necromancy and micro-anatomical reanimation (severed heads biting, crawling hands, structural bone pulverization), and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (304 tests in `Chimera.Tests` + 53 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-benchmark-guard`](.agents/skills/chimera-benchmark-guard/SKILL.md): Steady-state heap allocation auditor. Automates mathematical 0-byte GC delta verification across 60Hz discrete tick loops.
@@ -37,6 +37,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
    - [`simulation/voxels_and_kinematics.md`](wiki/simulation/voxels_and_kinematics.md): Minecraft Java Core sparse chunk manager, 3D DDA raycasting, swept AABB physics, and 3D A* pathfinder.
    - [`simulation/slider_math_engine.md`](wiki/simulation/slider_math_engine.md): Universal slider math, thermodynamics, reaction kinetics, and Kleiber's Law.
    - [`presentation/godot_voxel_rendering.md`](wiki/presentation/godot_voxel_rendering.md): Godot 4 presentation, greedy chunk meshing, and custom multi-spectrum shaders.
+   - [`narrative/director_and_voice_pipeline.md`](wiki/narrative/director_and_voice_pipeline.md): Decoupled Triad, Ollama streaming, storyteller tension pacing, and fallback directives.
    - [`roadmap/waterfall_milestones.md`](wiki/roadmap/waterfall_milestones.md): Comprehensive waterfall lifecycle roadmap, phase dependencies, deliverables, and risk gates.
    - [`meta/wiki_guidelines.md`](wiki/meta/wiki_guidelines.md): Living wiki rules, page schemas, and LLM atomic update protocol.
    - [`meta/swarm_coordination.md`](wiki/meta/swarm_coordination.md): 8-role swarm roster, anti-429 policies, and cross-chat lifecycle.
@@ -62,7 +63,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (327/327 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (353/353 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -81,8 +82,25 @@ All conversations operating within this workspace share this state file. Each co
 
 ### Stream 1: Mainline Core & Godot Presentation (Active)
 - **Focus:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.Tests/`
-- **Current Milestone:** Surface Terrain Mesh Startup Loading & Tree Self-Parenting Verified (335 Tests Passing).
+- **Current Milestone:** Narrative Director Co-Processor, Storyteller Pacing Curves, Local Ollama Streaming & Procedural Incident Fallback Live (353 Tests Passing).
 - **Recent Deliverables:**
+  - Phase 9 Narrative Director & Voice Pipeline (`Chimera.Narrative`, `Chimera.Core.Director`, `DirectorAndNarrativeTests.cs`):
+    - Created `Chimera.Narrative` standalone library implementing the Decoupled Triad (Model-Director-View) architecture.
+    - `TensionCurveModel.cs` (`Chimera.Core.Director`): Pure C# storyteller pacing curves modeling Cassandra Classic (10-day cyclic wave), Randy Random (Poisson hash-seeded wander), and Phoebe Chillax (16-day extended calm) with logarithmic-linear wealth and pawn threat point budgets.
+    - `ProceduralIncidentGenerator.cs` (`Chimera.Core.Director`): Instant, deterministic fallback generator producing rich `NarrativeDirectiveRecord` (hostile ambushes, diluvian floods, subterranean tremors, mental break crises, merchant caravans) and `PerformanceScriptRecord` when Ollama is offline or in ultra-low-latency mode.
+    - `OllamaClient.cs` (`Chimera.Narrative`): High-performance asynchronous HTTP client for local neural runtimes (`http://localhost:11434/api/generate`), supporting streaming and JSON format mode with timeout and cancellation protection.
+    - `DirectorOrchestrator.cs` (`Chimera.Narrative`): Non-blocking orchestrator processing `SimTelemetrySnapshot` out-of-band, validating output grammar, managing a 3-strike circuit breaker, routing sim directives into `NarrativeEventSink`, and invoking `OnPerformanceScriptProduced`.
+    - `DirectorJsonContracts.cs` & `PromptTemplates.cs`: Lenient JSON parser stripping markdown fences and building high-density telemetry prompts from world tension, focal pawns, and chronicle events.
+    - `MainWorld.cs` Presentation Integration: Simulation worker thread drains directives every micro-tick via zero-allocation buffer, triggers periodic out-of-band telemetry evaluations every 5 seconds, and updates tactical HUD with live storyteller narration and emotional tone telemetry.
+    - Comprehensive Test Suite: 10 dedicated tests in `DirectorAndNarrativeTests.cs` (353/353 tests passing across solution; Godot headless boot exit code 0).
+  - Tool Head Mass Loss & Anvil Reforging Metallurgy (`MainWorld.cs`, `StrikerGeometry.cs`, `UniversalKineticStrikerTests.cs`):
+    - Added `WithMass(float newMassKg)` to `StrikerGeometry`, dynamically recalculating `SectionalDensity` ($SD = \frac{m}{A}$).
+    - Enhanced whetstone honing `[R]`: while edge sharpness is restored to pristine ($S = S_0$), abrasive whetstone grinding erodes $0.05\%$ tool head mass per hone cycle (clamped to a minimum $20\%$ baseline mass).
+    - Added Anvil Reforging interaction `[F]`: colonist consumes $1$ refined metal ingot from inventory (`_metalIngotInventory`) to re-smelt and forge the tool head back to $100\%$ pristine mass ($m = m_0$), resetting erosion fatigue while retaining edge geometry.
+    - Updated tactical HUD telemetry with live Mass percentage, ingot stock, and abrasive wear feedback:
+      `Tool Hotbar: >>> [1] Pickaxe <<< | [2] Chisel | [3] Warhammer | [4] Battleaxe | [R] Hone Edge | [F] Anvil Reforge (12 Ingots)`
+      `Active Tool: Heavy Pickaxe | Condition: 100.0% (S=0.850/0.85) | Mass: 1.799kg (99.9% of 1.80kg) | Vel: 14.0m/s | Tip: 2.0mm² | Mom: 25.2 N·s | Energy: 176.3 J`
+    - Verified by unit test `StrikerGeometry_WithMass_ErosionAndAnvilReforgeMetallurgy` in `UniversalKineticStrikerTests.cs`.
   - Surface Terrain Mesh Startup Loading & VoxelChunkNode Self-Parenting Fix (`MainWorld.cs`, `VoxelWorldPresentation.cs`, `VoxelChunkNode.cs`):
     - Resolved terrain mesh visibility bug: `_lastRenderedMicroTick` in `VoxelWorldPresentation` initialized to `ulong.MaxValue` instead of 0, eliminating premature skip of initial snapshot on tick 0.
     - Pre-applied initial 10,158 greedy quads (20,316 triangles) directly in `MainWorld._Ready()` via `ApplyChunkMesh` so all 7x7 chunks are bound to the scene tree on frame 0 before the background simulation thread starts publishing.
@@ -235,8 +253,11 @@ All conversations operating within this workspace share this state file. Each co
   - Remediations Verified: Fixed quadratic compounding decay bug in `UnmanagedCreatureMemory.cs` (`LastDecayTicks`), synchronized minecart friction retarders (`FrictionStopHighest`), calibrated flora maturation growth rate (0.05/s), fixed syndrome symptom enum, and eliminated mojibake encoding corruption in `wiki/index.html`.
   - 236/236 solution tests passing with 0 errors (201 in `Chimera.Tests` + 35 in `Chimera.Staging.DwarfFortress.Tests`). Headless Godot boot exit code 0.
 - **Immediate Next Actions:**
-  1. Phase 9 Voice Pipeline & Ollama Runner: Implement standalone streaming client in `src/Chimera.Narrative/` connecting to local Ollama (`http://localhost:11434/api/generate`) with PRD structured JSON prompt templates.
-  2. Phase 9 Godot Audio Sink: Wire synthesized speech streams into Godot `AudioStreamPlayer3D` attached to pawn transforms with acoustic voxel occlusion.
+  1. Subterranean Cavern Worldgen Hookup (Priority 1): Connect `DfCavernStratigraphyGenerator` in `MainWorld.cs` to generate chunks down to Y = -4, exposing Caverns 1 (Spore Forest) and 2 (Sunken Sea) beneath the surface so players can explore deep underground biomes.
+  2. Tactile Solid Block Placement (Priority 2): Wire right-click with `VoxelRaycast.PlacementVoxel` and active hotbar slot to allow placing mined stone/dirt/wood blocks to construct forts and seal breaches.
+  3. Translucent Fluid Voxel Shaders (Priority 3): Create Godot translucent fluid mesher/shaders for subterranean lakes, aquifers, and magma pools.
+  4. Phase 9 Voice Pipeline & Ollama Runner (Post-Cavern Exploration): Implement standalone streaming client in `src/Chimera.Narrative/` connecting to local Ollama once 3D cavern exploration and base building are playable.
+
 
 ### Stream 2: Staging — Dwarf Fortress Deep-Sim Engine (Candidate Package Ready)
 - **Focus:** `src/Staging/DwarfFortress/`, `wiki/dwarf_fortress/`

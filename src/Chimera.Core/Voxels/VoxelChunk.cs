@@ -164,6 +164,103 @@ public sealed class VoxelChunk : IVoxelVolume
     }
 
     /// <summary>
+    /// Fills the entire chunk with voxels sampled directly from the 3-tier subterranean cavern generator.
+    /// Exposes Layer 1 (Spore Forest), Layer 2 (Sunken Sea), and Layer 3 (Adamantine Abyss).
+    /// Zero heap allocations during sampling.
+    /// </summary>
+    public void PopulateFromCavernStratigraphy(Chimera.Core.Macro.Geology.DfCavernStratigraphyGenerator cavernGen)
+    {
+        ArgumentNullException.ThrowIfNull(cavernGen);
+
+        int originX = Coord.X * SizeX;
+        int originY = Coord.Y * SizeY;
+        int originZ = Coord.Z * SizeZ;
+
+        _nonAirCount = 0;
+
+        for (int y = 0; y < SizeY; y++)
+        {
+            int worldY = originY + y;
+            for (int z = 0; z < SizeZ; z++)
+            {
+                int worldZ = originZ + z;
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int worldX = originX + x;
+                    int index = GetIndex(x, y, z);
+
+                    var sample = cavernGen.SampleVoxel(worldX, worldY, worldZ);
+                    if (sample.IsCavernVoid || sample.EffectiveMaterialCode == Chimera.Core.Macro.Materials.DfMaterialManifest.MatNone)
+                    {
+                        _voxels[index] = Voxel.Air;
+                    }
+                    else
+                    {
+                        // Map DF material code to MaterialId
+                        MaterialId matId = sample.EffectiveMaterialCode switch
+                        {
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatLimestone => MaterialId.RockLimestone,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatDolomite => MaterialId.RockDolomite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatChalk => MaterialId.RockChalk,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatMarble => MaterialId.RockMarble,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatSandstone => MaterialId.RockSandstone,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatQuartzite => MaterialId.RockQuartzite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatSlate => MaterialId.RockSlate,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatGranite => MaterialId.RockGranite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatGabbro => MaterialId.RockGabbro,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatBasalt => MaterialId.RockBasalt,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatObsidian => MaterialId.RockObsidian,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatHematite => MaterialId.OreHematite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatMagnetite => MaterialId.OreMagnetite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatMalachite => MaterialId.OreMalachite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatCassiterite => MaterialId.OreCassiterite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatNativeGold => MaterialId.OreNativeGold,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatNativePlatinum => MaterialId.OreNativePlatinum,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatKimberlite => MaterialId.OreKimberlite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatBituminousCoal => MaterialId.RockBituminousCoal,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatLignite => MaterialId.RockLignite,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatDiamond => MaterialId.GemDiamond,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatRuby => MaterialId.GemRuby,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatSapphire => MaterialId.GemSapphire,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatWater => MaterialId.LiquidWater,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatMagma => MaterialId.LiquidMagma,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatWoodOak => MaterialId.WoodOak,
+                            Chimera.Core.Macro.Materials.DfMaterialManifest.MatAdamantine => MaterialId.MetalAdamantine,
+                            _ => MaterialId.RockLimestone
+                        };
+
+                        // Geothermal depth gradient
+                        ushort tempK = (ushort)Math.Clamp(293 + Math.Max(0, 100 - worldY) * 2, 250, 1600);
+                        if (sample.IsMagma)
+                        {
+                            tempK = 1450;
+                        }
+
+                        byte biolum = 0;
+                        if (sample.IsAdamantineSpire)
+                        {
+                            biolum = 120; // Cyan ethereal adamantine radiance
+                        }
+                        else if (sample.IsMagma)
+                        {
+                            biolum = 200; // Bright thermal magma emission
+                        }
+                        else if (sample.IsVein)
+                        {
+                            biolum = 40;
+                        }
+
+                        _voxels[index] = Voxel.CreateSolid(matId, tempK, biolum);
+                        _nonAirCount++;
+                    }
+                }
+            }
+        }
+
+        IsDirty = true;
+    }
+
+    /// <summary>
     /// Direct read-only span access over the contiguous voxel memory.
     /// </summary>
     public ReadOnlySpan<Voxel> AsSpan() => _voxels.AsSpan();

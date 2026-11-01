@@ -19,6 +19,11 @@ public readonly record struct VoxelRaycastHit(
     Voxel Voxel)
 {
     public static readonly VoxelRaycastHit None = default;
+
+    /// <summary>
+    /// Placement voxel coordinates (adjacent face neighbor where a newly placed voxel should be positioned).
+    /// </summary>
+    public (int X, int Y, int Z) PlacementVoxel => (PlaceX, PlaceY, PlaceZ);
 }
 
 /// <summary>

@@ -58,11 +58,19 @@ In the 3 deep cavern layers, fungal spores grow into colossal tree-sized organis
 
 ---
 
-## 4. Spore Inoculation Mechanics
+## 4. Spore Inoculation & VoxelWorld Mud Silt Integration
 
 1. **Pre-Breach Dormancy:** Prior to excavating into Cavern Layer 1, subterranean fortress tunnels are sterile. No fungi can sprout.
 2. **Cavern Inoculation Event:** The exact micro-tick an excavation tile breaches a cavern wall, a global flag `CavernsInoculated = true` is set.
-3. **Spore Drift:** Airborne fungal spores spread through all connected tunnels. Any non-sunlit tile possessing `MudSiltLevel >= 1` has a deterministic probability per tick of sprouting subterranean saplings and mushrooms.
+3. **Spore Drift & VoxelWorld Growth:**
+   - [`DfSubterraneanEcosystemEngine.StepGrowth`](../../src/Chimera.Core/Macro/Flora/DfSubterraneanEcosystemEngine.cs) queries the 3D voxel world directly via [`VoxelWorld.GetVoxelMudSilt`](../../src/Chimera.Core/Voxels/VoxelWorld.cs).
+   - Flora checks the floor voxel directly beneath it (`wy - 1`) for `MudSiltDepth >= LightDust` or native Soil (`MaterialCategory.Soil`).
+   - Clean bedrock (`CleanBedrock = 0`) remains completely sterile, requiring dwarves to irrigate tunnels and drain water to deposit mud silt.
+4. **Stress-Corrosion Cracking & Kinetic Silt Dispersal:**
+   - **Stress Corrosion:** In [`UniversalKineticStrikerEngine`](../../src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs), rock covered in `MoistSilt` or `ArableSporeSoil` undergoes moisture-induced stress corrosion, lowering effective shear fracture stress by 10% to 15%.
+   - **Kinetic Dispersal:** Heavy blunt impacts (transferred momentum $p \ge 0.5\text{ N}\cdot\text{s}$) physically chip and blast away 1 level of mud silt from floor voxels while accumulating plastic strain in bits 0..5.
+5. **Procedural Meshing & Silt Patinas:**
+   - [`GreedyVoxelMesher`](../../src/Chimera.Core/Voxels/GreedyVoxelMesher.cs) and [`VoxelColorPalette`](../../src/Chimera.Core/Voxels/VoxelColorPalette.cs) unpack `MudSiltLevel` on upward-facing floor quads, blending dark earthy silt and fungal spore patinas directly into vertex colors without extra draw calls.
 
 ---
 

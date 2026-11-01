@@ -189,4 +189,53 @@ public sealed class DfCavernBiomeAndHydrologyTests
         Assert.Equal(2, engine.GetCell(2, 2, 2).WaterDepth);
         Assert.Equal(5, engine.GetCell(2, 3, 3).WaterDepth);
     }
+
+    [Fact]
+    public void VoxelWorld_GenerateCavernRegion_MeshesHollowInteriorCavernsAndCeilings()
+    {
+        var world = new Chimera.Core.Voxels.VoxelWorld();
+        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: 1337UL);
+        var mesher = new Chimera.Core.Voxels.GreedyVoxelMesher();
+
+        // Generate chunk range Y: -4 to Y: 4
+        var min = new Chimera.Core.Voxels.ChunkCoord(-1, -4, -1);
+        var max = new Chimera.Core.Voxels.ChunkCoord(1, 4, 1);
+        int chunksGenerated = world.GenerateCavernRegion(cavernGen, min, max);
+
+        Assert.Equal(3 * 9 * 3, chunksGenerated);
+
+        var meshes = new System.Collections.Generic.List<Chimera.Core.Voxels.ChunkMeshData>();
+        int remeshed = world.RemeshDirty(mesher, meshes);
+
+        Assert.True(remeshed > 0);
+        Assert.True(meshes.Count > 0);
+
+        int totalQuads = 0;
+        foreach (var mesh in meshes)
+        {
+            totalQuads += mesh.QuadCount;
+        }
+
+        // Interior cavern voids and ceilings must produce visible greedy quads
+        Assert.True(totalQuads > 0, "Cavern void chambers and ceilings must generate boundary faces and quads!");
+    }
+
+    [Fact]
+    public void VoxelRaycast_PlacementVoxel_ReturnsAdjacentAirVoxelCoordinates()
+    {
+        var world = new Chimera.Core.Voxels.VoxelWorld();
+        // Place a solid block at (5, 5, 5)
+        world.PlaceVoxel(5, 5, 5, Chimera.Core.Macro.Materials.MaterialId.RockLimestone);
+
+        // Cast ray from (5, 5, 2) in +Z direction toward (5, 5, 5)
+        var origin = new System.Numerics.Vector3(5.5f, 5.5f, 2.0f);
+        var dir = new System.Numerics.Vector3(0f, 0f, 1f);
+
+        bool hit = Chimera.Core.Voxels.VoxelRaycast.Cast(world, origin, dir, maxDistance: 10.0f, out var result);
+
+        Assert.True(hit);
+        Assert.Equal((5, 5, 5), (result.VoxelX, result.VoxelY, result.VoxelZ));
+        Assert.Equal((5, 5, 4), result.PlacementVoxel); // Face neighbor immediately in front of hit voxel
+        Assert.Equal(new System.Numerics.Vector3(0f, 0f, -1f), result.Normal);
+    }
 }

@@ -599,4 +599,30 @@ public sealed class UniversalKineticStrikerTests
         Assert.Equal(MaterialId.RockLimestone, minedMat);
         Assert.Equal(ironPick.SharpnessRatio, resultingStriker.SharpnessRatio, precision: 4);
     }
+
+    [Fact]
+    public void StrikerGeometry_WithMass_ErosionAndAnvilReforgeMetallurgy()
+    {
+        var pick = StrikerGeometry.CreatePickaxe(massKg: 1.80f, velocityMs: 14.0f, tipAreaMm2: 2.0f, sharpnessRatio: 0.85f);
+        float pristineMass = pick.MassKg;
+        float pristineDensity = pick.SectionalDensity;
+
+        // Simulate 20 whetstone honing grinding cycles (0.05% mass loss per cycle)
+        var current = pick;
+        for (int i = 0; i < 20; i++)
+        {
+            float erodedMass = current.MassKg * (1.0f - 0.0005f);
+            current = current.WithMass(erodedMass).WithSharpness(0.85f);
+        }
+
+        Assert.True(current.MassKg < pristineMass, "Repeated whetstone honing must erode tool head mass");
+        Assert.True(current.SectionalDensity < pristineDensity, "Sectional density must scale with eroded mass");
+        Assert.Equal(0.85f, current.SharpnessRatio, precision: 3);
+
+        // Anvil Reforge: restore mass to 100% pristine
+        var reforged = current.WithMass(pristineMass);
+        Assert.Equal(pristineMass, reforged.MassKg, precision: 4);
+        Assert.Equal(pristineDensity, reforged.SectionalDensity, precision: 4);
+        Assert.Equal(pick.Momentum, reforged.Momentum, precision: 4);
+    }
 }

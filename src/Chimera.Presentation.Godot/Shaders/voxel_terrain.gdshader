@@ -85,8 +85,8 @@ void fragment() {
     // Base albedo from vertex color RGB (Material albedo modulated by thermal radiation)
     vec3 base_color = v_vertex_color.rgb;
 
-    // Lush meadow grass tint on upward-facing soil/ground faces
-    if (v_normal.y > 0.8 && v_vertex_color.r > 0.30 && v_vertex_color.b < 0.35 && v_world_position.y <= u_slice_y - 1.05) {
+    // Lush meadow grass tint on upward-facing soil/ground faces (excluding dark subterranean mud/silt floors)
+    if (v_normal.y > 0.8 && v_vertex_color.r > 0.32 && v_vertex_color.b < 0.35 && v_world_position.y <= u_slice_y - 1.05) {
         vec3 grass_tint = vec3(0.28, 0.62, 0.22);
         base_color = mix(base_color, grass_tint, 0.72);
     }

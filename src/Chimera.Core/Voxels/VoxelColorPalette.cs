@@ -90,12 +90,37 @@ public static class VoxelColorPalette
 
     /// <summary>
     /// Calculates the full vertex color RGBA for a voxel face:
-    /// - RGB: Base material color modulated by continuous thermal blackbody radiation if heated or frozen.
+    /// - RGB: Base material color modulated by continuous thermal blackbody radiation if heated or frozen,
+    ///   and blended with subterranean mud silt patina on upward-facing floor quads.
     /// - Alpha: Bioluminescence emission intensity [0.0 to 1.0].
     /// </summary>
-    public static Vector4 GetVoxelVertexColor(MaterialId materialId, ushort temperatureK, byte bioluminescence)
+    public static Vector4 GetVoxelVertexColor(
+        MaterialId materialId,
+        ushort temperatureK,
+        byte bioluminescence,
+        byte mudSilt = 0,
+        bool isUpwardFacing = false)
     {
         Vector3 baseColor = GetBaseColor(materialId);
+
+        // Subterranean mud silt floor patina (Dwarf Fortress hydrology mud)
+        if (isUpwardFacing && mudSilt > 0)
+        {
+            // Level 1: LightDust, Level 2: MoistSilt, Level 3: ArableSporeSoil
+            Vector3 siltTint = mudSilt switch
+            {
+                1 => new Vector3(0.40f, 0.32f, 0.22f), // Light dusty loam
+                2 => new Vector3(0.24f, 0.18f, 0.12f), // Moist dark subterranean silt
+                _ => new Vector3(0.18f, 0.14f, 0.10f)  // Fertile arable spore soil (dark rich peat/humus)
+            };
+            float blendWeight = mudSilt switch
+            {
+                1 => 0.25f,
+                2 => 0.50f,
+                _ => 0.75f
+            };
+            baseColor = Vector3.Lerp(baseColor, siltTint, blendWeight);
+        }
 
         // If at room temperature (270K - 320K), use natural albedo
         if (temperatureK >= 270 && temperatureK <= 320)

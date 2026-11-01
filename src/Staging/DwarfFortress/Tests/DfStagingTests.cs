@@ -20,6 +20,7 @@ using Chimera.Staging.DwarfFortress.Beasts;
 using Chimera.Staging.DwarfFortress.Metallurgy;
 using Chimera.Staging.DwarfFortress.Brewing;
 using Chimera.Staging.DwarfFortress.Diplomacy;
+using Chimera.Staging.DwarfFortress.Necromancy;
 using System.Numerics;
 
 namespace Chimera.Staging.DwarfFortress.Tests;
@@ -1323,5 +1324,118 @@ public sealed class DfStagingTests
 
         // Storage room at Cell 2 remains completely safe from combustion (< 10100 Urist)
         Assert.True(thermo.GetCell(2, 0, 0).TemperatureUrist < 10100.0f, "Nether-Cap barrier must insulate storage room from magma heat!");
+    }
+
+    // -------------------------------------------------------------
+    // 25. SUBTERRANEAN NECROMANCY & MICRO-ANATOMICAL REANIMATION
+    // -------------------------------------------------------------
+    [Fact]
+    public void Necromancy_CanReanimate_RequiresStructuralBoneMatrixAndVolume()
+    {
+        var limbWithBone = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
+        var fleshySkinFlap = new DfBodyPartAnatomy(
+            partId: 99,
+            parentPartId: 0,
+            skin: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 2.0f, vascularity: 0.1f, materialCode: 201),
+            fat: new DfTissueLayer(DfTissueType.Fat, thicknessMm: 1.0f, vascularity: 0.05f, materialCode: 202),
+            muscle: new DfTissueLayer(DfTissueType.Muscle, thicknessMm: 0.0f, vascularity: 0.0f, materialCode: 0),
+            bone: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 0.0f, vascularity: 0.0f, materialCode: 0)
+        );
+
+        // Limb with bone has structural matrix
+        Assert.True(DfNecromancyEngine.CanReanimateLimb(in limbWithBone, volumeM3: 0.0025f));
+
+        // Tiny volume fails threshold (< 0.0004 m3)
+        Assert.False(DfNecromancyEngine.CanReanimateLimb(in limbWithBone, volumeM3: 0.0001f));
+
+        // Flesh without bone/chitin fails
+        Assert.False(DfNecromancyEngine.CanReanimateLimb(in fleshySkinFlap, volumeM3: 0.0010f));
+    }
+
+    [Fact]
+    public void Necromancy_SeveredHeadAndHand_ReanimateWithSpecializedAttacks()
+    {
+        var headPart = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 1, parentPartId: 0);
+        var handPart = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 4, parentPartId: 2);
+
+        var thrallHead = DfNecromancyEngine.ReanimateLimb(
+            thrallId: 10,
+            sourcePawnId: 100,
+            bodyPart: in headPart,
+            position: new Vector3(0, 0, 0)
+        );
+
+        var thrallHand = DfNecromancyEngine.ReanimateLimb(
+            thrallId: 11,
+            sourcePawnId: 100,
+            bodyPart: in handPart,
+            position: new Vector3(0, 0, 0)
+        );
+
+        Assert.Equal(DfThrallKind.SeveredHead, thrallHead.Kind);
+        Assert.True(thrallHead.HasBiteAttack);
+        Assert.Equal(DfThrallKind.SeveredHandOrFoot, thrallHand.Kind);
+        Assert.True(thrallHand.HasGraspAttack);
+        Assert.True(thrallHand.MovementSpeedMps > thrallHead.MovementSpeedMps, "Crawling hands should skitter faster than rolling heads");
+
+        // Step hand toward living target at (3, 0, 4)
+        Vector3 target = new Vector3(3, 0, 4);
+        DfNecromancyEngine.StepThrall(ref thrallHand, target, dtSeconds: 1.0f);
+        Assert.True(thrallHand.Position.Length() > 0.5f, "Active thrall must crawl toward target!");
+
+        // Head delivers biting attack to pawn limb
+        var livingLimb = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 3, parentPartId: 0);
+        var wound = DfNecromancyEngine.ExecuteThrallStrike(in thrallHead, ref livingLimb);
+        Assert.True(wound.PainInflicted > 0.0f);
+        Assert.True(wound.BleedRateAddedMlPerTick > 0.0f);
+    }
+
+    [Fact]
+    public void Necromancy_UndeadImmunity_DestroyedOnlyByStructuralPulverization()
+    {
+        var limb = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
+        var thrall = DfNecromancyEngine.ReanimateLimb(
+            thrallId: 20,
+            sourcePawnId: 101,
+            bodyPart: in limb,
+            position: Vector3.Zero
+        );
+
+        Assert.True(thrall.IsActive);
+        Assert.False(thrall.IsDestroyed);
+
+        // Strike 1: Insufficient stress to fracture bone (< 130 MPa)
+        bool destroyed = thrall.ApplyKineticStrike(appliedStressKPa: 50000.0f, transferredJoules: 100.0f);
+        Assert.False(destroyed);
+        Assert.True(thrall.IsActive);
+        Assert.Equal(1.0f, thrall.StructuralIntegrity);
+
+        // Strike 2: Massive blunt war hammer blow exceeding bone fracture threshold (350 MPa, 2500 J)
+        destroyed = thrall.ApplyKineticStrike(appliedStressKPa: 350000.0f, transferredJoules: 2500.0f);
+        Assert.True(destroyed, "Catastrophic crushing strike must pulverize reanimated limb!");
+        Assert.True(thrall.IsDestroyed);
+        Assert.False(thrall.IsActive);
+    }
+
+    [Fact]
+    public void Necromancy_ContinuousSliders_Block541to545_ScaleExpectedMultipliers()
+    {
+        // Necromantic Aura Radius (541)
+        float auraMin = DfSliderDefinitions.EvaluateSliderMultiplier(DfSliderDefinitions.NecromanticAuraRadiusSliderId, 0.0f);
+        float auraMax = DfSliderDefinitions.EvaluateSliderMultiplier(DfSliderDefinitions.NecromanticAuraRadiusSliderId, 1.0f);
+        Assert.Equal(2.0f, auraMin, precision: 1);
+        Assert.Equal(50.0f, auraMax, precision: 1);
+
+        // Undead Structural Durability (543)
+        float durMin = DfSliderDefinitions.EvaluateSliderMultiplier(DfSliderDefinitions.UndeadStructuralDurabilitySliderId, 0.0f);
+        float durMax = DfSliderDefinitions.EvaluateSliderMultiplier(DfSliderDefinitions.UndeadStructuralDurabilitySliderId, 1.0f);
+        Assert.Equal(0.5f, durMin, precision: 2);
+        Assert.Equal(5.0f, durMax, precision: 2);
+
+        // Evil Biome Chance (545)
+        float chanceMin = DfSliderDefinitions.EvaluateSliderMultiplier(DfSliderDefinitions.EvilBiomeReanimationChanceSliderId, 0.0f);
+        float chanceMax = DfSliderDefinitions.EvaluateSliderMultiplier(DfSliderDefinitions.EvilBiomeReanimationChanceSliderId, 1.0f);
+        Assert.Equal(0.0f, chanceMin, precision: 2);
+        Assert.Equal(1.0f, chanceMax, precision: 2);
     }
 }

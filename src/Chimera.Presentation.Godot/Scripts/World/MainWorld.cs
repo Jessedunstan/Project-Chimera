@@ -18,6 +18,8 @@ using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Core.Director;
+using Chimera.Narrative;
 using Chimera.Presentation.Godot.Audio;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
@@ -80,6 +82,14 @@ public partial class MainWorld : Node3D
     private readonly Random _audioRng = new(42);
     private AmbientMusicManager _musicManager = null!;
 
+    // Narrative Director & Storyteller Pipeline
+    private NarrativeEventSink _narrativeEventSink = null!;
+    private DirectorOrchestrator _directorOrchestrator = null!;
+    private readonly NarrativeDirectiveRecord[] _drainedDirectives = new NarrativeDirectiveRecord[16];
+    private volatile string _lastNarratorNarration = "The morning frost glistens upon the desolate ridges.";
+    private volatile string _lastNarratorEmotion = "somber";
+    private ulong _lastDirectorEvaluationTick = 0;
+
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
 
     private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0);
@@ -92,19 +102,44 @@ public partial class MainWorld : Node3D
         public string Name;
         public StrikerGeometry PristineGeometry;
         public StrikerGeometry CurrentGeometry;
+        public int HoningCount;
 
         public HotbarToolSlot(string name, StrikerGeometry pristine)
         {
             Name = name;
             PristineGeometry = pristine;
             CurrentGeometry = pristine;
+            HoningCount = 0;
         }
 
-        public void ResetSharpness()
+        /// <summary>
+        /// Hone with whetstone: restores SharpnessRatio back to pristine edge geometry,
+        /// but abrades a small fraction of tool head mass (0.05% per hone cycle) due to abrasive grinding.
+        /// Minimum mass clamped to 20% of pristine mass.
+        /// </summary>
+        public float HoneSharpness()
         {
-            CurrentGeometry = PristineGeometry;
+            HoningCount++;
+            float erodedMass = MathF.Max(PristineGeometry.MassKg * 0.20f, CurrentGeometry.MassKg * (1.0f - 0.0005f));
+            float massLostGrams = (CurrentGeometry.MassKg - erodedMass) * 1000.0f;
+            CurrentGeometry = CurrentGeometry
+                .WithMass(erodedMass)
+                .WithSharpness(PristineGeometry.SharpnessRatio);
+            return massLostGrams;
+        }
+
+        /// <summary>
+        /// Reforges tool head at an anvil using hot metal ingots: restores tool mass back to pristine 100%
+        /// while retaining the current sharpness geometry.
+        /// </summary>
+        public void ReforgeAtAnvil()
+        {
+            CurrentGeometry = CurrentGeometry.WithMass(PristineGeometry.MassKg);
+            HoningCount = 0;
         }
     }
+
+    private int _metalIngotInventory = 12; // Dwarf Fortress refined metal ingots available for reforging
 
     private readonly object _hotbarLock = new();
     private readonly HotbarToolSlot[] _hotbarSlots = new HotbarToolSlot[]
@@ -115,7 +150,7 @@ public partial class MainWorld : Node3D
         new("Broad Battleaxe", StrikerGeometry.CreateBattleaxe())
     };
 
-    private (string Name, StrikerGeometry Striker, float ConditionPct, float PristineSharpness) GetActiveStriker(float workSpeed)
+    private (string Name, StrikerGeometry Striker, float ConditionPct, float PristineSharpness, float MassPct, float PristineMass) GetActiveStriker(float workSpeed)
     {
         float velScale = MathF.Max(0.2f, workSpeed);
         int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
@@ -124,7 +159,8 @@ public partial class MainWorld : Node3D
             var slot = _hotbarSlots[idx];
             var scaled = slot.CurrentGeometry.WithSliders(velocityMultiplier: velScale);
             float conditionPct = (slot.CurrentGeometry.SharpnessRatio / MathF.Max(0.001f, slot.PristineGeometry.SharpnessRatio)) * 100.0f;
-            return (slot.Name, scaled, conditionPct, slot.PristineGeometry.SharpnessRatio);
+            float massPct = (slot.CurrentGeometry.MassKg / MathF.Max(0.001f, slot.PristineGeometry.MassKg)) * 100.0f;
+            return (slot.Name, scaled, conditionPct, slot.PristineGeometry.SharpnessRatio, massPct, slot.PristineGeometry.MassKg);
         }
     }
 
@@ -336,7 +372,12 @@ public partial class MainWorld : Node3D
         AddChild(_cameraController);
         _cameraController.SetHeroPosition(new Vector3(8.0f, groundY + 1.0f, 8.0f));
 
-        // 6. Start background deterministic simulation worker thread
+        // 6. Initialize Narrative Director Event Sink & Orchestrator
+        _narrativeEventSink = new NarrativeEventSink();
+        _directorOrchestrator = new DirectorOrchestrator(_narrativeEventSink, new OllamaClient(), DirectorMode.OllamaWithProceduralFallback);
+        _directorOrchestrator.OnPerformanceScriptProduced += OnDirectorPerformanceScript;
+
+        // 7. Start background deterministic simulation worker thread
         StartSimulationWorker();
 
         GD.Print($"[Chimera] Voxel World Ready! Total Greedy Quads: {_totalQuads}, Triangles: {_totalTriangles}");
@@ -491,10 +532,11 @@ public partial class MainWorld : Node3D
 
     private List<ChunkMeshData> GenerateInitialWorld(GeologicalStratigraphyGenerator stratigraphy)
     {
-        var min = new ChunkCoord(-3, 0, -3);
-        var max = new ChunkCoord(3, 6, 3);
-
-        _voxelWorld.GenerateRegion(stratigraphy, min, max);
+        // 1. Generate 3-tier subterranean caverns from Y: -4 to Y: 4 exposing Cavern Layer 1 (Spore Forest) and Layer 2 (Sunken Sea)
+        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: 1337UL);
+        var minCavern = new ChunkCoord(-3, -4, -3);
+        var maxCavern = new ChunkCoord(3, 4, 3);
+        _voxelWorld.GenerateCavernRegion(cavernGen, minCavern, maxCavern);
 
         var meshList = new List<ChunkMeshData>();
         _voxelWorld.RemeshDirty(_mesher, meshList);
@@ -551,10 +593,38 @@ public partial class MainWorld : Node3D
                 int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
                 lock (_hotbarLock)
                 {
-                    _hotbarSlots[idx].ResetSharpness();
-                    _lastMiningFeedback = $"Honed [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} with Whetstone! Restored to 100% (S={_hotbarSlots[idx].PristineGeometry.SharpnessRatio:F2})";
+                    float massLostGrams = _hotbarSlots[idx].HoneSharpness();
+                    float massPct = (_hotbarSlots[idx].CurrentGeometry.MassKg / _hotbarSlots[idx].PristineGeometry.MassKg) * 100.0f;
+                    _lastMiningFeedback = $"Honed [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} with Whetstone! Edge restored (S={_hotbarSlots[idx].PristineGeometry.SharpnessRatio:F2}), head eroded by -{massLostGrams:F2}g (Mass: {massPct:F1}%)";
                 }
-                GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name} back to pristine condition.");
+                GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name}. Mass is now {_hotbarSlots[idx].CurrentGeometry.MassKg:F4} kg (Sharpness: {_hotbarSlots[idx].CurrentGeometry.SharpnessRatio:F2}).");
+            }
+            else if (hotbarKey.Keycode == Key.F)
+            {
+                // Anvil Reforging: Uses 1 metal ingot to restore eroded tool mass
+                int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+                lock (_hotbarLock)
+                {
+                    if (_metalIngotInventory > 0)
+                    {
+                        if (_hotbarSlots[idx].CurrentGeometry.MassKg < _hotbarSlots[idx].PristineGeometry.MassKg - 0.0001f)
+                        {
+                            _metalIngotInventory--;
+                            float priorMass = _hotbarSlots[idx].CurrentGeometry.MassKg;
+                            _hotbarSlots[idx].ReforgeAtAnvil();
+                            _lastMiningFeedback = $"Reforged [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} at Anvil! Head mass restored ({priorMass:F3}kg -> {_hotbarSlots[idx].PristineGeometry.MassKg:F2}kg). Ingots remaining: {_metalIngotInventory}";
+                            GD.Print($"[Chimera.Metallurgy] Reforged {_hotbarSlots[idx].Name} at Anvil. 1 ingot consumed. Remaining: {_metalIngotInventory}");
+                        }
+                        else
+                        {
+                            _lastMiningFeedback = $"Anvil inspection: [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} is already at full pristine mass ({_hotbarSlots[idx].PristineGeometry.MassKg:F2}kg).";
+                        }
+                    }
+                    else
+                    {
+                        _lastMiningFeedback = "Anvil Reforge failed: No refined metal ingots available! Smelt ore or trade with caravans.";
+                    }
+                }
             }
         }
 
@@ -609,18 +679,30 @@ public partial class MainWorld : Node3D
                     {
                         _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
                         float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
-                        var (_, toolStriker, _, _) = GetActiveStriker(workSpeed);
+                        var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                         int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
                         _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx));
                     }
                 }
-                // Right Click -> Place Voxel (Limestone) in Hero mode
-                else if (mb.ButtonIndex == MouseButton.Right && _cameraController.Mode != CameraMode.CommanderOrbit)
+                // Right Click -> Place Voxel (Solid Stone) using VoxelRaycast.PlacementVoxel and active hotbar slot
+                else if (mb.ButtonIndex == MouseButton.Right)
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                     {
-                        _pendingEdits.Enqueue(new VoxelEditAction(hit.PlaceX, hit.PlaceY, hit.PlaceZ, MaterialId.RockLimestone, IsMine: false));
+                        var (placeX, placeY, placeZ) = hit.PlacementVoxel;
+                        // Select stone material based on active tool / hotbar slot for fortification building
+                        MaterialId buildMat = _activeHotbarSlot switch
+                        {
+                            1 => MaterialId.RockLimestone,  // Heavy Pickaxe -> Limestone fort block
+                            2 => MaterialId.RockSandstone,  // Chisel -> Carved Sandstone block
+                            3 => MaterialId.RockGranite,    // Warhammer -> Heavy Granite bastion block
+                            4 => MaterialId.RockBasalt,     // Battleaxe -> Volcanic Basalt palisade block
+                            _ => MaterialId.RockLimestone
+                        };
+
+                        _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
+                        _lastMiningFeedback = $"Placed {buildMat} at ({placeX}, {placeY}, {placeZ}) [Fortification Construction]";
                     }
                 }
             }
@@ -759,6 +841,20 @@ public partial class MainWorld : Node3D
                     simTick++;
                     _hazardCycle.StepSimulationTick(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
+                }
+
+                // Drain Narrative Directives from the Director Event Sink (zero steady-state allocation)
+                int directiveCount = _narrativeEventSink.DrainDirectivesForTick(microTick, _drainedDirectives.AsSpan());
+                for (int d = 0; d < directiveCount; d++)
+                {
+                    ApplyNarrativeDirective(in _drainedDirectives[d]);
+                }
+
+                // Asynchronous periodic Narrative Telemetry evaluation (every 300 ticks = 5 seconds)
+                if (microTick % 300 == 0 && (microTick - _lastDirectorEvaluationTick) >= 300)
+                {
+                    _lastDirectorEvaluationTick = microTick;
+                    TriggerNarrativeDirectorEvaluation(microTick, simTick);
                 }
 
                 // If user mined or placed voxels, remesh dirty chunks
@@ -1047,14 +1143,14 @@ public partial class MainWorld : Node3D
 
             _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
             float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
-            var (activeName, activeStriker, condPct, pristineSharpness) = GetActiveStriker(workSpeed);
+            var (activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass) = GetActiveStriker(workSpeed);
 
             string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
             string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
             string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
             string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
-            string hotbarStr = $"Tool Hotbar: {h1} | {h2} | {h3} | {h4} | [R] Hone Edge";
-            string strikerTelemetry = $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F2}kg | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J";
+            string hotbarStr = $"Tool Hotbar: {h1} | {h2} | {h3} | {h4} | [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+            string strikerTelemetry = $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J";
 
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
@@ -1068,17 +1164,126 @@ public partial class MainWorld : Node3D
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
                 $"Striker Mining: {_lastMiningFeedback}\n" +
+                $"Narrator Storyteller: {_lastNarratorNarration} [Tone: {_lastNarratorEmotion}]\n" +
                 $"{_musicManager?.StatusSummary ?? ""}\n" +
-                $"Actions: [1-4] Switch Tool | [R] Hone/Sharpen with Whetstone | [Left-Click] Kinetic Strike Voxel | [Right-Click] Place Voxel (Hero Mode)\n" +
+                $"Actions: [1-4] Switch Tool | [R] Hone Edge (Abrasive Mass Loss) | [F] Anvil Reforge | [Left-Click] Strike Voxel | [Right-Click] Place Voxel\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }
+    }
+
+    private void ApplyNarrativeDirective(in NarrativeDirectiveRecord directive)
+    {
+        switch (directive.Kind)
+        {
+            case DirectiveKind.IncidentTrigger:
+            {
+                if (!string.IsNullOrEmpty(directive.ParameterKey))
+                {
+                    GD.Print($"[Chimera.Director] Executing incident directive: '{directive.ParameterKey}' (Value={directive.ParameterValue})");
+                    if (_alertBanner != null)
+                    {
+                        _alertBanner.Visible = true;
+                        _alertBanner.Text = $"📜 STORYTELLER INCIDENT: {directive.ParameterKey.ToUpperInvariant()}!";
+                        _alertBanner.AddThemeColorOverride("font_color", new Color(0.95f, 0.8f, 0.2f));
+                    }
+                }
+                break;
+            }
+
+            case DirectiveKind.MentalBreakTrigger:
+            {
+                if (directive.TargetEntityId == 201 && _colonistMental != null && !_colonistMental.IsInMentalBreak)
+                {
+                    GD.Print($"[Chimera.Director] Executing mental break directive on colonist pawn 201: {directive.ParameterKey}");
+                    _colonistMental.TriggerMentalBreak(StagedBreakTier.Major, (long)directive.TargetMicroTick, in _colonistProfile);
+                }
+                break;
+            }
+
+            case DirectiveKind.EcologyHazardTrigger:
+            {
+                GD.Print($"[Chimera.Director] Executing ecology hazard directive: {directive.ParameterKey}");
+                break;
+            }
+
+            case DirectiveKind.WeatherShift:
+            {
+                GD.Print($"[Chimera.Director] Executing weather shift directive: {directive.ParameterKey} (Target={directive.ParameterValue})");
+                break;
+            }
+
+            default:
+                break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(directive.Performance.DialogueText))
+        {
+            _lastNarratorNarration = $"[{directive.Performance.SpeakerRoleOrId}] \"{directive.Performance.DialogueText}\"";
+            _lastNarratorEmotion = directive.Performance.EmotionTag;
+        }
+    }
+
+    private void TriggerNarrativeDirectorEvaluation(ulong microTick, ulong simTick)
+    {
+        if (_directorOrchestrator == null) return;
+
+        var focalPawns = new List<FocalPawnDigest>
+        {
+            new FocalPawnDigest(
+                pawnId: 201,
+                name: "Kael",
+                moodSlider: _creatureAgents.Length > 4 ? _creatureAgents[4].Mood : 0.75f,
+                movingCapacity: 1.0f,
+                healthPercentage: 1.0f,
+                mentalBreakImminent: _colonistMental != null && _colonistMental.IsInMentalBreak,
+                dominantThought: _colonistJobDriver?.CurrentJob.ToString() ?? "Wandering"
+            )
+        };
+
+        var recentEvents = new List<string>
+        {
+            $"Hazard cycle phase: {_hazardCycle?.CurrentPhase}",
+            $"Colonist job: {_colonistJobDriver?.CurrentJob}",
+            $"Mining feedback: {_lastMiningFeedback}"
+        };
+
+        var snapshot = new SimTelemetrySnapshot(
+            microTickIndex: microTick,
+            aggregateTensionSlider: _hazardCycle?.CurrentPhase == RainHazardPhase.LethalDownpour ? 0.95f : 0.45f,
+            currentArcName: _hazardCycle?.CurrentPhase.ToString() ?? "Calm",
+            threatPointsBudget: 250.0f,
+            ambientTemperatureK: 293.15f,
+            weatherIntensity: _hazardCycle != null ? (_hazardCycle.KineticCrushForceNewtons / 15000.0f) : 0.0f,
+            focalPawns: focalPawns,
+            recentLedgerEvents: recentEvents
+        );
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _directorOrchestrator.ProcessTelemetryAsync(snapshot);
+            }
+            catch (Exception ex)
+            {
+                GD.Print($"[Chimera.Director] Telemetry processing notice: {ex.Message}");
+            }
+        });
+    }
+
+    private void OnDirectorPerformanceScript(PerformanceScriptRecord script)
+    {
+        _lastNarratorNarration = $"[{script.SpeakerRoleOrId}] \"{script.DialogueText}\"";
+        _lastNarratorEmotion = script.EmotionTag;
+        GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");
     }
 
     public override void _ExitTree()
     {
         _simCts?.Cancel();
         _simCts?.Dispose();
+        _directorOrchestrator?.Dispose();
         _rumblePlayback = null;
         if (_rumblePlayer != null)
         {

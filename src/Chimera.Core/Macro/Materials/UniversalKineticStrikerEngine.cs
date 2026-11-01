@@ -228,13 +228,15 @@ public static class UniversalKineticStrikerEngine
     /// If tau >= ShearFracture, the voxel fractures and is cleanly excavated.
     /// If ShearYield <= tau < ShearFracture, plastic chipping and partial damage occurs.
     /// If tau < ShearYield, the tool deflects with zero excavation progress.
+    /// Incorporates stress-corrosion cracking: moisture in subterranean mud silt (>= MoistSilt) lowers effective shear fracture stress.
     /// </summary>
     public static VoxelExcavationOutcome EvaluateVoxelExcavation(
         in StrikerGeometry striker,
         in DfMaterialTensor targetMaterial,
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
-        float dt = 0.0f)
+        float dt = 0.0f,
+        byte mudSiltLevel = 0)
     {
         float effectiveDt = dt > 0.0f ? dt : CalculateContactDurationSeconds(in striker, in targetMaterial);
         float appliedShearKpa = CalculateShearStressKpa(in striker, effectiveDt);
@@ -242,6 +244,15 @@ public static class UniversalKineticStrikerEngine
         float momentum = striker.Momentum;
 
         float fractureMod = MathF.Max(0.1f, shearThresholdModifier);
+
+        // Stress-corrosion cracking: moisture in micro-fissures and subterranean silt reduces rock surface energy
+        // MoistSilt (2) -> 10% reduction; ArableSporeSoil (3) -> 15% reduction
+        if (mudSiltLevel >= 2)
+        {
+            float corrosionReduction = mudSiltLevel == 2 ? 0.90f : 0.85f;
+            fractureMod *= corrosionReduction;
+        }
+
         float effectiveFracture = MathF.Max(1.0f, targetMaterial.ShearFracture * fractureMod);
 
         // In rock mechanics, micro-crack fatigue initiation occurs at ~50% of fracture stress if DF yield equals fracture
@@ -307,10 +318,11 @@ public static class UniversalKineticStrikerEngine
         in RawMaterialProperties targetMaterial,
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
-        float dt = 0.0f)
+        float dt = 0.0f,
+        byte mudSiltLevel = 0)
     {
         var tensor = targetMaterial.ToDfMaterialTensor();
-        return EvaluateVoxelExcavation(in striker, in tensor, priorAccumulatedDamage, shearThresholdModifier, dt);
+        return EvaluateVoxelExcavation(in striker, in tensor, priorAccumulatedDamage, shearThresholdModifier, dt, mudSiltLevel);
     }
 
     /// <summary>
@@ -321,7 +333,8 @@ public static class UniversalKineticStrikerEngine
         MaterialId materialId,
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
-        float dt = 0.0f)
+        float dt = 0.0f,
+        byte mudSiltLevel = 0)
     {
         if (materialId == MaterialId.None)
         {
@@ -329,7 +342,7 @@ public static class UniversalKineticStrikerEngine
         }
 
         var props = MaterialRegistry.GetProperties(materialId);
-        return EvaluateVoxelExcavation(in striker, in props, priorAccumulatedDamage, shearThresholdModifier, dt);
+        return EvaluateVoxelExcavation(in striker, in props, priorAccumulatedDamage, shearThresholdModifier, dt, mudSiltLevel);
     }
 
     /// <summary>

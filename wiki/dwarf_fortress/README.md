@@ -152,6 +152,9 @@ Explore the specialized deep-dive articles for every facet of the Dwarf Fortress
 20. [**Entity Ethics, Caravan Trade & Diplomacy**](entity_ethics_and_caravan_trade.md)  
     Continuous cultural ethics vectors $[-1.0..+1.0]$ (nature sanctity, slavery, anthropophagy, mercantile honesty), seasonal merchant caravans, trade agreements, logging friction, and war escalation triggers.
 
+21. [**Necromancy, Micro-Anatomical Reanimation & Thralls**](necromancy_and_micro_reanimation.md)  
+    Subterranean necromancy, micro-anatomical reanimation (severed heads biting, severed hands crawling), undead immunity matrix (no pain, zero bleeding), and bone structural pulverization physics.
+
 ---
 
 ## 3. The 4 Chimera Core Invariants Applied to DF Simulation

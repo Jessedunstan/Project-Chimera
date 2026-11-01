@@ -67,6 +67,8 @@ wiki/
 │   └── README.md                                # Dedicated RimWorld Micro-Psychology Sub-Wiki (Anatomy, Needs, FSM, Social, Storyteller, Sliders)
 ├── 🌧️ rain_world/
 │   └── README.md                                # Dedicated Rain World Autonomous Ecosystem Sub-Wiki (Anatomy, Physics, AI, 3D Voxel, Sliders)
+├── 🎙️ narrative/
+│   └── director_and_voice_pipeline.md           # Decoupled Triad, Ollama Streaming, Tension Curves, & Procedural Directives
 ├── 🎮 presentation/
 │   ├── godot_voxel_rendering.md                 # Godot 4 Greedy Chunk Meshing, Shaders, & Cameras
 │   └── presentation_coverage_matrix.md          # Core-to-Godot Bi-Directional Actualization Matrix

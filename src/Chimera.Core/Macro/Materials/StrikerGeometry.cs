@@ -96,6 +96,19 @@ public readonly struct StrikerGeometry : IEquatable<StrikerGeometry>
         new(MassKg, VelocityMs, ContactAreaMm2, MathF.Max(0.001f, newSharpnessRatio), StrikerMaterial, BallisticDragCoefficient, SectionalDensity);
 
     /// <summary>
+    /// Returns a new <see cref="StrikerGeometry"/> with updated mass and recalculated sectional density.
+    /// Used for tool head mass erosion during honing, or mass restoration during forge metallurgy.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public StrikerGeometry WithMass(float newMassKg)
+    {
+        float validMass = MathF.Max(0.01f, newMassKg);
+        float areaM2 = MathF.Max(1e-9f, ContactAreaMm2 * 1e-6f);
+        float newSectionalDensity = validMass / areaM2;
+        return new(validMass, VelocityMs, ContactAreaMm2, SharpnessRatio, StrikerMaterial, BallisticDragCoefficient, newSectionalDensity);
+    }
+
+    /// <summary>
     /// Returns a new <see cref="StrikerGeometry"/> dulled by <paramref name="deltaSharpness"/> (Newton's third law fatigue).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

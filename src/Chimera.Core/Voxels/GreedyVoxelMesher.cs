@@ -19,19 +19,22 @@ public sealed class GreedyVoxelMesher
         public readonly MaterialId Material;
         public readonly ushort TemperatureK;
         public readonly byte Bioluminescence;
+        public readonly byte MudSilt;
 
         public FaceMask(
             bool exists,
             bool facingPositive,
             MaterialId material,
             ushort temperatureK,
-            byte bioluminescence)
+            byte bioluminescence,
+            byte mudSilt = 0)
         {
             Exists = exists;
             FacingPositive = facingPositive;
             Material = material;
             TemperatureK = temperatureK;
             Bioluminescence = bioluminescence;
+            MudSilt = mudSilt;
         }
 
         public bool Equals(FaceMask other)
@@ -40,12 +43,13 @@ public sealed class GreedyVoxelMesher
                    FacingPositive == other.FacingPositive &&
                    Material == other.Material &&
                    TemperatureK == other.TemperatureK &&
-                   Bioluminescence == other.Bioluminescence;
+                   Bioluminescence == other.Bioluminescence &&
+                   MudSilt == other.MudSilt;
         }
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, (ushort)Material, TemperatureK, Bioluminescence);
+        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, (ushort)Material, TemperatureK, Bioluminescence, MudSilt);
     }
 
     // Reusable 2D slice buffer (max 16x16 = 256 entries)
@@ -106,12 +110,14 @@ public sealed class GreedyVoxelMesher
                         else if (solidA)
                         {
                             // Solid at q, Air at q+1 -> Face on A pointing in +d direction
+                            byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
                             _mask[maskIndex++] = new FaceMask(
                                 exists: true,
                                 facingPositive: true,
                                 material: voxelA.Material,
                                 temperatureK: voxelA.TemperatureK,
-                                bioluminescence: voxelA.Bioluminescence
+                                bioluminescence: voxelA.Bioluminescence,
+                                mudSilt: silt
                             );
                         }
                         else
@@ -122,7 +128,8 @@ public sealed class GreedyVoxelMesher
                                 facingPositive: false,
                                 material: voxelB.Material,
                                 temperatureK: voxelB.TemperatureK,
-                                bioluminescence: voxelB.Bioluminescence
+                                bioluminescence: voxelB.Bioluminescence,
+                                mudSilt: 0
                             );
                         }
                     }
@@ -186,10 +193,13 @@ public sealed class GreedyVoxelMesher
                         else if (d == 1) normal = currentFace.FacingPositive ? Vector3.UnitY : -Vector3.UnitY;
                         else if (d == 2) normal = currentFace.FacingPositive ? Vector3.UnitZ : -Vector3.UnitZ;
 
+                        bool isUpward = d == 1 && currentFace.FacingPositive;
                         Vector4 color = VoxelColorPalette.GetVoxelVertexColor(
                             currentFace.Material,
                             currentFace.TemperatureK,
-                            currentFace.Bioluminescence);
+                            currentFace.Bioluminescence,
+                            currentFace.MudSilt,
+                            isUpward);
 
                         // Four 3D vertices spanning the merged rectangle
                         Vector3 v0 = CreateVertex(d, u, v, q + 1, i, j);

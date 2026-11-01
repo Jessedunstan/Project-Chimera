@@ -6,7 +6,7 @@
   "masterPlanStatus": {
     "currentActivePhase": 9,
     "completedPhases": [1, 2, 3, 4, 5, 6, 7, 8],
-    "verifiedTests": "335/335",
+    "verifiedTests": "353/353",
     "invariantsVerified": true,
     "singleSourceOfTruth": "docs/STUDIO_MASTER_PLAN.md"
   },
@@ -20,9 +20,17 @@
     "Stream-1-Mainline": {
       "name": "Mainline Core & Godot Presentation",
       "ownerChat": "Mainline Integration Chat",
-      "lastActiveTurn": "Surface Terrain Startup Mesh Loading & VoxelChunkNode Tree Fix Live (335 Tests Passing)",
-      "currentFocus": "Presentation Immersion, Immediate Chunk Mesh Binding, Procedural Ambient Soundtrack & Audio Watchdog",
+      "lastActiveTurn": "Phase 9 Narrative Director Co-Processor, Storyteller Pacing Curves, Ollama Client & Procedural Fallbacks Live (353 Tests Passing)",
+      "currentFocus": "Phase 9 Narrative Director & Local Voice Pipeline",
       "immediateNextSteps": [
+        "Step 9.2 & 9.3: Local Ollama streaming client in src/Chimera.Narrative/ (http://localhost:11434/api/generate) + DirectorOrchestrator circuit breaker + PromptTemplates + Pure C# TensionCurveModel (Cassandra/Randy/Phoebe) + ProceduralIncidentGenerator fallback [COMPLETED & TESTED]",
+        "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives",
+        "Step Silt & Flora: Subterranean mud silt coupling in DfSubterraneanEcosystemEngine.StepGrowth(VoxelWorld) + Stress-corrosion cracking (10-15% fracture reduction on moist silt) + Kinetic mud dispersal on blunt blows + GreedyVoxelMesher upward silt patina [COMPLETED & TESTED]",
+        "Step Narrative Director: Pure C# TensionCurveModel (Cassandra/Randy/Phoebe) + ProceduralIncidentGenerator fallback + Chimera.Narrative DirectorOrchestrator [COMPLETED & TESTED]",
+        "Step Anvil Reforge: StrikerGeometry.WithMass + abrasive tool head mass loss on [R] honing (0.05% loss/hone) + [F] Anvil Reforging consuming refined metal ingots + mass % and ingot inventory HUD telemetry [COMPLETED & TESTED]",
+        "Step 8.5a: Connect DfCavernStratigraphyGenerator in MainWorld.cs to generate chunks from Y: -4 to Y: 4, carving Caverns 1 (Spore Forest) and 2 (Sunken Sea) beneath surface [ACTIVE PRIORITY]",
+        "Step 8.5b: Wire right-click mouse input with VoxelRaycast.PlacementVoxel to place solid voxels from active hotbar (stone, wood, dirt) to enable player fort construction",
+        "Step 8.5c: Implement translucent fluid voxel shaders in Godot for subterranean water reservoirs and magma flows",
         "Step Presentation Terrain: Fixed frame 0 snapshot skip in VoxelWorldPresentation (_lastRenderedMicroTick = ulong.MaxValue) + safe pre-applied chunk meshes in MainWorld._Ready() + self-parenting MeshInstance3D/CollisionShape3D in VoxelChunkNode [COMPLETED & TESTED]",
         "Step Ambient Music: Procedural Ambient Soundtrack Synthesizer (AmbientMusicManager.cs) + Custom Track Loader (res://Audio/Music/) + Zero-Starvation Audio Watchdog + Interactive Hotkeys [M, N, [, ]] + Tactical HUD telemetry [COMPLETED & TESTED]",
         "Step DF-6: Connect DfMinecartKinematicsEngine 3D rail physics to swept AABB rigid body collision with creatures on tracks + ragdoll toss + voxel obstacle rebound + payload spill [COMPLETED & TESTED]",
@@ -36,7 +44,7 @@
         "Step Striker: Universal Kinetic Striker Engine (tau = (p * s) / (A * dt)) + StrikerGeometry + VoxelWorld.MineVoxelWithStriker + SliderId 526-530 [COMPLETED & TESTED]",
         "Step Combat: Procedural Contact IK Solver (Two-Bone & FABRIK) + Dismemberment Unparenting Pipeline + Severed Tissue Cap Shader live [COMPLETED & TESTED]",
         "Step 9.1: Scaffold src/Chimera.Core/Director/ (INarrativeDirective.cs, SimTelemetrySnapshot.cs, NarrativeEventSink.cs) [COMPLETED & TESTED]",
-        "Step 9.2: Implement local Ollama streaming client in src/Chimera.Narrative/ (http://localhost:11434/api/generate) with structured JSON prompt templates",
+        "Step 9.2: Implement local Ollama streaming client in src/Chimera.Narrative/ (http://localhost:11434/api/generate) with structured JSON prompt templates (Post-Cavern Exploration)",
         "Step 9.3: Build procedural incident fallback generator in Chimera.Core.Director for offline/low-latency incident execution",
         "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives",
         "Step 9.5: Implement Piper ONNX TTS synthesis pipeline producing raw PCM/Vorbis buffers with timestamped word boundaries",

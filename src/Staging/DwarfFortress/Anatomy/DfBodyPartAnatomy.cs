@@ -47,7 +47,7 @@ public struct DfBodyPartAnatomy : IEquatable<DfBodyPartAnatomy>
         PartId = partId;
         ParentPartId = parentPartId;
         LayerCount = 4;
-        Flags = 0x02; // HasBone by default
+        Flags = (byte)(bone.TissueType == DfTissueType.Bone && bone.ThicknessMm > 0.0f ? 0x02 : 0x00);
 
         Layer0 = skin;
         Layer1 = fat;

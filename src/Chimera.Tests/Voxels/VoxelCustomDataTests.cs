@@ -156,4 +156,163 @@ public class VoxelCustomDataTests
         Assert.Equal(cellAbove.MudSiltLevel, syncedVoxel.CustomData.MudSiltLevel);
         Assert.Equal(45, syncedVoxel.CustomData.StrainQuantum);
     }
+
+    [Fact]
+    public void DfSubterraneanFlora_GrowsOnVoxelWorld_OnlyWithMudSiltOrSoil()
+    {
+        var world = new VoxelWorld();
+        var eco = new Chimera.Core.Macro.Flora.DfSubterraneanEcosystemEngine(4, 4, 4);
+
+        // Cell 0: (1, 1, 1) Plump Helmet on Clean Bedrock (RockGranite with MudSilt = CleanBedrock)
+        world.PlaceVoxel(1, 0, 1, MaterialId.RockGranite);
+        world.SetVoxelMudSilt(1, 0, 1, MudSiltDepth.CleanBedrock);
+        eco.PlantFlora(1, 1, 1, Chimera.Core.Macro.Flora.DfSubterraneanFloraType.PlumpHelmet);
+
+        // Cell 1: (2, 1, 1) Plump Helmet on Silted Bedrock (RockGranite with MudSilt = MoistSilt)
+        world.PlaceVoxel(2, 0, 1, MaterialId.RockGranite);
+        world.SetVoxelMudSilt(2, 0, 1, MudSiltDepth.MoistSilt);
+        eco.PlantFlora(2, 1, 1, Chimera.Core.Macro.Flora.DfSubterraneanFloraType.PlumpHelmet);
+
+        // Cell 2: (3, 1, 1) Plump Helmet on Native Soil (SoilClay without extra silt)
+        world.PlaceVoxel(3, 0, 1, MaterialId.SoilClay);
+        eco.PlantFlora(3, 1, 1, Chimera.Core.Macro.Flora.DfSubterraneanFloraType.PlumpHelmet);
+
+        // Step 10 ticks of growth
+        for (int i = 0; i < 10; i++)
+        {
+            eco.StepGrowth(world, dtSeconds: 1.0f);
+        }
+
+        var cellClean = eco.GetCell(1, 1, 1);
+        var cellSilted = eco.GetCell(2, 1, 1);
+        var cellSoil = eco.GetCell(3, 1, 1);
+
+        // Clean bedrock cannot sustain underground crops without mud
+        Assert.Equal(0.0f, cellClean.GrowthProgress);
+
+        // Silted bedrock and native soil sustain crop growth!
+        Assert.True(cellSilted.GrowthProgress > 0.0f, "Silted bedrock must sustain Plump Helmet growth");
+        Assert.True(cellSoil.GrowthProgress > 0.0f, "Native clay soil must sustain Plump Helmet growth");
+    }
+
+    [Fact]
+    public void StressCorrosionCracking_LowersFractureThreshold_ForMoistSiltVoxels()
+    {
+        var pickaxe = new StrikerGeometry(
+            massKg: 1.5f,
+            velocityMs: 10.0f,
+            contactAreaMm2: 2.0f,
+            sharpnessRatio: 0.85f,
+            strikerMaterial: MaterialId.MetalSteel
+        );
+        var targetProps = MaterialRegistry.GetProperties(MaterialId.RockGranite);
+
+        // Dry clean granite (silt = 0)
+        var dryOutcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
+            in pickaxe,
+            in targetProps,
+            mudSiltLevel: 0
+        );
+
+        // Moist silted granite (silt = 2)
+        var moistOutcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
+            in pickaxe,
+            in targetProps,
+            mudSiltLevel: 2
+        );
+
+        // Arable spore soil granite (silt = 3)
+        var arableOutcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
+            in pickaxe,
+            in targetProps,
+            mudSiltLevel: 3
+        );
+
+        Assert.True(moistOutcome.EffectiveShearFractureKpa < dryOutcome.EffectiveShearFractureKpa,
+            "Moist silt must reduce effective fracture stress via stress corrosion cracking");
+        Assert.True(arableOutcome.EffectiveShearFractureKpa < moistOutcome.EffectiveShearFractureKpa,
+            "Arable spore soil moisture must further reduce fracture stress");
+        Assert.Equal(dryOutcome.EffectiveShearFractureKpa * 0.90f, moistOutcome.EffectiveShearFractureKpa, precision: 1);
+        Assert.Equal(dryOutcome.EffectiveShearFractureKpa * 0.85f, arableOutcome.EffectiveShearFractureKpa, precision: 1);
+    }
+
+    [Fact]
+    public void KineticImpact_BlastsAndDispersesMudSilt_WhenMomentumIsHigh()
+    {
+        var world = new VoxelWorld();
+        const int wx = 5, wy = 2, wz = 5;
+
+        // Place granite with MudSilt = MoistSilt (Level 2)
+        world.PlaceVoxel(wx, wy, wz, MaterialId.RockGranite);
+        world.SetVoxelMudSilt(wx, wy, wz, MudSiltDepth.MoistSilt);
+        Assert.Equal(2, world.GetVoxel(wx, wy, wz).CustomData.MudSiltLevel);
+
+        // Heavy sub-fracture hammer blow with high momentum (p = mass * vel = 1.0 * 1.5 = 1.5 >= 0.5)
+        // Tau ~ 3,000 kPa (between Granite yield 2,400 kPa and moist fracture 4,320 kPa)
+        var heavyBlunt = new StrikerGeometry(
+            massKg: 1.0f,
+            velocityMs: 1.5f,
+            contactAreaMm2: 100.0f,
+            sharpnessRatio: 0.04f,
+            strikerMaterial: MaterialId.MetalIron
+        );
+
+        bool mined = world.MineVoxelWithStriker(wx, wy, wz, in heavyBlunt, out _, out var outcome);
+        Assert.False(mined);
+        Assert.Equal(DfStrikeResultType.PlasticDeformation, outcome.StrikeType);
+        Assert.True(outcome.TransferredMomentum >= 0.5f);
+
+        // High momentum blunt impact should blast away 1 level of mud silt: 2 -> 1
+        var postImpactVoxel = world.GetVoxel(wx, wy, wz);
+        Assert.Equal(1, postImpactVoxel.CustomData.MudSiltLevel);
+        Assert.Equal(MudSiltDepth.LightDust, postImpactVoxel.CustomData.MudSilt);
+        Assert.True(postImpactVoxel.CustomData.StrainQuantum > 0, "Strain accumulated while mud silt was dispersed");
+    }
+
+    [Fact]
+    public void GreedyMesher_AppliesMudSiltColorPatina_ToUpwardFloorQuads()
+    {
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        var mesher = new GreedyVoxelMesher();
+        var meshData = new ChunkMeshData();
+
+        // 1. Clean granite floor at (0, 0, 0)
+        chunk.SetVoxel(0, 0, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // 2. Mud-silted granite floor at (1, 0, 0) with MoistSilt (Level 2)
+        var siltedVoxel = Voxel.CreateSolid(MaterialId.RockGranite).WithMudSilt(MudSiltDepth.MoistSilt);
+        chunk.SetVoxel(1, 0, 0, siltedVoxel);
+
+        mesher.GenerateMesh(chunk, meshData);
+
+        Assert.True(meshData.QuadCount >= 2);
+        
+        // Find upward-facing normal (UnitY) quads
+        var colors = meshData.Colors;
+        var normals = meshData.Normals;
+
+        bool foundCleanQuad = false;
+        bool foundSiltedQuad = false;
+
+        for (int i = 0; i < meshData.VertexCount; i += 4)
+        {
+            if (normals[i].Y > 0.9f)
+            {
+                // Clean granite has higher luminance / pinkish-gray hue
+                // Silted granite has darker earthy brown hue
+                var col = colors[i];
+                if (col.X > 0.50f)
+                {
+                    foundCleanQuad = true;
+                }
+                else if (col.X < 0.50f)
+                {
+                    foundSiltedQuad = true;
+                }
+            }
+        }
+
+        Assert.True(foundCleanQuad, "Clean granite floor quad must be meshed");
+        Assert.True(foundSiltedQuad, "Silted granite floor quad must have darker earthy silt patina");
+    }
 }

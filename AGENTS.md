@@ -95,6 +95,14 @@ The Studio Master Plan (`docs/STUDIO_MASTER_PLAN.md` and `docs/MASTER_PLAN_SYNC.
 2. **Cross-Chat Proposal Bus:** Conversations do not mutate the Master Plan directly. They register proposals into `docs/MASTER_PLAN_SYNC.json` under `changeProposals`.
 3. **Predictive Downstream Impact Analysis:** Proposals must document predicted impacts across the 6 dependency levels (Level 1 Foundations -> Level 2 Physics -> Level 3 Perception -> Level 4 Behaviors -> Level 5 Kinematics -> Level 6 Presentation/Narrative).
 4. **Panel of Experts Governance:** The Master Plan Chat convenes the 5 Panel seats to approve, reject, or request refinement. Proposals marked `isUserInitiated: true` are prioritized and approved once verified safe against the 4 unbreakable invariants.
+5. **Tactile Foundation Precedes Narrative Polish Invariant (The Anti-Checklist Gate):**
+   - In Project Chimera, tactile, interactive 3D voxel sandbox gameplay ALWAYS precedes narrative, voice, or dialogue polish.
+   - Master Planners, Commanders, and Orchestrators are strictly forbidden from prioritizing AI voice generation (Piper ONNX), Ollama narrative streaming, or dialogue trees ahead of foundational spatial exploration:
+     1. Deep 3D Caverns (wiring `DfCavernStratigraphyGenerator` into Godot presentation so players can explore subterranean biomes).
+     2. Tactile Block Placement (right-click solid voxel placement to construct forts).
+     3. Fluid Visuals (translucent water and magma shaders).
+   - An AI storyteller cannot tell compelling stories about an empty surface hill; foundational voxel gameplay and exploration must always be functional first.
+
 
 ## 11. The Multi-Domain Adversarial Expert Panels & Prompt Sparring Protocol ("Challenge Me")
 All conversations in Project Chimera are strictly mandated to serve as intellectually rigorous, skeptical sparring partners:

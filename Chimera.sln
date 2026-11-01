@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimWorldPsychology", "src\S
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.DwarfFortress.Tests", "src\Staging\DwarfFortress\Chimera.Staging.DwarfFortress.Tests.csproj", "{193172AC-20F4-4FE5-BC15-D597086657A7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Narrative", "src\Chimera.Narrative\Chimera.Narrative.csproj", "{B0947E1A-222F-41BF-8748-7237552D98CB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -52,6 +54,10 @@ Global
 		{193172AC-20F4-4FE5-BC15-D597086657A7}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{193172AC-20F4-4FE5-BC15-D597086657A7}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{193172AC-20F4-4FE5-BC15-D597086657A7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B0947E1A-222F-41BF-8748-7237552D98CB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B0947E1A-222F-41BF-8748-7237552D98CB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B0947E1A-222F-41BF-8748-7237552D98CB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B0947E1A-222F-41BF-8748-7237552D98CB}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F2D182FC-9367-4DD1-936B-9E007D67BE57} = {903728D5-C415-4663-8C57-4A5B73A71836}
@@ -61,5 +67,6 @@ Global
 		{D48DD245-B8E4-4728-B936-AF03FC2635D8} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{6B6A4564-A507-430C-B08C-FA30A3CC7FD7} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{193172AC-20F4-4FE5-BC15-D597086657A7} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{B0947E1A-222F-41BF-8748-7237552D98CB} = {903728D5-C415-4663-8C57-4A5B73A71836}
 	EndGlobalSection
 EndGlobal
