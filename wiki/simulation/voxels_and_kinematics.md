@@ -119,7 +119,22 @@ Unified integration of Rain World physics, Dwarf Fortress tissue mechanics, and 
 
 ---
 
-## 7. Zero-Allocation Voxel Struct & Bit-Packed `VoxelCustomData`
+## 8. Subterranean Cavern Generation & Interactive Fort Construction
+
+- **`GenerateCavernRegion(DfCavernStratigraphyGenerator, minChunk, maxChunk)`:**
+  Integrates Dwarf Fortress 3-tier cavern stratigraphy from Y: -4 to Y: 4. Chunks sample procedural 3D noise voids, hollow chambers, and biomes:
+  * **Cavern Layer 1 (y 75..95):** Spore Forest (mud silt floors, giant spore tree cap chambers, Plump Helmets).
+  * **Cavern Layer 2 (y 45..70):** Sunken Sea (subterranean fluid basins, heavy aquifers, water bodies).
+  * **Cavern Layer 3 (y 16..40):** Adamantine Abyss (magma fissures, basalt shores, Raw Adamantine spires).
+- **Greedy Meshing of Hollow Caverns:**
+  `GreedyVoxelMesher` seamlessly evaluates solid/air boundaries across voxel faces in all 3 axes ($X, Y, Z$). Voids between cavern floors and overhead stone strata generate boundary faces with outward-pointing normals, correctly meshing interior cavern ceilings, stalactites, and hollow chambers.
+- **Interactive Voxel Placement (`VoxelRaycast.PlacementVoxel`):**
+  Right-click mouse input in both Commander Orbit and Hero modes samples `VoxelRaycastHit.PlacementVoxel` (the adjacent face neighbor in the direction of the hit normal) and places solid stone blocks mapped from the active tool hotbar slot:
+  * **Slot 1 (Pickaxe):** RockLimestone
+  * **Slot 2 (Chisel):** RockSandstone
+  * **Slot 3 (Warhammer):** RockGranite
+  * **Slot 4 (Battleaxe):** RockBasalt
+  Enables tactical fortification construction, sealing aquifer breeches, and building subterranean outposts. Verified by unit tests in [`DfCavernBiomeAndHydrologyTests.cs`](../../src/Chimera.Tests/Macro/DfCavernBiomeAndHydrologyTests.cs).
 
 To adhere to the Data-Oriented Design (DoD) zero-heap allocation invariant, [`Voxel`](../../src/Chimera.Core/Voxels/Voxel.cs) is strictly packed into 8 unmanaged bytes (`[StructLayout(LayoutKind.Sequential, Pack = 1)]`):
 

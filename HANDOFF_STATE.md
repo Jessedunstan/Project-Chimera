@@ -7,9 +7,9 @@
 
 ---
 
-## 1. Verified Architecture Status (357/357 Tests Passing)
+## 1. Verified Architecture Status (359/359 Tests Passing)
 
-All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, subterranean mud silt agriculture, stress-corrosion cracking, kinetic mud dispersal, greedy meshed floor silt patinas, storyteller dramatic tension curves, procedural incident generation, local Ollama narrative orchestrator, stateful hotbar striker wear telemetry, whetstone edge honing with abrasive mass erosion, anvil reforging metallurgy restoring pristine tool mass, Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, minecart 3D swept AABB collisions and ragdoll momentum transfer, procedural ambient music synthesis and zero-starvation audio watchdog, subterranean necromancy and micro-anatomical reanimation (severed heads biting, crawling hands, structural bone pulverization), and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (304 tests in `Chimera.Tests` + 53 tests in `Chimera.Staging.DwarfFortress.Tests`):
+All foundational simulation layers, presentation systems, interactive voxel editing, 3D pathfinding, dynamic ecology realization, living wiki, narrative director contracts, physical wrestling joints, twisting bite torque fracture, dynamic voxel gib physics, territorial blood scent diffusion, procedural contact combat IK, dismemberment unparenting, acoustic impedance contact dynamics, residual micro-fissure strain accumulation, Newton's third law striker dulling, subterranean mud silt agriculture, stress-corrosion cracking, kinetic mud dispersal, greedy meshed floor silt patinas, storyteller dramatic tension curves, procedural incident generation, local Ollama narrative orchestrator, stateful hotbar striker wear telemetry, whetstone edge honing with abrasive mass erosion, anvil reforging metallurgy restoring pristine tool mass, subterranean caverns & base building (3-tier caverns from Y: -4 to 4, hollow ceiling meshing, interactive right-click stone placement from hotbar), Dropbug ambush intercept kinematics, Centipede bi-directional electrocution, Vulture harpoon aerodynamics, Scavenger tribal karma ballistics, procedural beasts, alloy metallurgy, subterranean fermentation, cultural trade diplomacy, emergent multi-system chain reaction tests, minecart 3D swept AABB collisions and ragdoll momentum transfer, procedural ambient music synthesis and zero-starvation audio watchdog, subterranean necromancy and micro-anatomical reanimation (severed heads biting, crawling hands, structural bone pulverization), and agent skills are verified with zero compiler warnings, zero Godot dependencies in `Chimera.Core`, zero-allocation memory pools, and discrete tick determinism (306 tests in `Chimera.Tests` + 53 tests in `Chimera.Staging.DwarfFortress.Tests`):
 
 1. **Workspace Skills & Operational Guardrails (`.agents/skills/`):**
    - [`chimera-benchmark-guard`](.agents/skills/chimera-benchmark-guard/SKILL.md): Steady-state heap allocation auditor. Automates mathematical 0-byte GC delta verification across 60Hz discrete tick loops.
@@ -63,7 +63,7 @@ All foundational simulation layers, presentation systems, interactive voxel edit
 ---
 
 ## 3. Verification Commands
-- **Unit & Concurrency Tests (353/353 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
+- **Unit & Concurrency Tests (359/359 Passing: 100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests):**
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
   dotnet test Chimera.sln
@@ -318,7 +318,12 @@ All conversations operating within this workspace share this state file. Each co
       - Chain 3 (Ballistic Minecart Collision): 500kg iron minecart at 14 m/s collides with standing humanoid leg -> transfers blunt kinetic impulse through tissue layers -> shatters skeletal bone.
       - Chain 4 (Procedural Beast Venom Strike): Generated beast pierces limb tissue layers -> inoculates neurotoxic venom -> incubation ramps to peak severity -> induces acute paralysis.
       - Chain 5 (Nether-Cap Thermal Shielding): Mature Nether-Cap wood cell strictly clamps temperature to 10,000 Urist against adjacent 12,000 Urist magma conduction, insulating storage rooms from ignition.
-  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**49/49 unit tests passing**).
+    - **Subterranean Necromancy & Micro-Anatomical Reanimation (`DfNecromancyEngine.cs`, `DfReanimatedThrall.cs`):**
+      - Reverse-engineered DF micro-anatomical reanimation: severed biological parts (hands, heads, torsos) containing bone matrix reanimate into autonomous crawling/biting thralls.
+      - Undead immunity matrix: total immunity to pain, exhaustion, suffocating gas, and vascular bleeding.
+      - Destruction requirement: obliterated strictly by blunt pulverization exceeding bone compressive/shear fracture thresholds.
+      - Registered continuous sliders 541-545 (`NecromanticAuraRadius`, `ReanimationSpeedMultiplier`, `UndeadStructuralDurability`, `SeveredPartBiteTorqueModifier`, `EvilBiomeReanimationChance`).
+  - **Local Verification:** `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (**53/53 unit tests passing**).
 - **Status:** **GRADUATED INTO CHIMERA.CORE (100% VERIFIED)**. Audited, validated, and promoted by PRINCIPLE SKINNER (chimera-core-integrator). Ingested Atmosphere (`src/Chimera.Core/Macro/Atmosphere/`), Fluvial Hydrology (`src/Chimera.Core/Macro/Hydrology/DfFluvialBasinEngine.cs`), Engineering Atom Smasher Bridges (`src/Chimera.Core/Macro/Engineering/`), Procedural Forgotten Beasts & Titans (`src/Chimera.Core/Macro/Beasts/`), Alloy Metallurgy (`src/Chimera.Core/Macro/Metallurgy/`), Subterranean Brewing & Fermentation (`src/Chimera.Core/Macro/Brewing/`), Cultural Trade & Ethics Diplomacy (`src/Chimera.Core/Macro/Diplomacy/`), and continuous sliders 500-540 into `src/Chimera.Core/Macro/`. Full test verification passing with 315/315 green tests.
 
 ### Stream 3: Staging — RimWorld Micro-Psychology & Social Web (Audited, Verified in Core & Godot Presentation Live)
