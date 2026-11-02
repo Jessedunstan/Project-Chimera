@@ -1,7 +1,7 @@
 # Subterranean Flora, Fungal Forests & Spore Ecosystem
 **Project Chimera — Living Sub-Wiki**  
 **Category:** Dwarf Fortress Simulation | Subterranean Ecology  
-**Source Implementation:** [`src/Staging/DwarfFortress/Ecology/`](../../src/Staging/DwarfFortress/Ecology/)
+**Source Implementation:** [`src/Chimera.Core/Macro/Flora/`](../../src/Chimera.Core/Macro/Flora/)
 
 ---
 
@@ -74,8 +74,25 @@ In the 3 deep cavern layers, fungal spores grow into colossal tree-sized organis
 
 ---
 
-## 5. Continuous Slider Hooks
+## 5. Voxel Engine Integration & Interactive Agriculture
+
+The subterranean spore ecosystem is natively integrated into `Chimera.Core.Macro.Flora.DfSubterraneanEcosystemEngine`, `VoxelChunk`, and `MainWorld.cs`:
+
+### 5.1 Voxel Representation & Palette
+- **`MaterialId.FloraPlumpHelmet = 405`**: Strongly-typed organic material (`solidDensity = 350 kg/m³`, soft yielding fleshy yield tensor `impactYield = 500 kPa`).
+- **`VoxelColorPalette`**: Deep DF purple hue `RGB(0.52, 0.16, 0.58)` with gentle spore bioluminescence emission (`alpha = 80/255 = 0.31`).
+- **Floors & Silt**: Cavern floors naturally receive `MudSiltDepth.ArableSporeSoil` (Cavern 1), `MoistSilt` (Cavern 2), or `LightDust` (Cavern 3) during worldgen stratigraphy carving.
+
+### 5.2 Interactive Player Planting (`MainWorld.cs`)
+1. **Hotbar Slot [7]**: Selects *Plump Helmet Spawn*.
+2. **Raycast Verification**: Target placement cell is an air voxel adjacent to the raycast hit face (`PlacementVoxel`).
+3. **Soil & Mud Silt Invariant**: Checks the supporting floor cell directly beneath (`placeY - 1`). If `floorVoxel.CustomData.MudSilt >= MudSiltDepth.LightDust` OR `MaterialRegistry.GetProperties(floorVoxel.Material).Category == MaterialCategory.Soil`, planting succeeds and registers the crop into `DfSubterraneanEcosystemEngine`.
+4. **Substrate Rejection**: If the floor is bare dry rock with 0 mud silt, planting is rejected with explanatory tactical HUD feedback: *"Cannot plant Plump Helmet: Floor lacks mud silt or soil! Underground crops require silt or soil."*
+5. **Continuous Growth**: `DfSubterraneanEcosystemEngine.StepGrowth` advances crop growth at 1 Hz, progressing sprouts to full maturity based on floor moisture and temperature.
+
+---
+
+## 6. Continuous Slider Hooks
 
 - `FungalGrowthRateSliderId` ($274$): Scales mushroom and spore tree maturation speed ($0.1\times$ to $3.0\times$).
 - `NetherCapChillFactorSliderId` ($275$): Controls thermal absorption rate of Nether Cap wood when in contact with hot fluids.
-- `SporeDispersalRadiusSliderId` ($276$): Tunes transmission distance of cavern spore clouds.

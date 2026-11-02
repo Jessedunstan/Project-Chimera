@@ -302,7 +302,7 @@ public sealed class VoxelWorld : IVoxelVolume
         return false;
     }
 
-    /// <summary>Places a solid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
+    /// <summary>Places a solid or fluid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
     /// <returns>True if the voxel was placed.</returns>
     public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material)
     {
@@ -316,7 +316,11 @@ public sealed class VoxelWorld : IVoxelVolume
             return false;
         }
 
-        return SetVoxel(worldX, worldY, worldZ, Voxel.CreateSolid(material));
+        Voxel voxel = (material == MaterialId.LiquidWater || material == MaterialId.LiquidMagma)
+            ? Voxel.CreateFluid(material)
+            : Voxel.CreateSolid(material);
+
+        return SetVoxel(worldX, worldY, worldZ, voxel);
     }
 
     /// <summary>Returns the chunk at <paramref name="coord"/>, creating an empty (dirty) chunk if absent.</summary>

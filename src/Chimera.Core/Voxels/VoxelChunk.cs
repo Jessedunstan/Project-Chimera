@@ -190,9 +190,14 @@ public sealed class VoxelChunk : IVoxelVolume
                     int index = GetIndex(x, y, z);
 
                     var sample = cavernGen.SampleVoxel(worldX, worldY, worldZ);
-                    if (sample.IsCavernVoid || sample.EffectiveMaterialCode == Chimera.Core.Macro.Materials.DfMaterialManifest.MatNone)
+                    if ((sample.IsCavernVoid && !sample.IsMagma && sample.EffectiveMaterialCode != Chimera.Core.Macro.Materials.DfMaterialManifest.MatWater) ||
+                        sample.EffectiveMaterialCode == Chimera.Core.Macro.Materials.DfMaterialManifest.MatNone)
                     {
-                        _voxels[index] = Voxel.Air;
+                        // Preserve vegetation or spores already planted by the floor immediately below
+                        if (_voxels[index].IsAir)
+                        {
+                            _voxels[index] = Voxel.Air;
+                        }
                     }
                     else
                     {
@@ -250,7 +255,43 @@ public sealed class VoxelChunk : IVoxelVolume
                             biolum = 40;
                         }
 
-                        _voxels[index] = Voxel.CreateSolid(matId, tempK, biolum);
+                        var voxel = (matId == MaterialId.LiquidWater || matId == MaterialId.LiquidMagma || sample.IsMagma)
+                            ? Voxel.CreateFluid(matId, tempK, biolum)
+                            : Voxel.CreateSolid(matId, tempK, biolum);
+
+                        // Check if this solid voxel is a subterranean cavern floor (cavern void immediately above)
+                        var aboveSample = cavernGen.SampleVoxel(worldX, worldY + 1, worldZ);
+                        if (aboveSample.IsCavernVoid &&
+                            (aboveSample.Layer == Chimera.Core.Macro.Geology.DfStratumLayerType.Cavern1 ||
+                             aboveSample.Layer == Chimera.Core.Macro.Geology.DfStratumLayerType.Cavern2 ||
+                             aboveSample.Layer == Chimera.Core.Macro.Geology.DfStratumLayerType.Cavern3))
+                        {
+                            // Subterranean cavern floor coated in mud silt
+                            var siltDepth = aboveSample.Layer switch
+                            {
+                                Chimera.Core.Macro.Geology.DfStratumLayerType.Cavern1 => MudSiltDepth.ArableSporeSoil,
+                                Chimera.Core.Macro.Geology.DfStratumLayerType.Cavern2 => MudSiltDepth.MoistSilt,
+                                _ => MudSiltDepth.LightDust
+                            };
+                            voxel = voxel.WithMudSilt(siltDepth);
+
+                            // In Cavern 1 Spore Forest, natural wild plump helmet spore crops sprout on fertile silt
+                            if (aboveSample.Layer == Chimera.Core.Macro.Geology.DfStratumLayerType.Cavern1 && y + 1 < SizeY)
+                            {
+                                uint hash = (uint)((worldX * 73856093) ^ (worldZ * 83492791) ^ (worldY * 19349663));
+                                if ((hash % 100) < 6) // 6% chance per floor cell
+                                {
+                                    int aboveIdx = GetIndex(x, y + 1, z);
+                                    if (_voxels[aboveIdx].IsAir)
+                                    {
+                                        _voxels[aboveIdx] = Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, tempK, bioluminescence: 80);
+                                        _nonAirCount++;
+                                    }
+                                }
+                            }
+                        }
+
+                        _voxels[index] = voxel;
                         _nonAirCount++;
                     }
                 }

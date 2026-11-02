@@ -16,6 +16,7 @@ public sealed class GreedyVoxelMesher
     {
         public readonly bool Exists;
         public readonly bool FacingPositive;
+        public readonly bool IsFluid;
         public readonly MaterialId Material;
         public readonly ushort TemperatureK;
         public readonly byte Bioluminescence;
@@ -27,10 +28,12 @@ public sealed class GreedyVoxelMesher
             MaterialId material,
             ushort temperatureK,
             byte bioluminescence,
-            byte mudSilt = 0)
+            byte mudSilt = 0,
+            bool isFluid = false)
         {
             Exists = exists;
             FacingPositive = facingPositive;
+            IsFluid = isFluid;
             Material = material;
             TemperatureK = temperatureK;
             Bioluminescence = bioluminescence;
@@ -41,6 +44,7 @@ public sealed class GreedyVoxelMesher
         {
             return Exists == other.Exists &&
                    FacingPositive == other.FacingPositive &&
+                   IsFluid == other.IsFluid &&
                    Material == other.Material &&
                    TemperatureK == other.TemperatureK &&
                    Bioluminescence == other.Bioluminescence &&
@@ -49,7 +53,7 @@ public sealed class GreedyVoxelMesher
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, (ushort)Material, TemperatureK, Bioluminescence, MudSilt);
+        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt);
     }
 
     // Reusable 2D slice buffer (max 16x16 = 256 entries)
@@ -101,15 +105,48 @@ public sealed class GreedyVoxelMesher
 
                         bool solidA = voxelA.IsSolid;
                         bool solidB = voxelB.IsSolid;
+                        bool fluidA = voxelA.IsFluid;
+                        bool fluidB = voxelB.IsFluid;
 
-                        if (solidA == solidB)
+                        if (fluidA && fluidB)
+                        {
+                            // Internal fluid-to-fluid boundary -> culled
+                            _mask[maskIndex++] = default;
+                        }
+                        else if (fluidA && !solidB)
+                        {
+                            // Fluid A adjacent to Air -> Render Fluid face on A pointing in +d
+                            _mask[maskIndex++] = new FaceMask(
+                                exists: true,
+                                facingPositive: true,
+                                material: voxelA.Material,
+                                temperatureK: voxelA.TemperatureK,
+                                bioluminescence: voxelA.Bioluminescence,
+                                mudSilt: 0,
+                                isFluid: true
+                            );
+                        }
+                        else if (fluidB && !solidA)
+                        {
+                            // Air adjacent to Fluid B -> Render Fluid face on B pointing in -d
+                            _mask[maskIndex++] = new FaceMask(
+                                exists: true,
+                                facingPositive: false,
+                                material: voxelB.Material,
+                                temperatureK: voxelB.TemperatureK,
+                                bioluminescence: voxelB.Bioluminescence,
+                                mudSilt: 0,
+                                isFluid: true
+                            );
+                        }
+                        else if (solidA == solidB)
                         {
                             // Both solid (internal occluded boundary) or both air -> culled
                             _mask[maskIndex++] = default;
                         }
                         else if (solidA)
                         {
-                            // Solid at q, Air at q+1 -> Face on A pointing in +d direction
+                            // Solid at q, Air/Fluid at q+1 -> Face on A pointing in +d direction
                             byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
                             _mask[maskIndex++] = new FaceMask(
                                 exists: true,
@@ -117,19 +154,21 @@ public sealed class GreedyVoxelMesher
                                 material: voxelA.Material,
                                 temperatureK: voxelA.TemperatureK,
                                 bioluminescence: voxelA.Bioluminescence,
-                                mudSilt: silt
+                                mudSilt: silt,
+                                isFluid: false
                             );
                         }
                         else
                         {
-                            // Air at q, Solid at q+1 -> Face on B pointing in -d direction
+                            // Air/Fluid at q, Solid at q+1 -> Face on B pointing in -d direction
                             _mask[maskIndex++] = new FaceMask(
                                 exists: true,
                                 facingPositive: false,
                                 material: voxelB.Material,
                                 temperatureK: voxelB.TemperatureK,
                                 bioluminescence: voxelB.Bioluminescence,
-                                mudSilt: 0
+                                mudSilt: 0,
+                                isFluid: false
                             );
                         }
                     }
@@ -208,13 +247,27 @@ public sealed class GreedyVoxelMesher
                         Vector3 v3 = CreateVertex(d, u, v, q + 1, i, j + height);
 
                         // Adjust winding order for facing direction so normal faces outwards
-                        if (currentFace.FacingPositive)
+                        if (currentFace.IsFluid)
                         {
-                            outputMesh.AddQuad(v0, v1, v2, v3, normal, color, width, height);
+                            if (currentFace.FacingPositive)
+                            {
+                                outputMesh.AddFluidQuad(v0, v1, v2, v3, normal, color, width, height);
+                            }
+                            else
+                            {
+                                outputMesh.AddFluidQuad(v0, v3, v2, v1, normal, color, width, height);
+                            }
                         }
                         else
                         {
-                            outputMesh.AddQuad(v0, v3, v2, v1, normal, color, width, height);
+                            if (currentFace.FacingPositive)
+                            {
+                                outputMesh.AddQuad(v0, v1, v2, v3, normal, color, width, height);
+                            }
+                            else
+                            {
+                                outputMesh.AddQuad(v0, v3, v2, v1, normal, color, width, height);
+                            }
                         }
 
                         i += width;

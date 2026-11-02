@@ -29,6 +29,24 @@ public sealed class ChunkMeshData
     public int QuadCount => IndexCount / 6;
     public int TriangleCount => IndexCount / 3;
 
+    // --- Subterranean Fluid Geometry Buffers (Water & Magma) ---
+    private Vector3[] _fluidVertices;
+    private Vector3[] _fluidNormals;
+    private Vector4[] _fluidColors;
+    private Vector2[] _fluidUVs;
+    private int[] _fluidIndices;
+
+    public Vector3[] FluidVertices => _fluidVertices;
+    public Vector3[] FluidNormals => _fluidNormals;
+    public Vector4[] FluidColors => _fluidColors;
+    public Vector2[] FluidUVs => _fluidUVs;
+    public int[] FluidIndices => _fluidIndices;
+
+    public int FluidVertexCount { get; private set; }
+    public int FluidIndexCount { get; private set; }
+    public int FluidQuadCount => FluidIndexCount / 6;
+    public int FluidTriangleCount => FluidIndexCount / 3;
+
     public ChunkMeshData(int initialVertexCapacity = 1024, int initialIndexCapacity = 1536)
     {
         _vertices = new Vector3[initialVertexCapacity];
@@ -38,6 +56,14 @@ public sealed class ChunkMeshData
         _indices = new int[initialIndexCapacity];
         VertexCount = 0;
         IndexCount = 0;
+
+        _fluidVertices = new Vector3[initialVertexCapacity / 4];
+        _fluidNormals = new Vector3[initialVertexCapacity / 4];
+        _fluidColors = new Vector4[initialVertexCapacity / 4];
+        _fluidUVs = new Vector2[initialVertexCapacity / 4];
+        _fluidIndices = new int[initialIndexCapacity / 4];
+        FluidVertexCount = 0;
+        FluidIndexCount = 0;
     }
 
     public void Reset(ChunkCoord coord)
@@ -45,6 +71,8 @@ public sealed class ChunkMeshData
         Coord = coord;
         VertexCount = 0;
         IndexCount = 0;
+        FluidVertexCount = 0;
+        FluidIndexCount = 0;
     }
 
     public void EnsureCapacity(int additionalVertices, int additionalIndices)
@@ -123,4 +151,80 @@ public sealed class ChunkMeshData
     public ReadOnlySpan<Vector4> ColorsSpan => _colors.AsSpan(0, VertexCount);
     public ReadOnlySpan<Vector2> UVsSpan => _uvs.AsSpan(0, VertexCount);
     public ReadOnlySpan<int> IndicesSpan => _indices.AsSpan(0, IndexCount);
+
+    public void EnsureFluidCapacity(int additionalVertices, int additionalIndices)
+    {
+        int requiredVertices = FluidVertexCount + additionalVertices;
+        if (requiredVertices > _fluidVertices.Length)
+        {
+            int newCap = Math.Max(_fluidVertices.Length * 2, requiredVertices);
+            Array.Resize(ref _fluidVertices, newCap);
+            Array.Resize(ref _fluidNormals, newCap);
+            Array.Resize(ref _fluidColors, newCap);
+            Array.Resize(ref _fluidUVs, newCap);
+        }
+
+        int requiredIndices = FluidIndexCount + additionalIndices;
+        if (requiredIndices > _fluidIndices.Length)
+        {
+            int newCap = Math.Max(_fluidIndices.Length * 2, requiredIndices);
+            Array.Resize(ref _fluidIndices, newCap);
+        }
+    }
+
+    /// <summary>
+    /// Adds a greedy-merged fluid quad for water or magma (4 vertices, 6 indices).
+    /// </summary>
+    public void AddFluidQuad(
+        in Vector3 v0,
+        in Vector3 v1,
+        in Vector3 v2,
+        in Vector3 v3,
+        in Vector3 normal,
+        in Vector4 color,
+        float uvWidth,
+        float uvHeight)
+    {
+        EnsureFluidCapacity(4, 6);
+
+        int baseIndex = FluidVertexCount;
+
+        _fluidVertices[FluidVertexCount] = v0;
+        _fluidNormals[FluidVertexCount] = normal;
+        _fluidColors[FluidVertexCount] = color;
+        _fluidUVs[FluidVertexCount] = new Vector2(0f, 0f);
+        FluidVertexCount++;
+
+        _fluidVertices[FluidVertexCount] = v1;
+        _fluidNormals[FluidVertexCount] = normal;
+        _fluidColors[FluidVertexCount] = color;
+        _fluidUVs[FluidVertexCount] = new Vector2(uvWidth, 0f);
+        FluidVertexCount++;
+
+        _fluidVertices[FluidVertexCount] = v2;
+        _fluidNormals[FluidVertexCount] = normal;
+        _fluidColors[FluidVertexCount] = color;
+        _fluidUVs[FluidVertexCount] = new Vector2(uvWidth, uvHeight);
+        FluidVertexCount++;
+
+        _fluidVertices[FluidVertexCount] = v3;
+        _fluidNormals[FluidVertexCount] = normal;
+        _fluidColors[FluidVertexCount] = color;
+        _fluidUVs[FluidVertexCount] = new Vector2(0f, uvHeight);
+        FluidVertexCount++;
+
+        _fluidIndices[FluidIndexCount++] = baseIndex + 0;
+        _fluidIndices[FluidIndexCount++] = baseIndex + 1;
+        _fluidIndices[FluidIndexCount++] = baseIndex + 2;
+
+        _fluidIndices[FluidIndexCount++] = baseIndex + 0;
+        _fluidIndices[FluidIndexCount++] = baseIndex + 2;
+        _fluidIndices[FluidIndexCount++] = baseIndex + 3;
+    }
+
+    public ReadOnlySpan<Vector3> FluidVerticesSpan => _fluidVertices.AsSpan(0, FluidVertexCount);
+    public ReadOnlySpan<Vector3> FluidNormalsSpan => _fluidNormals.AsSpan(0, FluidVertexCount);
+    public ReadOnlySpan<Vector4> FluidColorsSpan => _fluidColors.AsSpan(0, FluidVertexCount);
+    public ReadOnlySpan<Vector2> FluidUVsSpan => _fluidUVs.AsSpan(0, FluidVertexCount);
+    public ReadOnlySpan<int> FluidIndicesSpan => _fluidIndices.AsSpan(0, FluidIndexCount);
 }

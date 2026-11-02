@@ -7,6 +7,8 @@ using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Realization;
+using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.AI;
@@ -59,6 +61,10 @@ public partial class MainWorld : Node3D
     private ShelterDen _surfaceDen = null!;
     private CreatureAgent[] _creatureAgents = null!;
     private RealizedBehaviorState[] _agentStates = null!;
+    private DfSubterraneanEcosystemEngine _subterraneanFlora = null!;
+    private DfAtmosphericWeatherEngine _weatherEngine = null!;
+    private GpuParticles3D? _weatherParticles;
+    private ParticleProcessMaterial? _weatherParticleMaterial;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -153,15 +159,29 @@ public partial class MainWorld : Node3D
     private (string Name, StrikerGeometry Striker, float ConditionPct, float PristineSharpness, float MassPct, float PristineMass) GetActiveStriker(float workSpeed)
     {
         float velScale = MathF.Max(0.2f, workSpeed);
-        int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
-        lock (_hotbarLock)
+        if (_activeHotbarSlot <= 4)
         {
-            var slot = _hotbarSlots[idx];
-            var scaled = slot.CurrentGeometry.WithSliders(velocityMultiplier: velScale);
-            float conditionPct = (slot.CurrentGeometry.SharpnessRatio / MathF.Max(0.001f, slot.PristineGeometry.SharpnessRatio)) * 100.0f;
-            float massPct = (slot.CurrentGeometry.MassKg / MathF.Max(0.001f, slot.PristineGeometry.MassKg)) * 100.0f;
-            return (slot.Name, scaled, conditionPct, slot.PristineGeometry.SharpnessRatio, massPct, slot.PristineGeometry.MassKg);
+            int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+            lock (_hotbarLock)
+            {
+                var slot = _hotbarSlots[idx];
+                var scaled = slot.CurrentGeometry.WithSliders(velocityMultiplier: velScale);
+                float conditionPct = (slot.CurrentGeometry.SharpnessRatio / MathF.Max(0.001f, slot.PristineGeometry.SharpnessRatio)) * 100.0f;
+                float massPct = (slot.CurrentGeometry.MassKg / MathF.Max(0.001f, slot.PristineGeometry.MassKg)) * 100.0f;
+                return (slot.Name, scaled, conditionPct, slot.PristineGeometry.SharpnessRatio, massPct, slot.PristineGeometry.MassKg);
+            }
         }
+
+        string nonToolName = _activeHotbarSlot switch
+        {
+            5 => "Granite Bastion Block",
+            6 => "Oak Timber Block",
+            7 => "Plump Helmet Spawn",
+            8 => "Fertile Loam Soil Block",
+            _ => "Construction Block"
+        };
+        var defaultPick = StrikerGeometry.CreatePickaxe().WithSliders(velocityMultiplier: velScale);
+        return (nonToolName, defaultPick, 100.0f, defaultPick.SharpnessRatio, 100.0f, defaultPick.MassKg);
     }
 
     private CancellationTokenSource? _simCts;
@@ -185,6 +205,8 @@ public partial class MainWorld : Node3D
         _voxelWorld = new VoxelWorld();
         _mesher = new GreedyVoxelMesher();
         _pathfinder = new VoxelPathfinder();
+        _subterraneanFlora = new DfSubterraneanEcosystemEngine(64, 128, 64);
+        _subterraneanFlora.InoculateCaverns();
 
         // 1. Generate baseline terrain chunks via GeologicalStratigraphyGenerator
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL);
@@ -329,13 +351,21 @@ public partial class MainWorld : Node3D
 
         SetupShelterVisual(denPos);
 
+        // Initialize DF Atmospheric Weather Engine (16x16 grid matching active area)
+        _weatherEngine = new DfAtmosphericWeatherEngine(16, 16);
+        ref var centerWeather = ref _weatherEngine.GetCell(8, 8);
+        centerWeather.Precipitation = DfPrecipitationType.Rain;
+        centerWeather.PrecipitationIntensity = 0.5f;
+
+        SetupWeatherParticles();
+
         // 3. Initialize Authoritative Hero Kinematics & DoubleBufferedSnapshot
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(8.0f, 70.0f, 8.0f),
             halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
         );
 
-        var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle);
+        var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
         var initialPawns = new PawnRenderState[_creatureAgents.Length];
         CreatureRenderProjector.Project(_creatureAgents, initialPawns, out int written);
 
@@ -462,8 +492,11 @@ public partial class MainWorld : Node3D
             Name = "SunLight",
             RotationDegrees = new Vector3(-45.0f, 40.0f, 0.0f),
             LightColor = new Color(1.0f, 0.96f, 0.90f),
-            LightEnergy = 1.4f,
-            ShadowEnabled = true
+            LightEnergy = 1.3f,
+            ShadowEnabled = true,
+            ShadowBias = 0.04f,
+            ShadowNormalBias = 1.2f,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
         };
         AddChild(sun);
     }
@@ -530,12 +563,60 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void SetupWeatherParticles()
+    {
+        try
+        {
+            _weatherParticleMaterial = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
+                EmissionBoxExtents = new Vector3(32.0f, 1.0f, 32.0f),
+                Direction = new Vector3(0.0f, -1.0f, 0.0f),
+                Spread = 5.0f,
+                InitialVelocityMin = 18.0f,
+                InitialVelocityMax = 26.0f,
+                Gravity = new Vector3(0.0f, -9.8f, 0.0f),
+                Color = new Color(0.6f, 0.75f, 1.0f, 0.65f)
+            };
+
+            var quad = new QuadMesh
+            {
+                Size = new Vector2(0.06f, 0.45f)
+            };
+
+            _weatherParticles = new GpuParticles3D
+            {
+                Name = "DfWeatherParticles",
+                Amount = 1500,
+                Lifetime = 1.2,
+                Preprocess = 0.5,
+                SpeedScale = 1.0f,
+                ProcessMaterial = _weatherParticleMaterial,
+                DrawPass1 = quad,
+                Position = new Vector3(8.0f, 40.0f, 8.0f),
+                Emitting = true
+            };
+
+            AddChild(_weatherParticles);
+            GD.Print("[Chimera] DF Atmospheric Weather GPU Particles initialized.");
+        }
+        catch (Exception ex)
+        {
+            GD.Print($"[Chimera] Notice initializing weather particles (running headless): {ex.Message}");
+        }
+    }
+
     private List<ChunkMeshData> GenerateInitialWorld(GeologicalStratigraphyGenerator stratigraphy)
     {
-        // 1. Generate 3-tier subterranean caverns from Y: -4 to Y: 4 exposing Cavern Layer 1 (Spore Forest) and Layer 2 (Sunken Sea)
+        // 1. Generate solid surface geological stratigraphy (soils, sedimentary/metamorphic bedrock) across 9x9 chunks
+        var minRegion = new ChunkCoord(-4, 0, -4);
+        var maxRegion = new ChunkCoord(4, 6, 4);
+        _voxelWorld.GenerateRegion(stratigraphy, minRegion, maxRegion);
+
+        // 2. Carve subterranean cavern systems in deep underground rock layers (Y: 0 to 3, below surface elevation)
         var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: 1337UL);
-        var minCavern = new ChunkCoord(-3, -4, -3);
-        var maxCavern = new ChunkCoord(3, 4, 3);
+        var minCavern = new ChunkCoord(-4, 0, -4);
+        var maxCavern = new ChunkCoord(4, 3, 4);
         _voxelWorld.GenerateCavernRegion(cavernGen, minCavern, maxCavern);
 
         var meshList = new List<ChunkMeshData>();
@@ -588,6 +669,26 @@ public partial class MainWorld : Node3D
                 _activeHotbarSlot = 4;
                 _lastMiningFeedback = "Selected Hotbar [4]: Broad Battleaxe (2.5kg, 20mm², Pristine S=0.90)";
             }
+            else if (hotbarKey.Keycode == Key.Key5)
+            {
+                _activeHotbarSlot = 5;
+                _lastMiningFeedback = "Selected Hotbar [5]: Granite Bastion Block [Right-Click to Place Fortification Block]";
+            }
+            else if (hotbarKey.Keycode == Key.Key6)
+            {
+                _activeHotbarSlot = 6;
+                _lastMiningFeedback = "Selected Hotbar [6]: Oak Timber Block [Right-Click to Place Carpentry Wood Block]";
+            }
+            else if (hotbarKey.Keycode == Key.Key7)
+            {
+                _activeHotbarSlot = 7;
+                _lastMiningFeedback = "Selected Hotbar [7]: Plump Helmet Spores [Right-Click to Plant on Mud Silt/Soil Floor]";
+            }
+            else if (hotbarKey.Keycode == Key.Key8)
+            {
+                _activeHotbarSlot = 8;
+                _lastMiningFeedback = "Selected Hotbar [8]: Fertile Loam Soil Block [Right-Click to Place Agriculture Soil]";
+            }
             else if (hotbarKey.Keycode == Key.R)
             {
                 int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
@@ -624,6 +725,24 @@ public partial class MainWorld : Node3D
                     {
                         _lastMiningFeedback = "Anvil Reforge failed: No refined metal ingots available! Smelt ore or trade with caravans.";
                     }
+                }
+            }
+            else if (hotbarKey.Keycode == Key.T) // Toggle Weather Cycle in simulation
+            {
+                if (_weatherEngine != null)
+                {
+                    ref var w = ref _weatherEngine.GetCell(8, 8);
+                    w.Precipitation = w.Precipitation switch
+                    {
+                        DfPrecipitationType.None => DfPrecipitationType.Rain,
+                        DfPrecipitationType.Rain => DfPrecipitationType.Snow,
+                        DfPrecipitationType.Snow => DfPrecipitationType.BloodRain,
+                        DfPrecipitationType.BloodRain => DfPrecipitationType.ThrillingSludge,
+                        _ => DfPrecipitationType.None
+                    };
+                    w.PrecipitationIntensity = w.Precipitation == DfPrecipitationType.None ? 0.0f : 0.85f;
+                    _lastMiningFeedback = $"Atmospheric Weather toggled: {w.Precipitation} [60Hz Core Simulation]";
+                    GD.Print($"[Chimera.Weather] User toggled atmospheric precipitation to {w.Precipitation}.");
                 }
             }
         }
@@ -669,13 +788,29 @@ public partial class MainWorld : Node3D
                 var camPos = cam.GlobalPosition;
                 var camFwd = -cam.GlobalTransform.Basis.Z;
 
-                var origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
-                var dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
+                SVector3 origin;
+                SVector3 dir;
+                float maxDist;
+
+                if (_cameraController.Mode == CameraMode.CommanderOrbit)
+                {
+                    var rayOrigin = cam.ProjectRayOrigin(mb.Position);
+                    var rayNormal = cam.ProjectRayNormal(mb.Position);
+                    origin = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
+                    dir = new SVector3(rayNormal.X, rayNormal.Y, rayNormal.Z);
+                    maxDist = 160.0f;
+                }
+                else
+                {
+                    origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
+                    dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
+                    maxDist = 10.0f;
+                }
 
                 // Left Click -> Mine Voxel via Universal Kinetic Striker
                 if (mb.ButtonIndex == MouseButton.Left)
                 {
-                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
+                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
                     {
                         _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
                         float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
@@ -685,24 +820,57 @@ public partial class MainWorld : Node3D
                         _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx));
                     }
                 }
-                // Right Click -> Place Voxel (Solid Stone) using VoxelRaycast.PlacementVoxel and active hotbar slot
+                // Right Click -> Place Voxel or Plant Subterranean Seed
                 else if (mb.ButtonIndex == MouseButton.Right)
                 {
-                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
+                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
                     {
                         var (placeX, placeY, placeZ) = hit.PlacementVoxel;
-                        // Select stone material based on active tool / hotbar slot for fortification building
-                        MaterialId buildMat = _activeHotbarSlot switch
-                        {
-                            1 => MaterialId.RockLimestone,  // Heavy Pickaxe -> Limestone fort block
-                            2 => MaterialId.RockSandstone,  // Chisel -> Carved Sandstone block
-                            3 => MaterialId.RockGranite,    // Warhammer -> Heavy Granite bastion block
-                            4 => MaterialId.RockBasalt,     // Battleaxe -> Volcanic Basalt palisade block
-                            _ => MaterialId.RockLimestone
-                        };
 
-                        _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
-                        _lastMiningFeedback = $"Placed {buildMat} at ({placeX}, {placeY}, {placeZ}) [Fortification Construction]";
+                        if (_activeHotbarSlot == 7) // Plump Helmet Spores
+                        {
+                            // Validate subterranean agriculture requirements:
+                            // Check floor voxel directly beneath placement coordinate (placeY - 1)
+                            var floorVoxel = _voxelWorld.GetVoxel(placeX, placeY - 1, placeZ);
+                            bool hasMudSilt = floorVoxel.CustomData.MudSilt >= MudSiltDepth.LightDust;
+                            bool isSoil = !floorVoxel.IsAir && MaterialRegistry.GetProperties(floorVoxel.Material).Category == MaterialCategory.Soil;
+
+                            if (hasMudSilt || isSoil)
+                            {
+                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.FloraPlumpHelmet, IsMine: false));
+                                if (_subterraneanFlora != null && _subterraneanFlora.InBounds(placeX, placeY, placeZ))
+                                {
+                                    _subterraneanFlora.PlantFlora(placeX, placeY, placeZ, DfSubterraneanFloraType.PlumpHelmet);
+                                }
+                                string floorDesc = hasMudSilt ? $"Mud Silt ({floorVoxel.CustomData.MudSilt})" : $"Soil ({floorVoxel.Material})";
+                                _lastMiningFeedback = $"Planted Plump Helmet crop at ({placeX}, {placeY}, {placeZ}) on {floorDesc} floor! [Subterranean Agriculture]";
+                                GD.Print($"[Chimera.Agriculture] Planted Plump Helmet at ({placeX},{placeY},{placeZ}) on {floorDesc} floor.");
+                            }
+                            else
+                            {
+                                string floorMatName = floorVoxel.IsAir ? "Air" : floorVoxel.Material.ToString();
+                                _lastMiningFeedback = $"Cannot plant Plump Helmet: Floor ({floorMatName}) lacks mud silt or soil! Underground crops require silt or soil.";
+                                GD.Print($"[Chimera.Agriculture] Planting failed at ({placeX},{placeY},{placeZ}): floor is {floorMatName} with 0 mud silt.");
+                            }
+                        }
+                        else
+                        {
+                            // Select construction material based on active hotbar slot
+                            MaterialId buildMat = _activeHotbarSlot switch
+                            {
+                                1 => MaterialId.RockLimestone,  // Heavy Pickaxe -> Limestone fort block
+                                2 => MaterialId.RockSandstone,  // Chisel -> Carved Sandstone block
+                                3 => MaterialId.RockGranite,    // Warhammer -> Heavy Granite bastion block
+                                4 => MaterialId.RockBasalt,     // Battleaxe -> Volcanic Basalt palisade block
+                                5 => MaterialId.RockGranite,    // Dedicated Granite Bastion Block
+                                6 => MaterialId.WoodOak,        // Dedicated Oak Timber Wood Block
+                                8 => MaterialId.SoilLoam,       // Dedicated Fertile Loam Soil Block
+                                _ => MaterialId.RockLimestone
+                            };
+
+                            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
+                            _lastMiningFeedback = $"Constructed {buildMat} at ({placeX}, {placeY}, {placeZ}) [Fortification Construction]";
+                        }
                     }
                 }
             }
@@ -841,6 +1009,11 @@ public partial class MainWorld : Node3D
                     simTick++;
                     _hazardCycle.StepSimulationTick(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
+                    _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: 0, offsetY: 0, offsetZ: 0, growthMultiplier: 1.0f, dtSeconds: 1.0f);
+
+                    // Step DF Atmospheric Weather Engine (Degrees Urist converted from Kelvin)
+                    float uristTemp = DfMaterialTensor.KelvinToUrist(_hazardCycle.AmbientTemperatureKelvin);
+                    _weatherEngine?.Step(ambientTempUrist: uristTemp, densitySliderVal: 0.5f, evilFrequencySliderVal: 0.2f, dtSeconds: 1.0f);
                 }
 
                 // Drain Narrative Directives from the Director Event Sink (zero steady-state allocation)
@@ -883,7 +1056,7 @@ public partial class MainWorld : Node3D
                 // Project creature agent states into presentation structs (zero steady-state allocation)
                 CreatureRenderProjector.Project(_creatureAgents, publishedPawns, out int written);
 
-                var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle);
+                var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
 
                 // Publish snapshot atomically
                 var updated = new WorldRenderSnapshot(
@@ -1026,6 +1199,56 @@ public partial class MainWorld : Node3D
             }
         }
 
+        // Update weather GPU particles and visual atmosphere from simulation snapshot
+        if (_weatherParticles != null && _weatherParticleMaterial != null && _snapshotBuffer != null)
+        {
+            var env = _snapshotBuffer.Current.Environment;
+            var pType = (DfPrecipitationType)env.PrecipitationType;
+
+            if (pType == DfPrecipitationType.None || env.RainIntensity <= 0.01f)
+            {
+                _weatherParticles.Emitting = false;
+            }
+            else
+            {
+                _weatherParticles.Emitting = true;
+                _weatherParticles.Amount = (int)Mathf.Clamp(env.RainIntensity * 2000.0f, 200.0f, 3000.0f);
+
+                switch (pType)
+                {
+                    case DfPrecipitationType.Snow:
+                        _weatherParticleMaterial.Color = new Color(0.95f, 0.95f, 1.0f, 0.85f);
+                        _weatherParticleMaterial.InitialVelocityMin = 2.0f;
+                        _weatherParticleMaterial.InitialVelocityMax = 5.0f;
+                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -2.5f, 0.0f);
+                        _weatherParticleMaterial.Spread = 25.0f;
+                        break;
+                    case DfPrecipitationType.BloodRain:
+                        _weatherParticleMaterial.Color = new Color(0.85f, 0.08f, 0.08f, 0.75f);
+                        _weatherParticleMaterial.InitialVelocityMin = 18.0f;
+                        _weatherParticleMaterial.InitialVelocityMax = 26.0f;
+                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -9.8f, 0.0f);
+                        _weatherParticleMaterial.Spread = 5.0f;
+                        break;
+                    case DfPrecipitationType.ThrillingSludge:
+                        _weatherParticleMaterial.Color = new Color(0.35f, 0.55f, 0.15f, 0.90f);
+                        _weatherParticleMaterial.InitialVelocityMin = 8.0f;
+                        _weatherParticleMaterial.InitialVelocityMax = 14.0f;
+                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -8.0f, 0.0f);
+                        _weatherParticleMaterial.Spread = 12.0f;
+                        break;
+                    case DfPrecipitationType.Rain:
+                    default:
+                        _weatherParticleMaterial.Color = new Color(0.6f, 0.75f, 1.0f, 0.65f);
+                        _weatherParticleMaterial.InitialVelocityMin = 18.0f;
+                        _weatherParticleMaterial.InitialVelocityMax = 26.0f;
+                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -9.8f, 0.0f);
+                        _weatherParticleMaterial.Spread = 5.0f;
+                        break;
+                }
+            }
+        }
+
         // Tactical Emergency Alert Banner update
         if (_alertBanner != null && _hazardCycle != null && _snapshotBuffer != null)
         {
@@ -1149,14 +1372,27 @@ public partial class MainWorld : Node3D
             string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
             string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
             string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
-            string hotbarStr = $"Tool Hotbar: {h1} | {h2} | {h3} | {h4} | [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
-            string strikerTelemetry = $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J";
+            string h5 = _activeHotbarSlot == 5 ? ">>> [5] Granite Fort <<<" : "[5] Granite Fort";
+            string h6 = _activeHotbarSlot == 6 ? ">>> [6] Oak Wood <<<" : "[6] Oak Wood";
+            string h7 = _activeHotbarSlot == 7 ? ">>> [7] Plump Helmet Spawn <<<" : "[7] Plump Helmet Spawn";
+            string h8 = _activeHotbarSlot == 8 ? ">>> [8] Loam Soil <<<" : "[8] Loam Soil";
+            string hotbarStr = $"Hotbar: {h1} | {h2} | {h3} | {h4} | {h5} | {h6} | {h7} | {h8}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+
+            string strikerTelemetry = _activeHotbarSlot <= 4
+                ? $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J"
+                : _activeHotbarSlot == 7
+                    ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Plant Seed | [Left-Click] Strike/Harvest"
+                    : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
+
+            string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
+            string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) [T to toggle weather]";
 
             _hudLabel.Text =
                 $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
                 $"FPS: {fps} | Camera: {modeStr} (Press [Tab] or [H] to toggle)\n" +
                 $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0} | Z-Slice: {_currentSliceY:F0} (Q/E or Ctrl+Wheel) | Cutaway: {_focusAlpha * 100:F0}%\n" +
                 $"{heroKinematics}\n" +
+                $"{weatherTelemetry}\n" +
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
@@ -1166,7 +1402,7 @@ public partial class MainWorld : Node3D
                 $"Striker Mining: {_lastMiningFeedback}\n" +
                 $"Narrator Storyteller: {_lastNarratorNarration} [Tone: {_lastNarratorEmotion}]\n" +
                 $"{_musicManager?.StatusSummary ?? ""}\n" +
-                $"Actions: [1-4] Switch Tool | [R] Hone Edge (Abrasive Mass Loss) | [F] Anvil Reforge | [Left-Click] Strike Voxel | [Right-Click] Place Voxel\n" +
+                $"Actions: [1-8] Hotbar | [R] Hone Edge | [F] Anvil Reforge | [T] Weather Cycle | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }

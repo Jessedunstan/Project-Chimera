@@ -19,9 +19,28 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
     private ShaderMaterial _terrainMaterial = null!;
+    private ShaderMaterial _fluidMaterial = null!;
     private Shader? _severedCapShader;
     private bool _hasRenderedAtLeastOnce;
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
+
+    public ShaderMaterial TerrainMaterial
+    {
+        get
+        {
+            EnsureMaterialLoaded();
+            return _terrainMaterial;
+        }
+    }
+
+    public ShaderMaterial FluidMaterial
+    {
+        get
+        {
+            EnsureMaterialLoaded();
+            return _fluidMaterial;
+        }
+    }
 
     public DoubleBufferedSnapshot<WorldRenderSnapshot>? SnapshotBuffer { get; set; }
 
@@ -50,6 +69,13 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_focus_alpha", 0.0f);
         _terrainMaterial.SetShaderParameter("u_focus_radius", 12.0f);
         _terrainMaterial.SetShaderParameter("u_focus_height", 10.0f);
+
+        var fluidShader = GD.Load<Shader>("res://Shaders/voxel_fluid.gdshader");
+        _fluidMaterial = new ShaderMaterial
+        {
+            Shader = fluidShader
+        };
+        _fluidMaterial.SetShaderParameter("u_slice_y", 256.0f);
     }
 
     /// <summary>
@@ -60,6 +86,7 @@ public partial class VoxelWorldPresentation : Node3D
     {
         EnsureMaterialLoaded();
         _terrainMaterial.SetShaderParameter("u_slice_y", sliceY);
+        _fluidMaterial.SetShaderParameter("u_slice_y", sliceY);
     }
 
     /// <summary>
@@ -105,7 +132,7 @@ public partial class VoxelWorldPresentation : Node3D
                     _chunkNodes[meshData.Coord] = chunkNode;
                 }
 
-                chunkNode.UpdateMesh(meshData, _terrainMaterial);
+                chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
             }
         }
 
@@ -296,6 +323,6 @@ public partial class VoxelWorldPresentation : Node3D
             _chunkNodes[meshData.Coord] = chunkNode;
         }
 
-        chunkNode.UpdateMesh(meshData, _terrainMaterial);
+        chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
     }
 }

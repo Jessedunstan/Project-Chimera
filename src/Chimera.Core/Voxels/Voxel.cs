@@ -69,6 +69,21 @@ public readonly struct Voxel : IEquatable<Voxel>
     }
 
     /// <summary>
+    /// Creates a fluid voxel (e.g. subterranean water, magma) adhering to zero-allocation DoD principles.
+    /// Fluids are transparent, non-solid for swept physics queries, and marked with <see cref="VoxelFlags.Fluid"/>.
+    /// </summary>
+    public static Voxel CreateFluid(MaterialId material, ushort temperatureK = StandardRoomTemperatureK, byte bioluminescence = 0, byte fluidDepth = 7)
+    {
+        VoxelFlags flags = VoxelFlags.Fluid | VoxelFlags.Transparent;
+        if (bioluminescence > 0 || material == MaterialId.LiquidMagma || temperatureK > 500)
+        {
+            flags |= VoxelFlags.Emissive;
+        }
+
+        return new Voxel(material, temperatureK, bioluminescence, flags, lightLevel: 0, new VoxelCustomData((byte)Math.Clamp((int)fluidDepth, 1, 7)));
+    }
+
+    /// <summary>
     /// Returns a copy of this <see cref="Voxel"/> with updated <see cref="CustomData"/> (bitfield of strain and silt).
     /// </summary>
     public Voxel WithCustomData(VoxelCustomData customData) =>

@@ -23,7 +23,7 @@ Prefix every shell command with:
 ```powershell
 $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;
 ```
-- Tests: `dotnet test Chimera.sln`
+- Tests & Presentation Build Gate: `dotnet test Chimera.sln` (automatically builds and verifies `Chimera.Presentation.Godot` via `ContractsAndArchitectureTests`)
 - Godot headless boot check: `cd src\Chimera.Presentation.Godot; godot --headless --quit --verbose`
 - Tools live in `C:\Users\para-\chimera_tools\` (dotnet 8, Godot 4.7.2 mono, git, ollama, blockbench).
 - Encoding rule: All `.ps1`, `.html`, `.md`, and `.json` files containing unicode/emojis MUST use UTF-8 with BOM or pure numeric escapes to prevent Windows PowerShell 5.1 code page corruption. Verified by `ContractsAndArchitectureTests`.

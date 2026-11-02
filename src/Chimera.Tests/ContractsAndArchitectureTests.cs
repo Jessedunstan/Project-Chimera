@@ -180,4 +180,31 @@ public class ContractsAndArchitectureTests
         string musicManagerPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Audio", "AmbientMusicManager.cs");
         Assert.True(System.IO.File.Exists(musicManagerPath), "AmbientMusicManager.cs must exist in Godot Presentation Audio layer");
     }
+
+    [Fact]
+    public void PresentationLayer_BuildsCleanlyWithZeroErrors()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string godotProjPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Chimera.Presentation.Godot.csproj");
+        Assert.True(System.IO.File.Exists(godotProjPath), $"Godot project file must exist at {godotProjPath}");
+
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "dotnet",
+            Arguments = $"build \"{godotProjPath}\" --no-restore -c Debug",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        using var process = System.Diagnostics.Process.Start(psi);
+        Assert.NotNull(process);
+
+        string stdout = process.StandardOutput.ReadToEnd();
+        string stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit(15000);
+
+        Assert.True(process.ExitCode == 0, $"Chimera.Presentation.Godot failed to build with exit code {process.ExitCode}:\n{stdout}\n{stderr}");
+    }
 }

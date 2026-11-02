@@ -35,14 +35,15 @@ public static class VoxelRaycast
     private const float Epsilon = 1e-6f;
 
     /// <summary>
-    /// Casts a ray through the voxel volume, returning the first solid voxel hit within <paramref name="maxDistance"/>.
+    /// Casts a ray through the voxel volume, returning the first solid (or fluid if <paramref name="hitFluids"/> is true) voxel hit within <paramref name="maxDistance"/>.
     /// </summary>
     public static bool Cast(
         IVoxelVolume volume,
         Vector3 origin,
         Vector3 direction,
         float maxDistance,
-        out VoxelRaycastHit hit)
+        out VoxelRaycastHit hit,
+        bool hitFluids = false)
     {
         ArgumentNullException.ThrowIfNull(volume);
 
@@ -59,9 +60,10 @@ public static class VoxelRaycast
         int y = (int)MathF.Floor(origin.Y);
         int z = (int)MathF.Floor(origin.Z);
 
-        // If the origin is already inside a solid voxel
+        // If the origin is already inside a target voxel
         Voxel startVoxel = volume.GetVoxel(x, y, z);
-        if (startVoxel.IsSolid)
+        bool startHit = hitFluids ? !startVoxel.IsAir : startVoxel.IsSolid;
+        if (startHit)
         {
             hit = new VoxelRaycastHit(
                 HasHit: true,
@@ -141,7 +143,8 @@ public static class VoxelRaycast
             }
 
             Voxel sampled = volume.GetVoxel(x, y, z);
-            if (sampled.IsSolid)
+            bool isHit = hitFluids ? !sampled.IsAir : sampled.IsSolid;
+            if (isHit)
             {
                 hit = new VoxelRaycastHit(
                     HasHit: true,

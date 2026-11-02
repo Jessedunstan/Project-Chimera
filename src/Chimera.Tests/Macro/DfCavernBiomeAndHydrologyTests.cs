@@ -54,7 +54,7 @@ public sealed class DfCavernBiomeAndHydrologyTests
                     foundBiome1 = true;
                 }
 
-                var s2 = generator.SampleVoxel(x, 55, z);
+                var s2 = generator.SampleVoxel(x, 62, z);
                 if (s2.IsCavernVoid && s2.CavernBiome == DfCavernBiomeType.SunkenSea)
                 {
                     foundBiome2 = true;
@@ -237,5 +237,159 @@ public sealed class DfCavernBiomeAndHydrologyTests
         Assert.Equal((5, 5, 5), (result.VoxelX, result.VoxelY, result.VoxelZ));
         Assert.Equal((5, 5, 4), result.PlacementVoxel); // Face neighbor immediately in front of hit voxel
         Assert.Equal(new System.Numerics.Vector3(0f, 0f, -1f), result.Normal);
+    }
+
+    [Fact]
+    public void VoxelWorld_CavernGeneration_DepositsMudSiltAndGrowsPlumpHelmetMushrooms()
+    {
+        var world = new Chimera.Core.Voxels.VoxelWorld();
+        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: 1337UL);
+
+        // Chunks in Y: 4 covers world Y: 64 to 79, intersecting Cavern 1 (75..95) and Cavern 2 (45..70)
+        var min = new Chimera.Core.Voxels.ChunkCoord(-1, 2, -1);
+        var max = new Chimera.Core.Voxels.ChunkCoord(1, 5, 1);
+        world.GenerateCavernRegion(cavernGen, min, max);
+
+        bool foundMudSilt = false;
+        bool foundPlumpHelmet = false;
+
+        for (int cy = 2; cy <= 5; cy++)
+        {
+            for (int cx = -1; cx <= 1; cx++)
+            {
+                for (int cz = -1; cz <= 1; cz++)
+                {
+                    if (!world.TryGetChunk(new Chimera.Core.Voxels.ChunkCoord(cx, cy, cz), out var chunk) || chunk == null)
+                        continue;
+
+                    for (int y = 0; y < 16; y++)
+                    {
+                        for (int z = 0; z < 16; z++)
+                        {
+                            for (int x = 0; x < 16; x++)
+                            {
+                                var v = chunk.GetVoxel(x, y, z);
+                                if (!v.IsAir && v.CustomData.MudSilt != Chimera.Core.Voxels.MudSiltDepth.CleanBedrock)
+                                {
+                                    foundMudSilt = true;
+                                }
+                                if (v.Material == Chimera.Core.Macro.Materials.MaterialId.FloraPlumpHelmet)
+                                {
+                                    foundPlumpHelmet = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(foundMudSilt, "Cavern floors must be naturally coated with subterranean mud silt.");
+        Assert.True(foundPlumpHelmet, "Cavern 1 Spore Forest floors must sprout wild Plump Helmet mushroom crops.");
+    }
+
+    [Fact]
+    public void AtmosphericWeather_PresentationSnapshot_ProjectsWeatherTypeAndAccumulation()
+    {
+        var cycle = new Chimera.Core.Ecology.Cycle.EnvironmentalHazardCycle(cycleDurationSeconds: 600);
+        var weather = new Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine(16, 16);
+
+        ref var cell = ref weather.GetCell(8, 8);
+        cell.Precipitation = Chimera.Core.Macro.Atmosphere.DfPrecipitationType.BloodRain;
+        cell.PrecipitationIntensity = 0.85f;
+        cell.SurfaceAccumulationMm = 12.5f;
+        cell.EvilTaint = 0.90f;
+
+        var env = Chimera.Core.Ecology.Agents.CreatureRenderProjector.ProjectEnvironment(cycle, weather, 8, 8);
+
+        Assert.Equal((byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.BloodRain, env.PrecipitationType);
+        Assert.True(env.RainIntensity >= 0.80f);
+        Assert.Equal(12.5f, env.SurfaceAccumulationMm);
+        Assert.Equal(0.90f, env.EvilTaint);
+    }
+
+    [Fact]
+    public void Voxel_CreateFluid_SetsFluidAndTransparentFlagsWithoutSolid()
+    {
+        var water = Chimera.Core.Voxels.Voxel.CreateFluid(Chimera.Core.Macro.Materials.MaterialId.LiquidWater);
+        Assert.True(water.IsFluid);
+        Assert.True(water.IsTransparent);
+        Assert.False(water.IsSolid, "Fluids must not be flagged solid so swept AABB physics allows swimming.");
+        Assert.False(water.IsAir);
+
+        var magma = Chimera.Core.Voxels.Voxel.CreateFluid(Chimera.Core.Macro.Materials.MaterialId.LiquidMagma, temperatureK: 1450, bioluminescence: 200);
+        Assert.True(magma.IsFluid);
+        Assert.True(magma.IsEmissive);
+        Assert.False(magma.IsSolid);
+    }
+
+    [Fact]
+    public void VoxelWorld_CavernGeneration_GeneratesSunkenSeaWaterAndMagmaFlows()
+    {
+        var world = new Chimera.Core.Voxels.VoxelWorld();
+        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: 1337UL);
+
+        // Chunks from Y: 0 to Y: 4 cover world Y: 0 to 79 (Magma Sea at 0..15, Cavern 2 at 45..70)
+        var min = new Chimera.Core.Voxels.ChunkCoord(-1, 0, -1);
+        var max = new Chimera.Core.Voxels.ChunkCoord(1, 4, 1);
+        world.GenerateCavernRegion(cavernGen, min, max);
+
+        bool foundWater = false;
+        bool foundMagma = false;
+
+        for (int cy = 0; cy <= 4; cy++)
+        {
+            for (int cx = -1; cx <= 1; cx++)
+            {
+                for (int cz = -1; cz <= 1; cz++)
+                {
+                    if (!world.TryGetChunk(new Chimera.Core.Voxels.ChunkCoord(cx, cy, cz), out var chunk) || chunk == null)
+                        continue;
+
+                    for (int y = 0; y < 16; y++)
+                    {
+                        for (int z = 0; z < 16; z++)
+                        {
+                            for (int x = 0; x < 16; x++)
+                            {
+                                var v = chunk.GetVoxel(x, y, z);
+                                if (v.Material == Chimera.Core.Macro.Materials.MaterialId.LiquidWater)
+                                {
+                                    foundWater = true;
+                                }
+                                if (v.Material == Chimera.Core.Macro.Materials.MaterialId.LiquidMagma)
+                                {
+                                    foundMagma = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(foundWater, "Cavern 2 Sunken Sea must generate subterranean water fluid basins.");
+        Assert.True(foundMagma, "Deep subterranean base (y <= 15) must generate molten magma reservoirs.");
+    }
+
+    [Fact]
+    public void GreedyVoxelMesher_DualSurfaceMeshing_SeparatesFluidAndSolidQuads()
+    {
+        var chunk = new Chimera.Core.Voxels.VoxelChunk(new Chimera.Core.Voxels.ChunkCoord(0, 0, 0));
+        // Place solid rock at (2, 2, 2)
+        chunk.SetVoxel(2, 2, 2, Chimera.Core.Voxels.Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.RockLimestone));
+        // Place fluid water at (5, 5, 5)
+        chunk.SetVoxel(5, 5, 5, Chimera.Core.Voxels.Voxel.CreateFluid(Chimera.Core.Macro.Materials.MaterialId.LiquidWater));
+
+        var mesher = new Chimera.Core.Voxels.GreedyVoxelMesher();
+        var meshData = new Chimera.Core.Voxels.ChunkMeshData();
+        mesher.GenerateMesh(chunk, meshData);
+
+        // Solid rock must produce 6 solid quads
+        Assert.Equal(6, meshData.QuadCount);
+        // Fluid water must produce 6 fluid quads into the dedicated fluid buffer
+        Assert.Equal(6, meshData.FluidQuadCount);
+        Assert.Equal(24, meshData.FluidVertexCount);
+        Assert.Equal(36, meshData.FluidIndexCount);
     }
 }

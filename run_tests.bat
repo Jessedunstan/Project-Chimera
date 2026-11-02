@@ -6,8 +6,16 @@ echo ========================================================
 set "PATH=C:\Users\para-\chimera_tools\dotnet;%PATH%"
 cd /d "%~dp0"
 
+echo Building full solution (Core + Presentation + Tests)...
+dotnet build Chimera.sln
+if %ERRORLEVEL% NEQ 0 (
+    echo [FAIL] Solution build failed! Check compiler errors above.
+    pause
+    exit /b %ERRORLEVEL%
+)
+
 echo Executing dotnet test Chimera.sln...
-dotnet test Chimera.sln
+dotnet test Chimera.sln --no-build
 echo.
 echo ========================================================
 if %ERRORLEVEL% EQU 0 (

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // Project Chimera - Universal Voxel Shader
 // Integrates DF Material Albedo, Planckian Thermal Emission,
@@ -86,9 +86,16 @@ void fragment() {
     vec3 base_color = v_vertex_color.rgb;
 
     // Lush meadow grass tint on upward-facing soil/ground faces (excluding dark subterranean mud/silt floors)
-    if (v_normal.y > 0.8 && v_vertex_color.r > 0.32 && v_vertex_color.b < 0.35 && v_world_position.y <= u_slice_y - 1.05) {
-        vec3 grass_tint = vec3(0.28, 0.62, 0.22);
-        base_color = mix(base_color, grass_tint, 0.72);
+    if (v_normal.y > 0.7 && v_world_position.y <= u_slice_y - 1.05) {
+        // Identify surface soils (Loam, Silt, Sand, Clay) by earthy warm hues
+        bool is_soil = (v_vertex_color.r > 0.25 && v_vertex_color.g > 0.18 && v_vertex_color.b < 0.65);
+        if (is_soil) {
+            vec3 grass_tint = vec3(0.24, 0.58, 0.18);
+            // Subtle natural color variation based on world position
+            float hash = fract(sin(dot(v_world_position.xz, vec2(12.9898, 78.233))) * 43758.5453);
+            grass_tint += (hash - 0.5) * 0.05;
+            base_color = mix(base_color, grass_tint, 0.82);
+        }
     }
 
     // Dark cap on sliced horizontal faces at slice level to reveal floorplans!

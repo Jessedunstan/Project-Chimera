@@ -26,13 +26,14 @@ public readonly struct DfStratumSample
     public ushort HostMaterialCode { get; }
     public ushort VeinMaterialCode { get; }
     public float OreGrade { get; }
-    public byte Flags { get; } // Bit 0 = IsVein, Bit 1 = IsCavernVoid, Bit 2 = IsMagma, Bit 3 = IsAdamantineSpire
+    public byte Flags { get; } // Bit 0 = IsVein, Bit 1 = IsCavernVoid, Bit 2 = IsMagma, Bit 3 = IsAdamantineSpire, Bit 4 = IsWater
     public DfCavernBiomeType CavernBiome { get; }
 
     public bool IsVein => (Flags & 0x01) != 0;
     public bool IsCavernVoid => (Flags & 0x02) != 0;
     public bool IsMagma => (Flags & 0x04) != 0;
     public bool IsAdamantineSpire => (Flags & 0x08) != 0;
+    public bool IsWater => (Flags & 0x10) != 0 || HostMaterialCode == DfMaterialManifest.MatWater || VeinMaterialCode == DfMaterialManifest.MatWater;
 
     public ushort EffectiveMaterialCode => IsVein ? VeinMaterialCode : HostMaterialCode;
 
@@ -45,7 +46,8 @@ public readonly struct DfStratumSample
         bool isCavernVoid,
         bool isMagma,
         bool isAdamantineSpire,
-        DfCavernBiomeType cavernBiome = DfCavernBiomeType.None)
+        DfCavernBiomeType cavernBiome = DfCavernBiomeType.None,
+        bool isWater = false)
     {
         Layer = layer;
         HostMaterialCode = hostMaterial;
@@ -58,6 +60,7 @@ public readonly struct DfStratumSample
         if (isCavernVoid) flags |= 0x02;
         if (isMagma) flags |= 0x04;
         if (isAdamantineSpire) flags |= 0x08;
+        if (isWater || hostMaterial == DfMaterialManifest.MatWater || veinMaterial == DfMaterialManifest.MatWater) flags |= 0x10;
         Flags = flags;
     }
 }
@@ -168,7 +171,7 @@ public sealed class DfCavernStratigraphyGenerator
                     DfMaterialManifest.MatNone,
                     oreGrade: 0f,
                     isVein: false,
-                    isCavernVoid: true,
+                    isCavernVoid: false,
                     isMagma: true,
                     isAdamantineSpire: false);
             }
@@ -201,13 +204,19 @@ public sealed class DfCavernStratigraphyGenerator
                     _ => DfCavernBiomeType.None
                 };
 
+                // In Cavern 2 (Sunken Sea), the lower elevation (y <= 56) fills with subterranean fluid basins (water)
+                ushort effectiveMat = (cavernLayer == DfStratumLayerType.Cavern2 && y <= 56)
+                    ? DfMaterialManifest.MatWater
+                    : DfMaterialManifest.MatNone;
+                bool isVoid = effectiveMat == DfMaterialManifest.MatNone;
+
                 return new DfStratumSample(
                     cavernLayer,
-                    DfMaterialManifest.MatNone,
+                    effectiveMat,
                     DfMaterialManifest.MatNone,
                     oreGrade: 0f,
                     isVein: false,
-                    isCavernVoid: true,
+                    isCavernVoid: isVoid,
                     isMagma: false,
                     isAdamantineSpire: false,
                     cavernBiome: biome);

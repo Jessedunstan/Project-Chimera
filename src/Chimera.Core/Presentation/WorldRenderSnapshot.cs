@@ -23,7 +23,7 @@ public readonly record struct PawnRenderState(
     bool IsHumanoid = false);
 
 /// <summary>
-/// Environmental rendering state (rain, hazard, ambient lighting).
+/// Environmental rendering state (rain, hazard, ambient lighting, atmospheric precipitation, evil weather).
 /// </summary>
 public readonly record struct EnvironmentalRenderState(
     float AmbientTemperatureK,
@@ -31,7 +31,10 @@ public readonly record struct EnvironmentalRenderState(
     float FloodWaterLevel,
     float TremorIntensity,
     bool LethalCrushingRainActive,
-    float HazardTimeRemainingSeconds);
+    float HazardTimeRemainingSeconds,
+    byte PrecipitationType = 0,
+    float SurfaceAccumulationMm = 0.0f,
+    float EvilTaint = 0.0f);
 
 /// <summary>
 /// Standard anatomical socket identifiers for procedural contact combat IK and dismemberment targeting.

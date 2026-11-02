@@ -77,6 +77,17 @@ public static class VoxelColorPalette
 
         // Deep Mythic (Adamantine)
         Palette[(int)MaterialId.MetalAdamantine] = new Vector3(0.15f, 0.85f, 0.90f);
+
+        // Organics & Woods (Oak timber, Pine planks, Bone)
+        Palette[(int)MaterialId.WoodOak] = new Vector3(0.55f, 0.38f, 0.22f); // Warm oak timber
+        Palette[(int)MaterialId.WoodPine] = new Vector3(0.68f, 0.52f, 0.32f); // Golden pine plank
+        Palette[(int)MaterialId.Bone] = new Vector3(0.92f, 0.90f, 0.82f); // Ivory bone
+        Palette[(int)MaterialId.FloraPlumpHelmet] = new Vector3(0.52f, 0.16f, 0.58f); // Deep rich Dwarf Fortress purple plump helmet mushroom
+
+        // Subterranean Fluids & Cryogenics
+        Palette[(int)MaterialId.LiquidWater] = new Vector3(0.20f, 0.45f, 0.82f); // Aquifer subterranean water
+        Palette[(int)MaterialId.SolidIce] = new Vector3(0.75f, 0.88f, 0.95f); // Subglacial blue ice
+        Palette[(int)MaterialId.LiquidMagma] = new Vector3(0.95f, 0.35f, 0.10f); // Thermal glowing magma
     }
 
     /// <summary>

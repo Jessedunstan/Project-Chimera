@@ -103,20 +103,47 @@ public static class CreatureRenderProjector
     /// (CycleDuration + FloodOnset - timer), clamped at 0.</item>
     /// </list>
     /// </summary>
-    public static EnvironmentalRenderState ProjectEnvironment(EnvironmentalHazardCycle cycle)
+    /// <summary>
+    /// Projects the combined state of <see cref="EnvironmentalHazardCycle"/> and <see cref="Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine"/>.
+    /// </summary>
+    public static EnvironmentalRenderState ProjectEnvironment(
+        EnvironmentalHazardCycle cycle,
+        Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine? weatherEngine = null,
+        int sampleX = 0,
+        int sampleZ = 0)
     {
         ArgumentNullException.ThrowIfNull(cycle);
 
         int lethalStart = cycle.CycleDurationSeconds + EnvironmentalHazardCycle.FloodOnsetDurationSeconds;
         int remaining = Math.Max(0, lethalStart - cycle.CurrentCycleTimerSeconds);
 
+        byte precipType = 0;
+        float accumulation = 0.0f;
+        float evilTaint = 0.0f;
+        float rainIntensity = Clamp01(cycle.KineticCrushForceNewtons / FullRainCrushForceNewtons);
+
+        if (weatherEngine != null && sampleX >= 0 && sampleX < weatherEngine.Width && sampleZ >= 0 && sampleZ < weatherEngine.Length)
+        {
+            ref readonly var cell = ref weatherEngine.GetCell(sampleX, sampleZ);
+            precipType = (byte)cell.Precipitation;
+            accumulation = cell.SurfaceAccumulationMm;
+            evilTaint = cell.EvilTaint;
+            if (cell.Precipitation != Chimera.Core.Macro.Atmosphere.DfPrecipitationType.None)
+            {
+                rainIntensity = Math.Max(rainIntensity, Clamp01(cell.PrecipitationIntensity));
+            }
+        }
+
         return new EnvironmentalRenderState(
             AmbientTemperatureK: cycle.AmbientTemperatureKelvin,
-            RainIntensity: Clamp01(cycle.KineticCrushForceNewtons / FullRainCrushForceNewtons),
+            RainIntensity: rainIntensity,
             FloodWaterLevel: cycle.FloodLevelMeters,
             TremorIntensity: Clamp01(cycle.TremorIntensity),
             LethalCrushingRainActive: cycle.CurrentPhase == RainHazardPhase.LethalDownpour,
-            HazardTimeRemainingSeconds: remaining);
+            HazardTimeRemainingSeconds: remaining,
+            PrecipitationType: precipType,
+            SurfaceAccumulationMm: accumulation,
+            EvilTaint: evilTaint);
     }
 
     private static float Clamp01(float value) => float.IsFinite(value) ? Math.Clamp(value, 0.0f, 1.0f) : 0.0f;

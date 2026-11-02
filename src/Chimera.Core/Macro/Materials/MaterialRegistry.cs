@@ -486,5 +486,14 @@ public static class MaterialRegistry
             tensileYield: 90000f, tensileFracture: 120000f, tensileStrainAtYield: 350f,
             shearYield: 10000f, shearFracture: 20000f, shearStrainAtYield: 800f,
             maxEdge: 1000f), "Oak Wood");
+
+        Register(new RawMaterialProperties(
+            MaterialId.FloraPlumpHelmet, MaterialCategory.Organic,
+            solidDensity: 350f, specificHeat: 3800f, meltingPointK: 330f, boilingPointK: 373f,
+            impactYield: 500f, impactFracture: 1200f, impactStrainAtYield: 2500f,
+            compressiveYield: 500f, compressiveFracture: 1200f, compressiveStrainAtYield: 2500f,
+            tensileYield: 300f, tensileFracture: 800f, tensileStrainAtYield: 3000f,
+            shearYield: 250f, shearFracture: 600f, shearStrainAtYield: 3000f,
+            maxEdge: 0f), "Plump Helmet");
     }
 }

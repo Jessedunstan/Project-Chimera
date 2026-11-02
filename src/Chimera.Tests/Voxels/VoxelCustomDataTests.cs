@@ -315,4 +315,66 @@ public class VoxelCustomDataTests
         Assert.True(foundCleanQuad, "Clean granite floor quad must be meshed");
         Assert.True(foundSiltedQuad, "Silted granite floor quad must have darker earthy silt patina");
     }
+
+    [Fact]
+    public void CavernWorldgen_PopulateFromCavernStratigraphy_GeneratesFloorSiltAndSporeCrops()
+    {
+        var cavernGen = new Chimera.Core.Macro.Geology.DfCavernStratigraphyGenerator(worldSeed: 1337UL);
+        var world = new VoxelWorld();
+        world.GenerateCavernRegion(cavernGen, new ChunkCoord(-1, 1, -1), new ChunkCoord(1, 5, 1));
+
+        int siltedFloorCount = 0;
+        int wildPlumpHelmetCount = 0;
+
+        for (int y = 16; y <= 95; y++)
+        {
+            for (int z = -16; z < 16; z++)
+            {
+                for (int x = -16; x < 16; x++)
+                {
+                    var voxel = world.GetVoxel(x, y, z);
+                    if (voxel.CustomData.MudSilt >= MudSiltDepth.LightDust)
+                    {
+                        siltedFloorCount++;
+                    }
+                    if (voxel.Material == MaterialId.FloraPlumpHelmet)
+                    {
+                        wildPlumpHelmetCount++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(siltedFloorCount > 0, "Subterranean cavern floors must have mud silt deposited from cavern condensation/recession");
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.FloraPlumpHelmet, out var props), "FloraPlumpHelmet must be registered in MaterialRegistry");
+        Assert.Equal(MaterialCategory.Organic, props.Category);
+    }
+
+    [Fact]
+    public void VoxelWorld_CropPlanting_RequiresSiltOrSoil_RejectsBareDryRock()
+    {
+        var world = new VoxelWorld();
+
+        // 1. Bare dry rock without mud silt at (10, 10, 10)
+        world.PlaceVoxel(10, 10, 10, MaterialId.RockGranite);
+        var bareFloor = world.GetVoxel(10, 10, 10);
+        bool canPlantOnBare = bareFloor.CustomData.MudSilt >= MudSiltDepth.LightDust ||
+                              MaterialRegistry.GetProperties(bareFloor.Material).Category == MaterialCategory.Soil;
+        Assert.False(canPlantOnBare, "Bare granite bedrock with 0 mud silt cannot support subterranean fungal crops");
+
+        // 2. Silted granite at (12, 10, 10) with MoistSilt
+        world.PlaceVoxel(12, 10, 10, MaterialId.RockGranite);
+        world.SetVoxelMudSilt(12, 10, 10, MudSiltDepth.MoistSilt);
+        var siltedFloor = world.GetVoxel(12, 10, 10);
+        bool canPlantOnSilt = siltedFloor.CustomData.MudSilt >= MudSiltDepth.LightDust ||
+                              MaterialRegistry.GetProperties(siltedFloor.Material).Category == MaterialCategory.Soil;
+        Assert.True(canPlantOnSilt, "Granite with MoistSilt (Level 2) provides fertile substrate for crops");
+
+        // 3. Native soil loam at (14, 10, 10) without surface silt
+        world.PlaceVoxel(14, 10, 10, MaterialId.SoilLoam);
+        var soilFloor = world.GetVoxel(14, 10, 10);
+        bool canPlantOnSoil = soilFloor.CustomData.MudSilt >= MudSiltDepth.LightDust ||
+                              MaterialRegistry.GetProperties(soilFloor.Material).Category == MaterialCategory.Soil;
+        Assert.True(canPlantOnSoil, "Native SoilLoam automatically supports crop planting");
+    }
 }

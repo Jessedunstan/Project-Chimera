@@ -90,6 +90,7 @@ public enum MaterialId : ushort
     // --- Organics & Fluids (400 - 450) ---
     WoodOak = 400,
     WoodPine = 401,
+    FloraPlumpHelmet = 405,
     Bone = 410,
     LiquidWater = 420,
     SolidIce = 421,

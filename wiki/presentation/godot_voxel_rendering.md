@@ -64,6 +64,19 @@ Terrain rendering utilizes a custom GLSL shader that responds dynamically to con
 
 ---
 
+## 3.1 Translucent Fluid & Molten Magma Shaders (`voxel_fluid.gdshader`)
+
+Subterranean fluid rendering separates solid opaque rock from permeable liquids via **Dual-Surface Greedy Meshing**:
+- **Greedy Dual-Buffer Mesher:** `GreedyVoxelMesher` partitions greedy quads into two buffers inside `ChunkMeshData`:
+  - `AddQuad`: Opaque solid rock, soil, and ores attached to `MeshInstance3D` with trimesh physics collision.
+  - `AddFluidQuad`: Permeable liquids (`LiquidWater`, `LiquidMagma`) attached to `FluidMeshInstance` with zero collision obstruction, allowing colonists and creatures to swim, wade, and navigate.
+- **Physical Depth-Fade Absorption:** Using Godot 4 `hint_depth_texture` and `INV_PROJECTION_MATRIX`, linear depth difference ($\Delta z = z_{\text{linear}} - z_{\text{surface}}$) is calculated per fragment. Applies the **Beer-Lambert exponential absorption law** ($A = 1 - e^{-\Delta z / d_{\text{absorb}}}$), smoothly deepening water coloration from shallow azure to abyssal cyan/indigo and eliminating hard polygon intersection clipping along cavern rock walls via soft shore fading.
+- **Refractive Flow Distortion:** Uses dual-direction sinusoidal wave derivatives coupled with `hint_screen_texture` and perturbed normal mapping. Underwater rock surfaces refract dynamically with traveling ripples, while upward water surfaces exhibit animated specular gleam and Fresnel edge reflections.
+- **Molten Magma Dynamics:** Viscous convective flow simulation featuring procedural semi-solid cooling crust plate drift, fiery fissure heat veins, and pulsating incandescent core emission ($T \sim 1450\text{ K}$, $2.8\times$ emission boost).
+- **Z-Slice Cutaway Synchronization:** `VoxelWorldPresentation.SetSliceY(sliceY)` and `SetCutawayFocus` synchronize GPU discard planes and Bayer-dithered cutaway cones across both terrain and fluid shaders simultaneously.
+
+---
+
 ## 4. Camera & Input Controller (`CameraController.cs`)
 
 Provides dual operational perspectives powered by the **Authoritative Simulation Bridge**:
@@ -77,9 +90,17 @@ Provides dual operational perspectives powered by the **Authoritative Simulation
 4. **Presentation Interpolation:** Godot's `_Process()` reads the front snapshot and aligns `Camera3D` and `HeroAvatar` smoothly with zero thread contention and zero simulation desync.
 5. **Zero Fake Viewmodels:** Hardcoded placeholder viewmodels are purged; tool meshes appear only when an authentic crafted tool is held in Core inventory.
 
-### Mining & Block Placement Controls:
-- **Left Mouse Click:** Raycasts via 3D DDA (`VoxelRaycast`), destroys hit voxel, marks chunk and face neighbors dirty, streams edit to simulation worker thread.
-- **Right Mouse Click:** Raycasts and places active material voxel in the adjacent free cell (`PlacementVoxel`).
+### Mining, Block Placement & Subterranean Crop Agriculture:
+- **Left Mouse Click:** Raycasts via 3D DDA (`VoxelRaycast`), evaluates physical strike using `UniversalKineticStriker` with the active striker geometry, marks chunk dirty, and enqueues edit for simulation worker thread execution.
+- **Right Mouse Click:** Raycasts via 3D DDA to identify `PlacementVoxel` (adjacent air cell):
+  - **Slots [1-5]: Fortification Construction:** Places solid rock blocks (`RockLimestone`, `RockSandstone`, `RockGranite`, `RockBasalt`).
+  - **Slot [6]: Carpentry Timber Construction:** Places `WoodOak` timber blocks.
+  - **Slot [7]: Subterranean Agriculture:** Plants `FloraPlumpHelmet` spores. Verifies floor substrate beneath (`wy - 1`): requires `MudSiltDepth >= LightDust` or native Soil (`MaterialCategory.Soil`). If floor is bare dry rock, planting is rejected with HUD feedback.
+  - **Slot [8]: Agricultural Soil:** Places fertile `SoilLoam` blocks for subterranean terracing.
+- **Continuous 8-Slot Hotbar:** Controlled via keys `[1]` through `[8]`.
+- **Metallurgy & Tool Maintenance:**
+  - `[R]` Hone Edge with Whetstone: Restores sharpness ratio ($S = S_0$) with $-0.05\%$ abrasive grinding mass loss.
+  - `[F]` Anvil Reforge: Consumes 1 Dwarf Fortress refined metal ingot to re-smelt and restore tool head back to $100\%$ pristine mass.
 
 ### Hero Kinematics & Discrete 60Hz Physics:
 The Hero controller links directly to pure C# [`AabbVoxelCollider.cs`](../../src/Chimera.Core/Physics/AabbVoxelCollider.cs):

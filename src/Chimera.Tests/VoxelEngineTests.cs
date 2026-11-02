@@ -234,4 +234,39 @@ public class VoxelEngineTests
             Assert.True(current.MicroTickIndex >= 0);
         });
     }
+
+    [Fact]
+    public void PlaceBlock_InWorld_GeneratesBoundedMeshVertices()
+    {
+        var world = new VoxelWorld();
+        var stratigraphy = new GeologicalStratigraphyGenerator(1337UL);
+        world.GenerateRegion(stratigraphy, new ChunkCoord(-4, 0, -4), new ChunkCoord(4, 6, 4));
+
+        var mesher = new GreedyVoxelMesher();
+        var list = new System.Collections.Generic.List<ChunkMeshData>();
+        world.RemeshDirty(mesher, list);
+
+        // Find actual surface elevation at (-28, 19)
+        int surfaceY = stratigraphy.GetSurfaceElevation(-28, 19);
+        int targetY = surfaceY + 1; // Air block directly above ground
+        int targetChunkY = targetY >> 4;
+        bool placed = world.PlaceVoxel(-28, targetY, 19, MaterialId.RockLimestone);
+        Assert.True(placed, $"Failed to place at Y={targetY}, surface is {surfaceY}, voxel is {world.GetVoxel(-28, targetY, 19).Material}");
+
+        list.Clear();
+        int remeshed = world.RemeshDirty(mesher, list);
+        Assert.True(remeshed > 0);
+
+        var mesh = list.Find(m => m.Coord == new ChunkCoord(-2, targetChunkY, 1));
+        Assert.NotNull(mesh);
+        
+        // Check that all vertices in the chunk mesh are bounded within [0..16]
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            var v = mesh.Vertices[i];
+            Assert.InRange(v.X, 0f, 16f);
+            Assert.InRange(v.Y, 0f, 16f);
+            Assert.InRange(v.Z, 0f, 16f);
+        }
+    }
 }

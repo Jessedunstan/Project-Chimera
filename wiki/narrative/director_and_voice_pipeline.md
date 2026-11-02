@@ -10,6 +10,8 @@ source_files:
   - "src/Chimera.Core/Director/NarrativeEventSink.cs"
   - "src/Chimera.Core/Director/TensionCurveModel.cs"
   - "src/Chimera.Core/Director/ProceduralIncidentGenerator.cs"
+  - "src/Chimera.Voice/VoiceCommandContracts.cs"
+  - "src/Chimera.Voice/VoiceCommandParser.cs"
   - "src/Chimera.Narrative/OllamaClient.cs"
   - "src/Chimera.Narrative/DirectorOrchestrator.cs"
   - "src/Chimera.Narrative/DirectorJsonContracts.cs"
@@ -131,9 +133,25 @@ public readonly struct PerformanceScriptRecord
 
 ---
 
-## 4. Verification & Testing
+## 4. Local Voice Command Parser (`Chimera.Voice`)
 
-The narrative pipeline is verified by 10 comprehensive tests in `src/Chimera.Tests/Narrative/DirectorAndNarrativeTests.cs`:
+Step 9.4 bridges player speech into simulation directives via `Chimera.Voice.VoiceCommandParser`:
+1. **Whisper STT Integration Surface:** Parses transcribed speech into structured `ParsedVoiceCommand` structs (zero heap allocation in inner dispatch).
+2. **Grammar & Action Coverage:**
+   - **Excavation & Mining:** `"mine at 10 5 -4"`, `"dig coords -4, 2, 10"` $\rightarrow$ `VoiceCommandAction.MineVoxelArea`.
+   - **Fortress Construction:** `"build a wall at 5 1 5"`, `"fortify the bastion"` $\rightarrow$ `VoiceCommandAction.ConstructWall`.
+   - **Subterranean Crops:** `"plant plump helmet seeds on the mud"` $\rightarrow$ `VoiceCommandAction.PlantCrops`.
+   - **Tactical Defense:** `"retreat to shelter bunker immediately"`, `"take cover"` $\rightarrow$ `VoiceCommandAction.OrderRetreatToShelter`.
+   - **Pawn Management:** `"draft colonist 2"`, `"arm pawn 101 for battle"` $\rightarrow$ `VoiceCommandAction.DraftColonist` (extracts entity ID).
+   - **Soundtrack & Ambient Controls:** `"next song"`, `"mute music"` $\rightarrow$ `VoiceCommandAction.TriggerSoundtrackNext` / `ToggleMuteSoundtrack`.
+   - **Tactical Reports:** `"how is the fort? tactical report"` $\rightarrow$ `VoiceCommandAction.RequestTacticalReport`.
+3. **Simulation Directive Enqueue:** `TryTranslateToDirective` translates high-confidence commands into `NarrativeDirectiveRecord` payloads for instant enqueue into `NarrativeEventSink`.
+
+---
+
+## 5. Verification & Testing
+
+The narrative and voice pipeline is verified by 29 comprehensive tests (19 in `VoiceCommandParserTests.cs` + 10 in `DirectorAndNarrativeTests.cs`):
 1. `TensionCurveModel_CassandraClassic_CyclesSmoothlyThroughBeats`
 2. `TensionCurveModel_RandyRandom_ProducesVariableTensionAndThreatPoints`
 3. `TensionCurveModel_PhoebeChillax_MaintainsLongerCalmPhases`
