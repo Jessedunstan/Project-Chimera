@@ -20,11 +20,12 @@
     "Stream-1-Mainline": {
       "name": "Mainline Core & Godot Presentation",
       "ownerChat": "Mainline Integration Chat",
-      "lastActiveTurn": "Step 8.5c Subterranean Translucent Fluid & Magma Shaders Live in Godot (Dual-Surface Meshing, Cavern 2 Sunken Sea & Magma Sea) (380 Tests Passing)",
-      "currentFocus": "Phase 8.5 / Phase 9 Mainline Presentation & Voice Pipeline",
+      "lastActiveTurn": "Step 9.4 Whisper STT Voice Command Parser Live in Chimera.Voice (400 Tests Passing)",
+      "currentFocus": "Phase 9 Voice & AI Narrator Pipeline (Step 9.5 Piper ONNX TTS)",
       "immediateNextSteps": [
+        "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives (mining, building, planting, tactical retreat, draft, music controls) [COMPLETED & TESTED]",
+        "Step 9.5: Implement Piper ONNX TTS synthesis pipeline producing raw PCM/Vorbis buffers with timestamped word boundaries [ACTIVE PRIORITY]",
         "Step 8.5d: Implement translucent fluid voxel shaders in Godot for subterranean water reservoirs and magma flows (voxel_fluid.gdshader, dual-surface greedy mesher, sinusoidal wave ripples, molten crust) [COMPLETED & TESTED]",
-        "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives [ACTIVE PRIORITY]",
         "Step Visual Polish: Solid Geological Mantle worldgen (chunks 0..6) + Subterranean cavern carving (chunks 0..3) across 9x9 chunks (144m x 144m) + cull_disabled in voxel_terrain.gdshader + ShadowBias tuning + Lush meadow grass on all soil types + Screen-to-world Commander mouse raycasting (160m) [COMPLETED & TESTED]",
         "Step 8.5a: Connect DfCavernStratigraphyGenerator in MainWorld.cs to generate chunks from Y: -4 to Y: 4, carving Caverns 1 (Spore Forest) and 2 (Sunken Sea) beneath surface [COMPLETED & TESTED]",
         "Step 8.5b: Wire right-click mouse input with VoxelRaycast.PlacementVoxel to place solid voxels from active hotbar (stone, wood, dirt) to enable player fort construction [COMPLETED & TESTED]",
