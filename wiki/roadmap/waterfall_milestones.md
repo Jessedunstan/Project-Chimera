@@ -7,7 +7,6 @@ owner_role: "reference-coordinator"
 source_files:
   - "HANDOFF_STATE.md"
   - "docs/PRD_MASTER.md"
-  - "docs/STUDIO_MASTER_PLAN.md"
 depends_on:
   - "wiki/architecture/application_block_diagram.md"
 ---
@@ -16,7 +15,7 @@ depends_on:
 
 [Wiki Home](../README.md) > Roadmap > Waterfall Milestones
 
-> 📘 **Studio Engineering Specification:** For the complete multi-disciplinary engineering blueprint, critical path system dependency graph, and autonomous multi-step execution queue, see [`docs/STUDIO_MASTER_PLAN.md`](../../docs/STUDIO_MASTER_PLAN.md) and the interactive visualizer in [`docs/dashboard/index.html`](../../docs/dashboard/index.html) (`open_plan.bat`).
+> 📘 **Studio Engineering Specification:** For the complete engineering blueprint, critical path system dependency graph, and specifications, see [`docs/PRD_MASTER.md`](../../docs/PRD_MASTER.md) and the interactive visualizer in [`docs/dashboard/index.html`](../../docs/dashboard/index.html) (`open_plan.bat`).
 
 ---
 

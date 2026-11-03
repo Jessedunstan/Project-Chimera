@@ -36,6 +36,9 @@ flowchart TD
    - Any operation modifying `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, or root `.sln` / `.csproj` files MUST acquire the `core.lock`.
 3. **Automated Stale Lock Release (Lease Timeout):**
    - Locks carry a default lease timeout of 15 minutes. If a conversation terminates, crashes, or stalls, the lock expires automatically to prevent deadlocks.
+4. **The Dirty-Tree Pre-Flight Concurrency Invariant (AGENTS.md §16):**
+   - Before proposing, planning, or executing direct edits to any file in `src/`, an agent MUST verify `git status`.
+   - If target files show uncommitted or unstaged modifications from outside the current turn, the agent MUST NOT propose editing them in place. The agent must proactively warn the user and divert the work into an isolated staging folder (`src/Staging/<Module>`) or export an upgraded blueprint prompt for the owning chat.
 
 ---
 

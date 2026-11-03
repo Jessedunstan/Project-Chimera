@@ -29,13 +29,14 @@ The active AI generates/updates `HANDOFF_STATE.md` at the root of the workspace.
 * Testing Status & Verification Commands
 * Ready-to-use Prompt for the Next Session
 
-### Step 2: User Notification & The "Press 1 to Commit" Option
-The AI notifies the user with a formatted alert offering one-key commit execution:
-> 📦 **[MILESTONE CHECKPOINT & HANDOFF READY]**
-> This chat has reached its optimal milestone threshold. All tests are verified (100% green).
+### Step 2: Retirement Notification & The "Press 1 to Commit & Handoff" Option
+When a conversation reaches its retirement limit (Turn 25–30) or completes a major milestone intended to close out the session, the AI notifies the user with the retirement prompt:
+> 📦 **[CONVERSATION RETIREMENT & HANDOFF READY]**
+> This conversation has reached its retirement boundary (Turn [X / 30]). All tests are verified (100% green).
 > Reply with `1` to commit and close out:
-> `[1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.`
-> Or open a new chat in this workspace and paste the prompt below.
+> `[1] Run tests, update HANDOFF_STATE.md, commit all changes to Git, and generate the handoff package now.`
+
+Upon receiving `1`, the agent commits the work, updates `HANDOFF_STATE.md`, and **immediately outputs the complete handoff package and fresh-boot prompt** so the user can transition to the new chat effortlessly.
 
 
 ### Step 3: Fast-Booting the Next Chat
@@ -52,7 +53,7 @@ All parallel and specialized conversations (Mainline Integration, DF Staging, Ri
 
 ```mermaid
 flowchart TD
-    Hub["🏛️ MASTER PLANNING ORCHESTRATION HUB\n(docs/STUDIO_MASTER_PLAN.md & docs/MASTER_PLAN_SYNC.json)"]
+    Hub["🏛️ MASTER PLANNING ORCHESTRATION HUB\n(docs/PRD_MASTER.md & docs/MASTER_PLAN_SYNC.json)"]
     S1["Stream 1: Mainline Core & Presentation"]
     S2["Stream 2: Dwarf Fortress Deep-Sim Staging"]
     S3["Stream 3: RimWorld Micro-Psychology Staging"]
@@ -73,7 +74,7 @@ flowchart TD
 ```
 
 1. **Reading from the Hub at Boot:**
-   - On every new turn or fresh session, every conversation reads `docs/MASTER_PLAN_SYNC.json` under `activeWorkstreams` and `docs/STUDIO_MASTER_PLAN.md` to identify its current phase, critical path dependencies, and assigned next steps.
+   - On every new turn or fresh session, every conversation reads `docs/MASTER_PLAN_SYNC.json` under `activeWorkstreams` and `HANDOFF_STATE.md` to identify its current phase, critical path dependencies, and assigned next steps.
 2. **Deep Autonomous Sprint Execution ("Work Longer Before Coming Back"):**
    - The user mandates that agents must formulate larger, more detailed plans and work autonomously for extended durations without pausing to ask micro-permission.
    - **Mandatory 5–10 Step Sprint Queues:** Before execution, each chat formulates a concrete 5–10 step sprint queue (covering contract interfaces, unmanaged DoD algorithms, test suites, and living wiki updates).

@@ -23,7 +23,10 @@ param(
     [string]$Intent = "Editing shared code",
 
     [Parameter(Mandatory = $false)]
-    [int]$LeaseMinutes = 15
+    [int]$LeaseMinutes = 15,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$IgnoreDirty = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -55,9 +58,11 @@ switch ($Action) {
             exit 0
         }
 
-        $acquiredTime = [DateTime]::Parse($existing.Timestamp)
+        $tsString = if ($existing.Timestamp) { $existing.Timestamp } elseif ($existing.AcquiredAtUtc) { $existing.AcquiredAtUtc } else { "2000-01-01T00:00:00Z" }
+        $leaseMin = if ($existing.LeaseMinutes) { [int]$existing.LeaseMinutes } else { 15 }
+        $acquiredTime = [DateTime]::Parse($tsString)
         $elapsed = (Get-Date) - $acquiredTime
-        $isExpired = $elapsed.TotalMinutes -ge $existing.LeaseMinutes
+        $isExpired = $elapsed.TotalMinutes -ge $leaseMin
 
         if ($isExpired) {
             Write-Host "[STATUS] Resource '$Resource' has an EXPIRED lock held by '$($existing.Owner)' ($([math]::Round($elapsed.TotalMinutes, 1))m ago). Can be acquired safely." -ForegroundColor Yellow
@@ -70,11 +75,50 @@ switch ($Action) {
     }
 
     "Acquire" {
+        # 1. Programmatic Dirty-Tree Pre-Flight Gate (AGENTS.md §16)
+        if (-not $IgnoreDirty) {
+            try {
+                $statusOutput = git status --porcelain 2>$null
+                if ($statusOutput) {
+                    $dirtyCoreFiles = @()
+                    foreach ($line in $statusOutput) {
+                        $trimmed = $line.Trim()
+                        if ($trimmed.Length -gt 3) {
+                            $filePath = $trimmed.Substring(3).Trim()
+                            if ($filePath -like "src/Chimera.Core/*" -or $filePath -like "src\Chimera.Core\*" -or
+                                $filePath -like "src/Chimera.Presentation.Godot/*" -or $filePath -like "src\Chimera.Presentation.Godot\*") {
+                                $dirtyCoreFiles += $filePath
+                            }
+                        }
+                    }
+
+                    if ($dirtyCoreFiles.Count -gt 0) {
+                        Write-Host "[BLOCKED] Dirty-Tree Pre-Flight Invariant Triggered!" -ForegroundColor Red
+                        Write-Host "          Target resource '$Resource' contains $(($dirtyCoreFiles.Count)) uncommitted files in git status:" -ForegroundColor Red
+                        foreach ($df in $dirtyCoreFiles | Select-Object -First 5) {
+                            Write-Host "            - $df" -ForegroundColor Yellow
+                        }
+                        if ($dirtyCoreFiles.Count -gt 5) {
+                            Write-Host "            ... and $(($dirtyCoreFiles.Count - 5)) more." -ForegroundColor Yellow
+                        }
+                        Write-Host "          Direct editing is forbidden per AGENTS.md §16 to prevent clobbering another active session." -ForegroundColor Red
+                        Write-Host "          Remedy: Divert work to src\Staging\<Module>\ or pass upgraded blueprint prompt to the owning chat." -ForegroundColor Cyan
+                        exit 1
+                    }
+                }
+            } catch {
+                # Fall through if git command is unavailable
+            }
+        }
+
+        # 2. Existing Lock Check
         $existing = Read-LockFile -Path $lockFile
         if ($null -ne $existing) {
-            $acquiredTime = [DateTime]::Parse($existing.Timestamp)
+            $tsString = if ($existing.Timestamp) { $existing.Timestamp } elseif ($existing.AcquiredAtUtc) { $existing.AcquiredAtUtc } else { "2000-01-01T00:00:00Z" }
+            $leaseMin = if ($existing.LeaseMinutes) { [int]$existing.LeaseMinutes } else { 15 }
+            $acquiredTime = [DateTime]::Parse($tsString)
             $elapsed = (Get-Date) - $acquiredTime
-            $isExpired = $elapsed.TotalMinutes -ge $existing.LeaseMinutes
+            $isExpired = $elapsed.TotalMinutes -ge $leaseMin
 
             if (-not $isExpired -and ($existing.Owner -ne $Owner)) {
                 Write-Host "[BLOCKED] Cannot acquire lock on '$Resource'!" -ForegroundColor Red

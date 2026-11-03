@@ -15,6 +15,7 @@ namespace Chimera.Presentation.Godot.Voxel;
 public partial class VoxelWorldPresentation : Node3D
 {
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
+    private readonly Queue<VoxelChunkNode> _recycledNodes = new();
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
@@ -23,6 +24,12 @@ public partial class VoxelWorldPresentation : Node3D
     private Shader? _severedCapShader;
     private bool _hasRenderedAtLeastOnce;
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
+
+    /// <summary>Number of recyclable mesh nodes currently sitting idle in the presentation pool.</summary>
+    public int RecycledNodeCount => _recycledNodes.Count;
+
+    /// <summary>Number of active chunk nodes currently rendering in the scene graph.</summary>
+    public int ActiveChunkNodeCount => _chunkNodes.Count;
 
     public ShaderMaterial TerrainMaterial
     {
@@ -124,14 +131,7 @@ public partial class VoxelWorldPresentation : Node3D
             for (int i = 0; i < dirtyMeshes.Count; i++)
             {
                 ChunkMeshData meshData = dirtyMeshes[i];
-                if (!_chunkNodes.TryGetValue(meshData.Coord, out VoxelChunkNode? chunkNode))
-                {
-                    chunkNode = new VoxelChunkNode();
-                    chunkNode.Name = $"Chunk_{meshData.Coord.X}_{meshData.Coord.Y}_{meshData.Coord.Z}";
-                    AddChild(chunkNode);
-                    _chunkNodes[meshData.Coord] = chunkNode;
-                }
-
+                var chunkNode = GetOrCreateChunkNode(meshData.Coord);
                 chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
             }
         }
@@ -309,20 +309,68 @@ public partial class VoxelWorldPresentation : Node3D
         _lastRenderedMicroTick = snapshot.MicroTickIndex;
     }
 
+    private VoxelChunkNode GetOrCreateChunkNode(ChunkCoord coord)
+    {
+        if (_chunkNodes.TryGetValue(coord, out VoxelChunkNode? chunkNode))
+        {
+            return chunkNode;
+        }
+
+        if (_recycledNodes.Count > 0)
+        {
+            chunkNode = _recycledNodes.Dequeue();
+            chunkNode.Visible = true;
+        }
+        else
+        {
+            chunkNode = new VoxelChunkNode();
+            AddChild(chunkNode);
+        }
+
+        chunkNode.Name = $"Chunk_{coord.X}_{coord.Y}_{coord.Z}";
+        _chunkNodes[coord] = chunkNode;
+        return chunkNode;
+    }
+
     /// <summary>
     /// Explicitly updates or adds a mesh directly from the main thread (e.g. at startup).
     /// </summary>
     public void ApplyChunkMesh(ChunkMeshData meshData)
     {
         EnsureMaterialLoaded();
-        if (!_chunkNodes.TryGetValue(meshData.Coord, out VoxelChunkNode? chunkNode))
-        {
-            chunkNode = new VoxelChunkNode();
-            chunkNode.Name = $"Chunk_{meshData.Coord.X}_{meshData.Coord.Y}_{meshData.Coord.Z}";
-            AddChild(chunkNode);
-            _chunkNodes[meshData.Coord] = chunkNode;
-        }
-
+        var chunkNode = GetOrCreateChunkNode(meshData.Coord);
         chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+    }
+
+    /// <summary>
+    /// Removes and recycles the visual GPU mesh node for an unloaded chunk into the node pool.
+    /// </summary>
+    public void UnloadChunkMesh(ChunkCoord coord)
+    {
+        if (_chunkNodes.TryGetValue(coord, out VoxelChunkNode? node))
+        {
+            _chunkNodes.Remove(coord);
+            if (node != null && IsInstanceValid(node))
+            {
+                node.Visible = false;
+                node.MeshInstance.Mesh = null;
+                node.FluidMeshInstance.Mesh = null;
+                node.CollisionShape.Shape = null;
+                _recycledNodes.Enqueue(node);
+            }
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        while (_recycledNodes.Count > 0)
+        {
+            var node = _recycledNodes.Dequeue();
+            if (node != null && IsInstanceValid(node))
+            {
+                node.QueueFree();
+            }
+        }
+        _chunkNodes.Clear();
     }
 }

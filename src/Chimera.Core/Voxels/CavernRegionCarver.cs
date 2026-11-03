@@ -19,11 +19,13 @@ namespace Chimera.Core.Voxels;
 /// The surface generator's minimum elevation (16) guarantees a solid roof of at least 4 voxels above Cavern 1.
 /// </para>
 /// <para>
-/// Rules per voxel: cavern chamber voids are carved to Air; voxels at or below <c>deepCrustMaxWorldY</c> are re-filled
-/// with the cavern generator's deep strata at a natural geothermal temperature (replacing the surface generator's
-/// incandescent 1350 K plutonic core band, which would otherwise make cavern walls glow white-hot); everything else
-/// (surface soil, sedimentary/metamorphic strata) is preserved untouched. Floors directly beneath chambers receive
-/// biome mud silt, and Spore Forest floors deterministically sprout wild Plump Helmets (6%).
+/// Rules per voxel: cavern chamber voids are carved to Air; subterranean water basins in Cavern 2 (Sunken Sea) and
+/// magma pools in the Magma Sea are populated as permeable fluid voxels (<see cref="Voxel.CreateFluid"/>); solid voxels
+/// at or below <c>deepCrustMaxWorldY</c> are re-filled with the cavern generator's deep strata at a natural geothermal
+/// temperature (replacing the surface generator's incandescent 1350 K plutonic core band, which would otherwise make
+/// cavern walls glow white-hot); everything else (surface soil, sedimentary/metamorphic strata) is preserved untouched.
+/// Floors directly beneath chambers receive biome mud silt, and Spore Forest floors deterministically sprout wild
+/// Plump Helmets (6%).
 /// </para>
 /// <para>Zero heap allocations per chunk (one 17-byte stackalloc column cache); fully deterministic.</para>
 /// </remarks>
@@ -38,12 +40,14 @@ public static class CavernRegionCarver
     /// <summary>Upper bound of cavern-safe geothermal temperature; stays inside the palette's natural albedo band (270..320 K).</summary>
     public const ushort MaxDeepCrustTemperatureK = 318;
 
+    private const int MaxCavernSampleY = 95;
     private const byte NoChamber = 0;
 
     /// <summary>
     /// Carves every chunk in the inclusive box [<paramref name="minChunk"/>, <paramref name="maxChunk"/>], creating absent
-    /// chunks (e.g. negative-Y deep crust). Resident face-neighbors outside the box are marked dirty. Returns the number of
-    /// voxels that were changed from solid to cavern Air.
+    /// chunks (e.g. negative-Y deep crust). Chunks strictly above the highest cavern ceiling and deep crust band are
+    /// fast-skipped without dirtying or sampling. Resident face-neighbors outside the modified box are marked dirty.
+    /// Returns the number of voxels that were changed from solid to cavern Air.
     /// </summary>
     public static int CarveRegion(
         VoxelWorld world,
@@ -61,22 +65,36 @@ public static class CavernRegionCarver
             throw new ArgumentException("minChunk must be component-wise <= maxChunk.", nameof(minChunk));
         }
 
+        int maxActiveWorldY = Math.Max(deepCrustMaxWorldY, MaxCavernSampleY - cavernDepthOffset);
         int carved = 0;
+
         for (int cy = minChunk.Y; cy <= maxChunk.Y; cy++)
         {
+            int chunkMinWorldY = cy * VoxelChunk.SizeY;
+            if (chunkMinWorldY > maxActiveWorldY)
+            {
+                continue; // Entire chunk is above all cavern chambers and deep crust band.
+            }
+
             for (int cz = minChunk.Z; cz <= maxChunk.Z; cz++)
             {
                 for (int cx = minChunk.X; cx <= maxChunk.X; cx++)
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
-                    carved += CarveChunk(world.GetOrCreateChunk(coord), cavernGen, cavernDepthOffset, deepCrustMaxWorldY);
+                    var chunk = world.GetOrCreateChunk(coord);
+                    bool wasDirty = chunk.IsDirty;
+                    int chunkCarved = CarveChunk(chunk, cavernGen, cavernDepthOffset, deepCrustMaxWorldY);
+                    carved += chunkCarved;
 
-                    if (cx == minChunk.X) MarkDirtyIfPresent(world, coord.Step(-1, 0, 0));
-                    if (cx == maxChunk.X) MarkDirtyIfPresent(world, coord.Step(1, 0, 0));
-                    if (cy == minChunk.Y) MarkDirtyIfPresent(world, coord.Step(0, -1, 0));
-                    if (cy == maxChunk.Y) MarkDirtyIfPresent(world, coord.Step(0, 1, 0));
-                    if (cz == minChunk.Z) MarkDirtyIfPresent(world, coord.Step(0, 0, -1));
-                    if (cz == maxChunk.Z) MarkDirtyIfPresent(world, coord.Step(0, 0, 1));
+                    if (chunk.IsDirty || wasDirty)
+                    {
+                        if (cx == minChunk.X) MarkDirtyIfPresent(world, coord.Step(-1, 0, 0));
+                        if (cx == maxChunk.X) MarkDirtyIfPresent(world, coord.Step(1, 0, 0));
+                        if (cy == minChunk.Y) MarkDirtyIfPresent(world, coord.Step(0, -1, 0));
+                        if (cy == maxChunk.Y) MarkDirtyIfPresent(world, coord.Step(0, 1, 0));
+                        if (cz == minChunk.Z) MarkDirtyIfPresent(world, coord.Step(0, 0, -1));
+                        if (cz == maxChunk.Z) MarkDirtyIfPresent(world, coord.Step(0, 0, 1));
+                    }
                 }
             }
         }
@@ -96,6 +114,12 @@ public static class CavernRegionCarver
         int originY = chunk.Coord.Y * VoxelChunk.SizeY;
         int originZ = chunk.Coord.Z * VoxelChunk.SizeZ;
 
+        int maxActiveWorldY = Math.Max(deepCrustMaxWorldY, MaxCavernSampleY - cavernDepthOffset);
+        if (originY > maxActiveWorldY)
+        {
+            return 0;
+        }
+
         // Per-column chamber cache: index y in [0..SizeY] (SizeY = cell just above the chunk, for top-floor silt).
         Span<byte> chamberLayer = stackalloc byte[VoxelChunk.SizeY + 1];
         int carved = 0;
@@ -107,7 +131,7 @@ public static class CavernRegionCarver
             {
                 int worldX = originX + x;
 
-                // Pass 1: carve chambers / refill deep crust, caching chamber layers for the floor pass.
+                // Pass 1: carve chambers / place subterranean fluids / refill deep crust, caching chamber layers for the floor pass.
                 for (int y = 0; y <= VoxelChunk.SizeY; y++)
                 {
                     int worldY = originY + y;
@@ -120,15 +144,26 @@ public static class CavernRegionCarver
                         break; // Look-ahead cell only.
                     }
 
-                    if (isChamber)
+                    if (sample.IsWater)
                     {
-                        var cur = chunk.GetVoxel(x, y, z);
-                        if (!cur.IsAir && cur.Material != MaterialId.FloraPlumpHelmet)
+                        chunk.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidWater, DeepCrustTemperatureK(worldY), bioluminescence: 0));
+                    }
+                    else if (sample.IsMagma)
+                    {
+                        chunk.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1450, bioluminescence: 200));
+                    }
+                    else if (isChamber)
+                    {
+                        var existing = chunk.GetVoxel(x, y, z);
+                        if (existing.Material != MaterialId.FloraPlumpHelmet)
                         {
-                            carved++;
-                        }
+                            if (!existing.IsAir)
+                            {
+                                carved++;
+                            }
 
-                        chunk.SetVoxel(x, y, z, Voxel.Air);
+                            chunk.SetVoxel(x, y, z, Voxel.Air);
+                        }
                     }
                     else if (worldY <= deepCrustMaxWorldY)
                     {
@@ -136,7 +171,7 @@ public static class CavernRegionCarver
                     }
                 }
 
-                // Pass 2: chamber floors (solid with a chamber directly above) get biome silt + Spore Forest crops.
+                // Pass 2: chamber floors (solid rock with a chamber or water basin directly above) get biome silt + Spore Forest crops.
                 for (int y = 0; y < VoxelChunk.SizeY; y++)
                 {
                     byte above = chamberLayer[y + 1];
@@ -146,7 +181,7 @@ public static class CavernRegionCarver
                     }
 
                     Voxel floor = chunk.GetVoxel(x, y, z);
-                    if (floor.IsAir || floor.Material == MaterialId.FloraPlumpHelmet)
+                    if (!floor.IsSolid || floor.Material == MaterialId.FloraPlumpHelmet)
                     {
                         continue;
                     }
@@ -173,14 +208,13 @@ public static class CavernRegionCarver
             }
         }
 
-        chunk.IsDirty = true;
         return carved;
     }
 
-    /// <summary>True for open chamber voids of Caverns 1-3 (including hollow adamantine spire cores).</summary>
+    /// <summary>True for open chamber voids or subterranean water basins of Caverns 1-3 (including hollow adamantine spire cores).</summary>
     public static bool IsCavernChamber(in DfStratumSample sample)
     {
-        return sample.IsCavernVoid &&
+        return (sample.IsCavernVoid || sample.IsWater) &&
                (sample.Layer == DfStratumLayerType.Cavern1 ||
                 sample.Layer == DfStratumLayerType.Cavern2 ||
                 sample.Layer == DfStratumLayerType.Cavern3);
@@ -195,8 +229,18 @@ public static class CavernRegionCarver
 
     private static Voxel CreateDeepCrustVoxel(in DfStratumSample sample, int worldY)
     {
+        if (sample.IsWater)
+        {
+            return Voxel.CreateFluid(MaterialId.LiquidWater, DeepCrustTemperatureK(worldY), bioluminescence: 0);
+        }
+
+        if (sample.IsMagma)
+        {
+            return Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1450, bioluminescence: 200);
+        }
+
         // Above the cavern generator's own surface (Air layer) or any non-solid sample -> fall back to granite crust.
-        MaterialId material = (sample.Layer == DfStratumLayerType.Air || sample.IsCavernVoid || sample.IsMagma)
+        MaterialId material = (sample.Layer == DfStratumLayerType.Air || sample.IsCavernVoid)
             ? MaterialId.RockGranite
             : MapDfMaterial(sample.EffectiveMaterialCode);
 
@@ -230,6 +274,9 @@ public static class CavernRegionCarver
         DfMaterialManifest.MatDiamond => MaterialId.GemDiamond,
         DfMaterialManifest.MatRuby => MaterialId.GemRuby,
         DfMaterialManifest.MatSapphire => MaterialId.GemSapphire,
+        DfMaterialManifest.MatWater => MaterialId.LiquidWater,
+        DfMaterialManifest.MatMagma => MaterialId.LiquidMagma,
+        DfMaterialManifest.MatWoodOak => MaterialId.WoodOak,
         DfMaterialManifest.MatAdamantine => MaterialId.MetalAdamantine,
         _ => MaterialId.RockGranite
     };

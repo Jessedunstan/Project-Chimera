@@ -172,3 +172,44 @@ To adhere to the Data-Oriented Design (DoD) zero-heap allocation invariant, [`Vo
    - **Stress-Corrosion Cracking:** Damp silt (`MudSiltLevel >= 2`) reduces rock shear fracture threshold by 10% to 15% via micro-fissure water absorption.
    - **Kinetic Mud Dispersal:** Blunt kinetic strikes ($p \ge 0.5\text{ N}\cdot\text{s}$) blast away surface mud silt by 1 level while accumulating fatigue.
    - **Greedy Meshing Silt Patina:** `GreedyVoxelMesher` and `VoxelColorPalette` render upward-facing floor quads with rich subterranean silt and spore patinas without extra draw calls.
+
+---
+
+## 7. Infinite Chunk Streaming & Zero-Allocation Chunk Pooling
+
+### `WorldConfig`: Procedural Seed Determinism
+[`WorldConfig`](../../src/Chimera.Core/Voxels/WorldConfig.cs) is an immutable readonly struct governing world generation parameters:
+- `Seed`: 64-bit unsigned integer seed.
+- `SeedString`: Original human-readable string seed.
+- `HashSeed(string)`: Deterministic SHA-256 seed hasher converting alphanumeric input (e.g. `"Chimera-Genesis"`, `"DwarfFortress40d"`) into 64-bit unsigned integers.
+- `RenderDistanceChunks`: Active chunk radius around the player (e.g. 4 to 12 chunks).
+- `UnloadDistanceChunks`: Retirement threshold (`RenderDistanceChunks + 2`) creating an anti-thrashing hysteresis buffer.
+- `CavernScale` / `CavernDensity`: Procedural void frequency multiplier modulating subterranean chamber size.
+- `WaterSeaLevelY`: Horizon elevation for cavern water basins and magma pools.
+
+### `VoxelChunkStreamer`: Zero Steady-State Allocation Ring Streaming
+[`VoxelChunkStreamer`](../../src/Chimera.Core/Voxels/VoxelChunkStreamer.cs) manages radial chunk streaming rings around player coordinates $(cx, cz)$:
+1. **Pre-Sorted Radial Offsets:** Relative $(dx, dy, dz)$ offsets within render radius are precomputed and sorted nearest-first once at instantiation.
+2. **Zero-Allocation Center Transitions:** Updating the player center executes without any delegate closures, lambda allocations, or sorting overhead.
+3. **Chunk Recycling Pools:**
+   - [`VoxelWorld`](../../src/Chimera.Core/Voxels/VoxelWorld.cs) recycles retired 32 KB chunk instances into an internal `_chunkPool` Stack. Subsequent `GetOrCreateChunk` requests reuse pooled instances via `chunk.Reset(coord)`, achieving 0-byte steady-state GC allocations during continuous traversal.
+   - [`VoxelWorldPresentation`](../../src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs) recycles `VoxelChunkNode` mesh instances into an internal node queue, eliminating Godot scene-graph churn.
+
+
+---
+
+## 8. Procedural Surface Spawning & Voxel Primacy Invariants
+
+### `SpawnPointResolver`: Safe Headroom Spawning (±500m)
+[`SpawnPointResolver`](../../src/Chimera.Core/Voxels/SpawnPointResolver.cs) ensures player spawning adheres strictly to Minecraft/voxel standards:
+- **Search Radius:** Probes candidate $(X, Z)$ coordinates within a $\pm 500\text{m}$ radius around the $(0, 0)$ origin derived deterministically from the 64-bit world seed.
+- **Solid Footing:** Queries `GeologicalStratigraphyGenerator.GetSurfaceElevation(x, z)` to ensure ground voxel at surface $Y$ is solid rock or soil (never water, magma, or air).
+- **Clear Open-Air Headroom:** Validates that $(X, Y + 1, Z)$ and $(X, Y + 2, Z)$ are open Air voxels so the player never spawns entombed or inside solid matter.
+
+### `VoxelShelterBuilder`: Voxel Primacy & No-Mockup Invariant
+[`VoxelShelterBuilder`](../../src/Chimera.Core/Voxels/VoxelShelterBuilder.cs) constructs buildings directly into `VoxelWorld`:
+- **Discrete Voxel Architecture:** Structures (shelters, walls, roofs) are placed as authentic `Voxel` structs with genuine `MaterialId` (e.g. `RockLimestone` foundation, `RockGranite` perimeter walls, `WoodOak` roof beams).
+- **No Primitive Mesh Mockups:** Prohibits cosmetic Godot `BoxMesh` props pretending to be physical architecture. All structures are mineable by pickaxes, have real mechanical yield tensors, and generate physical collisions via `AabbVoxelCollider`.
+
+### `PlayerSessionPersistence`: Session Resume Guarantee
+[`PlayerSessionPersistence`](../../src/Chimera.Presentation.Godot/Scripts/Game/PlayerSessionPersistence.cs) saves coordinates $(X, Y, Z)$, camera angles, and hotbar slots to `user://player_session_{seed}.json` on exit, restoring the player to the exact spot they left.

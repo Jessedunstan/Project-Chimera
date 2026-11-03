@@ -85,29 +85,59 @@ void fragment() {
     // Base albedo from vertex color RGB (Material albedo modulated by thermal radiation)
     vec3 base_color = v_vertex_color.rgb;
 
-    // Lush meadow grass tint on upward-facing soil/ground faces (excluding dark subterranean mud/silt floors)
-    if (v_normal.y > 0.7 && v_world_position.y <= u_slice_y - 1.05) {
-        // Identify surface soils (Loam, Silt, Sand, Clay) by earthy warm hues
-        bool is_soil = (v_vertex_color.r > 0.25 && v_vertex_color.g > 0.18 && v_vertex_color.b < 0.65);
+    // Identify warm earthy surface soils (Loam, Silt, Sand, Clay, Peat, Humus) in linear color space (R significantly > B)
+    bool is_soil = (v_vertex_color.r > 0.035 && v_vertex_color.r > v_vertex_color.b * 1.22 && v_vertex_color.b < 0.45);
+
+    // Lush meadow grass tint on upward-facing soil/ground faces
+    if (v_normal.y > 0.7 && v_world_position.y <= u_slice_y - 0.5) {
         if (is_soil) {
-            vec3 grass_tint = vec3(0.24, 0.58, 0.18);
+            vec3 grass_tint = vec3(0.14, 0.42, 0.08);
             // Subtle natural color variation based on world position
             float hash = fract(sin(dot(v_world_position.xz, vec2(12.9898, 78.233))) * 43758.5453);
-            grass_tint += (hash - 0.5) * 0.05;
-            base_color = mix(base_color, grass_tint, 0.82);
+            grass_tint += (hash - 0.5) * 0.03;
+            base_color = mix(base_color, grass_tint, 0.85);
         }
     }
 
     // Dark cap on sliced horizontal faces at slice level to reveal floorplans!
-    if (v_normal.y > 0.8 && v_world_position.y > u_slice_y - 1.05) {
+    if (v_normal.y > 0.8 && v_world_position.y > u_slice_y - 0.5) {
         base_color *= u_slice_cap_darkness;
     }
 
-    // Subtle voxel edge grid lines for tactical DF / building clarity
-    vec2 grid_uv = fract(v_uv);
-    vec2 grid_border = smoothstep(0.0, 0.03, grid_uv) * smoothstep(1.0, 0.97, grid_uv);
-    float edge_factor = 1.0 - (grid_border.x * grid_border.y);
-    base_color = mix(base_color, base_color * 0.7, edge_factor * grid_line_intensity);
+    // --- Tactile Voxel Shading: Bevel Chamfers, Grout Seams & Masonry Bricks ---
+    vec2 block_uv = fract(v_uv);
+    vec2 edge_dist = min(block_uv, 1.0 - block_uv);
+    float min_edge = min(edge_dist.x, edge_dist.y);
+
+    // 1. Crisp Outer Grout Seam (Delineates every individual 1x1 block)
+    float grout = smoothstep(0.0, 0.045, min_edge);
+    base_color *= mix(0.68, 1.0, grout);
+
+    // 2. Tactile Chamfer Bevel: Directional edge shading gives 3D depth to flat block faces
+    float bevel_shade = smoothstep(0.045, 0.16, min_edge);
+    float bevel = mix(0.82, 1.0, bevel_shade);
+    base_color *= bevel;
+
+    // 3. Stone Masonry & Fortification Brickwork on Non-Soil Faces
+    if (!is_soil && abs(v_normal.y) < 0.7) {
+        // Vertical stone cliffs & fort walls: 2:1 running bond brick mortar pattern
+        vec2 brick_uv = v_uv * vec2(1.0, 2.0); // 2 bricks per vertical meter
+        float row = floor(brick_uv.y);
+        brick_uv.x += mod(row, 2.0) * 0.5; // Staggered running bond
+        vec2 b_frac = fract(brick_uv);
+        vec2 b_dist = min(b_frac, 1.0 - b_frac);
+        float b_min = min(b_dist.x, b_dist.y);
+        float mortar = smoothstep(0.0, 0.06, b_min);
+        base_color *= mix(0.72, 1.0, mortar);
+    }
+
+    // 4. Subtle Surface Micro-Grain Noise (eliminates flat plastic look)
+    float grain = fract(sin(dot(floor(v_world_position) + block_uv * 16.0, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+    base_color *= (0.94 + grain * 0.12);
+
+    // Ensure outward world-space normal is preserved when cull_disabled flips backfaces
+    vec3 view_normal = (VIEW_MATRIX * vec4(normalize(v_normal), 0.0)).xyz;
+    NORMAL = FRONT_FACING ? view_normal : -view_normal;
 
     // Continuous Chromatic Adaptation: pawns and terrain blend subtly into ambient palette
     vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);

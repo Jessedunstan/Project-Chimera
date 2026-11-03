@@ -177,3 +177,22 @@ When interactive mining occurs in `MainWorld.cs`:
    $$E_k = m g h = \rho V g (Y_{\text{start}} - Y_{\text{impact}})$$
 6. Zero heap allocations ($0\text{ B GC}$) via pre-allocated thread-local buffers (`ThreadLocal<StructuralScanBuffers>`).
 7. Presentation receives `CaveInEvents` in `WorldRenderSnapshot`, triggering tactical HUD warnings, audio rumble synthesis, and dirty mesh updates.
+
+---
+
+## 8. Subterranean Hydrology & Mud Silt Deposition (`DfSubterraneanHydrologyEngine.cs`)
+
+Project Chimera models Dwarf Fortress conserved fluid dynamics and subterranean agriculture via [`DfSubterraneanHydrologyEngine.cs`](../../src/Chimera.Core/Macro/Hydrology/DfSubterraneanHydrologyEngine.cs) and [`SubterraneanHydrologyCoupler.cs`](../../src/Chimera.Core/Voxels/SubterraneanHydrologyCoupler.cs):
+
+### 1. Conserved Cellular Fluid Mechanics:
+- **0–7 Discrete Fluid Levels:** Discrete water and magma depths stepped deterministically at 10 Hz without floating-point drift.
+- **Hydrostatic Pressure & Siphoning:** Water propagates through U-tubes and siphons upward under pressure heads.
+- **Hydrothermal Obsidianization:** Contact between water and magma triggers instant phase change into solid obsidian blocks (`MaterialId.RockObsidian`) with steam venting.
+- **Nether-Cap Permafrost Dams:** Nether-Cap chilled trunks flash-freeze adjacent water into solid ice dams.
+
+### 2. Mud Silt Deposition & Subterranean Farming:
+- **Receding Water Deposition:** When water drains or evaporates over solid rock floors, it leaves behind permanent `MudSiltDepth.ArableSporeSoil` (Level 3).
+- **Zero Bit Collision:** Stored in bits 6..7 of `VoxelCustomData`, strictly isolating silt levels from micro-fissure strain (bits 0..5).
+- **Visual Mud Patina:** Upward floor quads darken visually via `VoxelColorPalette.GetVoxelVertexColor` by up to $75\%$ towards rich peat/humus `RGB(0.18, 0.14, 0.10)`.
+- **Mushroom Agriculture:** Bare dry rock floors reject spore planting; once silted by drained water, Hotbar Slot [7] immediately permits planting bioluminescent Plump Helmet crops.
+- **Simulation Loop Coupling:** Stepped at 10 Hz for fluid kinetics, and synchronized at 1 Hz via `SynchronizeMudSiltToVoxelWorld` in `MainWorld.cs`.

@@ -1,0 +1,76 @@
+using System;
+using Chimera.Core.Macro.Materials;
+
+namespace Chimera.Core.Voxels;
+
+/// <summary>
+/// Constructs physical, fully simulated voxel architectural structures directly in <see cref="IVoxelVolume"/>.
+/// Guarantees that every building is composed of real discrete voxel blocks with physical materials
+/// (e.g., granite, limestone, oak wood), eliminating floating cosmetic Godot mesh mockups.
+/// </summary>
+public static class VoxelShelterBuilder
+{
+    public const int ShelterWidth = 5;
+    public const int ShelterLength = 5;
+    public const int ShelterHeight = 4;
+
+    /// <summary>
+    /// Builds an authentic 5x5 shelter bunker directly in the voxel world.
+    /// Features:
+    /// - Solid limestone foundation floor
+    /// - 3-block-high granite perimeter walls with a 2-block-high open entrance doorway
+    /// - Wooden beam roof slab (Oak)
+    /// - 3x3x3 hollow interior offering rain and hazard shelter
+    /// </summary>
+    public static void ConstructShelter(VoxelWorld world, int originX, int originY, int originZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        // 1. Foundation Floor (5x5 Limestone)
+        for (int dz = 0; dz < ShelterLength; dz++)
+        {
+            for (int dx = 0; dx < ShelterWidth; dx++)
+            {
+                world.SetVoxel(originX + dx, originY, originZ + dz, Voxel.CreateSolid(MaterialId.RockLimestone));
+            }
+        }
+
+        // 2. Perimeter Granite Walls (Height 1 to 3 above floor)
+        for (int dy = 1; dy <= 3; dy++)
+        {
+            for (int dz = 0; dz < ShelterLength; dz++)
+            {
+                for (int dx = 0; dx < ShelterWidth; dx++)
+                {
+                    bool isPerimeter = dx == 0 || dx == ShelterWidth - 1 || dz == 0 || dz == ShelterLength - 1;
+                    if (!isPerimeter)
+                    {
+                        // Interior space is hollow Air
+                        world.SetVoxel(originX + dx, originY + dy, originZ + dz, Voxel.Air);
+                        continue;
+                    }
+
+                    // Entrance doorway: center of south face (dx == 2, dz == ShelterLength - 1) for dy == 1 and 2
+                    bool isDoorway = dx == 2 && dz == ShelterLength - 1 && dy <= 2;
+                    if (isDoorway)
+                    {
+                        world.SetVoxel(originX + dx, originY + dy, originZ + dz, Voxel.Air);
+                    }
+                    else
+                    {
+                        world.SetVoxel(originX + dx, originY + dy, originZ + dz, Voxel.CreateSolid(MaterialId.RockGranite));
+                    }
+                }
+            }
+        }
+
+        // 3. Wooden Roof (5x5 Oak Wood beams at dy == 4)
+        for (int dz = 0; dz < ShelterLength; dz++)
+        {
+            for (int dx = 0; dx < ShelterWidth; dx++)
+            {
+                world.SetVoxel(originX + dx, originY + 4, originZ + dz, Voxel.CreateSolid(MaterialId.WoodOak));
+            }
+        }
+    }
+}

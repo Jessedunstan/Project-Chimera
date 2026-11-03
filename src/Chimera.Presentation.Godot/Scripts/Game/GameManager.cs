@@ -1,0 +1,43 @@
+using System;
+using Godot;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Camera;
+
+namespace Chimera.Presentation.Godot.Game;
+
+/// <summary>
+/// Static session and game lifecycle coordinator.
+/// Holds the active <see cref="WorldConfig"/> set by the Main Menu and orchestrates transitions.
+/// </summary>
+public static class GameManager
+{
+    /// <summary>Active world configuration (seed, render distance, world parameters).</summary>
+    public static WorldConfig ActiveConfig { get; set; } = WorldConfig.Default;
+
+    /// <summary>Whether the player started in Creative Mode (instant mining, unlimited inventory, free exploration).</summary>
+    public static bool IsCreativeMode { get; set; } = false;
+
+    /// <summary>Initial camera mode when entering the world (default HeroFirstPerson for direct Minecraft-style walking).</summary>
+    public static CameraMode InitialCameraMode { get; set; } = CameraMode.HeroFirstPerson;
+
+    /// <summary>
+    /// Launches the 3D voxel sandbox with the specified configuration and game mode.
+    /// </summary>
+    public static void LaunchWorld(SceneTree tree, WorldConfig config, bool creativeMode = false, CameraMode cameraMode = CameraMode.HeroFirstPerson)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ActiveConfig = config;
+        IsCreativeMode = creativeMode;
+        InitialCameraMode = cameraMode;
+        tree.ChangeSceneToFile("res://Scenes/World.tscn");
+    }
+
+    /// <summary>
+    /// Returns to the main menu.
+    /// </summary>
+    public static void ReturnToMainMenu(SceneTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        tree.ChangeSceneToFile("res://Scenes/MainMenu.tscn");
+    }
+}

@@ -175,7 +175,7 @@ To maximize agent productivity and prevent frequent user interruptions, Project 
 
 ```mermaid
 flowchart TD
-    Hub["🏛️ Master Planning & Orchestration Hub\n(docs/STUDIO_MASTER_PLAN.md & docs/MASTER_PLAN_SYNC.json)"]
+    Hub["🏛️ Master Planning & Orchestration Hub\n(docs/PRD_MASTER.md & docs/MASTER_PLAN_SYNC.json)"]
     S1["Stream 1: Mainline Core & Presentation"]
     S2["Stream 2: Dwarf Fortress Deep-Sim Staging"]
     S3["Stream 3: RimWorld Micro-Psychology Staging"]

@@ -21,6 +21,12 @@ public enum KinematicCollisionFlags : byte
     WallZ = 1 << 3,
     /// <summary>An automatic 1-voxel step-up was performed this tick.</summary>
     SteppedUp = 1 << 4,
+    /// <summary>Body overlaps at least one fluid voxel (water or magma) this tick.</summary>
+    InFluid = 1 << 5,
+    /// <summary>The eye/head sample point is inside a fluid voxel this tick (drowning / scalding / underwater tint).</summary>
+    HeadSubmerged = 1 << 6,
+    /// <summary>The densest fluid touched is magma (presentation: incandescent overlay; Core: burn damage hook).</summary>
+    InMagma = 1 << 7,
 }
 
 /// <summary>
@@ -56,6 +62,9 @@ public struct KinematicBodyState
     public readonly bool HitWallX => (Flags & KinematicCollisionFlags.WallX) != 0;
     public readonly bool HitWallZ => (Flags & KinematicCollisionFlags.WallZ) != 0;
     public readonly bool SteppedUp => (Flags & KinematicCollisionFlags.SteppedUp) != 0;
+    public readonly bool InFluid => (Flags & KinematicCollisionFlags.InFluid) != 0;
+    public readonly bool HeadSubmerged => (Flags & KinematicCollisionFlags.HeadSubmerged) != 0;
+    public readonly bool InMagma => (Flags & KinematicCollisionFlags.InMagma) != 0;
 
     /// <summary>Total body height (2 * HalfExtents.Y).</summary>
     public readonly float Height => 2f * HalfExtents.Y;

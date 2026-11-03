@@ -18,6 +18,8 @@ public readonly struct StratumSample
     public float TensileYieldKpa { get; }
 
     public MaterialId EffectiveMaterial => IsVein ? VeinMaterial : PrimaryMaterial;
+    public bool IsSolid => LayerType != StratigraphicLayerType.Air && EffectiveMaterial != MaterialId.None;
+    public bool IsAir => LayerType == StratigraphicLayerType.Air || EffectiveMaterial == MaterialId.None;
 
     public StratumSample(
         StratigraphicLayerType layerType,

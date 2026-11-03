@@ -12,10 +12,25 @@ public static class MaterialRegistry
     private const int MaxMaterialCapacity = 512;
     private static readonly RawMaterialProperties[] Table = new RawMaterialProperties[MaxMaterialCapacity];
     private static readonly Dictionary<string, MaterialId> NameLookup = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<RawMaterialProperties> AllRegisteredMaterials = new();
 
     static MaterialRegistry()
     {
         InitializeRegistry();
+    }
+
+    public static IReadOnlyList<RawMaterialProperties> AllMaterials => AllRegisteredMaterials;
+
+    public static string GetMaterialName(MaterialId id)
+    {
+        foreach (var kv in NameLookup)
+        {
+            if (kv.Value == id && !kv.Key.Equals(id.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                return kv.Key;
+            }
+        }
+        return id.ToString();
     }
 
     public static RawMaterialProperties GetProperties(MaterialId id)
@@ -50,6 +65,7 @@ public static class MaterialRegistry
             Table[idx] = props;
             NameLookup[name] = props.Id;
             NameLookup[props.Id.ToString()] = props.Id;
+            AllRegisteredMaterials.Add(props);
         }
     }
 

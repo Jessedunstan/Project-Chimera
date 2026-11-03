@@ -93,6 +93,28 @@ public sealed class GeologicalStratigraphyGenerator
             );
         }
 
+        // ----------------------------------------------------
+        // SUBTERRANEAN 3D CAVERNS (Single-Pass Density Noise)
+        // Strict Invariant: Must be >= 8 meters below surface to preserve a solid mountain mantle and roof.
+        // ----------------------------------------------------
+        if (depthBelowSurface >= 8 && worldY > 8 && worldY < 52)
+        {
+            float caveNoise = DeterministicNoise3D.Noise3D(_worldSeed + 888UL, worldX * 0.035f, worldY * 0.045f, worldZ * 0.035f);
+            if (caveNoise > 0.42f)
+            {
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.None,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: 1.2f,
+                    compressiveYieldKpa: 0.0f,
+                    tensileYieldKpa: 0.0f
+                );
+            }
+        }
+
         // Deep bedrock / plutonic threshold
         if (worldY <= 5)
         {

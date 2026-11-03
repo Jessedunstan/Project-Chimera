@@ -28,6 +28,17 @@ public static class AabbVoxelCollider
     public const float StepHeight = 1.0f;
 
     private const int AxisX = 0;
+
+    // Physical fluid constants (SI). Body density is the EFFECTIVE value for a treading human with inflated lungs
+    // (~850 kg/m3 => ~85% resting submersion, so the head sample point stays above the surface at equilibrium).
+    private const float BodyDensityKgPerM3 = 850f;
+    private const float WaterDensityKgPerM3 = 1000f;
+    private const float MagmaDensityKgPerM3 = 2700f;
+    /// <summary>Dimensionless horizontal slow factor per unit submersion.</summary>
+    private const float WaterViscosity = 0.45f;
+    private const float MagmaViscosity = 3.0f;
+    private const float SwimUpSpeed = 3.2f;
+    private const float VerticalDragPerSecond = 6f;
     private const int AxisY = 1;
     private const int AxisZ = 2;
 
@@ -53,12 +64,36 @@ public static class AabbVoxelCollider
         v.X = dir.X * input.MoveSpeed;
         v.Z = dir.Y * input.MoveSpeed;
 
-        if (input.Jump && wasGrounded)
+        // --- Fluid immersion (Archimedes buoyancy + viscous drag) ---
+        SampleFluid(world, body.Position, body.HalfExtents, out float submerged, out bool headUnder, out float fluidDensity, out float viscosity);
+        bool inFluid = submerged > 0f;
+        float gravity = input.Gravity;
+
+        if (inFluid)
+        {
+            // Net gravity = g * (1 - rho_fluid * fraction / rho_body); negative => floats upward.
+            gravity *= 1f - (fluidDensity * submerged / BodyDensityKgPerM3);
+
+            float slow = 1f - MathF.Min(0.95f, viscosity * submerged);
+            v.X *= slow;
+            v.Z *= slow;
+
+            if (input.Jump)
+            {
+                // Swim stroke: ascend at a speed scaled by viscosity (thick magma is hard to swim in).
+                float swimUp = SwimUpSpeed / (1f + viscosity);
+                if (v.Y < swimUp) v.Y = swimUp;
+            }
+
+            // Linear viscous damping of vertical motion (explicit Euler, clamped for stability).
+            v.Y -= v.Y * MathF.Min(1f, viscosity * submerged * VerticalDragPerSecond * Dt);
+        }
+        else if (input.Jump && wasGrounded)
         {
             v.Y = input.JumpVelocity;
         }
 
-        v.Y -= input.Gravity * Dt;
+        v.Y -= gravity * Dt;
 
         float term = MathF.Abs(input.TerminalVelocity);
         if (v.Y < -term) v.Y = -term;
@@ -96,15 +131,18 @@ public static class AabbVoxelCollider
 
         bool grounded = (flags & KinematicCollisionFlags.Grounded) != 0;
 
+        // Swimmers may also step up onto a 1-block bank (they are not "grounded" while floating).
+        bool canStep = grounded || inFluid;
+
         // --- X then Z ---
-        if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, grounded, ref flags))
+        if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, canStep, ref flags))
         {
             v.X = 0f;
             flags |= KinematicCollisionFlags.WallX;
         }
 
         // Only allow step-up on Z if X did not already step up this micro-tick
-        bool allowStepZ = grounded && (flags & KinematicCollisionFlags.SteppedUp) == 0;
+        bool allowStepZ = canStep && (flags & KinematicCollisionFlags.SteppedUp) == 0;
 
         if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, allowStepZ, ref flags))
         {
@@ -114,7 +152,45 @@ public static class AabbVoxelCollider
 
         body.Position = p;
         body.Velocity = v;
+        if (inFluid) flags |= KinematicCollisionFlags.InFluid;
+        if (headUnder) flags |= KinematicCollisionFlags.HeadSubmerged;
+        if (inFluid && fluidDensity >= MagmaDensityKgPerM3) flags |= KinematicCollisionFlags.InMagma;
         body.Flags = flags;
+    }
+
+    /// <summary>
+    /// Samples the voxel column under the body's footprint center. Outputs the submerged fraction of body height
+    /// [0..1], whether the eye point (90% height) is inside fluid, and the density (kg/m³) and dimensionless
+    /// viscosity of the densest fluid touched (magma dominates water).
+    /// </summary>
+    public static void SampleFluid(
+        IVoxelVolume world, Vector3 feet, Vector3 half,
+        out float submergedFraction, out bool headSubmerged, out float fluidDensity, out float viscosity)
+    {
+        float height = 2f * half.Y;
+        int cx = FloorToInt(feet.X), cz = FloorToInt(feet.Z);
+        int yFirst = FloorToInt(feet.Y + Skin), yLast = FloorToInt(feet.Y + height - Skin);
+
+        float wet = 0f;
+        fluidDensity = 0f;
+        viscosity = 0f;
+        for (int y = yFirst; y <= yLast; y++)
+        {
+            Voxel vx = world.GetVoxel(cx, y, cz);
+            if (!vx.IsFluid) continue;
+
+            float lo = MathF.Max(feet.Y, y);
+            float hi = MathF.Min(feet.Y + height, y + 1f);
+            if (hi > lo) wet += hi - lo;
+
+            bool magma = vx.Material == Chimera.Core.Macro.Materials.MaterialId.LiquidMagma;
+            float rho = magma ? MagmaDensityKgPerM3 : WaterDensityKgPerM3;
+            float visc = magma ? MagmaViscosity : WaterViscosity;
+            if (rho > fluidDensity) { fluidDensity = rho; viscosity = visc; }
+        }
+
+        submergedFraction = height > 0f ? MathF.Min(1f, wet / height) : 0f;
+        headSubmerged = world.GetVoxel(cx, FloorToInt(feet.Y + height * 0.9f), cz).IsFluid;
     }
 
     /// <summary>

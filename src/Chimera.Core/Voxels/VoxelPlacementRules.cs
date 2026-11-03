@@ -26,7 +26,7 @@ public static class VoxelPlacementRules
 
     /// <summary>
     /// Validates the raycast hit's <see cref="VoxelRaycastHit.PlacementVoxel"/> against the volume:
-    /// it must be a face neighbor of the hit voxel and currently Air.
+    /// it must be a face neighbor of the hit voxel and currently Air or permeable fluid (for breach sealing).
     /// </summary>
     public static PlacementVerdict ValidateTarget(IVoxelVolume volume, in VoxelRaycastHit hit)
     {
@@ -52,9 +52,9 @@ public static class VoxelPlacementRules
             return PlacementVerdict.NotFaceAdjacent;
         }
 
-        return volume.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir
-            ? PlacementVerdict.Valid
-            : PlacementVerdict.Occupied;
+        return volume.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsSolid
+            ? PlacementVerdict.Occupied
+            : PlacementVerdict.Valid;
     }
 
     /// <summary>

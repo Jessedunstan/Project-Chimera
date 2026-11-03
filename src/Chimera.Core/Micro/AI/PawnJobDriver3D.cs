@@ -1,5 +1,7 @@
 using System;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Navigation;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
@@ -16,25 +18,160 @@ public enum PawnJobKind : byte
     SeekBed = 2,
     SeekRecreation = 3,
     ExecuteBreakDirective = 4,
-    FleeHazard = 5
+    FleeHazard = 5,
+    MineVoxel = 6,
+    ClearSilt = 7,
+    FellFlora = 8,
+    SmoothRock = 9,
+    ConstructStructure = 10
 }
 
 /// <summary>
-/// 3D Voxel Job Driver connecting RimWorld psychological needs and mental break directives
+/// 3D Voxel Job Driver connecting RimWorld psychological needs, mental break directives,
+/// and Dwarf Fortress / RimWorld Commander Mode Architect Designations (`MineVoxel`, `ClearSilt`, `FellFlora`, `SmoothRock`, `ConstructStructure`)
 /// to active spatial navigation and world interaction.
 /// 60Hz discrete tick determinism with zero steady-state heap allocations.
 /// </summary>
 public sealed class PawnJobDriver3D
 {
+    public const int MaxQueuedOrders = 64;
+    public const float DefaultArchitectWorkReachMeters = 2.65f;
+
     public PawnJobKind CurrentJob { get; private set; } = PawnJobKind.Idle;
     public Vector3 CurrentGoalPosition { get; private set; }
     public bool IsInteractingAtGoal { get; private set; } = false;
     public ulong JobStartTick { get; private set; } = 0;
 
+    /// <summary>Currently executing Architect designation order when <see cref="IsArchitectWorkJob"/> is true.</summary>
+    public ArchitectDesignationOrder ActiveOrder { get; private set; }
+
+    /// <summary>Cumulative damage or progress for multi-strike voxel mining at the active designation.</summary>
+    public float ActiveJobAccumulatedDamage { get; private set; } = 0.0f;
+
+    /// <summary>True when <see cref="CurrentJob"/> is an Architect designation order.</summary>
+    public bool IsArchitectWorkJob => IsArchitectJobKind(CurrentJob);
+
+    /// <summary>Number of pending Architect designations waiting in the ring buffer.</summary>
+    public int QueuedDesignationCount => _orderCount;
+
     public readonly UnifiedHumanoidLocomotionEngine Locomotion = new();
 
+    // Pre-allocated fixed-capacity ring buffer for Architect designations (zero heap allocation)
+    private readonly ArchitectDesignationOrder[] _orderBuffer = new ArchitectDesignationOrder[MaxQueuedOrders];
+    private int _orderHead = 0;
+    private int _orderTail = 0;
+    private int _orderCount = 0;
+
+    // Candidate stand offsets around a target voxel (ordered by proximity: cardinal adjacent first, then diagonal/vertical)
+    private static readonly (int dx, int dy, int dz)[] StandSearchOffsets =
+    [
+        (1, -1, 0), (-1, -1, 0), (0, -1, 1), (0, -1, -1),
+        (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1),
+        (1, -2, 0), (-1, -2, 0), (0, -2, 1), (0, -2, -1),
+        (1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1),
+        (1, -1, 1), (1, -1, -1), (-1, -1, 1), (-1, -1, -1),
+        (1, 0, 1), (1, 0, -1), (-1, 0, 1), (-1, 0, -1),
+        (0, 0, 0), (0, -1, 0), (0, 1, 0),
+        (2, -1, 0), (-2, -1, 0), (0, -1, 2), (0, -1, -2),
+        (2, 0, 0), (-2, 0, 0), (0, 0, 2), (0, 0, -2)
+    ];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsArchitectJobKind(PawnJobKind kind) =>
+        kind is PawnJobKind.MineVoxel
+            or PawnJobKind.ClearSilt
+            or PawnJobKind.FellFlora
+            or PawnJobKind.SmoothRock
+            or PawnJobKind.ConstructStructure;
+
     /// <summary>
-    /// Evaluates need urgencies and mental state to determine the highest priority job.
+    /// Enqueues a 3D Architect designation order into the zero-allocation ring buffer.
+    /// Rejects duplicate orders already present in the queue or currently executing.
+    /// </summary>
+    public bool EnqueueDesignation(in ArchitectDesignationOrder order)
+    {
+        if (!IsArchitectJobKind(order.JobKind))
+        {
+            return false;
+        }
+
+        if (IsArchitectWorkJob && ActiveOrder == order)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _orderCount; i++)
+        {
+            int idx = (_orderHead + i) % MaxQueuedOrders;
+            if (_orderBuffer[idx] == order)
+            {
+                return false;
+            }
+        }
+
+        if (_orderCount >= MaxQueuedOrders)
+        {
+            return false;
+        }
+
+        _orderBuffer[_orderTail] = order;
+        _orderTail = (_orderTail + 1) % MaxQueuedOrders;
+        _orderCount++;
+        return true;
+    }
+
+    /// <summary>
+    /// Peeks the next pending Architect designation order without removing it.
+    /// </summary>
+    public bool TryPeekDesignation(out ArchitectDesignationOrder order)
+    {
+        if (_orderCount <= 0)
+        {
+            order = default;
+            return false;
+        }
+
+        order = _orderBuffer[_orderHead];
+        return true;
+    }
+
+    /// <summary>
+    /// Dequeues the next pending Architect designation order from the ring buffer.
+    /// </summary>
+    public bool TryDequeueDesignation(out ArchitectDesignationOrder order)
+    {
+        if (_orderCount <= 0)
+        {
+            order = default;
+            return false;
+        }
+
+        order = _orderBuffer[_orderHead];
+        _orderHead = (_orderHead + 1) % MaxQueuedOrders;
+        _orderCount--;
+        return true;
+    }
+
+    /// <summary>
+    /// Clears all queued Architect designations and resets any active Architect job back to Idle.
+    /// </summary>
+    public void ClearDesignations()
+    {
+        _orderHead = 0;
+        _orderTail = 0;
+        _orderCount = 0;
+        if (IsArchitectWorkJob)
+        {
+            Locomotion.CancelPath();
+            CurrentJob = PawnJobKind.Idle;
+            IsInteractingAtGoal = false;
+            ActiveOrder = default;
+            ActiveJobAccumulatedDamage = 0.0f;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates need urgencies, mental state, and queued Architect designations to determine the highest priority job.
     /// </summary>
     public PawnJobKind EvaluateHighestPriorityJob(
         PawnNeedTracker needTracker,
@@ -75,7 +212,18 @@ public sealed class PawnJobDriver3D
             }
         }
 
-        // 4. Recreation deprivation (joy < 35%)
+        // 4. Queued Commander Architect Designations (utility = 0.78, preempts recreation & idle strolling, yields only to critical starvation/exhaustion/breaks)
+        if (_orderCount > 0)
+        {
+            const float architectUtility = 0.78f;
+            if (architectUtility > highestUtility)
+            {
+                highestUtility = architectUtility;
+                bestJob = _orderBuffer[_orderHead].JobKind;
+            }
+        }
+
+        // 5. Recreation deprivation (joy < 35%)
         if (needTracker.JoyLevel < 0.35f)
         {
             float joyUrgency = (0.35f - needTracker.JoyLevel) / 0.35f;
@@ -88,6 +236,149 @@ public sealed class PawnJobDriver3D
         }
 
         return bestJob;
+    }
+
+    /// <summary>
+    /// Resolves the best valid standing position adjacent to a target voxel (targetX, targetY, targetZ)
+    /// so a humanoid pawn can pathfind to a walkable surface next to a solid wall or construction site.
+    /// Returns the standing surface position (footX + 0.5, footY + 1.0, footZ + 0.5).
+    /// </summary>
+    public static bool TryResolveAdjacentStandPosition(
+        IVoxelVolume volume,
+        int targetX,
+        int targetY,
+        int targetZ,
+        Vector3 pawnCurrentPosition,
+        out Vector3 standPosition)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+
+        float bestScore = float.PositiveInfinity;
+        Vector3 bestStand = new(targetX + 0.5f, targetY, targetZ + 0.5f);
+        bool found = false;
+
+        for (int i = 0; i < StandSearchOffsets.Length; i++)
+        {
+            var (dx, dy, dz) = StandSearchOffsets[i];
+            int fx = targetX + dx;
+            int fy = targetY + dy;
+            int fz = targetZ + dz;
+
+            // For ConstructStructure, do not stand inside the cell being constructed!
+            // If pawn stands at foot (fx, fy, fz), pawn body occupies (fx, fy+1, fz) and (fx, fy+2, fz).
+            if (fx == targetX && fz == targetZ && (targetY == fy + 1 || targetY == fy + 2))
+            {
+                continue;
+            }
+
+            if (VoxelPathfinder.IsValidStandPosition(volume, fx, fy, fz))
+            {
+                Vector3 candidatePos = new(fx + 0.5f, fy + 1.0f, fz + 0.5f);
+                float distToTarget = Vector3.DistanceSquared(candidatePos, new Vector3(targetX + 0.5f, targetY + 0.5f, targetZ + 0.5f));
+                float distToPawn = Vector3.DistanceSquared(candidatePos, pawnCurrentPosition);
+                float score = (distToTarget * 4.0f) + (distToPawn * 0.25f);
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestStand = candidatePos;
+                    found = true;
+                }
+            }
+        }
+
+        standPosition = bestStand;
+        return found;
+    }
+
+    /// <summary>
+    /// Starts an Architect designation job, resolving a walkable adjacent stand position and computing a 3D A* path.
+    /// </summary>
+    public bool StartArchitectJob(
+        in ArchitectDesignationOrder order,
+        VoxelPathfinder pathfinder,
+        IVoxelVolume volume,
+        Vector3 currentPosition,
+        ulong currentTick)
+    {
+        ArgumentNullException.ThrowIfNull(pathfinder);
+        ArgumentNullException.ThrowIfNull(volume);
+
+        ActiveOrder = order;
+        ActiveJobAccumulatedDamage = 0.0f;
+        CurrentJob = order.JobKind;
+        IsInteractingAtGoal = false;
+        JobStartTick = currentTick;
+
+        if (!TryResolveAdjacentStandPosition(volume, order.TargetX, order.TargetY, order.TargetZ, currentPosition, out Vector3 standPos))
+        {
+            standPos = order.TargetCenter;
+        }
+
+        CurrentGoalPosition = standPos;
+
+        // If already within work reach of target or standing spot (and not standing inside a block to be constructed), succeed immediately
+        if (HasReachedArchitectWorkRange(currentPosition, 1.25f))
+        {
+            Locomotion.CancelPath();
+            return true;
+        }
+
+        if (Locomotion.RequestPath(pathfinder, volume, currentPosition, standPos, currentTick))
+        {
+            return true;
+        }
+
+        // Target is unreachable; reset to Idle so colonist does not freeze
+        CurrentJob = PawnJobKind.Idle;
+        ActiveOrder = default;
+        IsInteractingAtGoal = false;
+        return false;
+    }
+
+    private static bool IsPawnOverlappingTargetCell(Vector3 pawnPosition, in ArchitectDesignationOrder order)
+    {
+        int px = (int)MathF.Floor(pawnPosition.X);
+        int py = (int)MathF.Floor(pawnPosition.Y);
+        int pz = (int)MathF.Floor(pawnPosition.Z);
+        return px == order.TargetX && pz == order.TargetZ && (order.TargetY == py || order.TargetY == py + 1);
+    }
+
+    private bool HasReachedArchitectWorkRange(Vector3 currentPosition, float interactionDistance)
+    {
+        ArchitectDesignationOrder activeOrder = ActiveOrder;
+        if (CurrentJob == PawnJobKind.ConstructStructure && IsPawnOverlappingTargetCell(currentPosition, in activeOrder))
+        {
+            return false;
+        }
+
+        float distToStand = Vector3.Distance(currentPosition, CurrentGoalPosition);
+        float distToTarget = Vector3.Distance(currentPosition, activeOrder.TargetCenter);
+        return distToStand <= interactionDistance || distToTarget <= DefaultArchitectWorkReachMeters;
+    }
+
+    /// <summary>
+    /// Dequeues the next pending Architect designation order and starts the 3D job.
+    /// Unreachable designations are skipped so the colonist never stalls.
+    /// </summary>
+    public bool TryStartNextQueuedDesignation(
+        VoxelPathfinder pathfinder,
+        IVoxelVolume volume,
+        Vector3 currentPosition,
+        ulong currentTick,
+        out ArchitectDesignationOrder startedOrder)
+    {
+        while (TryDequeueDesignation(out var nextOrder))
+        {
+            if (StartArchitectJob(in nextOrder, pathfinder, volume, currentPosition, currentTick))
+            {
+                startedOrder = nextOrder;
+                return true;
+            }
+        }
+
+        startedOrder = default;
+        return false;
     }
 
     /// <summary>
@@ -105,9 +396,22 @@ public sealed class PawnJobDriver3D
         CurrentGoalPosition = goalPosition;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
+        ActiveJobAccumulatedDamage = 0.0f;
+
+        if (IsArchitectJobKind(job) && ActiveOrder.JobKind != job)
+        {
+            int tx = (int)MathF.Floor(goalPosition.X);
+            int ty = (int)MathF.Floor(goalPosition.Y);
+            int tz = (int)MathF.Floor(goalPosition.Z);
+            ActiveOrder = new ArchitectDesignationOrder(job, tx, ty, tz, MaterialId.RockGranite);
+            if (TryResolveAdjacentStandPosition(volume, tx, ty, tz, currentPosition, out Vector3 standPos))
+            {
+                CurrentGoalPosition = standPos;
+            }
+        }
 
         // Pathfind to goal
-        return Locomotion.RequestPath(pathfinder, volume, currentPosition, goalPosition, currentTick);
+        return Locomotion.RequestPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
     }
 
     /// <summary>
@@ -128,16 +432,45 @@ public sealed class PawnJobDriver3D
         legSwingAngleRad = 0.0f;
         armSwingAngleRad = 0.0f;
 
-        // Check if pawn reached interaction reach of goal
-        float distToGoal = Vector3.Distance(currentPosition, CurrentGoalPosition);
-        if (distToGoal <= interactionDistance)
+        bool reachedGoal = IsArchitectWorkJob
+            ? HasReachedArchitectWorkRange(currentPosition, interactionDistance)
+            : Vector3.Distance(currentPosition, CurrentGoalPosition) <= interactionDistance;
+
+        if (reachedGoal)
         {
             IsInteractingAtGoal = true;
             velocity = Vector3.Zero;
             Locomotion.CancelPath();
 
             // Perform interaction
-            ExecuteGoalInteraction(needTracker);
+            if (IsArchitectWorkJob && volume is VoxelWorld voxelWorld)
+            {
+                // Procedural work arm swing cadence
+                armSwingAngleRad = MathF.Sin(microTickIndex * 0.35f) * 0.85f;
+                ExecuteArchitectGoalInteraction(microTickIndex, voxelWorld, in health, needTracker, out _);
+            }
+            else
+            {
+                ExecuteGoalInteraction(needTracker);
+            }
+            return;
+        }
+
+        if (!Locomotion.HasActivePath)
+        {
+            ArchitectDesignationOrder activeOrder = ActiveOrder;
+            if (CurrentJob == PawnJobKind.ConstructStructure &&
+                IsPawnOverlappingTargetCell(currentPosition, in activeOrder) &&
+                Vector3.Distance(currentPosition, CurrentGoalPosition) <= 1.25f)
+            {
+                currentPosition = CurrentGoalPosition;
+                velocity = Vector3.Zero;
+                return;
+            }
+
+            CurrentJob = PawnJobKind.Idle;
+            IsInteractingAtGoal = false;
+            velocity = Vector3.Zero;
             return;
         }
 
@@ -150,6 +483,215 @@ public sealed class PawnJobDriver3D
             ref velocity,
             out legSwingAngleRad,
             out armSwingAngleRad);
+    }
+
+    /// <summary>
+    /// Overload specifically accepting <see cref="VoxelWorld"/> and outputting whether the world voxel geometry
+    /// was modified on this tick so presentation can trigger chunk remeshing and hydrology coupling.
+    /// </summary>
+    public void StepJobMicroTick(
+        ulong microTickIndex,
+        VoxelWorld voxelWorld,
+        in PawnHealthSet health,
+        PawnNeedTracker needTracker,
+        ref Vector3 currentPosition,
+        ref Vector3 velocity,
+        out float legSwingAngleRad,
+        out float armSwingAngleRad,
+        out bool worldModified,
+        float interactionDistance = 1.20f)
+    {
+        worldModified = false;
+        legSwingAngleRad = 0.0f;
+        armSwingAngleRad = 0.0f;
+
+        bool reachedGoal = IsArchitectWorkJob
+            ? HasReachedArchitectWorkRange(currentPosition, interactionDistance)
+            : Vector3.Distance(currentPosition, CurrentGoalPosition) <= interactionDistance;
+
+        if (reachedGoal)
+        {
+            IsInteractingAtGoal = true;
+            velocity = Vector3.Zero;
+            Locomotion.CancelPath();
+
+            if (IsArchitectWorkJob)
+            {
+                armSwingAngleRad = MathF.Sin(microTickIndex * 0.35f) * 0.85f;
+                ExecuteArchitectGoalInteraction(microTickIndex, voxelWorld, in health, needTracker, out worldModified);
+            }
+            else
+            {
+                ExecuteGoalInteraction(needTracker);
+            }
+            return;
+        }
+
+        if (!Locomotion.HasActivePath)
+        {
+            ArchitectDesignationOrder activeOrder = ActiveOrder;
+            if (CurrentJob == PawnJobKind.ConstructStructure &&
+                IsPawnOverlappingTargetCell(currentPosition, in activeOrder) &&
+                Vector3.Distance(currentPosition, CurrentGoalPosition) <= 1.25f)
+            {
+                currentPosition = CurrentGoalPosition;
+                velocity = Vector3.Zero;
+                return;
+            }
+
+            CurrentJob = PawnJobKind.Idle;
+            IsInteractingAtGoal = false;
+            velocity = Vector3.Zero;
+            return;
+        }
+
+        Locomotion.StepMicroTick(
+            microTickIndex,
+            voxelWorld,
+            in health,
+            ref currentPosition,
+            ref velocity,
+            out legSwingAngleRad,
+            out armSwingAngleRad);
+    }
+
+    private void ExecuteArchitectGoalInteraction(
+        ulong microTickIndex,
+        VoxelWorld voxelWorld,
+        in PawnHealthSet health,
+        PawnNeedTracker needTracker,
+        out bool worldModified)
+    {
+        worldModified = false;
+        int tx = ActiveOrder.TargetX;
+        int ty = ActiveOrder.TargetY;
+        int tz = ActiveOrder.TargetZ;
+
+        health.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+        needTracker.PhysicalExertion = 0.65f;
+
+        switch (CurrentJob)
+        {
+            case PawnJobKind.MineVoxel:
+            {
+                Voxel current = voxelWorld.GetVoxel(tx, ty, tz);
+                if (current.IsAir)
+                {
+                    CompleteCurrentJob(needTracker);
+                    break;
+                }
+
+                // Strike with colonist pickaxe scaled by workSpeed
+                var striker = StrikerGeometry.CreatePickaxe(velocityMs: 16.0f * MathF.Max(0.4f, workSpeed), sharpnessRatio: 1.15f);
+                if (voxelWorld.MineVoxelWithStriker(tx, ty, tz, in striker, out _, out var outcome, ActiveJobAccumulatedDamage))
+                {
+                    worldModified = true;
+                    CompleteCurrentJob(needTracker);
+                }
+                else
+                {
+                    // Guaranteed monotonic excavation progress per strike for colonist mining orders
+                    float minChip = MaterialRegistry.GetProperties(current.Material).ShearFracture * 0.35f;
+                    ActiveJobAccumulatedDamage += MathF.Max(outcome.DamageDealt, minChip);
+                    if (ActiveJobAccumulatedDamage >= MaterialRegistry.GetProperties(current.Material).ShearFracture)
+                    {
+                        voxelWorld.SetVoxel(tx, ty, tz, Voxel.Air);
+                        worldModified = true;
+                        CompleteCurrentJob(needTracker);
+                    }
+                }
+                break;
+            }
+
+            case PawnJobKind.ClearSilt:
+            {
+                // Clear mud silt on target voxel or floor directly below
+                Voxel current = voxelWorld.GetVoxel(tx, ty, tz);
+                if (!current.IsAir && current.CustomData.MudSiltLevel > 0)
+                {
+                    worldModified = voxelWorld.SetVoxelMudSilt(tx, ty, tz, MudSiltDepth.CleanBedrock);
+                }
+                else
+                {
+                    Voxel floor = voxelWorld.GetVoxel(tx, ty - 1, tz);
+                    if (!floor.IsAir && floor.CustomData.MudSiltLevel > 0)
+                    {
+                        worldModified = voxelWorld.SetVoxelMudSilt(tx, ty - 1, tz, MudSiltDepth.CleanBedrock);
+                    }
+                }
+                CompleteCurrentJob(needTracker);
+                break;
+            }
+
+            case PawnJobKind.FellFlora:
+            {
+                Voxel current = voxelWorld.GetVoxel(tx, ty, tz);
+                if (!current.IsAir)
+                {
+                    var cat = MaterialRegistry.GetProperties(current.Material).Category;
+                    if (cat == MaterialCategory.Organic || current.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.FloraPlumpHelmet)
+                    {
+                        var axe = StrikerGeometry.CreateBattleaxe(velocityMs: 16.0f * MathF.Max(0.5f, workSpeed));
+                        if (!voxelWorld.MineVoxelWithStriker(tx, ty, tz, in axe, out _, out _))
+                        {
+                            voxelWorld.SetVoxel(tx, ty, tz, Voxel.Air);
+                        }
+                        worldModified = true;
+                    }
+                }
+                CompleteCurrentJob(needTracker);
+                break;
+            }
+
+            case PawnJobKind.SmoothRock:
+            {
+                // Smooth and dress rough stone surface: clear micro-fissure strain to 0, clear surface silt,
+                // and dress rough rock into dressed/polished stone (or preserve high-grade stone with pristine 0 strain).
+                Voxel current = voxelWorld.GetVoxel(tx, ty, tz);
+                if (current.IsSolid)
+                {
+                    MaterialId smoothedMat = current.Material switch
+                    {
+                        MaterialId.RockLimestone or MaterialId.RockChalk or MaterialId.RockDolomite => MaterialId.RockMarble,
+                        _ => current.Material
+                    };
+                    Voxel smoothed = new Voxel(
+                        smoothedMat,
+                        current.TemperatureK,
+                        current.Bioluminescence,
+                        current.Flags,
+                        current.LightLevel,
+                        VoxelCustomData.Empty);
+                    worldModified = voxelWorld.SetVoxel(tx, ty, tz, in smoothed);
+                }
+                CompleteCurrentJob(needTracker);
+                break;
+            }
+
+            case PawnJobKind.ConstructStructure:
+            {
+                MaterialId mat = ActiveOrder.BuildMaterial != MaterialId.None
+                    ? ActiveOrder.BuildMaterial
+                    : MaterialId.RockGranite;
+
+                if (voxelWorld.PlaceOrSealVoxel(tx, ty, tz, mat, out _))
+                {
+                    worldModified = true;
+                }
+                CompleteCurrentJob(needTracker);
+                break;
+            }
+        }
+    }
+
+    private void CompleteCurrentJob(PawnNeedTracker needTracker)
+    {
+        needTracker.PhysicalExertion = 0.0f;
+        CurrentJob = PawnJobKind.Idle;
+        IsInteractingAtGoal = false;
+        ActiveOrder = default;
+        ActiveJobAccumulatedDamage = 0.0f;
     }
 
     private void ExecuteGoalInteraction(PawnNeedTracker needTracker)

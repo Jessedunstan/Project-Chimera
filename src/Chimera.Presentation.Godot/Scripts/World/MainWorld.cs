@@ -10,6 +10,7 @@ using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
@@ -24,6 +25,8 @@ using Chimera.Core.Director;
 using Chimera.Narrative;
 using Chimera.Presentation.Godot.Audio;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Game;
+using Chimera.Presentation.Godot.UI;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
@@ -44,10 +47,27 @@ public partial class MainWorld : Node3D
     private CameraController _cameraController = null!;
     private Label _hudLabel = null!;
     private Label _alertBanner = null!;
+    private Label _crosshairLabel = null!;
+    private Label _minimalHotbarLabel = null!;
+    private bool _debugOverlayVisible = false;
+
+    // World Configuration & Dynamic Minecraft-Scale Chunk Streamer
+    private WorldConfig _config;
+    private VoxelChunkStreamer _streamer = null!;
+    private GeologicalStratigraphyGenerator _stratigraphy = null!;
+    private DfCavernStratigraphyGenerator _cavernGen = null!;
+    private volatile int _streamingCenterChunkX;
+    private volatile int _streamingCenterChunkZ;
+    private volatile int _loadedChunkCount;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkCoord> _retiredChunkMeshes = new();
+    private Control? _pauseMenu;
+    private Label? _pauseSeedInfoLabel;
+    private bool _isPaused;
 
     // Authoritative Hero Kinematics Bridge
     private KinematicBodyState _heroKinematicBody;
     private KinematicInput _heroInput = KinematicInput.Idle;
+    private readonly object _heroInputLock = new();
 
     // Z-Level Slicing & Focus Cutaway Uniforms
     private float _currentSliceY = 256.0f;
@@ -62,6 +82,16 @@ public partial class MainWorld : Node3D
     private CreatureAgent[] _creatureAgents = null!;
     private RealizedBehaviorState[] _agentStates = null!;
     private DfSubterraneanEcosystemEngine _subterraneanFlora = null!;
+    private const int FloraOffsetX = -64;
+    private const int FloraOffsetY = -64;
+    private const int FloraOffsetZ = -64;
+    private DfSubterraneanHydrologyEngine _hydrologyEngine = null!;
+    private const int HydrologyOffsetX = -32;
+    private const int HydrologyOffsetY = -48;
+    private const int HydrologyOffsetZ = -32;
+    private const int HydrologySizeX = 64;
+    private const int HydrologySizeY = 64;
+    private const int HydrologySizeZ = 64;
     private DfAtmosphericWeatherEngine _weatherEngine = null!;
     private GpuParticles3D? _weatherParticles;
     private ParticleProcessMaterial? _weatherParticleMaterial;
@@ -76,10 +106,6 @@ public partial class MainWorld : Node3D
     private SVector3 _strawBedPos;
     private SVector3 _shrinePos;
     private SVector3 _colonistVelocity;
-
-    // Shelter visual elements
-    private MeshInstance3D _shelterDoor = null!;
-    private StandardMaterial3D _shelterDoorMaterial = null!;
 
     // Procedural Seismic Tremor & Flood Audio
     private AudioStreamPlayer? _rumblePlayer;
@@ -97,11 +123,19 @@ public partial class MainWorld : Node3D
     private ulong _lastDirectorEvaluationTick = 0;
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<ArchitectDesignationOrder> _pendingArchitectOrders = new();
+    private volatile int _queuedColonistOrderCount;
 
-    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0);
+    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false);
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
     private volatile string _lastMiningFeedback = "Ready (Universal Kinetic Striker: Pickaxe 1.8kg @ 14m/s)";
     private int _activeHotbarSlot = 1;
+
+    // Unified Hybrid UI & Menu Systems
+    private CreativeInventoryMenu _creativeMenu = null!;
+    private HeroInventoryMenu _heroInventoryMenu = null!;
+    private ArchitectMenu _architectMenu = null!;
+    private MaterialId _creativeEquippedMaterial = MaterialId.None;
 
     private struct HotbarToolSlot
     {
@@ -193,28 +227,72 @@ public partial class MainWorld : Node3D
     private readonly Dictionary<ChunkCoord, int> _chunkQuadCounts = new();
     private readonly Dictionary<ChunkCoord, int> _chunkTriCounts = new();
 
+    private MeshInstance3D? _placementPreviewBox;
+    private StandardMaterial3D? _previewMaterial;
+
     public override void _Ready()
     {
-        GD.Print("[Chimera] Initializing Phase 5/7 Voxel World & Simulation Pipeline...");
+        _config = GameManager.ActiveConfig;
+        GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
+
+        _stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: _config.Seed);
+        _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
+        _streamer = new VoxelChunkStreamer(_config);
 
         SetupEnvironment();
         SetupLighting();
         SetupHud();
+        SetupPauseMenu();
         SetupAudio();
 
         _voxelWorld = new VoxelWorld();
         _mesher = new GreedyVoxelMesher();
         _pathfinder = new VoxelPathfinder();
-        _subterraneanFlora = new DfSubterraneanEcosystemEngine(64, 128, 64);
+        _subterraneanFlora = new DfSubterraneanEcosystemEngine(144, 192, 144);
         _subterraneanFlora.InoculateCaverns();
 
-        // 1. Generate baseline terrain chunks via GeologicalStratigraphyGenerator
-        var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL);
-        var initialMeshes = GenerateInitialWorld(stratigraphy);
+        // 1. Resolve Player Spawn Point first so initial chunk generation & shelter construction center around the player
+        Vector3 spawnPos;
+        if (PlayerSessionPersistence.TryLoadSession(_config.Seed, out var savedSession))
+        {
+            int savedSurfaceY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(savedSession.PositionX), (int)MathF.Floor(savedSession.PositionZ));
+            // Guard against stale sessions that saved while falling in unstreamed air
+            if (MathF.Abs(savedSession.PositionY - (savedSurfaceY + 1.0f)) <= 24.0f && savedSession.PositionY > 8.0f)
+            {
+                spawnPos = new Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
+                _activeHotbarSlot = savedSession.ActiveHotbarSlot;
+            }
+            else
+            {
+                var resolved = SpawnPointResolver.FindSafeSurfaceSpawn(_stratigraphy, _config.Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+                spawnPos = new Vector3(resolved.X, resolved.Y, resolved.Z);
+            }
+        }
+        else
+        {
+            var resolved = SpawnPointResolver.FindSafeSurfaceSpawn(_stratigraphy, _config.Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+            spawnPos = new Vector3(resolved.X, resolved.Y, resolved.Z);
+        }
 
-        // 2. Setup Ecology & Shelter Den on terrain surface
-        int groundY = stratigraphy.GetSurfaceElevation(8, 8);
-        var denPos = new SVector3(8, groundY + 1, 8);
+        int groundY = (int)MathF.Floor(spawnPos.Y) - 1;
+        int playerBaseX = (int)MathF.Floor(spawnPos.X);
+        int playerBaseZ = (int)MathF.Floor(spawnPos.Z);
+        int spawnChunkX = (int)MathF.Floor(spawnPos.X / 16.0f);
+        int spawnChunkZ = (int)MathF.Floor(spawnPos.Z / 16.0f);
+        _streamingCenterChunkX = spawnChunkX;
+        _streamingCenterChunkZ = spawnChunkZ;
+
+        // 2. Construct Physical Voxel Shelter & Generate Baseline Terrain Chunks centered around (spawnChunkX, spawnChunkZ)
+        int shelterX = playerBaseX + 6;
+        int shelterZ = playerBaseZ + 6;
+        int shelterY = _stratigraphy.GetSurfaceElevation(shelterX, shelterZ);
+        var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
+
+        // 2b. Populate Subterranean Hydrology Engine across Sunken Sea & Spore Forest cavern volume
+        _hydrologyEngine = new DfSubterraneanHydrologyEngine(HydrologySizeX, HydrologySizeY, HydrologySizeZ);
+        SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(_hydrologyEngine, _voxelWorld, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
+
+        var denPos = new SVector3(shelterX + 2, shelterY + 1, shelterZ + 2);
         _surfaceDen = new ShelterDen("DEN_SURFACE_ALPHA", "ROOM_SURFACE", denPos, maxCapacity: 4);
         _evacuationController = new ShelterEvacuationController();
         _evacuationController.RegisterDen(_surfaceDen);
@@ -231,7 +309,7 @@ public partial class MainWorld : Node3D
             EntityId = 101,
             SpeciesId = 1,
             Trophic = TrophicLevel.ApexPredator,
-            Position = new SVector3(16, groundY + 1, 16),
+            Position = new SVector3(playerBaseX + 16, _stratigraphy.GetSurfaceElevation(playerBaseX + 16, playerBaseZ + 16) + 1, playerBaseZ + 16),
             HeadingRadians = 0.0f,
             BodySizeSlider = 1.6f,
             BaseMassKg = 75.0f,
@@ -252,7 +330,7 @@ public partial class MainWorld : Node3D
             EntityId = 102,
             SpeciesId = 2,
             Trophic = TrophicLevel.PrimaryConsumer,
-            Position = new SVector3(12, groundY + 1, 6),
+            Position = new SVector3(playerBaseX + 12, _stratigraphy.GetSurfaceElevation(playerBaseX + 12, playerBaseZ + 6) + 1, playerBaseZ + 6),
             HeadingRadians = 1.0f,
             BodySizeSlider = 0.6f,
             BaseMassKg = 12.0f,
@@ -273,7 +351,7 @@ public partial class MainWorld : Node3D
             EntityId = 103,
             SpeciesId = 2,
             Trophic = TrophicLevel.PrimaryConsumer,
-            Position = new SVector3(5, groundY + 1, 13),
+            Position = new SVector3(playerBaseX + 5, _stratigraphy.GetSurfaceElevation(playerBaseX + 5, playerBaseZ + 13) + 1, playerBaseZ + 13),
             HeadingRadians = 2.2f,
             BodySizeSlider = 0.5f,
             BaseMassKg = 9.0f,
@@ -294,7 +372,7 @@ public partial class MainWorld : Node3D
             EntityId = 104,
             SpeciesId = 3,
             Trophic = TrophicLevel.SecondaryConsumer,
-            Position = new SVector3(3, groundY + 1, 3),
+            Position = new SVector3(playerBaseX + 3, _stratigraphy.GetSurfaceElevation(playerBaseX + 3, playerBaseZ + 3) + 1, playerBaseZ + 3),
             HeadingRadians = -1.2f,
             BodySizeSlider = 0.9f,
             BaseMassKg = 28.0f,
@@ -325,16 +403,25 @@ public partial class MainWorld : Node3D
         };
         _colonistMental.UpdateThresholds(in _colonistProfile);
 
-        _diningTablePos = new SVector3(12, groundY + 1, 10);
-        _strawBedPos = new SVector3(6, groundY + 1, 6);
-        _shrinePos = new SVector3(10, groundY + 1, 14);
+        int tableX = playerBaseX + 4;
+        int tableZ = playerBaseZ + 2;
+        int bedX = playerBaseX - 4;
+        int bedZ = playerBaseZ - 2;
+        int shrineX = playerBaseX + 2;
+        int shrineZ = playerBaseZ - 4;
+        int colX = playerBaseX + 2;
+        int colZ = playerBaseZ + 2;
+
+        _diningTablePos = new SVector3(tableX + 0.5f, _stratigraphy.GetSurfaceElevation(tableX, tableZ) + 1.0f, tableZ + 0.5f);
+        _strawBedPos = new SVector3(bedX + 0.5f, _stratigraphy.GetSurfaceElevation(bedX, bedZ) + 1.0f, bedZ + 0.5f);
+        _shrinePos = new SVector3(shrineX + 0.5f, _stratigraphy.GetSurfaceElevation(shrineX, shrineZ) + 1.0f, shrineZ + 0.5f);
 
         _creatureAgents[4] = new CreatureAgent
         {
             EntityId = 201,
             SpeciesId = 10,
             Trophic = TrophicLevel.SecondaryConsumer,
-            Position = new SVector3(8, groundY + 1, 8),
+            Position = new SVector3(colX + 0.5f, _stratigraphy.GetSurfaceElevation(colX, colZ) + 1.0f, colZ + 0.5f),
             HeadingRadians = 0.0f,
             BodySizeSlider = 1.0f,
             BaseMassKg = 70.0f,
@@ -349,8 +436,6 @@ public partial class MainWorld : Node3D
             IsAlive = true
         };
 
-        SetupShelterVisual(denPos);
-
         // Initialize DF Atmospheric Weather Engine (16x16 grid matching active area)
         _weatherEngine = new DfAtmosphericWeatherEngine(16, 16);
         ref var centerWeather = ref _weatherEngine.GetCell(8, 8);
@@ -361,7 +446,7 @@ public partial class MainWorld : Node3D
 
         // 3. Initialize Authoritative Hero Kinematics & DoubleBufferedSnapshot
         _heroKinematicBody = new KinematicBodyState(
-            feetPosition: new SVector3(8.0f, 70.0f, 8.0f),
+            feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
             halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
         );
 
@@ -386,6 +471,7 @@ public partial class MainWorld : Node3D
             SnapshotBuffer = _snapshotBuffer
         };
         AddChild(_voxelPresentation);
+        AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });
 
         // Pre-apply initial chunk meshes so all terrain quads are attached and visible on frame 0
         for (int i = 0; i < initialMeshes.Count; i++)
@@ -397,59 +483,83 @@ public partial class MainWorld : Node3D
         _cameraController = new CameraController
         {
             Name = "CameraController",
-            VoxelWorld = _voxelWorld
+            VoxelWorld = _voxelWorld,
+            Mode = GameManager.InitialCameraMode
         };
         AddChild(_cameraController);
-        _cameraController.SetHeroPosition(new Vector3(8.0f, groundY + 1.0f, 8.0f));
+        _cameraController.SetHeroPosition(spawnPos);
 
-        // 6. Initialize Narrative Director Event Sink & Orchestrator
+        // Initialize Z-slice to full sky ceiling (256.0f) so 100% of surface hills, grass, and mountains are solid on boot;
+        // pressing Q / PageDown in Commander Mode automatically snaps to local surface elevation and slices into subterranean rock
+        _currentSliceY = 256.0f;
+        _voxelPresentation.SetSliceY(_currentSliceY);
+
+        // 6. Initialize Unified Hybrid Menus
+        _creativeMenu = new CreativeInventoryMenu { Name = "CreativeInventoryMenu" };
+        _creativeMenu.OnMaterialSelected += (matId) =>
+        {
+            _creativeEquippedMaterial = matId;
+            string matName = MaterialRegistry.GetMaterialName(matId);
+            _lastMiningFeedback = $"Creative Equip: [{matName}] equipped for block placement! [Right-Click to place]";
+            GD.Print($"[Chimera.Creative] Equipped {matName} ({matId})");
+        };
+        AddChild(_creativeMenu);
+
+        _heroInventoryMenu = new HeroInventoryMenu { Name = "HeroInventoryMenu" };
+        _heroInventoryMenu.OnHoneRequested += () =>
+        {
+            int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+            lock (_hotbarLock)
+            {
+                float massLostGrams = _hotbarSlots[idx].HoneSharpness();
+                float massPct = (_hotbarSlots[idx].CurrentGeometry.MassKg / _hotbarSlots[idx].PristineGeometry.MassKg) * 100.0f;
+                _lastMiningFeedback = $"Honed [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} with Whetstone! Edge restored, head eroded -{massLostGrams:F2}g (Mass: {massPct:F1}%)";
+            }
+        };
+        _heroInventoryMenu.OnReforgeRequested += () =>
+        {
+            int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+            lock (_hotbarLock)
+            {
+                if (_metalIngotInventory > 0)
+                {
+                    _metalIngotInventory--;
+                    float priorMass = _hotbarSlots[idx].CurrentGeometry.MassKg;
+                    _hotbarSlots[idx].ReforgeAtAnvil();
+                    _lastMiningFeedback = $"Reforged [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} at Anvil! Head mass restored ({priorMass:F3}kg -> {_hotbarSlots[idx].PristineGeometry.MassKg:F2}kg). Ingots left: {_metalIngotInventory}";
+                }
+                else
+                {
+                    _lastMiningFeedback = "Anvil Reforge failed: No refined metal ingots available!";
+                }
+            }
+        };
+        _heroInventoryMenu.OnHotbarSlotSelected += (slot) =>
+        {
+            _activeHotbarSlot = slot;
+            _lastMiningFeedback = $"Selected Hotbar Slot [{slot}] via Character Sheet";
+        };
+        AddChild(_heroInventoryMenu);
+
+        _architectMenu = new ArchitectMenu { Name = "ArchitectMenu" };
+        _architectMenu.OnSelectionChanged += (selection) =>
+        {
+            _lastMiningFeedback = $"Architect Mode: Selected [{selection.Name}] | Left-Click terrain to apply";
+        };
+        AddChild(_architectMenu);
+
+        // 7. Initialize Narrative Director Event Sink & Orchestrator
         _narrativeEventSink = new NarrativeEventSink();
         _directorOrchestrator = new DirectorOrchestrator(_narrativeEventSink, new OllamaClient(), DirectorMode.OllamaWithProceduralFallback);
         _directorOrchestrator.OnPerformanceScriptProduced += OnDirectorPerformanceScript;
 
-        // 7. Start background deterministic simulation worker thread
+        // 8. 3D Voxel Placement Preview Wireframe Cursor
+        SetupPlacementPreview();
+
+        // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();
 
         GD.Print($"[Chimera] Voxel World Ready! Total Greedy Quads: {_totalQuads}, Triangles: {_totalTriangles}");
-    }
-
-    private void SetupShelterVisual(SVector3 pos)
-    {
-        var root = new Node3D { Name = "ShelterDen_Surface" };
-        root.Position = new Vector3(pos.X, pos.Y, pos.Z);
-
-        // Protective bunker stone frame
-        var frame = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(3.2f, 2.5f, 3.2f) },
-            Position = new Vector3(0, 1.25f, 0)
-        };
-        var frameMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.2f, 0.22f, 0.25f),
-            Roughness = 0.85f
-        };
-        frame.MaterialOverride = frameMat;
-        root.AddChild(frame);
-
-        // Entrance Portal / Pressure Door
-        _shelterDoor = new MeshInstance3D
-        {
-            Name = "ShelterDoor",
-            Mesh = new BoxMesh { Size = new Vector3(1.2f, 1.8f, 0.2f) },
-            Position = new Vector3(0, 0.9f, 1.61f)
-        };
-        _shelterDoorMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.1f, 0.85f, 0.4f),
-            EmissionEnabled = true,
-            Emission = new Color(0.2f, 1.0f, 0.5f),
-            EmissionEnergyMultiplier = 2.0f
-        };
-        _shelterDoor.MaterialOverride = _shelterDoorMaterial;
-        root.AddChild(_shelterDoor);
-
-        AddChild(root);
     }
 
     private void SetupEnvironment()
@@ -472,11 +582,11 @@ public partial class MainWorld : Node3D
         env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
         env.SsaoEnabled = true;
 
-        // Atmospheric Distance Fog (Natural Mountain Haze replacing the void)
+        // Atmospheric Distance Fog (Natural Mountain Haze replacing the void without washing out terrain albedo)
         env.FogEnabled = true;
         env.FogLightColor = new Color(0.68f, 0.78f, 0.88f);
-        env.FogDensity = 0.0035f;
-        env.FogSkyAffect = 0.35f;
+        env.FogDensity = 0.0010f;
+        env.FogSkyAffect = 0.25f;
 
         var worldEnv = new WorldEnvironment
         {
@@ -504,16 +614,19 @@ public partial class MainWorld : Node3D
     private void SetupHud()
     {
         var canvas = new CanvasLayer();
+
+        // 1. Diagnostic F3 Overlay (hidden by default like Minecraft)
         _hudLabel = new Label
         {
             Position = new Vector2(20, 20),
-            Text = "Project Chimera Voxel Engine"
+            Text = "Project Chimera Voxel Engine",
+            Visible = false
         };
         _hudLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.9f));
-        _hudLabel.AddThemeFontSizeOverride("font_size", 14);
+        _hudLabel.AddThemeFontSizeOverride("font_size", 13);
         canvas.AddChild(_hudLabel);
 
-        // Tactical Emergency Alert Banner (Top-Center)
+        // 2. Tactical Emergency Alert Banner (Top-Center)
         _alertBanner = new Label
         {
             Position = new Vector2(240, 20),
@@ -525,7 +638,149 @@ public partial class MainWorld : Node3D
         _alertBanner.AddThemeFontSizeOverride("font_size", 15);
         canvas.AddChild(_alertBanner);
 
+        // 3. Central Crosshair for Hero Mode
+        _crosshairLabel = new Label
+        {
+            Text = "+",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            AnchorLeft = 0.5f,
+            AnchorTop = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = -12,
+            OffsetTop = -14,
+            OffsetRight = 12,
+            OffsetBottom = 14,
+            Visible = false
+        };
+        _crosshairLabel.AddThemeFontSizeOverride("font_size", 22);
+        _crosshairLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 1.0f, 0.85f));
+        canvas.AddChild(_crosshairLabel);
+
+        // 4. Clean Immersive Bottom Hotbar HUD
+        _minimalHotbarLabel = new Label
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 1.0f,
+            AnchorBottom = 1.0f,
+            OffsetLeft = -500,
+            OffsetRight = 500,
+            OffsetTop = -58,
+            OffsetBottom = -10,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _minimalHotbarLabel.AddThemeFontSizeOverride("font_size", 13);
+        _minimalHotbarLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.95f));
+        canvas.AddChild(_minimalHotbarLabel);
+
         AddChild(canvas);
+    }
+
+    private void SetupPauseMenu()
+    {
+        var pauseControl = new Control
+        {
+            Name = "PauseMenu",
+            Visible = false,
+            AnchorRight = 1.0f,
+            AnchorBottom = 1.0f
+        };
+
+        var overlay = new ColorRect
+        {
+            Color = new Color(0.04f, 0.05f, 0.08f, 0.82f),
+            AnchorRight = 1.0f,
+            AnchorBottom = 1.0f
+        };
+        pauseControl.AddChild(overlay);
+
+        var center = new CenterContainer
+        {
+            AnchorRight = 1.0f,
+            AnchorBottom = 1.0f
+        };
+        pauseControl.AddChild(center);
+
+        var card = new PanelContainer();
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.10f, 0.13f, 0.18f, 0.98f),
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            ContentMarginLeft = 28,
+            ContentMarginRight = 28,
+            ContentMarginTop = 24,
+            ContentMarginBottom = 24,
+            BorderWidthBottom = 2,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2,
+            BorderWidthTop = 2,
+            BorderColor = new Color(0.35f, 0.60f, 0.95f, 0.8f)
+        };
+        card.AddThemeStyleboxOverride("panel", style);
+        center.AddChild(card);
+
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 12);
+        card.AddChild(vbox);
+
+        var pauseTitle = new Label
+        {
+            Text = "SIMULATION PAUSED",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        pauseTitle.AddThemeFontSizeOverride("font_size", 22);
+        vbox.AddChild(pauseTitle);
+
+        var seedInfo = new Label
+        {
+            Text = $"World Seed: {_config.SeedString} (0x{_config.Seed:X16})\nRender Distance: {_config.RenderDistanceChunks} Chunks ({_config.RenderDistanceChunks * 32}m active diameter)\nActive Streamed Chunks: {_streamer?.LoadedCount ?? 0}",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        seedInfo.AddThemeFontSizeOverride("font_size", 12);
+        seedInfo.AddThemeColorOverride("font_color", new Color(0.6f, 0.8f, 1.0f));
+        vbox.AddChild(seedInfo);
+        _pauseSeedInfoLabel = seedInfo;
+
+        var resumeBtn = new Button { Text = "▶ Resume Simulation", CustomMinimumSize = new Vector2(280, 40) };
+        resumeBtn.Pressed += TogglePause;
+        vbox.AddChild(resumeBtn);
+
+        var returnBtn = new Button { Text = "🏠 Return to Main Menu", CustomMinimumSize = new Vector2(280, 36) };
+        returnBtn.Pressed += () => GameManager.ReturnToMainMenu(GetTree());
+        vbox.AddChild(returnBtn);
+
+        AddChild(pauseControl);
+        _pauseMenu = pauseControl;
+    }
+
+    private void TogglePause()
+    {
+        _isPaused = !_isPaused;
+        if (_pauseMenu != null)
+        {
+            _pauseMenu.Visible = _isPaused;
+            if (_isPaused && _pauseSeedInfoLabel != null)
+            {
+                _pauseSeedInfoLabel.Text = $"World Seed: {_config.SeedString} (0x{_config.Seed:X16})\nRender Distance: {_config.RenderDistanceChunks} Chunks ({_config.RenderDistanceChunks * 32}m active diameter)\nActive Streamed Chunks: {_streamer?.LoadedCount ?? 0}\nRecycled Meshes: {_voxelPresentation?.RecycledNodeCount ?? 0} | Resident World Chunks: {_voxelWorld?.ChunkCount ?? 0}";
+            }
+        }
+        if (_cameraController != null)
+        {
+            if (_isPaused)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            }
+            else if (_cameraController.Mode != CameraMode.CommanderOrbit)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+            }
+        }
     }
 
     private void SetupAudio()
@@ -579,21 +834,31 @@ public partial class MainWorld : Node3D
                 Color = new Color(0.6f, 0.75f, 1.0f, 0.65f)
             };
 
+            var quadMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                AlbedoColor = new Color(0.75f, 0.85f, 1.0f, 0.35f)
+            };
+
             var quad = new QuadMesh
             {
-                Size = new Vector2(0.06f, 0.45f)
+                Size = new Vector2(0.02f, 0.35f),
+                Material = quadMat
             };
 
             _weatherParticles = new GpuParticles3D
             {
                 Name = "DfWeatherParticles",
-                Amount = 1500,
+                Amount = 800,
                 Lifetime = 1.2,
                 Preprocess = 0.5,
                 SpeedScale = 1.0f,
                 ProcessMaterial = _weatherParticleMaterial,
                 DrawPass1 = quad,
-                Position = new Vector3(8.0f, 40.0f, 8.0f),
+                Position = new Vector3(0.0f, 95.0f, 0.0f),
                 Emitting = true
             };
 
@@ -606,18 +871,46 @@ public partial class MainWorld : Node3D
         }
     }
 
-    private List<ChunkMeshData> GenerateInitialWorld(GeologicalStratigraphyGenerator stratigraphy)
+    private List<ChunkMeshData> GenerateInitialWorld(
+        GeologicalStratigraphyGenerator stratigraphy,
+        int centerChunkX,
+        int centerChunkZ,
+        int shelterX,
+        int shelterY,
+        int shelterZ)
     {
-        // 1. Generate solid surface geological stratigraphy (soils, sedimentary/metamorphic bedrock) across 9x9 chunks
-        var minRegion = new ChunkCoord(-4, 0, -4);
-        var maxRegion = new ChunkCoord(4, 6, 4);
+        int r = Math.Min(_config.RenderDistanceChunks, 6);
+        int minCx = centerChunkX - r;
+        int maxCx = centerChunkX + r;
+        int minCz = centerChunkZ - r;
+        int maxCz = centerChunkZ + r;
+
+        // 1. Generate solid surface geological stratigraphy across render distance centered on player spawn
+        // cy spans 0..8 (0m..143m) so even high mountain peaks are completely generated and capped with surface soil
+        var minRegion = new ChunkCoord(minCx, 0, minCz);
+        var maxRegion = new ChunkCoord(maxCx, 8, maxCz);
         _voxelWorld.GenerateRegion(stratigraphy, minRegion, maxRegion);
 
-        // 2. Carve subterranean cavern systems in deep underground rock layers (Y: 0 to 3, below surface elevation)
-        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: 1337UL);
-        var minCavern = new ChunkCoord(-4, 0, -4);
-        var maxCavern = new ChunkCoord(4, 3, 4);
-        _voxelWorld.GenerateCavernRegion(cavernGen, minCavern, maxCavern);
+        // 2. Carve subterranean cavern systems beneath the surface
+        var minCavern = new ChunkCoord(minCx, -4, minCz);
+        var maxCavern = new ChunkCoord(maxCx, 4, maxCz);
+        CavernRegionCarver.CarveRegion(_voxelWorld, _cavernGen, minCavern, maxCavern);
+
+        // 3. Construct Physical Voxel Shelter (5x5 granite walls, limestone floor, oak roof) directly in VoxelWorld before initial meshing
+        VoxelShelterBuilder.ConstructShelter(_voxelWorld, shelterX, shelterY, shelterZ);
+
+        for (int cx = minCx; cx <= maxCx; cx++)
+        {
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                for (int cy = -4; cy <= 8; cy++)
+                {
+                    _streamer.MarkChunkLoaded(new ChunkCoord(cx, cy, cz));
+                }
+            }
+        }
+        _streamer.UpdateCenter(centerChunkX, centerChunkZ, minChunkY: -4, maxChunkY: 8);
+        _loadedChunkCount = _streamer.LoadedCount;
 
         var meshList = new List<ChunkMeshData>();
         _voxelWorld.RemeshDirty(_mesher, meshList);
@@ -639,17 +932,104 @@ public partial class MainWorld : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        // 0a. Background Music Controls ([M] Mute, [N] Next, [[] Vol-, []] Vol+)
+        // 0. Close active modal menus if open (Escape or E key)
+        if (@event is InputEventKey modalKey && modalKey.Pressed && !modalKey.Echo)
+        {
+            if (modalKey.Keycode == Key.Escape || modalKey.Keycode == Key.E)
+            {
+                if (_creativeMenu != null && _creativeMenu.IsOpen)
+                {
+                    _creativeMenu.Close();
+                    if (_cameraController?.Mode != CameraMode.CommanderOrbit)
+                    {
+                        Input.MouseMode = Input.MouseModeEnum.Captured;
+                    }
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+                if (_heroInventoryMenu != null && _heroInventoryMenu.IsOpen)
+                {
+                    _heroInventoryMenu.Close();
+                    if (_cameraController?.Mode != CameraMode.CommanderOrbit)
+                    {
+                        Input.MouseMode = Input.MouseModeEnum.Captured;
+                    }
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+            }
+        }
+
+        // 0a. In-Game Pause Menu Toggle (Escape key when no modals are open)
+        if (@event is InputEventKey escKey && escKey.Pressed && !escKey.Echo && escKey.Keycode == Key.Escape)
+        {
+            TogglePause();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (_isPaused)
+        {
+            return; // Inhibit game interactions while paused
+        }
+
+        // 0b. Open Menus via Key E
+        if (@event is InputEventKey eKey && eKey.Pressed && !eKey.Echo && eKey.Keycode == Key.E)
+        {
+            if (GameManager.IsCreativeMode)
+            {
+                _creativeMenu?.Toggle();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (_cameraController?.Mode != CameraMode.CommanderOrbit)
+            {
+                _heroInventoryMenu?.Toggle();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
+            {
+                // In Commander Mode, E steps Z-slice UP (Dwarf Fortress stratigraphy cut)
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -64.0f, 256.0f);
+                _voxelPresentation?.SetSliceY(_currentSliceY);
+                _lastMiningFeedback = $"Z-Slice (Up): Y = {_currentSliceY:F0}m [Dwarf Fortress Slicing]";
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+        }
+
+        // 0c. Key Q in Commander Mode: Step Z-slice DOWN
+        if (@event is InputEventKey qKey && qKey.Pressed && !qKey.Echo && qKey.Keycode == Key.Q && _cameraController?.Mode == CameraMode.CommanderOrbit)
+        {
+            _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -64.0f, 256.0f);
+            _voxelPresentation?.SetSliceY(_currentSliceY);
+            _lastMiningFeedback = $"Z-Slice (Down): Y = {_currentSliceY:F0}m [Dwarf Fortress Slicing]";
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        // 0d. Background Music Controls ([M] Mute, [N] Next, [[] Vol-, []] Vol+)
         if (_musicManager != null && _musicManager.HandleInput(@event))
         {
             GetViewport().SetInputAsHandled();
             return;
         }
 
-        // 0b. Continuous Tool Hotbar Slot Switching (Keys 1-4) & Sharpening (Key R)
+        // 0e. Continuous Tool Hotbar Slot Switching (Keys 1-4) & Sharpening (Key R)
         if (@event is InputEventKey hotbarKey && hotbarKey.Pressed && !hotbarKey.Echo)
         {
-            if (hotbarKey.Keycode == Key.Key1)
+            if (hotbarKey.Keycode == Key.F3)
+            {
+                _debugOverlayVisible = !_debugOverlayVisible;
+                if (_hudLabel != null)
+                {
+                    _hudLabel.Visible = _debugOverlayVisible;
+                }
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (hotbarKey.Keycode == Key.Key1)
             {
                 _activeHotbarSlot = 1;
                 _lastMiningFeedback = "Selected Hotbar [1]: Heavy Pickaxe (1.8kg, 2mm², Pristine S=0.85)";
@@ -747,32 +1127,46 @@ public partial class MainWorld : Node3D
             }
         }
 
-        // 1. Z-Level Slice Controls (Q/E, PageUp/PageDown, or Ctrl + MouseWheel)
+        // 1. Z-Level Slice Controls (Q / E or PageUp / PageDown or Ctrl + MouseWheel in Commander Mode)
         if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && _cameraController?.Mode == CameraMode.CommanderOrbit)
         {
-            if (keyEvent.Keycode == Key.E || keyEvent.Keycode == Key.Pageup)
+            if (keyEvent.Keycode == Key.Pageup || keyEvent.Keycode == Key.E)
             {
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, 2.0f, 256.0f);
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -64.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
+                GetViewport().SetInputAsHandled();
+                return;
             }
-            else if (keyEvent.Keycode == Key.Q || keyEvent.Keycode == Key.Pagedown)
+            else if (keyEvent.Keycode == Key.Pagedown || keyEvent.Keycode == Key.Q)
             {
-                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, 2.0f, 256.0f);
+                if (_currentSliceY > 220.0f && _cameraController != null)
+                {
+                    int localSurfY = _stratigraphy.GetSurfaceElevation((int)_cameraController.HeroPosition.X, (int)_cameraController.HeroPosition.Z);
+                    _currentSliceY = localSurfY + 2.0f;
+                }
+                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -64.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
+                GetViewport().SetInputAsHandled();
+                return;
             }
         }
         else if (@event is InputEventMouseButton mbWheel && mbWheel.Pressed && (mbWheel.CtrlPressed || Input.IsKeyPressed(Key.Ctrl)))
         {
             if (mbWheel.ButtonIndex == MouseButton.WheelUp)
             {
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, 2.0f, 256.0f);
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -64.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
                 GetViewport().SetInputAsHandled();
                 return;
             }
             else if (mbWheel.ButtonIndex == MouseButton.WheelDown)
             {
-                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, 2.0f, 256.0f);
+                if (_currentSliceY > 220.0f && _cameraController != null)
+                {
+                    int localSurfY = _stratigraphy.GetSurfaceElevation((int)_cameraController.HeroPosition.X, (int)_cameraController.HeroPosition.Z);
+                    _currentSliceY = localSurfY + 2.0f;
+                }
+                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -64.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
                 GetViewport().SetInputAsHandled();
                 return;
@@ -804,28 +1198,116 @@ public partial class MainWorld : Node3D
                 {
                     origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
                     dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
-                    maxDist = 10.0f;
+                    maxDist = _cameraController.Mode == CameraMode.HeroThirdPerson
+                        ? 10.0f + _cameraController.ThirdPersonDistance
+                        : 10.0f;
+                    if (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right)
+                    {
+                        _cameraController.TriggerHeroActionSwing();
+                    }
                 }
 
-                // Left Click -> Mine Voxel via Universal Kinetic Striker
+                // Left Click -> Mine Voxel via Universal Kinetic Striker (or Dispatch Architect Designation in Commander Mode)
                 if (mb.ButtonIndex == MouseButton.Left)
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
                     {
-                        _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-                        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
-                        var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
-                        int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+                        if (_cameraController.Mode == CameraMode.CommanderOrbit &&
+                            _architectMenu != null &&
+                            _architectMenu.CurrentSelection.Category != ArchitectCategory.None &&
+                            PawnJobDriver3D.IsArchitectJobKind(_architectMenu.CurrentSelection.JobKind))
+                        {
+                            var sel = _architectMenu.CurrentSelection;
+                            if (sel.JobKind == PawnJobKind.ConstructStructure)
+                            {
+                                var verdict = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit);
+                                if (verdict != VoxelPlacementRules.PlacementVerdict.Valid)
+                                {
+                                    _lastMiningFeedback = $"Cannot designate {sel.Name}: target ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ}) is {verdict}.";
+                                }
+                                else
+                                {
+                                    var (px, py, pz) = hit.PlacementVoxel;
+                                    var order = ArchitectDesignationOrder.CreateConstructStructure(px, py, pz, sel.Material);
+                                    _pendingArchitectOrders.Enqueue(order);
+                                    _lastMiningFeedback = $"Architect Order Queued: [{sel.Name}] -> Colonist building at ({px}, {py}, {pz})";
+                                }
+                            }
+                            else
+                            {
+                                var order = new ArchitectDesignationOrder(sel.JobKind, hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                                _pendingArchitectOrders.Enqueue(order);
+                                _lastMiningFeedback = $"Architect Order Queued: [{sel.Name}] -> Colonist dispatched to ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ})";
+                            }
+                        }
+                        else if (GameManager.IsCreativeMode)
+                        {
+                            _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, default, 0, IsInstant: true));
+                            _lastMiningFeedback = $"Instant Mined ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) [Creative Mode]";
+                        }
+                        else
+                        {
+                            _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+                            float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+                            var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
+                            int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
-                        _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx));
+                            _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false));
+                        }
                     }
                 }
-                // Right Click -> Place Voxel or Plant Subterranean Seed
+                // Right Click -> Place Voxel or Plant Subterranean Seed (or Dispatch Structure Designation in Commander Mode)
                 else if (mb.ButtonIndex == MouseButton.Right)
                 {
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
                     {
+                        var verdict = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit);
+                        if (verdict != VoxelPlacementRules.PlacementVerdict.Valid)
+                        {
+                            _lastMiningFeedback = $"Cannot place block: target cell ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ}) is {verdict}.";
+                            return;
+                        }
+
+                        var heroBounds = _snapshotBuffer.Current.HeroKinematicState.Bounds;
+                        if (VoxelPlacementRules.CellOverlapsBody(hit.PlaceX, hit.PlaceY, hit.PlaceZ, heroBounds.Min, heroBounds.Max))
+                        {
+                            _lastMiningFeedback = $"Cannot place block at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ}): blocked by hero body!";
+                            return;
+                        }
+
                         var (placeX, placeY, placeZ) = hit.PlacementVoxel;
+
+                        // Check Architect Menu selection in Commander Mode first -> dispatch autonomous 3D construction job to PawnJobDriver3D
+                        if (_cameraController.Mode == CameraMode.CommanderOrbit &&
+                            _architectMenu != null &&
+                            _architectMenu.CurrentSelection.Material != MaterialId.None &&
+                            !GameManager.IsCreativeMode)
+                        {
+                            var sel = _architectMenu.CurrentSelection;
+                            var order = ArchitectDesignationOrder.CreateConstructStructure(placeX, placeY, placeZ, sel.Material);
+                            _pendingArchitectOrders.Enqueue(order);
+                            _lastMiningFeedback = $"Architect Construction Order: [{sel.Name}] -> Colonist building at ({placeX}, {placeY}, {placeZ})";
+                            return;
+                        }
+
+                        // Creative Mode or direct placement
+                        MaterialId customMat = MaterialId.None;
+                        if (_architectMenu != null && _architectMenu.CurrentSelection.Material != MaterialId.None)
+                        {
+                            customMat = _architectMenu.CurrentSelection.Material;
+                        }
+                        else if (GameManager.IsCreativeMode && _creativeEquippedMaterial != MaterialId.None)
+                        {
+                            customMat = _creativeEquippedMaterial;
+                        }
+
+                        if (customMat != MaterialId.None)
+                        {
+                            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, customMat, IsMine: false));
+                            string matName = MaterialRegistry.GetMaterialName(customMat);
+                            _lastMiningFeedback = $"Constructed {matName} at ({placeX}, {placeY}, {placeZ}) [Placement]";
+                            return;
+                        }
 
                         if (_activeHotbarSlot == 7) // Plump Helmet Spores
                         {
@@ -838,10 +1320,6 @@ public partial class MainWorld : Node3D
                             if (hasMudSilt || isSoil)
                             {
                                 _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.FloraPlumpHelmet, IsMine: false));
-                                if (_subterraneanFlora != null && _subterraneanFlora.InBounds(placeX, placeY, placeZ))
-                                {
-                                    _subterraneanFlora.PlantFlora(placeX, placeY, placeZ, DfSubterraneanFloraType.PlumpHelmet);
-                                }
                                 string floorDesc = hasMudSilt ? $"Mud Silt ({floorVoxel.CustomData.MudSilt})" : $"Soil ({floorVoxel.Material})";
                                 _lastMiningFeedback = $"Planted Plump Helmet crop at ({placeX}, {placeY}, {placeZ}) on {floorDesc} floor! [Subterranean Agriculture]";
                                 GD.Print($"[Chimera.Agriculture] Planted Plump Helmet at ({placeX},{placeY},{placeZ}) on {floorDesc} floor.");
@@ -896,6 +1374,32 @@ public partial class MainWorld : Node3D
                 microTick++;
                 activeCaveIns.Clear();
 
+                // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (MED-02 mitigation)
+                if (_streamer != null && !_isPaused)
+                {
+                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -4, maxChunkY: 8);
+
+                    while (_streamer.TryGetNextChunkToUnload(out var unloadCoord))
+                    {
+                        _voxelWorld.UnloadChunk(unloadCoord);
+                        _streamer.MarkChunkUnloaded(unloadCoord);
+                        _chunkQuadCounts.Remove(unloadCoord);
+                        _chunkTriCounts.Remove(unloadCoord);
+                        _retiredChunkMeshes.Enqueue(unloadCoord);
+                    }
+
+                    int loadsThisTick = 0;
+                    while (loadsThisTick < _config.MaxMeshUploadsPerTick && _streamer.TryGetNextChunkToLoad(out var loadCoord))
+                    {
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord);
+                        _streamer.MarkChunkLoaded(loadCoord);
+                        _needsRemesh = true;
+                        loadsThisTick++;
+                    }
+
+                    _loadedChunkCount = _streamer.LoadedCount;
+                }
+
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
                 while (_pendingEdits.TryDequeue(out var edit))
                 {
@@ -903,6 +1407,22 @@ public partial class MainWorld : Node3D
                     {
                         var key = (edit.X, edit.Y, edit.Z);
                         _accumulatedMiningDamage.TryGetValue(key, out float priorDamage);
+
+                        if (edit.IsInstant)
+                        {
+                            var targetVoxel = _voxelWorld.GetVoxel(edit.X, edit.Y, edit.Z);
+                            if (!targetVoxel.IsAir)
+                            {
+                                _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.Air);
+                                _needsRemesh = true;
+                                _accumulatedMiningDamage.Remove(key);
+                                bool breachedFluid = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
+                                _lastMiningFeedback = breachedFluid
+                                    ? $"[BREACH WARNING] Creative Fracture opened pressurized subterranean fluid at ({edit.X}, {edit.Y}, {edit.Z})!"
+                                    : $"Creative Instant Fracture: {targetVoxel.Material} at ({edit.X}, {edit.Y}, {edit.Z})";
+                            }
+                            continue;
+                        }
 
                         var striker = edit.Striker.MassKg > 0.01f ? edit.Striker : StrikerGeometry.CreatePickaxe();
 
@@ -916,6 +1436,7 @@ public partial class MainWorld : Node3D
                         {
                             _needsRemesh = true;
                             _accumulatedMiningDamage.Remove(key);
+                            bool breachedFluid = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
 
                             float deltaSharpness = striker.SharpnessRatio - resultingStriker.SharpnessRatio;
                             if (edit.SlotIndex >= 0 && edit.SlotIndex < _hotbarSlots.Length)
@@ -926,7 +1447,11 @@ public partial class MainWorld : Node3D
                                 }
                             }
 
-                            if (deltaSharpness > 0.0001f)
+                            if (breachedFluid)
+                            {
+                                _lastMiningFeedback = $"[HYDROLOGY BREACH] Fractured {minedMaterial} into Sunken Sea basin! Pressurized 0-7 flood propagating — right-click stone to seal!";
+                            }
+                            else if (deltaSharpness > 0.0001f)
                             {
                                 _lastMiningFeedback = $"Fractured {minedMaterial}! Newton Dulling: S={resultingStriker.SharpnessRatio:F3} (-{deltaSharpness:F4} wear)";
                             }
@@ -982,8 +1507,30 @@ public partial class MainWorld : Node3D
                     }
                     else
                     {
-                        if (_voxelWorld.PlaceVoxel(edit.X, edit.Y, edit.Z, edit.Material))
+                        var heroBounds = _heroKinematicBody.Bounds;
+                        if (VoxelPlacementRules.CellOverlapsBody(edit.X, edit.Y, edit.Z, heroBounds.Min, heroBounds.Max))
                         {
+                            _lastMiningFeedback = $"Placement cancelled at ({edit.X}, {edit.Y}, {edit.Z}): overlaps hero body!";
+                        }
+                        else if (_voxelWorld.PlaceOrSealVoxel(edit.X, edit.Y, edit.Z, edit.Material, out bool displacedFluid))
+                        {
+                            bool sealedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, edit.X, edit.Y, edit.Z, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
+                            if (edit.Material == MaterialId.FloraPlumpHelmet)
+                            {
+                                _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, Chimera.Core.Voxels.Voxel.StandardRoomTemperatureK, bioluminescence: 80));
+                                int fx = edit.X - FloraOffsetX;
+                                int fy = edit.Y - FloraOffsetY;
+                                int fz = edit.Z - FloraOffsetZ;
+                                if (_subterraneanFlora != null && _subterraneanFlora.InBounds(fx, fy, fz))
+                                {
+                                    _subterraneanFlora.PlantFlora(fx, fy, fz, DfSubterraneanFloraType.PlumpHelmet);
+                                }
+                            }
+                            else if (displacedFluid || sealedHydrology)
+                            {
+                                _lastMiningFeedback = $"Sealed subterranean fluid breach with {edit.Material} at ({edit.X}, {edit.Y}, {edit.Z})! [Hydrology Dam]";
+                            }
+
                             _needsRemesh = true;
                             int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan(), scanRadius: 4, scanHeight: 4);
                             for (int i = 0; i < caveInCount; i++)
@@ -991,17 +1538,44 @@ public partial class MainWorld : Node3D
                                 activeCaveIns.Add(caveInEvents[i]);
                             }
                         }
+                        else
+                        {
+                            _lastMiningFeedback = $"Placement failed at ({edit.X}, {edit.Y}, {edit.Z}): target cell occupied.";
+                        }
                     }
+
                 }
 
                 // 60 Hz Micro-tick continuous ecology evaluation with 3D VoxelPathfinder obstacle avoidance
                 _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, _pathfinder);
 
-                // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion)
-                StepColonistMicroTick(microTick, simTick);
+                // Drain pending Commander Architect designations into PawnJobDriver3D (zero steady-state allocation)
+                while (_pendingArchitectOrders.TryDequeue(out var archOrder))
+                {
+                    _colonistJobDriver.EnqueueDesignation(in archOrder);
+                }
+                _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+
+                // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
+                StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
 
                 // 60 Hz Micro-tick Authoritative Hero Kinematics stepped against VoxelWorld
-                AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in _heroInput);
+                KinematicInput currentHeroInput;
+                lock (_heroInputLock)
+                {
+                    currentHeroInput = _heroInput;
+                }
+                AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in currentHeroInput);
+
+                // 10 Hz Subterranean Hydrology Step (gravity waterfalls, lateral 0-7 flow, Pascal hydrostatic pressure & breach sealing)
+                if (microTick % 6 == 0 && _hydrologyEngine != null)
+                {
+                    _hydrologyEngine.Step(microTick);
+                    if (SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(_hydrologyEngine, _voxelWorld, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ) > 0)
+                    {
+                        _needsRemesh = true;
+                    }
+                }
 
                 // 1 Hz Simulation tick for weather progression & den lockdowns
                 if (microTick % 60 == 0)
@@ -1009,11 +1583,22 @@ public partial class MainWorld : Node3D
                     simTick++;
                     _hazardCycle.StepSimulationTick(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
-                    _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: 0, offsetY: 0, offsetZ: 0, growthMultiplier: 1.0f, dtSeconds: 1.0f);
+                    _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: FloraOffsetX, offsetY: FloraOffsetY, offsetZ: FloraOffsetZ, growthMultiplier: 1.0f, dtSeconds: 1.0f);
 
                     // Step DF Atmospheric Weather Engine (Degrees Urist converted from Kelvin)
                     float uristTemp = DfMaterialTensor.KelvinToUrist(_hazardCycle.AmbientTemperatureKelvin);
                     _weatherEngine?.Step(ambientTempUrist: uristTemp, densitySliderVal: 0.5f, evilFrequencySliderVal: 0.2f, dtSeconds: 1.0f);
+
+                    // Step Subterranean Hydrology Engine & Synchronize Mud Silt Deposition so drained water leaves permanent arable spore soil
+                    if (_hydrologyEngine != null)
+                    {
+                        _hydrologyEngine.Step(microTick);
+                        int mudSynced = _hydrologyEngine.SynchronizeMudSiltToVoxelWorld(_voxelWorld, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
+                        if (mudSynced > 0)
+                        {
+                            _needsRemesh = true;
+                        }
+                    }
                 }
 
                 // Drain Narrative Directives from the Director Event Sink (zero steady-state allocation)
@@ -1073,7 +1658,7 @@ public partial class MainWorld : Node3D
         }, token);
     }
 
-    private void StepColonistMicroTick(ulong microTick, ulong simTick)
+    private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
     {
         // 1. Advance needs every second (60 micro-ticks)
         if (microTick % 60 == 0)
@@ -1089,37 +1674,56 @@ public partial class MainWorld : Node3D
             _creatureAgents[4].IsInMentalBreak = _colonistMental.IsInMentalBreak;
         }
 
+        // 1b. If an Architect designation is queued while colonist is merely strolling (Idle or SeekRecreation), preempt immediately
+        if (_colonistJobDriver.QueuedDesignationCount > 0 &&
+            !_colonistJobDriver.IsArchitectWorkJob &&
+            (_colonistJobDriver.CurrentJob == PawnJobKind.Idle || _colonistJobDriver.CurrentJob == PawnJobKind.SeekRecreation))
+        {
+            _colonistJobDriver.Locomotion.CancelPath();
+            _colonistJobDriver.TryStartNextQueuedDesignation(_pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick, out _);
+        }
+
         // 2. Job Evaluation if idle and no active path
         if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath)
         {
             var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, out _);
-            SVector3 targetPos = _diningTablePos;
-
-            switch (nextJob)
+            if (PawnJobDriver3D.IsArchitectJobKind(nextJob))
             {
-                case PawnJobKind.SeekFood:
-                    targetPos = _diningTablePos;
-                    break;
-                case PawnJobKind.SeekBed:
-                    targetPos = _strawBedPos;
-                    break;
-                case PawnJobKind.SeekRecreation:
-                    targetPos = _shrinePos;
-                    break;
-                case PawnJobKind.ExecuteBreakDirective:
-                    targetPos = new SVector3(14, _diningTablePos.Y, 14);
-                    break;
-                default:
-                    // When idle, alternate leisurely stroll between resting area and hearth
-                    targetPos = (microTick / 600) % 2 == 0 ? _diningTablePos : _strawBedPos;
-                    break;
+                _colonistJobDriver.TryStartNextQueuedDesignation(_pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick, out _);
             }
+            else
+            {
+                SVector3 targetPos = _diningTablePos;
 
-            _colonistJobDriver.StartJob(nextJob, targetPos, _pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick);
+                switch (nextJob)
+                {
+                    case PawnJobKind.SeekFood:
+                        targetPos = _diningTablePos;
+                        break;
+                    case PawnJobKind.SeekBed:
+                        targetPos = _strawBedPos;
+                        break;
+                    case PawnJobKind.SeekRecreation:
+                        targetPos = _shrinePos;
+                        break;
+                    case PawnJobKind.ExecuteBreakDirective:
+                        targetPos = new SVector3(_diningTablePos.X + 2.0f, _diningTablePos.Y, _diningTablePos.Z + 2.0f);
+                        break;
+                    default:
+                        // When idle, alternate leisurely stroll between resting area and hearth
+                        targetPos = (microTick / 600) % 2 == 0 ? _diningTablePos : _strawBedPos;
+                        break;
+                }
+
+                _colonistJobDriver.StartJob(nextJob, targetPos, _pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick);
+            }
         }
 
         // 3. Step active job & locomotion (60Hz)
         var pos = _creatureAgents[4].Position;
+        var priorOrder = _colonistJobDriver.ActiveOrder;
+        var priorJob = _colonistJobDriver.CurrentJob;
+
         _colonistJobDriver.StepJobMicroTick(
             microTick,
             _voxelWorld,
@@ -1128,7 +1732,40 @@ public partial class MainWorld : Node3D
             ref pos,
             ref _colonistVelocity,
             out float legSwing,
-            out float armSwing);
+            out float armSwing,
+            out bool worldModified);
+
+        if (worldModified)
+        {
+            _needsRemesh = true;
+            if (priorJob is PawnJobKind.MineVoxel or PawnJobKind.FellFlora)
+            {
+                if (_hydrologyEngine != null)
+                {
+                    SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
+                }
+                int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, caveInScratch);
+                for (int i = 0; i < caveInCount; i++)
+                {
+                    activeCaveIns.Add(caveInScratch[i]);
+                }
+                _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
+            }
+            else if (priorJob == PawnJobKind.ConstructStructure)
+            {
+                if (_hydrologyEngine != null)
+                {
+                    SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, HydrologyOffsetX, HydrologyOffsetY, HydrologyOffsetZ);
+                }
+                _lastMiningFeedback = $"Colonist constructed [{priorOrder.BuildMaterial}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
+            }
+            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock)
+            {
+                _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
+            }
+        }
+
+        _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
 
         _creatureAgents[4].Position = pos;
         if (_colonistVelocity.LengthSquared() > 0.001f)
@@ -1141,10 +1778,29 @@ public partial class MainWorld : Node3D
 
     public override void _Process(double delta)
     {
+        // 0. Dynamic Minecraft-Scale Chunk Streaming around Hero/Camera position (thread-safe handoff to 60Hz worker)
+        if (_cameraController != null && !_isPaused)
+        {
+            var camPos = _cameraController.Mode == CameraMode.CommanderOrbit
+                ? _cameraController.Camera.GlobalPosition
+                : _cameraController.HeroPosition;
+            _streamingCenterChunkX = (int)MathF.Floor(camPos.X / 16.0f);
+            _streamingCenterChunkZ = (int)MathF.Floor(camPos.Z / 16.0f);
+        }
+
+        while (_retiredChunkMeshes.TryDequeue(out var unloadCoord))
+        {
+            _voxelPresentation.UnloadChunkMesh(unloadCoord);
+        }
+
         // 1. Capture Player Input Intent from CameraController and stream to Sim Worker
         if (_cameraController != null)
         {
-            _heroInput = _cameraController.GetHeroInputIntent();
+            var intent = _cameraController.GetHeroInputIntent();
+            lock (_heroInputLock)
+            {
+                _heroInput = intent;
+            }
         }
 
         // 2. Apply Authoritative Hero State from Simulation Snapshot to Presentation CameraController
@@ -1172,36 +1828,25 @@ public partial class MainWorld : Node3D
             }
         }
 
-        // 3. Update Bayer-Dithered Ray Roof Cutaway Uniforms
+        // 3. Update Bayer-Dithered Ray Roof Cutaway Uniforms (disabled in First-Person Hero mode so surrounding walls are 100% solid)
         if (_voxelPresentation != null && _cameraController != null)
         {
-            float targetAlpha = _cameraController.Mode != CameraMode.CommanderOrbit ? 1.0f : 0.0f;
-            _focusAlpha = Mathf.MoveToward(_focusAlpha, targetAlpha, (float)delta * 3.0f);
+            _focusAlpha = 0.0f;
             var focusPos = _cameraController.HeroPosition;
             var camPos = _cameraController.Camera.GlobalPosition;
             _voxelPresentation.SetCutawayFocus(focusPos, _focusAlpha, radius: 12.0f, height: 10.0f, camPos);
         }
 
-        // Update physical shelter door appearance based on lockdown state
-        if (_shelterDoorMaterial != null && _hazardCycle != null)
-        {
-            if (_hazardCycle.SheltersLocked)
-            {
-                _shelterDoorMaterial.AlbedoColor = new Color(0.95f, 0.15f, 0.15f);
-                _shelterDoorMaterial.Emission = new Color(1.0f, 0.2f, 0.2f);
-                _shelterDoorMaterial.EmissionEnergyMultiplier = 4.0f;
-            }
-            else
-            {
-                _shelterDoorMaterial.AlbedoColor = new Color(0.1f, 0.85f, 0.4f);
-                _shelterDoorMaterial.Emission = new Color(0.2f, 1.0f, 0.5f);
-                _shelterDoorMaterial.EmissionEnergyMultiplier = 2.0f;
-            }
-        }
-
         // Update weather GPU particles and visual atmosphere from simulation snapshot
         if (_weatherParticles != null && _weatherParticleMaterial != null && _snapshotBuffer != null)
         {
+            if (_cameraController != null)
+            {
+                var anchor = _cameraController.Mode == CameraMode.CommanderOrbit
+                    ? _cameraController.Camera.GlobalPosition
+                    : _cameraController.HeroPosition;
+                _weatherParticles.GlobalPosition = new Vector3(anchor.X, anchor.Y + 22.0f, anchor.Z);
+            }
             var env = _snapshotBuffer.Current.Environment;
             var pType = (DfPrecipitationType)env.PrecipitationType;
 
@@ -1334,7 +1979,59 @@ public partial class MainWorld : Node3D
             }
         }
 
-        if (_hudLabel != null && _snapshotBuffer != null)
+        if (_crosshairLabel != null && _cameraController != null)
+        {
+            _crosshairLabel.Visible = _cameraController.Mode != CameraMode.CommanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !(_heroInventoryMenu?.IsOpen ?? false) && !_isPaused;
+        }
+
+        if (_architectMenu != null && _cameraController != null)
+        {
+            _architectMenu.Visible = _cameraController.Mode == CameraMode.CommanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
+        }
+
+        UpdatePlacementPreview();
+
+        _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+        var (activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass) = GetActiveStriker(workSpeed);
+
+        if (_heroInventoryMenu != null && _heroInventoryMenu.IsOpen)
+        {
+            string toolTel = $"Active Tool: [{_activeHotbarSlot}] {activeName} ({activeStriker.MassKg:F2}kg, {massPct:F1}%)\nEdge: {condPct:F1}% (S={activeStriker.SharpnessRatio:F2}/{pristineSharpness:F2}) | Tip: {activeStriker.ContactAreaMm2:F1}mm²\nMom: {activeStriker.MassKg * activeStriker.VelocityMs:F1} N·s | E_k: {0.5f * activeStriker.MassKg * activeStriker.VelocityMs * activeStriker.VelocityMs:F1} J";
+
+            string healthTel = $"• Head: Intact [Brain, Skull, Jaw]\n• Neck: Intact\n• Torso: Intact [Spine, Ribs, Heart, Lungs]\n• Limbs: Functional (Holding {activeName})\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        100%\n  Pain:          0% | Blood: 100%";
+
+            float hunger = _colonistNeeds?.FoodSaturation ?? 0.8f;
+            float rest = _colonistNeeds?.RestEnergy ?? 0.9f;
+            float joy = _colonistNeeds?.JoyLevel ?? 0.7f;
+            float mood = 0.75f;
+            string needsTel = $"Needs:\n  Food / Hunger: {hunger * 100:F0}%\n  Rest / Energy: {rest * 100:F0}%\n  Recreation:    {joy * 100:F0}%\n  Mood:          {mood * 100:F0}%\n  Mental Break:  None\n\nSkills:\n  Mining:        Level 8 (Skilled Striker)\n  Masonry:       Level 6 (Fortification Builder)\n  Blacksmithing: Level 5 (Anvil Reforging)\n  Agriculture:   Level 4 (Spore Cultivator)";
+
+            _heroInventoryMenu.UpdateTelemetry(toolTel, healthTel, needsTel);
+        }
+
+        if (_minimalHotbarLabel != null)
+        {
+            string h1 = _activeHotbarSlot == 1 ? "▶ [1 Pickaxe]" : "[1 Pickaxe]";
+            string h2 = _activeHotbarSlot == 2 ? "▶ [2 Chisel]" : "[2 Chisel]";
+            string h3 = _activeHotbarSlot == 3 ? "▶ [3 Hammer]" : "[3 Hammer]";
+            string h4 = _activeHotbarSlot == 4 ? "▶ [4 Axe]" : "[4 Axe]";
+            string h5 = _activeHotbarSlot == 5 ? "▶ [5 Fort]" : "[5 Fort]";
+            string h6 = _activeHotbarSlot == 6 ? "▶ [6 Wood]" : "[6 Wood]";
+            string h7 = _activeHotbarSlot == 7 ? "▶ [7 Seed]" : "[7 Seed]";
+            string h8 = _activeHotbarSlot == 8 ? "▶ [8 Soil]" : "[8 Soil]";
+
+            string toolDesc = _activeHotbarSlot <= 4
+                ? $"{activeName} ({condPct:F0}% Cond)"
+                : activeName;
+
+            string invPrompt = GameManager.IsCreativeMode ? "[E] Creative Palette" : "[E] Inventory";
+            _minimalHotbarLabel.Text =
+                $"{h1}  {h2}  {h3}  {h4}  {h5}  {h6}  {h7}  {h8}\n" +
+                $"Selected: {toolDesc} | [L-Click] Mine | [R-Click] Place | {invPrompt} | [Tab/F5] Camera ({_cameraController?.Mode}) | [F3] Debug";
+        }
+
+        if (_debugOverlayVisible && _hudLabel != null && _snapshotBuffer != null)
         {
             int fps = (int)Engine.GetFramesPerSecond();
             string modeStr = _cameraController != null ? _cameraController.Mode.ToString() : "N/A";
@@ -1364,10 +2061,6 @@ public partial class MainWorld : Node3D
                 ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}){sprintStr} | Grounded: {_cameraController.IsGrounded} | Sim Authority: 60Hz Core"
                 : "Hero: N/A";
 
-            _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-            float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
-            var (activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass) = GetActiveStriker(workSpeed);
-
             string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
             string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
             string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
@@ -1388,21 +2081,21 @@ public partial class MainWorld : Node3D
             string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) [T to toggle weather]";
 
             _hudLabel.Text =
-                $"Project Chimera — 3D Voxel Engine & Realized Ecosystem\n" +
-                $"FPS: {fps} | Camera: {modeStr} (Press [Tab] or [H] to toggle)\n" +
+                $"Project Chimera — Infinite 3D Voxel Engine & Realized Ecosystem (Seed: {_config.SeedString} [0x{_config.Seed:X16}])\n" +
+                $"FPS: {fps} | Camera: {modeStr} (Press [Tab] or [H] to toggle) | Active Chunks: {_loadedChunkCount} (r={_config.RenderDistanceChunks})\n" +
                 $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0} | Z-Slice: {_currentSliceY:F0} (Q/E or Ctrl+Wheel) | Cutaway: {_focusAlpha * 100:F0}%\n" +
                 $"{heroKinematics}\n" +
                 $"{weatherTelemetry}\n" +
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
-                $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
+                $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
                 $"Striker Mining: {_lastMiningFeedback}\n" +
                 $"Narrator Storyteller: {_lastNarratorNarration} [Tone: {_lastNarratorEmotion}]\n" +
                 $"{_musicManager?.StatusSummary ?? ""}\n" +
-                $"Actions: [1-8] Hotbar | [R] Hone Edge | [F] Anvil Reforge | [T] Weather Cycle | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
+                $"Actions: [Esc] Pause Menu | [F3] Toggle Diagnostics | [1-8] Hotbar | [R] Hone Edge | [F] Anvil Reforge | [T] Weather Cycle | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }
@@ -1515,9 +2208,111 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");
     }
 
+    private void SetupPlacementPreview()
+    {
+        var boxMesh = new BoxMesh
+        {
+            Size = new Vector3(1.02f, 1.02f, 1.02f)
+        };
+        _previewMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.2f, 0.95f, 1.0f, 0.40f), // Glowing neon cyan
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+        _placementPreviewBox = new MeshInstance3D
+        {
+            Name = "PlacementPreviewBox",
+            Mesh = boxMesh,
+            MaterialOverride = _previewMaterial,
+            Visible = false
+        };
+        AddChild(_placementPreviewBox);
+    }
+
+    private void UpdatePlacementPreview()
+    {
+        if (_placementPreviewBox == null || _cameraController?.Camera == null || _voxelWorld == null)
+            return;
+
+        // Hide preview if modal menus are open
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused)
+        {
+            _placementPreviewBox.Visible = false;
+            return;
+        }
+
+        var cam = _cameraController.Camera;
+        SVector3 origin;
+        SVector3 dir;
+        float maxDist;
+
+        if (_cameraController.Mode == CameraMode.CommanderOrbit)
+        {
+            var viewport = GetViewport();
+            var mousePos = viewport.GetMousePosition();
+            var rayOrigin = cam.ProjectRayOrigin(mousePos);
+            var rayNormal = cam.ProjectRayNormal(mousePos);
+            origin = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
+            dir = new SVector3(rayNormal.X, rayNormal.Y, rayNormal.Z);
+            maxDist = 160.0f;
+        }
+        else
+        {
+            var camPos = cam.GlobalPosition;
+            var camFwd = -cam.GlobalTransform.Basis.Z;
+            origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
+            dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
+            maxDist = _cameraController.Mode == CameraMode.HeroThirdPerson
+                ? 8.0f + _cameraController.ThirdPersonDistance
+                : 8.0f;
+        }
+
+        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
+        {
+            bool isTargetVoxelOrder = _cameraController.Mode == CameraMode.CommanderOrbit &&
+                                      _architectMenu != null &&
+                                      _architectMenu.CurrentSelection.IsOrder;
+
+            if (isTargetVoxelOrder)
+            {
+                _placementPreviewBox.GlobalPosition = new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f);
+                if (_previewMaterial != null)
+                {
+                    _previewMaterial.AlbedoColor = new Color(1.0f, 0.75f, 0.15f, 0.45f); // Amber designation highlight
+                }
+            }
+            else
+            {
+                // Position preview box at the placement voxel face
+                var (px, py, pz) = hit.PlacementVoxel;
+                _placementPreviewBox.GlobalPosition = new Vector3(px + 0.5f, py + 0.5f, pz + 0.5f);
+                if (_previewMaterial != null)
+                {
+                    _previewMaterial.AlbedoColor = new Color(0.2f, 0.95f, 1.0f, 0.40f); // Glowing neon cyan
+                }
+            }
+            _placementPreviewBox.Visible = true;
+        }
+        else
+        {
+            _placementPreviewBox.Visible = false;
+        }
+    }
+
     public override void _ExitTree()
     {
+        SavePlayerSession();
         _simCts?.Cancel();
+        try
+        {
+            _simTask?.Wait(500);
+        }
+        catch (Exception)
+        {
+            // Ignore TaskCanceledException
+        }
         _simCts?.Dispose();
         _directorOrchestrator?.Dispose();
         _rumblePlayback = null;
@@ -1525,5 +2320,23 @@ public partial class MainWorld : Node3D
         {
             _rumblePlayer.Stop();
         }
+        base._ExitTree();
+    }
+
+    private void SavePlayerSession()
+    {
+        if (_cameraController == null) return;
+        var pos = _cameraController.HeroPosition;
+        var state = new PlayerSessionState(
+            _config.Seed,
+            pos.X,
+            pos.Y,
+            pos.Z,
+            0.0f,
+            0.0f,
+            _activeHotbarSlot,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        );
+        PlayerSessionPersistence.SaveSession(in state);
     }
 }

@@ -242,10 +242,24 @@ classDiagram
     class PawnJobDriver3D {
         +PawnJobKind CurrentJob
         +Vector3 CurrentGoalPosition
+        +ArchitectDesignationOrder ActiveOrder
+        +int QueuedDesignationCount
         +bool IsInteractingAtGoal
+        +EnqueueDesignation(in ArchitectDesignationOrder order) bool
+        +TryStartNextQueuedDesignation(pathfinder, volume, pos, tick) bool
         +EvaluateHighestPriorityJob(needTracker, breakSystem, out utility) PawnJobKind
         +StartJob(job, goal, pathfinder, volume, pos, tick) bool
-        +StepJobMicroTick(tick, volume, in health, needTracker, ref pos, ref vel, out legSwing, out armSwing) void
+        +StepJobMicroTick(tick, volume, voxelWorld, in health, needTracker, ref pos, ref vel, out legSwing, out armSwing, out worldModified) void
+    }
+
+    class ArchitectDesignationOrder {
+        <<struct>>
+        +PawnJobKind JobKind
+        +int TargetX
+        +int TargetY
+        +int TargetZ
+        +MaterialId BuildMaterial
+        +Vector3 TargetVoxelCenter
     }
 
     class PawnSensoryPerception {

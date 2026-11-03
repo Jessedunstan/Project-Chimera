@@ -166,3 +166,22 @@ Procedural chunk generation must adhere to the 4-tier stratigraphic column:
 * **Historical Figures (HF):** Lineage ID, birth/death ticks, personality sphere affinities, combat victories, titles.
 * **Historical Events:**
   - `FieldBattle`, `SiteConquest`, `ArtifactCreated`, `DiplomaticTruce`, `CreatureSighting`, `DynastyExtinction`.
+
+---
+
+## 4. Minecraft Java Core & Voxel Block Damage / Cracking Specifications
+
+### 4.1 Progressive 10-Stage Block Cracking (`destroy_stage_0` .. `destroy_stage_9`)
+* **Excavation Continuum to Discrete Stage Mapping:**
+  - In `Chimera.Core`, `VoxelWorld.MineVoxelWithStriker` evaluates applied shear stress $\tau = \frac{p \cdot s}{A \cdot \Delta t}$ against Dwarf Fortress material yield and fracture tensors (`ShearYield`, `ShearFracture`) and records persistent sub-fracture plastic strain in `Voxel.CustomData` (bits `0..5`, quantum `0..63`).
+  - The normalized excavation progress $P \in [0.0, 1.0]$ maps to the 10 canonical Minecraft destroy stages via:
+  $$\text{u\_damage\_stage} = \text{clamp}(\lfloor P \times 10.0 \rfloor, 0, 9) \quad \text{for } P > 0$$
+* **3D Overlay & Greedy Mesh Compatibility:**
+  - Because `GreedyVoxelMesher` merges coplanar $1 \times 1$ faces into larger $W \times H$ quads, per-chunk material uniforms cannot isolate a single damaged voxel without splitting the greedy mesh.
+  - Instead, an active `MiningOverlayNode3D` binds a $1.006\text{ m}$ overlay box (`voxel_damage_crack.gdshader`) directly to `(targetX + 0.5, targetY + 0.5, targetZ + 0.5)`, quantizing face UVs to a $16 \times 16$ texel grid and propagating Voronoi micro-fissures radially from the block center as `u_damage_stage` advances from `0` to `9`.
+* **Acoustic Impedance Strike Pitch & Paletted Rock Chips:**
+  - Longitudinal acoustic wave speed in the struck voxel material:
+  $$c = \sqrt{\frac{E}{\rho}} \in [400\text{ m/s}, 7500\text{ m/s}]$$
+  - Audio strike pitch multiplier scales around reference crustal rock ($c_0 = 4000\text{ m/s}$):
+  $$\text{PitchScale} = \text{clamp}\left(\sqrt{\frac{c}{4000\text{ m/s}}}, 0.55, 1.85\right)$$
+  - Particle rock chips sample `VoxelColorPalette.GetBaseColor(targetMaterial)` and eject along the raycast `HitNormal`.

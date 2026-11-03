@@ -52,6 +52,17 @@ To achieve high rendering performance with large voxel landscapes:
 
 ---
 
+## 2.1 Infinite Minecraft-Scale Streaming & Seed Worldgen
+
+Project Chimera implements a dynamic, infinite voxel space powered by continuous streaming:
+- **`WorldConfig.cs`:** Pure C# immutable configuration encapsulating 64-bit integer seeds, alphanumeric string seed hashing (SHA-256 $\to$ uint64), active chunk render distances ($r = 4..14$), cavern void multipliers, and water horizon elevations.
+- **`VoxelChunkStreamer.cs`:** High-performance chunk loading/unloading manager. Tracks player position $(cx, cz)$ and maintains dynamic loading rings sorted nearest-first. Chunks exceeding `UnloadDistanceChunks` are gracefully retired from memory to prevent heap cliffs.
+- **Dynamic Chunk Recycling:** `VoxelWorldPresentation.UnloadChunkMesh(coord)` frees and removes distant Godot scene tree nodes while `ApplyChunkMesh` rate-limits new GPU ArrayMesh uploads to guarantee consistent 60 Hz frame rates.
+- **Main Menu System (`MainMenu.tscn` / `MainMenu.cs`):** Full-screen startup UI with seed text input, `🎲 Randomize` cryptographic seed generation, render distance sliders, and seamless world launching via `GameManager`.
+- **In-Game Pause Overlay (`Esc` Key):** Interactive pause menu reporting live seed telemetry, active streamed chunk count, and instant return to the main menu.
+
+---
+
 ## 3. Custom Multi-Spectrum Shader (`voxel_terrain.gdshader`)
 
 Terrain rendering utilizes a custom GLSL shader that responds dynamically to continuous simulation sliders:
@@ -61,6 +72,16 @@ Terrain rendering utilizes a custom GLSL shader that responds dynamically to con
 2. **Bioluminescence:** Directly samples entity emission intensity uniforms $[0.0, 1.0]$.
 3. **Chromatic Adaptation:** Blends creature and foliage color towards ambient background voxels.
 4. **Wetness & Flood Specularity:** Reflectivity and roughness uniforms scale with Rain Hazard Cycle flood depth.
+
+---
+
+## 2.2 Tactile Voxel Shaders & 3D Placement Preview Cursor
+To eliminate flat plastic surfaces and clarify discrete block boundaries:
+- **1x1 Block Outer Grout Lines:** Procedural grout seams (`smoothstep(0.0, 0.045, min_edge)`) delineate individual $1\times 1$ voxel faces even across large greedy-meshed planes.
+- **Tactile Chamfer Bevels:** Directional edge shading (`smoothstep(0.045, 0.16, min_edge)`) gives flat block faces authentic 3D depth and shadows.
+- **Running Bond Brick Masonry:** Vertical stone and fortification walls feature a $2:1$ running bond brick mortar pattern with staggered rows (`mod(row, 2.0) * 0.5`).
+- **Surface Micro-Grain:** Procedural noise eliminates flat artificial coloring.
+- **3D Glowing Placement Preview Box:** `MainWorld.cs` renders a $1.02\text{ m}$ translucent cyan wireframe cube snapping dynamically to `hit.PlacementVoxel`, providing instant visual confirmation before right-clicking to place blocks.
 
 ---
 
@@ -92,11 +113,12 @@ Provides dual operational perspectives powered by the **Authoritative Simulation
 
 ### Mining, Block Placement & Subterranean Crop Agriculture:
 - **Left Mouse Click:** Raycasts via 3D DDA (`VoxelRaycast`), evaluates physical strike using `UniversalKineticStriker` with the active striker geometry, marks chunk dirty, and enqueues edit for simulation worker thread execution.
-- **Right Mouse Click:** Raycasts via 3D DDA to identify `PlacementVoxel` (adjacent air cell):
+- **Right Mouse Click:** Raycasts via 3D DDA to identify `PlacementVoxel` (adjacent air cell) and validates target geometry via `VoxelPlacementRules` (`ValidateTarget` ensuring face-adjacent unoccupied air and `CellOverlapsBody` preventing block placement inside the hero's 3D bounding box):
   - **Slots [1-5]: Fortification Construction:** Places solid rock blocks (`RockLimestone`, `RockSandstone`, `RockGranite`, `RockBasalt`).
   - **Slot [6]: Carpentry Timber Construction:** Places `WoodOak` timber blocks.
-  - **Slot [7]: Subterranean Agriculture:** Plants `FloraPlumpHelmet` spores. Verifies floor substrate beneath (`wy - 1`): requires `MudSiltDepth >= LightDust` or native Soil (`MaterialCategory.Soil`). If floor is bare dry rock, planting is rejected with HUD feedback.
+  - **Slot [7]: Subterranean Agriculture:** Plants bioluminescent `FloraPlumpHelmet` spores (`bioluminescence: 80`) and registers flora growth on the simulation worker thread (`FloraOffset = (-64, -64, -64)`). Verifies floor substrate beneath (`wy - 1`): requires `MudSiltDepth >= LightDust` or native Soil (`MaterialCategory.Soil`). If floor is bare dry rock, planting is rejected with HUD feedback.
   - **Slot [8]: Agricultural Soil:** Places fertile `SoilLoam` blocks for subterranean terracing.
+- **Subterranean Cavern Carving (`CavernRegionCarver`) & Hydrology Breach Coupling (`SubterraneanHydrologyCoupler`):** `MainWorld.GenerateInitialWorld` generates the solid surface geological mantle across chunks `Y: 0..6`, then invokes `CavernRegionCarver.CarveRegion` across `Y: -4..4` to carve Cavern Layer 1 (Spore Forest, world $Y = -9..11$) and Cavern Layer 2 (Sunken Sea with `LiquidWater` basins, world $Y = -39..-14$) beneath the surface at natural geothermal temperatures ($\le 318\text{ K}$). Dynamic chunk streaming (`VoxelChunkStreamer`) executes on the 60 Hz simulation worker thread (with `_retiredChunkMeshes` drained on the Godot main thread and `_chunkSyncLock` guarding `VoxelWorld._chunks`), and `VoxelWorld.GenerateSingleChunk` uses `CavernRegionCarver.CarveChunk` for `coord.Y <= 0` to maintain seamless cavern parity. `SubterraneanHydrologyCoupler` seeds `DfSubterraneanHydrologyEngine` ($64 \times 64 \times 64$ at offset $(-32, -48, -32)$) from `VoxelWorld`; mining a Sunken Sea retaining wall triggers `NotifyVoxelMined` and 10 Hz pressurized 0–7 flood propagation (`SynchronizeToVoxelWorld` with $16\times$ run-length chunk caching), while right-clicking stone blocks into flooded cells via `VoxelWorld.PlaceOrSealVoxel` and `NotifySolidVoxelPlaced` displaces fluid and seals the breach. Commander Z-level slice controls (`PageUp`/`PageDown` and `Ctrl+MouseWheel`) reach down to $Y = -64$.
 - **Continuous 8-Slot Hotbar:** Controlled via keys `[1]` through `[8]`.
 - **Metallurgy & Tool Maintenance:**
   - `[R]` Hone Edge with Whetstone: Restores sharpness ratio ($S = S_0$) with $-0.05\%$ abrasive grinding mass loss.
@@ -147,3 +169,25 @@ The contact combat presentation architecture bridges Dwarf Fortress anatomical w
   - **Arterial Hemorrhage:** Dynamic pulsating systolic bleed uniform (`u_bleed_intensity`, `u_pulse_frequency`).
 
 - **Procedural Seismic Audio Generator (`AudioStreamGenerator`):** Synthesizes low-frequency rumble (30-60 Hz modulated brownian noise) scaled to `TremorIntensity` and kinetic crush force without external audio asset dependencies, executing safely in headless mode.
+
+---
+
+## 7. Dynamic Chunk Mesh Recycling & Main Menu World Creator
+
+### 1. `VoxelChunkNode` Presentation Mesh Pooling
+To avoid costly scene-tree churn and garbage collection allocations when navigating infinite landscapes:
+- [`VoxelWorldPresentation`](../../src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs) maintains a recycling queue of idle `VoxelChunkNode` instances (`_recycledNodes`).
+- When chunks exit the unload distance boundary, `UnloadChunkMesh` clears the mesh arrays, resets collision shapes, hides the node, and enqueues it to the pool instead of invoking `QueueFree()`.
+- Newly generated chunks reuse pooled nodes, dramatically smoothing frame rates and eliminating memory spikes during high-speed camera traversal.
+
+### 2. Main Menu World Creator (`MainMenu.tscn` / `MainMenu.cs`)
+- Alphanumeric seed input supporting arbitrary string seeds, numeric seeds, or names.
+- Cryptographic 🎲 Randomize button generating high-entropy seeds.
+- Interactive parameter sliders for Render Distance (4 to 12 chunks), Subterranean Cavern Scale (0.5x to 2.0x), and Water Horizon Elevation (30m to 70m).
+- Real-time 64-bit SHA-256 seed telemetry label (`0x...`).
+- Seamless world launch transition via [`GameManager.LaunchWorld`](../../src/Chimera.Presentation.Godot/Scripts/Game/GameManager.cs).
+
+### 3. In-Game Esc Pause Menu & Telemetry
+- Pressing `[Esc]` toggles the modal pause overlay and restores the visible mouse cursor for menu navigation.
+- Live telemetry displays current World Seed, active Render Distance, live active streamed chunk count, and presentation mesh recycling metrics.
+- "▶ Resume Simulation" restores camera capture; "🏠 Return to Main Menu" cleanly terminates background simulation worker threads and transitions back to `MainMenu.tscn`.

@@ -19,7 +19,7 @@ public sealed class VoxelChunk : IVoxelVolume
     private readonly Voxel[] _voxels;
     private int _nonAirCount;
 
-    public ChunkCoord Coord { get; }
+    public ChunkCoord Coord { get; private set; }
     public bool IsDirty { get; set; } = true;
 
     /// <summary>
@@ -130,14 +130,11 @@ public sealed class VoxelChunk : IVoxelVolume
                     }
                     else
                     {
-                        // Geothermal gradient: ~25 K/km depth + base surface temperature
-                        ushort tempK = (ushort)Math.Clamp(293 + Math.Max(0, 100 - worldY) / 2, 250, 1500);
-
-                        // If volcanic or deep magma core, high temperature
-                        if (sample.LayerType == StratigraphicLayerType.PlutonicCore)
-                        {
-                            tempK = 1350; // Magmatic glow
-                        }
+                        // Natural surface & crustal strata stay at room temperature (293 K) so material albedos remain true;
+                        // deep plutonic magma core glows at 1350 K.
+                        ushort tempK = sample.LayerType == StratigraphicLayerType.PlutonicCore
+                            ? (ushort)1350
+                            : Voxel.StandardRoomTemperatureK;
 
                         // Vein bioluminescent / metallic glow indicator
                         byte bioluminescence = 0;
@@ -314,5 +311,14 @@ public sealed class VoxelChunk : IVoxelVolume
         Array.Fill(_voxels, Voxel.Air);
         _nonAirCount = 0;
         IsDirty = true;
+    }
+
+    /// <summary>
+    /// Resets this chunk with a new coordinate and clears voxels back to Air for pool recycling.
+    /// </summary>
+    public void Reset(ChunkCoord newCoord)
+    {
+        Coord = newCoord;
+        Clear();
     }
 }

@@ -188,23 +188,64 @@ public class ContractsAndArchitectureTests
         string godotProjPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Chimera.Presentation.Godot.csproj");
         Assert.True(System.IO.File.Exists(godotProjPath), $"Godot project file must exist at {godotProjPath}");
 
+        string portableDotnet = @"C:\Users\para-\chimera_tools\dotnet\dotnet.exe";
+        string dotnetExe = System.IO.File.Exists(portableDotnet) ? portableDotnet : "dotnet";
         var psi = new System.Diagnostics.ProcessStartInfo
         {
-            FileName = "dotnet",
-            Arguments = $"build \"{godotProjPath}\" --no-restore -c Debug",
+            FileName = dotnetExe,
+            Arguments = $"build \"{godotProjPath}\" --no-restore -c Debug /p:UseSharedCompilation=false /nr:false",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
 
-        using var process = System.Diagnostics.Process.Start(psi);
-        Assert.NotNull(process);
+        using var process = new System.Diagnostics.Process { StartInfo = psi };
+        var stdoutBuilder = new System.Text.StringBuilder();
+        var stderrBuilder = new System.Text.StringBuilder();
 
-        string stdout = process.StandardOutput.ReadToEnd();
-        string stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit(15000);
+        process.OutputDataReceived += (_, e) => { if (e.Data != null) stdoutBuilder.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null) stderrBuilder.AppendLine(e.Data); };
+
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        bool exited = process.WaitForExit(30000);
+        if (!exited)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            Assert.Fail("Chimera.Presentation.Godot build timed out after 30 seconds.");
+        }
+
+        string stdout = stdoutBuilder.ToString();
+        string stderr = stderrBuilder.ToString();
 
         Assert.True(process.ExitCode == 0, $"Chimera.Presentation.Godot failed to build with exit code {process.ExitCode}:\n{stdout}\n{stderr}");
+    }
+
+    [Fact]
+    public void VoxelPrimacyAndArchitectureInvariants_AreStrictlyEnforced()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+        // 1. Core SpawnPointResolver and VoxelShelterBuilder must exist in Core
+        string spawnResolverPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "SpawnPointResolver.cs");
+        string shelterBuilderPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
+        string playerPersistencePath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Game", "PlayerSessionPersistence.cs");
+
+        Assert.True(System.IO.File.Exists(spawnResolverPath), "SpawnPointResolver.cs must exist in Core");
+        Assert.True(System.IO.File.Exists(shelterBuilderPath), "VoxelShelterBuilder.cs must exist in Core");
+        Assert.True(System.IO.File.Exists(playerPersistencePath), "PlayerSessionPersistence.cs must exist in Godot Presentation");
+
+        // 2. MainWorld.cs must not contain hardcoded fake shelter primitive meshes
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+
+        Assert.DoesNotContain("SetupShelterVisual", mainWorldCode);
+        Assert.DoesNotContain("ShelterDoor", mainWorldCode);
+        Assert.Contains("VoxelShelterBuilder.ConstructShelter", mainWorldCode);
+        Assert.Contains("SpawnPointResolver.FindSafeSurfaceSpawn", mainWorldCode);
+        Assert.Contains("PlayerSessionPersistence.TryLoadSession", mainWorldCode);
     }
 }

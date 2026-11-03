@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Hydrology;
@@ -320,7 +320,8 @@ public sealed class DfSubterraneanHydrologyEngine
                     {
                         if (y > 0 && _cells[GetIndex(x, y - 1, z)].IsSolid)
                         {
-                            cell.MudSiltLevel = (byte)Math.Min(3, cell.MudSiltLevel + 1);
+                            cell.MudSiltLevel = (byte)MudSiltDepth.ArableSporeSoil;
+                            _cells[GetIndex(x, y - 1, z)].MudSiltLevel = (byte)MudSiltDepth.ArableSporeSoil;
                             cell.IsDamp = false;
                         }
                     }
@@ -355,7 +356,7 @@ public sealed class DfSubterraneanHydrologyEngine
                         int wz = z + offsetZ;
 
                         Voxel floorVoxel = voxelWorld.GetVoxel(wx, wy, wz);
-                        if (!floorVoxel.IsAir)
+                        if (floorVoxel.IsSolid && floorVoxel.CustomData.MudSiltLevel < cell.MudSiltLevel)
                         {
                             voxelWorld.SetVoxel(wx, wy, wz, floorVoxel.WithMudSiltLevel(cell.MudSiltLevel));
                             syncedCount++;

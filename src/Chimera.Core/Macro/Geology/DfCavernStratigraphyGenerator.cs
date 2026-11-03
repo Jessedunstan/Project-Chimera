@@ -73,10 +73,14 @@ public readonly struct DfStratumSample
 public sealed class DfCavernStratigraphyGenerator
 {
     private readonly ulong _worldSeed;
+    private readonly float _cavernScale;
 
-    public DfCavernStratigraphyGenerator(ulong worldSeed)
+    public float CavernScale => _cavernScale;
+
+    public DfCavernStratigraphyGenerator(ulong worldSeed, float cavernScale = 1.0f)
     {
         _worldSeed = worldSeed;
+        _cavernScale = Math.Clamp(cavernScale, 0.2f, 3.0f);
     }
 
     /// <summary>
@@ -193,7 +197,7 @@ public sealed class DfCavernStratigraphyGenerator
         // Cavern 1: y 75 to 95
         if (IsCavernZone(y, out DfStratumLayerType cavernLayer))
         {
-            float caveNoise = DeterministicNoise3D(x * 0.035f, y * 0.05f, z * 0.035f, _worldSeed + 888UL);
+            float caveNoise = DeterministicNoise3D(x * (0.035f / _cavernScale), y * 0.05f, z * (0.035f / _cavernScale), _worldSeed + 888UL);
             if (caveNoise > 0.15f) // Open hollow cavern space
             {
                 DfCavernBiomeType biome = cavernLayer switch

@@ -36,11 +36,22 @@ public sealed class VoxelWorld : IVoxelVolume
 
     private static readonly Comparison<ChunkCoord> DirtyOrderComparison = CompareYZX;
 
+    private readonly object _chunkSyncLock = new();
     private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
+    private readonly Stack<VoxelChunk> _chunkPool = new();
     private readonly List<ChunkCoord> _dirtyScratch = new();
 
     /// <summary>Number of chunks currently resident in the world.</summary>
-    public int ChunkCount => _chunks.Count;
+    public int ChunkCount
+    {
+        get { lock (_chunkSyncLock) return _chunks.Count; }
+    }
+
+    /// <summary>Number of recyclable chunks stored in the memory pool for zero-allocation streaming.</summary>
+    public int PooledChunkCount
+    {
+        get { lock (_chunkSyncLock) return _chunkPool.Count; }
+    }
 
     /// <summary>Read-only view of the resident chunks (iteration order is NOT deterministic; sort if needed).</summary>
     public IReadOnlyDictionary<ChunkCoord, VoxelChunk> Chunks => _chunks;
@@ -60,7 +71,12 @@ public sealed class VoxelWorld : IVoxelVolume
     public Voxel GetVoxel(int x, int y, int z)
     {
         ChunkCoord coord = WorldToChunk(x, y, z, out int lx, out int ly, out int lz);
-        return _chunks.TryGetValue(coord, out VoxelChunk? chunk) ? chunk.GetVoxel(lx, ly, lz) : Voxel.Air;
+        VoxelChunk? chunk;
+        lock (_chunkSyncLock)
+        {
+            _chunks.TryGetValue(coord, out chunk);
+        }
+        return chunk != null ? chunk.GetVoxel(lx, ly, lz) : Voxel.Air;
     }
 
     /// <summary>
@@ -71,14 +87,18 @@ public sealed class VoxelWorld : IVoxelVolume
     {
         ChunkCoord coord = WorldToChunk(worldX, worldY, worldZ, out int lx, out int ly, out int lz);
 
-        if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+        VoxelChunk? chunk;
+        lock (_chunkSyncLock)
         {
-            if (voxel.IsAir)
+            if (!_chunks.TryGetValue(coord, out chunk))
             {
-                return false; // Unloaded space is already Air.
-            }
+                if (voxel.IsAir)
+                {
+                    return false; // Unloaded space is already Air.
+                }
 
-            chunk = GetOrCreateChunk(coord);
+                chunk = GetOrCreateChunk(coord);
+            }
         }
 
         if (!chunk.SetVoxel(lx, ly, lz, voxel))
@@ -323,22 +343,116 @@ public sealed class VoxelWorld : IVoxelVolume
         return SetVoxel(worldX, worldY, worldZ, voxel);
     }
 
-    /// <summary>Returns the chunk at <paramref name="coord"/>, creating an empty (dirty) chunk if absent.</summary>
-    public VoxelChunk GetOrCreateChunk(ChunkCoord coord)
+    /// <summary>
+    /// Places a solid voxel at WORLD coordinates, replacing Air or displacing permeable fluid (<see cref="Voxel.IsFluid"/>)
+    /// so players can seal subterranean water/magma breaches. Rejects placement if the target cell is already solid
+    /// or if <paramref name="material"/> is non-solid.
+    /// </summary>
+    public bool PlaceOrSealVoxel(int worldX, int worldY, int worldZ, MaterialId material, out bool displacedFluid)
     {
-        if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+        displacedFluid = false;
+        if (material == MaterialId.None || material == MaterialId.LiquidWater || material == MaterialId.LiquidMagma)
         {
-            chunk = new VoxelChunk(coord);
-            _chunks.Add(coord, chunk);
+            return false;
         }
 
-        return chunk;
+        Voxel current = GetVoxel(worldX, worldY, worldZ);
+        if (current.IsSolid)
+        {
+            return false;
+        }
+
+        displacedFluid = current.IsFluid;
+        return SetVoxel(worldX, worldY, worldZ, Voxel.CreateSolid(material));
+    }
+
+    /// <summary>Returns the chunk at <paramref name="coord"/>, creating or reusing a pooled chunk if absent.</summary>
+    public VoxelChunk GetOrCreateChunk(ChunkCoord coord)
+    {
+        lock (_chunkSyncLock)
+        {
+            if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+            {
+                if (_chunkPool.Count > 0)
+                {
+                    chunk = _chunkPool.Pop();
+                    chunk.Reset(coord);
+                }
+                else
+                {
+                    chunk = new VoxelChunk(coord);
+                }
+                _chunks.Add(coord, chunk);
+            }
+
+            return chunk;
+        }
     }
 
     /// <summary>Tries to fetch a resident chunk without creating it.</summary>
     public bool TryGetChunk(ChunkCoord coord, [NotNullWhen(true)] out VoxelChunk? chunk)
     {
-        return _chunks.TryGetValue(coord, out chunk);
+        lock (_chunkSyncLock)
+        {
+            return _chunks.TryGetValue(coord, out chunk);
+        }
+    }
+
+    /// <summary>
+    /// Unloads and removes a resident chunk from memory, returning it to the recycling pool and dirtying resident neighbors.
+    /// Returns true if the chunk was present and removed.
+    /// </summary>
+    public bool UnloadChunk(ChunkCoord coord)
+    {
+        lock (_chunkSyncLock)
+        {
+            if (_chunks.Remove(coord, out VoxelChunk? removedChunk))
+            {
+                removedChunk.Reset(default);
+                _chunkPool.Push(removedChunk);
+
+                // Dirty adjacent face-neighbors so their border faces are updated
+                MarkDirtyIfPresent(coord.Step(-1, 0, 0));
+                MarkDirtyIfPresent(coord.Step(1, 0, 0));
+                MarkDirtyIfPresent(coord.Step(0, -1, 0));
+                MarkDirtyIfPresent(coord.Step(0, 1, 0));
+                MarkDirtyIfPresent(coord.Step(0, 0, -1));
+                MarkDirtyIfPresent(coord.Step(0, 0, 1));
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy and subterranean caverns.
+    /// </summary>
+    public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        ArgumentNullException.ThrowIfNull(cavernGen);
+
+        var chunk = GetOrCreateChunk(coord);
+        chunk.PopulateFromStratigraphy(stratigraphy);
+        if (coord.Y <= 0)
+        {
+            CavernRegionCarver.CarveChunk(
+                chunk,
+                cavernGen,
+                CavernRegionCarver.DefaultCavernDepthOffset,
+                CavernRegionCarver.DefaultDeepCrustMaxWorldY);
+        }
+
+        // Dirty resident neighbors
+        MarkDirtyIfPresent(coord.Step(-1, 0, 0));
+        MarkDirtyIfPresent(coord.Step(1, 0, 0));
+        MarkDirtyIfPresent(coord.Step(0, -1, 0));
+        MarkDirtyIfPresent(coord.Step(0, 1, 0));
+        MarkDirtyIfPresent(coord.Step(0, 0, -1));
+        MarkDirtyIfPresent(coord.Step(0, 0, 1));
+
+        return chunk;
     }
 
     /// <summary>
@@ -433,11 +547,14 @@ public sealed class VoxelWorld : IVoxelVolume
         ArgumentNullException.ThrowIfNull(output);
 
         _dirtyScratch.Clear();
-        foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in _chunks)
+        lock (_chunkSyncLock)
         {
-            if (pair.Value.IsDirty)
+            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in _chunks)
             {
-                _dirtyScratch.Add(pair.Key);
+                if (pair.Value.IsDirty)
+                {
+                    _dirtyScratch.Add(pair.Key);
+                }
             }
         }
 
@@ -451,16 +568,24 @@ public sealed class VoxelWorld : IVoxelVolume
         for (int i = 0; i < _dirtyScratch.Count; i++)
         {
             ChunkCoord coord = _dirtyScratch[i];
-            VoxelChunk chunk = _chunks[coord];
+            VoxelChunk? chunk;
+            ChunkNeighborhood neighborhood;
+            lock (_chunkSyncLock)
+            {
+                if (!_chunks.TryGetValue(coord, out chunk))
+                {
+                    continue;
+                }
 
-            var neighborhood = new ChunkNeighborhood(
-                chunk,
-                neighborNegX: FindChunk(coord.Step(-1, 0, 0)),
-                neighborPosX: FindChunk(coord.Step(1, 0, 0)),
-                neighborNegY: FindChunk(coord.Step(0, -1, 0)),
-                neighborPosY: FindChunk(coord.Step(0, 1, 0)),
-                neighborNegZ: FindChunk(coord.Step(0, 0, -1)),
-                neighborPosZ: FindChunk(coord.Step(0, 0, 1)));
+                neighborhood = new ChunkNeighborhood(
+                    chunk,
+                    neighborNegX: FindChunk(coord.Step(-1, 0, 0)),
+                    neighborPosX: FindChunk(coord.Step(1, 0, 0)),
+                    neighborNegY: FindChunk(coord.Step(0, -1, 0)),
+                    neighborPosY: FindChunk(coord.Step(0, 1, 0)),
+                    neighborNegZ: FindChunk(coord.Step(0, 0, -1)),
+                    neighborPosZ: FindChunk(coord.Step(0, 0, 1)));
+            }
 
             var mesh = new ChunkMeshData();
             mesher.GenerateMesh(chunk, mesh, neighborhood);
@@ -477,11 +602,14 @@ public sealed class VoxelWorld : IVoxelVolume
     public int CountDirty()
     {
         int count = 0;
-        foreach (VoxelChunk chunk in _chunks.Values)
+        lock (_chunkSyncLock)
         {
-            if (chunk.IsDirty)
+            foreach (VoxelChunk chunk in _chunks.Values)
             {
-                count++;
+                if (chunk.IsDirty)
+                {
+                    count++;
+                }
             }
         }
 
@@ -541,14 +669,20 @@ public sealed class VoxelWorld : IVoxelVolume
 
     private VoxelChunk? FindChunk(ChunkCoord coord)
     {
-        return _chunks.TryGetValue(coord, out VoxelChunk? chunk) ? chunk : null;
+        lock (_chunkSyncLock)
+        {
+            return _chunks.TryGetValue(coord, out VoxelChunk? chunk) ? chunk : null;
+        }
     }
 
     private void MarkDirtyIfPresent(ChunkCoord coord)
     {
-        if (_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+        lock (_chunkSyncLock)
         {
-            chunk.IsDirty = true;
+            if (_chunks.TryGetValue(coord, out VoxelChunk? chunk))
+            {
+                chunk.IsDirty = true;
+            }
         }
     }
 

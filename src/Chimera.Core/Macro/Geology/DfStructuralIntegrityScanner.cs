@@ -65,7 +65,10 @@ public static class DfStructuralIntegrityScanner
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    public readonly record struct CollapsingVoxelRecord(int X, int Y, int Z, MaterialId Material);
+    public readonly record struct CollapsingVoxelRecord(int X, int Y, int Z, MaterialId Material) : IComparable<CollapsingVoxelRecord>
+    {
+        public int CompareTo(CollapsingVoxelRecord other) => Y.CompareTo(other.Y);
+    }
 
     /// <summary>
     /// Computes the maximum safe unsupported overhang span (in meters / voxels) for a rock ceiling beam.
@@ -458,7 +461,7 @@ public static class DfStructuralIntegrityScanner
         }
 
         // 4. Sort collapsing blocks by Y ascending (lowest Y falls and settles first)
-        Array.Sort(buffers.Collapsing, 0, collapsingCount, CollapsingComparer.Instance);
+        buffers.Collapsing.AsSpan(0, collapsingCount).Sort();
 
         // 5. Execute Cave-In Collapses & Debris Placement
         int eventsWritten = 0;

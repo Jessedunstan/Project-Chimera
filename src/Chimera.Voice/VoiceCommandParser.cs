@@ -141,13 +141,13 @@ public sealed class VoiceCommandParser
                     parameterValue: 1.0f,
                     parameterKey: "EmergencyShelterEvacuation",
                     new PerformanceScriptRecord(
-                        speakerRoleOrId: "OmniscientNarrator",
-                        voiceProfile: "dark_poetic_narrator",
-                        dialogueText: "Commander directs all hands to seek immediate refuge within fortified shelter dens.",
-                        emotionTag: "urgent",
-                        speechRate: 1.15f,
-                        pitchScale: 1.0f,
-                        isSpatial3D: false
+                        "OmniscientNarrator",
+                        "dark_poetic_narrator",
+                        "Commander directs all hands to seek immediate refuge within fortified shelter dens.",
+                        "urgent",
+                        1.15f,
+                        1.0f,
+                        false
                     )
                 );
                 return true;
@@ -160,13 +160,13 @@ public sealed class VoiceCommandParser
                     parameterValue: 1.0f,
                     parameterKey: "VoiceDirectedExcavation",
                     new PerformanceScriptRecord(
-                        speakerRoleOrId: "OmniscientNarrator",
-                        voiceProfile: "dark_poetic_narrator",
-                        dialogueText: $"Excavation order verified at target coordinates ({cmd.TargetX}, {cmd.TargetY}, {cmd.TargetZ}).",
-                        emotionTag: "neutral",
-                        speechRate: 1.0f,
-                        pitchScale: 1.0f,
-                        isSpatial3D: false
+                        "OmniscientNarrator",
+                        "dark_poetic_narrator",
+                        $"Excavation order verified at target coordinates ({cmd.TargetX}, {cmd.TargetY}, {cmd.TargetZ}).",
+                        "neutral",
+                        1.0f,
+                        1.0f,
+                        false
                     )
                 );
                 return true;
@@ -179,13 +179,13 @@ public sealed class VoiceCommandParser
                     parameterValue: 1.0f,
                     parameterKey: "VoiceDirectedCropPlanting",
                     new PerformanceScriptRecord(
-                        speakerRoleOrId: "OmniscientNarrator",
-                        voiceProfile: "dark_poetic_narrator",
-                        dialogueText: "Subterranean fungal spore planting initiated upon arable cavern floor silt.",
-                        emotionTag: "hopeful",
-                        speechRate: 1.0f,
-                        pitchScale: 1.0f,
-                        isSpatial3D: false
+                        "OmniscientNarrator",
+                        "dark_poetic_narrator",
+                        "Subterranean fungal spore planting initiated upon arable cavern floor silt.",
+                        "hopeful",
+                        1.0f,
+                        1.0f,
+                        false
                     )
                 );
                 return true;
@@ -198,13 +198,13 @@ public sealed class VoiceCommandParser
                     parameterValue: 0.5f,
                     parameterKey: "VoiceRequestedTacticalReport",
                     new PerformanceScriptRecord(
-                        speakerRoleOrId: "OmniscientNarrator",
-                        voiceProfile: "dark_poetic_narrator",
-                        dialogueText: "Fortress structural integrity holding. Diluvian cycles monitored. All pawns report ready.",
-                        emotionTag: "stoic",
-                        speechRate: 0.95f,
-                        pitchScale: 0.95f,
-                        isSpatial3D: false
+                        "OmniscientNarrator",
+                        "dark_poetic_narrator",
+                        "Fortress structural integrity holding. Diluvian cycles monitored. All pawns report ready.",
+                        "stoic",
+                        0.95f,
+                        0.95f,
+                        false
                     )
                 );
                 return true;

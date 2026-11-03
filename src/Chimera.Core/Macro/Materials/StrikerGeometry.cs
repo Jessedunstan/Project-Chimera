@@ -65,10 +65,10 @@ public readonly struct StrikerGeometry : IEquatable<StrikerGeometry>
         float ballisticDragCoefficient = 0.47f,
         float sectionalDensity = 0.0f)
     {
-        MassKg = MathF.Max(0.001f, massKg);
-        VelocityMs = MathF.Max(0.01f, velocityMs);
-        ContactAreaMm2 = MathF.Max(0.01f, contactAreaMm2);
-        SharpnessRatio = MathF.Max(0.001f, sharpnessRatio);
+        MassKg = Math.Clamp(massKg, 0.001f, 100000.0f);
+        VelocityMs = Math.Clamp(velocityMs, 0.01f, 10000.0f);
+        ContactAreaMm2 = Math.Clamp(contactAreaMm2, 0.01f, 1000000.0f);
+        SharpnessRatio = Math.Clamp(sharpnessRatio, 0.001f, 50.0f);
         StrikerMaterial = strikerMaterial;
         BallisticDragCoefficient = MathF.Max(0.01f, ballisticDragCoefficient);
         SectionalDensity = sectionalDensity > 0.0f

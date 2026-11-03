@@ -1,0 +1,319 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.AI;
+using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Mental;
+using Chimera.Core.Micro.Needs;
+using Chimera.Core.Navigation;
+using Chimera.Core.Voxels;
+using Xunit;
+
+namespace Chimera.Tests;
+
+public class ArchitectDesignationJobTests
+{
+    private static VoxelWorld CreateFlatFloorWorld(int minX = -2, int maxX = 12, int floorY = 4, int minZ = -2, int maxZ = 12)
+    {
+        var world = new VoxelWorld();
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                world.SetVoxel(x, floorY, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+        }
+        return world;
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_MineVoxelDesignation_PathfindsAndExcavatesTargetBlock()
+    {
+        var world = CreateFlatFloorWorld();
+        // Place a solid limestone block on top of floor at (6, 5, 2)
+        world.SetVoxel(6, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        Assert.True(world.GetVoxel(6, 5, 2).IsSolid);
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        var mental = new AdvancedMentalBreakSystem();
+
+        // Enqueue MineVoxel designation
+        var order = ArchitectDesignationOrder.CreateMineVoxel(6, 5, 2);
+        Assert.True(driver.EnqueueDesignation(in order));
+        Assert.Equal(1, driver.QueuedDesignationCount);
+
+        // Evaluate highest priority job -> should return MineVoxel (utility 0.78 > idle)
+        var bestJob = driver.EvaluateHighestPriorityJob(needs, mental, out float utility);
+        Assert.Equal(PawnJobKind.MineVoxel, bestJob);
+        Assert.True(utility > 0.70f);
+
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out var startedOrder));
+        Assert.Equal(order, startedOrder);
+        Assert.Equal(PawnJobKind.MineVoxel, driver.CurrentJob);
+
+        // Step 60Hz ticks until colonist reaches block and excavates it
+        bool excavated = false;
+        for (ulong tick = 1; tick <= 360; tick++)
+        {
+            driver.StepJobMicroTick(
+                tick,
+                world,
+                in health,
+                needs,
+                ref pawnPos,
+                ref velocity,
+                out _,
+                out _,
+                out bool modified);
+
+            if (modified && world.GetVoxel(6, 5, 2).IsAir)
+            {
+                excavated = true;
+                break;
+            }
+        }
+
+        Assert.True(excavated, "Colonist should autonomously pathfind to (6, 5, 2) and excavate the limestone block");
+        Assert.True(world.GetVoxel(6, 5, 2).IsAir);
+        Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_ClearSiltDesignation_CleansMudSiltFromFloorWithoutBreakingStrain()
+    {
+        var world = CreateFlatFloorWorld();
+        // Deposit MudSiltDepth.ArableSporeSoil (level 3) and plastic strain quantum 25 on floor at (5, 4, 3)
+        var floorVoxel = world.GetVoxel(5, 4, 3)
+            .WithMudSilt(MudSiltDepth.ArableSporeSoil)
+            .WithStrainQuantum(25);
+        world.SetVoxel(5, 4, 3, in floorVoxel);
+        Assert.Equal(MudSiltDepth.ArableSporeSoil, world.GetVoxel(5, 4, 3).CustomData.MudSilt);
+        Assert.Equal(25, world.GetVoxel(5, 4, 3).CustomData.StrainQuantum);
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        var order = ArchitectDesignationOrder.CreateClearSilt(5, 4, 3);
+        Assert.True(driver.EnqueueDesignation(in order));
+
+        Vector3 pawnPos = new(1.5f, 5.0f, 3.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 300; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            if (driver.CurrentJob == PawnJobKind.Idle)
+            {
+                break;
+            }
+        }
+
+        var cleaned = world.GetVoxel(5, 4, 3);
+        Assert.Equal(MudSiltDepth.CleanBedrock, cleaned.CustomData.MudSilt);
+        Assert.Equal(25, cleaned.CustomData.StrainQuantum); // Preserves bits 0..5 strain!
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_FellFloraDesignation_HarvestsPlumpHelmetAndTimber()
+    {
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(5, 5, 4, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, bioluminescence: 80));
+        Assert.Equal(MaterialId.FloraPlumpHelmet, world.GetVoxel(5, 5, 4).Material);
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        var order = ArchitectDesignationOrder.CreateFellFlora(5, 5, 4);
+        Assert.True(driver.EnqueueDesignation(in order));
+
+        Vector3 pawnPos = new(1.5f, 5.0f, 4.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 300; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            if (driver.CurrentJob == PawnJobKind.Idle)
+            {
+                break;
+            }
+        }
+
+        Assert.True(world.GetVoxel(5, 5, 4).IsAir);
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_SmoothRockDesignation_DressesLimestoneAndClearsStrainAndSilt()
+    {
+        var world = CreateFlatFloorWorld();
+        var roughLimestone = Voxel.CreateSolid(MaterialId.RockLimestone)
+            .WithStrainQuantum(40)
+            .WithMudSilt(MudSiltDepth.MoistSilt);
+        world.SetVoxel(6, 5, 3, in roughLimestone);
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        var order = ArchitectDesignationOrder.CreateSmoothRock(6, 5, 3);
+        Assert.True(driver.EnqueueDesignation(in order));
+
+        Vector3 pawnPos = new(2.5f, 5.0f, 3.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 300; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            if (driver.CurrentJob == PawnJobKind.Idle)
+            {
+                break;
+            }
+        }
+
+        var smoothed = world.GetVoxel(6, 5, 3);
+        Assert.True(smoothed.IsSolid);
+        Assert.Equal(MaterialId.RockMarble, smoothed.Material);
+        Assert.Equal(0, smoothed.CustomData.StrainQuantum);
+        Assert.Equal(MudSiltDepth.CleanBedrock, smoothed.CustomData.MudSilt);
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_ConstructStructureDesignation_PathfindsAndPlacesFortificationWall()
+    {
+        var world = CreateFlatFloorWorld();
+        Assert.True(world.GetVoxel(7, 5, 5).IsAir);
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        var order = ArchitectDesignationOrder.CreateConstructStructure(7, 5, 5, MaterialId.RockGranite);
+        Assert.True(driver.EnqueueDesignation(in order));
+
+        Vector3 pawnPos = new(2.5f, 5.0f, 5.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 300; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            if (driver.CurrentJob == PawnJobKind.Idle)
+            {
+                break;
+            }
+        }
+
+        var constructed = world.GetVoxel(7, 5, 5);
+        Assert.True(constructed.IsSolid);
+        Assert.Equal(MaterialId.RockGranite, constructed.Material);
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_SteadyStateExecution_AllocatesZeroBytesOnHeap()
+    {
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(6, 5, 4, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        var order = ArchitectDesignationOrder.CreateMineVoxel(6, 5, 4);
+        driver.EnqueueDesignation(in order);
+
+        Vector3 pawnPos = new(2.5f, 5.0f, 4.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        // Warmup JIT & MaterialRegistry static table
+        _ = MaterialRegistry.GetProperties(MaterialId.RockGranite);
+        driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _);
+        driver.StepJobMicroTick(1, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+
+        long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+
+        for (ulong tick = 2; tick <= 120; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+        }
+
+        long afterBytes = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, afterBytes - beforeBytes);
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_UnreachableDesignation_IsSkippedWithoutStallingColonist()
+    {
+        var world = CreateFlatFloorWorld();
+        // Place an unreachable block far outside the floor island at (90, 20, 90)
+        world.SetVoxel(90, 20, 90, Voxel.CreateSolid(MaterialId.RockGranite));
+        // And a reachable block at (5, 5, 2)
+        world.SetVoxel(5, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+
+        var unreachable = ArchitectDesignationOrder.CreateMineVoxel(90, 20, 90);
+        var reachable = ArchitectDesignationOrder.CreateMineVoxel(5, 5, 2);
+
+        driver.EnqueueDesignation(in unreachable);
+        driver.EnqueueDesignation(in reachable);
+
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out var startedOrder));
+        Assert.Equal(reachable, startedOrder);
+        Assert.Equal(PawnJobKind.MineVoxel, driver.CurrentJob);
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_ConstructStructureWhileStandingInTargetCell_StepsAwayBeforePlacingBlock()
+    {
+        var world = CreateFlatFloorWorld();
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        // Colonist starts standing directly inside the target cell (4, 5, 4)
+        Vector3 pawnPos = new(4.5f, 5.0f, 4.5f);
+        Vector3 velocity = Vector3.Zero;
+
+        var order = ArchitectDesignationOrder.CreateConstructStructure(4, 5, 4, MaterialId.RockGranite);
+        driver.EnqueueDesignation(in order);
+
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 180; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            if (driver.CurrentJob == PawnJobKind.Idle)
+            {
+                break;
+            }
+        }
+
+        Assert.True(world.GetVoxel(4, 5, 4).IsSolid);
+        // Verify colonist stepped out of (4, 5, 4) before constructing it
+        int finalCellX = (int)MathF.Floor(pawnPos.X);
+        int finalCellZ = (int)MathF.Floor(pawnPos.Z);
+        Assert.False(finalCellX == 4 && finalCellZ == 4, "Colonist must step out of the constructed cell before placing the solid block");
+    }
+}

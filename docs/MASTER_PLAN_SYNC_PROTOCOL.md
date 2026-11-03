@@ -2,7 +2,7 @@
 
 **Document Version:** 1.0.0  
 **Classification:** Operational Runbook & Multi-Session Governance Standard  
-**Single Source of Truth:** `docs/STUDIO_MASTER_PLAN.md` & `docs/MASTER_PLAN_SYNC.json`  
+**Single Source of Truth:** `docs/PRD_MASTER.md` & `docs/MASTER_PLAN_SYNC.json`  
 **Governing Authority:** Master Plan Executive Chat & Panel of Experts  
 
 ---
@@ -10,7 +10,7 @@
 ## 1. Executive Concept: The Master Plan as Single Source of Truth (SSOT)
 
 In Project Chimera, the relationship between conversations and the Master Plan directly mirrors our runtime architecture:
-> **Just as `Chimera.Core` is the absolute source of truth at runtime that presentation renderers must synchronize to, the `Master Plan` (`docs/STUDIO_MASTER_PLAN.md` + `docs/MASTER_PLAN_SYNC.json`) is the absolute Single Source of Truth for project direction that all chat sessions must synchronize to.**
+> **Just as `Chimera.Core` is the absolute source of truth at runtime that presentation renderers must synchronize to, the `Master Plan` (`docs/PRD_MASTER.md` + `docs/MASTER_PLAN_SYNC.json` + `HANDOFF_STATE.md`) is the absolute Single Source of Truth for project direction that all chat sessions must synchronize to.**
 
 Individual chat sessions (Mainline Integration, DF Physics Staging, Rain World Ecology, RimWorld Psychology, etc.) do not unilaterally alter project milestones, invariants, or architectural contracts. Instead:
 1. Every conversation continuously reports its current status and **Immediate Next Steps** into `docs/MASTER_PLAN_SYNC.json`.
@@ -36,7 +36,7 @@ flowchart TD
         Impact["1. Predictive Downstream Impact Engine\n(Evaluates 6 Dependency Tiers & Critical Path)"]
         Panel["2. Panel of Experts Clearance\n(Safety, Velocity, Cognitive Budget, Architecture, Risk)"]
         UserAuth{"3. User-Initiated?"}
-        Update["4. Master Plan & Dashboard Sync\n(Updates docs/STUDIO_MASTER_PLAN.md & visualizer)"]
+        Update["4. Master Plan & Dashboard Sync\n(Updates docs/PRD_MASTER.md, sync JSON & visualizer)"]
     end
 
     C1 & C2 & C3 & C4 -->|Updates Next Steps on Every Reply| Registry
@@ -60,7 +60,7 @@ Every conversation operating in the Project Chimera workspace must adhere to thi
 When a new conversation starts, it reads:
 1. `HANDOFF_STATE.md`
 2. `docs/MASTER_PLAN_SYNC.json`
-3. `docs/STUDIO_MASTER_PLAN.md`
+3. `docs/PRD_MASTER.md`
 4. `AGENTS.md`
 
 ### Step 2: Continuous Workstream Synchronization (End of Every Reply)
@@ -103,7 +103,7 @@ The Master Plan Executive Chat processes `PENDING_REVIEW` proposals:
    - Level 6: Presentation & Immersion (`Greedy Mesher`, `Shaders`, `Audio Rumble`, `Ollama Director`)
 2. **Panel of Experts Review:** Evaluates against the 5 Panel seats (Safety-First, Agent Velocity, Cognitive Budget, Architectural Alignment, Risk vs. Reward).
 3. **Verdict Generation:**
-   - `APPROVED`: Authorized. Master Plan Chat updates `docs/STUDIO_MASTER_PLAN.md` and `docs/dashboard/index.html`.
+   - `APPROVED`: Authorized. COMMANDER updates `docs/PRD_MASTER.md` (if a contract changed) and the sync JSON; `3 - SKILL UP & WATCHDOG` regenerates `docs/dashboard/index.html`.
    - `REFINEMENT_REQUIRED`: Feedback returned to originating workstream detailing missing invariants or test risks.
    - `REJECTED`: Denied with architectural reasoning.
 

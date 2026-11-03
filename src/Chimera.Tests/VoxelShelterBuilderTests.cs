@@ -1,0 +1,58 @@
+using System;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
+using Xunit;
+
+namespace Chimera.Tests;
+
+public class VoxelShelterBuilderTests
+{
+    [Fact]
+    public void VoxelShelterBuilder_ConstructsHollowShelter_WithGraniteWallsAndWoodRoof()
+    {
+        var world = new VoxelWorld();
+
+        int ox = 10, oy = 20, oz = 10;
+        VoxelShelterBuilder.ConstructShelter(world, ox, oy, oz);
+
+        // 1. Foundation floor must be Limestone
+        for (int dz = 0; dz < 5; dz++)
+        {
+            for (int dx = 0; dx < 5; dx++)
+            {
+                var v = world.GetVoxel(ox + dx, oy, oz + dz);
+                Assert.True(v.IsSolid);
+                Assert.Equal(MaterialId.RockLimestone, v.Material);
+            }
+        }
+
+        // 2. Interior center must be hollow Air
+        for (int dy = 1; dy <= 3; dy++)
+        {
+            var interiorVoxel = world.GetVoxel(ox + 2, oy + dy, oz + 2);
+            Assert.True(interiorVoxel.IsAir, $"Interior at ({ox + 2}, {oy + dy}, {oz + 2}) should be Air!");
+        }
+
+        // 3. Perimeter walls must be Granite
+        var wallVoxel = world.GetVoxel(ox, oy + 2, oz + 2);
+        Assert.True(wallVoxel.IsSolid);
+        Assert.Equal(MaterialId.RockGranite, wallVoxel.Material);
+
+        // 4. Doorway must be open Air
+        var doorVoxel1 = world.GetVoxel(ox + 2, oy + 1, oz + 4);
+        var doorVoxel2 = world.GetVoxel(ox + 2, oy + 2, oz + 4);
+        Assert.True(doorVoxel1.IsAir, "Doorway bottom should be open Air!");
+        Assert.True(doorVoxel2.IsAir, "Doorway top should be open Air!");
+
+        // 5. Roof must be Oak Wood
+        for (int dz = 0; dz < 5; dz++)
+        {
+            for (int dx = 0; dx < 5; dx++)
+            {
+                var roofVoxel = world.GetVoxel(ox + dx, oy + 4, oz + dz);
+                Assert.True(roofVoxel.IsSolid);
+                Assert.Equal(MaterialId.WoodOak, roofVoxel.Material);
+            }
+        }
+    }
+}

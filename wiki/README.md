@@ -1,4 +1,4 @@
-﻿---
+---
 title: "Project Chimera — Living Wiki Front Door & Master Index"
 category: "index"
 status: "stable"
@@ -71,6 +71,7 @@ wiki/
 │   └── director_and_voice_pipeline.md           # Decoupled Triad, Ollama Streaming, Tension Curves, & Procedural Directives
 ├── 🎮 presentation/
 │   ├── godot_voxel_rendering.md                 # Godot 4 Greedy Chunk Meshing, Shaders, & Cameras
+│   ├── hybrid_menu_architecture.md              # Unified Menus: Creative Unlimited Palette, Hero Sheet, & DF/RimWorld Architect Dock
 │   └── presentation_coverage_matrix.md          # Core-to-Godot Bi-Directional Actualization Matrix
 ├── 🗺️ roadmap/
 │   └── waterfall_milestones.md                  # Waterfall Roadmap, Phase Dependencies, & Risk Gates

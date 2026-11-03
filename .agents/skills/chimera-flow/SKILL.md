@@ -126,20 +126,23 @@ Code and documentation must never drift across conversation sessions.
 
 ---
 
-## 8. FLOW-Watchdog: Turn Lifecycle & Progress Reporting
+## 8. FLOW-Watchdog: Turn Lifecycle, Standalone Prompt Counter & Retirement Checkpoints
 
 Conversations degrade past ~25-35 turns or when context memory exceeds comfortable thresholds.
-- **Turn Counter:** The agent internally tracks turn density.
-- **Initiate Progress Report:** At the conclusion of significant milestones or state transitions, execute the `Initiate progress report` call to compile the latest status, delta, and visualizations for the dedicated `PROGRESS REPORT` chat.
-- **Handoff Trigger & One-Key Checkpoint ("Press 1 to Commit"):** When turn count approaches 25 turns, or when a major milestone is certified:
-  1. Compile snapshot into `HANDOFF_STATE.md`.
-  2. Issue the proactive milestone checkpoint alert:
-     > 📦 **[MILESTONE CHECKPOINT READY]**
-     > - Status: All tests passing (100% green).
-     > - Milestone: [Summary of completed sprint/features].
-     > - Action: Reply with `1` to execute the Git checkpoint immediately, or specify next instructions:
-     >   `[1] Run tests, update HANDOFF_STATE.md, and commit all changes to Git now.`
-  3. When the user inputs `1`, immediately verify tests, run `git add .`, commit to Git, and verify a clean tree.
+- **Standalone High-Visibility Prompt Counter (Line 1 of Every Reply):**
+  Every response MUST open with a standalone, bold Prompt Counter line so it is never buried inside a dense tag banner:
+  `🔢 **PROMPT COUNTER: [Prompt <CurrentTurn> / 30]** — <30 - CurrentTurn> prompts remaining before recommended handoff (<HealthStatus>)`
+- **Short Chat Identity & Core Mission (Lines 3–4 of Every Reply):**
+  Immediately below the FLOW-Tier banner, state `**Chat Identity:**` and `**Core Mission:**` in 2 concise lines.
+- **Zero Numbered-List Collision Rule:**
+  Never use numbered lists (`1, 2, 3`) for Expert Panel commentary when presenting numbered choices (`Option 1`, `Option 2`) in the same reply. Use bullets (`•` or `-`) for commentary and reserve numbers exclusively for selectable user options.
+- **The "ALWAYS" & "REMEMBER" Permanent Codification Mandate:**
+  Whenever the user says **"ALWAYS"** or **"REMEMBER"**, immediately write that rule into `AGENTS.md`, `HANDOFF_STATE.md`, and `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` in the same turn.
+- **Retirement / Explicit-Request One-Key Checkpoint ("Press 1 to Commit & Handoff"):**
+  Triggered ONLY at conversation retirement (~Prompt 25–30), epic completion archival, or when the user explicitly asks for a `CHECKPOINT`:
+  1. Compile snapshot into `HANDOFF_STATE.md` and `docs/MASTER_PLAN_SYNC.json`.
+  2. Issue the checkpoint banner (`Reply with 1 to commit and generate the fresh-boot handoff package`).
+  3. When the user inputs `1`, run tests, stage and commit to Git, and immediately output the complete Handoff Summary and fresh-boot prompt.
 
 
 ---
