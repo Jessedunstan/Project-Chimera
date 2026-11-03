@@ -99,6 +99,7 @@ pie title Presentation Actualization Status
 | **Custom Music Track Loader** | `Audio/Music/*.ogg, *.mp3, *.wav` | `AmbientMusicManager.cs` (`AudioStreamPlayer`) | 🟢 Fully Rendered | Auto-scans and loops custom soundtrack files with crossfading and fallback to procedural synth. |
 | **Zero-Starvation Audio Watchdog** | `AmbientMusicManager.cs` | Buffer Priming & Silence Pushing | 🟢 Fully Rendered | Feeds zero-amplitude frames during rests to eliminate WASAPI device re-activation cycles. |
 | **Interactive Music Controls** | Presentation Input Event | `AmbientMusicManager.HandleInput` | 🟢 Fully Rendered | [M] Mute, [N] Skip/Next, [[] Vol-, []] Vol+ with live tactical HUD telemetry. |
+| **Fluid Immersion & Submersion Hazards** | `FluidSubmersionState.cs`, `AabbVoxelCollider.cs` | `FluidImmersionPresenter.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Full-screen dynamic underwater / magma tint overlay, centered animated breath bubbles (`🫧 Breath: [●●●●●○○○○○]`), drowning alarm, magma warning banners, and surface recovery tracking. |
 
 ---
 

@@ -248,4 +248,26 @@ public class ContractsAndArchitectureTests
         Assert.Contains("SpawnPointResolver.FindSafeSurfaceSpawn", mainWorldCode);
         Assert.Contains("PlayerSessionPersistence.TryLoadSession", mainWorldCode);
     }
+
+    [Fact]
+    public void RepositoryIntegrity_RulesDietAndHandoffBudgetsEnforced()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string agentsPath = System.IO.Path.Combine(solutionDir, "AGENTS.md");
+        Assert.True(System.IO.File.Exists(agentsPath), "AGENTS.md must exist.");
+        var fi = new System.IO.FileInfo(agentsPath);
+        Assert.True(fi.Length <= 20480, $"AGENTS.md must be <= 20 KB (currently {fi.Length} bytes).");
+        string content = System.IO.File.ReadAllText(agentsPath);
+        Assert.Contains("## 0. CRITICAL CORE", content);
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "docs", "STUDIO_MASTER_PLAN.md")), "docs/STUDIO_MASTER_PLAN.md must not exist.");
+        string handoffsDir = System.IO.Path.Combine(solutionDir, "docs", "handoffs");
+        if (System.IO.Directory.Exists(handoffsDir))
+        {
+            foreach (var hf in System.IO.Directory.EnumerateFiles(handoffsDir, "*.md"))
+            {
+                var hfi = new System.IO.FileInfo(hf);
+                Assert.True(hfi.Length <= 12288, $"{System.IO.Path.GetFileName(hf)} exceeds 12 KB limit ({hfi.Length} bytes).");
+            }
+        }
+    }
 }

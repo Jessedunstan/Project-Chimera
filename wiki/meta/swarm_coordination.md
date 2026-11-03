@@ -1,4 +1,4 @@
----
+﻿---
 title: "Agent Swarm Architecture & Cross-Chat Coordination"
 category: "meta"
 status: "stable"
@@ -18,9 +18,9 @@ depends_on:
 
 ---
 
-## 1. The 8-Role Specialized Agent Swarm
+## 1. The 9-Role Specialized Agent Swarm
 
-To prevent context drift, hallucinations, and monolithic degradation, Project Chimera organizes development into an 8-role specialized agent swarm:
+To prevent context drift, hallucinations, and monolithic degradation, Project Chimera organizes development into a 9-role specialized agent swarm:
 
 ```mermaid
 flowchart TD
@@ -28,6 +28,7 @@ flowchart TD
     
     subgraph SwarmRegistry["Specialized Swarm Roles (docs/SWARM_ROSTER.md)"]
         RC["reference-coordinator\n(PRD, Naming Dictionary, Wiki Architecture)"]
+        RES["chimera-researcher\n(Deep-Log, Transcript, Git History L.E.A.P.)"]
         REA["rea-extractor\n(RimWorld, Rain World, DF Reverse Engineering)"]
         DF["df-simulation\n(Geology, Raw Materials, History, Voxel Core)"]
         RW["rimworld-psychology\n(Mood Curves, Mental Breaks, Social Webs)"]
@@ -38,6 +39,7 @@ flowchart TD
     end
 
     Lead --> RC
+    Lead --> RES
     Lead --> REA
     Lead --> DF
     Lead --> RW
@@ -61,12 +63,12 @@ sequenceDiagram
     participant Orchestrator as Orchestrating Agent / User
     participant SessionB as Fresh Conversation Session
 
-    SessionA->>SessionA: Complete Phase Milestone & Run Tests (99/99 Passing)
+    SessionA->>SessionA: Complete Phase Milestone & Run Tests (462/462 Passing)
     SessionA->>SessionA: Audit Invariants & Sync wiki/
     SessionA->>State: Overwrite HANDOFF_STATE.md with Snapshot & Fresh Boot Prompt
     SessionA->>Orchestrator: Deliver Close-Out Report & Alert
     Orchestrator->>SessionB: Launch Fresh Session with Boot Prompt
-    SessionB->>SessionB: Mandatory Session Bootstrap: Define 8/8 Swarm Roles
+    SessionB->>SessionB: Mandatory Session Bootstrap: Define 9/9 Swarm Roles
     SessionB->>SessionB: Run dotnet test Chimera.sln (Verify Baseline)
     SessionB->>SessionB: Resume Roadmap Execution with 100% Context Fidelity
 ```
@@ -86,6 +88,7 @@ Under the **FLOW Master Protocol** (`.agents/skills/chimera-flow/SKILL.md`), tas
 | `rimworld-psychology` | Continuous mood curves, thought memory pools | `pro` | High-order curve math, unmanaged memory pooling. |
 | `narrator-voice-director` | Ollama JSON schema contracts, audio pipelines | `flash` | Schema formatting, high throughput text processing. |
 | `reference-coordinator` | PRD consistency, wiki navigation, naming dictionary | `flash` | Markdown indexing, architectural synthesis, token-efficient. |
+| `chimera-researcher` | Deep logs, conversation transcripts, git history | `flash` | Context-free extraction via L.E.A.P. protocol without polluting parent chat. |
 | `rea-extractor` | Decompilation data extraction, constant tables | `flash` / `flash_lite` | Pattern scanning, raw data dumps. |
 
 ---
@@ -169,35 +172,27 @@ flowchart TD
 
 ---
 
-## 7. Central Hub-and-Spoke Governance & Deep Autonomous Sprints
+## 7. The Canonical 3-Chat Studio Topology & Sprint Side-Chats
 
-To maximize agent productivity and prevent frequent user interruptions, Project Chimera operates under a **Central Hub-and-Spoke Architecture**:
+To eliminate multi-chat file collisions and cognitive clutter, Project Chimera enforces a strict **Canonical 3-Chat Studio Topology** with authorized temporary sprint side-chats governed by `1 - COMMANDER` (AGENTS.md §§18–19 & `docs/CHAT_ROSTER.md`):
 
 ```mermaid
 flowchart TD
-    Hub["🏛️ Master Planning & Orchestration Hub\n(docs/PRD_MASTER.md & docs/MASTER_PLAN_SYNC.json)"]
-    S1["Stream 1: Mainline Core & Presentation"]
-    S2["Stream 2: Dwarf Fortress Deep-Sim Staging"]
-    S3["Stream 3: RimWorld Micro-Psychology Staging"]
-    S4["Stream 4: Rain World Autonomous Ecology Staging"]
-    S5["Stream 5: Living Wiki & Operations"]
+    Cmd["👑 1 - COMMANDER (Mainline & Gameplay)\nOwns: src/Chimera.Core/, src/...Godot (MainWorld.cs), Tests, docs/MASTER_PLAN_SYNC.json\nSets priorities, runs qa-peer-auditor, integrates sprints"]
+    Stg["🔬 2 - STAGING R&D (Isolated Deep-Sim)\nOwns: src/Staging/<Module>/ ONLY\nPrototyping complex new math; submits candidates to Commander"]
+    Wdg["🛡️ 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)\nOwns: AGENTS.md, .agents/skills/, docs/, wiki/, scripts/\nHardens guardrails, ingests foresight ledger, tracks DoD"]
+    Spr["⚡ SPRINT: <slice> - <goal> (Temporary, max 2)\nSpawned by COMMANDER; Paired relay (Core + Godot);\nNever edits MainWorld.cs; hands back via HANDOFF_STATE.md"]
 
-    Hub -->|1. Reads Assigned 5-10 Step Sprints| S1
-    Hub -->|1. Reads Assigned 5-10 Step Sprints| S2
-    Hub -->|1. Reads Assigned 5-10 Step Sprints| S3
-    Hub -->|1. Reads Assigned 5-10 Step Sprints| S4
-    Hub -->|1. Reads Assigned 5-10 Step Sprints| S5
-
-    S1 -->|2. Syncs Deltas & Verified Tests| Hub
-    S2 -->|2. Syncs Deltas & Verified Tests| Hub
-    S3 -->|2. Syncs Deltas & Verified Tests| Hub
-    S4 -->|2. Syncs Deltas & Verified Tests| Hub
-    S5 -->|2. Syncs Deltas & Verified Tests| Hub
+    Cmd -->|Spawns paired-relay slice| Spr
+    Spr -->|Submits Hand-Back block| Cmd
+    Stg -->|Submits staged math candidate| Cmd
+    Wdg -->|Audits invariants & guardrails| Cmd
 ```
 
 ### Core Execution Rules:
-1. **Reading from the Hub:** Every specialized chat inspects `docs/MASTER_PLAN_SYNC.json` under `activeWorkstreams` on session boot to acquire its assigned tasks and critical path dependencies.
+1. **Reading from Handoffs at Boot:** Every standing chat inspects its dedicated file in `docs/handoffs/` (`1-COMMANDER.md`, `2-STAGING-RND.md`, `3-SKILL-UP-WATCHDOG.md`) and `docs/MASTER_PLAN_SYNC.json` on session boot.
 2. **5–10 Step Sprint Formulation:** Agents do not halt after single micro-edits. Before executing, they formulate an explicit 5–10 step sprint queue.
 3. **Autonomous Non-Stop Execution:** The agent executes the entire queue in sequence, handling intermediate build issues and running local test gates without micro-polling the user.
-4. **Updating to the Hub:** On turn completion, the chat atomically updates `docs/MASTER_PLAN_SYNC.json` and `HANDOFF_STATE.md`.
+4. **Paired Relay & Definition of Done:** Features must satisfy all 5 criteria of the Definition of Done (Core + tests + Godot consumer + visible effect + green build + wiki/handoff sync).
+5. **Updating Handoffs:** On turn completion, each chat atomically updates its dedicated handoff file and `HANDOFF_STATE.md`.
 ```

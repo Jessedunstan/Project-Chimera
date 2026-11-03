@@ -36,7 +36,9 @@ $requiredSkills = @(
     "chimera-prompt-router",
     "chimera-tactile-parity",
     "chimera-structural-guard",
-    "chimera-chaos-fuzzer"
+    "chimera-chaos-fuzzer",
+    "chimera-researcher",
+    "chimera-prioritizer"
 )
 
 foreach ($s in $requiredSkills) {
@@ -86,16 +88,32 @@ if (Test-Path $stratPath) {
     }
 }
 
-Write-Host "`n=== [3/4] Auditing Prompt Router & ALWAYS/REMEMBER Law (chimera-prompt-router) ===" -ForegroundColor Cyan
+Write-Host "`n=== [3/4] Auditing Prompt Router, Evidence Protocol & Rules Budget ===" -ForegroundColor Cyan
 $agentsPath = Join-Path $repoRoot "AGENTS.md"
 $agentsTxt = Get-Content $agentsPath -Raw -Encoding UTF8
-foreach ($ruleToken in @("PROMPT COUNTER:", "Zero Numbered-List Collision Rule", "Permanent Codification Mandate", "Canonical 3-Chat Studio Topology")) {
+foreach ($ruleToken in @("PROMPT COUNTER:", "Zero Numbered-List Collision Rule", "Permanent Codification Mandate", "Canonical 3-Chat Studio Topology", "Evidence-Before-Claims", "Definition of Done")) {
     if ($agentsTxt -match [regex]::Escape($ruleToken)) {
         Write-Host "  [OK] AGENTS.md enforces: $ruleToken" -ForegroundColor Green
     } else {
         Write-Host "  [FAIL] AGENTS.md missing: $ruleToken" -ForegroundColor Red
         $failures++
     }
+}
+
+$agentsLen = (Get-Item $agentsPath).Length
+if ($agentsLen -le 20480) {
+    Write-Host "  [OK] AGENTS.md size is $agentsLen bytes (budget <= 20 KB satisfied)." -ForegroundColor Green
+} else {
+    Write-Host "  [FAIL] AGENTS.md size $agentsLen bytes exceeds 20 KB limit." -ForegroundColor Red
+    $failures++
+}
+
+$smpPath = Join-Path $repoRoot "docs\STUDIO_MASTER_PLAN.md"
+if (!(Test-Path $smpPath)) {
+    Write-Host "  [OK] docs/STUDIO_MASTER_PLAN.md does not exist (retired)." -ForegroundColor Green
+} else {
+    Write-Host "  [FAIL] docs/STUDIO_MASTER_PLAN.md unexpectedly exists." -ForegroundColor Red
+    $failures++
 }
 
 Write-Host "`n=== [4/4] Scanning Past Transcripts for 'ALWAYS' / 'REMEMBER' Directives ===" -ForegroundColor Cyan
@@ -125,5 +143,5 @@ if ($failures -gt 0) {
     Write-Error "Audit failed with $failures error(s)."
     exit 1
 }
-Write-Host "`n[PASS] All 18 workspace skills and tactile/transcript gates verified (0 errors)." -ForegroundColor Green
+Write-Host "`n[PASS] All 22 workspace skills and tactile/transcript gates verified (0 errors)." -ForegroundColor Green
 exit 0

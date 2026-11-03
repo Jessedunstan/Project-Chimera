@@ -213,3 +213,23 @@ To adhere to the Data-Oriented Design (DoD) zero-heap allocation invariant, [`Vo
 
 ### `PlayerSessionPersistence`: Session Resume Guarantee
 [`PlayerSessionPersistence`](../../src/Chimera.Presentation.Godot/Scripts/Game/PlayerSessionPersistence.cs) saves coordinates $(X, Y, Z)$, camera angles, and hotbar slots to `user://player_session_{seed}.json` on exit, restoring the player to the exact spot they left.
+
+---
+
+## 9. Fluid Kinematics, Submersion Hazards & Deep Cavern Streaming
+
+### `FluidSubmersionState`: Physiological Respiratory & Thermal Hazard Simulation
+[`FluidSubmersionState`](../../src/Chimera.Core/Physics/FluidSubmersionState.cs) tracks discrete 60Hz respiratory and thermal hazards for bodies interacting with fluid voxels:
+- **Breath Capacity & Depletion:** Standard 15.0-second breath capacity (`MaxBreathSeconds`). When `HeadSubmerged` is active, breath depletes at 1.0 s/s.
+- **Rapid Open-Air Recovery:** When resurfaced (head in air), breath recovers at 3.0 s/s ($3\times$ speed), requiring 5.0 seconds to fully replenish from empty.
+- **Continuous Drowning Damage:** When breath reaches 0.0 seconds while submerged, accumulates drowning damage at 10.0 HP/s (`DrowningDamageAccumulator`).
+- **Magma Thermal Burn Hazards:** Molten magma contact (`InMagma`) deals severe continuous thermal damage at 40.0 HP/s (`BurnDamageAccumulator`), escalating by 50% (60.0 HP/s) upon complete head submersion.
+- **Zero Steady-State Allocations:** Implemented as an unmanaged blittable struct (`[StructLayout(LayoutKind.Sequential)]`), passed across the lock-free `DoubleBufferedSnapshot` to presentation with 0 byte GC impact. Verified by [`FluidKinematicsTests.cs`](../../src/Chimera.Tests/Physics/FluidKinematicsTests.cs).
+
+### Deep Cavern Stratigraphy & Vertical Chunk Streaming Expansion
+- **Vertical Chunk Streaming:** `VoxelChunkStreamer` and `MainWorld` expand vertical chunk bounds from `cy = -6` (elevation $-96\text{m}$) to `cy = 8` ($+143\text{m}$), fully streaming the complete subterranean stratigraphy:
+  * **Cavern Layer 1 (Spore Forest):** World $Y = -9\text{m} \dots 11\text{m}$.
+  * **Cavern Layer 2 (Sunken Sea):** World $Y = -39\text{m} \dots -14\text{m}$.
+  * **Cavern Layer 3 (Adamantine Abyss):** World $Y = -68\text{m} \dots -44\text{m}$.
+  * **The Magma Sea:** World $Y \le -69\text{m}$ down to $-96\text{m}$.
+- **Tactile Presentation Bridge:** `FluidImmersionPresenter` and `MainWorld` display real-time animated breath bubbles (`🫧 Breath: [●●●●●○○○○○]`), flashing drowning alarms, magma warning banners, and subterranean stratum/depth HUD telemetry. Verified by `ContractsAndArchitectureTests`.

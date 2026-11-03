@@ -1,21 +1,22 @@
 ---
 name: chimera-swarm-protocol
 description: >-
-  Standard operating procedure for initializing, coordinating, and delegating work to the 8-role
+  Standard operating procedure for initializing, coordinating, and delegating work to the 9-role
   agent swarm in Project Chimera without triggering 429 quota exhaustion or file collisions.
   Use when starting a session, planning multi-file tasks, or delegating parallel work.
 ---
 
 # Project Chimera — Swarm Coordination Protocol
 
-To maintain architectural purity and avoid context degradation, Project Chimera employs an 8-role agent swarm.
+To maintain architectural purity and avoid context degradation, Project Chimera employs a 9-role agent swarm.
 
 ---
 
 ## 1. Mandatory Session Bootstrap
 Every new conversation session starts with a clean subagent registry. As required by `AGENTS.md`:
-1. Call `define_subagent` for all 8 roles documented in `docs/SWARM_ROSTER.md`:
+1. Call `define_subagent` for all 9 roles documented in `docs/SWARM_ROSTER.md`:
    * `reference-coordinator`
+   * `chimera-researcher`
    * `rea-extractor`
    * `df-simulation`
    * `rimworld-psychology`
@@ -23,7 +24,7 @@ Every new conversation session starts with a clean subagent registry. As require
    * `slider-math-engine`
    * `qa-peer-auditor`
    * `narrator-voice-director`
-2. Confirm to the user: "Swarm initiated: 8/8 roles defined".
+2. Confirm to the user: "Swarm initiated: 9/9 roles defined".
 3. Verify the build with `dotnet test Chimera.sln`.
 
 ---
@@ -31,8 +32,9 @@ Every new conversation session starts with a clean subagent registry. As require
 ## 2. Preventing Rate-Limit (429) Quota Exhaustion
 * **Never invoke subagents with heavy models (`inherit` or `pro`) concurrently:**
   Spawning 4+ heavy model sessions simultaneously will trigger `RESOURCE_EXHAUSTED (code 429)`.
-* **Subagent Model Policy:**
-  Always specify `Model: "flash"` or `Model: "flash_lite"` when invoking swarm subagents unless the user explicitly requests otherwise.
+* **Subagent Model Policy (FLOW-Tier):**
+  - Use `Model: "pro"` for deep algorithmic verification and peer auditing: `qa-peer-auditor`, `df-simulation`, `slider-math-engine`, `rainworld-ecosystem`, `rimworld-psychology`.
+  - Use `Model: "flash"` or `Model: "flash_lite"` for reference, extraction, docs, and boilerplate: `reference-coordinator`, `chimera-researcher`, `rea-extractor`.
 * **Staged / Controlled Concurrency:**
   Limit concurrent active subagents to 1–2 at any given time. Wait for a subagent to report its completed diff and verified unit tests before launching the next role.
 

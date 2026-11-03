@@ -1,4 +1,4 @@
-# Project Chimera — Conversation Lifecycle & Handoff Protocol
+﻿# Project Chimera — Conversation Lifecycle & Handoff Protocol
 
 ## 1. Purpose & Core Principle
 Conversations with LLM assistants have an optimal context window. As conversations stretch past ~30-40 turns or accumulate extensive code and logs, context degradation ("drift") can cause hallucinations, forgotten invariants, or regression of previously verified code.
@@ -21,7 +21,7 @@ A conversation reaches its Best-By date when any of the following occur:
 ## 3. The 3-Step Handoff Execution Sequence
 
 ### Step 1: Snapshot Generation
-The active AI generates/updates `HANDOFF_STATE.md` at the root of the workspace. This file must contain:
+The active AI updates its dedicated handoff file in `docs/handoffs/` and synchronizes `HANDOFF_STATE.md` at the root of the workspace. This file must contain:
 * Active Project Phase & Objective
 * Completed Architectural Components
 * In-Flight Tasks & Next Immediate Actions
@@ -40,37 +40,28 @@ Upon receiving `1`, the agent commits the work, updates `HANDOFF_STATE.md`, and 
 
 
 ### Step 3: Fast-Booting the Next Chat
-In the new conversation, the user pastes the handoff prompt. The new AI reads `HANDOFF_STATE.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (and relevant domain sub-wikis), **initiates the 8-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction and complete architectural alignment.
+In the new conversation, the user pastes the handoff prompt. The new AI reads its chat handoff file in `docs/handoffs/`, `HANDOFF_PROTOCOL.md`, `docs/CHAT_ROSTER.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (and relevant domain sub-wikis), **initiates the 9-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction and complete architectural alignment.
 
 > [!IMPORTANT]
 > The root `AGENTS.md` is an always-on rule file that enforces this bootstrap automatically, even if the pasted prompt omits it. Reading the living wiki (`wiki/README.md`) before processing the user's prompt ensures that as the codebase scales, no LLM loses track of architectural invariants, data models, or subsystem contracts. Every handoff prompt must still explicitly include the swarm initiation and wiki reading steps.
 
 ---
 
-## 4. Multi-Conversation Workstream Architecture & Central Hub-and-Spoke Protocol
+## 4. Canonical 3-Chat Studio Topology & Handoff Routing
 
-All parallel and specialized conversations (Mainline Integration, DF Staging, RimWorld Psychology, Rain World Ecology, Living Wiki) operate under a **Strict Hub-and-Spoke Orchestration Model** governed by the Master Planning & Orchestration Architect:
+All active conversations operate under the **Canonical 3-Chat Studio Topology** with authorized temporary sprint side-chats governed by `1 - COMMANDER` (AGENTS.md §§18–19 & `docs/CHAT_ROSTER.md`):
 
 ```mermaid
 flowchart TD
-    Hub["🏛️ MASTER PLANNING ORCHESTRATION HUB\n(docs/PRD_MASTER.md & docs/MASTER_PLAN_SYNC.json)"]
-    S1["Stream 1: Mainline Core & Presentation"]
-    S2["Stream 2: Dwarf Fortress Deep-Sim Staging"]
-    S3["Stream 3: RimWorld Micro-Psychology Staging"]
-    S4["Stream 4: Rain World Autonomous Ecology Staging"]
-    S5["Stream 5: Living Wiki & Architecture Documentation"]
+    Cmd["👑 1 - COMMANDER (Mainline & Gameplay)\nOwns: src/Chimera.Core, src/...Godot (MainWorld.cs), Tests, docs/MASTER_PLAN_SYNC.json\nSets priorities, runs qa-peer-auditor, integrates sprints"]
+    Stg["🔬 2 - STAGING R&D (Isolated Deep-Sim)\nOwns: src/Staging/<Module>/ ONLY\nPrototyping complex new math; submits candidates to Commander"]
+    Wdg["🛡️ 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)\nOwns: AGENTS.md, .agents/skills/, docs/, wiki/, scripts/\nHardens guardrails, ingests foresight ledger, tracks DoD"]
+    Spr["⚡ SPRINT: <slice> - <goal> (Temporary, max 2)\nSpawned by COMMANDER; Paired relay (Core + Godot);\nNever edits MainWorld.cs; hands back via HANDOFF_STATE.md"]
 
-    Hub -->|1. Reads Multi-Step Sprint Assignments| S1
-    Hub -->|1. Reads Multi-Step Sprint Assignments| S2
-    Hub -->|1. Reads Multi-Step Sprint Assignments| S3
-    Hub -->|1. Reads Multi-Step Sprint Assignments| S4
-    Hub -->|1. Reads Multi-Step Sprint Assignments| S5
-
-    S1 -->|2. Updates Deliverables & Test Gates| Hub
-    S2 -->|2. Updates Deliverables & Test Gates| Hub
-    S3 -->|2. Updates Deliverables & Test Gates| Hub
-    S4 -->|2. Updates Deliverables & Test Gates| Hub
-    S5 -->|2. Updates Deliverables & Test Gates| Hub
+    Cmd -->|Spawns paired-relay slice| Spr
+    Spr -->|Submits Hand-Back block| Cmd
+    Stg -->|Submits staged math candidate| Cmd
+    Wdg -->|Audits invariants & guardrails| Cmd
 ```
 
 1. **Reading from the Hub at Boot:**

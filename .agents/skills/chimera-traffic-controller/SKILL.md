@@ -1,62 +1,72 @@
 ---
 name: chimera-traffic-controller
 description: >-
-  Concurrency and file collision safety guardian for Project Chimera. Manages cross-conversation file
-  locks in .agents/locks/, preventing race conditions, broken builds, and clobbered code when multiple
-  specialized chat sessions run simultaneously.
+  Concurrency, lane safety, and evidence-before-claims guardian for Project Chimera. Enforces the
+  Canonical 3-Chat Studio Topology, Dirty-Tree pre-flight checks, and verified evidence protocols
+  to prevent race conditions, false claims of chat activity, and clobbered code.
 ---
 
-# Chimera Concurrency Traffic Controller (`chimera-traffic-controller`)
+# Chimera Concurrency & Traffic Controller (`chimera-traffic-controller`)
 
-When multiple conversations operate in parallel across Project Chimera (e.g. Dwarf Fortress Staging, Rain World Ecology, RimWorld Psychology, and PRINCIPLE SKINNER), **uncoordinated concurrent writes to shared directories (`src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `Chimera.sln`) risk catastrophic race conditions, compilation failures, and overwritten progress.**
-
-The **Traffic Controller** provides atomic file locking, lease timeouts, and concurrency status checks to guarantee that only one conversation edits shared core code at any time, while allowing staging chats to innovate safely in parallel within their isolated folders.
+Project Chimera enforces strict file ownership lanes and evidence-based concurrency protocols across all active conversations.
 
 ```mermaid
 flowchart TD
-    ChatPrompt["Conversation Wants to Edit Code"] --> CheckTarget{"Target Directory?"}
+    ChatPrompt["Conversation Wants to Edit Code"] --> LaneCheck{"Check Chat Lane Ownership"}
     
-    CheckTarget -->|Isolated src/Staging/<Module>/| StagingAllow["ALLOW (Parallel Safe)\nNo lock required for isolated staging"]
-    CheckTarget -->|Shared src/Chimera.Core/ or Presentation/| LockCheck{"Check .agents/locks/core.lock"}
+    LaneCheck -->|Outside Own Lane (e.g. Non-Commander editing Core/MainWorld.cs)| HaltRedirect["HALT & REDIRECT\nRemind user of 3-Chat Topology\nOutput ready-to-paste prompt for owning chat"]
+    LaneCheck -->|Within Assigned Lane| PreFlight{"Dirty-Tree Pre-Flight Check\n(git status --porcelain)"}
     
-    LockCheck -->|Lock Free or Expired| AcquireLock["Acquire Lock via scripts/manage_locks.ps1\nRecord Conversation ID, Timestamp & Intent"]
-    LockCheck -->|Lock Held by Another Chat| BlockWarn["BLOCK & WARN\nNotify User: Another chat is actively editing Core.\nWait or work in Staging."]
+    PreFlight -->|Files modified outside current turn?| CheckLiveActivity{"Check Evidence of Live Activity"}
+    CheckLiveActivity -->|Active Lock / Recent LastWriteTime < 5m| DivertStaging["DIVERT & WARN\nAnother session has uncommitted work.\nDivert to Staging or export blueprint prompt."]
+    CheckLiveActivity -->|No Lock / Old Modification| VerifyUser["ASK / VERIFY\nUncommitted != active editing.\nNever restore/checkout unasked."]
     
-    AcquireLock --> DoWork["Execute Core Implementation & Tests"]
-    DoWork --> ReleaseLock["Release Lock on Completion via FLOW-Watchdog"]
+    PreFlight -->|Clean Tree or Self-Created Files| DoWork["Execute Work & Tests in Own Lane"]
+    DoWork --> DoDCheck["Definition of Done & Handoff Sync"]
 ```
 
 ---
 
-## 1. Concurrency Rules & Boundaries
+## 1. Concurrency Rules & Studio Topology Lanes
 
-1. **Staging is Always Parallel-Safe:**
-   - Conversations operating inside `src/Staging/<Subsystem>/` (e.g. `src/Staging/DwarfFortress/`, `src/Staging/RainWorldEcology/`) do not need exclusive core locks. They can run concurrently without risk.
-2. **Shared Core Requires Exclusive Lock:**
-   - Any operation modifying `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, or root `.sln` / `.csproj` files MUST acquire the `core.lock`.
-3. **Automated Stale Lock Release (Lease Timeout):**
-   - Locks carry a default lease timeout of 15 minutes. If a conversation terminates, crashes, or stalls, the lock expires automatically to prevent deadlocks.
-4. **The Dirty-Tree Pre-Flight Concurrency Invariant (AGENTS.md §16):**
-   - Before proposing, planning, or executing direct edits to any file in `src/`, an agent MUST verify `git status`.
-   - If target files show uncommitted or unstaged modifications from outside the current turn, the agent MUST NOT propose editing them in place. The agent must proactively warn the user and divert the work into an isolated staging folder (`src/Staging/<Module>`) or export an upgraded blueprint prompt for the owning chat.
+Under the **Canonical 3-Chat Studio Topology** (AGENTS.md §18–19):
+1. **`1 - COMMANDER (Mainline & Gameplay)`:**
+   - Sole owner of `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (including `MainWorld.cs`), `src/Chimera.Tests/`, and `docs/MASTER_PLAN_SYNC.json`.
+   - All top-level integration and presentation hooks happen here.
+2. **`2 - STAGING R&D (Isolated Deep-Sim)`:**
+   - Sole owner of `src/Staging/<Module>/`.
+   - Prototyping deep simulation math in parallel without touching Core or presentation files. Submits candidate packages to Commander.
+3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`:**
+   - Sole owner of `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, and `scripts/`.
+   - Maintains rules, skills, dashboard, and quality guardrails. Does NOT edit game code.
+4. **`SPRINT: <slice> - <goal>` Side-Chats (Authorized Exception):**
+   - Temporary short-lived chats spawned by COMMANDER (max 2 open concurrently).
+   - Work in paired relays (Core + Godot) on an explicit file list. Strictly forbidden from modifying `MainWorld.cs` directly (must file Hook Requests in `HANDOFF_STATE.md`).
 
 ---
 
-## 2. Lock Management Commands
+## 2. Evidence-Before-Claims Invariant (AGENTS.md §20)
 
-The controller operates via `scripts/manage_locks.ps1`:
+Before asserting anything about repository state, other chats, locks, or file activity, verify it THIS turn with tools (`git status`, `git log`, file timestamps, `dotnet test`):
+1. **Uncommitted != Actively Editing:**
+   - `M` or `??` entries in `git status` only mean files have uncommitted changes. It is NOT evidence that another chat is currently active or typing.
+   - Evidence of live activity requires:
+     - An active lock in `.agents/locks/` with an unexpired lease.
+     - A file with `LastWriteTime` within the last few minutes.
+     - Direct statement from the user.
+2. **Unasked File Actions Strictly Prohibited:**
+   - An unexplained modification or deletion in the working tree may be the user's deliberate work.
+   - **NEVER** run `git checkout`, `git restore`, or delete files you did not create without asking the user first.
+3. **The "Unverified" Rule:**
+   - If a claim about other sessions, locks, or repo state cannot be verified with a tool right now, state "unverified" rather than guessing.
 
-### Acquire Lock:
-```powershell
-.\scripts\manage_locks.ps1 -Action Acquire -Resource "core" -Owner "Chat-Principle-Skinner" -Intent "Graduating DF Minecarts into Core"
-```
+---
 
-### Check Lock Status:
-```powershell
-.\scripts\manage_locks.ps1 -Action Status -Resource "core"
-```
+## 3. The Dirty-Tree Pre-Flight Invariant (AGENTS.md §16.1)
 
-### Release Lock:
-```powershell
-.\scripts\manage_locks.ps1 -Action Release -Resource "core" -Owner "Chat-Principle-Skinner"
-```
+Before proposing, planning, or executing direct edits to any file in `src/`:
+1. Run `git status --porcelain`.
+2. If the target file contains uncommitted modifications not generated within the current conversational turn:
+   - **DO NOT** propose editing it in place.
+   - **HALT & WARN:** Proactively alert the user.
+   - **AUTOMATIC FORK:** Divert the implementation into an isolated staging folder (`src/Staging/<Module>`) or export an upgraded blueprint prompt for the user to hand to the owning chat.

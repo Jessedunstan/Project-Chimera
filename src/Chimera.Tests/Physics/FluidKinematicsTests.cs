@@ -148,4 +148,169 @@ public class FluidKinematicsTests
         AabbVoxelCollider.Step(world, ref body, new KinematicInput(Vector2.Zero, true));
         Assert.True(body.Velocity.Y > 0f);
     }
+
+    [Fact]
+    public void FluidSubmersionState_InitializesWithFullBreath()
+    {
+        var state = FluidSubmersionState.CreateDefault(15f);
+        Assert.Equal(15f, state.BreathRemainingSeconds);
+        Assert.Equal(15f, state.MaxBreathSeconds);
+        Assert.Equal(1f, state.BreathFraction);
+        Assert.False(state.IsSubmerged);
+        Assert.False(state.IsDrowning);
+        Assert.Equal(0f, state.DrowningDamageAccumulator);
+        Assert.Equal(0f, state.BurnDamageAccumulator);
+    }
+
+    [Fact]
+    public void FluidSubmersionState_WhenHeadSubmerged_DepletesBreathAndDrowns()
+    {
+        var state = FluidSubmersionState.CreateDefault(2f);
+        var body = new KinematicBodyState(Vector3.Zero, Half)
+        {
+            Flags = KinematicCollisionFlags.InFluid | KinematicCollisionFlags.HeadSubmerged
+        };
+
+        // Step for 1 second (60 ticks @ 1/60s)
+        for (int i = 0; i < 60; i++)
+        {
+            state.Step(in body);
+        }
+
+        Assert.True(state.IsSubmerged);
+        Assert.InRange(state.BreathRemainingSeconds, 0.95f, 1.05f);
+        Assert.False(state.IsDrowning);
+        Assert.Equal(0f, state.DrowningDamageAccumulator);
+
+        // Step for another 1.5 seconds (90 ticks) -> breath exhausts after 1s, drowns for 0.5s
+        for (int i = 0; i < 90; i++)
+        {
+            state.Step(in body);
+        }
+
+        Assert.Equal(0f, state.BreathRemainingSeconds);
+        Assert.True(state.IsDrowning);
+        Assert.True(state.DrowningDamageAccumulator > 0f, "Drowning must accumulate damage once breath reaches 0.");
+        // At 10 HP/s for ~0.5s, should be around 5 HP
+        Assert.InRange(state.DrowningDamageAccumulator, 4.5f, 5.5f);
+
+        float drained = state.DrainDrowningDamage();
+        Assert.InRange(drained, 4.5f, 5.5f);
+        Assert.Equal(0f, state.DrowningDamageAccumulator);
+    }
+
+    [Fact]
+    public void FluidSubmersionState_WhenResurfacing_RapidlyRecoversBreath()
+    {
+        var state = FluidSubmersionState.CreateDefault(10f);
+        state.BreathRemainingSeconds = 2f;
+        var surfaceBody = new KinematicBodyState(Vector3.Zero, Half)
+        {
+            Flags = KinematicCollisionFlags.InFluid // Touching fluid, but head is NOT submerged
+        };
+
+        // Step for 1 second in open air
+        for (int i = 0; i < 60; i++)
+        {
+            state.Step(in surfaceBody);
+        }
+
+        Assert.False(state.IsSubmerged);
+        Assert.False(state.IsDrowning);
+        // Recovers at 3.0s per second -> 2.0 + 3.0 = 5.0s
+        Assert.InRange(state.BreathRemainingSeconds, 4.9f, 5.1f);
+    }
+
+    [Fact]
+    public void FluidSubmersionState_BreathRecovery_ClampsAtMaxBreath()
+    {
+        var state = FluidSubmersionState.CreateDefault(10f);
+        state.BreathRemainingSeconds = 9.5f;
+        var dryBody = new KinematicBodyState(Vector3.Zero, Half);
+
+        // Step for 2 seconds in open air (should clamp at 10.0f)
+        for (int i = 0; i < 120; i++)
+        {
+            state.Step(in dryBody);
+        }
+
+        Assert.Equal(10f, state.BreathRemainingSeconds);
+        Assert.Equal(1f, state.BreathFraction);
+    }
+
+    [Fact]
+    public void FluidSubmersionState_WhenInMagma_AccumulatesThermalBurnDamage()
+    {
+        var state = FluidSubmersionState.CreateDefault(15f);
+        var magmaBody = new KinematicBodyState(Vector3.Zero, Half)
+        {
+            Flags = KinematicCollisionFlags.InFluid | KinematicCollisionFlags.InMagma
+        };
+
+        for (int i = 0; i < 60; i++)
+        {
+            state.Step(in magmaBody);
+        }
+
+        Assert.True(state.IsInMagma);
+        Assert.True(state.BurnDamageAccumulator > 0f, "Magma contact must deal thermal damage.");
+        // At 40 HP/s for 1s:
+        Assert.InRange(state.BurnDamageAccumulator, 39f, 41f);
+
+        float drained = state.DrainBurnDamage();
+        Assert.InRange(drained, 39f, 41f);
+        Assert.Equal(0f, state.BurnDamageAccumulator);
+    }
+
+    [Fact]
+    public void FluidSubmersionState_MagmaHeadSubmersion_IncreasesBurnDamageRate()
+    {
+        var wading = FluidSubmersionState.CreateDefault(15f);
+        var submerged = FluidSubmersionState.CreateDefault(15f);
+
+        var wadingBody = new KinematicBodyState(Vector3.Zero, Half)
+        {
+            Flags = KinematicCollisionFlags.InFluid | KinematicCollisionFlags.InMagma
+        };
+        var submergedBody = new KinematicBodyState(Vector3.Zero, Half)
+        {
+            Flags = KinematicCollisionFlags.InFluid | KinematicCollisionFlags.InMagma | KinematicCollisionFlags.HeadSubmerged
+        };
+
+        for (int i = 0; i < 60; i++)
+        {
+            wading.Step(in wadingBody);
+            submerged.Step(in submergedBody);
+        }
+
+        // Submerged should be 1.5x of wading rate (60 HP/s vs 40 HP/s)
+        Assert.InRange(wading.BurnDamageAccumulator, 39f, 41f);
+        Assert.InRange(submerged.BurnDamageAccumulator, 59f, 61f);
+        Assert.True(submerged.BurnDamageAccumulator > wading.BurnDamageAccumulator * 1.45f);
+    }
+
+    [Fact]
+    public void FluidSubmersionState_Step_ZeroSteadyStateHeapAllocation()
+    {
+        var state = FluidSubmersionState.CreateDefault(15f);
+        var body = new KinematicBodyState(Vector3.Zero, Half)
+        {
+            Flags = KinematicCollisionFlags.InFluid | KinematicCollisionFlags.HeadSubmerged
+        };
+
+        // Warm up JIT
+        for (int i = 0; i < 100; i++)
+        {
+            state.Step(in body);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            state.Step(in body);
+        }
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0L, after - before);
+    }
 }

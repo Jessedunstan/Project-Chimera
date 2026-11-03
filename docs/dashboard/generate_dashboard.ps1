@@ -1,4 +1,4 @@
-# Project Chimera — Executive Tooling Hub & Shortcut Launchpad Generator
+﻿# Project Chimera — Executive Tooling Hub & Shortcut Launchpad Generator
 # Generates a sleek, instant-access Command Center in docs/dashboard/index.html
 # Designed for the User, Testers, and Developers to launch any visualizer, tool, doc, or test with 1 click.
 
@@ -376,15 +376,15 @@ $html = @'
     </div>
     <div class="telemetry-item">
       <span>Total Tests:</span>
-      <span class="telemetry-val">231 / 231 Passing (100% Green)</span>
+      <span class="telemetry-val">462 / 462 Passing (100% Green)</span>
     </div>
     <div class="telemetry-item">
       <span>Headless Boot:</span>
-      <span class="telemetry-val">Exit Code 0 (5,867 Quads)</span>
+      <span class="telemetry-val">Exit Code 0 (Clean Boot)</span>
     </div>
     <div class="telemetry-item">
       <span>Active Milestone:</span>
-      <span class="telemetry-val">Phase 9 &#8212; Narrative Director</span>
+      <span class="telemetry-val">Tactile Caverns, Fluids &amp; Infinite Voxel Streaming</span>
     </div>
     <div class="telemetry-item">
       <span>Invariants:</span>
@@ -526,10 +526,10 @@ $html = @'
       <a class="shortcut-card" href="../../run_tests.bat" title="Click to run full test suite">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-cyan);">&#9889;</div>
-          <span class="card-badge badge-live">270/270 Tests</span>
+          <span class="card-badge badge-live">462/462 Tests</span>
         </div>
         <div class="card-title">Run Full Test Suite</div>
-        <div class="card-desc">Executes all 270 unit, concurrency, and architecture tests across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests.</div>
+        <div class="card-desc">Executes all 462 unit, concurrency, and architecture tests across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests.</div>
         <div class="card-action-bar">
           <span style="color:var(--text-muted);">run_tests.bat</span>
           <span class="action-btn" style="background:var(--accent-cyan); color:#000; font-weight:800; border-color:var(--accent-cyan);">&#9889; Run Tests</span>
@@ -633,6 +633,48 @@ $html = @'
         </div>
       </a>
 
+      <!-- Always-On Agent Rules & Reference -->
+      <a href="../../AGENTS.md" class="shortcut-card" target="_blank">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-amber);">&#128295;</div>
+          <span class="card-badge badge-core">&le; 20 KB Budget</span>
+        </div>
+        <div class="card-title">Always-On Rules &amp; Reference</div>
+        <div class="card-desc">Core agent rules, 4 invariants, 3-chat studio topology, and paired relay Definition of Done with full companion manual.</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">AGENTS.md &bull; RULES_REF</span>
+          <span class="action-btn">View Rules &rarr;</span>
+        </div>
+      </a>
+
+      <!-- 3-Chat Studio Handoff Hub -->
+      <a href="../handoffs/README.md" class="shortcut-card" target="_blank">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-green);">&#128172;</div>
+          <span class="card-badge badge-live">3 Standing Chats</span>
+        </div>
+        <div class="card-title">Dedicated Chat Handoff Hub</div>
+        <div class="card-desc">Short, per-chat boot and handoff state files keeping 1-COMMANDER, 2-STAGING R&amp;D, and 3-SKILL UP &amp; WATCHDOG synchronized.</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">docs/handoffs/</span>
+          <span class="action-btn">Open Handoffs &rarr;</span>
+        </div>
+      </a>
+
+      <!-- Preemptive Foresight Ledger -->
+      <a href="../PREEMPTIVE_FORESIGHT_LEDGER.md" class="shortcut-card" target="_blank">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-red);">&#128221;</div>
+          <span class="card-badge badge-live">9/9 Processed</span>
+        </div>
+        <div class="card-title">Preemptive Foresight Ledger</div>
+        <div class="card-desc">Continuous clearinghouse of user warnings, corrections, blind spot post-mortems, and enacted systemic safeguards.</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">docs/PREEMPTIVE_FORESIGHT...</span>
+          <span class="action-btn">View Ledger &rarr;</span>
+        </div>
+      </a>
+
     </div>
 
     <!-- SECTION 4: QUICK CLI COPY COMMANDS -->
@@ -668,7 +710,7 @@ $html = @'
 
   <!-- Footer -->
   <footer>
-    Project Chimera &bull; Pure C# Core (.NET 8.0) + Godot 4.7.2 Mono &bull; 4 Unbreakable Invariants &bull; 231 Tests Verified
+    Project Chimera &bull; Pure C# Core (.NET 8.0) + Godot 4.7.2 Mono &bull; 4 Unbreakable Invariants &bull; 462 Tests Verified
   </footer>
 
   <div id="toastMsg">Notification</div>
@@ -709,5 +751,6 @@ $html = @'
 </html>
 '@
 
-[System.IO.File]::WriteAllText($outputFile, $html, [System.Text.Encoding]::UTF8)
+$utf8Bom = [System.Text.UTF8Encoding]::new($true)
+[System.IO.File]::WriteAllText($outputFile, $html, $utf8Bom)
 Write-Host "Executive Tooling Hub generated successfully at $outputFile!"

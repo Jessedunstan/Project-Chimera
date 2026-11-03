@@ -66,6 +66,7 @@ public partial class MainWorld : Node3D
 
     // Authoritative Hero Kinematics Bridge
     private KinematicBodyState _heroKinematicBody;
+    private FluidSubmersionState _heroSubmersion = FluidSubmersionState.CreateDefault();
     private KinematicInput _heroInput = KinematicInput.Idle;
     private readonly object _heroInputLock = new();
 
@@ -460,7 +461,8 @@ public partial class MainWorld : Node3D
             dirtyMeshes: initialMeshes,
             pawns: initialPawns,
             environment: initialEnv,
-            heroKinematicState: _heroKinematicBody);
+            heroKinematicState: _heroKinematicBody,
+            heroSubmersionState: _heroSubmersion);
 
         _snapshotBuffer = new DoubleBufferedSnapshot<WorldRenderSnapshot>(initialSnapshot);
 
@@ -886,13 +888,13 @@ public partial class MainWorld : Node3D
         int maxCz = centerChunkZ + r;
 
         // 1. Generate solid surface geological stratigraphy across render distance centered on player spawn
-        // cy spans 0..8 (0m..143m) so even high mountain peaks are completely generated and capped with surface soil
-        var minRegion = new ChunkCoord(minCx, 0, minCz);
+        // cy spans -6..8 (-96m..143m) so subterranean mantle and mountain peaks are completely generated
+        var minRegion = new ChunkCoord(minCx, -6, minCz);
         var maxRegion = new ChunkCoord(maxCx, 8, maxCz);
         _voxelWorld.GenerateRegion(stratigraphy, minRegion, maxRegion);
 
         // 2. Carve subterranean cavern systems beneath the surface
-        var minCavern = new ChunkCoord(minCx, -4, minCz);
+        var minCavern = new ChunkCoord(minCx, -6, minCz);
         var maxCavern = new ChunkCoord(maxCx, 4, maxCz);
         CavernRegionCarver.CarveRegion(_voxelWorld, _cavernGen, minCavern, maxCavern);
 
@@ -903,13 +905,13 @@ public partial class MainWorld : Node3D
         {
             for (int cz = minCz; cz <= maxCz; cz++)
             {
-                for (int cy = -4; cy <= 8; cy++)
+                for (int cy = -6; cy <= 8; cy++)
                 {
                     _streamer.MarkChunkLoaded(new ChunkCoord(cx, cy, cz));
                 }
             }
         }
-        _streamer.UpdateCenter(centerChunkX, centerChunkZ, minChunkY: -4, maxChunkY: 8);
+        _streamer.UpdateCenter(centerChunkX, centerChunkZ, minChunkY: -6, maxChunkY: 8);
         _loadedChunkCount = _streamer.LoadedCount;
 
         var meshList = new List<ChunkMeshData>();
@@ -1132,7 +1134,7 @@ public partial class MainWorld : Node3D
         {
             if (keyEvent.Keycode == Key.Pageup || keyEvent.Keycode == Key.E)
             {
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -64.0f, 256.0f);
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -96.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
                 GetViewport().SetInputAsHandled();
                 return;
@@ -1144,7 +1146,7 @@ public partial class MainWorld : Node3D
                     int localSurfY = _stratigraphy.GetSurfaceElevation((int)_cameraController.HeroPosition.X, (int)_cameraController.HeroPosition.Z);
                     _currentSliceY = localSurfY + 2.0f;
                 }
-                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -64.0f, 256.0f);
+                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -96.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
                 GetViewport().SetInputAsHandled();
                 return;
@@ -1154,7 +1156,7 @@ public partial class MainWorld : Node3D
         {
             if (mbWheel.ButtonIndex == MouseButton.WheelUp)
             {
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -64.0f, 256.0f);
+                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -96.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
                 GetViewport().SetInputAsHandled();
                 return;
@@ -1166,7 +1168,7 @@ public partial class MainWorld : Node3D
                     int localSurfY = _stratigraphy.GetSurfaceElevation((int)_cameraController.HeroPosition.X, (int)_cameraController.HeroPosition.Z);
                     _currentSliceY = localSurfY + 2.0f;
                 }
-                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -64.0f, 256.0f);
+                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -96.0f, 256.0f);
                 _voxelPresentation?.SetSliceY(_currentSliceY);
                 GetViewport().SetInputAsHandled();
                 return;
@@ -1377,7 +1379,7 @@ public partial class MainWorld : Node3D
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (MED-02 mitigation)
                 if (_streamer != null && !_isPaused)
                 {
-                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -4, maxChunkY: 8);
+                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 8);
 
                     while (_streamer.TryGetNextChunkToUnload(out var unloadCoord))
                     {
@@ -1566,6 +1568,7 @@ public partial class MainWorld : Node3D
                     currentHeroInput = _heroInput;
                 }
                 AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in currentHeroInput);
+                _heroSubmersion.Step(in _heroKinematicBody);
 
                 // 10 Hz Subterranean Hydrology Step (gravity waterfalls, lateral 0-7 flow, Pascal hydrostatic pressure & breach sealing)
                 if (microTick % 6 == 0 && _hydrologyEngine != null)
@@ -1651,7 +1654,8 @@ public partial class MainWorld : Node3D
                     pawns: publishedPawns,
                     environment: projectedEnv,
                     heroKinematicState: _heroKinematicBody,
-                    caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null);
+                    caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
+                    heroSubmersionState: _heroSubmersion);
 
                 _snapshotBuffer.Publish(updated);
             }
@@ -2056,9 +2060,45 @@ public partial class MainWorld : Node3D
                 ? _colonistMental.CurrentDirective.Kind.ToString()
                 : "None";
 
+            var currentSnap = _snapshotBuffer?.Current;
+            var subState = currentSnap?.HeroSubmersionState ?? default;
+            string fluidStr = subState.IsInMagma
+                ? (subState.IsSubmerged ? $" [MAGMA DROWN! Burn: {subState.BurnDamageAccumulator:F0}]" : $" [MAGMA! Burn: {subState.BurnDamageAccumulator:F0}]")
+                : subState.IsDrowning
+                    ? $" [DROWNING! Dmg: {subState.DrowningDamageAccumulator:F0}]"
+                    : subState.IsSubmerged
+                        ? $" [SUBMERGED (Breath: {subState.BreathRemainingSeconds:F1}s)]"
+                        : subState.IsInFluid
+                            ? " [SWIMMING]"
+                            : "";
+
+            int heroX = (int)MathF.Floor(_cameraController?.HeroPosition.X ?? 0);
+            int heroY = (int)MathF.Floor(_cameraController?.HeroPosition.Y ?? 0);
+            int heroZ = (int)MathF.Floor(_cameraController?.HeroPosition.Z ?? 0);
+            int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(heroX, heroZ) : 64;
+
+            string zoneStr;
+            if (heroY >= surfY)
+            {
+                zoneStr = $"Surface (Elev {heroY}m)";
+            }
+            else
+            {
+                int cavernSampleY = heroY + CavernRegionCarver.DefaultCavernDepthOffset;
+                var cavernBiome = _cavernGen != null ? _cavernGen.GetCavernBiomeAtElevation(cavernSampleY) : DfCavernBiomeType.None;
+                string biomeName = cavernBiome switch
+                {
+                    DfCavernBiomeType.SporeForest => "Cavern 1: Spore Forest",
+                    DfCavernBiomeType.SunkenSea => "Cavern 2: Sunken Sea",
+                    DfCavernBiomeType.AdamantineAbyss => "Cavern 3: Adamantine Abyss",
+                    _ => cavernSampleY <= 15 ? "The Magma Sea" : "Deep Crust"
+                };
+                zoneStr = $"Subterranean [{biomeName}] ({surfY - heroY}m depth, Y={heroY})";
+            }
+
             string sprintStr = Input.IsKeyPressed(Key.Shift) ? " [SPRINT]" : "";
             string heroKinematics = _cameraController != null
-                ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}){sprintStr} | Grounded: {_cameraController.IsGrounded} | Sim Authority: 60Hz Core"
+                ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Zone: {zoneStr} | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}){sprintStr}{fluidStr} | Grounded: {_cameraController.IsGrounded} | Sim Authority: 60Hz Core"
                 : "Hero: N/A";
 
             string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";

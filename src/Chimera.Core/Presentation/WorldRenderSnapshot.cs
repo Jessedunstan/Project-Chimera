@@ -111,6 +111,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<PawnRenderState> Pawns { get; }
     public EnvironmentalRenderState Environment { get; }
     public KinematicBodyState HeroKinematicState { get; }
+    public FluidSubmersionState HeroSubmersionState { get; }
     public IReadOnlyList<SeveredLimbRenderEvent> SeveredLimbs { get; }
     public IReadOnlyList<ProceduralIkTarget> CombatIkTargets { get; }
     public IReadOnlyList<DfCaveInEvent> CaveInEvents { get; }
@@ -124,7 +125,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         KinematicBodyState heroKinematicState = default,
         IReadOnlyList<SeveredLimbRenderEvent>? severedLimbs = null,
         IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null,
-        IReadOnlyList<DfCaveInEvent>? caveInEvents = null)
+        IReadOnlyList<DfCaveInEvent>? caveInEvents = null,
+        FluidSubmersionState heroSubmersionState = default)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -132,6 +134,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         Pawns = pawns ?? System.Array.Empty<PawnRenderState>();
         Environment = environment;
         HeroKinematicState = heroKinematicState;
+        HeroSubmersionState = heroSubmersionState;
         SeveredLimbs = severedLimbs ?? System.Array.Empty<SeveredLimbRenderEvent>();
         CombatIkTargets = combatIkTargets ?? System.Array.Empty<ProceduralIkTarget>();
         CaveInEvents = caveInEvents ?? System.Array.Empty<DfCaveInEvent>();

@@ -71,21 +71,28 @@ Project Chimera optimizes token efficiency and reasoning depth by matching the c
 
 ---
 
-## 3. FLOW-Guard: Unbreakable Invariants Pre-Flight
+## 3. FLOW-Guard: Unbreakable Invariants & Evidence-Before-Claims Pre-Flight
 
-Before drafting or modifying any code, verify adherence to the 4 Immutable Pillars:
+Before drafting or modifying any code, verify adherence to the 4 Immutable Pillars and Evidence Protocols:
 1. **Model-View Decoupling:** `src/Chimera.Core` contains **0** references to Godot namespaces, scenes, or audio runtimes. Use `System.Numerics.Vector3`.
 2. **Discrete Tick Determinism:** All state transitions advance via discrete tick integers (`microTickIndex` @ 60Hz, `simulationTickIndex` @ 1Hz). Variable float `deltaTime` is strictly forbidden in Core.
 3. **Zero-Allocation Data-Oriented Design (DoD):** Inner simulation loops must operate on unmanaged structs and flat buffers (`Span<T>`). Zero heap allocations during steady-state ticks.
 4. **Lock-Free Double Buffering:** Presentation reads simulation state solely through `DoubleBufferedSnapshot<T>`. No direct shared memory mutation.
+5. **Evidence-Before-Claims Protocol (AGENTS.md §20):**
+   - Verify repository state this turn with tools (`git status`, `git log`, file timestamps, `dotnet test`).
+   - `git status` uncommitted (`M`/`??`) only means "not committed", NOT that another chat is actively editing.
+   - Live activity requires an active lock, recent `LastWriteTime` (< 5m), or user confirmation.
+   - Never run `git checkout`/restore/delete on files you did not create without asking the user first.
+   - If unverified, state "unverified".
 
 ---
 
 ## 4. FLOW-Swarm: Safe Multi-Agent Coordination
 
-When delegating work to the 8 swarm roles:
+When delegating work to the 9 swarm roles (`reference-coordinator`, `chimera-researcher`, `rea-extractor`, `df-simulation`, `rimworld-psychology`, `rainworld-ecosystem`, `slider-math-engine`, `qa-peer-auditor`, `narrator-voice-director`):
 - **Strict File Isolation:** No two concurrent subagents may be assigned the same file. Each subagent prompt must list its owned file paths explicitly.
-- **Anti-429 Rate Limiting:** Stagger subagent invocations or dispatch in batches of 2-3 rather than launching all 8 simultaneously.
+- **Anti-429 Rate Limiting:** Stagger subagent invocations or dispatch in batches of 2-3 rather than launching all simultaneously.
+- **Research Delegation:** Use `chimera-researcher` (`Model: 'flash'`, L.E.A.P. protocol) to excavate large logs, git histories, or transcripts without bloating parent context.
 - **Auditor Gate:** Always run `qa-peer-auditor` (`Model: 'pro'`) over modified files prior to finalizing milestone deliverables.
 
 ---

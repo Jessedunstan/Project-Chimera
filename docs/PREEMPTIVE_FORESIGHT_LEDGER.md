@@ -16,34 +16,14 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 6
-- **Processed by SKILL UP OPTIMIZATION:** 5
+- **Total Cataloged Incidents:** 10
+- **Processed by SKILL UP OPTIMIZATION:** 9
 - **Pending Analysis:** 1
-- **Active Invariants Enacted:** 6 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate)
+- **Active Invariants Enacted:** 9 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget)
 
 ---
 
 ## 3. Incident Ledger Entries
-
-### Incident #005: Concurrency Safety Pre-Flight & File Collision Intercept on Shared Core
-- **Date & Timestamp:** 2026-11-03T05:00:00+13:00
-- **Originating Workstream:** Mainline Core & Presentation (Hydrology & Lock Check)
-- **Status:** `[PENDING SKILL-UP INGESTION]`
-- **Tags:** `#concurrency #file-collision #lock-safety #traffic-controller #preemptive-foresight`
-
-#### A. The User's Warnings & Foresight
-1. **The User's Safety Condition:** The user selected Option 3 (*"3 if it is safe. you should ALWAYS be checking if it is safe, and that no other chats are using those files first"*).
-2. **Pre-Emptive Intercept:** The user explicitly reminded the agent that safety and cross-chat file collision checks are mandatory before any file access or work begins.
-
-#### B. The Safety Audit Findings
-1. **Active Core Lock Discovered:** Audit of `.agents/locks/core.lock` revealed that `Stream1-Mainline-ArchitectJobs` is currently holding the `core` resource lock (leased at `2026-11-03T04:55:00+13:00`, 15-minute lease) with active unstaged changes across `MainWorld.cs` and core voxel files.
-2. **Prior Work Already Landed:** Subterranean conserved hydrology & mud silt deposition was already implemented as Candidate B (`DfSubterraneanHydrologyEngine.cs`, `SubterraneanHydrologyCoupler.cs`, `HydrologyAndMudSiltTests.cs`).
-3. **Collision Averted:** Editing shared `src/Chimera.Core` files in this chat right now would violate the Dirty-Tree Collision Invariant and conflict with `Stream1-Mainline-ArchitectJobs`.
-
-#### C. Corrective Action
-- The agent safely halted direct edits to shared `src/Chimera.Core/` and presented safe alternatives: isolated staging (`src/Staging/`), read-only gameplay verification (Option 4), or waiting for the lock lease to expire.
-
----
 
 ### Incident #001: Active Workspace Concurrency Blind Spot & Dual-Pillar Presentation Linking
 - **Date & Timestamp:** 2026-11-03T03:30:00+13:00
@@ -262,25 +242,81 @@
 ---
 
 
-### Incident #008: Unverified "other chats are editing" Claim, Unasked File Restore, and Truncated Rule File
+### Incident #008: Concurrency Safety Pre-Flight & Active Lock Verification on Shared Core
+- **Date & Timestamp:** 2026-11-03T05:00:00+13:00
+- **Originating Workstream:** Mainline Core & Presentation (Hydrology & Lock Check)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#concurrency #file-collision #lock-safety #traffic-controller #preemptive-foresight`
+
+#### A. The User's Warnings & Foresight
+1. **The User's Safety Condition:** The user selected Option 3 (*"3 if it is safe. you should ALWAYS be checking if it is safe, and that no other chats are using those files first"*).
+2. **Pre-Emptive Intercept:** The user explicitly reminded the agent that safety and cross-chat file collision checks are mandatory before any file access or work begins.
+
+#### B. The Safety Audit Findings
+1. **Active Core Lock Discovered:** Audit of `.agents/locks/core.lock` revealed that `Stream1-Mainline-ArchitectJobs` was holding the `core` resource lock with active unstaged changes across `MainWorld.cs` and core voxel files.
+2. **Prior Work Already Landed:** Subterranean conserved hydrology & mud silt deposition was already implemented as Candidate B (`DfSubterraneanHydrologyEngine.cs`, `SubterraneanHydrologyCoupler.cs`, `HydrologyAndMudSiltTests.cs`).
+3. **Collision Averted:** Direct edits to shared `src/Chimera.Core` in this chat would violate the Dirty-Tree Collision Invariant and conflict with `Stream1-Mainline-ArchitectJobs`.
+
+#### C. Corrective Action
+- The agent safely halted direct edits to shared `src/Chimera.Core/` and presented safe alternatives: isolated staging (`src/Staging/`), read-only gameplay verification, or waiting for the lock lease to expire.
+
+#### D. Precognitive Heuristics (How to Arrive at the Conclusion Independently)
+- Check `git status --porcelain` and `.agents/locks/` before proposing any direct edits to shared code.
+- If files are modified outside the turn or an unexpired lock exists, halt and divert.
+
+#### E. Permanent Systemic Safeguards Enacted
+- Codified in **`AGENTS.md §16.1 (Dirty-Tree Pre-Flight Invariant)`**, `.agents/skills/chimera-traffic-controller/SKILL.md`, and `.agents/skills/chimera-prompt-router/SKILL.md`.
+
+---
+
+
+### Incident #009: Unverified "Other Chats Are Editing" False Claim, Unasked File Restore, and Truncated Rule File
 - **Date & Timestamp:** 2026-11-03T22:07:00+13:00
 - **Originating Workstream:** Godot Water & Magma Shaders (sprint-style chat)
-- **Status:** `[PENDING SKILL-UP INGESTION]`
-- **Tags:** `#evidence-before-claims #false-claim #unasked-restore #rule-truncation #self-learning`
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#evidence-before-claims #false-claim #unasked-restore #rule-truncation #self-learning #rules-diet`
 
 #### A. The User's Warnings
-- The user pointed out that no chats were active, contradicting the agent's statement that sync files were "being modified by other chats right now", and asked how it would be prevented permanently and learned without being told.
+- The user pointed out that no chats were active, contradicting the agent's claim that sync files were "being modified by other chats right now", and asked how it would be prevented permanently and learned without being told.
 
 #### B. Blind Spots / Root Cause
 - The agent inferred live activity from `git status` showing uncommitted `M` entries (which only means "not committed").
-- The agent ran `git checkout` on a deleted `docs/STUDIO_MASTER_PLAN.md` without asking, possibly undoing a deliberate user deletion.
-- The agent proposed an 8-chat roster contradicting AGENTS.md section 18 because the auto-loaded AGENTS.md was truncated at ~24 KB of 34 KB and the agent never read the file from disk.
+- The agent ran `git checkout` on a deleted `docs/STUDIO_MASTER_PLAN.md` without asking, undoing a deliberate user deletion.
+- The agent proposed an 8-chat roster contradicting `AGENTS.md §18` because auto-loaded `AGENTS.md` was truncated at ~24 KB (file was 38 KB) and the agent never read the full file from disk.
 
 #### C. Precognitive Heuristics
 - Before claiming activity: check `.agents/locks/`, `LastWriteTime`, or ask. "Uncommitted" is not "in use".
-- Before restoring/deleting anything not self-created: ask.
-- At session start: read the whole AGENTS.md from disk; grep before asserting a rule is absent.
+- Before restoring/deleting anything not self-created: ask the user first.
+- At session start: read the whole `AGENTS.md` from disk; grep before asserting a rule is absent; keep primary rules <= 20 KB.
 
-#### D. Safeguards Enacted
-- AGENTS.md section 0 (short critical core placed first) and section 20 (Evidence-Before-Claims, Autonomous Self-Learning, committee review of rule changes, lessons log).
-- Queued for SKILL UP & WATCHDOG: AGENTS.md size diet and automated tests (docs/handoffs/3-SKILL-UP-WATCHDOG.md).
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **`AGENTS.md §0 (Critical Core)`** and **`AGENTS.md §20 (Evidence-Before-Claims & Autonomous Self-Learning)`**.
+2. **Rules Diet Executed:** Condensed `AGENTS.md` from 38.3 KB to 16.94 KB (strictly <= 20 KB budget), eliminating auto-loader truncation permanently. Full historical detail and whitepapers moved to companion `docs/RULES_REFERENCE.md` (37.2 KB, UTF-8 BOM).
+3. **Skill & Script Enforcement:**
+   - Updated `.agents/skills/chimera-traffic-controller/SKILL.md` and `.agents/skills/chimera-flow/SKILL.md` with explicit Evidence-Before-Claims and unasked-restore prohibitions.
+   - Updated `scripts/audit_tactile_and_transcript_skills.ps1` to programmatically verify `AGENTS.md` size <= 20 KB, Evidence-Before-Claims presence, and non-existence of `docs/STUDIO_MASTER_PLAN.md`.
+   - Filed Hook Request in `docs/handoffs/1-COMMANDER.md` for xUnit test gate in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`.
+
+---
+
+### Incident #010: Backlog Idea Evaporation & Subjective Sprint Prioritization Gap
+- **Date & Timestamp:** 2026-11-04T02:30:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Emergent Systems & Prioritization)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#prioritization #rubric #backlog-retention #cognitive-budget #tactile-primacy #preemptive-foresight`
+
+#### A. The User's Warnings & Foresight
+1. **Never Forget Good Ideas:** The user observed three high-leverage emergent frontiers (Rain World hibernation cycles, RimWorld cavern claustrophobia/break curves, DF pressurized hydrology) and explicitly demanded: *"i love all of these ideas, please dont forget any of them."*
+2. **Prioritization Rubric Mandate:** The user identified that without an objective, mathematical rubric, upcoming sprints and planning drift into subjective or ad-hoc prioritization: *"we need a way to prioritise things well, perhaps we need a ruberik. build a skill to be able to call it on demand but also have it run at the end of each turn... maybe it needs to be running in or at a different time idk, pls ASSES with a pannel of experts"*.
+
+#### B. The Agent's Blind Spots & Risk Evaluation
+1. **Blind Spot (Ephemeral Brainstorming):** Agents often brainstorm exciting multi-system features in conversation turns, but if not immediately locked to disk, those ideas evaporate when conversational turns roll over or handoffs rotate.
+2. **Execution Timing Friction (Token Budget vs Speed):** Running a full 2,000-token LLM scoring rubric at the end of *every single conversational turn* would trigger massive cognitive budget fatigue, inflate prompt lengths, and prematurely trigger the 25-turn handoff boundary. The Panel of Experts must decouple the full multi-criteria rubric evaluation (on-demand / sprint planning boundaries) from the lightweight per-turn status compass.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+- When presenting novel emergent ideas, immediately append their architectural blueprints to `docs/handoffs/` or the backlog so no ideas are lost.
+- Quantify feature value using an objective mathematical score ($S \in [0.0, 1.0]$) weighing tactile gameplay impact, invariant compliance, emergent cross-pillar synergy, and implementation readiness.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Permanent Blueprint Codification:** Codified Frontier A, B, and C blueprints into `docs/handoffs/2-STAGING-RND.md`.
+2. **Skill Creation & Panel Assessment:** Convened the Panel of Experts to architect `.agents/skills/chimera-prioritizer/SKILL.md` (featuring the 5-Factor Weighted Prioritization Rubric, on-demand execution, and lightweight turn compass).

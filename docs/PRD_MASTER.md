@@ -1,4 +1,4 @@
-# Project Chimera: Master Product Requirements Document (PRD v3.1)
+﻿# Project Chimera: Master Product Requirements Document (PRD v3.1)
 *Emergent Voxel Sandbox & Simulation Engine*
 
 ## 1. Executive Summary, Aim & Long-Term Vision
@@ -33,10 +33,11 @@ All game mechanics operate on normalized or physical continuous scales rather th
 ## 3. Sub-Conversation & Agent Swarm Structure
 To maintain razor-sharp focus and eliminate context degradation:
 1. **`reference-coordinator`**: Central repository for the PRD, universal naming dictionary, roadmap, and cross-team consensus.
-2. **`rea-extractor`**: Reverse Engineering Analyst extracting data from local game installations (`RimWorld`, `Rain World`) and online `Dwarf Fortress` technical data.
-3. **`df-simulation`**: C# macro-simulation, geology, raw material physics, history generation.
-4. **`rimworld-psychology`**: C# micro-psychology, thought workers, mental breaks, social webs.
-5. **`rainworld-ecosystem`**: C# autonomous ecosystems, food webs, creature cycles, territory.
-6. **`slider-math-engine`**: Mathematical models for continuous sliders, reaction matrices, particle parameters, and metabolic scaling.
-7. **`qa-peer-auditor`**: Independent peer review, architecture skepticism, determinism auditing, and technical debt prevention.
-8. **`narrator-voice-director`**: Local Ollama narrative director, Whisper STT, Piper/XTTS voice actor pipeline.
+2. **`chimera-researcher`**: Deep-log, transcript, git history, and multi-file research excavator (L.E.A.P. protocol).
+3. **`rea-extractor`**: Reverse Engineering Analyst extracting data from local game installations (`RimWorld`, `Rain World`) and online `Dwarf Fortress` technical data.
+4. **`df-simulation`**: C# macro-simulation, geology, raw material physics, history generation.
+5. **`rimworld-psychology`**: C# micro-psychology, thought workers, mental breaks, social webs.
+6. **`rainworld-ecosystem`**: C# autonomous ecosystems, food webs, creature cycles, territory.
+7. **`slider-math-engine`**: Mathematical models for continuous sliders, reaction matrices, particle parameters, and metabolic scaling.
+8. **`qa-peer-auditor`**: Independent peer review, architecture skepticism, determinism auditing, and technical debt prevention.
+9. **`narrator-voice-director`**: Local Ollama narrative director, Whisper STT, Piper/XTTS voice actor pipeline.
