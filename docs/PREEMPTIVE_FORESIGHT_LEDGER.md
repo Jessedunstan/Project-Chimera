@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 20
-- **Processed by SKILL UP OPTIMIZATION:** 20
+- **Total Cataloged Incidents:** 27
+- **Processed by SKILL UP OPTIMIZATION:** 27
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 18 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate)
+- **Active Invariants Enacted:** 19 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Commander Mini-Lab Dispatch & Ingest Mandate)
 
 ---
 
@@ -798,3 +798,26 @@
 1. **Rule Codification:** Added **Mini Design Lab (Feature Proving Ground Sprints) Mandate (§1, §17)** to `AGENTS.md §1 & §4`.
 2. **Topology Codification:** Updated `AGENTS.md §1` to define side chats explicitly as Mini Design Labs (`LAB: <feature>`).
 3. **Dashboard Catalog Architecture:** Standardized feature folders under `docs/dashboard/design_lab/testing/<feature>/` with historical test runs, automated proof captures, and 1-click desktop batch launchers.
+
+---
+
+### Incident #027: Commander Directive Realignment — Sovereign Dispatcher of Mini Design Labs & Official Ingestion Gatekeeper
+- **Date & Timestamp:** 2026-11-09T18:57:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Workflow Alignment & Directive Refresh)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #commander-directives #mini-lab-dispatcher #visual-tweaking #official-ingestion #always
+
+#### A. The User's Explicit Mandate
+1. **Updated Directives for Commander:** *"i think you need to update your directives, as your process has been changed somewhat but you are yet to reflect it."*
+2. **Dispatching Mini Design Labs as Major Task:** *"you will mostly be giving out prompts for MINI DESIGN LABS to test in an isolated zone within their own little folder in the Design lab folder for me to be able to see and for us both to make sure it works correctly before that chat and i agree that its good and then that chat passes it back to you to put it into the game offiicially... those will be your major tasks."*
+3. **Division of Labor (Mainline vs Mini-Lab):** *"the things that dont need thurogh testing by me or another Chat you can continue to do, however if its something that needs iteration or tweaking, we can tweak it in a design lab, especialy if its visual tweaking."*
+
+#### B. Architectural Synthesis & Permanent Process Update
+1. **Commander's Primary Mission:**
+   - **Major Task A (Dispatch):** Issue comprehensive, copy-pasteable, self-contained prompts for isolated Mini Design Labs for any feature requiring visual tweaking, physical tuning, or interactive human review.
+   - **Major Task B (Official Ingestion):** Ingest fully tested, verified code from `HANDOFF_STATE.md` into `Chimera.Core` and `MainWorld.cs` once the user and the Mini Design Lab agree on quality.
+   - **Direct Implementation Scope:** Low-risk, non-iterative foundational plumbing, bug fixes, invariant refactors, and test verification.
+2. **Systemic Safeguards Enacted:**
+   - Codified **Commander Mini-Lab Dispatch & Ingest Mandate** in `AGENTS.md §1 & §4`.
+   - Updated Commander core mission banner across all prompts and handoffs.
+   - Standing `refresh` / `[R]` routine automatically generates prioritized Mini Design Lab dispatch prompts.

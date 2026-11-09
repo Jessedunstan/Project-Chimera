@@ -9,40 +9,35 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-### [SPRINT HAND-BACK — 2026-11-09]
-- **Sprint Name:** `MINI DESIGN LAB: Natural Hazard Sensing & Creature High-Ground Fleeing (Anti-Den Parity)`
-- **Origin Chat:** `MINI DESIGN LAB: Natural Hazard Sensing`
-- **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR COMMANDER ARCHIVE`
-- **Completed Deliverables:**
-  - Implemented dynamic animal hazard sensing in `src/Staging/RainWorldEcology/Hazards/` (`CreatureHazardSensor.cs`, `NaturalDisasterEngine.cs`, `AntiDenDisasterBehavior.cs`) adhering strictly to the Anti-Den Mandate (zero cyclic rain clocks, zero artificial hibernation dens with hydraulic blast doors).
-  - Addressed simulation denning behaviors: non-burrowing species (95%+ of fauna) completely bypass dens and navigate landscape gradients (&nabla;Y ascent to high ground during floods; horizontal evacuation away from cantilever overhangs to open sky during tremors); only species with genuine burrowing traits (`IsBurrowingSpecies = true`, e.g. foxes, badgers) retain burrow affinity.
-  - 8/8 tests green in `src/Staging/RainWorldEcology/Hazards/NaturalHazardSensingTests.cs` verifying 0-byte steady-state GC allocation across 1,000 discrete 60Hz ticks.
-  - Built dedicated 3D Proving Ground: `Scenes/NaturalHazardProvingGround.tscn` and `Scripts/Scenes/NaturalHazardProvingGround.cs` in real procedural terrain (`seed: 1337UL`) with low river wash ($Y=16$), cantilever cliff overhang ($Y=23$), high escape plateau ($Y=26$), hero avatar kinematics (WASD, sprint, jump, mouse-look, raycast mining/placement, material hotbar), live autonomous wildlife agents, on-screen hazard telemetry HUD, and interactive triggers (`[F]` Flood, `[T]` Tremor, `[R]` Reset, `[TAB]` Scene Switcher, `[F12]` Proof).
-  - Created 1-click desktop batch launcher: `Launch_DesignLab_Scenario_03_Hazards.bat`.
-  - Created complete testing dossier in `docs/dashboard/design_lab/testing/03_natural_hazard_sensing/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`).
-  - Created automated headless proof harvester `scripts/run_hazard_sensing_proof.ps1` and captured 4 in-game GPU proof screenshots (`screenshot_hazard_01_initial.png`, `screenshot_hazard_02_flood_evac.png`, `screenshot_hazard_03_tremor_evac.png`, `screenshot_hazard_proof.png`).
-  - Updated Web Dashboard `docs/dashboard/design_lab.html` with Scenario 03 dossier, 1-click launch routing, and visual audit timeline screenshots.
-  - Updated `scripts/chimera_protocol_handler.bat` and `MainMenu.cs` with Scenario 03.
-  - Regression status: 508/508 tests passing (100% green across entire solution). Exit Code 0.
-
-### [SPRINT HAND-BACK — 2026-11-09]
-- **Sprint Name:** `STAGING: Real-World Proving Ground Separation & In-Game Multi-Test Switching`
-- **Origin Chat:** `2 - DESIGN LAB & R&D`
-- **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR COMMANDER ARCHIVE`
-- **Completed Deliverables:**
-  - Separated Loose Debris, Cave-In & Angle of Repose test into dedicated Real-World scene: `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs`.
-  - Situated in authentic procedural seed terrain (`seed: 1337UL`) with natural limestone quarry canyon, 7m cantilever rock shelf, 8m sheer drop, bedrock floor, first-person hero avatar kinematics, block raycast mining/placement, and [SPACE] cave-in trigger.
-  - Seamless in-game test switching: `[TAB]` and on-screen HUD buttons allow jumping instantly between `Scenario 01 (Dual Dam Blowout)` and `Scenario 02 (Loose Debris & Cave-In)`.
-  - Main Menu upgraded with distinct launch buttons for all tests: `Scenario 01 (Real World)`, `Scenario 02 (Real World)`, and `Scenario 03 (Lab Grid)`.
-  - Windows web protocol handler (`scripts/chimera_protocol_handler.bat`) and Web Dashboard (`docs/dashboard/design_lab.html`) updated with dedicated routing and 1-click launch batches (`Launch_DesignLab_Scenario_01.bat`, `Launch_DesignLab_Scenario_02.bat`).
-  - Harvested autonomous real-world GPU proof screenshot: `docs/dashboard/design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png`.
-  - Regression status: 497/497 tests passing (100% green across solution). Exit Code 0.
+*(Queue currently empty. All completed sprints ingested and archived by Commander.)*
 
 ---
 
 ## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `MINI DESIGN LAB: Natural Hazard Sensing & Creature High-Ground Fleeing (Anti-Den Parity)`
+- **Origin Chat:** `MINI DESIGN LAB: Natural Hazard Sensing`
+- **Target Chat:** `1 - COMMANDER`
+- **Ingested Deliverables:**
+  - Dynamic animal hazard sensing in `src/Staging/RainWorldEcology/Hazards/` (`CreatureHazardSensor.cs`, `NaturalDisasterEngine.cs`, `AntiDenDisasterBehavior.cs`) adhering strictly to the Anti-Den Mandate (zero cyclic rain clocks, zero artificial hibernation dens with blast doors).
+  - Non-burrowing fauna dynamically navigate landscape gradients (&nabla;Y ascent to high ground during floods; horizontal evacuation away from cantilever overhangs during tremors); burrowing species (`IsBurrowingSpecies = true`) retain burrow affinity.
+  - 8/8 tests green in `NaturalHazardSensingTests.cs` (0-byte GC delta across 1,000 discrete ticks).
+  - Dedicated 3D Proving Ground: `Scenes/NaturalHazardProvingGround.tscn` / `NaturalHazardProvingGround.cs` in real procedural terrain (`seed: 1337UL`) with hero avatar kinematics, live wildlife agents, and HUD telemetry.
+  - 1-click batch launcher: `Launch_DesignLab_Scenario_03_Hazards.bat`.
+  - Testing dossier in `docs/dashboard/design_lab/testing/03_natural_hazard_sensing/` with 4 in-game GPU proof screenshots.
+  - Web dashboard updated in `docs/dashboard/design_lab.html`.
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `STAGING: Real-World Proving Ground Separation & In-Game Multi-Test Switching`
+- **Origin Chat:** `2 - DESIGN LAB & R&D`
+- **Target Chat:** `1 - COMMANDER`
+- **Ingested Deliverables:**
+  - Dedicated real-world scene: `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs` with natural limestone quarry canyon, 7m cantilever rock shelf, 8m sheer drop, bedrock floor, hero kinematics, and cave-in trigger.
+  - In-game test switching: `[TAB]` and on-screen HUD buttons allow jumping instantly between `Scenario 01 (Dual Dam Blowout)` and `Scenario 02 (Loose Debris & Cave-In)`.
+  - Main Menu upgraded with distinct launch buttons for all scenarios.
+  - Windows web protocol handler and Web Dashboard updated with dedicated routing and 1-click launch batches.
+  - Autonomous real-world GPU proof screenshot harvested.
 
 ### [ARCHIVED — 2026-11-09]
 - **Sprint Name:** `STAGING: Continuous 10Hz DF Hydrology, Fractional Fluid Meshing & Unified Physics`
