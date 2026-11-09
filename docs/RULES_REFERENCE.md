@@ -330,17 +330,25 @@ To eliminate multi-chat file collisions, git conflicts, and cognitive clutter, P
 
 ---
 
-## 19. Definition of Done & Sprint Side-Chats
+## 19. Definition of Done & Sprint Side-Chats (The Mini Design Lab Pattern)
 1. **Definition of Done (non-negotiable - "we finish what we start"):** No feature is complete, and no chat may close a task, until ALL of these exist:
    - (a) Core contract + unit tests (pure C#, zero Godot, 60 Hz ticks, zero alloc).
    - (b) Godot presentation consuming it via `DoubleBufferedSnapshot` (shader/node/HUD).
    - (c) A player-facing control or visible effect.
    - (d) Green `dotnet test Chimera.sln` + headless Godot boot.
-   - (e) Wiki page + handoff documentation updated.
+   - (e) Dedicated proving ground folder in `docs/dashboard/design_lab/testing/<feature>/` with README, layout JSON, thumbnail, and automated proof screenshots.
+   - (f) Visual audit feed and history timeline updated in `docs/dashboard/design_lab.html`.
+   - (g) Wiki page + handoff documentation updated.
    - Backend-only or visual-only work must be left explicitly marked `INCOMPLETE (needs Shift N)` with the paired shift queued first in the next sprint.
 2. **Paired relay inside every chat and sprint:** Alternate Core -> Godot -> verify in small steps. Every chat must be ready to work in BOTH layers.
 3. **Standing chats stay at 3.** Hub role merged into `1 - COMMANDER`. SSOT = `docs/PRD_MASTER.md` + `HANDOFF_STATE.md` + `docs/MASTER_PLAN_SYNC.json`.
-4. **Sprint side-chats:** `1 - COMMANDER` may spawn short-lived chats named `SPRINT: <slice> - <goal>`. Max 2 sprint chats open at once; never edit `MainWorld.cs` (file a Hook Request in handoff); end with DoD check and hand-back block.
+4. **Mini Design Lab Sprint Side-Chats (`LAB: <feature>` / `SPRINT: <feature>`):**
+   - Dispatched by `1 - COMMANDER` or `2 - DESIGN LAB & R&D`. Max 2 open concurrently.
+   - Operates in complete file isolation: owns `src/Staging/<Feature>/` (or specific module slice) and NEVER touches `MainWorld.cs` or `Chimera.Core`.
+   - Constructs a playable 3D Godot test scenario in real-seed terrain with hero kinematics and 1-click desktop batch launcher (`Launch_<Feature>.bat`).
+   - Runs automated headless proof captures and logs before/after screenshots to its testing dossier.
+   - Concludes by writing a structured hand-back block to `HANDOFF_STATE.md` (`## 0. Active Sprint Hand-Back Queue`) tagged `READY FOR COMMANDER ARCHIVE`.
+   - Commander ingests the confirmed, working slice via `[R] Refresh`, updates `docs/MASTER_PLAN_SYNC.json`, and weaves it into the mainline engine.
 5. **Handoff cadence:** Update handoff file + sync JSON every turn.
 
 ---

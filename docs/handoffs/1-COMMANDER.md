@@ -44,6 +44,19 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 4. **[S = 2.85] Mainline Visual Progress Gallery:** Add screenshot pipeline in `docs/dashboard/` with thumbnail grids for visual multi-turn progress tracking.
 
 ## Inbox
+- **[PROPOSAL & CANDIDATE PACKAGE] Frontier A: Emergent Natural Hazards & Animal Disaster Evacuation (Rain World Ecology — Anti-Den Mandate):**
+  - **Staging Module:** `src/Staging/RainWorldEcology/` (`Hazards/NaturalDisasterEngine.cs`, `Hazards/CreatureHazardSensor.cs`, `Behavior/AntiDenDisasterBehavior.cs`, `Hazards/NaturalHazardSensingTests.cs`).
+  - **Tests:** 6/6 tests passing in `RainWorldEcology.dll` (total suite 503/503 passing across solution).
+  - **DoD Compliance:**
+    - Strict Anti-Den Mandate: ZERO cyclic rain timers, ZERO script-locked hibernation dens.
+    - Pure C# Core invariants: Pure math, discrete 60Hz micro-ticks, unmanaged 32-byte `CreatureHazardSensorState` struct.
+    - Dynamic Hazard Sensing: Flash flood water level surge triggers high-ground ascent steering along $\nabla Y$ elevation gradient. Seismic acoustic tremors trigger horizontal evacuation from unsupported cantilever rock overhangs toward open sky.
+    - Zero GC: 0 bytes allocated across 1,000 continuous tick steps.
+  - **Design Lab Proving Ground:**
+    - Testing Dossier & Artifacts: `docs/dashboard/design_lab/testing/03_natural_hazard_evacuation/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`).
+    - Dashboard registered in `docs/dashboard/design_lab.html` (Scenario 03).
+    - Presentation Plan: When integrated into Core/Godot, creatures display panicked flight kinematics, audio-reactive distress calls, and dynamic HUD telemetry indicating flood stage and seismic tremor amplitude.
+
 - **[PROPOSAL & CANDIDATE PACKAGE] Unified Theory of Voxel Physics — Minimalist Conservative Lattice Engine:**
   - **Staging Module:** `src/Staging/UnifiedPhysics/` (`UniversalCellState.cs`, `MaterialTensorLookup.cs`, `UniversalPhysicsEngine.cs`).
   - **Tests:** 14/14 tests passing in `Chimera.Staging.UnifiedPhysics.dll` (total suite 494/494 passing across solution).
@@ -61,6 +74,12 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - [Processed] From SKILL UP & WATCHDOG: Rules Diet test added to `ContractsAndArchitectureTests.cs`.
 - [Processed] From 2 - DESIGN LAB & R&D: Frontier C — DF Pressurized Hydrology merged into Core.
 - [Processed] Fluid kinematics & Z-slicing landed.
+
+## Standing Refresh & Multi-Sprint Ingest Protocol (§1, §17)
+- **When user inputs `refresh` or `R`:** Sweep `HANDOFF_STATE.md` (`## 0. Active Sprint Hand-Back Queue`) and `docs/handoffs/`.
+- Ingest ALL pending sprints and staging modules simultaneously into `docs/MASTER_PLAN_SYNC.json`.
+- Archive processed hand-backs, verify aggregate build via `dotnet test Chimera.sln`, and present a freshly synchronized master action backlog.
+- **Mandatory Reply Ending:** The `👉 WHAT I EXPECT FROM YOU NEXT` block must ALWAYS conclude with option `[R]` (or type `refresh`) to sweep pending hand-backs.
 
 ## Sprint hand-backs
 (append `## HAND-BACK: <name>` sections below)

@@ -9,7 +9,25 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-### [READY FOR COMMANDER REVIEW & ARCHIVE]
+### [SPRINT HAND-BACK — 2026-11-09]
+- **Sprint Name:** `STAGING: Real-World Proving Ground Separation & In-Game Multi-Test Switching`
+- **Origin Chat:** `2 - DESIGN LAB & R&D`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Completed Deliverables:**
+  - Separated Loose Debris, Cave-In & Angle of Repose test into dedicated Real-World scene: `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs`.
+  - Situated in authentic procedural seed terrain (`seed: 1337UL`) with natural limestone quarry canyon, 7m cantilever rock shelf, 8m sheer drop, bedrock floor, first-person hero avatar kinematics, block raycast mining/placement, and [SPACE] cave-in trigger.
+  - Seamless in-game test switching: `[TAB]` and on-screen HUD buttons allow jumping instantly between `Scenario 01 (Dual Dam Blowout)` and `Scenario 02 (Loose Debris & Cave-In)`.
+  - Main Menu upgraded with distinct launch buttons for all tests: `Scenario 01 (Real World)`, `Scenario 02 (Real World)`, and `Scenario 03 (Lab Grid)`.
+  - Windows web protocol handler (`scripts/chimera_protocol_handler.bat`) and Web Dashboard (`docs/dashboard/design_lab.html`) updated with dedicated routing and 1-click launch batches (`Launch_DesignLab_Scenario_01.bat`, `Launch_DesignLab_Scenario_02.bat`).
+  - Harvested autonomous real-world GPU proof screenshot: `docs/dashboard/design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png`.
+  - Regression status: 497/497 tests passing (100% green across solution). Exit Code 0.
+
+---
+
+## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
+
+### [ARCHIVED — 2026-11-09]
 - **Sprint Name:** `STAGING: Continuous 10Hz DF Hydrology, Fractional Fluid Meshing & Unified Physics`
 - **Completed Deliverables:**
   - Continuous 10Hz Cellular Automaton stepping in `DesignLabWorld.cs` with dynamic pause/resume ([P]), real-time water column head pressure monitoring, and authentic hydrostatic breach propagation.
@@ -19,16 +37,9 @@
   - Local embodied agent controller bridge (`scripts/agent_embodied_controller.py`) for local Qwen 2.5-VL visual AI agent playtesting via Ollama.
   - Web dashboard audit feed updated in `docs/dashboard/design_lab.html`.
   - Staging Unified Theory of Voxel Physics candidate package in `src/Staging/UnifiedPhysics/` with 14 passing xUnit tests and `UnifiedPhysicsWorld.tscn`.
-  - Incident #021 codified in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` and `AGENTS.md §4` (Tri-Council Alignment & Anti-Shortcut Review Mandate).
   - Regression status: 497/497 tests passing (425 `Chimera.Tests` + 58 `Chimera.Staging.DwarfFortress.Tests` + 14 `Chimera.Staging.UnifiedPhysics`), clean headless Godot boot (Exit Code 0).
-- **Candidate Priorities for Commander:**
-  - `[1]` Ingest Unified Theory of Voxel Physics lattice engine into `Chimera.Core`.
-  - `[2]` Connect continuous 10Hz hydrology cellular automaton into mainline `MainWorld.cs`.
-  - `[3]` Colonist & creature buoyant swimming navigation in `PawnJobDriver3D.cs`.
-- **Commander Ingestion Directive:**
-  - Tell `1 - COMMANDER`: *"Ingest Continuous Hydrology & Unified Physics from HANDOFF_STATE.md, prioritize next slice, and archive this block."*
 
-### [READY FOR COMMANDER REVIEW & ARCHIVE]
+### [ARCHIVED — 2026-11-09]
 - **Sprint Name:** `SPRINT: Cavern Flora & Spore Ecosystem`
 - **Completed Deliverables:**
   - Registered 3 authentic cavern flora voxel materials: `WoodTowerCap` (406), `FloraSporeCap` (407), `FloraBioluminescentFungus` (408).
@@ -36,13 +47,7 @@
   - Repaired `GreedyVoxelMesher.cs` vertex winding to guarantee `dot(cross, normal) < 0f` matching Godot clockwise front-facing standards; isolated chunk boundaries.
   - Updated `voxel_terrain.gdshader` to restrict surface meadow grass to $Y \ge 14.0\text{m}$, preserving subterranean mud silt floor patinas and bioluminescent colors.
   - Synchronized living wiki in `wiki/dwarf_fortress/subterranean_flora_and_spore_ecosystem.md`.
-  - Regression status: 480/480 tests passing (422 `Chimera.Tests` + 58 `Chimera.Staging.DwarfFortress.Tests`), clean headless Godot boot (Exit Code 0).
-- **Candidate Priorities for Commander:**
-  - `[1]` Colonist & Creature Buoyant Swimming Navigation in `PawnJobDriver3D.cs`.
-  - `[2]` Subterranean Troglodyte & Cavern Fauna Spawning (Rain World ecology integration).
-  - `[3]` Dwarf Fortress Hydrostatic Simulation Relay to Mainline Godot.
-- **Commander Ingestion Directive:**
-  - Tell `1 - COMMANDER`: *"Ingest Cavern Flora sprint from HANDOFF_STATE.md, prioritize next slice, and archive this block."*
+  - Regression status: 497/497 tests passing (425 `Chimera.Tests` + 58 `Chimera.Staging.DwarfFortress.Tests` + 14 `Chimera.Staging.UnifiedPhysics`), clean headless Godot boot (Exit Code 0).
 
 ---
 

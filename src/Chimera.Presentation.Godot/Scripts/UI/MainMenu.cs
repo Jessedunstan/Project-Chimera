@@ -237,7 +237,7 @@ public partial class MainMenu : Control
 
         _designLabButton = new Button
         {
-            Text = "🔬 DESIGN LAB 01: Dual Dam Blowout",
+            Text = "🔬 DESIGN LAB 01: Dual Dam Blowout (Real World)",
             CustomMinimumSize = new Vector2(350, 36)
         };
         _designLabButton.AddThemeColorOverride("font_color", new Color(0.9f, 0.4f, 1.0f));
@@ -248,13 +248,26 @@ public partial class MainMenu : Control
         };
         vbox.AddChild(_designLabButton);
 
-        var unifiedPhysicsButton = new Button
+        var debrisProvingGroundButton = new Button
         {
-            Text = "🔬 DESIGN LAB 02: Unified Voxel Physics",
+            Text = "🔬 DESIGN LAB 02: Loose Debris & Cave-In (Real World)",
             CustomMinimumSize = new Vector2(350, 36)
         };
-        unifiedPhysicsButton.AddThemeColorOverride("font_color", new Color(0.4f, 0.9f, 1.0f));
-        unifiedPhysicsButton.AddThemeFontSizeOverride("font_size", 13);
+        debrisProvingGroundButton.AddThemeColorOverride("font_color", new Color(0.2f, 0.95f, 1.0f));
+        debrisProvingGroundButton.AddThemeFontSizeOverride("font_size", 13);
+        debrisProvingGroundButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/DebrisProvingGround.tscn");
+        };
+        vbox.AddChild(debrisProvingGroundButton);
+
+        var unifiedPhysicsButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 03: Unified Physics Lattice (Lab Grid)",
+            CustomMinimumSize = new Vector2(350, 32)
+        };
+        unifiedPhysicsButton.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
+        unifiedPhysicsButton.AddThemeFontSizeOverride("font_size", 12);
         unifiedPhysicsButton.Pressed += () =>
         {
             GetTree().ChangeSceneToFile("res://Scenes/UnifiedPhysicsWorld.tscn");

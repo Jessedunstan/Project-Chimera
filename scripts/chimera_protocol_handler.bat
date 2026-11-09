@@ -17,11 +17,27 @@ if %errorlevel% equ 0 (
     exit /b 0
 )
 
-:: Scenario 01: Dual Dam Blowout Proving Ground
-echo %URI% | findstr /i "01 scenario_01 dual_dam hydrology" >nul
+:: Scenario 02: Loose Debris, Cave-In & Unified Physics Proving Ground
+echo %URI% | findstr /i "02 scenario_02 debris cavein physics unified" >nul
 if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab Scenario 01 Proving Ground
+    echo [Chimera] Booting Design Lab Scenario 02: Loose Debris Proving Ground
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DebrisProvingGround.tscn
+    exit /b 0
+)
+
+:: Scenario 01: Dual Dam Blowout Proving Ground
+echo %URI% | findstr /i "01 scenario_01 dual_dam hydrology dam" >nul
+if %errorlevel% equ 0 (
+    echo [Chimera] Booting Design Lab Scenario 01: Dual Dam Blowout Proving Ground
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DesignLabWorld.tscn
+    exit /b 0
+)
+
+:: Scenario 03: Abstract Lattice Lab Grid
+echo %URI% | findstr /i "03 scenario_03 lattice grid" >nul
+if %errorlevel% equ 0 (
+    echo [Chimera] Booting Design Lab Scenario 03: Unified Physics Lattice
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/UnifiedPhysicsWorld.tscn
     exit /b 0
 )
 

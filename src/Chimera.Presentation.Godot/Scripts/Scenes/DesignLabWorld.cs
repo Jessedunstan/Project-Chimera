@@ -530,6 +530,21 @@ public partial class DesignLabWorld : Node3D
         btnShoot.Pressed += () => CaptureScreenshot();
         btnContainer.AddChild(btnShoot);
 
+        var btnSwitchScenario = new Button
+        {
+            Text = "⏩ Jump to Scenario 02: Loose Debris [TAB]"
+        };
+        btnSwitchScenario.AddThemeColorOverride("font_color", new Color(0.2f, 0.95f, 1.0f));
+        btnSwitchScenario.Pressed += () => GetTree().ChangeSceneToFile("res://Scenes/DebrisProvingGround.tscn");
+        btnContainer.AddChild(btnSwitchScenario);
+
+        var btnReturnMenu = new Button
+        {
+            Text = "🏠 Main Menu"
+        };
+        btnReturnMenu.Pressed += () => GetTree().ChangeSceneToFile("res://Scenes/MainMenu.tscn");
+        btnContainer.AddChild(btnReturnMenu);
+
         hud.AddChild(btnContainer);
         AddChild(hud);
     }
@@ -698,6 +713,10 @@ public partial class DesignLabWorld : Node3D
                 GenerateTerrainAndDam();
                 ResetHydrologyScenario();
             }
+            else if (keyEvent.Keycode == Key.Tab)
+            {
+                GetTree().ChangeSceneToFile("res://Scenes/DebrisProvingGround.tscn");
+            }
             else if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key6)
             {
                 _paletteIndex = (int)(keyEvent.Keycode - Key.Key1);
@@ -837,7 +856,7 @@ public partial class DesignLabWorld : Node3D
 
         _telemetryLabel.Text =
             "=========================================================================\n" +
-            "  CHIMERA DESIGN LAB -- NATURAL 3D PRESSURIZED HYDROLOGY SIMULATION      \n" +
+            "  CHIMERA DESIGN LAB 01 -- NATURAL 3D PRESSURIZED HYDROLOGY (REAL WORLD) \n" +
             "=========================================================================\n" +
             $"Simulation Tick: {_tickCount} | Mode: {simState} | World Seed: {WorldSeed}\n" +
             $"Water Column Pressure: {baseWater.PressureHeadKPa:F2} kPa (Max Observed: {_hydrologyEngine.MaxPressureHeadObserved:F2} kPa)\n" +
@@ -845,7 +864,7 @@ public partial class DesignLabWorld : Node3D
             $"West Granite Dam (MatGranite): Yield: 4800 kPa | Stress: {graniteWall.StructuralStressKPa:F1} kPa | Breached: {graniteWall.IsBreached}\n" +
             $"Status: {breachStatus}\n" +
             "-------------------------------------------------------------------------\n" +
-            "Controls: [Left-Click] Delete/Mine | [Right-Click] Build/Place | [1-6] Palette | [P] Pause/Resume | [R] Reset | [WASD] Move | [Space] Jump | [F12] Shot | [ESC] Cursor";
+            "Controls: [TAB] Jump to Scenario 02 | [Left-Click] Mine | [Right-Click] Place | [1-6] Palette | [P] Pause | [R] Reset | [WASD] Move | [F12] Shot | [ESC] Cursor";
     }
 
     private void CaptureScreenshot(string fileName = "screenshot_blowout.png")

@@ -35,6 +35,11 @@ public partial class UnifiedPhysicsWorld : Node3D
     private readonly Stopwatch _tickTimer = new();
     private double _lastTickMicroseconds = 0.0;
 
+    // Automated Debris Test Harness
+    private bool _debrisTestMode = false;
+    private int _debrisTestTick = 0;
+    private int _initFrameDelay = 0;
+
     // Materials
     private StandardMaterial3D _matGranite = null!;
     private StandardMaterial3D _matLimestone = null!;
@@ -51,22 +56,22 @@ public partial class UnifiedPhysicsWorld : Node3D
         // 1. Lighting & Environment
         SetupEnvironment();
 
-        // 2. Camera setup
+        // 2. Camera setup - Positioned for optimal isometric view of the cantilever and debris landing zone
         _camera = new Camera3D
         {
-            Position = new global::Godot.Vector3(8.0f, 14.0f, 22.0f)
+            Position = new global::Godot.Vector3(7.5f, 13.0f, 19.5f)
         };
         AddChild(_camera);
-        _camera.LookAt(new global::Godot.Vector3(8.0f, 5.0f, 8.0f), global::Godot.Vector3.Up);
+        _camera.LookAt(new global::Godot.Vector3(6.5f, 4.5f, 5.5f), global::Godot.Vector3.Up);
 
         // 3. Materials
-        _matGranite = new StandardMaterial3D { AlbedoColor = new Color(0.40f, 0.42f, 0.45f), Roughness = 0.8f };
-        _matLimestone = new StandardMaterial3D { AlbedoColor = new Color(0.82f, 0.80f, 0.72f), Roughness = 0.9f };
-        _matBasalt = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.18f, 0.20f), Roughness = 0.95f };
+        _matGranite = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.40f, 0.44f), Roughness = 0.85f };
+        _matLimestone = new StandardMaterial3D { AlbedoColor = new Color(0.85f, 0.82f, 0.72f), Roughness = 0.9f };
+        _matBasalt = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.14f, 0.16f), Roughness = 0.95f };
         _matIce = new StandardMaterial3D { AlbedoColor = new Color(0.70f, 0.90f, 1.0f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.1f };
         _matMagma = new StandardMaterial3D { AlbedoColor = new Color(1.0f, 0.35f, 0.05f), EmissionEnabled = true, Emission = new Color(1.0f, 0.35f, 0.05f) };
         _matWater = new StandardMaterial3D { AlbedoColor = new Color(0.10f, 0.55f, 0.95f, 0.65f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.1f };
-        _matRubble = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.45f, 0.35f), Roughness = 0.9f };
+        _matRubble = new StandardMaterial3D { AlbedoColor = new Color(0.92f, 0.55f, 0.22f), Roughness = 0.92f }; // Vibrant terracotta sandstone rubble
 
         _cubeMesh = new BoxMesh { Size = new global::Godot.Vector3(0.95f, 0.95f, 0.95f) };
 
@@ -79,6 +84,21 @@ public partial class UnifiedPhysicsWorld : Node3D
 
         // 6. Reset & build scenario
         ResetScenario();
+
+        // 7. Check for CLI arguments
+        var args = OS.GetCmdlineUserArgs();
+        if (args.Length == 0) args = OS.GetCmdlineArgs();
+        foreach (var arg in args)
+        {
+            if (arg == "--test-debris" || arg == "--auto-capture-debris")
+            {
+                _debrisTestMode = true;
+                _debrisTestTick = 0;
+                _continuousPlay = false;
+                GD.Print("[UnifiedPhysicsWorld] Automated Debris Test Mode Active! Will record sequence and exit.");
+                break;
+            }
+        }
     }
 
     private void SetupEnvironment()
@@ -140,13 +160,13 @@ public partial class UnifiedPhysicsWorld : Node3D
         }
 
         // B. Feature 1: Cantilever Arch (x = 2..8, y = 7, z = 4)
-        // Pillar at x = 2
+        // Solid Granite support pillar at x = 2
         for (int y = 1; y <= 7; y++)
         {
             _engine.SetCell(2, y, 4, new UniversalCellState(
                 (ushort)MaterialId.RockGranite, UniversalCellPhase.Solid, 7, flags: CellFlags.BedrockSupport));
         }
-        // Beam at y = 7, x = 3..7
+        // Limestone Cantilever Beam at y = 7, x = 3..7 (5 blocks long, unsupported below)
         for (int x = 3; x <= 7; x++)
         {
             _engine.SetCell(x, 7, 4, new UniversalCellState(
@@ -154,14 +174,13 @@ public partial class UnifiedPhysicsWorld : Node3D
         }
 
         // C. Feature 2: Thermal Melting Core
-        // Bedrock containment basin at z = 11..14, x = 2..6
         _engine.SetCell(3, 1, 12, new UniversalCellState(
             (ushort)MaterialId.LiquidMagma, UniversalCellPhase.Liquid, 7, temperatureK: 1200));
 
         _engine.SetCell(4, 1, 12, new UniversalCellState(
             (ushort)MaterialId.SolidIce, UniversalCellPhase.Solid, 7, temperatureK: 250));
 
-        // D. Feature 3: Conservative Fluid Reservoir (x = 10..13, y = 8..11, z = 10..13)
+        // D. Feature 3: Conservative Fluid Reservoir (x = 11..13, y = 5..9, z = 11..13)
         for (int y = 5; y <= 9; y++)
         {
             for (int x = 11; x <= 13; x++)
@@ -180,9 +199,72 @@ public partial class UnifiedPhysicsWorld : Node3D
 
     public override void _Process(double delta)
     {
+        if (_debrisTestMode)
+        {
+            RunDebrisTestStep();
+            return;
+        }
+
         if (_continuousPlay)
         {
             StepSimulation();
+        }
+    }
+
+    private void RunDebrisTestStep()
+    {
+        // Allow initial frames to render cleanly to the framebuffer
+        if (_debrisTestTick == 0)
+        {
+            _initFrameDelay++;
+            if (_initFrameDelay < 6) return;
+
+            CaptureProofScreenshot("screenshot_debris_01_initial.png");
+            GD.Print("[DebrisTest] Frame 01 (Initial Cantilever Arch) captured.");
+
+            // Place heavy basalt load on the cantilever tip to exceed shear yield
+            TriggerOverhangCollapse();
+            _debrisTestTick = 1;
+            return;
+        }
+
+        StepSimulation();
+        _debrisTestTick++;
+
+        if (_debrisTestTick == 4)
+        {
+            CaptureProofScreenshot("screenshot_debris_02_rupture.png");
+            GD.Print("[DebrisTest] Frame 02 (Stress Rupture into Granular Rubble) captured.");
+        }
+        else if (_debrisTestTick == 12)
+        {
+            CaptureProofScreenshot("screenshot_debris_03_falling.png");
+            GD.Print("[DebrisTest] Frame 03 (Debris Falling under Gravity) captured.");
+        }
+        else if (_debrisTestTick == 26)
+        {
+            CaptureProofScreenshot("screenshot_debris_04_impact.png");
+            GD.Print("[DebrisTest] Frame 04 (Ground Impact & Angle-of-Repose Slide) captured.");
+        }
+        else if (_debrisTestTick == 60)
+        {
+            CaptureProofScreenshot("screenshot_debris_05_settled.png");
+            GD.Print("[DebrisTest] Frame 05 (Settled Stable Talus Pile) captured.");
+
+            int granularCount = 0;
+            for (int y = 0; y < _engine.DimY; y++)
+            {
+                for (int z = 0; z < _engine.DimZ; z++)
+                {
+                    for (int x = 0; x < _engine.DimX; x++)
+                    {
+                        var cell = _engine.GetCell(x, y, z);
+                        if (cell.IsGranular) granularCount++;
+                    }
+                }
+            }
+            GD.Print($"[DebrisTest] Sequence complete! Active Granular Rubble Chunks: {granularCount}, Conserved Mass: {_engine.CalculateTotalMass()}");
+            GetTree().Quit(0);
         }
     }
 
@@ -212,7 +294,7 @@ public partial class UnifiedPhysicsWorld : Node3D
                     ResetScenario();
                     break;
                 case Key.F12:
-                    CaptureProofScreenshot();
+                    CaptureProofScreenshot("screenshot_manual_f12.png");
                     break;
                 case Key.Escape:
                     GetTree().ChangeSceneToFile("res://Scenes/MainMenu.tscn");
@@ -263,10 +345,13 @@ public partial class UnifiedPhysicsWorld : Node3D
 
     private void RebuildMeshes()
     {
-        // Clear old meshes
-        foreach (var child in _meshContainer.GetChildren())
+        // Detach and clean up previous frame nodes immediately
+        var children = _meshContainer.GetChildren();
+        for (int i = 0; i < children.Count; i++)
         {
-            child.QueueFree();
+            var c = children[i];
+            _meshContainer.RemoveChild(c);
+            c.QueueFree();
         }
 
         // Render each active cell in 3D
@@ -306,6 +391,13 @@ public partial class UnifiedPhysicsWorld : Node3D
                         meshInst.Scale = new global::Godot.Vector3(0.95f, heightScale, 0.95f);
                         meshInst.Position = new global::Godot.Vector3(x, y - (0.5f * (1.0f - heightScale)), z);
                     }
+                    // Scale granular rubble chunks based on fragmented mass quantity
+                    else if (cell.IsGranular)
+                    {
+                        float scaleFactor = Math.Max(0.45f, cell.MassQuantity / 7.0f);
+                        meshInst.Scale = new global::Godot.Vector3(0.92f * scaleFactor, 0.92f * scaleFactor, 0.92f * scaleFactor);
+                        meshInst.Position = new global::Godot.Vector3(x, y - (0.5f * (1.0f - scaleFactor)), z);
+                    }
 
                     meshInst.MaterialOverride = mat;
                     _meshContainer.AddChild(meshInst);
@@ -335,12 +427,39 @@ public partial class UnifiedPhysicsWorld : Node3D
             $"[SPACE] Step | [R] Reset | [F12] Screenshot | [ESC] Menu";
     }
 
-    private void CaptureProofScreenshot()
+    public void CaptureProofScreenshot(string filename = "screenshot_unified_physics_user.png")
     {
-        var image = GetViewport().GetTexture().GetImage();
-        string dir = ProjectSettings.GlobalizePath("res://../../docs/dashboard/design_lab/testing/02_unified_lattice_physics/");
-        string path = System.IO.Path.Combine(dir, "screenshot_unified_physics_user.png");
-        image.SavePng(path);
-        GD.Print($"[DesignLab] Captured proof screenshot to: {path}");
+        var vp = GetViewport();
+        var texture = vp?.GetTexture();
+        if (texture == null)
+        {
+            GD.PrintErr("[UnifiedPhysicsWorld] Viewport texture is null!");
+            return;
+        }
+
+        var image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+        {
+            GD.PrintErr("[UnifiedPhysicsWorld] Viewport image is null or empty!");
+            return;
+        }
+
+        string globalRes = ProjectSettings.GlobalizePath("res://");
+        string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/02_unified_lattice_physics"));
+        if (!System.IO.Directory.Exists(targetDir))
+        {
+            System.IO.Directory.CreateDirectory(targetDir);
+        }
+
+        string fullPath = System.IO.Path.Combine(targetDir, filename);
+        var err = image.SavePng(fullPath);
+        if (err == Error.Ok)
+        {
+            GD.Print($"[UnifiedPhysicsWorld] Saved visual proof to: {fullPath}");
+        }
+        else
+        {
+            GD.PrintErr($"[UnifiedPhysicsWorld] Failed to save screenshot. Error: {err}");
+        }
     }
 }

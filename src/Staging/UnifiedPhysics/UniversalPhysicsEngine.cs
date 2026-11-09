@@ -198,6 +198,12 @@ public sealed class UniversalPhysicsEngine
                                 MixMassAndMomentum(srcIdx, belowIdx, transfer, cell.Velocity);
                                 currentMass -= transfer;
                                 cell.MassQuantity = currentMass;
+                                if (currentMass == 0)
+                                {
+                                    cell.PhaseState = UniversalCellPhase.Gas;
+                                    cell.MaterialCode = 0;
+                                    cell.Velocity = Vector3.Zero;
+                                }
                             }
                         }
                     }
@@ -377,6 +383,12 @@ public sealed class UniversalPhysicsEngine
                         MixMassAndMomentum(srcIdx, diagIdx, transfer, spillVel);
                         remainingMass -= transfer;
                         cell.MassQuantity = remainingMass;
+                        if (remainingMass == 0)
+                        {
+                            cell.PhaseState = UniversalCellPhase.Gas;
+                            cell.MaterialCode = 0;
+                            cell.Velocity = Vector3.Zero;
+                        }
                     }
                 }
             }
@@ -418,6 +430,12 @@ public sealed class UniversalPhysicsEngine
                     MixMassAndMomentum(srcIdx, nIdx, transfer, latVel);
                     remainingMass -= transfer;
                     cell.MassQuantity = remainingMass;
+                    if (remainingMass == 0)
+                    {
+                        cell.PhaseState = UniversalCellPhase.Gas;
+                        cell.MaterialCode = 0;
+                        cell.Velocity = Vector3.Zero;
+                    }
                 }
             }
         }

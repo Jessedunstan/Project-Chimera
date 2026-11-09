@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a101d" />
+      <stop offset="100%" stop-color="#121b2d" />
+    </linearGradient>
+    <linearGradient id="floodGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#004488" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="cliffGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#556070" />
+      <stop offset="100%" stop-color="#2a3240" />
+    </linearGradient>
+    <linearGradient id="plateauGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3d5a45" />
+      <stop offset="100%" stop-color="#24382c" />
+    </linearGradient>
+    <linearGradient id="shockwaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffb300" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#ff3d00" stop-opacity="0.0" />
+    </linearGradient>
+    <filter id="neonGlow">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="640" height="360" fill="url(#bgGrad)" />
+
+  <!-- Canyon Cliff & High Plateau -->
+  <path d="M 0 360 L 0 280 L 140 280 L 220 220 L 320 180 L 420 120 L 640 120 L 640 360 Z" fill="url(#cliffGrad)" />
+  <rect x="420" y="112" width="220" height="12" fill="url(#plateauGrad)" rx="2" />
+
+  <!-- Cantilever Overhang Shelf at Y=6 -->
+  <polygon points="120,180 280,180 260,200 120,200" fill="#3f4854" stroke="#ffaa00" stroke-width="1.5" stroke-dasharray="4,2" />
+  <text x="140" y="174" fill="#ffb300" font-family="'Consolas', monospace" font-size="11" font-weight="bold">CANTILEVER OVERHANG (SEISMIC RISK)</text>
+
+  <!-- Seismic Tremor Shockwave Lines -->
+  <circle cx="200" cy="190" r="25" fill="none" stroke="#ff5500" stroke-width="2" opacity="0.8" />
+  <circle cx="200" cy="190" r="45" fill="none" stroke="#ff7700" stroke-width="1.5" opacity="0.5" stroke-dasharray="6,4" />
+  <circle cx="200" cy="190" r="70" fill="none" stroke="#ffaa00" stroke-width="1" opacity="0.3" stroke-dasharray="8,6" />
+
+  <!-- Rising Flash Flood Water in Canyon -->
+  <path d="M 0 360 L 0 240 Q 80 236 160 242 T 320 240 L 320 360 Z" fill="url(#floodGrad)" />
+  <line x1="0" y1="240" x2="320" y2="240" stroke="#00ffff" stroke-width="3" filter="url(#neonGlow)" />
+  <text x="20" y="260" fill="#ffffff" font-family="'Consolas', monospace" font-size="12" font-weight="bold">RISING FLOOD SURGE (+Y)</text>
+
+  <!-- Animal Kinematic Escape Vector Arrows -->
+  <!-- Low ground creature fleeing to slope -->
+  <circle cx="100" cy="270" r="8" fill="#ffcc00" filter="url(#neonGlow)" />
+  <line x1="100" y1="270" x2="190" y2="215" stroke="#ffcc00" stroke-width="3.5" marker-end="url(#arrowhead)" stroke-linecap="round" />
+  
+  <!-- Under-overhang creature fleeing horizontally to open sky -->
+  <circle cx="180" cy="210" r="7" fill="#ff4444" filter="url(#neonGlow)" />
+  <line x1="180" y1="210" x2="310" y2="185" stroke="#00ff88" stroke-width="3.5" stroke-linecap="round" />
+
+  <!-- Safe High Ground Creature -->
+  <circle cx="520" cy="104" r="8" fill="#00ff88" filter="url(#neonGlow)" />
+  <text x="460" y="90" fill="#00ff88" font-family="'Consolas', monospace" font-size="12" font-weight="bold">SAFE HIGH GROUND REFUGE</text>
+
+  <!-- Technical Overlay Card -->
+  <rect x="24" y="24" width="380" height="72" rx="8" fill="#0d1524" fill-opacity="0.85" stroke="#00d4ff" stroke-width="1.5" />
+  <text x="40" y="48" fill="#00d4ff" font-family="'Consolas', monospace" font-size="14" font-weight="bold">SCENARIO 03: NATURAL HAZARD EVACUATION</text>
+  <text x="40" y="68" fill="#88a0c0" font-family="'Consolas', monospace" font-size="11">Frontier A: Anti-Den Mandate • Topographical Ascent • 0-GC</text>
+  <text x="40" y="84" fill="#00ff88" font-family="'Consolas', monospace" font-size="10">✓ 503/503 Tests Passing • 0 Cyclic Timers • 0 Scripted Dens</text>
+</svg>

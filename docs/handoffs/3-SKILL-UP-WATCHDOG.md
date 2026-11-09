@@ -1,4 +1,4 @@
-﻿# 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit) - Handoff
+# 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit) - Handoff
 Owns: AGENTS.md, .agents/skills/, docs/, wiki/, scripts/. Does not write game code.
 Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPTIVE_FORESIGHT_LEDGER.md, docs/CHAT_ROSTER.md, this file.
 
@@ -17,9 +17,10 @@ Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPT
 3. [DONE] Redirect Staging Frontier A in docs/handoffs/2-STAGING-RND.md (Anti-Den & Hazard Sensing).
 4. [DONE] Living wiki sweep: updated Rain World sub-wiki and recompiled wiki viewer (62 pages).
 5. [ACTIVE] Standing Autonomous Preemption: Proactively benchmark project architecture against external standards without waiting for user prompting.
+6. [ACTIVE] Standing Better-Way Scanning & Friction Elimination: Continuously scan workflows, tooling, and developer ergonomics, maintaining a prioritized list of proactive systemic upgrades (Incident #023).
 
 ## Inbox & Committee Audit Reports
-- **[COMPLETED] Incident #020 User Mandate Ingested:**
-  - Codified the Natural Hazard Sensing & Anti-Den Mandate into AGENTS.md §4 and docs/RULES_REFERENCE.md §4.
-  - Re-aligned Frontier A in 2 - DESIGN LAB & R&D handoff and docs/dashboard/design_lab.html.
-  - Recompiled living wiki viewer cleanly (62 pages compiled).
+- **[COMPLETED] Incident #022 & #023 Ingested:**
+  - Codified Mandatory Root-Cause Forensic Protocol ("How Did This Happen?") and Asynchronous File-Backed Sprint Hand-Backs into AGENTS.md §4.
+  - Codified Proactive Better-Way Scanning Mandate into AGENTS.md §4 and docs/PREEMPTIVE_FORESIGHT_LEDGER.md.
+  - Established standing queue for 3 - SKILL UP & WATCHDOG to generate proactive workflow optimization lists on every cycle.

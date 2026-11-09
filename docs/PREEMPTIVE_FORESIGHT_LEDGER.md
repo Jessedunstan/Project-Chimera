@@ -687,3 +687,114 @@
 1. **Rule Codification:** Added **Mandatory Root-Cause Forensic & Recurrence Guard Protocol** and **Asynchronous File-Backed Sprint Hand-Back Mandate** to `AGENTS.md §4`.
 2. **File-Backed Handoff Queue:** Structured `HANDOFF_STATE.md` with an active `## Active Sprint Hand-Back Queue` section so Commander can ingest and archive asynchronously.
 3. **Skill Codification:** Embedded protocol rules into `.agents/skills/chimera-prompt-router/SKILL.md` and `.agents/skills/chimera-flow/SKILL.md`.
+
+---
+
+### Incident #023: Proactive Better-Way Scanning & Friction Elimination Mandate
+- **Date & Timestamp:** 2026-11-09T16:50:00+13:00
+- **Originating Workstream:** 3 - SKILL UP & WATCHDOG & All Chats (Systemic Ergonomics & Workflow Optimization)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #better-way-scanning #friction-elimination #proactive-suggestions #skill-up-lists #one-key-triggers #always
+
+#### A. The User's Explicit Mandate
+1. **Continuous Better-Way Scanning:** *"this is the sort of thing i want you to sugest to me, i always want us to be scanning for better ways to do things and for the SKILL UP chat esspecialy to suggest these things in a list"*.
+2. **Ultra-Low Friction Execution:** *"do i have to say to ingest sprint handoff from HANDOFF_STATE.md and archiv"*. The user wants maximum ergonomics—no typing long commands when single-keystroke or single-option actions can execute the pipeline.
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Passive Waiting:** Agents traditionally wait for the user to suffer through friction (e.g. manually copy-pasting walls of text between chats) rather than proactively proposing autonomous, ergonomic workflows upfront.
+2. **Verbose Command Burden:** Agents often expect users to type out long, verbose sentences when a pre-populated, numbered menu option (`[1] Ingest`) requires only a single keystroke `1`.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **Standing Friction Scan:** On every cycle, evaluate: "What part of this loop required manual human effort that the computer or file system could do automatically?"
+2. **Skill-Up Upgrade Lists:** `3 - SKILL UP & WATCHDOG` must maintain a live, prioritized list of systemic workflow optimizations (better scripts, zero-typing triggers, visual feeds, automated syncs).
+3. **The 1-Keystroke Standard:** If an action has already been staged to disk (`HANDOFF_STATE.md`), the target chat must detect it and present it as selectable Option `[1]`, so the user only has to reply `1`.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Proactive Better-Way Scanning & Friction Elimination Mandate (§17)** to `AGENTS.md §4`.
+2. **Skill Up Task Assignment:** Added active standing mandate to `docs/handoffs/3-SKILL-UP-WATCHDOG.md` to continuously generate and maintain prioritized workflow optimization lists.
+3. **1-Keystroke Commander Directive:** Formatted `HANDOFF_STATE.md` and hand-back instructions so Commander users only need to type `1` to ingest and archive.
+
+---
+
+### Incident #024: Commander Multi-Sprint Ingest & Standing Refresh Mandate
+- **Date & Timestamp:** 2026-11-09T17:03:00+13:00
+- **Originating Workstream:** 1 - COMMANDER & SPRINT Side-Chats Integration Pipeline
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #commander-refresh #multi-sprint-ingest #hands-free-integration #stale-menu-remediation #always
+
+#### A. The User's Explicit Mandate
+1. **Multi-Conversation Ingestion:** *"also there are multiple conversations that have things ready for the comander to ingest, so having the commander ingest them all automatically is optimal, so i dont forget any. commander will still have to do them one at a time."*
+2. **Standing Refresh Option:** *"perhaps we need another option at the bottom of the commander only chat that says refresh. then we can have the comander ingest everything and come back with the updated actions"*.
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Stale Menu Menace:** Commander posts options `[1]`, `[2]`, `[3]`, then waits. While the user is working in side chats (e.g. Design Lab, Sprint chats), multiple milestones complete and publish to `HANDOFF_STATE.md`. When the user returns to Commander, the menu on screen is stale and unaware of completed work.
+2. **Serial Ingestion Friction:** Forcing the user to manually inform Commander about each sprint individually leads to forgotten handoffs and context loss.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The Standing Refresh Trigger (`[R]` / `refresh`):** Commander's `👉 WHAT I EXPECT FROM YOU NEXT` block must always include a dedicated `[R] Refresh` option.
+2. **The Atomic Ingest Sweep:** When `refresh` is called:
+   - Commander reads all pending entries in `HANDOFF_STATE.md` (`## 0. Active Sprint Hand-Back Queue`).
+   - Ingests all completed milestones in one sweep into `docs/MASTER_PLAN_SYNC.json`.
+   - Moves them to `docs/handoffs/archive/` or marks them `[ARCHIVED & INTEGRATED]`.
+   - Runs `dotnet test` to verify aggregate solution health.
+   - Outputs a unified, updated master action menu so the user never forgets any completed work.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Commander Multi-Sprint Ingest & Refresh Mandate (§1, §17)** to `AGENTS.md §4`.
+2. **Reply Structure Requirement:** Codified in `AGENTS.md §3` that `1 - COMMANDER`'s expectation block must always feature `[R] Refresh`.
+3. **Commander Handoff Hooked:** Updated `docs/handoffs/1-COMMANDER.md` so Commander handles `refresh` immediately and seamlessly.
+
+
+---
+
+### Incident #025: Dedicated Real-World Proving Grounds Separation & Protocol Handler Routing
+- **Date & Timestamp:** 2026-11-09T17:36:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Proving Grounds Launcher & Multi-Test Hub)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #real-world-terrain #proving-ground-separation #protocol-handler #in-game-switching #always
+
+#### A. The User's Explicit Mandate
+1. **Scenario Separation:** *"this is not taking me to the correct Lab test. as you can see in screen shot, it is the old test. the debris test is a different test and set up so we need to have a different test set up with a different name etc."*
+2. **Real-World & Seamless Switching:** *"i want to be able to jump into all of these tests, and i want them all placed in a real world."*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Protocol Handler Fallback Collision:** `scripts/chimera_protocol_handler.bat` originally lacked pattern matching for Scenario 02 (`scenario_02`, `debris`), silently falling through to the default fallback (`DesignLabWorld.tscn` - Scenario 01).
+2. **Missing In-Game Scene Bridge:** Scenes lacked bidirectional switching (`[TAB]` key / HUD buttons), preventing seamless transitions between proving grounds while in-game.
+3. **Abstract Testbed Drift:** The initial unified physics test (`UnifiedPhysicsWorld.tscn`) rendered a 16x16 void grid with BoxMeshes, violating Law IV (Voxel Primacy) and the user's explicit preference for real procedural voxel terrain with hero avatar kinematics.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **Distinct Scene Isolation:** Each test scenario MUST have a uniquely named scene and script (`DebrisProvingGround.tscn` vs `DesignLabWorld.tscn`).
+2. **Real-World Terrain Embedding:** All proving grounds MUST instantiate `VoxelWorld` with authentic procedural seeds (`seed: 1337UL`), first-person hero avatar kinematics, block raycast mining/placement, and natural geological stratigraphy.
+3. **Bidirectional In-Game Switching:** Every proving ground must provide instant switching (`[TAB]` key and on-screen HUD button) to toggle between scenarios without returning to menus.
+4. **Exhaustive Launcher Routing:** Protocol handlers, batch files, web dashboard cards, and the Main Menu must provide explicit, dedicated 1-click launch points for every scenario.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Scene Creation:** Built `DebrisProvingGround.tscn` / `DebrisProvingGround.cs` with a real-world procedural quarry canyon, 7m cantilever shelf, and 8m drop.
+2. **In-Game Switching:** Added `[TAB]` and on-screen HUD buttons to both `DesignLabWorld.cs` and `DebrisProvingGround.cs`.
+3. **Main Menu Integration:** Wired distinct buttons for Scenario 01, Scenario 02, and Scenario 03 into `MainMenu.cs`.
+4. **Protocol & Batch Alignment:** Enhanced `chimera_protocol_handler.bat`, `Launch_DesignLab_Scenario_01.bat`, and `Launch_DesignLab_Scenario_02.bat`.
+5. **Dashboard Synchronization:** Added live launch cards, clipboard actions, and visual verification screenshots to `docs/dashboard/design_lab.html`.
+
+---
+
+### Incident #026: The Mini Design Lab (Feature Proving Ground Sprints) & Visual Test Hub Mandate
+- **Date & Timestamp:** 2026-11-09T17:42:00+13:00
+- **Originating Workstream:** Architecture & Studio Workflow Optimization
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #mini-design-lab #proving-grounds #visual-audit-hub #feature-isolation #commander-orchestration #always
+
+#### A. The User's Explicit Mandate & Architecture Vision
+1. **Comprehensive Feature Pre-Testing:** *"new way of doing things? everything must be tested first right? and it is, but lets be more thurough when it comes to features."*
+2. **Mini Design Lab Chats:** *"i think the comander and DESIGN LAB should be sending out prompts for me to put in new chats. those chats all are mini design labs that can create in their isolated environments safely before they return confirmend working code to the comander to then put into the game."*
+3. **Feature Dossiers & Web Hub History:** *"each feature will have its own section in the design lab and set site with history and screenshots etc... what do you think?"*
+
+#### B. Architectural Synthesis & Benefits
+1. **Zero Mainline Contamination:** Neither experimental math nor early prototype shaders can corrupt `MainWorld.cs` or break `Chimera.Core`. Work occurs strictly in `src/Staging/<Feature>/`.
+2. **Tactile Definition of Done:** A feature is never "done" merely because unit tests pass in memory. It must exist in a playable 3D scenario with real-seed terrain, hero kinematics, and automated screenshot captures.
+3. **Living Visual History on Web Hub:** Each feature owns an isolated folder under `docs/dashboard/design_lab/testing/<feature>/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`, screenshots), directly plugged into `docs/dashboard/design_lab.html` with a chronological visual audit feed.
+4. **Commander as Sovereign Master Integrator:** Commander issues the Mini Design Lab prompt, continues mainline gameplay tasks, and later ingests the verified feature via the file-backed hand-back queue (`HANDOFF_STATE.md`) with a single command.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Mini Design Lab (Feature Proving Ground Sprints) Mandate (§1, §17)** to `AGENTS.md §1 & §4`.
+2. **Topology Codification:** Updated `AGENTS.md §1` to define side chats explicitly as Mini Design Labs (`LAB: <feature>`).
+3. **Dashboard Catalog Architecture:** Standardized feature folders under `docs/dashboard/design_lab/testing/<feature>/` with historical test runs, automated proof captures, and 1-click desktop batch launchers.

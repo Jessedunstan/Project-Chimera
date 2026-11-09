@@ -4,11 +4,28 @@ Boot: AGENTS.md (read fully, sections 0, 4, 18, 19, 20), docs/PRD_MASTER.md, wik
 Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/RainWorldEcology, src/Staging/RimWorldPsychology. Wiki: wiki/dwarf_fortress/, wiki/rain_world/, wiki/rimworld/.
 
 ## Status
+- **Frontier A: Natural Hazard Sensing & Animal Disaster Evacuation (Anti-Den Mandate): COMPLETED.**
+  - Staged in `src/Staging/RainWorldEcology/` with 6 passing xUnit tests in `NaturalHazardSensingTests.cs` (suite total: 503/503 passing).
+  - Implemented `NaturalDisasterEngine`: episodic, emergent disaster emergence (flash floods, micro-seismic tremors) with ZERO cyclic modulo clocks.
+  - Implemented `CreatureHazardSensor`: unmanaged 32-byte `CreatureHazardSensorState` evaluating 3D voxel elevation gradients (+Y high ground ascent) and overhead rock raycasts (horizontal evacuation away from cantilever overhangs to open sky).
+  - Implemented `AntiDenDisasterBehavior`: sprint steering and ledge-climbing impulses without artificial den lock-in.
+  - Verified 0-byte steady-state GC allocation across 1,000 discrete 60Hz ticks.
+  - Created testing dossier and artifacts in `docs/dashboard/design_lab/testing/03_natural_hazard_evacuation/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`).
+  - Registered Scenario 03 in `docs/dashboard/design_lab.html`.
+  - Filed Candidate Submission Package in `docs/handoffs/1-COMMANDER.md` Inbox.
+- **Real-World Proving Ground Separation & In-Game Switching: COMPLETED.**
+  - Separated Loose Debris, Cave-In & Angle of Repose test into dedicated Real-World scene: `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs`.
+  - Situated in authentic procedural seed terrain (`seed: 1337UL`) with natural limestone quarry canyon, 7m cantilever rock shelf, 8m sheer drop, bedrock floor, first-person hero avatar kinematics, block raycast mining/placement, and [SPACE] cave-in trigger.
+  - Seamless in-game test switching: `[TAB]` and on-screen HUD buttons allow jumping instantly between `Scenario 01 (Dual Dam Blowout)` and `Scenario 02 (Loose Debris & Cave-In)`.
+  - Main Menu upgraded with distinct launch buttons for all tests: `Scenario 01 (Real World)`, `Scenario 02 (Real World)`, and `Scenario 03 (Lab Grid)`.
+  - Windows web protocol handler (`scripts/chimera_protocol_handler.bat`) and Web Dashboard (`docs/dashboard/design_lab.html`) updated with dedicated routing and 1-click launch batches (`Launch_DesignLab_Scenario_01.bat`, `Launch_DesignLab_Scenario_02.bat`).
+  - Harvested autonomous real-world GPU proof screenshot: `docs/dashboard/design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png`.
+  - Regression status: 497/497 tests passing (100% green across solution). Exit Code 0.
 - **Unified Theory of Voxel Physics: COMPLETED.** Staged in `src/Staging/UnifiedPhysics/` with 14 passing xUnit tests in `UnifiedPhysicsTests.cs` and `UniversalPhysicsEngineTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox.
 - **Frontier C: DF Pressurized Hydrology & Structural Erosion: COMPLETED.** Staged in `src/Staging/DwarfFortress/Hydrology/` with 5 passing xUnit tests in `DfPressurizedHydrologyTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox with presentation plan.
 - **Design Lab Proving Ground Portal Launched:** Created `docs/dashboard/design_lab.html` and integrated into `docs/dashboard/index.html` with interactive feature dossiers and pre-built scenario blueprints.
 - Logged Incident #014, #020, and #021 in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` and codified the Tri-Council Alignment & Anti-Shortcut Review Mandate into `AGENTS.md §4`.
-- Tests: 497/497 PASSING (100% green across Chimera.Tests [425], Chimera.Staging.DwarfFortress.Tests [58], and Chimera.Staging.UnifiedPhysics [14]). Headless Godot boot exit code 0.
+- Tests: 503/503 PASSING (100% green across Chimera.Tests [425], Chimera.Staging.DwarfFortress.Tests [58], Chimera.Staging.UnifiedPhysics [14], and RainWorldEcology [6]). Headless Godot boot exit code 0.
 - **Continuous 10Hz Hydrology & Interactive First-Person Editing: COMPLETED.** In `DesignLabWorld.cs`, continuous cellular automaton fluid stepping, dynamic head pressure telemetry, left-click block mining with immediate fluid release, right-click block building, and 6-material hotbar palette.
 - **Autonomous Headless Proof Harvester & Local Embodied Agent Bridge: COMPLETED.** Created `scripts/run_headless_visual_proof.ps1` producing verified in-game screenshots (`docs/dashboard/design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png`) in 3.5 seconds, and `scripts/agent_embodied_controller.py` for local Qwen 2.5-VL visual playtesting via Ollama.
 - **Fractional Fluid Height Meshing (1/7 to 7/7) Completed:**
