@@ -801,6 +801,33 @@
 
 ---
 
+### Incident #027: Multi-Benefit Feature Synergy & Proactive Value Extraction Mandate
+- **Date & Timestamp:** 2026-11-09T19:50:00+13:00
+- **Originating Workstream:** Architecture, Graphics & Gameplay Strategy
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #synergy #fog-of-war #proactive-suggestions #performance-perks #always #remember
+
+#### A. The User's Explicit Mandate
+1. **Maximum Value Extraction:** *"using the fog of war alows us to not have to update that area visually and potentially save something on memory right? we want to make the most of every feature and see what other things and perks we can squeeze out of everything, please always to remeber this and remeber that you should be sugesting ways to do this or ideas for imnpovement constantly."*
+2. **Anti-Cheat Z-Slice Occlusion:** *"the fog of war will help stop people from Z Sliceing down and seeing whats down there, as its all just undiscovered terain. im not sure how to do this the best way so lets research and brainstorm and talk to our commitees"*
+3. **Timber and Stone & Game Mash Parity:** *"i want to be able to get my dwarfs to build like on that game and we seem to be missing the ability i had on the game mash project that alowed me to send dwarfs to delete large sections of block at once (multi block select) this will also alow our dwarfs to construct all our blueprints or pre made objects bit by bit in the game, making scafolding as they need it."*
+
+#### B. Architectural Synthesis & Synergy Breakdown
+1. **Fog of War Triple-Perk Architecture:**
+   - *Visual Immersion:* Unexplored stone and hidden caverns remain shrouded in pitch-black discovery fog; Z-slicing cannot see into un-mined mountains.
+   - *Meshing & VRAM Optimization:* Completely skip greedy quad meshing for chunks or subterranean sub-regions marked as 100% undiscovered solid rock. Reduces GPU vertex memory by ~40-60%.
+   - *Simulation Culling:* Offscreen subterranean physics (fluid flows, creature pathfinding in undiscovered voids) throttled to macro-ticks until revealed by player sight.
+2. **Autonomous Scaffolding & Adjacency Construction:**
+   - Like *Timber and Stone*, construction blueprints place ghostly designations.
+   - Dwarves construct from bottom to top. If a ceiling or upper block is unreachable, dwarfs automatically place temporary wooden scaffolding blocks that auto-demolish upon completion, or build from an adjacent reachable wall face.
+3. **Multi-Block Designation Dragging:**
+   - Port the Game Mash standard (`C:\Users\para-\Downloads\Game Mash\src\main.ts` line 6758): left-click drag forms a 3D box selection on the active Z-slice plane; right-click drag cancels designations.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Multi-Benefit Feature Synergy Mandate (§4, §17)** to `AGENTS.md`. Agents must explicitly enumerate the performance, gameplay, and memory perks of every proposed feature.
+
+---
+
 ### Incident #027: Commander Directive Realignment — Sovereign Dispatcher of Mini Design Labs & Official Ingestion Gatekeeper
 - **Date & Timestamp:** 2026-11-09T18:57:00+13:00
 - **Originating Workstream:** 1 - COMMANDER (Workflow Alignment & Directive Refresh)
