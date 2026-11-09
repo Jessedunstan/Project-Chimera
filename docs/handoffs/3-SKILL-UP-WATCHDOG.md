@@ -20,6 +20,19 @@ Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPT
 6. [ACTIVE] Standing Better-Way Scanning & Friction Elimination: Continuously scan workflows, tooling, and developer ergonomics, maintaining a prioritized list of proactive systemic upgrades (Incident #023).
 
 ## Inbox & Committee Audit Reports
+- **[PENDING ACTION] Design Lab Forensic Amalgamation & Systemic Upgrade Proposals (Incidents #024 - #027):**
+  - **Source:** `2 - DESIGN LAB & R&D` (Turn 30 Retirement Checkpoint)
+  - **Core Friction Vectors Identified:**
+    1. *Presentation-Simulation Bypass:* Mining code in Godot scenes (`DebrisProvingGround.cs`) previously set voxels to Air without calling `DfStructuralIntegrityScanner.ScanAndExecuteCaveIns()`, creating floating blocks even though Core already simulated full DF physics.
+    2. *Greedy Face-Merging on Continuous Fractions:* `GreedyVoxelMesher` merged fractional fluid quads across adjacent cells, flattening slopes and producing step artifacts instead of smooth water ramps.
+    3. *Scenario Redundancy & Clutter:* Embedding cross-scenario jump buttons and duplicate testing folders (`unified_physics/` vs `02_unified_lattice_physics/`) violated strict scenario isolation.
+    4. *Cold JIT & Runner Contention in Profilers:* Micro-second spatial profiler unit tests failed due to cold JIT noise evaluation under parallel multi-assembly test runner load.
+    5. *PowerShell Script Execution Blocks:* Calling `.ps1` directly from Windows cmd triggers `PSSecurityException` without explicit `-ExecutionPolicy Bypass`.
+  - **Actionable Upgrades Proposed for Watchdog Implementation:**
+    1. *Safety Invariant:* Add an automated AST architecture test in `ContractsAndArchitectureTests.cs` verifying that presentation block removal routines hook into `DfStructuralIntegrityScanner` or structural physics events.
+    2. *Performance / Test Reliability:* Enforce a 64-iteration warm-up and conservative JIT threshold standard across all spatial and performance benchmark tests in `chimera-spatial-profiler`.
+    3. *Scenario Folder Linter:* Add an automated check in `scripts/audit_tactile_and_transcript_skills.ps1` verifying zero duplicate directories exist under `docs/dashboard/design_lab/testing/`.
+    4. *Scaffolding Ergonomics:* Create `scripts/scaffold_mini_design_lab.ps1` to auto-generate an isolated testing directory, README spec, scenario layout JSON, and 1-click batch launcher for new mini design labs in one command.
 - **[COMPLETED] Incident #022 & #023 Ingested:**
   - Codified Mandatory Root-Cause Forensic Protocol ("How Did This Happen?") and Asynchronous File-Backed Sprint Hand-Backs into AGENTS.md §4.
   - Codified Proactive Better-Way Scanning Mandate into AGENTS.md §4 and docs/PREEMPTIVE_FORESIGHT_LEDGER.md.
