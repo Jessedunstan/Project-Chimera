@@ -33,11 +33,11 @@ if %errorlevel% equ 0 (
     exit /b 0
 )
 
-:: Scenario 03: Abstract Lattice Lab Grid
-echo %URI% | findstr /i "03 scenario_03 lattice grid" >nul
+:: Scenario 03: Natural Hazard Sensing & Creature High-Ground Evacuation Proving Ground
+echo %URI% | findstr /i "03 scenario_03 hazard flood tremor evacuation" >nul
 if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab Scenario 03: Unified Physics Lattice
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/UnifiedPhysicsWorld.tscn
+    echo [Chimera] Booting Design Lab Scenario 03: Natural Hazard Proving Ground
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/NaturalHazardProvingGround.tscn
     exit /b 0
 )
 

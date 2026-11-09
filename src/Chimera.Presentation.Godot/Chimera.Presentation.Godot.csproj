@@ -10,5 +10,6 @@
     <ProjectReference Include="..\Chimera.Core\Chimera.Core.csproj" />
     <ProjectReference Include="..\Chimera.Narrative\Chimera.Narrative.csproj" />
     <ProjectReference Include="..\Staging\UnifiedPhysics\Chimera.Staging.UnifiedPhysics.csproj" />
+    <ProjectReference Include="..\Staging\RainWorldEcology\RainWorldEcology.csproj" />
   </ItemGroup>
 </Project>

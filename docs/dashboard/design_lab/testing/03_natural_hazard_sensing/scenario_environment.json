@@ -1,0 +1,54 @@
+{
+  "scenarioId": "scenario_03_natural_hazard_sensing",
+  "name": "Frontier A: Emergent Natural Hazards & Animal Disaster Evacuation",
+  "feature": "Anti-Den Disaster Sensing & Topographical Fleeing",
+  "dimensions": { "x": 32, "y": 16, "z": 32 },
+  "initialState": {
+    "structures": [
+      {
+        "name": "LowCanyonRiverbed",
+        "material": "SoilLoam",
+        "elevationY": 16,
+        "floodRisk": "HighInundation",
+        "expectedAnimalResponse": "AscendElevationGradient"
+      },
+      {
+        "name": "CantileverLimestoneOverhang",
+        "material": "RockLimestone",
+        "elevationY": 23,
+        "span": 6,
+        "seismicCaveInRisk": "SevereShear",
+        "expectedAnimalResponse": "EvacuateHorizontallyToOpenSky"
+      },
+      {
+        "name": "HighGranitePlateau",
+        "material": "RockGranite",
+        "elevationY": 26,
+        "safeZone": true,
+        "expectedAnimalResponse": "SettleInEquilibrium"
+      }
+    ],
+    "disasters": [
+      {
+        "type": "FlashFlood",
+        "intensity": 0.85,
+        "peakWaterY": 20.0,
+        "durationSeconds": 45.0
+      },
+      {
+        "type": "SeismicTremor",
+        "intensity": 0.90,
+        "tremorAmplitude": 0.55,
+        "durationSeconds": 35.0
+      }
+    ]
+  },
+  "expectedOutcomes": {
+    "antiDenCompliance": "ZeroScriptedDens",
+    "zeroCyclicTimer": "EpisodicEmergenceOnly",
+    "floodAscentVectorValid": true,
+    "seismicOpenSkyEvacuationValid": true,
+    "steadyStateGcAllocationBytes": 0,
+    "tickBudgetMs": 0.02
+  }
+}

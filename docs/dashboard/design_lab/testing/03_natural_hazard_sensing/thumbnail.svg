@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a101d" />
+      <stop offset="100%" stop-color="#121b2d" />
+    </linearGradient>
+    <linearGradient id="floodGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#004488" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="cliffGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#556070" />
+      <stop offset="100%" stop-color="#2a3240" />
+    </linearGradient>
+    <linearGradient id="plateauGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3d5a45" />
+      <stop offset="100%" stop-color="#24382c" />
+    </linearGradient>
+    <linearGradient id="shockwaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffb300" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#ff3d00" stop-opacity="0.0" />
+    </linearGradient>
+    <filter id="neonGlow">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="640" height="360" fill="url(#bgGrad)" />
+
+  <!-- Canyon Cliff & High Plateau -->
+  <path d="M 0 360 L 0 280 L 140 280 L 220 220 L 320 180 L 420 120 L 640 120 L 640 360 Z" fill="url(#cliffGrad)" />
+  <rect x="420" y="112" width="220" height="12" fill="url(#plateauGrad)" rx="2" />
+
+  <!-- Cantilever Overhang Shelf at Y=23 -->
+  <polygon points="120,180 280,180 260,200 120,200" fill="#3f4854" stroke="#ffaa00" stroke-width="1.5" stroke-dasharray="4,2" />
+  <text x="140" y="174" fill="#ffb300" font-family="'Consolas', monospace" font-size="11" font-weight="bold">CANTILEVER OVERHANG (SEISMIC RISK)</text>
+
+  <!-- Seismic Tremor Shockwave Lines -->
+  <circle cx="200" cy="190" r="25" fill="none" stroke="#ff5500" stroke-width="2" opacity="0.8" />
+  <circle cx="200" cy="190" r="45" fill="none" stroke="#ff7700" stroke-width="1.5" opacity="0.5" stroke-dasharray="6,4" />
+  <circle cx="200" cy="190" r="70" fill="none" stroke="#ffaa00" stroke-width="1" opacity="0.3" stroke-dasharray="8,6" />
+
+  <!-- Rising Flash Flood Water in Canyon -->
+  <path d="M 0 360 L 0 240 Q 80 236 160 242 T 320 240 L 320 360 Z" fill="url(#floodGrad)" />
+  <line x1="0" y1="240" x2="320" y2="240" stroke="#00ffff" stroke-width="3" filter="url(#neonGlow)" />
+  <text x="40" y="270" fill="#ffffff" font-family="'Consolas', monospace" font-size="12" font-weight="bold">FLASH FLOOD INUNDATION</text>
+
+  <!-- Animal High Ground Escape Vector (+Y Gradient) -->
+  <path d="M 180 260 C 240 250, 320 210, 460 140" fill="none" stroke="#00ff88" stroke-width="3" stroke-dasharray="6,4" />
+  <polygon points="468,135 450,138 460,150" fill="#00ff88" />
+  <text x="240" y="215" fill="#00ff88" font-family="'Consolas', monospace" font-size="12" font-weight="bold">&#x2207;Y HIGH-GROUND ASCENT</text>
+
+  <!-- Animal Overhang Evacuation Vector -->
+  <path d="M 180 195 L 300 195" fill="none" stroke="#ffaa00" stroke-width="3" stroke-dasharray="6,4" />
+  <polygon points="308,195 296,190 296,200" fill="#ffaa00" />
+  <text x="200" y="210" fill="#ffaa00" font-family="'Consolas', monospace" font-size="10" font-weight="bold">OPEN SKY EVACUATION</text>
+
+  <!-- Title Badge -->
+  <rect x="20" y="20" width="460" height="42" rx="6" fill="#080e18" fill-opacity="0.85" stroke="#203048" />
+  <text x="35" y="46" fill="#00e5ff" font-family="'Consolas', monospace" font-size="14" font-weight="bold">SCENARIO 03: NATURAL HAZARD SENSING &amp; ANTI-DEN</text>
+</svg>

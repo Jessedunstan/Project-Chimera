@@ -562,14 +562,6 @@ public partial class DebrisProvingGround : Node3D
         };
         btnRow.AddChild(btnRebuild);
 
-        var btnSwitch = new Button
-        {
-            Text = "🔬 Switch to Scenario 01: Dual Dam [TAB]"
-        };
-        btnSwitch.AddThemeColorOverride("font_color", new Color(0.9f, 0.4f, 1.0f));
-        btnSwitch.Pressed += SwitchToScenario01;
-        btnRow.AddChild(btnSwitch);
-
         var btnProof = new Button { Text = "📸 Save Proof [F12]" };
         btnProof.Pressed += () => CaptureScreenshot("screenshot_manual_debris_proof.png");
         btnRow.AddChild(btnProof);
@@ -600,11 +592,6 @@ public partial class DebrisProvingGround : Node3D
         UpdateTelemetry();
     }
 
-    private void SwitchToScenario01()
-    {
-        GetTree().ChangeSceneToFile("res://Scenes/DesignLabWorld.tscn");
-    }
-
     private void UpdateTelemetry()
     {
         int granularChunks = 0;
@@ -631,7 +618,7 @@ public partial class DebrisProvingGround : Node3D
             $"Active Debris Chunks: {granularChunks} | Coulomb Angle of Repose: ~38° (Locked)\n" +
             $"Conserved Mass: {_engine.CalculateTotalMass()} units (Strict 0-Loss Invariant)\n" +
             $"----------------------------------------------------------------------------------------\n" +
-            $"Controls: [SPACE] Cave-In | [R] Rebuild | [TAB] Switch to Scenario 01 | [WASD] Move | [F12] Shot | [ESC] Menu";
+            $"Controls: [SPACE] Cave-In | [R] Rebuild | [WASD] Move | [Left-Click] Mine | [Right-Click] Build | [F12] Shot | [ESC] Menu";
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -651,7 +638,7 @@ public partial class DebrisProvingGround : Node3D
                     ResetDebrisScenario();
                     break;
                 case Key.Tab:
-                    SwitchToScenario01();
+                    GetTree().ChangeSceneToFile("res://Scenes/NaturalHazardProvingGround.tscn");
                     break;
                 case Key.P:
                     _simPaused = !_simPaused;
@@ -716,6 +703,38 @@ public partial class DebrisProvingGround : Node3D
                     var (sx, sy, sz) = WorldToSim(mx, my, mz);
                     _engine.SetCell(sx, sy, sz, UniversalCellState.Empty);
                 }
+
+                // Dwarf Fortress Structural Integrity & Cascading Cave-In Check
+                Span<DfCaveInEvent> caveIns = stackalloc DfCaveInEvent[128];
+                int collapsedCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(
+                    _voxelWorld, mx, my, mz, caveIns, scanRadius: 8, scanHeight: 16);
+
+                if (collapsedCount > 0)
+                {
+                    for (int i = 0; i < collapsedCount && i < caveIns.Length; i++)
+                    {
+                        var evt = caveIns[i];
+                        if (evt.TriggeredCollapse)
+                        {
+                            // Clear old position in simulation grid
+                            if (IsInSimDomain(evt.X, evt.Y, evt.Z))
+                            {
+                                var (ox, oy, oz) = WorldToSim(evt.X, evt.Y, evt.Z);
+                                _engine.SetCell(ox, oy, oz, UniversalCellState.Empty);
+                            }
+                            // Set new rubble position in simulation grid
+                            if (IsInSimDomain(evt.X, evt.ImpactY, evt.Z))
+                            {
+                                var (nx, ny, nz) = WorldToSim(evt.X, evt.ImpactY, evt.Z);
+                                _engine.SetCell(nx, ny, nz, new UniversalCellState(evt.MaterialCode, UniversalCellPhase.Solid, 7));
+                            }
+                        }
+                    }
+
+                    _statusBanner.Text = $"[!] STRUCTURAL CAVE-IN! {collapsedCount} unsupported blocks collapsed to floor!";
+                    _statusBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.4f, 0.2f));
+                }
+
                 RemeshAll();
             }
             else if (button == MouseButton.Right)

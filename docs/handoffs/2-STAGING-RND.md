@@ -13,14 +13,14 @@ Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/Rai
   - Created testing dossier and artifacts in `docs/dashboard/design_lab/testing/03_natural_hazard_evacuation/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`).
   - Registered Scenario 03 in `docs/dashboard/design_lab.html`.
   - Filed Candidate Submission Package in `docs/handoffs/1-COMMANDER.md` Inbox.
-- **Real-World Proving Ground Separation & In-Game Switching: COMPLETED.**
+- **Real-World Proving Ground Separation & Cascading Structural Integrity: COMPLETED.**
   - Separated Loose Debris, Cave-In & Angle of Repose test into dedicated Real-World scene: `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs`.
+  - Wired `DfStructuralIntegrityScanner.ScanAndExecuteCaveIns` directly into `HandleBlockInteraction` on left-click block deletion. When a supporting block is mined, adjacent blocks run a multi-source BFS down to bedrock. Floating or overextended cantilever blocks immediately collapse down to the floor, eliminating floating block artifacts.
+  - Eliminated redundant duplicate `unified_physics` folder and cross-scenario jump buttons so each scenario stands 100% cleanly on its own.
   - Situated in authentic procedural seed terrain (`seed: 1337UL`) with natural limestone quarry canyon, 7m cantilever rock shelf, 8m sheer drop, bedrock floor, first-person hero avatar kinematics, block raycast mining/placement, and [SPACE] cave-in trigger.
-  - Seamless in-game test switching: `[TAB]` and on-screen HUD buttons allow jumping instantly between `Scenario 01 (Dual Dam Blowout)` and `Scenario 02 (Loose Debris & Cave-In)`.
-  - Main Menu upgraded with distinct launch buttons for all tests: `Scenario 01 (Real World)`, `Scenario 02 (Real World)`, and `Scenario 03 (Lab Grid)`.
+  - Main Menu upgraded with distinct launch buttons for all tests.
   - Windows web protocol handler (`scripts/chimera_protocol_handler.bat`) and Web Dashboard (`docs/dashboard/design_lab.html`) updated with dedicated routing and 1-click launch batches (`Launch_DesignLab_Scenario_01.bat`, `Launch_DesignLab_Scenario_02.bat`).
-  - Harvested autonomous real-world GPU proof screenshot: `docs/dashboard/design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png`.
-  - Regression status: 497/497 tests passing (100% green across solution). Exit Code 0.
+  - Regression status: 508/508 tests passing (100% green across Chimera.Tests [428], DwarfFortress [58], UnifiedPhysics [14], and RainWorldEcology [8]). Headless Godot boot Exit Code 0.
 - **Unified Theory of Voxel Physics: COMPLETED.** Staged in `src/Staging/UnifiedPhysics/` with 14 passing xUnit tests in `UnifiedPhysicsTests.cs` and `UniversalPhysicsEngineTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox.
 - **Frontier C: DF Pressurized Hydrology & Structural Erosion: COMPLETED.** Staged in `src/Staging/DwarfFortress/Hydrology/` with 5 passing xUnit tests in `DfPressurizedHydrologyTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox with presentation plan.
 - **Design Lab Proving Ground Portal Launched:** Created `docs/dashboard/design_lab.html` and integrated into `docs/dashboard/index.html` with interactive feature dossiers and pre-built scenario blueprints.

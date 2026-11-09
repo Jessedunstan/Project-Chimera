@@ -370,11 +370,11 @@
       <!-- Feature Card 2 -->
       <div class="feature-card" onclick="showDossier('rainworld')">
         <div class="card-tag tag-rn">Rain World Ecology</div>
-        <div class="card-title">&#127783; Den Hibernation &amp; Diluvian Hazard</div>
-        <div class="card-desc">Autonomous creatures seeking procedural 3D dens when barometric storm pressure drops. Kleiber metabolic scaling ($B = M^{3/4}$) during rest.</div>
+        <div class="card-title">&#127754; Natural Hazard Sensing &amp; Anti-Den Evacuation</div>
+        <div class="card-desc">Emergent natural disasters (flash floods, tremors) with dynamic high-ground fleeing (&nabla;Y) and overhang evasion. Zero cyclic timers, zero artificial dens.</div>
         <div class="card-status">
-          <div class="status-badge"><div class="status-dot dot-amber"></div> Design Blueprint Locked</div>
-          <div>Stage: Next in Staging Queue</div>
+          <div class="status-badge"><div class="status-dot dot-green"></div> 8/8 Tests Green</div>
+          <div>Stage: Prototype Complete</div>
         </div>
       </div>
 
@@ -775,11 +775,8 @@
             &#127918; Launch Live 3D World (Direct Hero Spawn, Zero Menus):
           </div>
           <div style="display:flex; gap: 0.75rem; flex-wrap:wrap;">
-            <a href="chimera://launch/01" onclick="handleLaunchClick('01')" style="flex:1; min-width:240px; text-align:center; background: linear-gradient(135deg, #00e5ff, #7c4dff); color:#000; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); cursor:pointer;">
-              &#9654; Drop into Real-Seed Proving Ground (Skip Menus)
-            </a>
-            <a href="chimera://launch/world" onclick="handleLaunchClick('world')" style="flex:1; min-width:240px; text-align:center; background: linear-gradient(135deg, #7c4dff, #d500f9); color:#fff; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(213, 0, 249, 0.35); cursor:pointer;">
-              &#9654; Drop into Full Infinite Game (World.tscn, Skip Menus)
+            <a href="chimera://launch/01" onclick="handleLaunchClick('01')" style="flex:1; min-width:280px; text-align:center; background: linear-gradient(135deg, #00e5ff, #7c4dff); color:#000; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); cursor:pointer;">
+              &#9654; Drop into Real-Seed Proving Ground (Scenario 01: Hydrology &amp; Dam Blowout)
             </a>
           </div>
           <div id="launchToast" style="display:none; margin-top:0.75rem; padding:0.6rem 0.8rem; background:rgba(0, 229, 255, 0.1); border:1px solid var(--accent-cyan); border-radius:6px; font-size:0.75rem; color:var(--accent-cyan); font-family:var(--font-mono);">
@@ -798,20 +795,39 @@
     <div id="dossier-rainworld" class="dossier-panel">
       <div class="dossier-header">
         <div>
-          <div class="dossier-title">&#128062; Occasional Natural Disasters &amp; Animal Hazard Sensing (Anti-Den Mandate)</div>
+          <div class="dossier-title">&#128062; Natural Hazard Sensing &amp; Anti-Den High-Ground Evacuation</div>
           <div class="card-tag tag-rn">Staging Module: src/Staging/RainWorldEcology/</div>
         </div>
-        <div class="brand-badge" style="background: rgba(0, 230, 118, 0.2); color: #00e676; border-color: #00e676;">PROTOTYPE COMPLETE &bull; 6/6 TESTS GREEN</div>
+        <div class="brand-badge" style="background: rgba(0, 230, 118, 0.2); color: #00e676; border-color: #00e676;">PROTOTYPE COMPLETE &bull; 8/8 TESTS GREEN</div>
       </div>
       <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
-        Emergent animal survival instinct and hazard-sensing vectors across open 3D terrain (Anti-Den Mandate). Constant cyclic rain clocks and artificial hibernation dens are excluded. Instead, occasional emergent natural disasters occur (flood surges, seismic tremors). Animals dynamically evaluate hazard gradients: rising floodwaters trigger fleeing along upward elevation gradients (&nabla;Y) toward high ground, while cave-in acoustic tremors trigger evacuating unsupported overhangs toward open sky and solid grounded bedrock columns.
+        Emergent animal survival instinct and hazard-sensing vectors across open 3D terrain (Anti-Den Mandate). Constant cyclic rain clocks and artificial hibernation dens are excluded. Instead, occasional emergent natural disasters occur (flood surges, seismic tremors). Animals dynamically evaluate hazard gradients: rising floodwaters trigger fleeing along upward elevation gradients (&nabla;Y) toward high ground, while cave-in acoustic tremors trigger evacuating unsupported overhangs toward open sky and solid grounded bedrock columns. Non-burrowing species (95%+ of fauna) completely bypass dens; only species with genuine burrowing traits (e.g. foxes, badgers) exhibit burrow affinity.
       </p>
 
       <div class="dossier-section">
         <h3>&#127754; Pre-Built 3D Proving Ground: Scenario 03</h3>
         <p style="font-size:0.85rem; color:var(--text-muted);">
-          Environment Blueprint located in <code>docs/dashboard/design_lab/testing/03_natural_hazard_evacuation/</code>.
+          Environment Blueprint located in <code>docs/dashboard/design_lab/testing/03_natural_hazard_sensing/</code>.
         </p>
+
+        <!-- 1-Click Launch Bar for Scenario 03 -->
+        <div style="background: rgba(0,0,0,0.45); border: 1px solid rgba(0, 230, 118, 0.4); border-radius: 8px; padding: 1rem; margin: 1rem 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+          <div>
+            <div style="font-weight:700; color:#00e676; font-size:0.95rem;">&#128640; Launch Scenario 03 (Real-World Procedural Seed 1337)</div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">
+              River wash basin, cantilever cliff overhang &amp; stepped granite escape plateau with live animal agents.
+            </div>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <a href="chimera://scenario_03" onclick="handleLaunchClick('03')" style="background:linear-gradient(135deg, #00e676, #00b0ff); color:#000; font-weight:700; padding:8px 16px; border-radius:6px; text-decoration:none; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px;">
+              &#9654; 1-Click Browser Launch
+            </a>
+            <button onclick="handleLaunchClick('03')" style="background:rgba(255,255,255,0.08); border:1px solid var(--border); color:#fff; padding:8px 12px; border-radius:6px; cursor:pointer; font-size:0.85rem;">
+              📋 Copy Command
+            </button>
+          </div>
+        </div>
+
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
           <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 8px; padding: 1rem;">
             <div style="font-weight:700; color:#00e5ff; margin-bottom:0.5rem;">Pillar 1: Dynamic High-Ground Ascent (&nabla;Y)</div>
@@ -826,6 +842,38 @@
             </div>
           </div>
         </div>
+
+        <!-- Visual Audit Proof Screenshots Grid -->
+        <div style="margin-top: 1.5rem;">
+          <h4 style="color:#fff; font-size:0.9rem; margin-bottom:0.75rem;">📸 Harvested In-Game GPU Verification Screenshots (Seed: 1337)</h4>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+            <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+              <a href="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_01_initial.png" target="_blank">
+                <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_01_initial.png" alt="Stage 1 Clear Baseline" style="width:100%; height:140px; object-fit:cover; display:block;" />
+              </a>
+              <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
+                <strong style="color:#fff;">Stage 1: Ambient Baseline</strong><br />River wash basin (Y=16) &amp; cantilever cliff (Y=23).
+              </div>
+            </div>
+            <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+              <a href="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_02_flood_evac.png" target="_blank">
+                <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_02_flood_evac.png" alt="Stage 2 Flash Flood Fleeing" style="width:100%; height:140px; object-fit:cover; display:block;" />
+              </a>
+              <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
+                <strong style="color:#00e5ff;">Stage 2: Flash Flood Evacuation</strong><br />Water rises; animals climb &nabla;Y ledges to plateau (Y=26).
+              </div>
+            </div>
+            <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
+              <a href="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_03_tremor_evac.png" target="_blank">
+                <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_03_tremor_evac.png" alt="Stage 3 Seismic Overhang Evacuation" style="width:100%; height:140px; object-fit:cover; display:block;" />
+              </a>
+              <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
+                <strong style="color:#ffb300;">Stage 3: Seismic Evacuation</strong><br />Rock dust rumbles; creatures sprint from overhang to open sky.
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="cmd-badge" style="margin-top:1rem;">dotnet test src/Staging/RainWorldEcology/RainWorldEcology.csproj</div>
       </div>
     </div>
@@ -1082,14 +1130,8 @@
             &#127918; Launch Live 3D Proving Ground (Direct Hero Spawn, Zero Menus):
           </div>
           <div style="display:flex; gap: 0.75rem; flex-wrap:wrap;">
-            <a href="chimera://launch/02" onclick="handleLaunchClick('02')" style="flex:1; min-width:240px; text-align:center; background: linear-gradient(135deg, #00e5ff, #7c4dff); color:#000; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); cursor:pointer;">
+            <a href="chimera://launch/02" onclick="handleLaunchClick('02')" style="flex:1; min-width:280px; text-align:center; background: linear-gradient(135deg, #00e5ff, #7c4dff); color:#000; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); cursor:pointer;">
               &#9654; Drop into Real-Seed Debris Proving Ground (Scenario 02)
-            </a>
-            <a href="chimera://launch/01" onclick="handleLaunchClick('01')" style="flex:1; min-width:240px; text-align:center; background: linear-gradient(135deg, #7c4dff, #00e5ff); color:#fff; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(124, 77, 255, 0.35); cursor:pointer;">
-              &#9654; Jump to Scenario 01: Hydrology &amp; Dam Blowout
-            </a>
-            <a href="chimera://launch/world" onclick="handleLaunchClick('world')" style="flex:1; min-width:240px; text-align:center; background: linear-gradient(135deg, #7c4dff, #d500f9); color:#fff; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(213, 0, 249, 0.35); cursor:pointer;">
-              &#9654; Drop into Full Infinite Game (World.tscn)
             </a>
           </div>
           <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.6rem; font-family:var(--font-mono);">
@@ -1383,6 +1425,8 @@
         cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/World.tscn';
       } else if (target === '02' || target === 'scenario_02' || target === 'debris') {
         cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DebrisProvingGround.tscn';
+      } else if (target === '03' || target === 'scenario_03' || target === 'hazard') {
+        cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/NaturalHazardProvingGround.tscn';
       } else {
         cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DesignLabWorld.tscn';
       }

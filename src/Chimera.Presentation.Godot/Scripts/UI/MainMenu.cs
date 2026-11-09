@@ -261,6 +261,19 @@ public partial class MainMenu : Control
         };
         vbox.AddChild(debrisProvingGroundButton);
 
+        var hazardProvingGroundButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 03: Natural Hazards & Anti-Den (Real World)",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        hazardProvingGroundButton.AddThemeColorOverride("font_color", new Color(0.35f, 0.95f, 0.55f));
+        hazardProvingGroundButton.AddThemeFontSizeOverride("font_size", 13);
+        hazardProvingGroundButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/NaturalHazardProvingGround.tscn");
+        };
+        vbox.AddChild(hazardProvingGroundButton);
+
         var unifiedPhysicsButton = new Button
         {
             Text = "🔬 DESIGN LAB 03: Unified Physics Lattice (Lab Grid)",
