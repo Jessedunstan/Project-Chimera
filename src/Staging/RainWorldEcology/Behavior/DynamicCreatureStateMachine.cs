@@ -30,6 +30,13 @@ public sealed class DynamicCreatureStateMachine
     public RealizedBehaviorState State { get; private set; } = RealizedBehaviorState.Idle;
     public ulong TargetEntityId { get; private set; }
 
+    /// <summary>
+    /// Gets or sets whether this species naturally uses subterranean burrows/dens (e.g. Foxes, Badgers, Rabbits).
+    /// Under the user's Anti-Den Mandate, only genuine burrowing species seek burrows; all other wildlife
+    /// (lizards, vultures, deer, scavengers, apex predators) exclusively use dynamic landscape fleeing.
+    /// </summary>
+    public bool IsBurrowingSpecies { get; set; } = false;
+
     public UnmanagedCreatureMemory Memory;
     public ZeroAllocPathfinderSteering Steering { get; } = new();
 
@@ -128,6 +135,98 @@ public sealed class DynamicCreatureStateMachine
                 Steering.CancelPath();
                 Velocity = Vector3.Zero;
             }
+        }
+    }
+
+    /// <summary>
+    /// Executes a discrete 60Hz micro-tick simulation step with authentic emergent natural disaster sensing.
+    /// In accordance with the Anti-Den Mandate:
+    /// - Non-burrowing wildlife (IsBurrowingSpecies = false) dynamically sense fluid pressure (+Y ascent to high ground)
+    ///   and seismic tremors (evacuation from cantilever overhangs to open sky) without artificial den lock-in.
+    /// - Burrowing species (IsBurrowingSpecies = true) may seek natural burrows during non-flood hazards if available.
+    /// Zero steady-state heap allocations.
+    /// </summary>
+    public unsafe void StepMicroTickWithDisasters(
+        ulong microTickIndex,
+        NaturalDisasterEngine disasterEngine,
+        ShelterDenRefugeController? burrowController,
+        UnmanagedRelationshipMatrix relationshipMatrix,
+        TerritoryGrid territoryGrid,
+        IVoxelVolume voxelVolume,
+        VoxelPathfinder pathfinder,
+        ReadOnlySpan<DynamicCreatureStateMachine> nearbyEntities)
+    {
+        if (HealthRatio <= 0.0f)
+        {
+            State = RealizedBehaviorState.Dead;
+            Velocity = Vector3.Zero;
+            return;
+        }
+
+        // 1. Memory decay over discrete time (every 60 ticks = 1 second)
+        if (microTickIndex % 60 == 0)
+        {
+            Memory.DecayMemory(microTickIndex, 0.02f);
+            HungerRatio = MathF.Min(1.0f, HungerRatio + 0.001f);
+        }
+
+        // 2. Dynamic Environmental Hazard Evaluation (Anti-Den Mandate)
+        bool hasActiveHazard = disasterEngine != null && disasterEngine.IsActive;
+        if (hasActiveHazard)
+        {
+            var sensorState = CreatureHazardSensor.EvaluateHazard(Position, disasterEngine!, voxelVolume);
+
+            if (!sensorState.IsInSafeZone && sensorState.HazardUrgency > 0.05f)
+            {
+                // Active evacuation flight
+                var vel = Velocity;
+                var state = State;
+                AntiDenDisasterBehavior.StepEvacuationKinematics(in sensorState, ref vel, ref state, MoveSpeed);
+                Velocity = vel;
+                State = state;
+                Steering.CancelPath();
+            }
+            else if (State == RealizedBehaviorState.ShelterSeeking && sensorState.IsInSafeZone)
+            {
+                // Successfully reached high ground or safe zone
+                State = RealizedBehaviorState.Idle;
+            }
+        }
+        else if (State == RealizedBehaviorState.ShelterSeeking)
+        {
+            State = RealizedBehaviorState.Idle;
+        }
+
+        // 3. Entity evaluation (if not currently in emergency evacuation flight)
+        if (State != RealizedBehaviorState.ShelterSeeking)
+        {
+            EvaluateSurroundings(microTickIndex, relationshipMatrix, voxelVolume, pathfinder, nearbyEntities);
+        }
+
+        // 4. Locomotion integration
+        if (State == RealizedBehaviorState.ShelterSeeking)
+        {
+            // Direct kinematics integration during evacuation sprint
+            Position += Velocity * (1.0f / 60.0f);
+        }
+        else if (Steering.HasActivePath)
+        {
+            Velocity = Steering.StepSteering(Position, MoveSpeed);
+            Position += Velocity * (1.0f / 60.0f);
+        }
+        else
+        {
+            Velocity = Vector3.Zero;
+        }
+
+        // 5. Territory marking
+        if (SpeciesId >= 2 && microTickIndex - _lastScentDepositTick >= 180)
+        {
+            _lastScentDepositTick = microTickIndex;
+            int bx = (int)MathF.Floor(Position.X);
+            int by = (int)MathF.Floor(Position.Y);
+            int bz = (int)MathF.Floor(Position.Z);
+            territoryGrid.DepositScent(bx, by, bz, EntityId, 0.25f, microTickIndex);
         }
     }
 

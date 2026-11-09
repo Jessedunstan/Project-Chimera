@@ -55,6 +55,18 @@ public class FluidKinematicsTests
     }
 
     [Fact]
+    public void Step_SwimDive_DescendsInWater_WhenHoldingDive()
+    {
+        var world = PoolWorld(MaterialId.LiquidWater, 8);
+        // Start floating near surface (y = 7.0f in depth 8 pool)
+        var body = new KinematicBodyState(new Vector3(0.5f, 7.0f, 0.5f), Half);
+        var dive = new KinematicInput(Vector2.Zero, jump: false, dive: true);
+        for (int i = 0; i < 20; i++) AabbVoxelCollider.Step(world, ref body, dive);
+        Assert.True(body.Velocity.Y < 0f, "Dive stroke must produce downward velocity while submerged.");
+        Assert.True(body.Position.Y < 7.0f, "Body must descend deeper into water when holding dive.");
+    }
+
+    [Fact]
     public void Step_FallingIntoWater_DeceleratesVersusAir()
     {
         var water = PoolWorld(MaterialId.LiquidWater, 8);

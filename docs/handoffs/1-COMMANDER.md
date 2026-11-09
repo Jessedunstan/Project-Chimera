@@ -2,10 +2,19 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-09 05:25, verified by dotnet test and godot --headless)
-- Tests: 480/480 PASSING (100% green across Chimera.Tests [422 tests] and Chimera.Staging.DwarfFortress.Tests [58 tests]).
+## Status (as of 2026-11-09 05:40, verified by dotnet test and godot --headless)
+- Tests: 506/506 PASSING (100% green across Chimera.Tests [428 tests], Chimera.Staging.DwarfFortress.Tests [58], Chimera.Staging.UnifiedPhysics [14], RainWorldEcology [6]).
 - Headless Godot boot: exit code 0 (clean startup and quit with MainMenu scene and DesignLabWorld scene).
 - Landed:
+  - Hero Diving & Submersion Kinematics (`KinematicBodyState.cs`, `AabbVoxelCollider.cs`, `CameraController.cs`, `FluidKinematicsTests.cs`):
+    - Added `public readonly bool Dive` to `KinematicInput` and wired into `AabbVoxelCollider.Step` when in fluid (`-SwimUpSpeed / (1f + viscosity)`).
+    - Bound `Ctrl` and `C` keys in `CameraController` for responsive player character diving underwater. Space swims up, Ctrl/C swims down.
+    - Added unit test `Step_SwimDive_DescendsInWater_WhenHoldingDive` in `FluidKinematicsTests.cs`.
+  - Colonist & Creature Buoyant Swimming Navigation (`VoxelPathfinder.cs`, `VoxelPathfindingTests.cs`):
+    - Updated `IsValidStandPosition` in `VoxelPathfinder` to recognize buoyant fluid support (`foot.IsFluid`) with non-solid headroom.
+    - Updated `TryGetTransition` to support horizontal swimming across water bodies, 1-block stepping up from water onto banks, and stepping down from banks into water canals.
+    - Updated `ComputeStepCost` with fluid traversal viscosity and magma penalty.
+    - Added unit tests `FindPath_AcrossWaterCanal_FindsValidSwimmingPath` and `FindPath_SunkenWaterCanal_StepsDownSwimsAndStepsUp`.
   - Dwarf Fortress Pressurized Hydrology Core Integration (`DfPressurizedFluidCell.cs`, `DfPressurizedHydrologyEngine.cs` in `Chimera.Core.Physics.Hydrology`, `VoxelWorld.cs`, `PressurizedHydrologyCoreTests.cs`):
     - Migrated verified pure C# pressurized hydrology engine from Staging into `Chimera.Core.Physics.Hydrology`.
     - Computes discrete hydrostatic head pressure ($P = \rho g h$), U-tube fountain heads, and high-velocity silt scouring/deposition with 0-byte steady-state GC allocation.
@@ -25,9 +34,6 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
     - Added organic Dwarf Fortress materials `WoodTowerCap` (406), `FloraSporeCap` (407, bioluminescence: 220), and `FloraBioluminescentFungus` (408, bioluminescence: 230) to `MaterialId` and `MaterialRegistry`.
     - Implemented authentic 3D discrete voxel Tower Cap Spore Trees with woody stems, glowing umbrella caps, cardinal canopy branches, and crown tips in Cavern Layer 1 (Spore Forest).
     - Added clustered Plump Helmet farming patches on fertile arable spore soil silt, and glowing ceiling shelf fungi clusters hanging from natural bedrock.
-    - Separated `CavernRegionCarver.CarveChunk` into two independent passes (Pass 1: full-chunk void carving and deep crust filling; Pass 2: flora, trees, silt, and shelf fungi decoration), guaranteeing 100% idempotence and perfect parity between `CarveRegion` and `GenerateSingleChunk` streaming with 0-byte steady-state GC allocation.
-    - Updated `voxel_terrain.gdshader` to restrict surface meadow grass and cliff fringe to $Y \ge 14\text{m}$, preserving subterranean mud silt floor patinas and intense bioluminescent fungal glow.
-    - Inverted quad triangle index winding in `ChunkMeshData.cs` and `GreedyVoxelMesher.cs`, guaranteeing strict `dot < 0` Godot BoxMesh clockwise front-facing winding and chunk boundary face isolation.
   - Whole-Engine Third-Person Camera Purge (`CameraController.cs`, `MainMenu.cs`, `MainWorld.cs`): Eradicated `HeroThirdPerson` across all presentation files. Automated AST test enforces zero occurrences.
   - Earlier Landed Foundation: Infinite chunk streaming + Main Menu (`VoxelChunkStreamer.cs`), Architect designations (`PawnJobDriver3D.cs`), translucent water/magma shaders (`voxel_fluid.gdshader`), fluid immersion & breath HUD (`FluidImmersionPresenter.cs`), 3-layer Dwarf Fortress cavern streaming down to -96m (`CavernRegionCarver.cs`), and tactile block placement audio/visuals.
 

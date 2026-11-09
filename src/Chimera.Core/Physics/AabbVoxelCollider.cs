@@ -84,6 +84,12 @@ public static class AabbVoxelCollider
                 float swimUp = SwimUpSpeed / (1f + viscosity);
                 if (v.Y < swimUp) v.Y = swimUp;
             }
+            else if (input.Dive)
+            {
+                // Dive stroke: descend/submerge at a speed scaled by viscosity.
+                float swimDown = -SwimUpSpeed / (1f + viscosity);
+                if (v.Y > swimDown) v.Y = swimDown;
+            }
 
             // Linear viscous damping of vertical motion (explicit Euler, clamped for stability).
             v.Y -= v.Y * MathF.Min(1f, viscosity * submerged * VerticalDragPerSecond * Dt);

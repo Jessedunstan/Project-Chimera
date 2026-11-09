@@ -13,9 +13,25 @@ public class VoxelPathfindingTests
     private sealed class TestVoxelVolume : IVoxelVolume
     {
         private readonly HashSet<(int x, int y, int z)> _solids = new();
+        private readonly HashSet<(int x, int y, int z)> _fluids = new();
 
-        public void SetSolid(int x, int y, int z) => _solids.Add((x, y, z));
-        public void SetAir(int x, int y, int z) => _solids.Remove((x, y, z));
+        public void SetSolid(int x, int y, int z)
+        {
+            _fluids.Remove((x, y, z));
+            _solids.Add((x, y, z));
+        }
+
+        public void SetAir(int x, int y, int z)
+        {
+            _solids.Remove((x, y, z));
+            _fluids.Remove((x, y, z));
+        }
+
+        public void SetFluid(int x, int y, int z)
+        {
+            _solids.Remove((x, y, z));
+            _fluids.Add((x, y, z));
+        }
 
         public void AddFloor(int minX, int maxX, int minZ, int maxZ, int y)
         {
@@ -23,6 +39,7 @@ public class VoxelPathfindingTests
             {
                 for (int z = minZ; z <= maxZ; z++)
                 {
+                    _fluids.Remove((x, y, z));
                     _solids.Add((x, y, z));
                 }
             }
@@ -33,6 +50,11 @@ public class VoxelPathfindingTests
             if (_solids.Contains((x, y, z)))
             {
                 return Voxel.CreateSolid(MaterialId.RockLimestone);
+            }
+
+            if (_fluids.Contains((x, y, z)))
+            {
+                return Voxel.CreateFluid(MaterialId.LiquidWater);
             }
 
             return Voxel.Air;
@@ -343,5 +365,66 @@ public class VoxelPathfindingTests
 
         // Path cannot step up directly through y=3 ceiling
         Assert.False(result.Success);
+    }
+
+    [Fact]
+    public void FindPath_AcrossWaterCanal_FindsValidSwimmingPath()
+    {
+        var world = new TestVoxelVolume();
+        // Left solid bank at x <= 0 (y = 0)
+        world.AddFloor(-2, 0, -2, 2, y: 0);
+
+        // Water canal at x in [1, 3], fluid at y = 0
+        for (int x = 1; x <= 3; x++)
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                world.SetFluid(x, 0, z);
+            }
+        }
+
+        // Right solid bank at x >= 4 (y = 0)
+        world.AddFloor(4, 6, -2, 2, y: 0);
+
+        var pathfinder = new VoxelPathfinder();
+        var result = pathfinder.FindPath(world, 0, 0, 0, 4, 0, 0);
+
+        Assert.True(result.Success, "Pathfinder must successfully route across traversable water canal.");
+        Assert.Equal(5, result.WaypointCount);
+        Assert.Equal(new Vector3(0, 0, 0), result.Waypoints[0]);
+        Assert.Equal(new Vector3(1, 0, 0), result.Waypoints[1]);
+        Assert.Equal(new Vector3(2, 0, 0), result.Waypoints[2]);
+        Assert.Equal(new Vector3(3, 0, 0), result.Waypoints[3]);
+        Assert.Equal(new Vector3(4, 0, 0), result.Waypoints[4]);
+    }
+
+    [Fact]
+    public void FindPath_SunkenWaterCanal_StepsDownSwimsAndStepsUp()
+    {
+        var world = new TestVoxelVolume();
+        // Left raised bank at x <= 0 (solid floor at y = 1)
+        world.AddFloor(-2, 0, -2, 2, y: 1);
+
+        // Sunken canal water at x in [1, 2], fluid surface at y = 0
+        for (int x = 1; x <= 2; x++)
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                world.SetFluid(x, 0, z);
+            }
+        }
+
+        // Right raised bank at x >= 3 (solid floor at y = 1)
+        world.AddFloor(3, 5, -2, 2, y: 1);
+
+        var pathfinder = new VoxelPathfinder();
+        var result = pathfinder.FindPath(world, 0, 1, 0, 3, 1, 0);
+
+        Assert.True(result.Success, "Pathfinder must step down into sunken canal, swim across, and step up onto bank.");
+        Assert.Equal(4, result.WaypointCount);
+        Assert.Equal(new Vector3(0, 1, 0), result.Waypoints[0]);
+        Assert.Equal(new Vector3(1, 0, 0), result.Waypoints[1]);
+        Assert.Equal(new Vector3(2, 0, 0), result.Waypoints[2]);
+        Assert.Equal(new Vector3(3, 1, 0), result.Waypoints[3]);
     }
 }

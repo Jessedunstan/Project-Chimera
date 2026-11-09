@@ -87,6 +87,8 @@ public readonly struct KinematicInput
     public readonly Vector2 MoveDirection;
     /// <summary>Jump requested this tick (only applied when grounded on the previous tick).</summary>
     public readonly bool Jump;
+    /// <summary>Dive / descend requested this tick (submerges/swims downward in fluid, or crouches on land).</summary>
+    public readonly bool Dive;
     /// <summary>Horizontal speed in m/s.</summary>
     public readonly float MoveSpeed;
     /// <summary>Instantaneous upward velocity applied on jump, m/s.</summary>
@@ -99,6 +101,7 @@ public readonly struct KinematicInput
     public KinematicInput(
         Vector2 moveDirection,
         bool jump,
+        bool dive = false,
         float moveSpeed = DefaultMoveSpeed,
         float jumpVelocity = DefaultJumpVelocity,
         float gravity = DefaultGravity,
@@ -106,6 +109,7 @@ public readonly struct KinematicInput
     {
         MoveDirection = moveDirection;
         Jump = jump;
+        Dive = dive;
         MoveSpeed = moveSpeed;
         JumpVelocity = jumpVelocity;
         Gravity = gravity;
@@ -113,5 +117,5 @@ public readonly struct KinematicInput
     }
 
     /// <summary>No movement, no jump, default physics parameters.</summary>
-    public static KinematicInput Idle => new(Vector2.Zero, false);
+    public static KinematicInput Idle => new(Vector2.Zero, false, false);
 }

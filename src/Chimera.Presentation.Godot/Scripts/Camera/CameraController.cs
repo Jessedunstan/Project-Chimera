@@ -273,6 +273,7 @@ public partial class CameraController : Node3D
         if (Input.IsKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) inputDir -= right;
 
         bool jump = Input.IsKeyPressed(Key.Space) || Input.IsPhysicalKeyPressed(Key.Space);
+        bool dive = Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.C) || Input.IsPhysicalKeyPressed(Key.C);
         bool sprint = Input.IsKeyPressed(Key.Shift) || Input.IsPhysicalKeyPressed(Key.Shift);
         float speed = sprint ? HeroSprintSpeed : HeroMoveSpeed;
 
@@ -293,6 +294,7 @@ public partial class CameraController : Node3D
         return new KinematicInput(
             moveDirection: moveDir,
             jump: jump,
+            dive: dive,
             moveSpeed: speed,
             jumpVelocity: HeroJumpVelocity,
             gravity: DefaultGravity

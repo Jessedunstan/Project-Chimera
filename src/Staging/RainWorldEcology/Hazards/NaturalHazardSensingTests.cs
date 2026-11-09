@@ -5,6 +5,8 @@ using Chimera.Core.Ecology.Behavior;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
+using StagingCreature = Chimera.Staging.RainWorldEcology.Behavior.DynamicCreatureStateMachine;
+using StagingRelationship = Chimera.Staging.RainWorldEcology.Behavior.UnmanagedRelationshipMatrix;
 using Chimera.Staging.RainWorldEcology.Behavior;
 using Xunit;
 
@@ -274,5 +276,72 @@ public class NaturalHazardSensingTests
 
         long bytesAllocated = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
         Assert.Equal(0L, bytesAllocated);
+    }
+
+    [Fact]
+    public void NonBurrowingCreature_FlashFlood_EvacuatesToHighGround_NeverEntersDen()
+    {
+        var volume = new SimpleTestVoxelVolume();
+        // Low ground at Y=0
+        for (int x = -4; x <= 0; x++)
+        {
+            for (int z = -4; z <= 4; z++)
+            {
+                volume.SetVoxel(x, 0, z, MaterialId.SoilLoam);
+            }
+        }
+        // High ground at X=1..6, Y=0..5
+        for (int x = 1; x <= 6; x++)
+        {
+            for (int z = -4; z <= 4; z++)
+            {
+                for (int y = 0; y <= 5; y++)
+                {
+                    volume.SetVoxel(x, y, z, MaterialId.RockGranite);
+                }
+            }
+        }
+
+        var disasterEngine = new NaturalDisasterEngine();
+        disasterEngine.TriggerDisaster(EmergentDisasterType.FlashFlood, 0.85f, 60.0f, 0, 0.0f, 4.0f);
+        disasterEngine.StepMicroTick(300); // 5s in
+
+        var creature = new StagingCreature(101UL, speciesId: 1, massKg: 25.0f, startingPosition: new Vector3(0.0f, 1.0f, 0.0f))
+        {
+            IsBurrowingSpecies = false // Standard wildlife (not a burrowing fox)
+        };
+
+        var relationship = new StagingRelationship();
+        var territory = new Chimera.Staging.RainWorldEcology.Territory.TerritoryGrid(16, 16, 16);
+        var pathfinder = new Chimera.Core.Navigation.VoxelPathfinder();
+
+        // Step creature under flash flood
+        creature.StepMicroTickWithDisasters(
+            microTickIndex: 300,
+            disasterEngine: disasterEngine,
+            burrowController: null,
+            relationshipMatrix: relationship,
+            territoryGrid: territory,
+            voxelVolume: volume,
+            pathfinder: pathfinder,
+            nearbyEntities: ReadOnlySpan<StagingCreature>.Empty);
+
+        // Creature enters dynamic high-ground evacuation
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, creature.State);
+        Assert.True(creature.Velocity.X > 0.0f, "Evacuation steering must head east toward high ground");
+        Assert.True(creature.Velocity.Y > 0.0f, "Climb impulse must be applied to scale high-ground ledge");
+    }
+
+    [Fact]
+    public void SpeciesDenningAffinity_DefaultsToFalse_AllowsBurrowingSeparation()
+    {
+        var generalWildlife = new StagingCreature(1UL, speciesId: 2, massKg: 40.0f, Vector3.Zero);
+        Assert.False(generalWildlife.IsBurrowingSpecies, "General fauna must NOT default to burrowing species");
+
+        var fox = new StagingCreature(2UL, speciesId: 5, massKg: 6.0f, Vector3.Zero)
+        {
+            IsBurrowingSpecies = true // Explicit fox burrow affinity
+        };
+        Assert.True(fox.IsBurrowingSpecies, "Burrowing species flag must persist correctly");
     }
 }

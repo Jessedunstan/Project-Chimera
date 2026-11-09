@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Navigation;
@@ -129,16 +130,21 @@ public sealed class VoxelPathfinder
     }
 
     /// <summary>
-    /// Checks whether voxel coordinate (x, y, z) is a valid stand position:
-    /// Solid foot block at (x, y, z) and Air at (x, y+1, z) and (x, y+2, z).
+    /// Checks whether voxel coordinate (x, y, z) is a valid stand or buoyant swim position:
+    /// Solid or fluid footing at (x, y, z) and non-solid headroom at (x, y+1, z) and (x, y+2, z).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsValidStandPosition(IVoxelVolume volume, int x, int y, int z)
     {
         ArgumentNullException.ThrowIfNull(volume);
-        return volume.GetVoxel(x, y, z).IsSolid &&
-               volume.GetVoxel(x, y + 1, z).IsAir &&
-               volume.GetVoxel(x, y + 2, z).IsAir;
+        var foot = volume.GetVoxel(x, y, z);
+        var body = volume.GetVoxel(x, y + 1, z);
+        var head = volume.GetVoxel(x, y + 2, z);
+
+        // Solid ground or buoyant fluid support with non-solid headroom
+        return (foot.IsSolid || foot.IsFluid) &&
+               !body.IsSolid &&
+               !head.IsSolid;
     }
 
     /// <summary>
@@ -265,7 +271,7 @@ public sealed class VoxelPathfinder
                     continue;
                 }
 
-                float stepCost = ComputeStepCost(cx, cy, cz, nx, ny, nz);
+                float stepCost = ComputeStepCost(volume, cx, cy, cz, nx, ny, nz);
                 float tentativeG = currentG + stepCost;
 
                 if (isNew || tentativeG < _nodes[neighborIdx].GCost)
@@ -293,9 +299,9 @@ public sealed class VoxelPathfinder
 
     /// <summary>
     /// Evaluates movement transitions from (x, y, z) along cardinal offset (dx, dz):
-    /// 1. 1-block step up: destination foot at (x', y+1, z'), air at (x', y+2, z'), (x', y+3, z'), and air at (x, y+2, z).
-    /// 2. Horizontal walk: destination foot at (x', y, z'), air at (x', y+1, z'), (x', y+2, z').
-    /// 3. Step down 1 to 3 blocks: stepping off edge onto solid floor at (x', y-1..3, z') with appropriate air clearance.
+    /// 1. 1-block step up: destination foot at (x', y+1, z'), non-solid clearance at (x', y+2, z'), (x', y+3, z'), and (x, y+3, z).
+    /// 2. Horizontal walk or buoyant swim: destination foot at (x', y, z'), non-solid clearance at (x', y+1, z'), (x', y+2, z').
+    /// 3. Step down 1 to 3 blocks: stepping off edge onto solid floor or fluid surface at (x', y-1..3, z').
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool TryGetTransition(
@@ -309,27 +315,32 @@ public sealed class VoxelPathfinder
         destY = y;
 
         // 1. Check 1-block step up:
-        // Destination foot is at (x', y+1, z') [must be Solid], with air at (x', y+2, z'), (x', y+3, z'),
+        // Destination foot is at (x', y+1, z') [Solid or Fluid], with non-solid clearance at (x', y+2, z'), (x', y+3, z'),
         // and physical ceiling clearance above current position at (x, y+3, z) during ascent.
-        if (world.GetVoxel(destX, y + 1, destZ).IsSolid)
+        var stepUpFoot = world.GetVoxel(destX, y + 1, destZ);
+        if (stepUpFoot.IsSolid || stepUpFoot.IsFluid)
         {
-            if (world.GetVoxel(destX, y + 2, destZ).IsAir &&
-                world.GetVoxel(destX, y + 3, destZ).IsAir &&
-                world.GetVoxel(x, y + 3, z).IsAir)
+            if (!world.GetVoxel(destX, y + 2, destZ).IsSolid &&
+                !world.GetVoxel(destX, y + 3, destZ).IsSolid &&
+                !world.GetVoxel(x, y + 3, z).IsSolid)
             {
                 destY = y + 1;
                 return true;
             }
 
-            return false;
+            if (stepUpFoot.IsSolid)
+            {
+                return false;
+            }
         }
 
-        // 2. Check horizontal walk:
-        // Destination foot is at (x', y, z') [must be Solid], with air at (x', y+1, z') and (x', y+2, z').
-        if (world.GetVoxel(destX, y, destZ).IsSolid)
+        // 2. Check horizontal walk or buoyant swim:
+        // Destination foot is at (x', y, z') [Solid or Fluid], with non-solid clearance at (x', y+1, z') and (x', y+2, z').
+        var horizFoot = world.GetVoxel(destX, y, destZ);
+        if (horizFoot.IsSolid || horizFoot.IsFluid)
         {
-            if (world.GetVoxel(destX, y + 1, destZ).IsAir &&
-                world.GetVoxel(destX, y + 2, destZ).IsAir)
+            if (!world.GetVoxel(destX, y + 1, destZ).IsSolid &&
+                !world.GetVoxel(destX, y + 2, destZ).IsSolid)
             {
                 destY = y;
                 return true;
@@ -339,31 +350,34 @@ public sealed class VoxelPathfinder
         }
 
         // 3. Check step down 1 to 3 blocks:
-        // Stepping off edge onto solid floor at (x', y-1, z'), (x', y-2, z'), or (x', y-3, z').
-        // Stepping off the edge requires (x', y, z') to be Air, and agent's body requires air at (x', y+1, z') and (x', y+2, z').
-        if (world.GetVoxel(destX, y, destZ).IsAir &&
-            world.GetVoxel(destX, y + 1, destZ).IsAir &&
-            world.GetVoxel(destX, y + 2, destZ).IsAir)
+        // Stepping off edge onto solid floor or fluid surface at (x', y-1, z'), (x', y-2, z'), or (x', y-3, z').
+        // Stepping off the edge requires (x', y, z'), (x', y+1, z'), and (x', y+2, z') to be non-solid.
+        if (!world.GetVoxel(destX, y, destZ).IsSolid &&
+            !world.GetVoxel(destX, y + 1, destZ).IsSolid &&
+            !world.GetVoxel(destX, y + 2, destZ).IsSolid)
         {
-            // Drop 1 block: solid floor at (x', y-1, z'), body clearance at y and y+1 (both already air).
-            if (world.GetVoxel(destX, y - 1, destZ).IsSolid)
+            // Drop 1 block: solid floor or fluid at (x', y-1, z')
+            var drop1 = world.GetVoxel(destX, y - 1, destZ);
+            if (drop1.IsSolid || drop1.IsFluid)
             {
                 destY = y - 1;
                 return true;
             }
 
-            // Drop 2 blocks: air at (x', y-1, z'), solid floor at (x', y-2, z').
-            if (world.GetVoxel(destX, y - 1, destZ).IsAir &&
-                world.GetVoxel(destX, y - 2, destZ).IsSolid)
+            // Drop 2 blocks: non-solid at (x', y-1, z'), solid floor or fluid at (x', y-2, z').
+            var drop2 = world.GetVoxel(destX, y - 2, destZ);
+            if (!world.GetVoxel(destX, y - 1, destZ).IsSolid &&
+                (drop2.IsSolid || drop2.IsFluid))
             {
                 destY = y - 2;
                 return true;
             }
 
-            // Drop 3 blocks: air at (x', y-1, z') and (x', y-2, z'), solid floor at (x', y-3, z').
-            if (world.GetVoxel(destX, y - 1, destZ).IsAir &&
-                world.GetVoxel(destX, y - 2, destZ).IsAir &&
-                world.GetVoxel(destX, y - 3, destZ).IsSolid)
+            // Drop 3 blocks: non-solid at (x', y-1, z') and (x', y-2, z'), solid floor or fluid at (x', y-3, z').
+            var drop3 = world.GetVoxel(destX, y - 3, destZ);
+            if (!world.GetVoxel(destX, y - 1, destZ).IsSolid &&
+                !world.GetVoxel(destX, y - 2, destZ).IsSolid &&
+                (drop3.IsSolid || drop3.IsFluid))
             {
                 destY = y - 3;
                 return true;
@@ -383,12 +397,18 @@ public sealed class VoxelPathfinder
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float ComputeStepCost(int x, int y, int z, int nx, int ny, int nz)
+    private static float ComputeStepCost(IVoxelVolume world, int x, int y, int z, int nx, int ny, int nz)
     {
         float dx = nx - x;
         float dy = ny - y;
         float dz = nz - z;
-        return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+        float cost = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+        var neighbor = world.GetVoxel(nx, ny, nz);
+        if (neighbor.IsFluid)
+        {
+            cost *= neighbor.Material == MaterialId.LiquidMagma ? 50.0f : 1.5f;
+        }
+        return cost;
     }
 
     private PathResult BuildPath(int targetNodeIdx)
