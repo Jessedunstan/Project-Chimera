@@ -55,11 +55,13 @@ public static class DfMaterialManifest
     public const ushort MatRuby = 82;
     public const ushort MatSapphire = 83;
 
-    // Fluids (101-120)
+    // Fluids & Organics (101-120)
     public const ushort MatWater = 101;
     public const ushort MatIce = 102;
     public const ushort MatMagma = 103;
     public const ushort MatWoodOak = 110;
+    public const ushort MatSoilDirt = 111;
+    public const ushort MatClay = 112;
 
     private static readonly DfMaterialTensor[] Registry = new DfMaterialTensor[128];
 
@@ -560,6 +562,32 @@ public static class DfMaterialManifest
             shearYield: 10000f, shearFracture: 20000f, shearStrainAtYield: 800f,
             bendingYield: 90000f, bendingFracture: 120000f, bendingStrainAtYield: 350f,
             maxEdge: 1000f));
+
+        // Soil / Dirt (Uncompacted earth - low shear yield, highly prone to hydraulic blowout)
+        Register(new DfMaterialTensor(
+            MatSoilDirt, category: 2, flags: 0,
+            solidDensity: 1500f, specificHeat: 800f, meltingPointK: 1400f, boilingPointK: 2400f,
+            ignitePointK: 0f, heatDamagePointK: 1200f, coldDamagePointK: 0f,
+            impactYield: 100f, impactFracture: 200f, impactStrainAtYield: 500f,
+            compressiveYield: 300f, compressiveFracture: 500f, compressiveStrainAtYield: 500f,
+            tensileYield: 20f, tensileFracture: 40f, tensileStrainAtYield: 500f,
+            torsionYield: 20f, torsionFracture: 40f, torsionStrainAtYield: 500f,
+            shearYield: 25f, shearFracture: 50f, shearStrainAtYield: 500f,
+            bendingYield: 20f, bendingFracture: 40f, bendingStrainAtYield: 500f,
+            maxEdge: 100f));
+
+        // Clay (Cohesive sedimentary soil - moderate hydraulic shear resistance)
+        Register(new DfMaterialTensor(
+            MatClay, category: 2, flags: 0,
+            solidDensity: 1700f, specificHeat: 900f, meltingPointK: 1500f, boilingPointK: 2500f,
+            ignitePointK: 0f, heatDamagePointK: 1300f, coldDamagePointK: 0f,
+            impactYield: 250f, impactFracture: 400f, impactStrainAtYield: 400f,
+            compressiveYield: 600f, compressiveFracture: 1000f, compressiveStrainAtYield: 400f,
+            tensileYield: 60f, tensileFracture: 100f, tensileStrainAtYield: 400f,
+            torsionYield: 60f, torsionFracture: 100f, torsionStrainAtYield: 400f,
+            shearYield: 80f, shearFracture: 150f, shearStrainAtYield: 400f,
+            bendingYield: 60f, bendingFracture: 100f, bendingStrainAtYield: 400f,
+            maxEdge: 200f));
     }
 
     public static DfMaterialTensor Get(ushort code)

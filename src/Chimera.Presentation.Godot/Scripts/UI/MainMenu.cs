@@ -25,6 +25,7 @@ public partial class MainMenu : Control
     private Button _gameModeButton = null!;
     private Button _cameraModeButton = null!;
     private Button _launchButton = null!;
+    private Button _designLabButton = null!;
     private Button _quitButton = null!;
     private Label _seedTelemetryLabel = null!;
 
@@ -210,18 +211,14 @@ public partial class MainMenu : Control
         };
         _cameraModeButton.Pressed += () =>
         {
-            _startingCameraMode = _startingCameraMode switch
-            {
-                CameraMode.HeroFirstPerson => CameraMode.HeroThirdPerson,
-                CameraMode.HeroThirdPerson => CameraMode.CommanderOrbit,
-                _ => CameraMode.HeroFirstPerson
-            };
-            _cameraModeButton.Text = _startingCameraMode switch
-            {
-                CameraMode.HeroFirstPerson => "🚶 Starting View: Hero First-Person (Minecraft Walk)",
-                CameraMode.HeroThirdPerson => "🏃 Starting View: Hero Third-Person (Over-the-Shoulder)",
-                _ => "🔭 Starting View: Commander Orbit (DF/RimWorld RTS)"
-            };
+            // Strictly binary toggle: Hero First-Person vs Commander Orbit
+            _startingCameraMode = _startingCameraMode == CameraMode.HeroFirstPerson
+                ? CameraMode.CommanderOrbit
+                : CameraMode.HeroFirstPerson;
+
+            _cameraModeButton.Text = _startingCameraMode == CameraMode.HeroFirstPerson
+                ? "🚶 Starting View: Hero First-Person (Minecraft Walk)"
+                : "🔭 Starting View: Commander Orbit (DF/RimWorld RTS)";
         };
         vbox.AddChild(_cameraModeButton);
 
@@ -237,6 +234,32 @@ public partial class MainMenu : Control
         _launchButton.AddThemeFontSizeOverride("font_size", 16);
         _launchButton.Pressed += OnLaunchPressed;
         vbox.AddChild(_launchButton);
+
+        _designLabButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 01: Dual Dam Blowout",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        _designLabButton.AddThemeColorOverride("font_color", new Color(0.9f, 0.4f, 1.0f));
+        _designLabButton.AddThemeFontSizeOverride("font_size", 13);
+        _designLabButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/DesignLabWorld.tscn");
+        };
+        vbox.AddChild(_designLabButton);
+
+        var unifiedPhysicsButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 02: Unified Voxel Physics",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        unifiedPhysicsButton.AddThemeColorOverride("font_color", new Color(0.4f, 0.9f, 1.0f));
+        unifiedPhysicsButton.AddThemeFontSizeOverride("font_size", 13);
+        unifiedPhysicsButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/UnifiedPhysicsWorld.tscn");
+        };
+        vbox.AddChild(unifiedPhysicsButton);
 
         _quitButton = new Button
         {

@@ -366,6 +366,53 @@ public sealed class VoxelWorld : IVoxelVolume
         return SetVoxel(worldX, worldY, worldZ, Voxel.CreateSolid(material));
     }
 
+    /// <summary>
+    /// Calculates theoretical hydrostatic head pressure in kPa for a vertical column of fluid:
+    /// P = (rho * g * DeltaH) / 1000. Zero heap allocations.
+    /// </summary>
+    public static float CalculateHydrostaticHeadPressureKPa(float headHeightMeters, float fluidDensityKgM3 = 1000.0f, float gravityMs2 = 9.81f)
+    {
+        return (fluidDensityKgM3 * gravityMs2 * MathF.Max(0f, headHeightMeters)) / 1000.0f;
+    }
+
+    /// <summary>
+    /// Evaluates whether a solid containment block at (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>)
+    /// fractures and bursts under external lateral hydrostatic head pressure (<paramref name="hydrostaticPressureKPa"/>).
+    /// If pressure exceeds the material's shear yield strength, the wall breaches and transitions to Air.
+    /// Returns true if a catastrophic dam blowout occurred. Zero heap allocations.
+    /// </summary>
+    public bool EvaluateHydrostaticBreach(
+        int worldX,
+        int worldY,
+        int worldZ,
+        float hydrostaticPressureKPa,
+        out MaterialId breachedMaterial,
+        out float materialShearYieldKPa)
+    {
+        breachedMaterial = MaterialId.None;
+        materialShearYieldKPa = 0f;
+
+        Voxel voxel = GetVoxel(worldX, worldY, worldZ);
+        if (!voxel.IsSolid)
+        {
+            return false;
+        }
+
+        var props = MaterialRegistry.GetProperties(voxel.Material);
+        materialShearYieldKPa = props.ShearYield;
+
+        // If shear yield is defined and hydrostatic pressure exceeds it -> Blowout!
+        if (materialShearYieldKPa > 0f && hydrostaticPressureKPa > materialShearYieldKPa)
+        {
+            breachedMaterial = voxel.Material;
+            // Catastrophic blowout: excavate the solid retaining block
+            SetVoxel(worldX, worldY, worldZ, Voxel.Air);
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Returns the chunk at <paramref name="coord"/>, creating or reusing a pooled chunk if absent.</summary>
     public VoxelChunk GetOrCreateChunk(ChunkCoord coord)
     {
@@ -584,7 +631,11 @@ public sealed class VoxelWorld : IVoxelVolume
                     neighborNegY: FindChunk(coord.Step(0, -1, 0)),
                     neighborPosY: FindChunk(coord.Step(0, 1, 0)),
                     neighborNegZ: FindChunk(coord.Step(0, 0, -1)),
-                    neighborPosZ: FindChunk(coord.Step(0, 0, 1)));
+                    neighborPosZ: FindChunk(coord.Step(0, 0, 1)),
+                    neighborNegXNegZ: FindChunk(coord.Step(-1, 0, -1)),
+                    neighborPosXNegZ: FindChunk(coord.Step(1, 0, -1)),
+                    neighborNegXPosZ: FindChunk(coord.Step(-1, 0, 1)),
+                    neighborPosXPosZ: FindChunk(coord.Step(1, 0, 1)));
             }
 
             var mesh = new ChunkMeshData();

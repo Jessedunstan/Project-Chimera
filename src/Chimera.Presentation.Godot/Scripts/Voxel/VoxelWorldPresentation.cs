@@ -22,8 +22,12 @@ public partial class VoxelWorldPresentation : Node3D
     private ShaderMaterial _terrainMaterial = null!;
     private ShaderMaterial _fluidMaterial = null!;
     private Shader? _severedCapShader;
+    private VoxelSliceCapRenderer? _sliceCapRenderer;
     private bool _hasRenderedAtLeastOnce;
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
+
+    /// <summary>Underlying voxel volume used for dynamic slice cap generation.</summary>
+    public IVoxelVolume? VoxelWorldVolume { get; set; }
 
     /// <summary>Number of recyclable mesh nodes currently sitting idle in the presentation pool.</summary>
     public int RecycledNodeCount => _recycledNodes.Count;
@@ -89,11 +93,41 @@ public partial class VoxelWorldPresentation : Node3D
     /// Sets the active Z-level slicing height in world units.
     /// Terrain voxels with Y &gt; sliceY are clipped instantly by the GPU spatial shader.
     /// </summary>
-    public void SetSliceY(float sliceY)
+    public void SetSliceY(float sliceY, global::Godot.Vector3? centerPos = null)
     {
         EnsureMaterialLoaded();
         _terrainMaterial.SetShaderParameter("u_slice_y", sliceY);
         _fluidMaterial.SetShaderParameter("u_slice_y", sliceY);
+
+        if (centerPos.HasValue)
+        {
+            UpdateSliceCap(sliceY, centerPos.Value);
+        }
+    }
+
+    /// <summary>
+    /// Renders authentic solid cap faces for cut solid voxels at the slice boundary (Game Mash standard).
+    /// </summary>
+    public void UpdateSliceCap(float sliceY, global::Godot.Vector3 centerPos)
+    {
+        EnsureMaterialLoaded();
+        if (_sliceCapRenderer == null && _terrainMaterial != null)
+        {
+            _sliceCapRenderer = new VoxelSliceCapRenderer(this, _terrainMaterial);
+        }
+
+        if (VoxelWorldVolume != null)
+        {
+            _sliceCapRenderer?.UpdateCap(VoxelWorldVolume, sliceY, centerPos);
+        }
+    }
+
+    /// <summary>
+    /// Flags the slice cap mesh for an immediate rebuild (e.g., when voxels are mined, placed, or remeshed).
+    /// </summary>
+    public void InvalidateSliceCap()
+    {
+        _sliceCapRenderer?.MarkDirty();
     }
 
     /// <summary>
@@ -134,6 +168,7 @@ public partial class VoxelWorldPresentation : Node3D
                 var chunkNode = GetOrCreateChunkNode(meshData.Coord);
                 chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
             }
+            InvalidateSliceCap();
         }
 
         // Render active creatures and pawns

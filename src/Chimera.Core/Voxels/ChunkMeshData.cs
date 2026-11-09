@@ -136,14 +136,15 @@ public sealed class ChunkMeshData
         _uvs[VertexCount] = new Vector2(0f, uvHeight);
         VertexCount++;
 
-        // Two triangles: (0, 1, 2) and (0, 2, 3)
+        // Two triangles matching Godot ArrayMesh CW front-facing winding: (0, 2, 1) and (0, 3, 2)
+        // Ensures hardware backface culling (cull_back) renders exterior faces and culls interior faces
         _indices[IndexCount++] = baseIndex + 0;
-        _indices[IndexCount++] = baseIndex + 1;
         _indices[IndexCount++] = baseIndex + 2;
+        _indices[IndexCount++] = baseIndex + 1;
 
         _indices[IndexCount++] = baseIndex + 0;
-        _indices[IndexCount++] = baseIndex + 2;
         _indices[IndexCount++] = baseIndex + 3;
+        _indices[IndexCount++] = baseIndex + 2;
     }
 
     public ReadOnlySpan<Vector3> VerticesSpan => _vertices.AsSpan(0, VertexCount);
@@ -214,12 +215,12 @@ public sealed class ChunkMeshData
         FluidVertexCount++;
 
         _fluidIndices[FluidIndexCount++] = baseIndex + 0;
-        _fluidIndices[FluidIndexCount++] = baseIndex + 1;
         _fluidIndices[FluidIndexCount++] = baseIndex + 2;
+        _fluidIndices[FluidIndexCount++] = baseIndex + 1;
 
         _fluidIndices[FluidIndexCount++] = baseIndex + 0;
-        _fluidIndices[FluidIndexCount++] = baseIndex + 2;
         _fluidIndices[FluidIndexCount++] = baseIndex + 3;
+        _fluidIndices[FluidIndexCount++] = baseIndex + 2;
     }
 
     public ReadOnlySpan<Vector3> FluidVerticesSpan => _fluidVertices.AsSpan(0, FluidVertexCount);

@@ -67,6 +67,15 @@ If a tunnel descends deep underground and then ascends through a vertical shaft,
   - `StepArchimedesScrewPump(int intakeX, int intakeY, int intakeZ, int outputX, int outputY, int outputZ, int volume)` lifts fluid mechanically from low basins to elevated aqueducts against gravity.
 - **Diagonal Flow Pressure Release:** Dwarf Fortress mechanics feature a famous architectural quirk: forcing pressurized water through a diagonal doorway eliminates its pressure head! Water emerging from a diagonal corner becomes non-pressurized ($H = y_{\text{local}}$), allowing fortress pumps and reservoirs to be safely managed.
 
+### 3.1 Material Shear Yield Failure & Catastrophic Dam Blowouts (`DfPressurizedHydrologyEngine.cs`)
+Confined hydrostatic pressure exerts lateral shear stress against vertical retaining walls:
+$$\sigma = P_{\text{adjacent}} = \frac{\rho \cdot g \cdot \Delta H}{1000} \text{ (in kPa)}$$
+
+Walls evaluate lateral stress against their material shear yield tensor (`MaterialYieldTensor.ShearYield`):
+- **Uncompacted Earth Dams (`MatSoilDirt`, $\tau_{\text{yield}} = 25\text{ kPa}$):** Under a 4-meter water column ($\Delta H = 4\text{ m}, P \approx 39.24\text{ kPa}$), shear stress exceeds yield capacity. The dirt wall **catastrophically fractures and breaches** (`IsSolid = false`, `IsBreached = true`), releasing a rapid flood surge and emitting kinetic mud particles.
+- **Granite Masonry Dams (`MatGranite`, $\tau_{\text{yield}} = 4,800\text{ kPa}$):** Withstands up to $489\text{ meters}$ of water head without breach, easily containing subterranean reservoirs.
+- **Interactive Proving Ground Verification:** Demonstrated and verified in Godot scene `Scenes/DesignLabWorld.tscn` (Scenario 01 in `docs/dashboard/design_lab/testing/01_pressurized_hydrology_and_dams/`).
+
 ---
 
 ## 4. Nether-Cap Freezing & Ice Dam Dynamics
@@ -102,3 +111,20 @@ Subterranean hydrology is parameterized continuously via:
 - `AquiferPermeabilitySliderId` ($258$): Smoothly scales aquifer recharge rates from $0\times$ (arid/desert) to $3.0\times$ (heavy diluvian saturation).
 - `HydrologyFlowRateSliderId` ($263$): Adjusts fluid viscosity and lateral equalization speed ($0.1\times$ to $2.1\times$).
 - `MudDepositionRateSliderId`: Controls silt accumulation thickness upon fluid drainage.
+
+---
+
+## 7. Fractional Fluid Height Meshing & Sloped Presentation
+
+To eliminate the "gelatinous 1m block" visual defect of thin fluid films ($1/7 \approx 14\text{ cm}$), the voxel pipeline implements physical fractional height meshing in [`GreedyVoxelMesher.cs`](../../src/Chimera.Core/Voxels/GreedyVoxelMesher.cs):
+1. **Physical Elevation Formula:**
+   $$\text{topY} = \text{cellY} + \frac{\text{WaterDepth}}{7.0}$$
+2. **Continuous Corner Vertex Smoothing (`GetFluidCornerElevation`):**
+   - For every corner $(cx, cz)$ of a fluid cell at elevation $y$, the mesher samples the $2 \times 2$ adjacent column cluster.
+   - If any adjacent column contains fluid above at $y+1$, the corner elevation locks to full submerged depth ($y + 1.0\text{ m}$).
+   - Otherwise, the corner height is the arithmetic mean of all fluid-bearing cells at elevation $y$.
+   - Vertices at shared cell boundaries meet at identical floating-point coordinates, eliminating cracks and stepped seams.
+3. **Vertical Side Quad Adjustment:**
+   - Vertical side quads (North, South, East, West) extend only from $\text{topY}$ down to the cell floor ($\text{cellY}$), accurately rendering shallow films without vertical exaggeration.
+4. **Performance & Determinism:**
+   - Evaluated across chunk remeshes with $0\text{-byte}$ steady-state GC allocation. Seamless cross-chunk neighbor evaluation supported via [`ChunkNeighborhood.cs`](../../src/Chimera.Core/Voxels/ChunkNeighborhood.cs).

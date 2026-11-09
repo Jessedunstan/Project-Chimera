@@ -1,0 +1,46 @@
+{
+  "scenarioId": "scenario_01_dual_dam_blowout",
+  "name": "Dual Dam Hydrostatic Blowout & Silt Transport",
+  "feature": "Dwarf Fortress Pressurized Hydrology",
+  "dimensions": { "x": 7, "y": 6, "z": 7 },
+  "initialState": {
+    "waterColumns": [
+      { "pos": [2, 1, 2], "depth": 7 },
+      { "pos": [2, 2, 2], "depth": 7 },
+      { "pos": [2, 3, 2], "depth": 7 },
+      { "pos": [2, 4, 2], "depth": 7 }
+    ],
+    "retainingWalls": [
+      {
+        "type": "IndestructibleGranite",
+        "material": "MatGranite",
+        "shearYieldKPa": 4800,
+        "positions": [
+          [1, 1, 2], [1, 2, 2], [1, 3, 2], [1, 4, 2],
+          [2, 1, 1], [2, 2, 1], [2, 3, 1], [2, 4, 1],
+          [2, 1, 3], [2, 2, 3], [2, 3, 3], [2, 4, 3]
+        ]
+      },
+      {
+        "type": "SoftDirtDam",
+        "material": "MatSoilDirt",
+        "shearYieldKPa": 25,
+        "positions": [
+          [3, 1, 2], [3, 2, 2], [3, 3, 2], [3, 4, 2]
+        ]
+      }
+    ],
+    "floor": {
+      "material": "MatGranite",
+      "elevationY": 0,
+      "mudSiltInitial": 0
+    }
+  },
+  "expectedOutcomes": {
+    "dirtWallBlowoutAtTick": 1,
+    "graniteWallBreaches": 0,
+    "basePressureKPa": 39.24,
+    "floodDirection": [1, 0, 0],
+    "postBreachSiltDepositionY": 0
+  }
+}

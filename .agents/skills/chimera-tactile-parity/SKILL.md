@@ -1,6 +1,7 @@
 ---
 name: chimera-tactile-parity
-description: "Better Minecraft / Game Mash" Tactile Gameplay & First-Principles Playability Auditor mined from past transcripts. Audits progressive block-mining crack stages, first-person walkability and 2-block spawn clearance (no third-person bloat, no spawning trapped inside blocks), 3D raycast placement preview, Z-slicing (Q/E), and physical in-world crafting stations.
+description: >-
+  Tactile Gameplay & First-Principles Playability Auditor ("Better Minecraft / Game Mash" standard) mined from past transcripts. Audits progressive block-mining crack stages, first-person walkability and 2-block spawn clearance (no third-person bloat, no spawning trapped inside blocks), 3D raycast placement preview, Z-slicing (Q/E), and physical in-world crafting stations.
 ---
 
 # Project Chimera — Tactile Gameplay & "Game Mash / Better Minecraft" Parity Skill (`chimera-tactile-parity`)

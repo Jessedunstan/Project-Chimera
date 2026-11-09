@@ -39,7 +39,8 @@ public static class PlayerSessionPersistence
                 return false;
             }
 
-            ulong savedSeed = Convert.ToUInt64(dict["WorldSeed"]);
+            string seedStr = dict["WorldSeed"].AsString();
+            ulong savedSeed = ulong.TryParse(seedStr, out var parsedSeed) ? parsedSeed : (ulong)dict["WorldSeed"].AsInt64();
             if (savedSeed != worldSeed)
             {
                 state = default;

@@ -29,7 +29,7 @@ flowchart TD
     MC["Minecraft Java Core\n(Voxel Sandboxing, Greedy Meshing,\nSwept AABB Kinematics, 3D Raycasting)"]
     DF["Dwarf Fortress\n(Macro Geology, Raw Material Yield Tensors,\nHistorical Event Ledger, Deterministic Prng)"]
     RW["RimWorld\n(Continuous Mood Curves, Mental Breaks,\nThought Memory Pools, Dynamic Social Webs)"]
-    RN["Rain World\n(Autonomous Food Webs, Trophic Biomass,\nFear/Aggression Dynamics, Lethal Rain Cycles)"]
+    RN["Rain World\n(Autonomous Food Webs, Trophic Biomass,\nFear/Aggression Memory, Disaster Hazard Sensing)"]
 
     Chimera --> MC
     Chimera --> DF
@@ -51,7 +51,8 @@ wiki/
 ├── 🎮 user_guide/
 │   └── getting_started.md                       # Player & Playtester Guide: Controls, Cameras, Mining, & Survival
 ├── 🛠️ operations/
-│   └── developer_runbook.md                     # Developer Runbook: Toolchains, Build Commands, Godot Editor, & CI
+│   ├── developer_runbook.md                     # Developer Runbook: Toolchains, Build Commands, Godot Editor, & CI
+│   └── antigravity_citadel_operator_guide.md    # Antigravity Skills, Swarms, Demiurge, & Citadel Exchange Guide
 ├── 🏛️ architecture/
 │   ├── application_block_diagram.md             # Complete Class, Interface, & Struct Block Diagram
 │   └── model_view_isolation.md                  # Pure C# Core vs Godot 4 Presentation Decoupling

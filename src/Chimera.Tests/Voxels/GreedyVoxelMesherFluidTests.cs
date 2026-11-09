@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Chimera.Core.Macro.Materials;
@@ -117,5 +118,127 @@ public class GreedyVoxelMesherFluidTests
         // Magma color should have high red component
         Vector4 sampleColor = chunkMesh.FluidColorsSpan[0];
         Assert.True(sampleColor.X > 0.7f, "Magma vertex color red component must be high.");
+    }
+
+    [Fact]
+    public void GreedyVoxelMesher_FractionalFluidDepth_RendersPartialHeightTopQuadAndSideQuads()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+
+        // Place a shallow film of water with depth 2 (2/7 ~= 0.2857m) at (5, 5, 5)
+        world.SetVoxel(5, 5, 5, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 2));
+
+        var meshes = new List<ChunkMeshData>();
+        world.RemeshDirty(mesher, meshes);
+
+        Assert.Single(meshes);
+        var chunkMesh = meshes[0];
+
+        Assert.Equal(6, chunkMesh.FluidQuadCount);
+
+        var verts = chunkMesh.FluidVerticesSpan;
+        var normals = chunkMesh.FluidNormalsSpan;
+
+        float expectedFraction = 2.0f / 7.0f;
+        float expectedTopY = 5.0f + expectedFraction;
+
+        // Inspect upward-facing quad vertices
+        bool foundTopFace = false;
+        for (int i = 0; i < chunkMesh.FluidIndexCount; i += 6)
+        {
+            int idx0 = chunkMesh.FluidIndicesSpan[i];
+            Vector3 norm = normals[idx0];
+            if (norm.Y > 0.9f)
+            {
+                foundTopFace = true;
+                for (int v = 0; v < 4; v++)
+                {
+                    Vector3 pt = verts[idx0 + v];
+                    Assert.InRange(pt.Y, expectedTopY - 0.001f, expectedTopY + 0.001f);
+                }
+            }
+        }
+        Assert.True(foundTopFace, "Fractional fluid must produce an upward-facing top quad.");
+
+        // Inspect side quads: they must NOT extend up to 6.0m (full block height)
+        for (int i = 0; i < chunkMesh.FluidVertexCount; i++)
+        {
+            Assert.True(verts[i].Y <= expectedTopY + 0.001f,
+                $"No fluid vertex should exceed topY ({expectedTopY}), found {verts[i].Y}");
+        }
+    }
+
+    [Fact]
+    public void GreedyVoxelMesher_AdjacentFluidDifferentDepths_SlopesSharedVerticesContinuously()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+
+        // Voxel A at (5, 5, 5) depth 6 (6/7), Voxel B at (6, 5, 5) depth 2 (2/7)
+        world.SetVoxel(5, 5, 5, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 6));
+        world.SetVoxel(6, 5, 5, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 2));
+
+        var meshes = new List<ChunkMeshData>();
+        world.RemeshDirty(mesher, meshes);
+
+        Assert.Single(meshes);
+        var chunkMesh = meshes[0];
+
+        var verts = chunkMesh.FluidVerticesSpan;
+        var normals = chunkMesh.FluidNormalsSpan;
+
+        // Expected shared boundary elevation at X = 6:
+        // Average of 6/7 and 2/7 = 4/7
+        float expectedSharedY = 5.0f + (4.0f / 7.0f);
+
+        // Find vertices on the top surface at X = 6.0
+        int sharedCount = 0;
+        for (int i = 0; i < chunkMesh.FluidIndexCount; i += 6)
+        {
+            int idx0 = chunkMesh.FluidIndicesSpan[i];
+            if (normals[idx0].Y > 0.5f)
+            {
+                for (int v = 0; v < 4; v++)
+                {
+                    Vector3 pt = verts[idx0 + v];
+                    if (Math.Abs(pt.X - 6.0f) < 0.001f)
+                    {
+                        Assert.InRange(pt.Y, expectedSharedY - 0.001f, expectedSharedY + 0.001f);
+                        sharedCount++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(sharedCount >= 4, $"Both sloped quads must share identical sloped elevations at boundary (found {sharedCount} matching vertices).");
+    }
+
+    [Fact]
+    public void GreedyVoxelMesher_SteadyStateRemeshing_AllocatesZeroBytesGC()
+    {
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        // Fill chunk with fluid film
+        for (int x = 0; x < 16; x++)
+        for (int z = 0; z < 16; z++)
+        {
+            chunk.SetVoxel(x, 2, z, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: (byte)((x % 7) + 1)));
+        }
+
+        var mesher = new GreedyVoxelMesher();
+        var meshData = new ChunkMeshData();
+
+        // Warm up / preallocate
+        mesher.GenerateMesh(chunk, meshData, chunk);
+
+        // Measure steady-state GC allocations
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int iter = 0; iter < 10; iter++)
+        {
+            mesher.GenerateMesh(chunk, meshData, chunk);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, gcAfter - gcBefore);
     }
 }

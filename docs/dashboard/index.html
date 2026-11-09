@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -388,10 +388,24 @@
   <main>
 
     <!-- SECTION 1: VISUALIZERS & LIVING WIKI -->
-    <div class="section-title">&#128214; Interactive Visualizers &amp; Living Wikis</div>
-    <div class="section-desc">Searchable architecture specifications, living sub-wikis for each game pillar, and block diagrams.</div>
+    <div class="section-title">&#128214; Interactive Visualizers, Design Lab &amp; Living Wikis</div>
+    <div class="section-desc">Searchable architecture specifications, living sub-wikis, and the Design Lab interactive proving grounds.</div>
     <div class="shortcut-grid">
       
+      <!-- Design Lab & R&D Proving Ground Hub -->
+      <a href="design_lab.html" class="shortcut-card" style="border-color: rgba(213, 0, 249, 0.4); box-shadow: 0 0 16px rgba(213, 0, 249, 0.15);" target="_blank">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-purple);">&#128300;</div>
+          <span class="card-badge" style="background:rgba(213,0,249,0.15);color:#ea80fc;border:1px solid rgba(213,0,249,0.4);">R&amp;D Proving Grounds</span>
+        </div>
+        <div class="card-title">Design Lab &amp; Proving Grounds</div>
+        <div class="card-desc">Interactive feature dossiers, mathematical breakdowns, pre-built in-game test scenarios (Dam Blowouts, Siphon Fountains, Silt Scour).</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">docs/dashboard/design_lab.html</span>
+          <span class="action-btn" style="background:rgba(213,0,249,0.15);color:#ea80fc;">Open Design Lab &rarr;</span>
+        </div>
+      </a>
+
       <!-- Living Wiki Hub -->
       <a href="../../wiki/index.html" class="shortcut-card" target="_blank">
         <div class="card-top">
@@ -500,6 +514,20 @@
         </div>
       </a>
 
+      <!-- Launch Design Lab Proving Ground -->
+      <a class="shortcut-card" href="../../run_design_lab.bat" title="Click to launch Design Lab Proving Ground">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-purple);">&#128300;</div>
+          <span class="card-badge" style="background:rgba(213,0,249,0.15);color:#ea80fc;border:1px solid rgba(213,0,249,0.4);">Proving Ground</span>
+        </div>
+        <div class="card-title">Launch Design Lab Proving Ground</div>
+        <div class="card-desc">Builds Chimera.sln and launches Godot 4.7.2 3D proving ground scene (Scenario 01: Pressurized Hydrology &amp; Dam Blowouts).</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">run_design_lab.bat</span>
+          <span class="action-btn" style="background:rgba(213,0,249,0.15);color:#ea80fc;font-weight:800;border-color:rgba(213,0,249,0.4);">&#9654; Launch Proving Ground</span>
+        </div>
+      </a>
+
       <!-- Open Godot Editor -->
       <a class="shortcut-card" href="../../open_editor.bat" title="Click to open Godot Project Editor">
         <div class="card-top">
@@ -518,10 +546,10 @@
       <a class="shortcut-card" href="../../run_tests.bat" title="Click to run full test suite">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-cyan);">&#9889;</div>
-          <span class="card-badge badge-live">462/462 Tests</span>
+          <span class="card-badge badge-live">472/472 Tests</span>
         </div>
         <div class="card-title">Run Full Test Suite</div>
-        <div class="card-desc">Executes all 462 unit, concurrency, and architecture tests across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests.</div>
+        <div class="card-desc">Executes all 472 unit, concurrency, and architecture tests across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests.</div>
         <div class="card-action-bar">
           <span style="color:var(--text-muted);">run_tests.bat</span>
           <span class="action-btn" style="background:var(--accent-cyan); color:#000; font-weight:800; border-color:var(--accent-cyan);">&#9889; Run Tests</span>

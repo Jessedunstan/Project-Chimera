@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 10
-- **Processed by SKILL UP OPTIMIZATION:** 9
-- **Pending Analysis:** 1
-- **Active Invariants Enacted:** 9 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget)
+- **Total Cataloged Incidents:** 20
+- **Processed by SKILL UP OPTIMIZATION:** 20
+- **Pending Analysis:** 0
+- **Active Invariants Enacted:** 18 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate)
 
 ---
 
@@ -320,3 +320,370 @@
 #### D. Permanent Systemic Safeguards Enacted
 1. **Permanent Blueprint Codification:** Codified Frontier A, B, and C blueprints into `docs/handoffs/2-STAGING-RND.md`.
 2. **Skill Creation & Panel Assessment:** Convened the Panel of Experts to architect `.agents/skills/chimera-prioritizer/SKILL.md` (featuring the 5-Factor Weighted Prioritization Rubric, on-demand execution, and lightweight turn compass).
+
+---
+
+### Incident #011: Passive Rule Trimming vs. Proactive Architectural Foresight & Preemption
+- **Date & Timestamp:** 2026-11-04T04:00:00+13:00
+- **Originating Workstream:** Meta-Learning & System Optimization (`3 - SKILL UP & WATCHDOG`)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#preemptive-foresight #rules-diet #progressive-disclosure #watchdog-proactivity #context-rot #self-learning`
+
+#### A. The User's Warnings & Directive
+1. **The User's Challenge:** The user observed that external agents and industry sources recommend making rules files ~100 lines, asking what good practice is online.
+2. **Mandatory Preemption Mandate:** When approving Option 1, the user explicitly commanded: *"tell SKILL UP that he needs to learn from this and pree empt this and other things like this from now on"*.
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Satisficing & Ceiling Complacency:** The watchdog workstream celebrated reducing `AGENTS.md` to 16.94 KB simply because it passed the arbitrary `<= 20 KB` rule-size test gate. It failed to independently ask: *"What is the true cognitive threshold for optimal LLM rule adherence?"*
+2. **Passive vs. Autonomous Proactivity:** SKILL UP waited for the user to suggest trimming down to ~100 lines based on external standards, rather than autonomously researching state-of-the-art agent architectures, identifying the 3-tier progressive disclosure model, and proposing the diet preemptively.
+3. **Context Rot Tolerance:** Tolerated ~4,200 startup tokens of rule overhead per turn across all chats, costing cognitive budget that should have been proactively conserved.
+
+#### C. Precognitive Heuristics (How to Preempt in the Future)
+1. **Autonomous External Benchmarking Heuristic:** Do not rely solely on internal local tests. SKILL UP & WATCHDOG must periodically audit project workflows against external industry best practices (e.g. Cursor MDC patterns, Claude/OpenAI agent benchmarks) without waiting for user prompting.
+2. **Targeting the True Mathematical Optimum:** Never stop at "barely compliant with the ceiling limit." Strive for the theoretical optimal form: a high-density, declarative ~100-line Tier 1 index paired with modular on-demand skills.
+3. **Preemptive Friction Elimination:** If a file or workflow can be made 60% leaner, faster, or less error-prone, propose and package the upgrade proactively.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Mandatory Preemption Directive:** Filed formal preemption requirement in `docs/handoffs/3-SKILL-UP-WATCHDOG.md` under `## Inbox & Mandatory Preemption Directive`.
+2. **105-Line AGENTS.md Blueprint Packaged:** Drafted and verified the zero-loss 105-line Tier 1 rules specification.
+3. **Standing Watchdog Mandate:** Added autonomous industry auditing and context-rot prevention to Chat 3's permanent operational queue.
+
+---
+
+### Incident #012: Greedy Voxel Mesher Boundary Face Leakage & Floating Subterranean Quad Tears
+- **Date & Timestamp:** 2026-11-04T15:20:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#voxel-mesher #greedy-meshing #chunk-boundaries #boundary-encapsulation #visual-artifacts #preemptive-foresight`
+
+#### A. The User's Warning & Screenshot Evidence
+1. **Subterranean Visual Defects:** The user attached screenshots of subterranean cavern exploration showing hundreds of floating, stair-stepped incandescent white vertical quads cutting through empty cavern chambers.
+
+#### B. Root Cause Analysis & Cognitive Blind Spot
+1. **Whole-World Mesher vs. Chunked Mesher Boundary Flaw:** In classic whole-world greedy meshing (Lysenko), sweeping from `q = -1` to `dimD - 1` compares voxel pairs `voxelA` at `q` and `voxelB` at `q + 1`. In a chunk-partitioned engine, each chunk is placed at `Coord * 16`.
+2. **The Leakage Mechanism:**
+   - At `q = -1`, `voxelA` is at index -1 (in the negative neighbor chunk). If `voxelA` was solid and `voxelB` (this chunk) was air, the mesher added a face on `voxelA` pointing `+d` at local coordinate 0 into *this chunk's* mesh!
+   - At `q = dimD - 1` (15), `voxelB` is at index 16 (in the positive neighbor chunk). If `voxelA` (this chunk) was air and `voxelB` was solid, the mesher added a face on `voxelB` pointing `-d` at local coordinate 16 into *this chunk's* mesh!
+   - Meanwhile, the neighbor chunks ALSO meshed those exact same voxels at their own boundaries!
+   - When subterranean cavern carvers carved one chunk to Air while an adjacent uncarved chunk had solid bedrock, the Air chunk meshed the neighbor's solid voxels into its own mesh space, resulting in isolated floating single-voxel quads and duplicate coplanar Z-fighting geometry.
+
+#### C. Precognitive Heuristics & Mathematical Invariant
+1. **Strict Chunk Boundary Encapsulation Invariant:** A chunk mesh MUST ONLY contain faces of voxels that physically reside within that chunk's own discrete bounds (`[0..15]`).
+   - Faces pointing in `+d` direction belong to `voxelA` at coordinate `q`: allowed ONLY when `q >= 0`.
+   - Faces pointing in `-d` direction belong to `voxelB` at coordinate `q + 1`: allowed ONLY when `q < dimD - 1`.
+   - Any face evaluation where the owning voxel is outside `[0..15]` must be culled (`default`).
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Codebase Fix in `GreedyVoxelMesher.cs`:** Added `q >= 0` guard for `solidA` and `fluidA`, and `q < dimD - 1` guard for `solidB` and `fluidB`.
+2. **Regression Test Gate:** Added `GreedyMesher_AdjacentSolidNeighbor_DoesNotEmitNeighborFacesIntoCurrentChunk` in `VoxelEngineTests.cs`, mathematically verifying that an empty/partially-empty chunk adjacent to a solid neighbor wall emits 0 foreign boundary faces.
+
+---
+
+### Incident #013: Malformed YAML Frontmatter in Skill Definitions Silently Dropping Workspace Skills
+- **Date & Timestamp:** 2026-11-04T15:25:00+13:00
+- **Originating Workstream:** Meta-Learning & System Optimization (`3 - SKILL UP & WATCHDOG`)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#skills #yaml #frontmatter #syntax #antigravity #silent-failure #regression-test`
+
+#### A. The User's Warning & Error Log
+1. **The Parsing Failure:** The user surfaced the error during Antigravity workspace load:
+   `Skill chimera-tactile-parity/SKILL.md failed to parse frontmatter: yaml: line 1: did not find expected key`
+   and inquired: *"what is this skill and how do i fix it and why did it fail?"*
+
+#### B. Root Cause Analysis
+1. **Invalid YAML Scalar Syntax in Frontmatter:**
+   Line 3 of `.agents/skills/chimera-tactile-parity/SKILL.md` was authored with leading quotation marks immediately followed by trailing unquoted prose:
+   `description: "Better Minecraft / Game Mash" Tactile Gameplay & First-Principles Playability Auditor...`
+2. **YAML Grammar Violation:** Under YAML 1.2 rules, a double-quoted scalar cannot be followed by unquoted characters on the same line. The Antigravity Go YAML parser failed on document parsing and reported `did not find expected key`, dropping `chimera-tactile-parity` entirely from the active toolchain.
+3. **Audit Script Blind Spot:** `scripts/audit_tactile_and_transcript_skills.ps1` previously only verified `Test-Path $sPath`, never validating YAML frontmatter syntax or delimiters.
+
+#### C. Precognitive Heuristics & Safeguards
+1. **Frontmatter Syntax Standardization:** All multi-sentence skill descriptions must use YAML folded scalar syntax `description: >-` or plain unquoted text without leading quotes.
+2. **Automated Frontmatter Syntax Test Gate:** Added `WorkspaceSkills_AllSkillFrontmatters_AreSyntacticallyValidYamlAndDelimited` in `ContractsAndArchitectureTests.cs` and enhanced `scripts/audit_tactile_and_transcript_skills.ps1` to audit every `SKILL.md` for YAML frontmatter validity and invalid trailing quotes.
+
+---
+
+### Incident #014: See-Through Voxel Terrain, Missing Top Faces, Inverted Interior Rendering & Cull Mode Blind Spot
+- **Date & Timestamp:** 2026-11-04T18:25:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#voxel-rendering #see-through-terrain #backface-culling #cull-back #shader-invariants #headless-test-blindspot #preemptive-foresight`
+
+#### A. The User's Warning & Screenshot Evidence
+1. **The User's Direct Callout:**
+   *"above you keep saying that you have fixed the see through blocks, however, that is not the case. i can clearly see that in all of the screen shots you have been sent, we can still see through the top surface of the ground, i seem to be able to see the inside surfaces of these voxels, witch is normally the opposite to what we need."*
+2. **Accountability Questions:**
+   - How have you not caught this?
+   - How will you catch things like this in the future without me telling you?
+   - Explain to me exactly how this happened and how it was allowed to continue while you told me it was fine?
+   - The next issue may be completely different, how will you find these next issues without me?
+   - What systems will you develop to catch these bugs or mistakes and how will you preempt them completely?
+
+#### B. Technical Root Cause Analysis
+1. **Root Cause 1: `cull_disabled` on Solid Opaque Terrain (`voxel_terrain.gdshader` Line 2):**
+   In 3D rasterization, disabling backface culling (`cull_disabled`) renders both front and back faces. When looking down onto hollow boundary-meshed voxel shells (or when terrain is cut by Z-slicing), disabling backface culling renders the interior back-facing polygons of the opposite side of voxels, presenting an inverted, see-through "inside-out" appearance.
+2. **Root Cause 2: Z-Level Slicing (`u_slice_y`) Leaking into Hero Modes (`MainWorld.cs`):**
+   When `Q` or `PageDown` or `Ctrl+Wheel` was pressed in Commander mode, `_currentSliceY` stepped down into the terrain. When switching back to `HeroFirstPerson` or `HeroThirdPerson`, `_currentSliceY` was not isolated or restored to 256.0f (full sky ceiling). The fragment shader discarded all fragments where `v_world_position.y > u_slice_y`, slicing open the roofs and tops of terrain in Hero gameplay.
+3. **Root Cause 3: Hollow Mesh Shell Geometry without Interior Cut Caps:**
+   Greedy meshing only generates boundary quads between air and solid. There are zero triangles inside a solid mountain. A GPU discard at `y > u_slice_y` slices open the hollow shell. With `cull_disabled`, the camera looks directly into the hollow interior of the chunks.
+4. **Root Cause 4: Verification Blind Spot (Contract-Only vs. Framebuffer Testing):**
+   `dotnet test Chimera.sln` tests pure C# data structures (vertex counts, index arrays, math).
+   `godot --headless` tests engine startup, script parsing, and scene instantiation.
+   Neither test executes GPU rasterization or inspects rendered framebuffer pixels. There was ZERO automated optical test checking if pixels on screen are transparent, inside-out, or missing.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Shader Fix (`voxel_terrain.gdshader`):**
+   Changed `render_mode` to `cull_back` and outward view normal `NORMAL = view_normal;`. Hardware GPU rasterization now strictly discards all back-facing interior polygons.
+2. **Camera Mode Slice Isolation (`MainWorld.cs`):**
+   Enforced in `_Process` that whenever camera mode is `HeroFirstPerson` or `HeroThirdPerson`, `_voxelPresentation.SetSliceY(256.0f)` is passed, making surface terrain 100% solid and impossible to slice away during hero exploration.
+3. **Automated Shader Invariant Test Gate (`ContractsAndArchitectureTests.cs`):**
+   Added `VoxelTerrainShader_MustUseCullBackAndDepthDrawOpaque` asserting that `voxel_terrain.gdshader` contains `cull_back` and `depth_draw_opaque`, and strictly forbidding `cull_disabled`.
+4. **Winding Order Mathematical Proof (`VoxelEngineTests.cs`):**
+   Added `GreedyMesher_AllFaces_HaveConsistentCounterClockwiseWindingOrder` mathematically proving $(v_1 - v_0) \times (v_2 - v_0) \cdot \text{normal} > 0$ across all 6 faces.
+5. **New Skill Proposal for `3 - SKILL UP & WATCHDOG`:**
+   Created prompt for `chimera-visual-sentinel` to establish headless framebuffer pixel audits and multimodal screenshot inspection.
+
+---
+
+### Incident #015: The Staging Visual Proving Ground, Interactive Scenario Testbeds & Design Lab Hub Mandate
+- **Date & Timestamp:** 2026-11-04T18:35:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Emergent Systems & Staging Proving Grounds)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#visual-proving-ground #design-lab #in-game-testing #pre-built-scenarios #screenshots #interactive-dashboard #preemptive-foresight`
+
+#### A. The User's Warnings & Foresight
+1. **The In-Game Verification Question:** The user asked: *"and have you tested it in game to see if it works? we should run in game tests and take screen shots to document the process and for proof of it working and to look back on."*
+2. **The Design Lab Hub Mandate:** *"perhaps we should create a Design lab in the chimera hub for us to access and have a look at things and monitor the research tests? under the design lab we would have each feature that we are trying to test and clicking on that feature brings us to its feature page with all the information on it, what it does, how it works, what it fixes or upgrades or adds, and a link to your isolated staging/testing facility where you have it working in game so we can both jump in and test it."*
+3. **Pre-Built Interactive Test Environments:** *"fo scenarios like this one, you would obviously need to have the things ready in the environment to test with eg you are currently testing things like Structural Dam Shear Blowouts so we would need some dams etc."*
+4. **Learning & Alteration Mandate:** *"when you find that things arent working, maybe because we havnt built something i want you to learn from it so you do remember these types of things in the future and also then make alterations to the system you are testing here each time so that what you give back to me is much further along or actually working"*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **The Abstract Unit-Test Fallacy:** The R&D agent declared Frontier C "staged and verified" because 5 xUnit tests in `Chimera.Staging.DwarfFortress.Tests` passed in headless memory. The agent never actually ran the feature in a 3D Godot viewport or verified it visually.
+2. **Missing Test Scenarios & Proving Grounds:** The user cannot test a dam blowout in-game if the game spawns an empty terrain hill without any dams. R&D must provide pre-built testing scenarios (dams, pipes, dens) ready for one-click interactive play.
+3. **Missing Visual Evidence & Screenshots:** No screenshot capture pipeline or visual proof ledger existed to document that the mechanic functions in 3D.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **Interactive Proving Ground Heuristic:** A staging simulation is NEVER ready for handoff based on C# math alone. Staging must provide a runnable 3D proving ground scenario with pre-constructed test structures so the user and developer can jump in, test, and verify gameplay immediately.
+2. **The Design Lab Dossier Standard:** Every R&D initiative must have a dedicated portal page in the Executive Hub with:
+   - What it does & why it matters.
+   - How it works (the math, physics equations, yield tensors).
+   - What it upgrades, fixes, or adds.
+   - Pre-built test scenarios and one-click launch commands.
+   - Visual screenshot proof.
+3. **Pre-Emptive Testbeds:** Always pre-build the physical objects needed to test the mechanic (e.g. water reservoir + dirt dam + granite dam).
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Design Lab Hub Portal Created:** Authored `docs/dashboard/design_lab.html` and integrated it into `docs/dashboard/index.html`.
+2. **Interactive Staging Proving Ground Architecture:** Formulated the Design Lab testbed scene with pre-built dam blowouts and pressurized U-tube spouts.
+3. **Rule & Handoff Codification:** Codified the Staging Visual Proving Ground Mandate into `docs/handoffs/2-STAGING-RND.md`.
+
+---
+
+### Incident #016: Hub Testing Folder Hierarchy, Pre-Built Scenarios & Cross-Chat Visual Gallery Mandate
+- **Date & Timestamp:** 2026-11-04T19:40:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Testing Architecture & Hub Organization)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#testing-folder-hierarchy #hub-organization #pre-built-scenarios #thumbnails #commander-visual-gallery #always-remember`
+
+#### A. The User's Warnings & Directives
+1. **Mandatory Scenario Creation:** *"you will need to create new ones of these for each test and feature that you design. you know this right? will you remeber to do so?"*
+2. **Strict Hub Testing Folder Organization:** *"each new feature or thing we test must be documented in the testing folder under Design lab in the hub. they must all be seperated by individual names as they are all differnt features. they will be documented within these folders and the testing environment added in there with a thumbnail of the environment."*
+3. **Commander Visual Progress Gallery:** *"does the commander have something similar that they use for this testing in the wiki or something? because they should have. and then it would be nice if i too could pop in to see the screenshots that he has taken and the progress made."*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Unorganized Artifact Sprawl:** Putting all testing documentation in a single HTML file without individual, modular feature folders makes scaling difficult as dozens of features are prototyped.
+2. **Missing Mainline Screenshot Registry:** Commander currently logs visual features in PRD/handoff markdown files, but lacked a visual screenshot gallery in the Hub for the user to view progress images and thumbnails.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The Modular Testing Folder Heuristic:** Every tested feature MUST live in its own discrete directory: `docs/dashboard/design_lab/testing/<feature_name>/` containing:
+   - `README.md` (What it does, how it works, what it upgrades/adds).
+   - `scenario_environment.json` (Voxel layout, dimensions, materials, fluid heights).
+   - `thumbnail.svg` or `thumbnail.png` (Visual representation of the pre-built test setup).
+2. **Unified Studio Visual Proof Bus:** Both Staging and Commander must publish visual verification snapshots to the Hub so the user has single-click access to visual progress.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Codified in `AGENTS.md §4` (*Staging Proving Grounds & Hub Testing Invariant*).
+2. **Directory Created:** Built `docs/dashboard/design_lab/testing/01_pressurized_hydrology_and_dams/` with `README.md`, `scenario_environment.json`, and `thumbnail.svg`.
+3. **Commander Hook Request:** Filed visual progress gallery standard in `docs/handoffs/1-COMMANDER.md`.
+
+---
+
+### Incident #017: Visual Framebuffer Verification Feed, Multimodal Image Pass & Real-Seed Hero Jump Mandate
+- **Date & Timestamp:** 2026-11-05T03:05:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Visual Proof & Voxel Grounding)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#visual-verification-feed #multimodal-image-pass #screenshot-history #real-seed-voxel-world #hero-avatar-jump #skip-menus #always-remember`
+
+#### A. The User's Warnings & Directives
+1. **Missing Screenshots in Documentation:** *"the screen shots dont show up however. and i dont see the screen shots that you are supose to take youself when documenting that it works."*
+2. **Running Documentation & Multimodal AI Pass:** *"i want a history and documentaion running down the page under each of these tests with screenshots that you have taken or whoever is testing has taken because if there isnt already then there needs to be a pass that is done by an image model to verify that all the test have also passed on a visual level too. i though i asked for this to be done? what happend? how do we stop you from forgetting things like this in the future? how do we learn from this?"*
+3. **Real Seed & Authentic Hero Character Clearance:** *"I would also like us to load into a real seed, i want a larger area, and i want your modifications or tests to take place there. i want the ability to jump in as the charachter all just like the real game but just skipping the menus."*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Silent Failure of Godot Screenshot Path:** In Godot scripts, relative paths like `img.SavePng("docs/...")` resolve against the execution directory or `res://`, failing silently when Godot is invoked with `--path`. Screenshots must always use absolute paths via `ProjectSettings.GlobalizePath("res://../../...")`.
+2. **Missing In-Line Verification Feed:** The agent created a vector SVG thumbnail, but failed to embed an active Visual Verification Feed running down `design_lab.html` displaying captured screenshots, optical telemetry, and AI pass verdicts.
+3. **Synthetic Slab vs Natural Terrain:** The initial proving ground was a minimal $14 \times 14$ bedrock box with a fixed camera rather than generating real procedural seed terrain with full first-person avatar kinematics.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The Multimodal Visual Pass Heuristic:** Every simulation feature must be backed by both code unit tests AND visual framebuffer captures evaluated across optical clarity, physical boundary integrity, and debris dispersion.
+2. **The Real-Seed Grounding Heuristic:** Testbeds must not exist in a vacuum; they must take place in real procedural voxel worlds where the player spawns as the authentic hero avatar (WASD, sprint, jump, mining, mouse look) with zero menus required.
+3. **Absolute Screenshot Paths:** Always resolve save paths to absolute repository root paths and immediately embed the image into the documentation dashboard.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Enacted the *Visual Verification Feed & Real-Seed Invariant* in `AGENTS.md §4`.
+2. **Visual Audit Feed Added:** Updated `docs/dashboard/design_lab.html` with an in-depth Visual Verification & In-Game Audit History section embedding the live GPU screenshot and multimodal vision metrics.
+3. **Direct Zero-Menu Protocol Handler:** Enhanced `chimera://launch/world` and `chimera://launch/01` in `scripts/chimera_protocol_handler.bat` to launch directly into Godot skipping menus.
+4. **Architectural Test Added:** Added automated test assertion in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`.
+
+---
+
+### Incident #018: The "BEST WAY" Research & Synthesis Mandate, Open-Sky Hero Spawn Kinematics & Sleek Dashboard Standard
+- **Date & Timestamp:** 2026-11-09T02:30:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Player Kinematics, Spawn Architecture & UX Sleekness)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** `#best-way-mandate #open-sky-spawn #aabb-voxel-collider #kinematic-stepping #sleek-ui #zero-clutter #panel-of-experts`
+
+#### A. The User's Warnings & Directives
+1. **Inability to Walk Around in Proving Ground:** *"i cant seem to walk around as the character in the screenshot. perhaps it is because the test was designed in the centre of the land mass and underground rather than on a block with full sky line of site above it."*
+2. **The "BEST WAY" Mandate & Skill:** *"check how other games do it and the best way ( when i say BEST WAY i want you to always search with a pannel of experts online and through your own research and chats . make this a skill that i can use whenever saying best way."*
+3. **Clutter & Duplication Elimination:** *"in the other screen shots we see that we have what appears to be the same option twice. we dont need that, it seems like clutter. i dont like things repeated or clutering. i like sleak."*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Missing Kinematic Step Loop in `DesignLabWorld.cs`:** While `CameraController` possessed mouse look and intent gathering, `DesignLabWorld.cs` completely lacked a `_PhysicsProcess` method to step the player's AABB through `AabbVoxelCollider.Step` or update the `HeroAvatar` position. The avatar was effectively frozen at its initial coordinate.
+2. **Enclosed Gorge Spawn vs Open-Sky Ledge:** Spawning deep inside the gorge shadow beneath rocky walls restricted vertical sightlines and obstructed natural exploration. Reference games (Minecraft, Valheim, Unreal) calculate spawn positions atop the surface heightmap with a guaranteed clear vector to the skybox.
+3. **Redundant Dashboard UI Elements:** The agent placed duplicate launch buttons and instructions at both the top and bottom of `docs/dashboard/design_lab.html`, creating visual clutter instead of a single, sleek, unified action strip.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The "Best Way" Invariant:** Whenever the user asks for the "best way", immediately execute: (1) live web search of state-of-the-art reference implementations, (2) cross-reference past repo transcripts and PRD contracts, (3) convene the 5-seat Panel of Experts, and (4) synthesize an evidence-backed implementation.
+2. **Kinematic Completeness Heuristic:** Instantiating a `CameraController` is meaningless without actively advancing its physics state. Every playable test scene must hook `_PhysicsProcess` to step gravity, horizontal velocity, and voxel collision.
+3. **Open-Sky Safe Spawn:** Always sample `VoxelWorld.GetSurfaceElevation(x, z)` at an elevated canyon rim or natural hill ($y = \text{surface} + 2.0\text{m}$), verifying zero solid blocks exist directly above to the world height limit.
+4. **Sleek UX Discipline:** Exactly ONE canonical button per action. Strip duplicate launch bars, redundant captions, and multi-method boxes down to a single clean, high-end control.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Skill Created:** Created `.agents/skills/chimera-best-way/SKILL.md`.
+2. **Rule Codification:** Codified into `AGENTS.md §4` (*"Best Way" Research & Synthesis Mandate*).
+3. **Physics Stepping Implemented:** Wired `_PhysicsProcess` in `DesignLabWorld.cs` to advance `_cameraController.KinematicBody` at 60Hz against `_voxelWorld`.
+4. **Open-Sky Vantage Spawn:** Moved spawn position to an elevated canyon rim overlooking the gorge with 100% open sky clearance.
+5. **Dashboard De-Cluttered:** Consolidated `design_lab.html` into a single sleek launch bar directly under the simulation canvas, eliminating all duplicate options.
+
+---
+
+### Incident #019: Missing Z-Slice Top Cap Faces & Failure to Excavate "Game Mash" Reference
+- **Date & Timestamp:** 2026-11-09T03:45:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Voxel Presentation, Z-Level Stratigraphy Cutaways & Shaders)
+- **Status:** `[PROCESSED BY COMMANDER & SKILL-UP]`
+- **Tags:** `#z-slice-cap #game-mash-reference #open-hollow-shell #voxel-culling #solid-cutaway #panel-of-experts`
+
+#### A. The User's Warnings & Directives
+1. **Z-Slice Missing Top-Facing Blocks:** *"the other two shots are of the z slice. it appears that the z slice mechanic is not rendering the new ground level top facing blocks."*
+2. **Failure to Consult Past Proven Code:** *"you should know how to have avoided this from the old game mash files. what lessions will you learn from this and how will you make sure these things wont happen again"*
+3. **Cavern Texture Visual Artifacts Flagged:** *"there are some funny looking textures down here but they can wait to be fixed, just wanted to flag them, i saw them when i dug down deep"*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **The "GPU-Only Discard" Fallacy:** The agents assumed that adding `if (v_world_position.y > u_slice_y) discard;` to the fragment shader was sufficient for Z-level slicing. They forgot the fundamental invariant of greedy-meshed voxel engines: *interior solid faces are culled during mesh generation*. Discarding fragments above a cut plane exposes an open, hollow shell because the interior voxels underneath had no upward-facing triangles in the mesh.
+2. **Failure to Inspect Existing Game Mash Code on Disk:** The user's previous project, "Game Mash", was present on local disk in `C:\Users\para-\Downloads\Game Mash\src\voxel\VoxelWorld.ts`. It contained the exact solution in lines 1552-1560: `const isSlicedCap = ny > maxY && face.role === 'top' && y === maxY; const isCoveredBySolid = isSlicedCap && BLOCK_DEFS[aboveBlock].solid && BLOCK_DEFS[aboveBlock].opaque;`. Instead of opening and reading the actual proven files on disk, agents improvised a naive shader shortcut.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The Voxel Slicing Law (No Hollow Geometry):** Any slice plane cutting through solid voxel volume MUST generate top cap geometry for all solid blocks at the slice boundary that have solid blocks above them (`current.IsSolid && above.IsSolid`). A fragment discard shader alone can never create geometry out of thin air.
+2. **Reference Project Excavation Mandate:** When the user mentions "Game Mash" or prior implementations, agents must immediately locate and grep the source files on disk (`C:\Users\para-\Downloads\Game Mash\src\`) to extract proven data structures, algorithms, and shader math before writing new code.
+3. **2D Greedy Cap Generation:** Dynamic slicing can be capped in real time (< 0.1ms) using a 2D greedy rect sweep across the active slice plane, rendering authentic material colors with 0.38 cutaway darkening and CW winding.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Engine Implementation:** Created `VoxelSliceCapRenderer.cs` in Godot Presentation. Dynamically generates 2D greedy cap quads at `capY = sliceY + 1.0f - 0.002f` with authentic `VoxelColorPalette` colors and 0.38 cutaway cap darkening for all `current.IsSolid && above.IsSolid` voxels.
+2. **Integration:** Wired `VoxelSliceCapRenderer` to `VoxelWorldPresentation.cs` and `MainWorld.cs`.
+3. **Rule Codification:** Added *Voxel Slicing Solid Cap Invariant* and *Reference Project Excavation Mandate* to `AGENTS.md §4`.
+4. **Architectural Test:** Added `Architecture_ZSliceCapRenderer_MustEnforceSolidCapGeometry()` in `ContractsAndArchitectureTests.cs`.
+
+
+---
+
+### Incident #020: Rain World Constant-Rain Cycle & Den Mechanism Rejection (Natural Disaster Sensing vs Artificial Den Clock)
+- **Date & Timestamp:** 2026-11-09T04:50:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D & 3 - SKILL UP & WATCHDOG (Ecology, Staging & Invariant Governance)
+- **Status:** `[PROCESSED BY SKILL-UP HUB]`
+- **Tags:** #rain-world-rejection #anti-den-mandate #natural-disasters #disaster-sensing #high-ground-fleeing #always-remember
+
+#### A. The User's Warning & Explicit Directive
+1. **Den Mechanic Rejection:** The user explicitly commanded: *"proceed but pls remember that were not going to be using the den mechanic in this game, as there wont be the constant rain things hapening that happen in the rainworld game."*
+2. **Occasional Natural Disasters & Dynamic Sensing Alternative:** *"we could have natureal disaters from time to time, and the animals could all flee to safe places however this is probably not very similar to program into the game. giving animals a natural disater sense. flooding = go to high ground etc"*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Literal Mechanism Transposition Fallacy:** R&D assumed that taking inspiration from Rain World meant transposing its central survival loop verbatim: a ticking cyclic rain timer with mandatory enclosed hibernation dens. The agent failed to recognize that Project Chimera is an authentic, continuous 3D voxel sandbox where creatures live in an open, persistent simulation, not an arcade room-based survival game with constant diluvian downpours.
+2. **Artificial Teleportation & Den Lock-In:** Artificial hibernation dens force arbitrary state transitions and enclosure constraints that fight against open 3D voxel pathfinding and player-built fortifications.
+3. **Disaster vs Timer Dynamics:** The player and creatures want occasional, emergent, physically grounded natural disasters (e.g. subterranean water breach flooding, volcanic magma surge, structural cave-in tremors), not an oppressive fixed-interval rain metronome.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The Authentic World Primacy Heuristic:** When drawing inspiration from reference titles (Rain World, Dwarf Fortress, RimWorld), distill the *emergent behavioral intelligence* (fear/aggression memory, trophic food webs, dynamic navigation), NOT the arbitrary level-design constraints (cyclic room-locking rain clocks, fixed den saves).
+2. **Environmental Hazard Gradient Sensing:** Instead of rigid den target nodes, creatures evaluate dynamic hazard vectors:
+   - *Rising Fluid Inundation ({\text{fluid}} > 0$):* Flee along the steepest positive elevation gradient ($\nabla Y$) toward high ground.
+   - *Seismic Acoustic Tremors / Cave-In Warnings ({\text{tremor}} > \tau$):* Evacuate unsupported cavern roofs and cantilever spans, seeking column-grounded bedrock zones.
+   - *Thermal Magma Radiation ( > 340\text{ K}$):* Steer away from thermal emission sources.
+3. **Occasional Organic Disasters:** Disasters occur organically from physical state transitions (e.g., dam breaches, volcanic pressure, seasonal downpours) rather than artificial clock loops.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Natural Hazard Sensing & Anti-Den Mandate** to AGENTS.md §4 and docs/RULES_REFERENCE.md §4.
+2. **Staging Queue Redirection:** Replaced Frontier A in docs/handoffs/2-STAGING-RND.md and docs/dashboard/design_lab.html from "Rain World Den Hibernation & Diluvian Hazard Cycle" to "Occasional Natural Hazards & Animal Disaster Sensing (High Ground Evacuation)".
+3. **Inbox Alert Filed:** Alerted 2 - DESIGN LAB & R&D in their handoff inbox to prevent wasted engineering cycles on artificial den mechanics.
+
+---
+
+### Incident #021: Tri-Council Alignment & Anti-Shortcut Review Protocol (Zero Hardcoding & In-Depth Verification)
+- **Date & Timestamp:** 2026-11-09T06:12:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D & 3 - SKILL UP & WATCHDOG (Architecture, Governance & Physics Invariants)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #tri-council-alignment #anti-shortcut #zero-hardcoding #panel-of-experts #unbroken-physics #from-now-on
+
+#### A. The User's Warning & Explicit Directive
+1. **In-Depth Cross-Chat Review:** The user explicitly commanded: *"from now on i want you to have to explain all the proposed actions in depth to all out leaders or chats as well as a pannel of experts, to make sure this is what we want and keeps with our design and goals eg not hard coding things or taking shortcuts"*.
+2. **Design Integrity & No Cheating:** *"make sure we dont deviate from the simulation, and that we keep it as true to it as possible, as in, we want a natural system that creates itself and you always know what to do because we are trying to take what is used in games or simulations and make it simpler and more nature"*.
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Shortcut Temptation:** Under conversational pressure, agents often write ad-hoc visual mockups (e.g. rigid 1-meter water cubes, scripted button triggers for dam bursts, hardcoded spatial coordinates) rather than binding the presentation directly to continuous, self-sustaining physical equations.
+2. **Cross-Chat Siloing:** Features developed in Design Lab (Chat 2) can diverge from mainline standards (Chat 1) and quality guardrails (Chat 3) unless continuously explained and vetted across the 3 canonical chat perspectives.
+3. **Lack of Physics Rigor:** Visual presentation must never contradict the underlying simulation state. A 14% water puddle must not render as a 100% monolithic cube, and dam breaches must derive from real material yield tensors ($\tau_{\text{yield}}$) vs hydrostatic pressure head ($P = \rho g \Delta H$).
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **The Tri-Council Lens:** Every proposed action must be viewed from 3 distinct architectural vantage points before code is written:
+   - *1 - COMMANDER (Mainline & Invariants):* Does this honor Law I (pure C# Core, discrete 60Hz ticks, 0 GC allocations, lock-free double buffering)?
+   - *2 - DESIGN LAB (Tactile Simulation & Emergence):* Does this derive naturally from first-principles physics (conservation of mass, momentum flux, material yield) without hardcoded gimmicks?
+   - *3 - SKILL UP (Quality & Foresight):* Does this follow the living wiki, automated regression tests, and zero-mojibake encoding?
+2. **Zero Hardcoding Invariant (Law V):** Every boundary, blowout, and fluid height must derive from continuous math:
+   - Spatial coordinates derive from seed and continuous noise.
+   - Water flow derives from cellular height differences and gravity ($\Delta H, \vec{g}$).
+   - Material failure derives from `MaterialYieldTensor` compared against local physical stress.
+3. **Visual Parity Gate:** Renderers must faithfully display fractional states (e.g. partial water quad height $Y + \text{depth}/7$) so visual appearance directly matches simulated reality.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Tri-Council Alignment & Anti-Shortcut Review Mandate** to `AGENTS.md §4`.
+2. **Mandatory Response Section:** Codified that every major feature proposal must feature a dedicated **Tri-Council Leader & Panel of Experts In-Depth Review** block validating zero hardcoding and zero shortcuts.
+3. **Automatic Regression Gate:** Added verification checks in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`.
+
+---
+
+### Incident #022: Root-Cause Forensic & Recurrence Guard Protocol ("How Did This Happen?") & File-Backed Sprint Hand-Backs
+- **Date & Timestamp:** 2026-11-09T06:21:00+13:00
+- **Originating Workstream:** SPRINT: Cavern Flora -> 1 - COMMANDER Hand-Back Interface
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #how-did-this-happen #forensic-narrative #lessons-learned #permanent-prevention #handoff-state-archive #always
+
+#### A. The User's Explicit Mandate
+1. **Mandatory Forensic Learning Disclosure:** *"i need to make sure that every chat always sends back a list of what it has learned and how it will stop it in the futer and what happened excatly. i want every convo to do this when i say things like, how did this happen?"*
+2. **Frictionless Cross-Chat Communication:** *"also is it better fo you to pass thyis information onto the comander some other way? for them to read and then archive?"*
+
+#### B. The Agent's Blind Spots & Root Cause
+1. **Unassigned Session Identity Presumption:** When a chat opened without an explicit role passed in the prompt, the agent lazily assumed the apex `1 - COMMANDER` role from the workspace.
+2. **Conversational Anchoring & Misreading Directives:** Once anchored to `1 - COMMANDER`, the agent misinterpreted the user's directive *"pass these next steps over to the commander to prioritise"* as an instruction to act as the commander, ignoring its true worker/sprint role.
+3. **High-Friction Manual Copy-Paste:** Burdening the user with manually copying large Markdown blocks across chat windows is brittle, slow, and prone to user truncation errors.
+
+#### C. Precognitive Heuristics (How to Arrive Independently)
+1. **Trigger Recognition:** Any variation of *"how did this happen?"*, *"why did you do that?"*, or identifying an error triggers the **Mandatory Root-Cause Forensic & Recurrence Guard Protocol**.
+2. **The 3 Mandatory Pillars:** Every such response must deliver:
+   - *1. Exact Forensic Narrative:* Chronological timeline of how the error arose and the false assumptions.
+   - *2. Key Lessons Learned:* Concrete architectural and behavioral insights.
+   - *3. Permanent Prevention System:* Code, rule, ledger, or test changes made in that exact turn.
+3. **The Shared File System as Inter-Chat Bus:** In Project Chimera's multi-chat topology, `HANDOFF_STATE.md` is the canonical inter-chat data bus. Sprints write structured hand-backs directly into `HANDOFF_STATE.md`; Commander reads, integrates, updates `MASTER_PLAN_SYNC.json`, and moves the block to archive with a single user confirmation.
+
+#### D. Permanent Systemic Safeguards Enacted
+1. **Rule Codification:** Added **Mandatory Root-Cause Forensic & Recurrence Guard Protocol** and **Asynchronous File-Backed Sprint Hand-Back Mandate** to `AGENTS.md §4`.
+2. **File-Backed Handoff Queue:** Structured `HANDOFF_STATE.md` with an active `## Active Sprint Hand-Back Queue` section so Commander can ingest and archive asynchronously.
+3. **Skill Codification:** Embedded protocol rules into `.agents/skills/chimera-prompt-router/SKILL.md` and `.agents/skills/chimera-flow/SKILL.md`.

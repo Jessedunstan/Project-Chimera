@@ -10,9 +10,12 @@
 
 In Project Chimera, the **Rain World** layer provides our game's living, breathing autonomous ecology. Unlike traditional games where creatures are static spawn triggers waiting in proximity to the player, creatures in Rain World live active, continuous lives: hunting, foraging, fleeing, defending territory, remembering specific individuals, and moving across macro room topologies off-screen.
 
-### Strategic Scope Realignment
-Per Chimera's design directives, **not all elements of Rain World will be directly copied into Chimera**:
-- **Dens and Catastrophic Rain Cycles:** In Rain World, the shelter den hibernation and crushing rain cycle form a rigid gameplay loop. In Project Chimera, shelter dens are decoupled from mandatory survival timers, functioning instead as natural resting lairs, nests, and optional burrows rather than universal extinction deadlines.
+### Strategic Scope Realignment & Anti-Den Mandate
+Per Chimera's design directives, **not all elements of Rain World are directly copied into Chimera**:
+- **Anti-Den Mandate & Exclusion of Cyclic Rain Clocks:** In Rain World, shelter den hibernation and crushing rain cycles form a rigid, arcade gameplay clock. In Project Chimera, **the den mechanic is strictly excluded**—there is no constant cyclic rain apocalypse.
+- **Occasional Natural Disasters & Environmental Hazard Sensing:** The simulation experiences occasional, emergent natural disasters (subterranean flood surges, volcanic magma rises, structural cave-ins). Rather than pathfinding into artificial den lock-ins, creatures possess dynamic **disaster sensing**:
+  - *Rising Floods ($P_{\text{fluid}} > 0$):* Flee along upward elevation gradients ($\nabla Y$) toward high ground.
+  - *Seismic Acoustic Tremors:* Evacuate unsupported cavern ceilings and cantilever overhangs toward solid grounded bedrock columns.
 - **Universal Slider Math:** Hardcoded discrete rules and scripts from Rain World are translated into continuous mathematical curves (`SliderId : ushort`), allometric power laws (Kleiber's Law), and zero-allocation Data-Oriented Design (DoD).
 
 ### Master Interconnectivity Architecture

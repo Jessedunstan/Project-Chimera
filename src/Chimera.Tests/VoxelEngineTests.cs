@@ -165,6 +165,70 @@ public class VoxelEngineTests
     }
 
     [Fact]
+    public void GreedyMesher_AdjacentSolidNeighbor_DoesNotEmitNeighborFacesIntoCurrentChunk()
+    {
+        // Chunk A is empty except for one interior voxel, so it is not skipped by IsEmpty check.
+        var chunkA = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        chunkA.SetVoxel(5, 5, 5, Voxel.CreateSolid(MaterialId.RockLimestone));
+
+        // Chunk B is neighbor at +X (1, 0, 0) and has a wall of solid voxels at its local x = 0
+        var chunkB = new VoxelChunk(new ChunkCoord(1, 0, 0));
+        for (int y = 0; y < 16; y++)
+        {
+            for (int z = 0; z < 16; z++)
+            {
+                chunkB.SetVoxel(0, y, z, Voxel.CreateSolid(MaterialId.RockGabbro));
+            }
+        }
+
+        var neighborhood = new ChunkNeighborhood(chunkA, neighborPosX: chunkB);
+        var mesher = new GreedyVoxelMesher();
+        var mesh = new ChunkMeshData();
+
+        mesher.GenerateMesh(chunkA, mesh, neighborhood);
+
+        // Chunk A owns ONLY voxel (5, 5, 5), which has 6 quads.
+        // It must NEVER emit faces for Chunk B's solid wall at x = 16!
+        Assert.Equal(6, mesh.QuadCount);
+    }
+
+    [Fact]
+    public void GreedyMesher_AllFaces_HaveConsistentGodotClockwiseFrontFacingWinding()
+    {
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        chunk.SetVoxel(5, 5, 5, Voxel.CreateSolid(MaterialId.RockLimestone));
+
+        var mesher = new GreedyVoxelMesher();
+        var mesh = new ChunkMeshData();
+        mesher.GenerateMesh(chunk, mesh);
+
+        Assert.Equal(6, mesh.QuadCount);
+
+        // For every triangle (i0, i1, i2), compute the geometric normal: (v1 - v0) x (v2 - v0)
+        // In Godot ArrayMesh convention (empirically confirmed against Godot BoxMesh),
+        // front-facing triangles have dot(cross, assignedNormal) == -1.0f (strictly negative).
+        // This guarantees that cull_back renders exterior faces and discards interior faces!
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            int i0 = mesh.Indices[t * 3 + 0];
+            int i1 = mesh.Indices[t * 3 + 1];
+            int i2 = mesh.Indices[t * 3 + 2];
+
+            Vector3 v0 = mesh.Vertices[i0];
+            Vector3 v1 = mesh.Vertices[i1];
+            Vector3 v2 = mesh.Vertices[i2];
+            Vector3 assignedNormal = mesh.Normals[i0];
+
+            Vector3 edge1 = v1 - v0;
+            Vector3 edge2 = v2 - v0;
+            Vector3 cross = Vector3.Cross(edge1, edge2);
+
+            float dot = Vector3.Dot(cross, assignedNormal);
+            Assert.True(dot < 0f, $"Triangle {t} on normal {assignedNormal} must have dot < 0 to match Godot BoxMesh winding! cross={cross}, dot={dot}");
+        }
+    }
+
+    [Fact]
     public void VoxelColorPalette_EncodesThermalAndBioluminescence()
     {
         // Room temperature limestone

@@ -15,7 +15,16 @@ Synthesized directly from recurring user corrections across transcripts `08fa0b5
 
 ## 2. When It Runs & Trigger Keywords
 - **When It Runs:** Automatically at the **start of every incoming prompt** (Pre-Flight) AND at the **end of every reply** (Output Formatting).
-- **User Trigger Keywords:** `"double check"`, `"still needed"`, `"which chat"`, `"who do I give this to"`, `"archive or handoff"`, `"what do you expect from me"`, `"too many chats"`.
+- **User Trigger Keywords:** `"double check"`, `"still needed"`, `"which chat"`, `"who do I give this to"`, `"archive or handoff"`, `"what do you expect from me"`, `"too many chats"`, `"how did this happen"`, `"what happened exactly"`.
+
+## 2.1 Mandatory Root-Cause Forensic Protocol ("How Did This Happen?")
+Whenever the user asks `"how did this happen?"`, questions an error, or flags an identity/architectural deviation, the agent MUST immediately output a 3-part disclosure:
+1. **Exact Forensic Narrative:** Step-by-step chronological reconstruction of what occurred, false assumptions, and drift.
+2. **Key Lessons Learned:** Deep technical and behavioral insights derived from the failure.
+3. **Permanent Prevention System:** Exact programmatic, file-level, or procedural guardrails enacted in the repository in that turn to prevent recurrence.
+
+## 2.2 Asynchronous File-Backed Sprint Hand-Backs
+Sprint chats write formal hand-backs directly to `HANDOFF_STATE.md` under `## Active Sprint Hand-Back Queue`. Instead of forcing the user to copy-paste walls of text, provide a 1-line command for the Commander chat (e.g. `ingest sprint handoff and archive`). Commander reads the file directly, updates `docs/MASTER_PLAN_SYNC.json`, and archives the hand-back.
 
 ## 3. Mandatory Pre-Flight Protocol (On Every Incoming Prompt)
 1. **Temporal Codebase Drift Check (`AGENTS.md` §16.5):**

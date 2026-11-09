@@ -4,15 +4,43 @@ Boot: AGENTS.md (read fully, sections 0, 4, 18, 19, 20), docs/PRD_MASTER.md, wik
 Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/RainWorldEcology, src/Staging/RimWorldPsychology. Wiki: wiki/dwarf_fortress/, wiki/rain_world/, wiki/rimworld/.
 
 ## Status
-- Earlier staging chats (Universal Kinetic Striker, Acoustic Impedance/work-hardening, Minecraft Voxel REA) finished; their work graduated into Core (tests pass in Chimera.Tests). Nothing is pending from them as far as HANDOFF_STATE.md shows - verify before assuming.
+- **Unified Theory of Voxel Physics: COMPLETED.** Staged in `src/Staging/UnifiedPhysics/` with 14 passing xUnit tests in `UnifiedPhysicsTests.cs` and `UniversalPhysicsEngineTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox.
+- **Frontier C: DF Pressurized Hydrology & Structural Erosion: COMPLETED.** Staged in `src/Staging/DwarfFortress/Hydrology/` with 5 passing xUnit tests in `DfPressurizedHydrologyTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox with presentation plan.
+- **Design Lab Proving Ground Portal Launched:** Created `docs/dashboard/design_lab.html` and integrated into `docs/dashboard/index.html` with interactive feature dossiers and pre-built scenario blueprints.
+- Logged Incident #014, #020, and #021 in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` and codified the Tri-Council Alignment & Anti-Shortcut Review Mandate into `AGENTS.md §4`.
+- Tests: 497/497 PASSING (100% green across Chimera.Tests [425], Chimera.Staging.DwarfFortress.Tests [58], and Chimera.Staging.UnifiedPhysics [14]). Headless Godot boot exit code 0.
+- **Continuous 10Hz Hydrology & Interactive First-Person Editing: COMPLETED.** In `DesignLabWorld.cs`, continuous cellular automaton fluid stepping, dynamic head pressure telemetry, left-click block mining with immediate fluid release, right-click block building, and 6-material hotbar palette.
+- **Autonomous Headless Proof Harvester & Local Embodied Agent Bridge: COMPLETED.** Created `scripts/run_headless_visual_proof.ps1` producing verified in-game screenshots (`docs/dashboard/design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png`) in 3.5 seconds, and `scripts/agent_embodied_controller.py` for local Qwen 2.5-VL visual playtesting via Ollama.
+- **Fractional Fluid Height Meshing (1/7 to 7/7) Completed:**
+  - Implemented exact physical fluid depth calculations (`topY = cellY + (rawDepth / 7.0f)`) in `GreedyVoxelMesher.cs`.
+  - Added continuous corner vertex elevation smoothing (`GetFluidCornerElevation`) across adjacent fluid cells, completely eliminating vertical step artifacts between pools and spillways.
+  - Adjusted vertical side quads (North, South, East, West) to extend only from `topY` down to `cellY` (e.g. 14cm film for 1/7 depth) rather than full 1.0m gelatinous blocks.
+  - Enhanced `ChunkNeighborhood.cs` and `VoxelWorld.RemeshDirty` with horizontal diagonal neighbor sampling for 100% seamless boundary culling across chunk borders.
+  - Verified 0-byte steady-state GC allocation across chunk remeshing in `GreedyVoxelMesherFluidTests.cs`.
+  - Verified headless boot with exit code 0 on `Scenes/DesignLabWorld.tscn`.
+- **Proving Ground Fully Wired & Playable:**
+  - `launch_scenario_01.bat` created for instant 1-click launch from the desktop or dashboard.
+  - `[🔬 DESIGN LAB PROVING GROUND]` button wired directly into Godot's `MainMenu.cs`.
+  - Inline vector thumbnail embedded into `docs/dashboard/design_lab.html` (100% immune to `file://` CORS/security blocks).
+  - Headless boot verified: exit code 0 across both `MainMenu.tscn` and `DesignLabWorld.tscn`.
 - Definition of Done for staging: submit a candidate package to COMMANDER inbox: math + unmanaged structs + xUnit tests in the staging project + a one-paragraph presentation plan (what Godot will show). Core integration and Godot work happen under COMMANDER/sprints.
 
+## The Staging Visual Proving Ground & Pre-Built Scenario Mandate (REMEMBER / ALWAYS)
+- **Zero Abstract-Only Handoffs:** Pure C# unit tests in memory are NOT the finish line for staging.
+- **Dedicated Hub Testing Folder Hierarchy:** Every new feature MUST have an isolated folder in `docs/dashboard/design_lab/testing/<feature_name>/` containing:
+  1. `README.md`: Feature overview, what it does, how it works, what it upgrades/adds.
+  2. `scenario_environment.json`: Pre-constructed 3D environment layout (voxels, dimensions, materials, fluids).
+  3. `thumbnail.svg` or `thumbnail.png`: Environment visual thumbnail.
+- **Pre-Built Test Scenarios:** Pre-constructed environments (e.g. Dual Dam Reservoir: Dirt Dam vs Granite Dam; Pressurized U-Tube Siphon) so the user/tester never has to manually build test structures from scratch.
+- **Visual Verification & Proof:** Verification via screenshot capture and visual observation.
+- **Preemptive Learning:** When tests reveal an environment or visual gap, learn autonomously, adapt the testbed, and deliver an interactive setup.
+
 ## Next prototype ideas & Locked Design Blueprints (Codified - DO NOT FORGET)
-- **Frontier A: Rain World Den/Hibernation & Diluvian Hazard Cycle (`src/Staging/RainWorldEcology`)**
-  - *Design:* Autonomous creatures dynamically navigate 3D voxels to locate procedural den cavities when diluvian rain cycles or barometric drops trigger.
-  - *Math/Ecology:* Kleiber's metabolic scaling law ($B = M^{3/4}$) slows baseline energy burn during hibernation. Fear-aggression vectors decay/accumulate per tick.
-  - *Zero-Alloc Structs:* Unmanaged `EcologyDenState` bitfield, `CreatureDenMemory` unmanaged struct buffer in `Span<T>`.
-  - *Presentation Hook:* Godot creature den entry animation, ambient biometric resting sounds, rain threat HUD barometer.
+- **Frontier A: Occasional Natural Hazards & Animal Disaster Sensing (`src/Staging/RainWorldEcology`)** [NEXT IN QUEUE]
+  - *User Directive:* Rain World constant cyclic rain clocks and forced creature hibernation dens are EXCLUDED. The simulation features occasional emergent natural disasters; creatures possess disaster-sensing vectors (e.g. rising flood water triggers fleeing along elevation gradients to high ground; seismic acoustic rumbles trigger evacuating unstable overhangs).
+  - *Math/Ecology:* Rising water pressure/fluid depth ($\Delta P_{\text{fluid}} > 0$) triggers high-ground steering along the positive elevation gradient ($\nabla Y$ ascent vector). Seismic acoustic tremors trigger evacuating cantilever overhangs and unsupported ceilings toward grounded bedrock columns.
+  - *Zero-Alloc Structs:* Unmanaged `CreatureHazardSensorState` bitfield, `HazardEscapeVector` unmanaged struct buffer in `Span<T>`.
+  - *Presentation Hook:* Panicked animal vocalizations, frantic fleeing kinematic locomotion, dynamic water level HUD telemetry.
 
 - **Frontier B: RimWorld Need-Decay, Cavern Claustrophobia & Mental Breaks (`src/Staging/RimWorldPsychology`)**
   - *Design:* Continuous need curves (nourishment, rest, outdoor recreation, cavern headroom/claustrophobia) driving unmanaged FSM mental break thresholds.
@@ -20,11 +48,14 @@ Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/Rai
   - *Zero-Alloc Structs:* `ContinuousNeedCurve`, `MentalBreakAccumulator` (pure C# unmanaged memory).
   - *Presentation Hook:* Pawn thought bubble HUD icons, mood breakdown screen vignette, social fight floating kinetic spark particles.
 
-- **Frontier C: Dwarf Fortress Pressurized Hydrology & Structural Erosion (`src/Staging/DwarfFortress`)**
+- **Frontier C: Dwarf Fortress Pressurized Hydrology & Structural Erosion (`src/Staging/DwarfFortress`)** [STAGED & SUBMITTED TO COMMANDER]
   - *Design:* Dynamic hydrostatic head pressure ($P = \rho g h$) and Bernoulli fluid impact against vertical voxel walls, threatening cantilever overhangs and depositing silt.
   - *Math/Hydrology:* Hydrostatic momentum vectors, shear stress check against `MaterialYieldTensor` (weak dirt dams collapse under 3+ voxels of water head pressure).
   - *Zero-Alloc Structs:* `HydrostaticPressureChunkGrid` packed into fixed $16 \times 16 \times 16$ flat array.
   - *Presentation Hook:* Splashing volumetric fluid impact spray shader, wall cracking decal/stress visualization, dam blowout particulate burst.
 
 ## Inbox
-(none yet)
+- **[CRITICAL / USER MANDATE] Frontier A Re-Architecture (Anti-Den & Natural Disaster Sensing Mandate):**
+  - **Directive:** The user explicitly commanded: *"were not going to be using the den mechanic in this game, as there wont be the constant rain things hapening that happen in the rainworld game. we could have natureal disaters from time to time, and the animals could all flee to safe places however this is probably not very similar to program into the game. giving animals a natural disater sense. flooding = go to high ground etc"*.
+  - **Action Required:** DO NOT build artificial hibernation dens or cyclic rain timers. Re-architect Frontier A to model occasional natural disasters and dynamic creature hazard sensing (flooding $\to$ flee to high ground; seismic rumbles $\to$ evacuate overhangs).
+  - **Status:** Codified in `AGENTS.md §4`, `docs/RULES_REFERENCE.md §4`, and `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (Incident #020).

@@ -511,5 +511,32 @@ public static class MaterialRegistry
             tensileYield: 300f, tensileFracture: 800f, tensileStrainAtYield: 3000f,
             shearYield: 250f, shearFracture: 600f, shearStrainAtYield: 3000f,
             maxEdge: 0f), "Plump Helmet");
+
+        Register(new RawMaterialProperties(
+            MaterialId.WoodTowerCap, MaterialCategory.Organic,
+            solidDensity: 420f, specificHeat: 2500f, meltingPointK: 450f, boilingPointK: 600f,
+            impactYield: 35000f, impactFracture: 60000f, impactStrainAtYield: 400f,
+            compressiveYield: 35000f, compressiveFracture: 60000f, compressiveStrainAtYield: 400f,
+            tensileYield: 80000f, tensileFracture: 110000f, tensileStrainAtYield: 400f,
+            shearYield: 9000f, shearFracture: 18000f, shearStrainAtYield: 850f,
+            maxEdge: 1000f), "Tower Cap Wood");
+
+        Register(new RawMaterialProperties(
+            MaterialId.FloraSporeCap, MaterialCategory.Organic,
+            solidDensity: 300f, specificHeat: 3500f, meltingPointK: 350f, boilingPointK: 400f,
+            impactYield: 1500f, impactFracture: 3000f, impactStrainAtYield: 2000f,
+            compressiveYield: 1500f, compressiveFracture: 3000f, compressiveStrainAtYield: 2000f,
+            tensileYield: 1000f, tensileFracture: 2000f, tensileStrainAtYield: 2500f,
+            shearYield: 800f, shearFracture: 1600f, shearStrainAtYield: 2500f,
+            maxEdge: 0f), "Spore Cap");
+
+        Register(new RawMaterialProperties(
+            MaterialId.FloraBioluminescentFungus, MaterialCategory.Organic,
+            solidDensity: 280f, specificHeat: 3700f, meltingPointK: 340f, boilingPointK: 390f,
+            impactYield: 800f, impactFracture: 1800f, impactStrainAtYield: 2200f,
+            compressiveYield: 800f, compressiveFracture: 1800f, compressiveStrainAtYield: 2200f,
+            tensileYield: 500f, tensileFracture: 1200f, tensileStrainAtYield: 2800f,
+            shearYield: 400f, shearFracture: 900f, shearStrainAtYield: 2800f,
+            maxEdge: 0f), "Bioluminescent Fungus");
     }
 }

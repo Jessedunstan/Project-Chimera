@@ -16,6 +16,10 @@ public sealed class ChunkNeighborhood : IVoxelVolume
     private readonly VoxelChunk? _neighborPosY;
     private readonly VoxelChunk? _neighborNegZ;
     private readonly VoxelChunk? _neighborPosZ;
+    private readonly VoxelChunk? _neighborNegXNegZ;
+    private readonly VoxelChunk? _neighborPosXNegZ;
+    private readonly VoxelChunk? _neighborNegXPosZ;
+    private readonly VoxelChunk? _neighborPosXPosZ;
 
     public ChunkNeighborhood(
         VoxelChunk center,
@@ -24,7 +28,11 @@ public sealed class ChunkNeighborhood : IVoxelVolume
         VoxelChunk? neighborNegY = null,
         VoxelChunk? neighborPosY = null,
         VoxelChunk? neighborNegZ = null,
-        VoxelChunk? neighborPosZ = null)
+        VoxelChunk? neighborPosZ = null,
+        VoxelChunk? neighborNegXNegZ = null,
+        VoxelChunk? neighborPosXNegZ = null,
+        VoxelChunk? neighborNegXPosZ = null,
+        VoxelChunk? neighborPosXPosZ = null)
     {
         _center = center;
         _neighborNegX = neighborNegX;
@@ -33,6 +41,10 @@ public sealed class ChunkNeighborhood : IVoxelVolume
         _neighborPosY = neighborPosY;
         _neighborNegZ = neighborNegZ;
         _neighborPosZ = neighborPosZ;
+        _neighborNegXNegZ = neighborNegXNegZ;
+        _neighborPosXNegZ = neighborPosXNegZ;
+        _neighborNegXPosZ = neighborNegXPosZ;
+        _neighborPosXPosZ = neighborPosXPosZ;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -42,6 +54,35 @@ public sealed class ChunkNeighborhood : IVoxelVolume
         if ((uint)x < VoxelChunk.SizeX && (uint)y < VoxelChunk.SizeY && (uint)z < VoxelChunk.SizeZ)
         {
             return _center.GetVoxel(x, y, z);
+        }
+
+        // Horizontal diagonal neighbors
+        if (x < 0 && z < 0)
+        {
+            return _neighborNegXNegZ != null && (uint)y < VoxelChunk.SizeY
+                ? _neighborNegXNegZ.GetVoxel(x + VoxelChunk.SizeX, y, z + VoxelChunk.SizeZ)
+                : Voxel.Air;
+        }
+
+        if (x >= VoxelChunk.SizeX && z < 0)
+        {
+            return _neighborPosXNegZ != null && (uint)y < VoxelChunk.SizeY
+                ? _neighborPosXNegZ.GetVoxel(x - VoxelChunk.SizeX, y, z + VoxelChunk.SizeZ)
+                : Voxel.Air;
+        }
+
+        if (x < 0 && z >= VoxelChunk.SizeZ)
+        {
+            return _neighborNegXPosZ != null && (uint)y < VoxelChunk.SizeY
+                ? _neighborNegXPosZ.GetVoxel(x + VoxelChunk.SizeX, y, z - VoxelChunk.SizeZ)
+                : Voxel.Air;
+        }
+
+        if (x >= VoxelChunk.SizeX && z >= VoxelChunk.SizeZ)
+        {
+            return _neighborPosXPosZ != null && (uint)y < VoxelChunk.SizeY
+                ? _neighborPosXPosZ.GetVoxel(x - VoxelChunk.SizeX, y, z - VoxelChunk.SizeZ)
+                : Voxel.Air;
         }
 
         // -X neighbor

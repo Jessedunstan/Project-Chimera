@@ -13,8 +13,7 @@ namespace Chimera.Presentation.Godot.Camera;
 public enum CameraMode
 {
     CommanderOrbit,
-    HeroFirstPerson,
-    HeroThirdPerson
+    HeroFirstPerson
 }
 
 /// <summary>
@@ -49,10 +48,6 @@ public partial class CameraController : Node3D
     [Export] public float HeroJumpVelocity { get; set; } = 8.65f;    // ~1.33 blocks, cleanly clearing 1-block steps
     [Export] public float MouseSensitivity { get; set; } = 0.003f;
 
-    // --- Third-Person Chase Camera Parameters ---
-    [Export] public float ThirdPersonDistance { get; set; } = 4.2f;
-    [Export] public float MinThirdPersonDistance { get; set; } = 1.8f;
-    [Export] public float MaxThirdPersonDistance { get; set; } = 10.0f;
 
     /// <summary>
     /// Possession Ride-Along flag: when swapping to a pawn/hero, camera rides along with AI until user inputs movement/action.
@@ -67,8 +62,12 @@ public partial class CameraController : Node3D
 
     public KinematicBodyState KinematicBody => _kinematicBody;
     public bool IsGrounded => _kinematicBody.IsGrounded;
-    public Vector3 HeroPosition => HeroAvatar.GlobalPosition;
+    private Vector3 _lastValidHeroPosition = Vector3.Zero;
+    public Vector3 HeroPosition => (HeroAvatar != null && HeroAvatar.IsInsideTree())
+        ? (_lastValidHeroPosition = HeroAvatar.GlobalPosition)
+        : _lastValidHeroPosition;
     public Vector3 HeroVelocity => new(_kinematicBody.Velocity.X, _kinematicBody.Velocity.Y, _kinematicBody.Velocity.Z);
+    public Vector3 CommanderTarget => _commanderTarget;
 
     private HumanoidVoxelRigNode _heroRig = null!;
     private KinematicBodyState _kinematicBody;
@@ -96,7 +95,7 @@ public partial class CameraController : Node3D
         HeroAvatar.Name = "HeroAvatar";
         HeroAvatar.Position = new Vector3(8.0f, 70.0f, 8.0f);
 
-        // Articulated 3D Voxel Humanoid Rig for Third-Person & Commander views
+        // Articulated 3D Voxel Humanoid Rig for Commander view
         _heroRig = new HumanoidVoxelRigNode
         {
             Name = "HeroVoxelRig"
@@ -124,7 +123,7 @@ public partial class CameraController : Node3D
     }
 
     /// <summary>
-    /// Triggers a procedural right-arm strike/place swing visible in Third-Person and Commander views.
+    /// Triggers a procedural right-arm strike/place swing visible in Commander view.
     /// </summary>
     public void TriggerHeroActionSwing()
     {
@@ -133,17 +132,12 @@ public partial class CameraController : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        // Toggle camera modes with Tab, H, or F5 (Minecraft 3rd-person shortcut)
+        // Toggle camera modes between Hero First-Person and Commander Orbit with Tab, H, or F5
         if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
         {
-            if (keyEvent.Keycode == Key.Tab || keyEvent.Keycode == Key.H)
+            if (keyEvent.Keycode == Key.Tab || keyEvent.Keycode == Key.H || keyEvent.Keycode == Key.F5)
             {
                 CycleMode();
-                return;
-            }
-            if (keyEvent.Keycode == Key.F5)
-            {
-                ToggleFirstThirdPerson();
                 return;
             }
             if (keyEvent.Keycode == Key.L && Mode == CameraMode.CommanderOrbit)
@@ -171,20 +165,6 @@ public partial class CameraController : Node3D
         {
             if (@event is InputEventMouseButton mb && mb.Pressed)
             {
-                if (Mode == CameraMode.HeroThirdPerson && !Input.IsKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Ctrl))
-                {
-                    if (mb.ButtonIndex == MouseButton.WheelUp)
-                    {
-                        ThirdPersonDistance = Mathf.Clamp(ThirdPersonDistance - 0.5f, MinThirdPersonDistance, MaxThirdPersonDistance);
-                        return;
-                    }
-                    else if (mb.ButtonIndex == MouseButton.WheelDown)
-                    {
-                        ThirdPersonDistance = Mathf.Clamp(ThirdPersonDistance + 0.5f, MinThirdPersonDistance, MaxThirdPersonDistance);
-                        return;
-                    }
-                }
-
                 if (Input.MouseMode != Input.MouseModeEnum.Captured)
                 {
                     Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -198,12 +178,7 @@ public partial class CameraController : Node3D
 
     private void CycleMode()
     {
-        Mode = Mode switch
-        {
-            CameraMode.HeroFirstPerson => CameraMode.HeroThirdPerson,
-            CameraMode.HeroThirdPerson => CameraMode.CommanderOrbit,
-            _ => CameraMode.HeroFirstPerson
-        };
+        Mode = Mode == CameraMode.HeroFirstPerson ? CameraMode.CommanderOrbit : CameraMode.HeroFirstPerson;
         FollowingAI = false;
 
         if (Mode == CameraMode.CommanderOrbit)
@@ -213,14 +188,6 @@ public partial class CameraController : Node3D
 
         ApplyModeCursorAndAvatarVisibility();
         GD.Print($"Camera Mode switched to: {Mode}");
-    }
-
-    private void ToggleFirstThirdPerson()
-    {
-        Mode = Mode == CameraMode.HeroFirstPerson ? CameraMode.HeroThirdPerson : CameraMode.HeroFirstPerson;
-        FollowingAI = false;
-        ApplyModeCursorAndAvatarVisibility();
-        GD.Print($"Camera Mode toggled (F5): {Mode}");
     }
 
     private void ApplyModeCursorAndAvatarVisibility()
@@ -236,7 +203,7 @@ public partial class CameraController : Node3D
 
         if (_heroRig != null)
         {
-            _heroRig.Visible = Mode != CameraMode.HeroFirstPerson;
+            _heroRig.Visible = Mode == CameraMode.CommanderOrbit;
         }
     }
 
@@ -426,12 +393,20 @@ public partial class CameraController : Node3D
 
     public void SetHeroPosition(Vector3 position)
     {
+        _lastValidHeroPosition = position;
         HeroAvatar.GlobalPosition = position;
         _commanderTarget = position;
         _kinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(position.X, position.Y, position.Z),
             halfExtents: new SVector3(PlayerWidth * 0.5f, PlayerHeight * 0.5f, PlayerWidth * 0.5f)
         );
+    }
+
+    public void SetHeroOrientation(float yawRad, float pitchRad = 0.0f)
+    {
+        _heroYaw = yawRad;
+        _heroPitch = pitchRad;
+        UpdateCameraTransform();
     }
 
     private void UpdateCameraTransform()
@@ -457,28 +432,6 @@ public partial class CameraController : Node3D
             // First Person: Camera placed at canonical Minecraft Java eye height (1.38m above feet)
             Vector3 eyePos = HeroAvatar.GlobalPosition + new Vector3(0f, PlayerEyeHeight, 0f);
             Camera.GlobalPosition = eyePos;
-            Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
-        }
-        else if (Mode == CameraMode.HeroThirdPerson)
-        {
-            // Third Person: Over-the-shoulder / chase camera looking at hero head pivot with voxel spring-arm anti-clipping
-            Vector3 pivotPos = HeroAvatar.GlobalPosition + new Vector3(0f, PlayerEyeHeight + 0.22f, 0f);
-            var rotBasis = Basis.FromEuler(new Vector3(_heroPitch, _heroYaw, 0f));
-            Vector3 lookForward = -rotBasis.Z; // Direction player is aiming
-            Vector3 backDir = -lookForward;    // Direction from pivot toward third-person camera
-
-            float actualDist = ThirdPersonDistance;
-            if (VoxelWorld != null)
-            {
-                var rayOrigin = new SVector3(pivotPos.X, pivotPos.Y, pivotPos.Z);
-                var rayDir = new SVector3(backDir.X, backDir.Y, backDir.Z);
-                if (VoxelRaycast.Cast(VoxelWorld, rayOrigin, rayDir, ThirdPersonDistance, out var hit))
-                {
-                    actualDist = MathF.Max(0.65f, hit.Distance - 0.35f);
-                }
-            }
-
-            Camera.GlobalPosition = pivotPos + (backDir * actualDist);
             Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
         }
     }

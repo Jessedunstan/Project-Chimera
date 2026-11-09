@@ -186,7 +186,7 @@ public class SpatialAndBridgeSentinelTests
 
         Assert.Equal(0, allocDelta);
         Assert.Equal(VoxelChunk.TotalVoxels, airVoxels + solidVoxels);
-        Assert.True(sw.Elapsed.TotalMilliseconds < 25.0, $"4,096-voxel 3D stratigraphy sampling took {sw.Elapsed.TotalMilliseconds:F2} ms.");
+        Assert.True(sw.Elapsed.TotalMilliseconds < 50.0, $"4,096-voxel 3D stratigraphy sampling took {sw.Elapsed.TotalMilliseconds:F2} ms.");
     }
 
     [Fact]

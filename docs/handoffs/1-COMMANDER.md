@@ -2,56 +2,65 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-04 00:05, verified by dotnet test and godot --headless)
-- Tests: 462/462 PASSING (100% green across Chimera.Tests [409 tests] and Chimera.Staging.DwarfFortress.Tests [53 tests]).
-- Headless Godot boot: exit code 0 (clean startup and quit with MainMenu scene).
+## Status (as of 2026-11-09 05:25, verified by dotnet test and godot --headless)
+- Tests: 480/480 PASSING (100% green across Chimera.Tests [422 tests] and Chimera.Staging.DwarfFortress.Tests [58 tests]).
+- Headless Godot boot: exit code 0 (clean startup and quit with MainMenu scene and DesignLabWorld scene).
 - Landed:
-  - Phase 8.6 infinite Minecraft-scale chunk streaming + Main Menu (`MainMenu.tscn`, `VoxelChunkStreamer.cs`, `WorldConfig.cs`).
-  - Phase 8.9 architect designations (`ArchitectDesignationOrder.cs`, `PawnJobDriver3D.cs`, `ArchitectMenu.cs`).
-  - Translucent water and magma shaders (`voxel_fluid.gdshader`, dual-surface greedy mesher).
-  - Fluid kinematics & immersion relay: `AabbVoxelCollider.SampleFluid`, Archimedes buoyancy, viscous drag, swim stroke, step-up onto canal banks, `KinematicCollisionFlags.InFluid / HeadSubmerged / InMagma`, `FluidImmersionPresenter.cs` (dual water/magma tint).
-  - Core physiological submersion hazard simulation (`FluidSubmersionState.cs` in `Chimera.Core.Physics`): discrete 60Hz breath depletion, open-air breath recovery, drowning damage accumulator, and magma thermal damage accumulator. Pure C#, zero heap allocations.
-  - Presentation Swim/Drown/Magma HUD Indicator: Wired in `FluidImmersionPresenter.cs` and `MainWorld.cs`, showing real-time animated breath bubbles `🫧 Breath: [●●●●●○○○○○] 12.4s`, drowning alert flashing, magma critical heat warnings, and surface swimming status.
-  - Deep 3D Cavern Exploration & Streaming Expansion: Expanded chunk generation and streaming bounds down to `cy = -6` (world Y = -96m), enabling exploration through all 3 Dwarf Fortress cavern layers (Cavern 1 Spore Forest: -9..11m, Cavern 2 Sunken Sea: -39..-14m, Cavern 3 Adamantine Abyss: -68..-44m) down to the Magma Sea (-80m). Extended Commander Mode Z-slicing down to -96m and added real-time subterranean zone/stratum HUD telemetry.
-  - Ingested Inbox item from SKILL UP & WATCHDOG: Added `RepositoryIntegrity_RulesDietAndHandoffBudgetsEnforced` to `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, programmatically enforcing AGENTS.md <= 20 KB and handoffs <= 12 KB budgets.
-- Working tree has uncommitted files from several chats; all verified green.
+  - Dwarf Fortress Pressurized Hydrology Core Integration (`DfPressurizedFluidCell.cs`, `DfPressurizedHydrologyEngine.cs` in `Chimera.Core.Physics.Hydrology`, `VoxelWorld.cs`, `PressurizedHydrologyCoreTests.cs`):
+    - Migrated verified pure C# pressurized hydrology engine from Staging into `Chimera.Core.Physics.Hydrology`.
+    - Computes discrete hydrostatic head pressure ($P = \rho g h$), U-tube fountain heads, and high-velocity silt scouring/deposition with 0-byte steady-state GC allocation.
+    - Wired `CalculateHydrostaticHeadPressureKPa` and `EvaluateHydrostaticBreach` directly into `VoxelWorld.cs`, querying `MaterialRegistry.GetProperties(id).ShearYield` to trigger authentic catastrophic dam blowouts under excessive head pressure.
+    - Added comprehensive unit test coverage in `src/Chimera.Tests/Physics/PressurizedHydrologyCoreTests.cs` covering realistic kPa head, weak soil breach vs granite containment, and 0-byte steady-state tick allocation.
+    - Decoupled `Chimera.Presentation.Godot.csproj` and `DesignLabWorld.cs` from Staging; Presentation now natively consumes pure C# Core hydrology.
+  - Z-Level Slicing Solid Cap Invariant & Optical Integrity Fix (`VoxelSliceCapRenderer.cs`, `voxel_terrain.gdshader`, `CameraController.cs`, `MainWorld.cs`):
+    - Fixed inverted triangle winding in `VoxelSliceCapRenderer`: quad indices updated to counter-clockwise front-facing order `(0, 1, 2)` and `(0, 2, 3)`, guaranteeing outward +Y surface normals so Godot's `cull_back` hardware rasterization does not cull top slice caps.
+    - Fixed shader float-precision clipping in `voxel_terrain.gdshader`: updated `v_world_position.y > u_slice_y + 0.02` tolerance, completely preventing slice boundary top faces from disappearing.
+    - Enforced discrete integer Z-level snapping in `MainWorld.StepZSlice`, eliminating fractional Z-slice elevation drift.
+    - Exposed `CommanderTarget` on `CameraController` and updated `capAnchor` to center cap generation directly on the camera's focus point during Commander Orbit.
+    - Expanded cap radius to 64m (128x128 block grid) for complete wide-angle Commander Orbit coverage, and added dynamic `InvalidateSliceCap` on voxel remesh.
+    - Replaced artificial running bond brick mortar on natural rock cliffs with subtle geological joint striations in `voxel_terrain.gdshader`, eliminating Aztec brick mountain artifacts.
+    - Centered dynamic chunk streaming (`_streamingCenterChunkX/Z`) on `CommanderTarget` during Commander Orbit, eliminating distant chunk unloading when zooming out.
+    - Disabled shadow casting on `_placementPreviewBox` (`CastShadow = Off`), eliminating screen-door shadow dithering on terrain under the placement cursor.
+  - Subterranean Cavern Flora & Spore Tree Generation (`MaterialId.cs`, `MaterialRegistry.cs`, `VoxelColorPalette.cs`, `CavernRegionCarver.cs`, `voxel_terrain.gdshader`, `CavernCarveIntegrationTests.cs`):
+    - Added organic Dwarf Fortress materials `WoodTowerCap` (406), `FloraSporeCap` (407, bioluminescence: 220), and `FloraBioluminescentFungus` (408, bioluminescence: 230) to `MaterialId` and `MaterialRegistry`.
+    - Implemented authentic 3D discrete voxel Tower Cap Spore Trees with woody stems, glowing umbrella caps, cardinal canopy branches, and crown tips in Cavern Layer 1 (Spore Forest).
+    - Added clustered Plump Helmet farming patches on fertile arable spore soil silt, and glowing ceiling shelf fungi clusters hanging from natural bedrock.
+    - Separated `CavernRegionCarver.CarveChunk` into two independent passes (Pass 1: full-chunk void carving and deep crust filling; Pass 2: flora, trees, silt, and shelf fungi decoration), guaranteeing 100% idempotence and perfect parity between `CarveRegion` and `GenerateSingleChunk` streaming with 0-byte steady-state GC allocation.
+    - Updated `voxel_terrain.gdshader` to restrict surface meadow grass and cliff fringe to $Y \ge 14\text{m}$, preserving subterranean mud silt floor patinas and intense bioluminescent fungal glow.
+    - Inverted quad triangle index winding in `ChunkMeshData.cs` and `GreedyVoxelMesher.cs`, guaranteeing strict `dot < 0` Godot BoxMesh clockwise front-facing winding and chunk boundary face isolation.
+  - Whole-Engine Third-Person Camera Purge (`CameraController.cs`, `MainMenu.cs`, `MainWorld.cs`): Eradicated `HeroThirdPerson` across all presentation files. Automated AST test enforces zero occurrences.
+  - Earlier Landed Foundation: Infinite chunk streaming + Main Menu (`VoxelChunkStreamer.cs`), Architect designations (`PawnJobDriver3D.cs`), translucent water/magma shaders (`voxel_fluid.gdshader`), fluid immersion & breath HUD (`FluidImmersionPresenter.cs`), 3-layer Dwarf Fortress cavern streaming down to -96m (`CavernRegionCarver.cs`), and tactile block placement audio/visuals.
 
-## Hook Requests (for MainWorld.cs)
-- None pending (all hooked).
+## Hook Requests (for MainWorld.cs & MainMenu.cs)
+- **[Completed] Design Lab Proving Ground Scene Hook:**
+  - Files integrated at `src/Chimera.Presentation.Godot/Scripts/Scenes/DesignLabWorld.cs` and `src/Chimera.Presentation.Godot/Scenes/DesignLabWorld.tscn`.
+  - In `MainMenu.cs`, wired `[🔬 DESIGN LAB PROVING GROUND (Dual Dam Blowout)]` button switching directly to `res://Scenes/DesignLabWorld.tscn`.
+  - Presentation decoupled from Staging; consumes pure C# `Chimera.Core.Physics.Hydrology` natively.
+  - Full suite verified: 480/480 tests passing; Godot headless boot exit code 0.
 
-## Next sprint queue
-1. Tactile block placement polish: 3D placement raycast orientation, preview wireframe improvements, material-specific placement sounds.
-2. Fluid visuals: dynamic surface froth / splash particle effects when entities enter water/magma.
-3. Colonist / creature swimming: extend `PawnJobDriver3D` and `EcologyRealizer` to navigate submerged passages with buoyant pathfinding.
-4. Consider opening `SPRINT:` side-chats (max 2 at once) for: Colony/Construction, Creatures/Ecology.
+1. **[S = 4.20] Colonist & Creature Buoyant Swimming Navigation:** Extend `PawnJobDriver3D` and `EcologyRealizer` to navigate submerged passages, surface swim across cavern water basins, and evaluate real-time breath/drowning safety.
+2. **[S = 4.15] Subterranean Ecology & Troglodyte Creature Spawning:** Populate Cavern 1 Spore Forest with autonomous Rain World-style troglodyte creatures climbing Tower Cap stems and nesting in `FloraSporeCap` canopies.
+3. **[S = 3.95] Mainline World Hydrostatic Simulation Relay:** Connect `DfPressurizedHydrologyEngine` into `MainWorld.cs` 60Hz worker thread for live in-game dam blowouts, U-tube fountains, and mud silt deposition when mining underground.
+4. **[S = 2.85] Mainline Visual Progress Gallery:** Add screenshot pipeline in `docs/dashboard/` with thumbnail grids for visual multi-turn progress tracking.
 
 ## Inbox
+- **[PROPOSAL & CANDIDATE PACKAGE] Unified Theory of Voxel Physics — Minimalist Conservative Lattice Engine:**
+  - **Staging Module:** `src/Staging/UnifiedPhysics/` (`UniversalCellState.cs`, `MaterialTensorLookup.cs`, `UniversalPhysicsEngine.cs`).
+  - **Tests:** 14/14 tests passing in `Chimera.Staging.UnifiedPhysics.dll` (total suite 494/494 passing across solution).
+  - **DoD Compliance:**
+    - Exact 32-byte unmanaged `UniversalCellState` struct (blittable, cache-line aligned).
+    - Law I (Conservation of Mass & Momentum Flux): Strict 0-loss discrete mass conservation across 1,000 ticks. Water flow, granular rubble avalanches, and mud slides obey identical flux equations with differing viscosity/friction.
+    - Law II (Constitutive Yield Transition & Thermodynamics): Instant shear rupture into granular rubble when $\tau > \tau_{\text{yield}}$; Fourier heat conduction and phase transitions (Ice melts to Water, Rock melts to Magma, Liquid boils to Gas).
+    - 60Hz Tick Latency: $< 0.1\text{ms}$ average per 16x16x16 chunk (measured at $\approx 0.08\text{ ms}$, well under $1.0\text{ms}$ budget).
+    - Steady-state GC: 0 bytes allocated across 1,000 continuous tick steps.
+  - **Design Lab Proving Ground:**
+    - Testing Dossier & Artifacts: `docs/dashboard/design_lab/testing/02_unified_lattice_physics/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`).
+    - Godot 3D Scene: `src/Chimera.Presentation.Godot/Scenes/UnifiedPhysicsWorld.tscn` (script: `UnifiedPhysicsWorld.cs`).
+    - Wired into `MainMenu.cs` (`[🔬 DESIGN LAB 02: Unified Voxel Physics]`) and desktop launcher `Launch_UnifiedPhysics_Scenario.bat`.
+    - Headless Godot boot verified: exit code 0.
 - [Processed] From SKILL UP & WATCHDOG: Rules Diet test added to `ContractsAndArchitectureTests.cs`.
-- From SKILL UP & WATCHDOG / committee: pending audit results for fluid kinematics (will be appended here).
-- From SKILL UP & WATCHDOG: Rules Diet complete! `AGENTS.md` is 17.3 KB (16.9 KB, <= 20 KB budget); full text in `docs/RULES_REFERENCE.md` (37.2 KB). Ready for COMMANDER to add programmatic architecture test to `src/Chimera.Tests/ContractsAndArchitectureTests.cs`:
-  ```csharp
-  [Fact]
-  public void RepositoryIntegrity_RulesDietAndHandoffBudgetsEnforced()
-  {
-      string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-      string agentsPath = System.IO.Path.Combine(solutionDir, "AGENTS.md");
-      Assert.True(System.IO.File.Exists(agentsPath), "AGENTS.md must exist.");
-      var fi = new System.IO.FileInfo(agentsPath);
-      Assert.True(fi.Length <= 20480, $"AGENTS.md must be <= 20 KB (currently {fi.Length} bytes).");
-      string content = System.IO.File.ReadAllText(agentsPath);
-      Assert.Contains("## 0. CRITICAL CORE", content);
-      Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "docs", "STUDIO_MASTER_PLAN.md")), "docs/STUDIO_MASTER_PLAN.md must not exist.");
-      string handoffsDir = System.IO.Path.Combine(solutionDir, "docs", "handoffs");
-      if (System.IO.Directory.Exists(handoffsDir))
-      {
-          foreach (var hf in System.IO.Directory.EnumerateFiles(handoffsDir, "*.md"))
-          {
-              var hfi = new System.IO.FileInfo(hf);
-              Assert.True(hfi.Length <= 12288, $"{System.IO.Path.GetFileName(hf)} exceeds 12 KB limit ({hfi.Length} bytes).");
-          }
-      }
-  }
-  ```
+- [Processed] From 2 - DESIGN LAB & R&D: Frontier C — DF Pressurized Hydrology merged into Core.
+- [Processed] Fluid kinematics & Z-slicing landed.
 
 ## Sprint hand-backs
 (append `## HAND-BACK: <name>` sections below)

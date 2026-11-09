@@ -1,4 +1,4 @@
-namespace Chimera.Core.Macro.Materials;
+﻿namespace Chimera.Core.Macro.Materials;
 
 /// <summary>
 /// Strongly-typed 16-bit identifier for Dwarf Fortress raw materials.
@@ -91,6 +91,9 @@ public enum MaterialId : ushort
     WoodOak = 400,
     WoodPine = 401,
     FloraPlumpHelmet = 405,
+    WoodTowerCap = 406,
+    FloraSporeCap = 407,
+    FloraBioluminescentFungus = 408,
     Bone = 410,
     LiquidWater = 420,
     SolidIce = 421,

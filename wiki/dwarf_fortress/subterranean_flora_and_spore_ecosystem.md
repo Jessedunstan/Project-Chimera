@@ -39,9 +39,17 @@ Dwarf subterranean agriculture thrives strictly in subterranean darkness on mudd
 
 In the 3 deep cavern layers, fungal spores grow into colossal tree-sized organisms:
 
-### 3.1 Species Classification
-1. **Tower Cap (`CapWhite`):**
-   - Abundant in Cavern 1. White mushroom wood with high elasticity.
+### 3.1 Landed Implementation & Voxel Architecture
+- **Voxel Primacy & Discrete Mechanics:** Tower Cap trees exist as real discrete voxels in `VoxelWorld` with authentic `MaterialId` (`WoodTowerCap` = 406, `FloraSporeCap` = 407). No primitive mesh mockups.
+- **Physical Woody Stem:** 3 to 4-block-tall vertical stipe of `WoodTowerCap` (`solidDensity: 420 kg/m³`, shear yield 9 kPa, pale ivory-white albedo `(0.88, 0.85, 0.78)`).
+- **Luminescent Spore Canopy:** Umbrella mushroom cap disk of `FloraSporeCap` with 4 cardinal branches (`bioluminescence: 210..220`) and an elevated crown tip (`bioluminescence: 240`), emitting deep cyan-teal glow `(0.12, 0.75, 0.65)`.
+- **Clustered Farming Patches:** Wild Plump Helmets (`FloraPlumpHelmet` = 405) sprout in clusters on `ArableSporeSoil` silt floors.
+- **Ceiling & Wall Shelf Fungi:** `FloraBioluminescentFungus` (408) clings to natural solid bedrock ceilings and Sunken Sea shores (`bioluminescence: 220..230`), illuminating subterranean caverns in vivid emerald-cyan light.
+- **Deterministic & Zero-Alloc:** Executed by `CavernRegionCarver.CarveChunk` across separated Pass 1 (void carving) and Pass 2 (flora decoration), allocating 0 bytes on the managed heap with 100% idempotence.
+
+### 3.2 Species Classification
+1. **Tower Cap (`WoodTowerCap`):**
+   - Abundant in Cavern 1 (Spore Forest). White mushroom wood with high elasticity.
    - Primary timber source for deep subterranean fortresses.
 2. **Goblin Cap (`CapCrimson`):**
    - Found in Caverns 1 and 2. Deep crimson fibrous trunk.

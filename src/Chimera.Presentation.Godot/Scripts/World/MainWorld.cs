@@ -230,6 +230,12 @@ public partial class MainWorld : Node3D
 
     private MeshInstance3D? _placementPreviewBox;
     private StandardMaterial3D? _previewMaterial;
+    private AudioStreamPlayer? _placementAudioPlayer;
+    private GpuParticles3D? _fluidSplashParticles;
+    private ParticleProcessMaterial? _waterSplashMaterial;
+    private ParticleProcessMaterial? _magmaSplashMaterial;
+    private bool _lastHeroInFluid;
+    private bool _lastHeroInMagma;
 
     public override void _Ready()
     {
@@ -493,6 +499,7 @@ public partial class MainWorld : Node3D
 
         // Initialize Z-slice to full sky ceiling (256.0f) so 100% of surface hills, grass, and mountains are solid on boot;
         // pressing Q / PageDown in Commander Mode automatically snaps to local surface elevation and slices into subterranean rock
+        _voxelPresentation.VoxelWorldVolume = _voxelWorld;
         _currentSliceY = 256.0f;
         _voxelPresentation.SetSliceY(_currentSliceY);
 
@@ -555,8 +562,10 @@ public partial class MainWorld : Node3D
         _directorOrchestrator = new DirectorOrchestrator(_narrativeEventSink, new OllamaClient(), DirectorMode.OllamaWithProceduralFallback);
         _directorOrchestrator.OnPerformanceScriptProduced += OnDirectorPerformanceScript;
 
-        // 8. 3D Voxel Placement Preview Wireframe Cursor
+        // 8. 3D Voxel Placement Preview Wireframe Cursor, Audio & Splash Particles
         SetupPlacementPreview();
+        SetupPlacementAudio();
+        SetupFluidSplashParticles();
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();
@@ -580,7 +589,7 @@ public partial class MainWorld : Node3D
         env.Sky = sky;
         env.AmbientLightSource = global::Godot.Environment.AmbientSource.Sky;
         env.AmbientLightColor = new Color(0.85f, 0.90f, 0.98f);
-        env.AmbientLightEnergy = 0.65f;
+        env.AmbientLightEnergy = 0.38f;
         env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
         env.SsaoEnabled = true;
 
@@ -604,7 +613,7 @@ public partial class MainWorld : Node3D
             Name = "SunLight",
             RotationDegrees = new Vector3(-45.0f, 40.0f, 0.0f),
             LightColor = new Color(1.0f, 0.96f, 0.90f),
-            LightEnergy = 1.3f,
+            LightEnergy = 0.95f,
             ShadowEnabled = true,
             ShadowBias = 0.04f,
             ShadowNormalBias = 1.2f,
@@ -975,7 +984,13 @@ public partial class MainWorld : Node3D
             return; // Inhibit game interactions while paused
         }
 
-        // 0b. Open Menus via Key E
+        // 0b. Universal Dwarf Fortress Z-Level Slicing (Ctrl+Wheel, PageUp/Down, Q/E in Commander, Ctrl+Q/E in Hero)
+        if (HandleZSliceInput(@event))
+        {
+            return;
+        }
+
+        // 0c. Open Menus via Key E
         if (@event is InputEventKey eKey && eKey.Pressed && !eKey.Echo && eKey.Keycode == Key.E)
         {
             if (GameManager.IsCreativeMode)
@@ -990,25 +1005,6 @@ public partial class MainWorld : Node3D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
-            {
-                // In Commander Mode, E steps Z-slice UP (Dwarf Fortress stratigraphy cut)
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -64.0f, 256.0f);
-                _voxelPresentation?.SetSliceY(_currentSliceY);
-                _lastMiningFeedback = $"Z-Slice (Up): Y = {_currentSliceY:F0}m [Dwarf Fortress Slicing]";
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-        }
-
-        // 0c. Key Q in Commander Mode: Step Z-slice DOWN
-        if (@event is InputEventKey qKey && qKey.Pressed && !qKey.Echo && qKey.Keycode == Key.Q && _cameraController?.Mode == CameraMode.CommanderOrbit)
-        {
-            _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -64.0f, 256.0f);
-            _voxelPresentation?.SetSliceY(_currentSliceY);
-            _lastMiningFeedback = $"Z-Slice (Down): Y = {_currentSliceY:F0}m [Dwarf Fortress Slicing]";
-            GetViewport().SetInputAsHandled();
-            return;
         }
 
         // 0d. Background Music Controls ([M] Mute, [N] Next, [[] Vol-, []] Vol+)
@@ -1129,53 +1125,7 @@ public partial class MainWorld : Node3D
             }
         }
 
-        // 1. Z-Level Slice Controls (Q / E or PageUp / PageDown or Ctrl + MouseWheel in Commander Mode)
-        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && _cameraController?.Mode == CameraMode.CommanderOrbit)
-        {
-            if (keyEvent.Keycode == Key.Pageup || keyEvent.Keycode == Key.E)
-            {
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -96.0f, 256.0f);
-                _voxelPresentation?.SetSliceY(_currentSliceY);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            else if (keyEvent.Keycode == Key.Pagedown || keyEvent.Keycode == Key.Q)
-            {
-                if (_currentSliceY > 220.0f && _cameraController != null)
-                {
-                    int localSurfY = _stratigraphy.GetSurfaceElevation((int)_cameraController.HeroPosition.X, (int)_cameraController.HeroPosition.Z);
-                    _currentSliceY = localSurfY + 2.0f;
-                }
-                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -96.0f, 256.0f);
-                _voxelPresentation?.SetSliceY(_currentSliceY);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-        }
-        else if (@event is InputEventMouseButton mbWheel && mbWheel.Pressed && (mbWheel.CtrlPressed || Input.IsKeyPressed(Key.Ctrl)))
-        {
-            if (mbWheel.ButtonIndex == MouseButton.WheelUp)
-            {
-                _currentSliceY = Mathf.Clamp(_currentSliceY + 1.0f, -96.0f, 256.0f);
-                _voxelPresentation?.SetSliceY(_currentSliceY);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            else if (mbWheel.ButtonIndex == MouseButton.WheelDown)
-            {
-                if (_currentSliceY > 220.0f && _cameraController != null)
-                {
-                    int localSurfY = _stratigraphy.GetSurfaceElevation((int)_cameraController.HeroPosition.X, (int)_cameraController.HeroPosition.Z);
-                    _currentSliceY = localSurfY + 2.0f;
-                }
-                _currentSliceY = Mathf.Clamp(_currentSliceY - 1.0f, -96.0f, 256.0f);
-                _voxelPresentation?.SetSliceY(_currentSliceY);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-        }
-
-        // 2. Interactive Voxel Mining & Placing in 3D
+        // 1. Interactive Voxel Mining & Placing in 3D
         if (@event is InputEventMouseButton mb && mb.Pressed)
         {
             if (_cameraController?.Camera != null)
@@ -1200,9 +1150,7 @@ public partial class MainWorld : Node3D
                 {
                     origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
                     dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
-                    maxDist = _cameraController.Mode == CameraMode.HeroThirdPerson
-                        ? 10.0f + _cameraController.ThirdPersonDistance
-                        : 10.0f;
+                    maxDist = 10.0f;
                     if (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right)
                     {
                         _cameraController.TriggerHeroActionSwing();
@@ -1306,6 +1254,7 @@ public partial class MainWorld : Node3D
                         if (customMat != MaterialId.None)
                         {
                             _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, customMat, IsMine: false));
+                            _placementAudioPlayer?.Play();
                             string matName = MaterialRegistry.GetMaterialName(customMat);
                             _lastMiningFeedback = $"Constructed {matName} at ({placeX}, {placeY}, {placeZ}) [Placement]";
                             return;
@@ -1322,6 +1271,7 @@ public partial class MainWorld : Node3D
                             if (hasMudSilt || isSoil)
                             {
                                 _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.FloraPlumpHelmet, IsMine: false));
+                                _placementAudioPlayer?.Play();
                                 string floorDesc = hasMudSilt ? $"Mud Silt ({floorVoxel.CustomData.MudSilt})" : $"Soil ({floorVoxel.Material})";
                                 _lastMiningFeedback = $"Planted Plump Helmet crop at ({placeX}, {placeY}, {placeZ}) on {floorDesc} floor! [Subterranean Agriculture]";
                                 GD.Print($"[Chimera.Agriculture] Planted Plump Helmet at ({placeX},{placeY},{placeZ}) on {floorDesc} floor.");
@@ -1349,12 +1299,130 @@ public partial class MainWorld : Node3D
                             };
 
                             _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
+                            _placementAudioPlayer?.Play();
                             _lastMiningFeedback = $"Constructed {buildMat} at ({placeX}, {placeY}, {placeZ}) [Fortification Construction]";
                         }
                     }
                 }
             }
         }
+    }
+
+    private bool HandleZSliceInput(InputEvent @event)
+    {
+        // 1. Mouse Wheel Z-Slicing with Ctrl (works in both Hero First-Person and Commander Orbit)
+        if (@event is InputEventMouseButton mbWheel && mbWheel.Pressed)
+        {
+            bool isCtrl = mbWheel.CtrlPressed || Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl);
+
+            if (isCtrl)
+            {
+                if (mbWheel.ButtonIndex == MouseButton.WheelUp)
+                {
+                    StepZSlice(1.0f);
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+                else if (mbWheel.ButtonIndex == MouseButton.WheelDown)
+                {
+                    StepZSlice(-1.0f);
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+            }
+        }
+
+        // 2. Keyboard Z-Slicing (PageUp/PageDown, Q/E in Commander, Ctrl+Q/E in Hero)
+        if (@event is InputEventKey navKey && navKey.Pressed && !navKey.Echo)
+        {
+            bool isCtrl = navKey.CtrlPressed || Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl);
+
+            if (navKey.Keycode == Key.Pageup)
+            {
+                StepZSlice(1.0f);
+                GetViewport().SetInputAsHandled();
+                return true;
+            }
+            else if (navKey.Keycode == Key.Pagedown)
+            {
+                StepZSlice(-1.0f);
+                GetViewport().SetInputAsHandled();
+                return true;
+            }
+            else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
+            {
+                if (navKey.Keycode == Key.E)
+                {
+                    StepZSlice(1.0f);
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+                else if (navKey.Keycode == Key.Q)
+                {
+                    StepZSlice(-1.0f);
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+            }
+            else if (_cameraController?.Mode != CameraMode.CommanderOrbit && isCtrl)
+            {
+                if (navKey.Keycode == Key.E)
+                {
+                    StepZSlice(1.0f);
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+                else if (navKey.Keycode == Key.Q)
+                {
+                    StepZSlice(-1.0f);
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private void StepZSlice(float delta)
+    {
+        if (delta < 0.0f) // Slicing downwards into terrain
+        {
+            if (_currentSliceY >= 200.0f && _cameraController != null)
+            {
+                // Anchor to 4 blocks above hero feet (integer snapped) so the roof is sliced while keeping the player visible
+                float heroY = _cameraController.HeroPosition.Y;
+                _currentSliceY = MathF.Floor(heroY) + 4.0f;
+            }
+            else
+            {
+                _currentSliceY = Mathf.Clamp(MathF.Floor(_currentSliceY) - 1.0f, -96.0f, 256.0f);
+            }
+            _lastMiningFeedback = $"Z-Slice (Down): Y = {_currentSliceY:F0}m [Dwarf Fortress Stratigraphy Cut]";
+        }
+        else // Slicing upwards
+        {
+            if (_currentSliceY < 200.0f && _cameraController != null && _currentSliceY >= _cameraController.HeroPosition.Y + 16.0f)
+            {
+                _currentSliceY = 256.0f;
+                _lastMiningFeedback = "Z-Slice: Full Elevation Uncapped (Y = 256m)";
+            }
+            else
+            {
+                _currentSliceY = Mathf.Clamp(MathF.Floor(_currentSliceY) + 1.0f, -96.0f, 256.0f);
+                _lastMiningFeedback = $"Z-Slice (Up): Y = {_currentSliceY:F0}m [Dwarf Fortress Stratigraphy Cut]";
+            }
+        }
+
+        _voxelPresentation?.SetSliceY(_currentSliceY);
+        if (_voxelPresentation != null && _cameraController != null)
+        {
+            var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
+                ? _cameraController.CommanderTarget
+                : _cameraController.HeroPosition;
+            _voxelPresentation.UpdateSliceCap(_currentSliceY, capAnchor);
+        }
+        GD.Print($"[Chimera.Slice] Active Z-Slice adjusted to Y = {_currentSliceY:F1}m (delta: {delta:F1}).");
     }
 
     private void StartSimulationWorker()
@@ -1786,7 +1854,7 @@ public partial class MainWorld : Node3D
         if (_cameraController != null && !_isPaused)
         {
             var camPos = _cameraController.Mode == CameraMode.CommanderOrbit
-                ? _cameraController.Camera.GlobalPosition
+                ? _cameraController.CommanderTarget
                 : _cameraController.HeroPosition;
             _streamingCenterChunkX = (int)MathF.Floor(camPos.X / 16.0f);
             _streamingCenterChunkZ = (int)MathF.Floor(camPos.Z / 16.0f);
@@ -1813,6 +1881,17 @@ public partial class MainWorld : Node3D
             var snapshot = _snapshotBuffer.Current;
             _cameraController.ApplyAuthoritativeHeroState(snapshot.HeroKinematicState);
 
+            bool nowInFluid = snapshot.HeroKinematicState.InFluid;
+            bool nowInMagma = snapshot.HeroKinematicState.InMagma;
+            if (nowInFluid != _lastHeroInFluid || (nowInFluid && nowInMagma != _lastHeroInMagma))
+            {
+                // If entering or switching fluid, use new fluid type; if exiting to air, use prior fluid type
+                bool splashIsMagma = nowInFluid ? nowInMagma : _lastHeroInMagma;
+                TriggerFluidSplash(snapshot.HeroKinematicState.Position, splashIsMagma);
+                _lastHeroInFluid = nowInFluid;
+                _lastHeroInMagma = nowInMagma;
+            }
+
             // Cave-In Telemetry & Alert Banner
             if (snapshot.CaveInEvents.Count > 0)
             {
@@ -1832,13 +1911,21 @@ public partial class MainWorld : Node3D
             }
         }
 
-        // 3. Update Bayer-Dithered Ray Roof Cutaway Uniforms (disabled in First-Person Hero mode so surrounding walls are 100% solid)
+        // 3. Update Bayer-Dithered Ray Roof Cutaway Uniforms & Z-Slice Isolation
         if (_voxelPresentation != null && _cameraController != null)
         {
             _focusAlpha = 0.0f;
             var focusPos = _cameraController.HeroPosition;
             var camPos = _cameraController.Camera.GlobalPosition;
             _voxelPresentation.SetCutawayFocus(focusPos, _focusAlpha, radius: 12.0f, height: 10.0f, camPos);
+            _voxelPresentation.SetSliceY(_currentSliceY);
+            if (_currentSliceY < 200.0f)
+            {
+                var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
+                    ? _cameraController.CommanderTarget
+                    : _cameraController.HeroPosition;
+                _voxelPresentation.UpdateSliceCap(_currentSliceY, capAnchor);
+            }
         }
 
         // Update weather GPU particles and visual atmosphere from simulation snapshot
@@ -2266,9 +2353,104 @@ public partial class MainWorld : Node3D
             Name = "PlacementPreviewBox",
             Mesh = boxMesh,
             MaterialOverride = _previewMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Visible = false
         };
         AddChild(_placementPreviewBox);
+    }
+
+    private void SetupPlacementAudio()
+    {
+        const int sampleRate = 22050;
+        const float duration = 0.035f; // 35ms crisp tactile thud
+        int numSamples = (int)(sampleRate * duration);
+        byte[] pcmData = new byte[numSamples * 2];
+
+        for (int i = 0; i < numSamples; i++)
+        {
+            float t = (float)i / sampleRate;
+            float decay = MathF.Exp(-t * 90.0f);
+            float wave = MathF.Sin(2.0f * MathF.PI * 180.0f * t) * decay;
+            short sample = (short)(wave * 28000);
+            pcmData[i * 2] = (byte)(sample & 0xFF);
+            pcmData[i * 2 + 1] = (byte)((sample >> 8) & 0xFF);
+        }
+
+        var wav = new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            MixRate = sampleRate,
+            Stereo = false,
+            Data = pcmData
+        };
+
+        _placementAudioPlayer = new AudioStreamPlayer
+        {
+            Name = "PlacementAudioPlayer",
+            Stream = wav,
+            VolumeDb = -4.0f
+        };
+        AddChild(_placementAudioPlayer);
+    }
+
+    private void SetupFluidSplashParticles()
+    {
+        var quadMesh = new QuadMesh
+        {
+            Size = new Vector2(0.14f, 0.14f)
+        };
+
+        _waterSplashMaterial = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+            EmissionRingRadius = 0.45f,
+            EmissionRingInnerRadius = 0.1f,
+            Direction = new Vector3(0, 1, 0),
+            Spread = 45.0f,
+            InitialVelocityMin = 2.5f,
+            InitialVelocityMax = 4.5f,
+            Gravity = new Vector3(0, -9.81f, 0),
+            ScaleMin = 0.8f,
+            ScaleMax = 1.4f,
+            Color = new Color(0.6f, 0.85f, 1.0f, 0.85f)
+        };
+
+        _magmaSplashMaterial = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+            EmissionRingRadius = 0.45f,
+            EmissionRingInnerRadius = 0.1f,
+            Direction = new Vector3(0, 1, 0),
+            Spread = 55.0f,
+            InitialVelocityMin = 2.0f,
+            InitialVelocityMax = 5.0f,
+            Gravity = new Vector3(0, -6.0f, 0),
+            ScaleMin = 0.6f,
+            ScaleMax = 1.2f,
+            Color = new Color(1.0f, 0.45f, 0.1f, 0.95f)
+        };
+
+        _fluidSplashParticles = new GpuParticles3D
+        {
+            Name = "FluidSplashParticles",
+            Amount = 32,
+            Lifetime = 0.65f,
+            OneShot = true,
+            Explosiveness = 0.95f,
+            DrawPass1 = quadMesh,
+            ProcessMaterial = _waterSplashMaterial,
+            Emitting = false
+        };
+        AddChild(_fluidSplashParticles);
+    }
+
+    private void TriggerFluidSplash(SVector3 pos, bool inMagma)
+    {
+        if (_fluidSplashParticles == null) return;
+        _fluidSplashParticles.GlobalPosition = new Vector3(pos.X, pos.Y, pos.Z);
+        _fluidSplashParticles.ProcessMaterial = inMagma ? _magmaSplashMaterial : _waterSplashMaterial;
+        _fluidSplashParticles.Restart();
+        _fluidSplashParticles.Emitting = true;
     }
 
     private void UpdatePlacementPreview()
@@ -2304,9 +2486,7 @@ public partial class MainWorld : Node3D
             var camFwd = -cam.GlobalTransform.Basis.Z;
             origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
             dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
-            maxDist = _cameraController.Mode == CameraMode.HeroThirdPerson
-                ? 8.0f + _cameraController.ThirdPersonDistance
-                : 8.0f;
+            maxDist = 8.0f;
         }
 
         if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
@@ -2315,12 +2495,14 @@ public partial class MainWorld : Node3D
                                       _architectMenu != null &&
                                       _architectMenu.CurrentSelection.IsOrder;
 
+            float pulse = 0.35f + 0.15f * MathF.Sin((float)(Time.GetTicksMsec() % 1000000) * 0.006f);
+
             if (isTargetVoxelOrder)
             {
                 _placementPreviewBox.GlobalPosition = new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f);
                 if (_previewMaterial != null)
                 {
-                    _previewMaterial.AlbedoColor = new Color(1.0f, 0.75f, 0.15f, 0.45f); // Amber designation highlight
+                    _previewMaterial.AlbedoColor = new Color(1.0f, 0.75f, 0.15f, pulse + 0.1f); // Amber designation highlight
                 }
             }
             else
@@ -2328,9 +2510,36 @@ public partial class MainWorld : Node3D
                 // Position preview box at the placement voxel face
                 var (px, py, pz) = hit.PlacementVoxel;
                 _placementPreviewBox.GlobalPosition = new Vector3(px + 0.5f, py + 0.5f, pz + 0.5f);
+
+                // Differentiate preview color based on placement validity (lock-free read from snapshot)
+                var heroBounds = _snapshotBuffer?.Current?.HeroKinematicState.Bounds ?? default;
+                bool overlapsHero = VoxelPlacementRules.CellOverlapsBody(px, py, pz, heroBounds.Min, heroBounds.Max);
+                bool invalidTarget = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit) != VoxelPlacementRules.PlacementVerdict.Valid;
+
+                bool isSeed = _activeHotbarSlot == 7;
+                bool invalidSubstrate = false;
+                if (isSeed)
+                {
+                    var floorVoxel = _voxelWorld.GetVoxel(px, py - 1, pz);
+                    bool hasMud = floorVoxel.CustomData.MudSilt >= MudSiltDepth.LightDust;
+                    bool isSoil = !floorVoxel.IsAir && MaterialRegistry.GetProperties(floorVoxel.Material).Category == MaterialCategory.Soil;
+                    if (!hasMud && !isSoil) invalidSubstrate = true;
+                }
+
                 if (_previewMaterial != null)
                 {
-                    _previewMaterial.AlbedoColor = new Color(0.2f, 0.95f, 1.0f, 0.40f); // Glowing neon cyan
+                    if (overlapsHero || invalidTarget)
+                    {
+                        _previewMaterial.AlbedoColor = new Color(1.0f, 0.2f, 0.2f, pulse + 0.15f); // Crimson: overlaps hero or invalid target
+                    }
+                    else if (invalidSubstrate)
+                    {
+                        _previewMaterial.AlbedoColor = new Color(1.0f, 0.55f, 0.15f, pulse + 0.05f); // Amber: invalid substrate
+                    }
+                    else
+                    {
+                        _previewMaterial.AlbedoColor = new Color(0.2f, 0.95f, 1.0f, pulse); // Glowing neon cyan
+                    }
                 }
             }
             _placementPreviewBox.Visible = true;
@@ -2367,6 +2576,7 @@ public partial class MainWorld : Node3D
     {
         if (_cameraController == null) return;
         var pos = _cameraController.HeroPosition;
+        if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(
             _config.Seed,
             pos.X,

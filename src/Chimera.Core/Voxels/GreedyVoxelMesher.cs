@@ -8,7 +8,9 @@ namespace Chimera.Core.Voxels;
 /// High-performance 3D greedy voxel mesher.
 /// Merges coplanar adjacent voxel faces into optimal quads across all 3 axes,
 /// reducing rendered vertex/triangle count by up to 90% while preserving exact material boundaries,
-/// thermal gradients, and bioluminescent states. Zero steady-state heap allocations.
+/// thermal gradients, and bioluminescent states.
+/// Supports fractional fluid height meshing (1/7 to 7/7 depth) with continuous corner vertex sloping.
+/// Zero steady-state heap allocations.
 /// </summary>
 public sealed class GreedyVoxelMesher
 {
@@ -21,6 +23,8 @@ public sealed class GreedyVoxelMesher
         public readonly ushort TemperatureK;
         public readonly byte Bioluminescence;
         public readonly byte MudSilt;
+        public readonly bool IsFractional;
+        public readonly byte FluidDepth;
 
         public FaceMask(
             bool exists,
@@ -29,7 +33,9 @@ public sealed class GreedyVoxelMesher
             ushort temperatureK,
             byte bioluminescence,
             byte mudSilt = 0,
-            bool isFluid = false)
+            bool isFluid = false,
+            bool isFractional = false,
+            byte fluidDepth = 7)
         {
             Exists = exists;
             FacingPositive = facingPositive;
@@ -38,22 +44,26 @@ public sealed class GreedyVoxelMesher
             TemperatureK = temperatureK;
             Bioluminescence = bioluminescence;
             MudSilt = mudSilt;
+            IsFractional = isFractional;
+            FluidDepth = fluidDepth;
         }
 
         public bool Equals(FaceMask other)
         {
+            if (IsFractional || other.IsFractional) return false;
             return Exists == other.Exists &&
                    FacingPositive == other.FacingPositive &&
                    IsFluid == other.IsFluid &&
                    Material == other.Material &&
                    TemperatureK == other.TemperatureK &&
                    Bioluminescence == other.Bioluminescence &&
-                   MudSilt == other.MudSilt;
+                   MudSilt == other.MudSilt &&
+                   FluidDepth == other.FluidDepth;
         }
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt);
+        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt, IsFractional);
     }
 
     // Reusable 2D slice buffer (max 16x16 = 256 entries)
@@ -116,28 +126,59 @@ public sealed class GreedyVoxelMesher
                         else if (fluidA && !solidB)
                         {
                             // Fluid A adjacent to Air -> Render Fluid face on A pointing in +d
-                            _mask[maskIndex++] = new FaceMask(
-                                exists: true,
-                                facingPositive: true,
-                                material: voxelA.Material,
-                                temperatureK: voxelA.TemperatureK,
-                                bioluminescence: voxelA.Bioluminescence,
-                                mudSilt: 0,
-                                isFluid: true
-                            );
+                            // voxelA is at q. Only emit if voxelA is inside this chunk (q >= 0).
+                            if (q < 0)
+                            {
+                                _mask[maskIndex++] = default;
+                            }
+                            else
+                            {
+                                byte raw = voxelA.CustomData.RawValue;
+                                byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
+                                (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
+                                bool isFrac = depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx, vy, vz, depth);
+
+                                _mask[maskIndex++] = new FaceMask(
+                                    exists: true,
+                                    facingPositive: true,
+                                    material: voxelA.Material,
+                                    temperatureK: voxelA.TemperatureK,
+                                    bioluminescence: voxelA.Bioluminescence,
+                                    mudSilt: 0,
+                                    isFluid: true,
+                                    isFractional: isFrac,
+                                    fluidDepth: depth
+                                );
+                            }
                         }
                         else if (fluidB && !solidA)
                         {
                             // Air adjacent to Fluid B -> Render Fluid face on B pointing in -d
-                            _mask[maskIndex++] = new FaceMask(
-                                exists: true,
-                                facingPositive: false,
-                                material: voxelB.Material,
-                                temperatureK: voxelB.TemperatureK,
-                                bioluminescence: voxelB.Bioluminescence,
-                                mudSilt: 0,
-                                isFluid: true
-                            );
+                            // voxelB is at q+1. Only emit if voxelB is inside this chunk (q < dimD - 1).
+                            if (q >= dimD - 1)
+                            {
+                                _mask[maskIndex++] = default;
+                            }
+                            else
+                            {
+                                byte raw = voxelB.CustomData.RawValue;
+                                byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
+                                (int vx, int vy, int vz) = MapAxes(d, u, v, q + 1, i, j);
+                                // Bottom face (d == 1) of fluid B is always flat floor at q+1
+                                bool isFrac = d != 1 && (depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx, vy, vz, depth));
+
+                                _mask[maskIndex++] = new FaceMask(
+                                    exists: true,
+                                    facingPositive: false,
+                                    material: voxelB.Material,
+                                    temperatureK: voxelB.TemperatureK,
+                                    bioluminescence: voxelB.Bioluminescence,
+                                    mudSilt: 0,
+                                    isFluid: true,
+                                    isFractional: isFrac,
+                                    fluidDepth: depth
+                                );
+                            }
                         }
                         else if (solidA == solidB)
                         {
@@ -147,29 +188,45 @@ public sealed class GreedyVoxelMesher
                         else if (solidA)
                         {
                             // Solid at q, Air/Fluid at q+1 -> Face on A pointing in +d direction
-                            byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
-                            _mask[maskIndex++] = new FaceMask(
-                                exists: true,
-                                facingPositive: true,
-                                material: voxelA.Material,
-                                temperatureK: voxelA.TemperatureK,
-                                bioluminescence: voxelA.Bioluminescence,
-                                mudSilt: silt,
-                                isFluid: false
-                            );
+                            // voxelA is at q. Only emit if voxelA is inside this chunk (q >= 0).
+                            if (q < 0)
+                            {
+                                _mask[maskIndex++] = default;
+                            }
+                            else
+                            {
+                                byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
+                                _mask[maskIndex++] = new FaceMask(
+                                    exists: true,
+                                    facingPositive: true,
+                                    material: voxelA.Material,
+                                    temperatureK: voxelA.TemperatureK,
+                                    bioluminescence: voxelA.Bioluminescence,
+                                    mudSilt: silt,
+                                    isFluid: false
+                                );
+                            }
                         }
                         else
                         {
                             // Air/Fluid at q, Solid at q+1 -> Face on B pointing in -d direction
-                            _mask[maskIndex++] = new FaceMask(
-                                exists: true,
-                                facingPositive: false,
-                                material: voxelB.Material,
-                                temperatureK: voxelB.TemperatureK,
-                                bioluminescence: voxelB.Bioluminescence,
-                                mudSilt: 0,
-                                isFluid: false
-                            );
+                            // voxelB is at q+1. Only emit if voxelB is inside this chunk (q < dimD - 1).
+                            if (q >= dimD - 1)
+                            {
+                                _mask[maskIndex++] = default;
+                            }
+                            else
+                            {
+                                _mask[maskIndex++] = new FaceMask(
+                                    exists: true,
+                                    facingPositive: false,
+                                    material: voxelB.Material,
+                                    temperatureK: voxelB.TemperatureK,
+                                    bioluminescence: voxelB.Bioluminescence,
+                                    mudSilt: 0,
+                                    isFluid: false
+                                );
+                            }
                         }
                     }
                 }
@@ -189,32 +246,38 @@ public sealed class GreedyVoxelMesher
 
                         // Determine width of continuous matching faces along u axis
                         int width = 1;
-                        while (i + width < dimU && _mask[j * dimU + (i + width)].Equals(currentFace))
+                        if (!currentFace.IsFractional)
                         {
-                            width++;
+                            while (i + width < dimU && _mask[j * dimU + (i + width)].Equals(currentFace))
+                            {
+                                width++;
+                            }
                         }
 
                         // Determine height of continuous matching rows along v axis
                         int height = 1;
                         bool rowMatches = true;
 
-                        while (j + height < dimV)
+                        if (!currentFace.IsFractional)
                         {
-                            for (int k = 0; k < width; k++)
+                            while (j + height < dimV)
                             {
-                                if (!_mask[(j + height) * dimU + (i + k)].Equals(currentFace))
+                                for (int k = 0; k < width; k++)
                                 {
-                                    rowMatches = false;
+                                    if (!_mask[(j + height) * dimU + (i + k)].Equals(currentFace))
+                                    {
+                                        rowMatches = false;
+                                        break;
+                                    }
+                                }
+
+                                if (!rowMatches)
+                                {
                                     break;
                                 }
-                            }
 
-                            if (!rowMatches)
-                            {
-                                break;
+                                height++;
                             }
-
-                            height++;
                         }
 
                         // Clear merged cells from the mask
@@ -240,33 +303,121 @@ public sealed class GreedyVoxelMesher
                             currentFace.MudSilt,
                             isUpward);
 
-                        // Four 3D vertices spanning the merged rectangle
-                        Vector3 v0 = CreateVertex(d, u, v, q + 1, i, j);
-                        Vector3 v1 = CreateVertex(d, u, v, q + 1, i + width, j);
-                        Vector3 v2 = CreateVertex(d, u, v, q + 1, i + width, j + height);
-                        Vector3 v3 = CreateVertex(d, u, v, q + 1, i, j + height);
-
-                        // Adjust winding order for facing direction so normal faces outwards
-                        if (currentFace.IsFluid)
+                        if (currentFace.IsFluid && currentFace.IsFractional)
                         {
-                            if (currentFace.FacingPositive)
+                            if (d == 1 && currentFace.FacingPositive)
                             {
-                                outputMesh.AddFluidQuad(v0, v1, v2, v3, normal, color, width, height);
+                                // Top sloped fluid quad (X=j, Y=q, Z=i)
+                                (int cellX, int cellY, int cellZ) = MapAxes(1, 2, 0, q, i, j);
+                                float y00 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ);
+                                float y10 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ);
+                                float y11 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ + 1);
+                                float y01 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ + 1);
+
+                                Vector3 fv0 = new(cellX, y00, cellZ);
+                                Vector3 fv1 = new(cellX, y01, cellZ + 1);
+                                Vector3 fv2 = new(cellX + 1, y11, cellZ + 1);
+                                Vector3 fv3 = new(cellX + 1, y10, cellZ);
+
+                                Vector3 norm = Vector3.Cross(fv2 - fv0, fv3 - fv1);
+                                if (norm.Y < 0) norm = -norm;
+                                norm = norm == Vector3.Zero ? Vector3.UnitY : Vector3.Normalize(norm);
+
+                                outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, norm, color, 1f, 1f);
                             }
-                            else
+                            else if (d == 0)
                             {
-                                outputMesh.AddFluidQuad(v0, v3, v2, v1, normal, color, width, height);
+                                if (currentFace.FacingPositive)
+                                {
+                                    // East face (+X)
+                                    (int cellX, int cellY, int cellZ) = MapAxes(0, 1, 2, q, i, j);
+                                    float y10 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ);
+                                    float y11 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ + 1);
+
+                                    Vector3 fv0 = new(cellX + 1, cellY, cellZ);
+                                    Vector3 fv1 = new(cellX + 1, y10, cellZ);
+                                    Vector3 fv2 = new(cellX + 1, y11, cellZ + 1);
+                                    Vector3 fv3 = new(cellX + 1, cellY, cellZ + 1);
+
+                                    outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, Vector3.UnitX, color, 1f, Math.Max(y10, y11) - cellY);
+                                }
+                                else
+                                {
+                                    // West face (-X)
+                                    (int cellX, int cellY, int cellZ) = MapAxes(0, 1, 2, q + 1, i, j);
+                                    float y00 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ);
+                                    float y01 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ + 1);
+
+                                    Vector3 fv0 = new(cellX, cellY, cellZ);
+                                    Vector3 fv1 = new(cellX, cellY, cellZ + 1);
+                                    Vector3 fv2 = new(cellX, y01, cellZ + 1);
+                                    Vector3 fv3 = new(cellX, y00, cellZ);
+
+                                    outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, -Vector3.UnitX, color, 1f, Math.Max(y00, y01) - cellY);
+                                }
+                            }
+                            else if (d == 2)
+                            {
+                                if (currentFace.FacingPositive)
+                                {
+                                    // South face (+Z)
+                                    (int cellX, int cellY, int cellZ) = MapAxes(2, 0, 1, q, i, j);
+                                    float y01 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ + 1);
+                                    float y11 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ + 1);
+
+                                    Vector3 fv0 = new(cellX, cellY, cellZ + 1);
+                                    Vector3 fv1 = new(cellX + 1, cellY, cellZ + 1);
+                                    Vector3 fv2 = new(cellX + 1, y11, cellZ + 1);
+                                    Vector3 fv3 = new(cellX, y01, cellZ + 1);
+
+                                    outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, Vector3.UnitZ, color, 1f, Math.Max(y01, y11) - cellY);
+                                }
+                                else
+                                {
+                                    // North face (-Z)
+                                    (int cellX, int cellY, int cellZ) = MapAxes(2, 0, 1, q + 1, i, j);
+                                    float y00 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ);
+                                    float y10 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ);
+
+                                    Vector3 fv0 = new(cellX, cellY, cellZ);
+                                    Vector3 fv1 = new(cellX, y00, cellZ);
+                                    Vector3 fv2 = new(cellX + 1, y10, cellZ);
+                                    Vector3 fv3 = new(cellX + 1, cellY, cellZ);
+
+                                    outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, -Vector3.UnitZ, color, 1f, Math.Max(y00, y10) - cellY);
+                                }
                             }
                         }
                         else
                         {
-                            if (currentFace.FacingPositive)
+                            // Standard greedy merged quad for flat fluid or solid terrain
+                            Vector3 v0 = CreateVertex(d, u, v, q + 1, i, j);
+                            Vector3 v1 = CreateVertex(d, u, v, q + 1, i + width, j);
+                            Vector3 v2 = CreateVertex(d, u, v, q + 1, i + width, j + height);
+                            Vector3 v3 = CreateVertex(d, u, v, q + 1, i, j + height);
+
+                            // Adjust winding order for facing direction so normal faces outwards
+                            if (currentFace.IsFluid)
                             {
-                                outputMesh.AddQuad(v0, v1, v2, v3, normal, color, width, height);
+                                if (currentFace.FacingPositive)
+                                {
+                                    outputMesh.AddFluidQuad(v0, v1, v2, v3, normal, color, width, height);
+                                }
+                                else
+                                {
+                                    outputMesh.AddFluidQuad(v0, v3, v2, v1, normal, color, width, height);
+                                }
                             }
                             else
                             {
-                                outputMesh.AddQuad(v0, v3, v2, v1, normal, color, width, height);
+                                if (currentFace.FacingPositive)
+                                {
+                                    outputMesh.AddQuad(v0, v1, v2, v3, normal, color, width, height);
+                                }
+                                else
+                                {
+                                    outputMesh.AddQuad(v0, v3, v2, v1, normal, color, width, height);
+                                }
                             }
                         }
 
@@ -275,6 +426,74 @@ public sealed class GreedyVoxelMesher
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Computes the top Y elevation for a fluid corner at grid corner (cornerX, cornerZ) for a cell at cellY.
+    /// Smooths corner elevations across adjacent fluid cells (1/7 to 7/7 depth) to eliminate visual steps.
+    /// </summary>
+    public static float GetFluidCornerElevation(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
+    {
+        int fluidCount = 0;
+        float depthSum = 0f;
+        bool hasFluidAbove = false;
+
+        for (int dz = -1; dz <= 0; dz++)
+        {
+            for (int dx = -1; dx <= 0; dx++)
+            {
+                int nx = cornerX + dx;
+                int nz = cornerZ + dz;
+
+                // Check if submerged under a higher fluid voxel
+                Voxel above = volume.GetVoxel(nx, cellY + 1, nz);
+                if (above.IsFluid)
+                {
+                    hasFluidAbove = true;
+                }
+
+                Voxel cur = volume.GetVoxel(nx, cellY, nz);
+                if (cur.IsFluid)
+                {
+                    byte raw = cur.CustomData.RawValue;
+                    float fraction = (raw > 0 ? Math.Min((int)raw, 7) : 7) / 7.0f;
+                    depthSum += fraction;
+                    fluidCount++;
+                }
+            }
+        }
+
+        if (hasFluidAbove)
+        {
+            return cellY + 1.0f;
+        }
+
+        if (fluidCount == 0)
+        {
+            return cellY + 1.0f;
+        }
+
+        return cellY + (depthSum / fluidCount);
+    }
+
+    private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth)
+    {
+        return CheckNeighborDepth(volume, x - 1, y, z, myDepth) ||
+               CheckNeighborDepth(volume, x + 1, y, z, myDepth) ||
+               CheckNeighborDepth(volume, x, y, z - 1, myDepth) ||
+               CheckNeighborDepth(volume, x, y, z + 1, myDepth);
+    }
+
+    private static bool CheckNeighborDepth(IVoxelVolume volume, int nx, int y, int nz, byte myDepth)
+    {
+        Voxel nb = volume.GetVoxel(nx, y, nz);
+        if (nb.IsFluid)
+        {
+            byte raw = nb.CustomData.RawValue;
+            byte nDepth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
+            if (nDepth != myDepth) return true;
+        }
+        return false;
     }
 
     private static int GetDimension(int axis) => axis switch

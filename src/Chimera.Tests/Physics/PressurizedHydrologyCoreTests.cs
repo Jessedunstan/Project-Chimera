@@ -1,0 +1,166 @@
+using System;
+using Xunit;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics.Hydrology;
+using Chimera.Core.Voxels;
+
+namespace Chimera.Tests.Physics;
+
+/// <summary>
+/// Core contract tests for Dwarf Fortress Pressurized Hydrology engine in Chimera.Core.Physics.Hydrology.
+/// Verifies hydrostatic head pressure, material shear yield breach, U-tube pressure propagation,
+/// silt erosion/deposition, and 0-byte GC allocation during discrete 60Hz tick simulation.
+/// </summary>
+public sealed class PressurizedHydrologyCoreTests
+{
+    [Fact]
+    public void CoreHydrology_HydrostaticPressure_ColumnGeneratesRealisticKPa()
+    {
+        // 5x6x5 grid
+        var engine = new DfPressurizedHydrologyEngine(5, 6, 5);
+
+        // Build a 1x1 vertical water column at (2, y, 2) from y = 1 to y = 4 (4 voxels deep) encased in granite
+        for (int y = 0; y < 6; y++)
+        {
+            engine.SetSolid(1, y, 2, DfMaterialManifest.MatGranite);
+            engine.SetSolid(3, y, 2, DfMaterialManifest.MatGranite);
+            engine.SetSolid(2, y, 1, DfMaterialManifest.MatGranite);
+            engine.SetSolid(2, y, 3, DfMaterialManifest.MatGranite);
+        }
+        engine.SetSolid(2, 0, 2, DfMaterialManifest.MatGranite); // Solid floor
+
+        // Fill column y = 1, 2, 3, 4 with full water (7/7)
+        engine.AddWater(2, 1, 2, 7);
+        engine.AddWater(2, 2, 2, 7);
+        engine.AddWater(2, 3, 2, 7);
+        engine.AddWater(2, 4, 2, 7);
+
+        engine.Step(microTickIndex: 1);
+
+        // Base cell at y = 1 has surface at y = 4 (4m total hydrostatic head)
+        ref var baseCell = ref engine.GetCell(2, 1, 2);
+
+        // P = rho * g * h = 1000 * 9.81 * 4 / 1000 = ~39.24 kPa
+        Assert.True(baseCell.PressureHeadKPa >= 35.0f, $"Base pressure {baseCell.PressureHeadKPa} kPa should be >= 35 kPa");
+        Assert.True(baseCell.PressureHeadKPa <= 45.0f, $"Base pressure {baseCell.PressureHeadKPa} kPa should be <= 45 kPa");
+    }
+
+    [Fact]
+    public void CoreHydrology_WallBlowout_SoftDirtWallBreachesUnderHeadPressure()
+    {
+        var engine = new DfPressurizedHydrologyEngine(7, 6, 7);
+
+        // Floor
+        for (int x = 0; x < 7; x++)
+            for (int z = 0; z < 7; z++)
+                engine.SetSolid(x, 0, z, DfMaterialManifest.MatGranite);
+
+        // Reservoir around (2, y, 2): North, South, West are Granite; East at x=3 is weak Dirt (25 kPa)
+        for (int y = 1; y <= 4; y++)
+        {
+            engine.SetSolid(1, y, 2, DfMaterialManifest.MatGranite);
+            engine.SetSolid(2, y, 1, DfMaterialManifest.MatGranite);
+            engine.SetSolid(2, y, 3, DfMaterialManifest.MatGranite);
+            engine.SetSolid(3, y, 2, DfMaterialManifest.MatSoilDirt);
+        }
+
+        // Fill reservoir with 4-meter water column
+        engine.AddWater(2, 1, 2, 7);
+        engine.AddWater(2, 2, 2, 7);
+        engine.AddWater(2, 3, 2, 7);
+        engine.AddWater(2, 4, 2, 7);
+
+        // Step 1: Pressure propagates to base cell (~39.24 kPa)
+        engine.Step(microTickIndex: 1);
+
+        // Step 2: High pressure breaches the weak dirt wall at (3, 1, 2)
+        engine.Step(microTickIndex: 2);
+
+        ref var dirtCell = ref engine.GetCell(3, 1, 2);
+        Assert.True(dirtCell.IsBreached, "Dirt dam wall (25 kPa) should breach under 39.24 kPa hydrostatic pressure!");
+        Assert.True(engine.TotalWallBlowouts >= 1, "Engine should record at least 1 wall blowout.");
+    }
+
+    [Fact]
+    public void CoreHydrology_GraniteDam_ResistsHighHydrostaticPressure()
+    {
+        var engine = new DfPressurizedHydrologyEngine(7, 6, 7);
+
+        // All walls Granite (Shear yield: 4,800 kPa)
+        for (int x = 0; x < 7; x++)
+            for (int z = 0; z < 7; z++)
+                engine.SetSolid(x, 0, z, DfMaterialManifest.MatGranite);
+
+        for (int y = 1; y <= 4; y++)
+        {
+            engine.SetSolid(1, y, 2, DfMaterialManifest.MatGranite);
+            engine.SetSolid(2, y, 1, DfMaterialManifest.MatGranite);
+            engine.SetSolid(2, y, 3, DfMaterialManifest.MatGranite);
+            engine.SetSolid(3, y, 2, DfMaterialManifest.MatGranite);
+        }
+
+        engine.AddWater(2, 1, 2, 7);
+        engine.AddWater(2, 2, 2, 7);
+        engine.AddWater(2, 3, 2, 7);
+        engine.AddWater(2, 4, 2, 7);
+
+        for (ulong tick = 1; tick <= 10; tick++)
+        {
+            engine.Step(microTickIndex: tick);
+        }
+
+        ref var graniteCell = ref engine.GetCell(3, 1, 2);
+        Assert.False(graniteCell.IsBreached, "Granite wall (4,800 kPa) must not breach under 39.24 kPa water pressure!");
+        Assert.Equal(0, engine.TotalWallBlowouts);
+    }
+
+    [Fact]
+    public void CoreHydrology_ZeroAllocationInSteadyStateTick()
+    {
+        var engine = new DfPressurizedHydrologyEngine(10, 8, 10);
+
+        // Setup mixed terrain and fluid
+        for (int x = 0; x < 10; x++)
+            for (int z = 0; z < 10; z++)
+                engine.SetSolid(x, 0, z, DfMaterialManifest.MatGranite);
+
+        engine.AddWater(5, 1, 5, 7);
+        engine.AddWater(5, 2, 5, 7);
+
+        // Warm up JIT
+        for (ulong t = 1; t <= 5; t++)
+            engine.Step(t);
+
+        // Profile GC allocation
+        long memBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 6; t <= 25; t++)
+        {
+            engine.Step(t);
+        }
+        long memAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, memAfter - memBefore);
+    }
+
+    [Fact]
+    public void VoxelWorld_HydrostaticBreach_DirtDamBlowoutMatchesTensors()
+    {
+        var world = new VoxelWorld();
+
+        // Weak peat retaining wall at (10, 5, 10) (Peat shear yield = 40 kPa)
+        world.SetVoxel(10, 5, 10, new Voxel(MaterialId.SoilPeat, 293, 0));
+        float highPressure = 45.0f; // 45 kPa > 40 kPa peat shear yield
+
+        bool peatBreached = world.EvaluateHydrostaticBreach(10, 5, 10, highPressure, out var peatMat, out var peatYield);
+        Assert.True(peatBreached, "SoilPeat must breach under 45 kPa hydrostatic pressure!");
+        Assert.Equal(MaterialId.SoilPeat, peatMat);
+        Assert.Equal(40.0f, peatYield);
+
+        // Sturdy granite retaining wall at (20, 5, 20) (Granite shear yield = 4800 kPa)
+        world.SetVoxel(20, 5, 20, new Voxel(MaterialId.RockGranite, 293, 0));
+        bool graniteBreached = world.EvaluateHydrostaticBreach(20, 5, 20, highPressure, out var granMat, out var granYield);
+        Assert.False(graniteBreached, "RockGranite (4800 kPa) must resist 45 kPa hydrostatic pressure!");
+        Assert.Equal(MaterialId.None, granMat);
+        Assert.Equal(4800.0f, granYield);
+    }
+}

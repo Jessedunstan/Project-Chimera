@@ -38,13 +38,35 @@ $requiredSkills = @(
     "chimera-structural-guard",
     "chimera-chaos-fuzzer",
     "chimera-researcher",
-    "chimera-prioritizer"
+    "chimera-prioritizer",
+    "chimera-visual-sentinel"
 )
 
 foreach ($s in $requiredSkills) {
     $sPath = Join-Path $repoRoot ".agents\skills\$s\SKILL.md"
     if (Test-Path $sPath) {
-        Write-Host "  [OK] Skill verified: $s" -ForegroundColor Green
+        $lines = Get-Content $sPath -TotalCount 15
+        if ($lines.Count -ge 4 -and $lines[0].Trim() -eq "---") {
+            # Check for trailing closing delimiter
+            $hasClosing = $false
+            for ($i = 1; $i -lt $lines.Count; $i++) {
+                if ($lines[$i].Trim() -eq "---") { $hasClosing = $true; break }
+                # Check for malformed description starting with quote but having trailing unquoted text
+                if ($lines[$i] -match '^description:\s*\"[^\"]+\"\s+\S+') {
+                    Write-Host "  [FAIL] Malformed YAML in ${s}: unquoted text follows closing quote on description" -ForegroundColor Red
+                    $failures++
+                }
+            }
+            if (-not $hasClosing) {
+                Write-Host "  [FAIL] Malformed frontmatter in ${s}: missing closing '---'" -ForegroundColor Red
+                $failures++
+            } else {
+                Write-Host "  [OK] Skill verified (frontmatter valid): $s" -ForegroundColor Green
+            }
+        } else {
+            Write-Host "  [FAIL] Malformed frontmatter in ${s}: does not start with '---'" -ForegroundColor Red
+            $failures++
+        }
     } else {
         Write-Host "  [FAIL] Missing skill: $s ($sPath)" -ForegroundColor Red
         $failures++
@@ -108,6 +130,14 @@ if ($agentsLen -le 20480) {
     $failures++
 }
 
+$agentsLines = (Get-Content $agentsPath).Count
+if ($agentsLines -lt 120) {
+    Write-Host "  [OK] AGENTS.md line count is $agentsLines lines (optimal standard < 120 lines satisfied)." -ForegroundColor Green
+} else {
+    Write-Host "  [FAIL] AGENTS.md line count $agentsLines lines exceeds 120-line ceiling." -ForegroundColor Red
+    $failures++
+}
+
 $smpPath = Join-Path $repoRoot "docs\STUDIO_MASTER_PLAN.md"
 if (!(Test-Path $smpPath)) {
     Write-Host "  [OK] docs/STUDIO_MASTER_PLAN.md does not exist (retired)." -ForegroundColor Green
@@ -143,5 +173,5 @@ if ($failures -gt 0) {
     Write-Error "Audit failed with $failures error(s)."
     exit 1
 }
-Write-Host "`n[PASS] All 22 workspace skills and tactile/transcript gates verified (0 errors)." -ForegroundColor Green
+Write-Host "`n[PASS] All 23 workspace skills and tactile/transcript gates verified (0 errors)." -ForegroundColor Green
 exit 0

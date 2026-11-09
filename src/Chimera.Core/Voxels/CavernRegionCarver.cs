@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 
@@ -120,29 +120,20 @@ public static class CavernRegionCarver
             return 0;
         }
 
-        // Per-column chamber cache: index y in [0..SizeY] (SizeY = cell just above the chunk, for top-floor silt).
-        Span<byte> chamberLayer = stackalloc byte[VoxelChunk.SizeY + 1];
         int carved = 0;
 
+        // Pass 1: Carve all cavern chamber voids, place subterranean fluid basins, and refill deep crust.
         for (int z = 0; z < VoxelChunk.SizeZ; z++)
         {
             int worldZ = originZ + z;
             for (int x = 0; x < VoxelChunk.SizeX; x++)
             {
                 int worldX = originX + x;
-
-                // Pass 1: carve chambers / place subterranean fluids / refill deep crust, caching chamber layers for the floor pass.
-                for (int y = 0; y <= VoxelChunk.SizeY; y++)
+                for (int y = 0; y < VoxelChunk.SizeY; y++)
                 {
                     int worldY = originY + y;
                     DfStratumSample sample = cavernGen.SampleVoxel(worldX, worldY + cavernDepthOffset, worldZ);
                     bool isChamber = IsCavernChamber(in sample);
-                    chamberLayer[y] = isChamber ? (byte)sample.Layer : NoChamber;
-
-                    if (y == VoxelChunk.SizeY)
-                    {
-                        break; // Look-ahead cell only.
-                    }
 
                     if (sample.IsWater)
                     {
@@ -155,7 +146,10 @@ public static class CavernRegionCarver
                     else if (isChamber)
                     {
                         var existing = chunk.GetVoxel(x, y, z);
-                        if (existing.Material != MaterialId.FloraPlumpHelmet)
+                        if (existing.Material != MaterialId.FloraPlumpHelmet &&
+                            existing.Material != MaterialId.WoodTowerCap &&
+                            existing.Material != MaterialId.FloraSporeCap &&
+                            existing.Material != MaterialId.FloraBioluminescentFungus)
                         {
                             if (!existing.IsAir)
                             {
@@ -170,44 +164,120 @@ public static class CavernRegionCarver
                         chunk.SetVoxel(x, y, z, CreateDeepCrustVoxel(in sample, worldY));
                     }
                 }
+            }
+        }
 
-                // Pass 2: chamber floors (solid rock with a chamber or water basin directly above) get biome silt + Spore Forest crops.
+        // Pass 2: Chamber floors & ceilings get biome silt, giant Spore Trees, Plump Helmet patches, and glowing shelf fungi.
+        for (int z = 0; z < VoxelChunk.SizeZ; z++)
+        {
+            int worldZ = originZ + z;
+            for (int x = 0; x < VoxelChunk.SizeX; x++)
+            {
+                int worldX = originX + x;
                 for (int y = 0; y < VoxelChunk.SizeY; y++)
                 {
-                    byte above = chamberLayer[y + 1];
-                    if (above == NoChamber || chamberLayer[y] != NoChamber)
-                    {
-                        continue;
-                    }
+                    int worldY = originY + y;
+                    Voxel voxel = chunk.GetVoxel(x, y, z);
 
-                    Voxel floor = chunk.GetVoxel(x, y, z);
-                    if (!floor.IsSolid || floor.Material == MaterialId.FloraPlumpHelmet)
+                    // 1. Ceiling Shelf Fungi (hanging from natural bedrock ceiling directly into chamber void)
+                    if (voxel.IsAir && y + 1 < VoxelChunk.SizeY)
                     {
-                        continue;
-                    }
-
-                    var layer = (DfStratumLayerType)above;
-                    MudSiltDepth silt = layer switch
-                    {
-                        DfStratumLayerType.Cavern1 => MudSiltDepth.ArableSporeSoil,
-                        DfStratumLayerType.Cavern2 => MudSiltDepth.MoistSilt,
-                        _ => MudSiltDepth.LightDust
-                    };
-                    chunk.SetVoxel(x, y, z, floor.WithMudSilt(silt));
-
-                    if (layer == DfStratumLayerType.Cavern1 && y + 1 < VoxelChunk.SizeY)
-                    {
-                        int worldY = originY + y;
-                        uint hash = (uint)((worldX * 73856093) ^ (worldZ * 83492791) ^ (worldY * 19349663));
-                        if ((hash % 100) < 6 && chunk.GetVoxel(x, y + 1, z).IsAir)
+                        DfStratumSample sample = cavernGen.SampleVoxel(worldX, worldY + cavernDepthOffset, worldZ);
+                        if (IsCavernChamber(in sample))
                         {
-                            chunk.SetVoxel(x, y + 1, z, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, floor.TemperatureK, bioluminescence: 80));
+                            DfStratumSample sampleAbove = cavernGen.SampleVoxel(worldX, worldY + 1 + cavernDepthOffset, worldZ);
+                            if (!IsCavernChamber(in sampleAbove) && !sampleAbove.IsWater && !sampleAbove.IsMagma)
+                            {
+                                if (sample.Layer == DfStratumLayerType.Cavern1 || sample.Layer == DfStratumLayerType.Cavern2)
+                                {
+                                    uint ceilingHash = (uint)((worldX * 123456789) ^ (worldZ * 987654321) ^ (worldY * 55555555));
+                                    if ((ceilingHash % 100) < 4)
+                                    {
+                                        chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, DeepCrustTemperatureK(worldY), bioluminescence: 230));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (voxel.IsSolid && voxel.Material != MaterialId.FloraPlumpHelmet && voxel.Material != MaterialId.WoodTowerCap && voxel.Material != MaterialId.FloraSporeCap)
+                    {
+                        int aboveY = y + 1;
+                        int aboveWorldY = worldY + 1;
+                        DfStratumSample sampleAbove = cavernGen.SampleVoxel(worldX, aboveWorldY + cavernDepthOffset, worldZ);
+                        if (IsCavernChamber(in sampleAbove))
+                        {
+                            MudSiltDepth silt = sampleAbove.Layer switch
+                            {
+                                DfStratumLayerType.Cavern1 => MudSiltDepth.ArableSporeSoil,
+                                DfStratumLayerType.Cavern2 => MudSiltDepth.MoistSilt,
+                                _ => MudSiltDepth.LightDust
+                            };
+                            chunk.SetVoxel(x, y, z, voxel.WithMudSilt(silt));
+
+                            if (aboveY < VoxelChunk.SizeY && chunk.GetVoxel(x, aboveY, z).IsAir)
+                            {
+                                if (sampleAbove.Layer == DfStratumLayerType.Cavern1)
+                                {
+                                    int headroom = 0;
+                                    while (y + 1 + headroom < VoxelChunk.SizeY && chunk.GetVoxel(x, y + 1 + headroom, z).IsAir)
+                                    {
+                                        headroom++;
+                                    }
+
+                                    // Giant Spore Tree (Tower Cap): requires >= 4 blocks headroom and buffer from chunk edge
+                                    if (headroom >= 4 && x >= 1 && x < VoxelChunk.SizeX - 1 && z >= 1 && z < VoxelChunk.SizeZ - 1)
+                                    {
+                                        uint treeHash = (uint)((worldX * 91847123) ^ (worldZ * 47281931) ^ (worldY * 28913347));
+                                        if ((treeHash % 100) < 4)
+                                        {
+                                            int trunkHeight = Math.Min(headroom - 1, 3 + (int)((treeHash >> 8) & 1));
+                                            for (int dy = 1; dy <= trunkHeight; dy++)
+                                            {
+                                                chunk.SetVoxel(x, y + dy, z, Voxel.CreateSolid(MaterialId.WoodTowerCap, voxel.TemperatureK, bioluminescence: 35));
+                                            }
+
+                                            int capY = y + trunkHeight;
+                                            chunk.SetVoxel(x, capY, z, Voxel.CreateSolid(MaterialId.FloraSporeCap, voxel.TemperatureK, bioluminescence: 220));
+
+                                            if (chunk.GetVoxel(x - 1, capY, z).IsAir)
+                                                chunk.SetVoxel(x - 1, capY, z, Voxel.CreateSolid(MaterialId.FloraSporeCap, voxel.TemperatureK, bioluminescence: 210));
+                                            if (chunk.GetVoxel(x + 1, capY, z).IsAir)
+                                                chunk.SetVoxel(x + 1, capY, z, Voxel.CreateSolid(MaterialId.FloraSporeCap, voxel.TemperatureK, bioluminescence: 210));
+                                            if (chunk.GetVoxel(x, capY, z - 1).IsAir)
+                                                chunk.SetVoxel(x, capY, z - 1, Voxel.CreateSolid(MaterialId.FloraSporeCap, voxel.TemperatureK, bioluminescence: 210));
+                                            if (chunk.GetVoxel(x, capY, z + 1).IsAir)
+                                                chunk.SetVoxel(x, capY, z + 1, Voxel.CreateSolid(MaterialId.FloraSporeCap, voxel.TemperatureK, bioluminescence: 210));
+
+                                            if (headroom > trunkHeight + 1 && capY + 1 < VoxelChunk.SizeY && (treeHash & 1) == 0 && chunk.GetVoxel(x, capY + 1, z).IsAir)
+                                            {
+                                                chunk.SetVoxel(x, capY + 1, z, Voxel.CreateSolid(MaterialId.FloraSporeCap, voxel.TemperatureK, bioluminescence: 240));
+                                            }
+
+                                            continue;
+                                        }
+                                    }
+
+                                    // Wild & clustered Plump Helmets on arable spore soil
+                                    uint floraHash = (uint)((worldX * 73856093) ^ (worldZ * 83492791) ^ (worldY * 19349663));
+                                    if ((floraHash % 100) < 8 && chunk.GetVoxel(x, y + 1, z).IsAir)
+                                    {
+                                        chunk.SetVoxel(x, y + 1, z, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, voxel.TemperatureK, bioluminescence: 80));
+                                    }
+                                }
+                                else if (sampleAbove.Layer == DfStratumLayerType.Cavern2 && chunk.GetVoxel(x, y + 1, z).IsAir)
+                                {
+                                    uint shoreHash = (uint)((worldX * 5291741) ^ (worldZ * 8812739) ^ (worldY * 314159));
+                                    if ((shoreHash % 100) < 3)
+                                    {
+                                        chunk.SetVoxel(x, y + 1, z, Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, voxel.TemperatureK, bioluminescence: 220));
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-
         return carved;
     }
 

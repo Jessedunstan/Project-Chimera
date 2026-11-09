@@ -257,6 +257,8 @@ public class ContractsAndArchitectureTests
         Assert.True(System.IO.File.Exists(agentsPath), "AGENTS.md must exist.");
         var fi = new System.IO.FileInfo(agentsPath);
         Assert.True(fi.Length <= 20480, $"AGENTS.md must be <= 20 KB (currently {fi.Length} bytes).");
+        int lineCount = System.IO.File.ReadAllLines(agentsPath).Length;
+        Assert.True(lineCount < 120, $"AGENTS.md must be < 120 lines (currently {lineCount} lines).");
         string content = System.IO.File.ReadAllText(agentsPath);
         Assert.Contains("## 0. CRITICAL CORE", content);
         Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "docs", "STUDIO_MASTER_PLAN.md")), "docs/STUDIO_MASTER_PLAN.md must not exist.");
@@ -268,6 +270,144 @@ public class ContractsAndArchitectureTests
                 var hfi = new System.IO.FileInfo(hf);
                 Assert.True(hfi.Length <= 12288, $"{System.IO.Path.GetFileName(hf)} exceeds 12 KB limit ({hfi.Length} bytes).");
             }
+        }
+    }
+
+    [Fact]
+    public void WorkspaceSkills_AllSkillFrontmatters_AreSyntacticallyValidYamlAndDelimited()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string skillsDir = System.IO.Path.Combine(solutionDir, ".agents", "skills");
+        Assert.True(System.IO.Directory.Exists(skillsDir), ".agents/skills/ directory must exist.");
+
+        var skillFiles = System.IO.Directory.GetFiles(skillsDir, "SKILL.md", System.IO.SearchOption.AllDirectories);
+        Assert.NotEmpty(skillFiles);
+
+        foreach (var file in skillFiles)
+        {
+            var lines = System.IO.File.ReadAllLines(file);
+            Assert.True(lines.Length >= 4, $"Skill file {file} is too short to contain YAML frontmatter.");
+            Assert.Equal("---", lines[0].Trim());
+
+            bool foundClosing = false;
+            for (int i = 1; i < lines.Length; i++)
+            {
+                if (lines[i].Trim() == "---")
+                {
+                    foundClosing = true;
+                    break;
+                }
+
+                // Check for malformed description scalars: e.g., description: "quotes" unquoted_text
+                // In YAML, a quoted scalar cannot be directly followed by unquoted characters on the same line.
+                string line = lines[i].Trim();
+                if (line.StartsWith("description:", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    string rest = line.Substring("description:".Length).Trim();
+                    if (rest.StartsWith("\""))
+                    {
+                        int closingQuote = rest.IndexOf('"', 1);
+                        if (closingQuote > 0 && closingQuote < rest.Length - 1)
+                        {
+                            string trailing = rest.Substring(closingQuote + 1).Trim();
+                            Assert.True(string.IsNullOrEmpty(trailing),
+                                $"Skill {file} has invalid YAML frontmatter: unquoted text '{trailing}' follows closing quote on description.");
+                        }
+                    }
+                }
+            }
+
+            Assert.True(foundClosing, $"Skill file {file} is missing closing '---' frontmatter delimiter.");
+        }
+    }
+
+    [Fact]
+    public void VoxelTerrainShader_MustUseCullBackAndDepthDrawOpaque()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string shaderPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Shaders", "voxel_terrain.gdshader");
+        Assert.True(System.IO.File.Exists(shaderPath), $"voxel_terrain.gdshader must exist at {shaderPath}");
+
+        string shaderCode = System.IO.File.ReadAllText(shaderPath);
+
+        // Invariant: Solid opaque terrain must strictly enforce hardware backface culling (cull_back)
+        // to prevent see-through inverted polygons and interior voxel shell leakage.
+        Assert.DoesNotContain("cull_disabled", shaderCode, System.StringComparison.Ordinal);
+        Assert.Contains("cull_back", shaderCode, System.StringComparison.Ordinal);
+        Assert.Contains("depth_draw_opaque", shaderCode, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Architecture_ThirdPersonCameraModeIsCompletelyPurged()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string presentationDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot");
+        Assert.True(System.IO.Directory.Exists(presentationDir), $"Presentation directory must exist at {presentationDir}");
+
+        var csFiles = System.IO.Directory.GetFiles(presentationDir, "*.cs", System.IO.SearchOption.AllDirectories);
+        foreach (var file in csFiles)
+        {
+            // Skip obj/bin directories
+            if (file.Contains("obj") || file.Contains("bin") || file.Contains(".godot")) continue;
+
+            string content = System.IO.File.ReadAllText(file);
+            Assert.False(content.Contains("HeroThirdPerson", System.StringComparison.Ordinal),
+                $"File {file} violates the No-Third-Person invariant by referencing HeroThirdPerson.");
+            Assert.False(content.Contains("Third-Person", System.StringComparison.Ordinal),
+                $"File {file} violates the No-Third-Person invariant by referencing 'Third-Person'.");
+        }
+    }
+
+    [Fact]
+    public void DesignLab_Scenarios_MustHaveVisualVerificationFeedAndScreenshots()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string designLabHtml = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html");
+        Assert.True(System.IO.File.Exists(designLabHtml), "design_lab.html must exist");
+
+        string htmlContent = System.IO.File.ReadAllText(designLabHtml);
+        Assert.Contains("Visual Verification", htmlContent, System.StringComparison.Ordinal);
+        Assert.Contains("screenshot_user_blowout.png", htmlContent, System.StringComparison.Ordinal);
+
+        string userScreenshot = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing", "01_pressurized_hydrology_and_dams", "screenshot_user_blowout.png");
+        Assert.True(System.IO.File.Exists(userScreenshot), "User blowout verification screenshot must exist in Scenario 01 testing directory");
+    }
+
+    [Fact]
+    public void Architecture_ZSliceCapRenderer_MustEnforceSolidCapGeometry()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string capRendererPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "VoxelSliceCapRenderer.cs");
+        Assert.True(System.IO.File.Exists(capRendererPath), "VoxelSliceCapRenderer.cs must exist in Presentation.");
+
+        string capCode = System.IO.File.ReadAllText(capRendererPath);
+        Assert.Contains("current.IsSolid", capCode);
+        Assert.Contains("above.IsSolid", capCode);
+        Assert.Contains("Vector3.Up", capCode);
+        Assert.Contains("_indices.Add(baseVert + 1)", capCode); // Must use front-facing counter-clockwise winding (0, 1, 2)
+        Assert.Contains("_indices.Add(baseVert + 3)", capCode);
+
+        string presPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "VoxelWorldPresentation.cs");
+        string presCode = System.IO.File.ReadAllText(presPath);
+        Assert.Contains("UpdateSliceCap", presCode);
+
+        string mainPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        string mainCode = System.IO.File.ReadAllText(mainPath);
+        Assert.Contains("UpdateSliceCap", mainCode);
+    }
+
+    [Fact]
+    public void Architecture_CoreHydrology_MustHaveZeroGodotReferences()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string hydrologyDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Physics", "Hydrology");
+        Assert.True(System.IO.Directory.Exists(hydrologyDir), "Chimera.Core/Physics/Hydrology must exist.");
+
+        foreach (string file in System.IO.Directory.GetFiles(hydrologyDir, "*.cs"))
+        {
+            string code = System.IO.File.ReadAllText(file);
+            Assert.DoesNotContain("using Godot", code);
+            Assert.DoesNotContain("Godot.", code);
         }
     }
 }

@@ -65,13 +65,21 @@ Project Chimera implements a dynamic, infinite voxel space powered by continuous
 
 ## 3. Custom Multi-Spectrum Shader (`voxel_terrain.gdshader`)
 
-Terrain rendering utilizes a custom GLSL shader that responds dynamically to continuous simulation sliders:
+Terrain rendering utilizes a custom GLSL spatial shader that responds dynamically to continuous simulation sliders while enforcing strict physical rasterization:
 
-### Shader Capabilities:
-1. **Thermal Radiance:** Evaluates local voxel temperature ($K$) to render blackbody incandescence.
-2. **Bioluminescence:** Directly samples entity emission intensity uniforms $[0.0, 1.0]$.
-3. **Chromatic Adaptation:** Blends creature and foliage color towards ambient background voxels.
-4. **Wetness & Flood Specularity:** Reflectivity and roughness uniforms scale with Rain Hazard Cycle flood depth.
+### Hardware Rasterization & Optical Invariants:
+1. **Mandatory Backface Culling (`cull_back`):**
+   - Greedy-meshed voxel chunks are hollow boundary shells containing triangles only at air-solid boundaries.
+   - Disabling backface culling (`cull_disabled`) causes hardware rasterizers to render interior back-facing polygons through open shafts or cutaways, producing the "inverted inside-out terrain" defect (Incident #014).
+   - `render_mode` strictly enforces `blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx`.
+   - Fragment normals use true outward view normals (`NORMAL = view_normal;`). Normal inversion hacks (`NORMAL = FRONT_FACING ? ... : -...`) on solid geometry are prohibited.
+2. **Strict Counter-Clockwise (CCW) Winding Order:**
+   - All greedy quads must emit vertices in counter-clockwise order relative to the outward normal: $(\vec{v}_1 - \vec{v}_0) \times (\vec{v}_2 - \vec{v}_0) \cdot \vec{n}_{\text{assigned}} > 0$.
+   - Verified by `VoxelEngineTests.GreedyMesher_AllFaces_HaveConsistentCounterClockwiseWindingOrder`.
+3. **Thermal Radiance:** Evaluates local voxel temperature ($K$) to render Planckian blackbody incandescence.
+4. **Bioluminescence:** Directly samples entity emission intensity uniforms $[0.0, 1.0]$.
+5. **Chromatic Adaptation:** Blends creature and foliage color towards ambient background voxels.
+6. **Wetness & Flood Specularity:** Reflectivity and roughness uniforms scale with Rain Hazard Cycle flood depth.
 
 ---
 
@@ -91,6 +99,11 @@ Subterranean fluid rendering separates solid opaque rock from permeable liquids 
 - **Greedy Dual-Buffer Mesher:** `GreedyVoxelMesher` partitions greedy quads into two buffers inside `ChunkMeshData`:
   - `AddQuad`: Opaque solid rock, soil, and ores attached to `MeshInstance3D` with trimesh physics collision.
   - `AddFluidQuad`: Permeable liquids (`LiquidWater`, `LiquidMagma`) attached to `FluidMeshInstance` with zero collision obstruction, allowing colonists and creatures to swim, wade, and navigate.
+- **Physical Fractional Fluid Heights (1/7 to 7/7) & Continuous Corner Sloping:**
+  - Standard voxel engines render all fluid voxels as full $1.0\text{ m}$ cubes, turning thin water films on dams or spillways into massive gelatinous blocks.
+  - `GreedyVoxelMesher.cs` calculates the top quad elevation based on discrete cellular fluid depth: $\text{topY} = \text{cellY} + (\text{rawDepth} / 7.0\text{f})$.
+  - Continuous corner vertex elevation smoothing (`GetFluidCornerElevation`) evaluates adjacent fluid cells across horizontal neighbors, smoothly sloping the fluid surface across different depths and completely eliminating vertical seams.
+  - Vertical side quads (North, South, East, West) extend only from $\text{topY}$ down to the cell floor, rendering authentic partial-height liquid layers from $14\text{ cm}$ films to $1.0\text{ m}$ deep pools.
 - **Physical Depth-Fade Absorption:** Using Godot 4 `hint_depth_texture` and `INV_PROJECTION_MATRIX`, linear depth difference ($\Delta z = z_{\text{linear}} - z_{\text{surface}}$) is calculated per fragment. Applies the **Beer-Lambert exponential absorption law** ($A = 1 - e^{-\Delta z / d_{\text{absorb}}}$), smoothly deepening water coloration from shallow azure to abyssal cyan/indigo and eliminating hard polygon intersection clipping along cavern rock walls via soft shore fading.
 - **Refractive Flow Distortion:** Uses dual-direction sinusoidal wave derivatives coupled with `hint_screen_texture` and perturbed normal mapping. Underwater rock surfaces refract dynamically with traveling ripples, while upward water surfaces exhibit animated specular gleam and Fresnel edge reflections.
 - **Molten Magma Dynamics:** Viscous convective flow simulation featuring procedural semi-solid cooling crust plate drift, fiery fissure heat veins, and pulsating incandescent core emission ($T \sim 1450\text{ K}$, $2.8\times$ emission boost).
@@ -103,6 +116,7 @@ Subterranean fluid rendering separates solid opaque rock from permeable liquids 
 Provides dual operational perspectives powered by the **Authoritative Simulation Bridge**:
 - **Dwarf Fortress Commander / RTS Mode:** Top-down angled perspective with WASD panning, mouse-wheel elevation zoom, and middle-mouse orbit rotation. In commander mode, the Hero kinematic body continues stepping with idle gravity inputs to ensure it rests realistically on voxel terrain.
 - **Hero Mode (First/Third-Person):** Locked to player pawn with mouse freelook, WASD walking ($4.6\text{ m/s}$), Shift sprinting ($6.2\text{ m/s}$), discrete gravity ($28.0\text{ m/s}^2$), jumping ($8.65\text{ m/s}$ reaching $\sim 1.26\text{–}1.33$ blocks apex), swept AABB physics, and Minecraft-style 1-block auto-step-up. In first-person mode, the hero avatar mesh is automatically hidden to avoid view occlusion, and camera eye level is locked at $1.38\text{ m}$ above feet.
+- **Hero-Mode Z-Slice Isolation Contract:** GPU Z-level slicing (`u_slice_y`) applies strictly to tactical `CommanderOrbit` mode. When transitioning to `HeroFirstPerson` or `HeroThirdPerson`, `MainWorld.cs` forces `u_slice_y = 256.0f` (full sky ceiling), completely preventing cutaway planes from slicing open terrain roofs, mountain tops, or cavern ceilings around the player during first-person exploration. Tactical elevation slicing resumes only when returning to Commander mode.
 
 ### Simulation-Authoritative Input Streaming Architecture:
 1. **Presentation Captures Intent:** `CameraController.GetHeroInputIntent()` packages WASD direction, `Space` jump, and `Shift` sprint into an unmanaged, pure C# `KinematicInput` struct.

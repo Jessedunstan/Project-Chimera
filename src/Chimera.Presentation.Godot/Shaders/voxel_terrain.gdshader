@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 // Project Chimera - Universal Voxel Shader
 // Integrates DF Material Albedo, Planckian Thermal Emission,
@@ -50,7 +50,7 @@ void vertex() {
 
 void fragment() {
     // 1. Z-Level Slice Discard (Instantaneous 60fps GPU Slicing)
-    if (v_world_position.y > u_slice_y) {
+    if (v_world_position.y > u_slice_y + 0.02) {
         discard;
     }
 
@@ -85,18 +85,42 @@ void fragment() {
     // Base albedo from vertex color RGB (Material albedo modulated by thermal radiation)
     vec3 base_color = v_vertex_color.rgb;
 
-    // Identify warm earthy surface soils (Loam, Silt, Sand, Clay, Peat, Humus) in linear color space (R significantly > B)
+    // Identify non-structural natural rock/soil materials vs construction timber/metals
+    bool is_wood = (v_vertex_color.r > 0.50 && v_vertex_color.g > 0.35 && v_vertex_color.b > 0.20 && v_vertex_color.b < 0.35 && v_vertex_color.r > v_vertex_color.g * 1.25);
+    bool is_adamantine = (v_vertex_color.b > 0.85 && v_vertex_color.g > 0.80 && v_vertex_color.r < 0.25);
     bool is_soil = (v_vertex_color.r > 0.035 && v_vertex_color.r > v_vertex_color.b * 1.22 && v_vertex_color.b < 0.45);
+    bool is_bioluminescent = (v_vertex_color.a > 0.02);
+    bool is_subterranean = (v_world_position.y < 14.0);
 
-    // Lush meadow grass tint on upward-facing soil/ground faces
-    if (v_normal.y > 0.7 && v_world_position.y <= u_slice_y - 0.5) {
-        if (is_soil) {
-            vec3 grass_tint = vec3(0.14, 0.42, 0.08);
-            // Subtle natural color variation based on world position
-            float hash = fract(sin(dot(v_world_position.xz, vec2(12.9898, 78.233))) * 43758.5453);
-            grass_tint += (hash - 0.5) * 0.03;
-            base_color = mix(base_color, grass_tint, 0.85);
+    // 1. Lush Emerald Meadow Grass on Upward-Facing Natural Ground (Surface only, non-bioluminescent)
+    if (v_normal.y > 0.7 && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.5) {
+        vec3 grass_base = vec3(0.18, 0.50, 0.12);
+        vec3 grass_accent = vec3(0.24, 0.58, 0.16);
+        float grass_noise = fract(sin(dot(v_world_position.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 grass_tint = mix(grass_base, grass_accent, grass_noise * 0.7);
+        base_color = grass_tint;
+    }
+    // 2. Minecraft-Style Grass Side Fringe & Earthy Loam Under-Layer on Upper Surface Cliff Faces
+    else if (abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean) {
+        float local_y = fract(v_world_position.y);
+        // Top 18% of vertical block face shows overhanging grass fringe
+        if (local_y > 0.82 && v_world_position.y <= u_slice_y - 0.5) {
+            vec3 fringe_grass = vec3(0.18, 0.48, 0.12);
+            base_color = mix(base_color, fringe_grass, 0.85);
+        } else {
+            // Horizontal geological strata banding for sedimentary and metamorphic rock cliffs
+            float strata = sin(v_world_position.y * 3.14159 * 0.75 + sin(v_world_position.x * 0.1 + v_world_position.z * 0.1) * 1.5);
+            float strata_band = smoothstep(-0.2, 0.2, strata);
+            vec3 strata_tint = mix(vec3(0.85, 0.80, 0.74), vec3(0.58, 0.54, 0.48), strata_band);
+            base_color = mix(base_color, base_color * strata_tint, 0.40);
         }
+    }
+    else if (abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent) {
+        // Subterranean rock cliff strata banding without surface grass fringe
+        float strata = sin(v_world_position.y * 3.14159 * 0.75 + sin(v_world_position.x * 0.1 + v_world_position.z * 0.1) * 1.5);
+        float strata_band = smoothstep(-0.2, 0.2, strata);
+        vec3 strata_tint = mix(vec3(0.85, 0.80, 0.74), vec3(0.58, 0.54, 0.48), strata_band);
+        base_color = mix(base_color, base_color * strata_tint, 0.40);
     }
 
     // Dark cap on sliced horizontal faces at slice level to reveal floorplans!
@@ -118,26 +142,22 @@ void fragment() {
     float bevel = mix(0.82, 1.0, bevel_shade);
     base_color *= bevel;
 
-    // 3. Stone Masonry & Fortification Brickwork on Non-Soil Faces
+    // 3. Natural Geological Rock Joint Striations on Cliff Faces
     if (!is_soil && abs(v_normal.y) < 0.7) {
-        // Vertical stone cliffs & fort walls: 2:1 running bond brick mortar pattern
-        vec2 brick_uv = v_uv * vec2(1.0, 2.0); // 2 bricks per vertical meter
-        float row = floor(brick_uv.y);
-        brick_uv.x += mod(row, 2.0) * 0.5; // Staggered running bond
-        vec2 b_frac = fract(brick_uv);
-        vec2 b_dist = min(b_frac, 1.0 - b_frac);
-        float b_min = min(b_dist.x, b_dist.y);
-        float mortar = smoothstep(0.0, 0.06, b_min);
-        base_color *= mix(0.72, 1.0, mortar);
+        // Subtle vertical joint fractures and natural rock cleavage fissures (eliminates artificial brick tiling)
+        float joint_noise = sin(v_world_position.x * 1.8 + v_world_position.z * 1.4) * 
+                            cos(v_world_position.y * 0.35 + v_world_position.x * 0.6);
+        float fissure = smoothstep(0.80, 0.96, joint_noise);
+        base_color *= mix(1.0, 0.86, fissure);
     }
 
     // 4. Subtle Surface Micro-Grain Noise (eliminates flat plastic look)
-    float grain = fract(sin(dot(floor(v_world_position) + block_uv * 16.0, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+    float grain = fract(sin(dot(floor(v_world_position), vec3(12.9898, 78.233, 45.164)) + dot(block_uv, vec2(26.65, 37.11))) * 43758.5453);
     base_color *= (0.94 + grain * 0.12);
 
-    // Ensure outward world-space normal is preserved when cull_disabled flips backfaces
+    // Hardware backface culling (cull_back) guarantees only front faces are rasterized
     vec3 view_normal = (VIEW_MATRIX * vec4(normalize(v_normal), 0.0)).xyz;
-    NORMAL = FRONT_FACING ? view_normal : -view_normal;
+    NORMAL = view_normal;
 
     // Continuous Chromatic Adaptation: pawns and terrain blend subtly into ambient palette
     vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);
