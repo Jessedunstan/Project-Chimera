@@ -51,6 +51,8 @@ Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/Rai
 - **Pre-Built Test Scenarios:** Pre-constructed environments (e.g. Dual Dam Reservoir: Dirt Dam vs Granite Dam; Pressurized U-Tube Siphon) so the user/tester never has to manually build test structures from scratch.
 - **Visual Verification & Proof:** Verification via screenshot capture and visual observation.
 - **Preemptive Learning:** When tests reveal an environment or visual gap, learn autonomously, adapt the testbed, and deliver an interactive setup.
+- **Design Lab Ideation & Mini-Lab Prompt Dispatch Protocol:** `2 - DESIGN LAB & R&D` acts as the overarching R&D laboratory, spitballing emergent mechanics and formulating self-contained, copy-pasteable Mini Design Lab prompts (`LAB: <Feature>`). This allows the side-chat to build, verify, and screenshot the proving ground while the user and Design Lab continue uninterrupted high-level spitballing and architectural exploration.
+- **Dwarf Subterranean Acclimation vs Human/Elf Claustrophobia Invariant:** Dwarfs are culturally and biologically acclimated to underground life; natural deep caverns grant emotional comfort (+3 Joy of Stone). Dwarfs ONLY suffer cramped confinement if personal bedroom quarters are < 3x3 tiles or trapped in 1-block crawlways. Humans and elves experience standard cavern claustrophobia when deprived of open sky or under low rock ceilings (<= 2 voxels headroom).
 
 ## Next prototype ideas & Locked Design Blueprints (Codified - DO NOT FORGET)
 - **Frontier A: Occasional Natural Hazards & Animal Disaster Sensing (`src/Staging/RainWorldEcology`)** [NEXT IN QUEUE]

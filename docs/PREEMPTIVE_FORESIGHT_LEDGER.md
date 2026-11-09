@@ -821,3 +821,32 @@
    - Codified **Commander Mini-Lab Dispatch & Ingest Mandate** in `AGENTS.md §1 & §4`.
    - Updated Commander core mission banner across all prompts and handoffs.
    - Standing `refresh` / `[R]` routine automatically generates prioritized Mini Design Lab dispatch prompts.
+
+---
+
+### Incident #028: Species Claustrophobia Acclimation & Design Lab Spitballing / Mini-Lab Prompt Dispatch Protocol
+- **Date & Timestamp:** 2026-11-09T19:12:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Proving Grounds & Emergent Physics)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #species-acclimation #dwarf-psychology #claustrophobia #mini-lab-dispatch #design-lab-spitballing #always #remember
+
+#### A. The User's Explicit Mandates & Lessons
+1. **Dwarf vs Human/Elf Claustrophobia Invariant:**
+   - The user mandated: *"when we do 1, we will need to make sure that the cavern claustrofobia is not applies to dwaffs, unless they have very small quaters or something. the humans and elves however should definitly take on traditional claustrobia."*
+   - Dwarfs are subterranean beings who thrive underground and enjoy stone caverns. They must NEVER suffer claustrophobia simply from being in natural caverns or underground mine shafts. Only cramped personal quarters (< 3x3 tiles or <= 1-block crawlways for long periods) cause cramped mood debuffs for dwarfs.
+   - Humans and elves lack subterranean affinity and naturally suffer traditional cavern claustrophobia when deprived of open sky or under low rock ceilings.
+2. **Design Lab Continuous Spitballing & Mini-Lab Prompt Dispatch:**
+   - The user asked: *"you do know to write no 2 as a prompt right? so that we can continue to spitball ideas here while the mini DESIGN LAB creates and tests? if not, pls find a way to always remember this and the other lessions"*
+   - When a proving ground scenario (like Option 2: Geothermal Magma Thermodynamics & Hydrothermal Steam) is chosen for implementation, `2 - DESIGN LAB & R&D` must write a complete, standalone, self-contained **Mini Design Lab prompt** for the user to spin up a dedicated side-chat (`LAB: <Feature>`).
+   - This keeps `2 - DESIGN LAB & R&D` free to continue discussing, brainstorming, and spitballing emergent designs without locking the conversation into heavy multi-step implementation passes.
+
+#### B. Architectural Synthesis & Permanent Systemic Safeguards
+1. **Psychological Species Invariant:**
+   - In `src/Staging/RimWorldPsychology/` and any future Core psychology contracts, `CavernClaustrophobiaSensor` checks pawn species / traits (`SpeciesKind.Dwarf` vs `SpeciesKind.Human` / `SpeciesKind.Elf`).
+   - Dwarfs: Immune to cavern depth/headroom claustrophobia; only evaluate `PersonalBedroomArea < 9` or sustained crawlway trapped state. Deep natural caverns provide a positive `+3` "Joy of Stone" mood bonus.
+   - Humans/Elves: Standard subterranean need decay and headroom claustrophobia curve ($H \le 2\text{m} \implies \text{penalty} \to -25$).
+2. **Mini-Lab Prompt Dispatch Standard:**
+   - Whenever an implementation sprint or proving ground scenario is initiated, formulate a comprehensive ready-to-run prompt stamped with `🎯 PASTE INTO MINI DESIGN LAB CHAT: [LAB: <Feature>]`.
+   - The prompt provides the Mini-Lab with full context, exact file ownership (`src/Staging/<Feature>/`, `docs/dashboard/design_lab/testing/<Feature>/`), zero-alloc memory constraints, test specifications, 3D scenario environment layout, batch launcher instructions, and hand-back protocol via `HANDOFF_STATE.md`.
+3. **Permanent Codification:**
+   - Codified in `AGENTS.md §4`, `docs/RULES_REFERENCE.md §4, §14`, and updated `docs/handoffs/2-STAGING-RND.md`.

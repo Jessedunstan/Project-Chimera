@@ -1,6 +1,6 @@
-﻿{
+{
     "$schema":  "http://json-schema.org/draft-07/schema#",
-    "title":  "Project Chimera â€” Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
+    "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
     "version":  "1.5.0",
     "lastUpdated":  "2026-11-09T19:05:00+13:00",
     "masterPlanStatus":  {
@@ -88,7 +88,7 @@
                                                                          "activeInvariants":  "Absolute SSOT integrity, unanimous 5-panel clearance, user-priority authorization"
                                                                      },
                               "Stream-7-Skill-Up-Hub":  {
-                                                            "name":  "Skill-Up Hub â€” Meta-Architecture, Skills, \u0026 Capability Orchestrator",
+                                                            "name":  "Skill-Up Hub — Meta-Architecture, Skills, \u0026 Capability Orchestrator",
                                                             "ownerChat":  "3 - SKILL UP \u0026 WATCHDOG",
                                                             "lastActiveTurn":  "Standing Tasks 1, 3, 4, 5, 6 Complete: Rules Diet \u003c= 20KB, Foresight Ledger Ingestion #001-#009, Dashboard 462-Test Regeneration, Archive Split, and 9-Role Swarm Wiki Sync (462/462 tests green)",
                                                             "currentFocus":  "Quality guardrails, rules diet, programmatic architecture tests, foresight ledger ingestion",
@@ -106,7 +106,7 @@
                                                                    "immediateNextSteps":  [
                                                                                               "Step REA-MC-4: Graduate src/Staging/MinecraftVoxel/ into src/Chimera.Core/Presentation/ and src/Chimera.Presentation.Godot/ via Stream 1 Mainline or PRINCIPLE SKINNER once MainWorld.cs working tree is clean"
                                                                                           ],
-                                                                   "activeInvariants":  "Zero Godot references in Core contracts, 0-byte steady-state GC, Dirty-Tree Pre-Flight Concurrency Gate (AGENTS.md Â§16.1)"
+                                                                   "activeInvariants":  "Zero Godot references in Core contracts, 0-byte steady-state GC, Dirty-Tree Pre-Flight Concurrency Gate (AGENTS.md §16.1)"
                                                                }
                           },
     "proposals":  [
