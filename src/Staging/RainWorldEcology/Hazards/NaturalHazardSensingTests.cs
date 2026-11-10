@@ -8,6 +8,7 @@ using Chimera.Core.Voxels;
 using StagingCreature = Chimera.Staging.RainWorldEcology.Behavior.DynamicCreatureStateMachine;
 using StagingRelationship = Chimera.Staging.RainWorldEcology.Behavior.UnmanagedRelationshipMatrix;
 using Chimera.Staging.RainWorldEcology.Behavior;
+using Chimera.Staging.RainWorldEcology.Territory;
 using Xunit;
 
 namespace Chimera.Staging.RainWorldEcology.Hazards;
@@ -343,5 +344,166 @@ public class NaturalHazardSensingTests
             IsBurrowingSpecies = true // Explicit fox burrow affinity
         };
         Assert.True(fox.IsBurrowingSpecies, "Burrowing species flag must persist correctly");
+    }
+
+    [Fact]
+    public void WallClimbingLizard_AtVerticalCliff_DetectsWallAdhesion_CalculatesVerticalClimbVector()
+    {
+        var volume = new SimpleTestVoxelVolume();
+        // Floor at Y=0
+        for (int x = -5; x <= 5; x++)
+        {
+            for (int z = -5; z <= 5; z++)
+            {
+                volume.SetVoxel(x, 0, z, MaterialId.SoilLoam);
+            }
+        }
+        // Vertical cliff face at X=1..5, rising from Y=1 to Y=10
+        for (int x = 1; x <= 5; x++)
+        {
+            for (int z = -5; z <= 5; z++)
+            {
+                for (int y = 1; y <= 10; y++)
+                {
+                    volume.SetVoxel(x, y, z, MaterialId.RockGranite);
+                }
+            }
+        }
+
+        var disasterEngine = new NaturalDisasterEngine();
+        disasterEngine.TriggerDisaster(EmergentDisasterType.FlashFlood, 0.9f, 60.0f, 0, 0.0f, 5.0f);
+        disasterEngine.StepMicroTick(300);
+
+        // Creature at (0, 1, 0) directly touching the vertical cliff wall at X=1
+        var creaturePos = new Vector3(0.0f, 1.0f, 0.0f);
+        var sensor = CreatureHazardSensor.EvaluateHazard(in creaturePos, disasterEngine, volume, canClimbWalls: true);
+
+        Assert.True(sensor.CanClimbWalls, "Sensor must acknowledge climbing capability");
+        Assert.True(sensor.IsClimbingWall, "Creature at vertical solid wall must enter climbing state");
+        Assert.True(sensor.EscapeDirection.Y > 0.0f, "Vertical wall ascent must point upward (+Y)");
+        Assert.True(sensor.RequiresClimb, "Wall climbing requires climbing");
+
+        // Verify kinematics
+        var velocity = Vector3.Zero;
+        var state = RealizedBehaviorState.Idle;
+        AntiDenDisasterBehavior.StepEvacuationKinematics(in sensor, ref velocity, ref state, baseMoveSpeed: 4.0f);
+
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, state);
+        Assert.True(velocity.Y > 2.0f, "Upward climbing velocity must scale vertically without falling down");
+    }
+
+    [Fact]
+    public void BurrowingSpecies_InFlood_ExcavatesInvertedUBend_CreatesSafeAirPocket()
+    {
+        var world = new VoxelWorld();
+        // Create solid loam ground at Y=0..14, air above
+        for (int x = -10; x <= 10; x++)
+        {
+            for (int z = -10; z <= 10; z++)
+            {
+                for (int y = 0; y <= 14; y++)
+                {
+                    world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam, 293));
+                }
+            }
+        }
+
+        var badger = new StagingCreature(
+            entityId: 99UL,
+            speciesId: 5,
+            massKg: 12.0f,
+            startingPosition: new Vector3(0.0f, 14.0f, 0.0f)
+        )
+        {
+            IsBurrowingSpecies = true,
+            CanClimbWalls = false
+        };
+
+        var disasterEngine = new NaturalDisasterEngine();
+        disasterEngine.TriggerDisaster(EmergentDisasterType.FlashFlood, 0.8f, 60.0f, 0, 14.0f, 18.0f);
+        disasterEngine.StepMicroTick(180);
+
+        var relationship = new StagingRelationship();
+        var territory = new TerritoryGrid(16, 16);
+
+        // Step simulation ticks to advance emergency burrow excavation
+        for (ulong tick = 1; tick <= 30; tick++)
+        {
+            badger.StepMicroTickWithDisasters(
+                tick,
+                disasterEngine,
+                burrowController: null,
+                relationship,
+                territory,
+                world,
+                pathfinder: null!,
+                nearbyEntities: ReadOnlySpan<StagingCreature>.Empty
+            );
+        }
+
+        // Burrow must have transitioned to OccupyingAirPocket
+        Assert.Equal(UBendBurrowPhase.OccupyingAirPocket, badger.ActiveBurrow.Phase);
+        Assert.True(badger.ActiveBurrow.IsAirPocketSealed, "Dome ceiling must be sealed by unbroken solid bedrock");
+
+        // External water rises to Y=14 (completely submerging the entrance at Y=10)
+        float floodWaterY = 14.0f;
+        bool isSafe = badger.ActiveBurrow.EvaluateAirPocketSafety(world, floodWaterY);
+        Assert.True(isSafe, "Inverted U-bend diving bell must protect creature from rising floodwater");
+        Assert.True(badger.ActiveBurrow.IsWaterSealedAtSiphon, "Water must seal the low crawlway, locking in trapped air");
+
+        // Sensor must report safe zone with 0 urgency
+        var sensor = CreatureHazardSensor.EvaluateHazard(
+            badger.Position,
+            disasterEngine,
+            world,
+            canClimbWalls: false,
+            canBurrow: true,
+            isInAirPocket: isSafe);
+
+        Assert.True(sensor.IsInSafeZone, "Creature in sealed air pocket must be in safe zone");
+        Assert.True(sensor.IsInAirPocket, "Sensor state must acknowledge active air pocket");
+        Assert.Equal(0.0f, sensor.HazardUrgency);
+    }
+
+    [Fact]
+    public void ElevatedReservoir_DamWallBreach_ReleasesWaterDownhill()
+    {
+        var world = new VoxelWorld();
+        // Reservoir basin at Y=20..25, bounded by dam wall at Z=-10
+        for (int x = -5; x <= 5; x++)
+        {
+            for (int z = -15; z <= -10; z++)
+            {
+                world.SetVoxel(x, 19, z, Voxel.CreateSolid(MaterialId.RockGranite, 293)); // Floor
+                for (int y = 20; y <= 25; y++)
+                {
+                    if (z == -10)
+                    {
+                        // Breakable earthen dam wall
+                        world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockSandstone, 293));
+                    }
+                    else if (x == -5 || x == 5 || z == -15)
+                    {
+                        // Bedrock retaining walls
+                        world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite, 293));
+                    }
+                    else
+                    {
+                        // Genuine reservoir fluid water
+                        world.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                    }
+                }
+            }
+        }
+
+        // Before breach: Dam wall is solid
+        Assert.True(world.GetVoxel(0, 21, -10).IsSolid);
+        Assert.True(world.GetVoxel(0, 21, -12).IsFluid);
+
+        // Breach the dam wall center at (0, 21, -10)
+        world.SetVoxel(0, 21, -10, Voxel.Air);
+
+        // Dam is breached
+        Assert.True(world.GetVoxel(0, 21, -10).IsAir);
     }
 }

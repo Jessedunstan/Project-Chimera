@@ -1,0 +1,232 @@
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+// Project Chimera - Universal Voxel Shader
+// Integrates DF Material Albedo, Planckian Thermal Emission,
+// Bioluminescent Glow, Continuous Chromatic Adaptation,
+// GPU-based Z-Level Slicing, and 4x4 Bayer-Dithered Ray Roof Cutaway.
+
+uniform vec4 global_ambient_color : source_color = vec4(0.2, 0.25, 0.35, 1.0);
+uniform float chromatic_adaptation : hint_range(0.0, 1.0) = 0.0;
+uniform float bioluminescence_boost : hint_range(0.0, 5.0) = 2.0;
+uniform float grid_line_intensity : hint_range(0.0, 1.0) = 0.08;
+
+// --- Z-Level Slicing & Cap Darkening ---
+uniform float u_slice_y = 256.0;
+uniform float u_slice_cap_darkness : hint_range(0.0, 1.0) = 0.28;
+
+// --- Bayer-Dithered Roof & Front-Wall Cutaway ---
+uniform vec3 u_focus_pos = vec3(0.0, -1000.0, 0.0);
+uniform float u_focus_alpha : hint_range(0.0, 1.0) = 0.0;
+uniform float u_focus_radius = 12.0;
+uniform float u_focus_height = 10.0;
+uniform vec3 u_camera_pos = vec3(0.0, 0.0, 0.0);
+
+varying vec3 v_world_position;
+varying vec4 v_vertex_color;
+varying vec3 v_normal;
+varying vec2 v_uv;
+
+// 4x4 Ordered Bayer Matrix for screen-door transparency without depth sorting artifacts
+float bayer4x4(vec2 screen_pos) {
+    int x = int(mod(screen_pos.x, 4.0));
+    int y = int(mod(screen_pos.y, 4.0));
+    int idx = y * 4 + x;
+    const float bayer_table[16] = float[16](
+        0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,
+        12.0/16.0, 4.0/16.0, 14.0/16.0,  6.0/16.0,
+        3.0/16.0, 11.0/16.0,  1.0/16.0,  9.0/16.0,
+        15.0/16.0, 7.0/16.0, 13.0/16.0,  5.0/16.0
+    );
+    return bayer_table[idx];
+}
+
+void vertex() {
+    v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    v_vertex_color = COLOR;
+    v_normal = NORMAL;
+    v_uv = UV;
+}
+
+void fragment() {
+    // 1. Z-Level Slice Discard (Instantaneous 60fps GPU Slicing)
+    if (v_world_position.y > u_slice_y + 0.02) {
+        discard;
+    }
+
+    // 2. Spectator-Style Camera-to-Pawn Ray Roof & Front-Wall Cutaway
+    if (u_focus_alpha > 0.01) {
+        float eye_level_y = u_focus_pos.y + 1.25;
+        // Strictly protect floor and ground beneath feet from disappearing
+        if (v_world_position.y > eye_level_y && v_world_position.y < u_focus_pos.y + u_focus_height) {
+            vec3 target = u_focus_pos + vec3(0.0, 0.75, 0.0);
+            vec3 cam_to_target = target - u_camera_pos;
+            float dist_to_target = length(cam_to_target);
+            vec3 view_dir = cam_to_target / max(0.001, dist_to_target);
+
+            vec3 cam_to_frag = v_world_position - u_camera_pos;
+            float along_ray = dot(cam_to_frag, view_dir);
+
+            // Dissolve front walls & ceilings between camera and pawn; preserve back walls
+            if (along_ray > 0.0 && along_ray < dist_to_target + 0.45) {
+                vec3 closest_pt = u_camera_pos + view_dir * clamp(along_ray, 0.0, dist_to_target);
+                float tube_dist = length((v_world_position - closest_pt) * vec3(1.0, 0.65, 1.0));
+                
+                if (tube_dist < u_focus_radius) {
+                    float opacity = clamp(tube_dist / u_focus_radius, 0.15, 1.0);
+                    if (opacity < bayer4x4(FRAGCOORD.xy)) {
+                        discard; // Bayer dither dissolve
+                    }
+                }
+            }
+        }
+    }
+
+    // Base albedo from vertex color RGB (Material albedo modulated by thermal radiation)
+    vec3 base_color = v_vertex_color.rgb;
+
+    // Identify non-structural natural rock/soil materials vs construction timber/metals
+    bool is_wood = (v_vertex_color.r > 0.50 && v_vertex_color.g > 0.35 && v_vertex_color.b > 0.20 && v_vertex_color.b < 0.35 && v_vertex_color.r > v_vertex_color.g * 1.25);
+    bool is_adamantine = (v_vertex_color.b > 0.85 && v_vertex_color.g > 0.80 && v_vertex_color.r < 0.25);
+    bool is_soil = (v_vertex_color.r > 0.035 && v_vertex_color.r > v_vertex_color.b * 1.22 && v_vertex_color.b < 0.45);
+    bool is_peat = (is_soil && v_vertex_color.r < 0.35 && v_vertex_color.g < 0.26);
+    bool is_clay = (is_soil && v_vertex_color.r > 0.60 && v_vertex_color.g < 0.45);
+    bool is_bioluminescent = (v_vertex_color.a > 0.02);
+    bool is_subterranean = (v_world_position.y < 14.0);
+
+    // Mineral Ores & Gems (Scenario 10 Law X Crystalline Readability)
+    bool is_gold_ore = (v_vertex_color.r > 0.88 && v_vertex_color.g > 0.75 && v_vertex_color.b < 0.35);
+    bool is_malachite = (v_vertex_color.g > 0.60 && v_vertex_color.r < 0.30 && v_vertex_color.b > 0.30 && v_vertex_color.b < 0.55);
+    bool is_hematite = (v_vertex_color.r > 0.48 && v_vertex_color.g < 0.26 && v_vertex_color.b < 0.25);
+    bool is_cassiterite = (!is_soil && v_vertex_color.r > 0.30 && v_vertex_color.r < 0.40 && v_vertex_color.g > 0.25 && v_vertex_color.g < 0.35 && v_vertex_color.b < 0.30);
+    bool is_diamond = (v_vertex_color.r > 0.75 && v_vertex_color.g > 0.88 && v_vertex_color.b > 0.90);
+
+    float mat_roughness = 0.85;
+    float mat_metallic = 0.04;
+    float mat_emission = 0.0;
+
+    // Authoritative Grass Turf Flag encoded in negative UV.x by GreedyVoxelMesher:
+    // ONLY true when the block is surface soil (Loam/Clay/Silt/Peat/Humus) AND the voxel at (X, Y+1, Z) is open air!
+    // Buried dirt blocks underneath other blocks and Z-slice cap quads have v_uv.x >= 0.0 and render as pure dirt/rock!
+    bool has_grass_turf = (v_uv.x < -10.0);
+    vec2 clean_uv = vec2(has_grass_turf ? (v_uv.x + 1000.0) : v_uv.x, v_uv.y);
+    vec2 block_uv = fract(clean_uv);
+
+    // 1. Lush Emerald Meadow Grass on Upward-Facing Natural Topsoil (Strictly requires has_grass_turf!)
+    if (v_normal.y > 0.7 && has_grass_turf && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
+        vec3 grass_warm_high = vec3(0.28, 0.62, 0.15); // Law X Warm +H highlight
+        vec3 grass_cool_mid  = vec3(0.18, 0.50, 0.12);
+        vec3 grass_cool_shad = vec3(0.10, 0.34, 0.08); // Law X Cool -H shadow
+        float grass_noise = fract(sin(dot(floor(v_world_position.xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+        base_color = mix(grass_cool_mid, (grass_noise > 0.5 ? grass_warm_high : grass_cool_shad), abs(grass_noise - 0.5) * 1.4);
+    }
+    // 2. Minecraft-Style Grass Side Fringe ONLY on the topmost exposed soil block (has_grass_turf == true);
+    //    buried dirt blocks underneath other blocks render as pure earthy brown soil!
+    else if (abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean) {
+        float local_y = fract(v_world_position.y);
+        if (has_grass_turf && local_y > 0.80 && v_world_position.y <= u_slice_y - 0.05) {
+            vec3 fringe_grass = vec3(0.18, 0.48, 0.12);
+            base_color = mix(base_color, fringe_grass, 0.88);
+        } else if (is_soil) {
+            // Pure buried dirt / loam / clay / peat micro-clod texture (NO rock strata or grass fringe on buried dirt!)
+            float dirt_clod = fract(sin(dot(floor(v_world_position * 4.0), vec3(19.1, 47.3, 83.7))) * 43758.5453);
+            if (is_clay) {
+                float shear = sin(block_uv.x * 12.0 + block_uv.y * 8.0) * 0.5 + 0.5;
+                base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.82, 0.52, 0.36), shear * 0.6 + dirt_clod * 0.4);
+                mat_roughness = 0.65;
+            } else if (is_peat) {
+                base_color = mix(vec3(0.16, 0.12, 0.10), vec3(0.38, 0.30, 0.20), dirt_clod);
+                mat_roughness = 0.92;
+            } else {
+                base_color *= (0.88 + dirt_clod * 0.22);
+            }
+        } else {
+            // Horizontal geological strata banding for sedimentary and metamorphic rock cliffs
+            float strata = sin(v_world_position.y * 3.14159 * 0.75 + sin(v_world_position.x * 0.1 + v_world_position.z * 0.1) * 1.5);
+            float strata_band = smoothstep(-0.2, 0.2, strata);
+            vec3 strata_tint = mix(vec3(0.85, 0.80, 0.74), vec3(0.58, 0.54, 0.48), strata_band);
+            base_color = mix(base_color, base_color * strata_tint, 0.40);
+        }
+    }
+    else if (abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent) {
+        // Subterranean rock cliff strata banding without surface grass fringe
+        float strata = sin(v_world_position.y * 3.14159 * 0.75 + sin(v_world_position.x * 0.1 + v_world_position.z * 0.1) * 1.5);
+        float strata_band = smoothstep(-0.2, 0.2, strata);
+        vec3 strata_tint = mix(vec3(0.85, 0.80, 0.74), vec3(0.58, 0.54, 0.48), strata_band);
+        base_color = mix(base_color, base_color * strata_tint, 0.40);
+    }
+
+    // 2b. Embedded Crystalline Mineral & Ore Vein Flecks (Scenario 10 Ingestion)
+    if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond) {
+        float ore_cell = fract(sin(dot(floor(block_uv * 12.0), vec2(127.1, 311.7))) * 43758.5453);
+        if (is_gold_ore && ore_cell > 0.62) {
+            base_color = mix(vec3(0.95, 0.82, 0.20), vec3(1.0, 0.96, 0.55), ore_cell);
+            mat_metallic = 0.95;
+            mat_roughness = 0.15;
+        } else if (is_malachite && ore_cell > 0.48) {
+            base_color = mix(vec3(0.12, 0.55, 0.30), vec3(0.35, 0.95, 0.60), ore_cell);
+            mat_metallic = 0.35;
+            mat_roughness = 0.30;
+        } else if (is_hematite && ore_cell > 0.55) {
+            base_color = mix(vec3(0.45, 0.15, 0.14), vec3(0.85, 0.35, 0.30), ore_cell);
+            mat_metallic = 0.82;
+            mat_roughness = 0.22;
+        } else if (is_cassiterite && ore_cell > 0.58) {
+            base_color = mix(vec3(0.20, 0.16, 0.12), vec3(0.58, 0.48, 0.35), ore_cell);
+            mat_metallic = 0.72;
+            mat_roughness = 0.20;
+        } else if (is_diamond && ore_cell > 0.72) {
+            base_color = mix(vec3(0.75, 0.92, 0.98), vec3(1.0, 1.0, 1.0), ore_cell);
+            mat_metallic = 0.08;
+            mat_roughness = 0.04;
+            mat_emission = 1.35;
+        }
+    }
+
+    // Dark cap on sliced horizontal faces at slice level to reveal floorplans!
+    if (v_normal.y > 0.8 && v_world_position.y > u_slice_y - 0.5) {
+        base_color *= u_slice_cap_darkness;
+    }
+
+    // --- Tactile Voxel Shading: Bevel Chamfers, Grout Seams & Masonry Bricks ---
+    vec2 edge_dist = min(block_uv, 1.0 - block_uv);
+    float min_edge = min(edge_dist.x, edge_dist.y);
+
+    // 1. Crisp Outer Grout Seam (Delineates every individual 1x1 block)
+    float grout = smoothstep(0.0, 0.045, min_edge);
+    base_color *= mix(0.68, 1.0, grout);
+
+    // 2. Tactile Chamfer Bevel: Directional edge shading gives 3D depth to flat block faces
+    float bevel_shade = smoothstep(0.045, 0.16, min_edge);
+    float bevel = mix(0.82, 1.0, bevel_shade);
+    base_color *= bevel;
+
+    // 3. Natural Geological Rock Joint Striations on Cliff Faces
+    if (!is_soil && abs(v_normal.y) < 0.7) {
+        // Subtle vertical joint fractures and natural rock cleavage fissures (eliminates artificial brick tiling)
+        float joint_noise = sin(v_world_position.x * 1.8 + v_world_position.z * 1.4) * 
+                            cos(v_world_position.y * 0.35 + v_world_position.x * 0.6);
+        float fissure = smoothstep(0.80, 0.96, joint_noise);
+        base_color *= mix(1.0, 0.86, fissure);
+    }
+
+    // 4. Subtle Surface Micro-Grain Noise (eliminates flat plastic look)
+    float grain = fract(sin(dot(floor(v_world_position), vec3(12.9898, 78.233, 45.164)) + dot(block_uv, vec2(26.65, 37.11))) * 43758.5453);
+    base_color *= (0.94 + grain * 0.12);
+
+    // Hardware backface culling (cull_back) guarantees only front faces are rasterized
+    vec3 view_normal = (VIEW_MATRIX * vec4(normalize(v_normal), 0.0)).xyz;
+    NORMAL = view_normal;
+
+    // Continuous Chromatic Adaptation: pawns and terrain blend subtly into ambient palette
+    vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);
+    ALBEDO = adapted_albedo;
+
+    // Bioluminescence & Thermal Incandescent Glow encoded in Vertex Color Alpha
+    float emission_strength = v_vertex_color.a * bioluminescence_boost + mat_emission;
+    EMISSION = (mat_emission > 0.0 ? vec3(0.8, 0.95, 1.0) : base_color) * emission_strength;
+
+    // Physical material surface response
+    ROUGHNESS = mat_roughness;
+    METALLIC = mat_metallic;
+}

@@ -28,7 +28,7 @@ Write-Host "==================================================================="
 Write-Host "Launching Godot to execute Anti-Den natural hazard evacuation proofs..." -ForegroundColor Yellow
 
 $proc = Start-Process -FilePath $GodotExe `
-    -ArgumentList "--path `"$ProjectDir`" Scenes/NaturalHazardProvingGround.tscn -- --capture-proof-and-exit" `
+    -ArgumentList "--path `"$ProjectDir`" Scenes/NaturalHazardProvingGround.tscn --capture-proof-and-exit" `
     -PassThru -Wait
 
 Write-Host "Godot simulation finished with exit code: $($proc.ExitCode)" -ForegroundColor $(if ($proc.ExitCode -eq 0) { "Green" } else { "Red" })

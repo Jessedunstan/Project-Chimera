@@ -722,19 +722,22 @@ public partial class DebrisProvingGround : Node3D
                                 var (ox, oy, oz) = WorldToSim(evt.X, evt.Y, evt.Z);
                                 _engine.SetCell(ox, oy, oz, UniversalCellState.Empty);
                             }
-                            // Set new rubble position in simulation grid
+                            // Set new rubble position in simulation grid as granular debris
                             if (IsInSimDomain(evt.X, evt.ImpactY, evt.Z))
                             {
                                 var (nx, ny, nz) = WorldToSim(evt.X, evt.ImpactY, evt.Z);
-                                _engine.SetCell(nx, ny, nz, new UniversalCellState(evt.MaterialCode, UniversalCellPhase.Solid, 7));
+                                _engine.SetCell(nx, ny, nz, new UniversalCellState(evt.MaterialCode, UniversalCellPhase.Granular, 7));
                             }
                         }
                     }
 
                     _statusBanner.Text = $"[!] STRUCTURAL CAVE-IN! {collapsedCount} unsupported blocks collapsed to floor!";
                     _statusBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.4f, 0.2f));
+                    CaptureScreenshot("screenshot_mining_cavein_proof.png");
                 }
 
+                // Immediately step debris physics so all remaining unsupported blocks shatter and settle
+                StepDebrisSimulation();
                 RemeshAll();
             }
             else if (button == MouseButton.Right)
@@ -753,6 +756,15 @@ public partial class DebrisProvingGround : Node3D
                     RemeshAll();
                 }
             }
+        }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == (int)Node.NotificationWMCloseRequest)
+        {
+            CaptureScreenshot("screenshot_exit_proof.png");
+            GD.Print("[DebrisProvingGround] Automatically captured exit proof screenshot before closing.");
         }
     }
 

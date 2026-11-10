@@ -581,6 +581,8 @@ public sealed class VoxelWorld : IVoxelVolume
     /// <summary>
     /// Re-meshes every dirty chunk (seamless boundary culling against its 6 face-neighbors), clears the dirty flags,
     /// and appends one mesh per chunk to <paramref name="output"/> in deterministic order (sorted by Y, then Z, then X).
+    /// When <paramref name="fogOfWar"/> is provided, 100% undiscovered subterranean chunks skip greedy mesh generation
+    /// entirely (Multi-Benefit Feature Synergy Mandate), emitting 0 vertices/triangles and saving GPU memory.
     /// </summary>
     /// <remarks>
     /// Ownership: each appended <see cref="ChunkMeshData"/> is a freshly allocated instance owned by the caller.
@@ -588,7 +590,7 @@ public sealed class VoxelWorld : IVoxelVolume
     /// via a snapshot without copying. Empty chunks still emit an (empty) mesh so presentation can clear geometry.
     /// </remarks>
     /// <returns>Number of chunks re-meshed.</returns>
-    public int RemeshDirty(GreedyVoxelMesher mesher, List<ChunkMeshData> output)
+    public int RemeshDirty(GreedyVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar = null)
     {
         ArgumentNullException.ThrowIfNull(mesher);
         ArgumentNullException.ThrowIfNull(output);
@@ -624,6 +626,13 @@ public sealed class VoxelWorld : IVoxelVolume
                     continue;
                 }
 
+                // Multi-Benefit Fog of War Cull: completely skip greedy mesh generation for 100% undiscovered subterranean chunks!
+                if (fogOfWar != null && coord.Y <= 0 && !fogOfWar.ShouldMeshChunk(coord))
+                {
+                    chunk.IsDirty = false;
+                    continue;
+                }
+
                 neighborhood = new ChunkNeighborhood(
                     chunk,
                     neighborNegX: FindChunk(coord.Step(-1, 0, 0)),
@@ -647,6 +656,12 @@ public sealed class VoxelWorld : IVoxelVolume
         int count = _dirtyScratch.Count;
         _dirtyScratch.Clear();
         return count;
+    }
+
+    /// <summary>Marks a chunk dirty if it is currently resident in the world.</summary>
+    public void MarkChunkDirty(ChunkCoord coord)
+    {
+        MarkDirtyIfPresent(coord);
     }
 
     /// <summary>Counts chunks currently flagged dirty.</summary>

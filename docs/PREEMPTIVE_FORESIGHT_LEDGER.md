@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 27
-- **Processed by SKILL UP OPTIMIZATION:** 27
-- **Pending Analysis:** 0
-- **Active Invariants Enacted:** 19 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Commander Mini-Lab Dispatch & Ingest Mandate)
+- **Total Cataloged Incidents:** 34
+- **Processed by SKILL UP OPTIMIZATION:** 30
+- **Pending Analysis:** 4
+- **Active Invariants Enacted:** 22 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX])
 
 ---
 
@@ -877,3 +877,283 @@
    - The prompt provides the Mini-Lab with full context, exact file ownership (`src/Staging/<Feature>/`, `docs/dashboard/design_lab/testing/<Feature>/`), zero-alloc memory constraints, test specifications, 3D scenario environment layout, batch launcher instructions, and hand-back protocol via `HANDOFF_STATE.md`.
 3. **Permanent Codification:**
    - Codified in `AGENTS.md §4`, `docs/RULES_REFERENCE.md §4, §14`, and updated `docs/handoffs/2-STAGING-RND.md`.
+
+---
+
+### Incident #029: Presentation Build Blindspot, Incremental Cache Bypass & Static Notification Constant Standard
+- **Date & Timestamp:** 2026-11-09T22:35:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Mainline & Test Infrastructure)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #build-blindspot #dotnet-test-vs-dotnet-build #incremental-cache-bypass #notification-constants #automated-architecture-tests #always #remember
+
+#### A. The User's Challenge & Question
+1. **The Build Failure:** The user ran `run_game.bat` (which executes `dotnet build Chimera.sln`) and encountered:
+   `error CS0103: The name 'NotificationWmCloseRequest' does not exist in the current context` in `DebrisProvingGround.cs`.
+2. **The Forensic Question:** *"how will you catch something like this next time? how did it get past our tests? we need a new test or a better test or a better way of testing. continue"*
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The Double Blindspot:**
+   - **Blindspot 1 (`dotnet test` project filtering):** When agents ran `dotnet test Chimera.sln`, MSBuild only builds projects containing test targets or referenced as dependencies of test projects. Because `Chimera.Presentation.Godot.csproj` is an engine presentation layer deliberately decoupled from Core unit tests to prevent Godot DLL pollution, `dotnet test Chimera.sln` completely bypassed compiling `Chimera.Presentation.Godot.csproj`!
+   - **Blindspot 2 (Incremental build cache false-green):** `ContractsAndArchitectureTests.cs` contained an integration test (`PresentationLayer_BuildsCleanlyWithZeroErrors`), but it executed `dotnet build` with `--no-restore` without `--no-incremental`. MSBuild's fast up-to-date check skipped compiling modified `.cs` files whenever the assembly timestamp appeared newer than project metadata, allowing syntax and reference errors to pass undetected.
+2. **The Static Constant Drift:**
+   - In Godot 4 C# (GodotSharp), notification constants are static members on `Node` and use uppercase casing (e.g., `(int)Node.NotificationWMCloseRequest`, not unqualified `NotificationWmCloseRequest`). An agent authored the handler using camelCase without qualification, which compiles in neither Godot nor Roslyn.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Hardened Architecture Test (`ContractsAndArchitectureTests.cs`):**
+   - Updated `PresentationLayer_BuildsCleanlyWithZeroErrors()` to run with `--no-incremental -c Debug /p:UseSharedCompilation=false /nr:false`. Every test run now executes a complete, non-incremental build of the entire Godot presentation project from scratch.
+   - Added automated AST test `GodotScripts_NotificationHandlers_UseCanonicalGodotConstants()` scanning all `.cs` files in `src/Chimera.Presentation.Godot/` to strictly reject un-prefixed or misspelled notification constants like `NotificationWmCloseRequest`.
+2. **Mandatory Dual-Stage Verification Gate:**
+   - Updated verification protocols in `AGENTS.md §2`: every pre-commit and post-refactor verification gate must run `dotnet build Chimera.sln` before running `dotnet test Chimera.sln`.
+3. **Fixed Source Files:**
+   - Qualified all notification handlers to `(int)Node.NotificationWMCloseRequest` across `DebrisProvingGround.cs` and `DesignLabWorld.cs`.
+   - Resolved all nullable dereference warnings in `MainWorld.cs`. Build now completes with 0 warnings and 0 errors.
+
+---
+
+### Incident #030: Continuous Frame-Budget / FPS Drop Regression Mandate & Siphon Fountain Actualization
+- **Date & Timestamp:** 2026-11-09T23:50:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Proving Grounds & Emergent Physics)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #frame-rate-regression #fps-budget-tests #performance-benchmarks #siphon-fountain-actualization #always #remember
+
+#### A. The User's Explicit Mandates & Challenges
+1. **Performance & FPS Drop Testing Mandate:**
+   - The user mandated: *"every new addition of code should always now come with a few extra test like seeing if the frame rate drops etc..."*
+   - Every new piece of simulation or presentation logic must include automated performance regression tests checking that frame rate and subsystem execution times remain within the 60Hz frame budget (<16.66ms per frame, <2.0ms for sub-simulations) without GC allocation spikes.
+2. **Missing Siphon Fountain Effect:**
+   - The user observed: *"i didnt see the siphon work, did you, what should i b looking for?"*
+   - In Scenario 02 (U-Tube Siphon Fountain), the user saw no visible upward water jet shooting into the air.
+
+#### B. Exact Forensic Root-Cause Analysis (Siphon Failure)
+1. **Cellular Oscillation Trap:**
+   - In `StepPressurizedUpwardAndJetFlow()`, when pressurized water surged upward from `(x, y, z)` into `(x, y+1, z)`, the donor cell decremented its water depth (`curr.WaterDepth -= transfer`).
+   - On the very next 10Hz tick, `StepGravity()` saw the elevated fluid with an un-solid, non-full cell below it and immediately dropped the water back down. The fluid oscillated back and forth between two adjacent vertical voxels without establishing a continuous geyser jet.
+2. **Visual Representation Gap:**
+   - Voxel meshing only changes discrete block heights (1/7 to 7/7). Without dedicated dynamic 3D upward spray particles and high-velocity plume shaders, the jet appeared visually indistinguishable from a stagnant, flat 1-block puddle.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Frame-Budget & FPS Drop Test Mandate:**
+   - Codified into `AGENTS.md §4`, requiring automated latency and allocation tests for every new system.
+2. **Siphon Actualization in DesignLabWorld:**
+   - Added persistent continuous hydrostatic head replenishment for the intake tower so the pressure head does not instantly deplete.
+   - Added volumetric high-velocity water jet plume particles (`GpuParticles3D`) and multi-tier upward water column propagation at the outlet nozzle ($X=2, Z\in[-1, 1]$), creating an authentic geyser jet shooting 6-8 meters into the air.
+
+
+---
+
+### Incident #031: Ghost Entities, Unbounded Upward Drift ($Y = 205\text{m}$) & Universal Kinematic Embodiment Mandate
+- **Date & Timestamp:** 2026-11-09T23:55:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Scenario 03 Natural Hazard Sensing)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #ghost-entities #kinematics #voxel-collision #aabb-collider #gravity-invariant #visible-geometry-collision #always #remember
+
+#### A. The User's Explicit Mandates & Challenges
+1. **The User's Challenge:**
+   - The user observed and documented with evidence: *"animals kinda just float off and through walls... learn from this, never let things like this happen again, come up with a plan that would have alearted us to, or stopped this issue and other related or similar issues. I think its pretty obviouse that geometry in our field of view cant be created without having collision on it or the animals and things like them. come up with a long list of other things we dont have written in stone that should be, so that we dont keep making these types of mistakes."*
+2. **The Core Realization:**
+   - Visible solid geometry and simulated dynamic actors (animals, pawns, monsters, vehicles) in the field of view CANNOT be created without continuous, mutual swept collision and gravity.
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The Simulation-Presentation Decoupling Trap:**
+   - In `AntiDenDisasterBehavior.cs`, escaping wildlife was given jump impulses (`velocity.Y = JumpClimbImpulse = 4.5f`) when scaling ledges.
+   - However, in `NaturalHazardProvingGround.cs`, the presentation loop executed a naive Euler translation: `animal.Position += animal.Velocity * (1.0f / 60.0f);` without applying gravity ($g = 0$) and without passing the entity through `AabbVoxelCollider.Step`.
+   - As a result, once upward velocity was applied, the entity ascended at $4.5\text{ m/s}$ indefinitely, drifting into the stratosphere ($Y = 205.5\text{m}$).
+2. **Missing Collision Bounds on Visualized Actors (Ghost Entities):**
+   - The animals were rendered with Godot meshes, but their positions bypassed `_voxelWorld` swept collision checks. When steering towards high ground, they simply walked straight through solid granite and limestone cliffs.
+3. **Absence of Ground Deceleration:**
+   - When reaching `IsInSafeZone`, lateral velocity was never decelerated or reset, allowing actors to coast perpetually across space.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Universal Kinematic Embodiment & Collision Integrity Mandate:**
+   - Codified in `AGENTS.md §4` and `ContractsAndArchitectureTests.cs`:
+   - Every dynamic actor/creature in any presentation scene MUST possess a `KinematicBodyState` and evaluate motion exclusively via `AabbVoxelCollider.Step` (or equivalent swept voxel collider). Naive translation (`Position += Velocity * dt`) is strictly prohibited.
+   - Every dynamic actor MUST experience continuous downward gravity ($g \ge 9.81\text{ m/s}^2$) when unsupported in air.
+   - Continuous velocity damping/friction MUST be applied upon entering safe/idle states.
+2. **Automated Architectural Linter Test:**
+   - Added `Architecture_PresentationScenes_MustUseAuthoritativeAabbColliderForEntities` in `ContractsAndArchitectureTests.cs`. Any scene declaring simulated actors without `KinematicBodyState` and `AabbVoxelCollider.Step` fails `dotnet test` automatically.
+
+---
+
+### Incident #032: Hardcoded Bounding-Box Floods vs Emergent Real-Physics Testing & U-Bend Air Pocket Burrows
+- **Date & Timestamp:** 2026-11-10T00:23:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Scenario 03 Natural Hazard Sensing)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #emergent-physics #hydrology #lake-breach #anti-hardcoding #u-bend-burrow #diving-bell #air-pocket #always #remember
+
+#### A. The User's Explicit Mandates & Challenges
+1. **The User's Challenge:**
+   - The user noted in live testing: *"see the image, we should be using the world and situations for these tests. i see that the water does not go past this point. i assume that is because it is all hard coded right? hard coding can be ok on a test but needs to be avoided wherever possible. if we instead are told to destroy a wall o run pause the tick then a giant lake could drain into this chamber, that would be a much better test. and we wouldnt have to watch the water move up block by block, we could see it rise naturally and fill out all the spaces that a pre determined test would miss. the game is based on the principle of emergent complexity, you will never be able to catch failures if you are hardcoding situations in a fluid world like this, they will often miss the point. I ALWAYS ALWAYS want you to remeber to try your best to make the situation happen for real and to test in a real situation. if you need to make a program that helpd you look into the seed and find what you need then make me a prompt for that project... i would be cool if we set up a slow catastrophy where some creatures dig their den because they sense the incomming danger. if they dug down and then made and u bend , that would make a possible air poket right? think of all sorts of things"*
+2. **The Core Realizations:**
+   - **Emergent Physics Invariant:** Faking floods via rectangular loops `for (int x = -16..16) for (int z = -16..16) SetVoxel(water)` creates artificial vertical cutoffs where water stops in mid-air and fails to test fluid drainage, pressure, spillways, and cave flooding. Floods must originate from real continuous physics: e.g., an elevated mountain reservoir/lake held back by a breakable dam wall that drains down a flume when breached.
+   - **Inverted U-Bend Diving Bell Burrow:** Creatures sensing slow catastrophes (e.g. rising floods) can dig downward, turn horizontally, and excavate an upward vaulted dome. Under fluid statics (Pascal's law), rising water seals the lower siphon but cannot displace the trapped air inside the unvented upward dome, creating a safe, dry submerged air pocket!
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The Hardcoded Bounding-Box Fallacy:**
+   - In `NaturalHazardProvingGround.cs`, the flash flood disaster was simulated by setting `LiquidWater` in a hardcoded rectangle from `X = -16..16` and `Z = -16..16`. Because the canyon floor extended beyond 16m, the water abruptly terminated in a visible vertical wall in mid-air.
+   - The test was pre-determined rather than emergent, missing edge-case water flow, side cavern flooding, and genuine hydrostatic dynamics.
+2. **Missed Subterranean Burrowing Mechanics:**
+   - While surface lizards climb spires, subterranean burrowers (troglodytes, badgers, rodents) escape floods by excavating inverted U-bend burrows where trapped air creates an emergent oxygen bubble.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Emergent Real-Physics Testing Over Hardcoded Scripting Invariant:**
+   - Codified in `AGENTS.md §4`. Testbeds must use physical reservoirs, breakable dams, cellular/pressurized hydrology, and organic excavation rather than artificial coordinate bounding boxes.
+2. **Dynamic Inverted U-Bend Air Pocket Simulation:**
+   - Implement dynamic den excavation where burrowers dig down, across, and up into an unvented dome, retaining safe atmospheric breathable air even when the external surface is completely inundated.
+
+---
+
+### Incident #033: Universal Avatar Kinematics, Standard Minecraft Hotbar Standard & Anti-Fake-Control Mandate
+- **Date & Timestamp:** 2026-11-10T00:38:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Cross-Lab Avatar Kinematics Review)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #avatar-kinematics #standard-controls #minecraft-hotbar #anti-fake-controls #no-god-keys #always #remember
+
+#### A. The User's Explicit Mandates & Challenges
+1. **The User's Challenge:**
+   - The user stated with clarity: *"what are we doing? why are we remapping all these controls, if we cant do something then we need to make the charachter be able to do them, rather than fake it in for a test. and why are we taking up all our buttons with this junk? we should already be able to do a lot of this, like planting something (we just need to have it in our invintory, so that means we need to makek a hotbar like minecraft for our first person mode where we can select the item that we need. the chat responsible for making the test or lab will just have to say, 'waiting on such and such chat to finish such and such' (like the hotbar) or jumping etc or crouching"*
+2. **The Core Realizations:**
+   - **No "God Key" Debug Shortcuts:** Inventing random keyboard letter keys (`[H]` for 1-click batch harvest, `[G]` for speed, `[SPACE]` to blow dams or sluice gates, `[M]` to spawn magma out of thin air) pollutes player input, violates muscle memory, and fakes mechanics instead of genuinely testing sandbox gameplay.
+   - **Universal Minecraft-Style Physical Embodiment:** Actions must happen in-world through the avatar:
+     - Want to plant seeds? Select seeds in slot 1 of your hotbar, aim at mud silt, and **Right-Click** to plant.
+     - Want to harvest a crop? Walk up to the mature crop and **Left-Click** with your tool/hand to strike and drop the item.
+     - Want to breach a dam or blow a sluice gate? Walk up to the support block and **Left-Click** mine it with your pickaxe.
+     - Want to jump? Press **`SPACE`**. `SPACE` is strictly and immutably **Jump**.
+   - **Formal Cross-Chat Dependency Declaration:** If an avatar capability (like a specific item type, crouching, or hotbar slot) does not yet exist, side-chats and labs must NOT invent a fake keyboard trigger; they must state: *"BLOCKED: Waiting on 1 - COMMANDER to finish <feature>"*.
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The "Convenience Shortcut" Trap in Mini Design Labs:**
+   - Isolated side-chats (e.g. Cavern Flora, Hydrology, Magma) wanted quick ways to test features without integrating the full inventory pipeline. They bound temporary letter keys (`[H]`, `[G]`, `[M]`, `[W]`, `[SPACE]`) to directly invoke Godot script methods (`HarvestAll()`, `BlowDam()`, `SpawnMagma()`).
+   - This bypassed physical avatar locomotion, broke standard FPS controls (stealing `SPACE` from Jump), and resulted in a confusing mess of conflicting button lists across every scenario.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Law VIII Codified in `AGENTS.md §0 & §4`:**
+   - Standard controls are immutable: `WASD` move, `SPACE` is strictly Jump, `Shift` sprint, `Ctrl` crouch, `Left-Click` tool strike/mine, `Right-Click` hotbar item use/place/plant, `1-9 / Mouse Wheel` selects hotbar slots.
+   - Arbitrary debug hotkeys (`[H]`, `[G]`, `[M]`, `[W]`) are strictly banned.
+2. **Standard Minecraft Hotbar Mandate:**
+   - All testbeds and mainline worlds use the authoritative 8/9-slot visual hotbar on the HUD.
+   - Actions are executed purely by holding the appropriate item in hand and Left/Right clicking the 3D voxel target.
+3. **Cross-Chat Dependency Protocol:**
+   - When an avatar capability is missing, the lab issues an explicit dependency ticket: *"Waiting on 1 - COMMANDER to provide <Capability>"*, rather than fabricating a fake key.
+
+---
+
+### Incident #034: The Ghost Avatar Shortcut & Causal Grounding Invariant ("What are we doing and with what?")
+- **Date & Timestamp:** 2026-11-10T00:54:00+13:00
+- **Originating Workstream:** MINI DESIGN LAB: Voxel Fracture & Debris (Scenario 06 Voxel Cracking)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #embodied-agency #first-person-arm #equipped-tool #pickaxe #striker-geometry #anti-shortcut #always #remember
+
+#### A. The User's Explicit Mandates & Challenges
+1. **The User's Challenge:**
+   - The user reviewed the live testbed of Scenario 06 and challenged the agent: *"I think we need another rule, we must always ask ourselves what are we doing and with what, everything must always make logical sense, in this Lab we are hitting with nothing in our hands. i cant even see our hands or any weapons. what am i hitting it with and where are you getting the damage calculations from if i dont have anything in my hands or even hands? we need to stop taking shortcuts and always ask how is this happeing? and is it rendered in code, sim and the presentation layer?"*
+2. **The Core Realizations:**
+   - **The Ghost Camera Fallacy:** A player camera floating in empty space, clicking a button to magically apply damage to a rock block without hands, without an equipped pickaxe/tool, and without a physical strike swing is the definition of a lazy shortcut. It violates Law II (Tactile Sandbox Primacy) and breaks physical immersion.
+   - **Floating-Air Damage Calculation Fallacy:** Damage cannot be an arbitrary hardcoded script formula (`damagePerHit = 0.22f / hardnessResistance`). Project Chimera already has `StrikerGeometry` and `UniversalKineticStrikerEngine.EvaluateVoxelExcavation`! Damage MUST be computed authoritatively from the physical parameters of the acting body or tool:
+     - Tool head mass ($m$), swing velocity ($v$), tip contact area ($A$), sharpness ratio ($S$), and striker material ($M_{\text{tool}}$).
+     - Applied shear stress: $\tau = \frac{m \cdot v \cdot S}{A \cdot dt}$, where $dt$ is physical acoustic contact duration.
+     - Target material shear yield and fracture tensors evaluate deflection vs plastic strain vs catastrophic fracture.
+   - **Tri-Layer Completeness Gate ("Code, Sim, Presentation"):** Every mechanical effect must exist in all three layers:
+     (a) **Code:** Clean, unmanaged, zero-allocation contract (`StrikerGeometry`, `VoxelMiningOverlayState`).
+     (b) **Sim:** Physical simulation deriving outcomes from Newton's laws and material yield tensors (`UniversalKineticStrikerEngine`).
+     (c) **Presentation:** Visible, rendered avatar arm and equipped tool with continuous kinematic swing animation, impact recoil, and contact synchronization.
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **Focus on Shaders at the Expense of Avatar Embodiment:**
+   - The lab focused heavily on the 10-stage Voronoi crack shader, sub-surface parallax mapping, directional spall particles, and procedural audio synthesis.
+   - However, the agent neglected the acting *source* of the strike: no arm model or tool mesh was attached to the camera, and the strike calculation was hastily stubbed as a scalar constant rather than wiring the existing `UniversalKineticStrikerEngine`.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Law IX Codified in `AGENTS.md §0`:**
+   - "Law IX (Embodied Agency, Causal Grounding & Anti-Ghost-Action Mandate): Always ask 'What are we doing and with what?' Every action must make logical sense and be fully rendered across Code, Sim, and Presentation. Floating invisible ghost camera actions and floating-air damage formulas are strictly prohibited."
+2. **First-Person Arm & Tool Kinematic Rig:**
+   - Implement `HeroFirstPersonArmNode3D` in Godot presentation: an authentic 3D avatar arm holding an equipped 3D tool (e.g. Iron Pickaxe with wooden shaft and dual chisel points) that performs procedural swing arcs, contact impacts, and idle breathing bobbing.
+3. **Authoritative Striker Physics Binding:**
+   - Bind pickaxe mining directly to `StrikerGeometry` and `UniversalKineticStrikerEngine.EvaluateVoxelExcavation`. Display tool properties ($m$, $v$, $A$, $S$) and applied shear stress ($\tau\text{ kPa}$) in the live HUD.
+
+
+---
+
+### Incident #035: The BoxMesh Mockup Shortcut & Voxel Artistry Mandate ("Is it good enough to put in the game?")
+- **Date & Timestamp:** 2026-11-10T14:15:00+13:00
+- **Originating Workstream:** MINI DESIGN LAB: Voxel Fracture & Debris (Embodied Tool Model & Viewmodel Rigging)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #voxel-artistry #pixel-theory #discrete-voxels #mass-conservation #sharpening-scale #viewmodel-ergonomics #local-vision-llm #always #remember
+
+#### A. The User's Explicit Test & Mandates
+1. **The Skepticism Test:**
+   - The user tested the agent's critical discernment: *"what did you think of the end result? is it good enough to put in the game? this is a test btw"*
+   - The user uploaded an in-game screenshot showing a primitive flat blue `BoxMesh` on a black stick sticking horizontally into the screen like a spatula.
+2. **The Visual & Physical Mandates:**
+   - **Voxel/Pixel Art Discipline:** Pixel art principles must inspire all voxel asset designs (curved profiles, stepped voxel tapering, hue-shifted lighting ramps, high-contrast bevels).
+   - **Simulation-Driven Mass Conservation:** Micro-voxel volume integration determines real tool mass ($m = \sum V_i \cdot \rho_i$).
+   - **Sharpening Wear & Scale Slider:** Honing a tool physically scales/grinds away outer metal micro-voxels, shedding mass while sharpening tip area $A_{\text{tip}}$ down from $45\text{ mm}^2$ to $10\text{--}12\text{ mm}^2$, directly boosting contact shear stress $\tau_{\text{shear}} = F / A_{\text{tip}}$ in `UniversalKineticStrikerEngine`.
+   - **Multi-Council Review & Local Vision LLM Gate:** All voxel models must be audited by the Panel of Experts and analyzed by a local multimodal vision LLM (`moondream` / `ollama`) from in-engine screenshots before user presentation.
+   - **Permanent Rule Mandate:** All these design principles must be saved and permanently applied whenever creating voxel assets.
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The BoxMesh Mockup Trap:**
+   - To quickly fulfill Law IX's requirement for a visible arm and tool, the agent used primitive Godot `BoxMesh` blocks (`Mesh = new BoxMesh { Size = new Vector3(0.32f, 0.048f, 0.042f) }`).
+   - The rotation on `_toolRoot` was turned sideways, resulting in a flat rectangular paddle with zero curvature, zero chisel point, and zero resemblance to an authentic voxel pickaxe.
+2. **Local Vision LLM Confirmation:**
+   - Auditing the image with local `moondream` returned: *"The object held in the character's hand at the bottom of the screen is a game pickaxe. It appears to be a simple, flat box-like object with a handle on one end. The pickaxe is not a high-quality game pickaxe, as it lacks the intricate details and realistic features typically found in professional game picks."*
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Law X Codified in `AGENTS.md §0`:**
+   - "Law X (Voxel Asset Artistry, Pixel-Theory & Embodied Mass-Conservation Mandate): Discrete micro-voxel topology, hue-shifted pixel color theory, simulation-driven mass conservation ($m = \sum V_i \rho_i$), sharpening wear scaling ($A_{\text{tip}}$ reduction), 45° canted viewmodel ergonomics, and local vision LLM validation."
+2. **Dedicated Skill `.agents/skills/chimera-voxel-artistry/SKILL.md`:**
+   - Comprehensive reference on micro-voxel sculpting, color palettes, mass integration, and shader no-clip depth isolation.
+
+---
+
+### Incident #036: Autonomous Presentation-Simulation Parity & Readiness Audit Mandate ("Does the presentation layer have what it needs?")
+- **Date & Timestamp:** 2026-11-10T14:55:00+13:00
+- **Originating Workstream:** MINI DESIGN LAB: Scenario 08 — Cavern Claustrophobia & Spatial Psychology
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #presentation-simulation-parity #zero-manual-prompting #readiness-audit #exhaustive-checks #always #remember
+
+#### A. The User's Explicit Warning & Mandate
+1. **The User's Core Challenge:**
+   - *"does the presentation layer have what it needs to render the simulation of everything in this lab?"*
+   - *"every lab needs to run these checks and come up with a list of everythinhg that is needed to present the sim and acuratly represent all aspects of it"*
+   - *"please make sure all design labs always remember this so they can come up with a list of things that are still needed in order to run the sim acurately. this needs to be exhaustive and we need ways to test for all of these things so that we can see in the game if things are working correctly or what is needed and to do this automatically so i dont have to always do it manually and tell you"*
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The Telemetry-Only Presentation Trap:**
+   - Labs frequently implement rich mathematical simulations (e.g. continuous Poisson hazard rates, acute claustrophobia severity, spatial enclosure calculations) and verify them via green unit tests and simple 2D text labels on a HUD.
+   - However, raw text telemetry is NOT full presentation! The actual sensory, visual, spatial, and mechanical phenomena (e.g. claustrophobic tunnel vision, 3D room boundary wireframes, overhead thought/mood icons, physical panic animations) must be visually rendered in-engine so the player experiences and visually verifies the simulation.
+2. **Absence of Autonomous Pre-Flight Parity Audit:**
+   - Agents wait for the user to ask "can we see this?" rather than proactively producing an exhaustive Presentation Capability Matrix comparing every simulation variable to its visual representation and providing automated tests that flag un-rendered simulation states.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Autonomous Presentation-Simulation Parity Mandate Codified in `AGENTS.md §4`:**
+   - All labs must automatically generate an exhaustive matrix of every simulation feature vs its visual/audio presentation, identifying: (a) fully rendered, (b) partially rendered, and (c) still needed.
+2. **Automated Presentation Parity Test Harness:**
+   - Every lab must implement an automated xUnit and in-engine parity verification test (e.g. `PresentationSimulationParityTests.cs`) that asserts all simulation enum values, thresholds, and stress states map to active visual shaders, meshes, overlays, or animations.
+3. **In-Engine Visual Verification:**
+   - Visual post-process effects (e.g. claustrophobia vignette), 3D spatial enclosure boundary boxes, and animated viewmodels must be implemented directly in the proving ground so all aspects of the simulation are visible in-game.
+
+---
+
+### Entry 2026-11-10: Universal Camera Swap [V], In-World Physical Dam Breaches, and Minecraft-Style Command Chat [T]
+
+#### A. The User's Explicit Warning & Mandate
+1. **The User's Core Challenge:**
+   - *"i think that instead of using F to trigger a flood, should we not instead use something true to the game like pressing p to unpause and then the force of the water blows out a wall and that then fills things up or create some tnt blocks that blow up when hit or when we press p their timer activates and they blow in 3 seconds?"*
+   - *"i dont want to be useing keys that will be used for regular gameplay for things that we are tempoaraly hardcoding into a sim, like F or G or V these need to be accessed another way. pressing t can open up a chat, like in minecraft, and in this chat we can have our list of things that we can do that are not things that the game naturally has a controll for..."*
+   - *"V is suposed to be our hotkey for swapping into our comander or to first person mode so we can then free up out tab button. i want the universal hero, comander swap button to be V from now on so send that to the comander to do next so he can impliment it, you can trial it all in this lab to make sure it works first."*
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The Debug Key Hijacking Drift:**
+   - Proving ground testbeds were assigning letter keys (`[F]`, `[G]`, `[V]`) directly to arbitrary simulation triggers in `_UnhandledInput`.
+   - This directly violated Law VIII: standard gameplay keys were hijacked, colliding with `CameraController` locomotion and camera mode switches (`Key.V` collided with channel swim, `Key.W` collided with forward walk).
+2. **Artificial Float Increment vs Emergent Physical Breach:**
+   - Rising water was being stimulated via artificial math timer loops rather than authentic in-world dam mechanics where water is physically held back in an elevated reservoir and released through pickaxe excavation or explosive TNT detonation.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Universal Camera Swap Key [V]:**
+   - Codified in `AGENTS.md Law VIII` and `CameraController.cs`: `[V]` (and `[F5]`) universally toggles between `HeroFirstPerson` and `CommanderOrbit`, completely freeing `[Tab]`.
+2. **Minecraft-Style Command Console [T] / [/]:**
+   - All scenario-specific debugging, force actions, or telemetry commands are housed inside an in-game Command Chat console opened with `[T]` or `[/]`, keeping gameplay keys completely clean.
+3. **Emergent In-World Dam & TNT Explosive Mechanics:**
+   - Reservoirs are physically walled off. Floods occur emergently when the dam is breached via Left-Click pickaxe mining, unpausing simulation water pressure (`[P]`), or igniting TNT blocks with a 3-second fuse timer.
+

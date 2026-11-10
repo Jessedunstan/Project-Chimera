@@ -29,6 +29,9 @@ public partial class VoxelWorldPresentation : Node3D
     /// <summary>Underlying voxel volume used for dynamic slice cap generation.</summary>
     public IVoxelVolume? VoxelWorldVolume { get; set; }
 
+    /// <summary>Optional 3D Subterranean Fog of War engine for anti-cheat Z-slice cap occlusion.</summary>
+    public SubterraneanFogOfWarEngine? FogOfWarEngine { get; set; }
+
     /// <summary>Number of recyclable mesh nodes currently sitting idle in the presentation pool.</summary>
     public int RecycledNodeCount => _recycledNodes.Count;
 
@@ -118,7 +121,7 @@ public partial class VoxelWorldPresentation : Node3D
 
         if (VoxelWorldVolume != null)
         {
-            _sliceCapRenderer?.UpdateCap(VoxelWorldVolume, sliceY, centerPos);
+            _sliceCapRenderer?.UpdateCap(VoxelWorldVolume, sliceY, centerPos, FogOfWarEngine);
         }
     }
 
@@ -368,13 +371,14 @@ public partial class VoxelWorldPresentation : Node3D
     }
 
     /// <summary>
-    /// Explicitly updates or adds a mesh directly from the main thread (e.g. at startup).
+    /// Explicitly updates or adds a mesh directly from the main thread (e.g. at startup),
+    /// optionally overriding the terrain shader material (e.g. for custom Fog of War 3D texture shaders).
     /// </summary>
-    public void ApplyChunkMesh(ChunkMeshData meshData)
+    public void ApplyChunkMesh(ChunkMeshData meshData, Material? customTerrainMaterial = null)
     {
         EnsureMaterialLoaded();
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);
-        chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+        chunkNode.UpdateMesh(meshData, customTerrainMaterial ?? _terrainMaterial, _fluidMaterial);
     }
 
     /// <summary>

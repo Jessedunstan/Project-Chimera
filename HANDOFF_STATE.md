@@ -9,11 +9,421 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-*(Queue currently empty. All completed sprints ingested and archived by Commander.)*
+*(Queue empty — All 7 completed Mini Design Lab sprints [Scenario 04, Scenario 05, Scenario 06, Scenario 08, Scenario 09, Scenario 10, Scenario 11] have been independently verified, ingested into MainWorld, and archived below by 1 - COMMANDER.)*
 
 ---
 
 ## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 11 — 12-Byte Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Presentation Sandbox`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Mandatory Directives for Commander:**
+  1. **Isolated Lab Presentation Sandbox (`src/Staging/_LabPresentationSandbox/`):**
+     - Completely decouples all Mini Design Lab staging testbeds from `src/Chimera.Presentation.Godot/Chimera.Presentation.Godot.csproj` and `run_game.bat`.
+     - Repeatable synchronization script: `scripts/sync_lab_sandbox.ps1` dynamically discovers staging C# projects, syncs shaders/scenes, builds `Chimera.LabSandbox.csproj`, and launches standalone Godot instances.
+     - Scaffolder `scripts/scaffold_mini_design_lab.ps1` updated to target the isolated sandbox by default.
+  2. **Option A — 12-Byte Per-Voxel Packed Slider Vector (`src/Staging/ContinuousVoxelSliders/`):**
+     - Upgraded 12-byte `ContinuousVoxel` unmanaged struct (Pack = 1, exactly 12 bytes):
+       * `MaterialId Material` (2 bytes, ushort)
+       * `ushort TemperatureK` (2 bytes)
+       * `byte Bioluminescence` (1 byte)
+       * `VoxelFlags Flags` (1 byte)
+       * `byte LightLevel` (1 byte)
+       * `byte FluidVolume` (1 byte: continuous 0..255 depth at 3.9mm precision)
+       * `VoxelSliderVector Sliders` (4 packed slider bytes [0..255] normalized to [0.0..1.0]):
+         - `MoistureSlider` (0.0 bone dry <-> 1.0 saturated mud): Drives soil darkening, specular wetness, and continuous movement drag in `AabbVoxelCollider`.
+         - `FloraTurfGrowthSlider` (0.0 bare soil <-> 0.3 sprouts <-> 1.0 lush turf): Continuous growth from moisture/light; smoothly worn down to 0.0 under repeated pawn footsteps (emergent dirt pathways).
+         - `AggregateGravelSlider` (0.0 loam <-> 1.0 gravel): Shifted dynamically by hydrological water erosion (fluvial scour washing silt away); governs tool dulling in `UniversalKineticStrikerEngine` and shader blending.
+         - `StructuralStrainAndSiltByte`: 6-bit micro-fissure strain (0..63) and 2-bit organic silt depth (0..3).
+  3. **Continuous 1-Byte Fluid Depth Slider (0..255 at 3.9mm precision):**
+     - Replaces rigid 1..7 discrete steps with continuous 0..255 volume transfer, thin rain puddles, and smooth corner-height interpolation (`GetFluidCornerElevation`).
+     - 100% Backwards compatible with existing DF hydrology tests via ceiling function: `FluidDepth1To7 => FluidVolume == 0 ? 0 : (byte)Math.Clamp((int)Math.Ceiling(FluidSlider * 7.0f), 1, 7)`.
+  4. **Automated Slider Law Guard:**
+     - xUnit architecture tests verifying that voxel surface/material transitions are driven by continuous [0.0..1.0] sliders with zero binary boolean cliffs.
+     - 0-byte steady-state GC allocation verified across 1,000 discrete 60Hz ticks.
+     - Sub-millisecond tick frame budget (< 1.0 ms).
+- **Verification Evidence:**
+  - 11/11 tests green in `src/Staging/ContinuousVoxelSliders/Tests/ContinuousVoxelSlidersTests.cs`.
+  - 655/655 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across 1,000 discrete ticks (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  - Average tick execution latency: `0.009 ms` (sub-millisecond budget passed).
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`ContinuousVoxelSlidersProvingGround.tscn`).
+  - Proof screenshot harvested in `docs/dashboard/design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png`.
+  - Local Multimodal Vision LLM (`moondream:latest` on local Ollama) audited in-game screenshot, confirming 3D voxel terrain, water pool, grass, and UI elements.
+- **Deliverables:**
+  - `src/Staging/ContinuousVoxelSliders/`: `VoxelSliderVector.cs`, `ContinuousVoxel.cs`, `ContinuousVoxelVolume.cs`, `ContinuousHydrologyEngine.cs`, `ContinuousKinematicsModifier.cs`, `ContinuousStrikerWearModifier.cs`, `continuous_voxel_terrain.gdshader`, `Scenes/ContinuousVoxelSlidersProvingGround.cs`, `Scenes/ContinuousVoxelSlidersProvingGround.tscn`, `Tests/ContinuousVoxelSlidersTests.cs`.
+  - `src/Staging/_LabPresentationSandbox/`: `project.godot`, `Chimera.LabSandbox.csproj`, synced scenes, shaders, and scripts.
+  - `scripts/sync_lab_sandbox.ps1`: Repeatable sync and build engine.
+  - `scripts/run_lab_sandbox.bat`: 1-click sandbox launcher.
+  - `Launch_DesignLab_Scenario_11_ContinuousVoxelSliders.bat`: 1-click desktop batch launcher.
+  - `scripts/run_continuous_voxel_sliders_proof.ps1`: Automated proof harvester & vision audit script.
+  - `docs/dashboard/design_lab/testing/11_continuous_voxel_sliders/`: Dossier with README, layout JSON, vector thumbnail, and GPU proof screenshot.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 11 in sidebar, inspector, filter pills, and multi-lab R&D progress timeline.
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 09 — Humanoid Anatomical Suite, Dynamic Rigging & Pocket Rigging`
+- **Origin Chat:** `LAB: Humanoid Anatomical Suite (Micro-Voxel Body Parts & Pocket Rigging)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Mandatory Directives for Commander:**
+  1. **Master Anatomical Registry Ingestion:**
+     - 51 canonical simulated humanoid parts in `src/Staging/AssetStudio/AnatomicalContracts.cs` (`MasterAnatomicalRegistry`).
+     - Concentric Dwarf Fortress tissue stacks (`Skin`, `Fat`, `Muscle`, `Bone`) with vascularity and shear fracture limits.
+     - Law X hue-shifted ramps, micro-voxel bounds ($1\text{ mv} = 5.0\text{ mm}$), and causal mass integration ($74.48\text{ kg}$ total adult humanoid mass).
+  2. **Continuous Facial Morph Tensors:**
+     - Parameterized facial deformation in `src/Staging/AssetStudio/HumanoidAnatomy/FacialSensoryFeatures.cs` (`FacialMorphEngine`, `FacialMorphSliders`).
+     - Real-time procedural morphs for 4 distinct phenotypes: Base Human, High Elf (elongated lancet ears), Dwarf (broad mandibular jaw), Goblin (bat-wing flare & hooked beak nose).
+     - 0-byte steady-state GC allocation verified across 1,000 tick evaluations (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  3. **Articulated Hand Extremities & Two-Bone Contact IK:**
+     - Palm with 5 individually articulated digits (Thumb, Index, Middle, Ring, Little) with 3 independent phalanx flexion angles and fingernail integrity (`ArticulatedDigit`, `HumanoidHandRig`).
+     - Analytical Law-of-Cosines Two-Bone IK solver (`TwoBoneAnalyticalIk`) for shoulder-elbow-wrist reach to pockets and floor gibs.
+  4. **Wearable Containers & Kinematic Flaps:**
+     - Four unmanaged physical container volumes (`WearablePocketContainer`): Left/Right Trouser Pockets ($1,200\text{ cm}^3$), Belt Pouch ($2,500\text{ cm}^3$), Scabbard Sheath ($4,000\text{ cm}^3$).
+     - Kinematically animated opening/closing flaps ($0.0 \rightarrow 1.0$) upon item insertion/removal.
+  5. **Dwarf Fortress Combat Gibs & Amputations:**
+     - Ballistic severed gib state (`SeveredGibEntity`) with mass, volume, flight physics, and arterial hemorrhage pooling.
+- **Verification Evidence:**
+  - 14/14 tests green in `src/Staging/AssetStudio/Chimera.Staging.AssetStudio.csproj`.
+  - 655/655 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across 1,000 discrete ticks (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`HumanoidAnatomyProvingGround.tscn`).
+  - 4 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/09_humanoid_anatomy_suite/`:
+    * `screenshot_01_side_by_side_phenotypes.png` (Wide courtyard overview of Human, High Elf, Dwarf, and Goblin pedestals)
+    * `screenshot_02_facial_sensory_morphs.png` (Close-up inspector camera capture of ear elongation vs jaw width)
+    * `screenshot_03_hand_digits_and_trouser_pockets.png` (5 articulated fingers, fingernails, and pocket flap kinematics)
+    * `screenshot_04_first_person_scalpel_and_gibs.png` (Hero first-person perspective holding scalpel with severed ear gib)
+- **Deliverables:**
+  - `src/Staging/AssetStudio/HumanoidAnatomy/`: `FacialSensoryFeatures.cs`, `HandAndExtremities.cs`, `InternalVitalsGore.cs`, `ApparelContainers.cs`.
+  - `src/Staging/AssetStudio/`: `AnatomicalContracts.cs`, `AssetStudioTests.cs`, `HumanoidAnatomyTests.cs`, `Chimera.Staging.AssetStudio.csproj`.
+  - `src/Chimera.Presentation.Godot/Scenes/HumanoidAnatomyProvingGround.tscn` & `Scripts/Scenes/HumanoidAnatomyProvingGround.cs`.
+  - `Launch_DesignLab_Scenario_09_Anatomy.bat`: 1-click batch launcher.
+  - `docs/ANATOMICAL_ASSET_REGISTRY.md`: Living master anatomical dictionary.
+  - `docs/dashboard/design_lab/assets/`: `humanoid_anatomical_suite.json`, `palette_ramps.json`, `gaussian_anchor_schema.json`, `README.md`.
+  - `docs/dashboard/design_lab/testing/09_humanoid_anatomy_suite/`: Dossier with README, layout JSON, vector thumbnail, and 4 GPU proof screenshots.
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 10 — Tactile Voxel Texturing, Soil Stratigraphy, Hydrological Moss & Ore Readability`
+- **Origin Chat:** `LAB: Tactile Voxel Texturing, Soil Stratigraphy & Sub-Block Micro-Detail`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Mandatory Directives for Commander:**
+  1. **True Soil & Rock Stratigraphy Ingestion:**
+     - Pure C# stratigraphy classification in `src/Staging/VoxelTexturing/VoxelStratigraphyContracts.cs`.
+     - Strict `HasGrassTurf` invariant: topsoil grass turf renders ONLY on upward faces when $Y+1 == \text{Air}$; buried dirt beneath remains pure earthy brown.
+     - Law X Hue-Shifted Color Theory ramps: warm $+H$ highlights, cool $-H$ shadows, and guaranteed $\ge 3:1$ WCAG luminance contrast.
+  2. **Hydrological Wetness & Bryophyte Moss Coupling:**
+     - Blocks adjacent to active DF 0-7 fluid water cells dynamically darken by up to $38\%$.
+     - Surface roughness attenuates from $0.85$ down to $0.22$, developing specular water film.
+     - Damp rock and soil exposed to cavern air cultivate velvety cool emerald bryophyte moss fringes.
+  3. **Mineral & Ore Vein Readability:**
+     - High-contrast crystalline/metallic flecks embedded inside native host rock matrices.
+     - Native Gold ($0.95$ metallic), Malachite (banded copper carbonate), Hematite ($0.82$ metallic), Cassiterite ($0.72$ metallic), Diamond (scintillating facet emission).
+- **Verification Evidence:**
+  - 35/35 tests green in `src/Staging/VoxelTexturing/VoxelTexturingTests.cs`.
+  - 632/632 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across 5,000 discrete tick evaluations (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`VoxelTexturingProvingGround.tscn`).
+  - 4 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/09_voxel_texturing/`:
+    * `screenshot_01_stratigraphy_cross_section.png` (Cross-section from topsoil grass turf down to deep bedrock)
+    * `screenshot_02_ore_veins_close_up.png` (High-contrast native gold, malachite, hematite, cassiterite, and diamond sparkle in host matrix)
+    * `screenshot_03_hydrological_wetness_and_moss.png` (DF 0-7 water canal, wetness darkening, specular film, and bryophyte moss fringe)
+    * `screenshot_04_first_person_hero_view.png` (Hero first-person perspective with swept collision, crosshair, and 8-slot hotbar)
+  - Local Multimodal Vision LLM (`moondream:latest` on local Ollama) audited in-game screenshots, independently confirming stone wall, sandstone strata, and intricate mineral/crystalline color inclusions.
+- **Deliverables:**
+  - `src/Staging/VoxelTexturing/`: Pure C# data models, contracts, and xUnit tests (`VoxelStratigraphyContracts.cs`, `VoxelTexturingTests.cs`, `Chimera.Staging.VoxelTexturing.csproj`).
+  - `src/Chimera.Presentation.Godot/Shaders/voxel_stratigraphy.gdshader` & `voxel_terrain.gdshader`: Real-time 60fps GPU shader implementing procedural strata bands, slickenside clay, phaneritic granite, specular conchoidal obsidian, wetness darkening, bryophyte moss, and scintillating diamond facets.
+  - `src/Chimera.Presentation.Godot/Scenes/VoxelTexturingProvingGround.tscn` & `VoxelTexturingProvingGround.cs`: Dedicated proving ground with real procedural seed 1337, multi-tier quarry, water canal, universal `[V]` camera swap, hotbar `[1-8]`, and command console `[T]`.
+  - `Launch_DesignLab_Scenario_10_VoxelTexturing.bat`: 1-click batch launcher.
+  - `docs/dashboard/design_lab/testing/09_voxel_texturing/`: Dossier with README, layout JSON, vector thumbnail, and 4 GPU proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 10 in sidebar, inspector, filter pills, and multi-lab R&D progress timeline.
+
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 05 — Subterranean Troglodyte Wildlife, Universal Camera Toggle [V], In-World Dam/TNT Breach & Minecraft Command Chat [T]`
+- **Origin Chat:** `MINI DESIGN LAB: Subterranean Troglodytes`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Mandatory Directives for Commander:**
+  1. **Universal Hero <-> Commander Camera Swap on [V]:**
+     - Mapped in `src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs` to `Key.V` (and `Key.F5`).
+     - `Key.Tab` and `Key.H` are strictly freed for scene switching and gameplay menus.
+     - Codified permanently in `AGENTS.md Law VIII` and `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`.
+  2. **Anti-Fake-Control & Minecraft-Style Command Chat [T] / [/]:**
+     - Raw gameplay keys are never hijacked for scenario debug actions.
+     - Out-of-game simulation overrides are accessed via in-game command console overlay (`_commandChatPanel` opened with `[T]` or `[/]`) with clickable pills (`/flood`, `/tnt`, `/climb`, `/swim`, `/pause`, `/camera`, `/reset`).
+  3. **Emergent In-World Dam & TNT Mechanics:**
+     - Floods occur via authentic in-world physics: an elevated pressurized reservoir is held back by an earthen retaining dam wall at $Z = 10$.
+     - Can be breached by pickaxe Left-Click mining or by striking the embedded TNT Dam Breaker block (initiating a 3-second fuse timer that detonates and blows a 3x3 breach hole).
+     - Simulation pause/unpause toggles with `[P]`.
+- **Verification Evidence:**
+  - 4/4 tests green in `src/Staging/SubterraneanFauna/SubterraneanTroglodyteTests.cs`.
+  - 632/632 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across 1,000 discrete 60Hz ticks.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`TroglodyteProvingGround.tscn`).
+  - Tested live in `Scenes/TroglodyteProvingGround.tscn`.
+- **Deliverables:**
+  - `src/Staging/SubterraneanFauna/`: Pure C# 60Hz unmanaged kinematics (`TroglodyteState.cs`, `TroglodyteKinematics.cs`, `TroglodyteSensoryEvaluator.cs`, `SubterraneanTroglodyteTests.cs`).
+  - `src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs`: Universal `Key.V` camera toggle; `CycleMode()` exposed as public.
+  - `src/Chimera.Presentation.Godot/Scripts/Scenes/TroglodyteProvingGround.cs`: Dedicated proving ground with physical dam, 3-second TNT fuse, Minecraft-style `[T]` command chat, and `[V]` camera swap.
+  - `Launch_DesignLab_Scenario_09_Troglodytes.bat`: 1-click desktop batch launcher.
+  - `docs/dashboard/design_lab/testing/09_subterranean_troglodytes/`: Dossier with README, thumbnail, and 4 GPU proof screenshots.
+
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 08 — Cavern Claustrophobia, Subterranean Acclimation & Spatial Psychology (Presentation-Simulation Parity Upgrade)`
+- **Origin Chat:** `Mini Design Lab: Cavern Claustrophobia & Spatial Psychology (Scenario 08)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 18/18 tests green in `src/Staging/RimWorldPsychology/Tests/` (`RimWorldPsychology.dll`: 8 psychology logic/alloc tests + 10 presentation parity audit tests).
+  - 632/632 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across 10-pawn spatial scans and psychology evaluation loops (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  - Sub-millisecond timing budget verified: 10-pawn scan + mood evaluation executes in `0.008 ms` (well within `< 1.0 ms` budget).
+  - In-engine automated presentation-simulation parity audit passed with 100% coverage (12/12 simulation parameters mapped to visual cues).
+  - Godot 4.7.2 Mono verification exit code 0 (`CavernClaustrophobiaProvingGround.tscn`).
+  - 4 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/08_cavern_claustrophobia_psychology/` with active post-process vignette, 3D boundary box, and in-world humanoid NPC actors:
+    * `screenshot_01_vaulted_cavern_dwarf_joy.png` (Chamber A Vaulted Grand Cavern: Urist the Dwarf Miner thriving with +3.0 Deep Stone Joy)
+    * `screenshot_02_cramped_cell_confinement.png` (Chamber B Cramped 2x2 Cell: Alden the Human in acute confinement panic with red wireframe box)
+    * `screenshot_03_standard_quarters_comparison.png` (Chamber C Standard 4x4 Quarters: Elenor the Elf in optimal baseline comfort)
+    * `screenshot_04_human_claustrophobic_panic.png` (Cavern Claustrophobia Panic: Screen-space tunnel-vision vignette and pulsating break hazard)
+- **Ingested Deliverables:**
+  - `src/Staging/RimWorldPsychology/Spatial/SpatialEnclosureCalculator.cs`: Unmanaged `EnclosureVoxelScan` struct & high-performance zero-alloc ray-march spatial enclosure scanner.
+  - `src/Staging/RimWorldPsychology/Spatial/SubterraneanPsychologyEngine.cs`: Authoritative `SpatialComfortProfile` unmanaged struct, Dwarf subterranean acclimation (+3 Joy of Deep Stone, strict confinement boundaries), Human/Elf low-ceiling acute claustrophobia (&lt;= 2 blocks headroom), and prolonged sky deprivation (&gt; 1200 ticks / 20s) accumulating continuous Poisson mental break hazards.
+  - `src/Staging/RimWorldPsychology/Tests/CavernClaustrophobiaTests.cs`: 8 comprehensive xUnit unit and benchmark tests.
+  - `src/Staging/RimWorldPsychology/Tests/PresentationSimulationParityTests.cs`: 10 automated parity tests enforcing that all simulation states map to active visual presentation shaders and meshes.
+  - `src/Chimera.Presentation.Godot/Shaders/subterranean_claustrophobia_vignette.gdshader`: Real-time screen-space post-process tunnel-vision shader driven by `AcuteClaustrophobiaSeverity` and `PoissonBreakHazardRate` with dynamic heartbeat pulse.
+  - `src/Chimera.Presentation.Godot/Scenes/CavernClaustrophobiaProvingGround.tscn` & `CavernClaustrophobiaProvingGround.cs`: Complete real-seed 3D proving ground featuring:
+    * 3 pre-built side-by-side chambers (Chamber A Vaulted Cavern, Chamber B 2x2 Cell, Chamber C 4x4 Quarters, Surface Courtyard).
+    * Stationed 3D Humanoid NPC actors: `Urist` (Dwarf Miner), `Alden` (Human Settler), and `Elenor` (Elf Scout) with dynamic 3D billboard mood labels that react causally to in-world block destruction.
+    * 3D Spatial Enclosure Wireframe bounding box (`[B]` toggle: Green $\ge 3\times 3$, Red $< 3\times 3$, vertical yellow ceiling headroom ray).
+    * Screen-space post-process claustrophobia vignette.
+    * Law VIII 8-slot Minecraft hotbar (Slot 1 Iron Pickaxe physically mining granite walls in-world to enlarge cells, Slot 2 Granite placing, Slot 3 Torch, Slot 4 Dwarven Ale catharsis).
+  - `Launch_DesignLab_Scenario_08_Psychology.bat`: 1-click batch launcher.
+  - `docs/dashboard/design_lab/testing/08_cavern_claustrophobia_psychology/`: Complete testing dossier with README, scenario environment JSON, vector thumbnail, and 4 automated proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 08 on Design Lab hub console with filter tags, inspector cards, and visual proof gallery.
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 04 — Subterranean Cavern Flora, Spore Agriculture & Autonomous Dwarf Harvesters`
+- **Origin Chat:** `MINI DESIGN LAB: Cavern Flora & Spore Farming (Scenario 04)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 8/8 tests green in `src/Staging/CavernFlora/CavernFloraTests.cs` (`Chimera.Staging.CavernFlora.dll`).
+  - 632/632 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across 1,000 discrete 60Hz ticks in `CavernFloraSimEngine` (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`CavernFloraProvingGround.tscn`).
+  - 4 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/04_cavern_flora_farming/`:
+    * `screenshot_flora_01_initial.png` (cavern spore forest, all 4 Plump Helmet growth stages, Tower Caps, shelf fungi)
+    * `screenshot_flora_02_growth_stages.png` (harvest and regeneration cycle)
+    * `screenshot_flora_proof.png` (composite proof of 60Hz growth and silt coupling)
+    * `screenshot_spore_farming.png` (autonomous dwarf harvesters Urist & Dorik, food stockpile crates, and spore forestry)
+- **Ingested Deliverables:**
+  - `src/Staging/CavernFlora/FungalGrowthStage.cs`: 4-stage unmanaged enum (Spores, Sprout, Stalk, Mature).
+  - `src/Staging/CavernFlora/PlumpHelmetCrop.cs`: 32-byte cache-line aligned unmanaged struct with discrete growth progress, mud silt depth dependency, and determinism.
+  - `src/Staging/CavernFlora/HarvestYield.cs` & `CanopyYield.cs`: Zero-alloc unmanaged yield structs.
+  - `src/Staging/CavernFlora/CavernFloraSimEngine.cs`: Pure C# 60Hz discrete tick loop, MudSilt coupling (arable silt 1.0x, moist silt 0.65x, dry stone 0.0x), Tower Cap spore tree generation, and canopy foraging.
+  - `src/Staging/CavernFlora/CavernFloraTests.cs`: 8 comprehensive xUnit unit and allocation tests.
+  - `src/Chimera.Presentation.Godot/Scenes/CavernFloraProvingGround.tscn` & `CavernFloraProvingGround.cs`:
+    * Real-seed 3D subterranean proving ground (`seed: 1337UL`, cavern floor $Y = 10\text{m}$, ceiling $Y = 23\text{m}$).
+    * Mud silt beds, central limestone irrigation canal with fluid water, glowing shelf fungi (`FloraBioluminescentFungus`), and floating spore particle emission (`GpuParticles3D`).
+    * **Autonomous Dwarf Workers**: `Urist McHarvester` (Master Farmer) and `Dorik McPlanter` (Herbalist) dynamically scan crops, walk to mature Plump Helmets with bobbing locomotion, harvest crops with tactile work animations, carry purple plump helmets, haul to the physical food stockpile, and stack visual wooden crates on pallets.
+    * Physical Subterranean Food Stockpile with pallet, barrels, 3D billboard text, and dynamic crate stacking.
+    * Hero first-person avatar kinematics with swept `AabbVoxelCollider.Step`, 6-slot hotbar palette, tactile left-click harvest, right-click spore planting, `[D]` dwarf labor toggle, and HUD telemetry.
+  - `Launch_DesignLab_Scenario_04_Flora.bat`: 1-click batch launcher.
+  - `docs/dashboard/design_lab/testing/04_cavern_flora_farming/`: Complete testing dossier with README, scenario JSON, vector thumbnail, and 4 proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 04 on Design Lab hub console with interactive launcher and telemetry cards.
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 06 — Progressive Voxel Damage, Sculpted Micro-Voxel Pickaxe & Law X Artistry Standard`
+- **Origin Chat:** `MINI DESIGN LAB: Voxel Fracture & Debris`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 21/21 tests green in `src/Staging/VoxelFracture/VoxelFractureTests.cs` (`Chimera.Staging.VoxelFracture.dll`).
+  - 632/632 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified across discrete micro-voxel calculations and 60Hz kinetic strikes.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`VoxelFractureProvingGround.tscn`).
+  - Fresh in-game GPU proof screenshot harvested with sculpted micro-voxel pickaxe, 45° viewmodel perspective, and directional spall: `docs/dashboard/design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png`.
+  - Local Multimodal Vision LLM (`moondream:latest` on local Ollama) audited in-game screenshot, confirming authentic pixel-art/voxel pickaxe silhouette and arched head.
+- **Ingested Deliverables:**
+  - `src/Staging/VoxelFracture/VoxelToolContracts.cs`: Pure C# `ToolMicroVoxel` unmanaged struct, `VoxelToolModelGenerator` with pixel-art hue-shifted color ramps (`SteelHighlight`, `SteelBevel`, `SteelBody`, `WoodHighlight`, `WoodBody`), physical mass conservation ($m = \sum V_i \rho_i$), and whetstone sharpening wear scaling ($A_{\text{tip}}$ drops from $35\text{ mm}^2$ to $11\text{ mm}^2$).
+  - `src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelToolMeshBuilder.cs`: Pure GPU `ArrayMesh` generator with baked vertex colors, directional pixel-art face shading, and discrete voxel quads.
+  - `src/Chimera.Presentation.Godot/Scripts/Voxel/HeroFirstPersonArmNode3D.cs`: Embodied avatar arm with stepped voxel sleeve, knuckle fist wrapping around haft, 45° canted viewmodel grip, forward-curving chisel beak, and real-time sharpening wear rebuilds.
+  - `src/Chimera.Presentation.Godot/Scripts/Scenes/VoxelFractureProvingGround.cs`: Updated proving ground supporting `[K]` whetstone sharpening cycle, real-time mass/tip/shear telemetry, and crosshair aim.
+  - `AGENTS.md` & `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`: Codified **Law X (Voxel Asset Artistry, Pixel-Theory & Embodied Mass-Conservation Mandate)** and logged Incident #035.
+  - `.agents/skills/chimera-voxel-artistry/SKILL.md`: Comprehensive 5-pillar operational skill for discrete micro-voxel design, pixel-art color theory, and simulation-driven tool physics.
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 08 — Cavern Claustrophobia, Subterranean Acclimation & Spatial Psychology`
+- **Origin Chat:** `Mini Design Lab: Cavern Claustrophobia & Spatial Psychology (Scenario 08)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 8/8 tests green in `src/Staging/RimWorldPsychology/Tests/CavernClaustrophobiaTests.cs` (`RimWorldPsychology.dll`).
+  - 435/435 tests green in `src/Chimera.Tests/` (`Chimera.Tests.dll`).
+  - 0-byte steady-state GC allocation verified across 10-pawn spatial scans and psychology evaluation loops (`GC.GetAllocatedBytesForCurrentThread() == 0`).
+  - Sub-millisecond timing budget verified: 10-pawn scan + mood evaluation executes in `0.008 ms` (well within `< 1.0 ms` budget).
+  - Godot 4.7.2 Mono verification exit code 0 (`CavernClaustrophobiaProvingGround.tscn`).
+  - 4 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/08_cavern_claustrophobia_psychology/`:
+    * `screenshot_01_vaulted_cavern_dwarf_joy.png` (Chamber A Vaulted Grand Cavern: Dwarf +3 Joy of Deep Stone, 0% break hazard)
+    * `screenshot_02_cramped_cell_confinement.png` (Chamber B Cramped 2x2 Cell: Severe confinement penalty, active Poisson hazard)
+    * `screenshot_03_standard_quarters_comparison.png` (Chamber C Standard 4x4 Quarters: 3+ blocks headroom establishing optimal baseline)
+    * `screenshot_04_human_claustrophobic_panic.png` (Cavern Claustrophobic Panic: Human observer under prolonged sky deprivation accumulating break hazard)
+- **Ingested Deliverables:**
+  - `src/Staging/RimWorldPsychology/Spatial/SpatialEnclosureCalculator.cs`: Unmanaged `EnclosureVoxelScan` struct & high-performance zero-alloc ray-march spatial enclosure scanner.
+  - `src/Staging/RimWorldPsychology/Spatial/SubterraneanPsychologyEngine.cs`: Authoritative `SpatialComfortProfile` unmanaged struct, Dwarf subterranean acclimation (+3 Joy of Deep Stone, strict confinement boundaries), Human/Elf low-ceiling acute claustrophobia (&lt;= 2 blocks headroom), and prolonged sky deprivation (&gt; 1200 ticks / 20s) accumulating continuous Poisson mental break hazards.
+  - `src/Staging/RimWorldPsychology/Tests/CavernClaustrophobiaTests.cs`: 8 comprehensive xUnit unit and benchmark tests.
+  - `src/Chimera.Presentation.Godot/Scenes/CavernClaustrophobiaProvingGround.tscn` & `CavernClaustrophobiaProvingGround.cs`: Complete real-seed 3D proving ground featuring Chamber A (Vaulted Cavern), Chamber B (2x2 Cell), Chamber C (4x4 Quarters), and Sunlit Courtyard, with first-person hero avatar kinematics, species perspective cycling ([P]), and Law VIII Minecraft hotbar (Slot 1 Pickaxe mining stone to physically expand cramped cells in-world, Slot 2 Granite placing, Slot 3 Torch, Slot 4 Dwarven Ale catharsis).
+  - `Launch_DesignLab_Scenario_08_Psychology.bat`: 1-click batch launcher.
+  - `docs/dashboard/design_lab/testing/08_cavern_claustrophobia_psychology/`: Complete testing dossier with README, scenario environment JSON, vector thumbnail, and 4 automated proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 08 on Design Lab hub console with filter tags, inspector cards, and visual proof gallery.
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 05 — Dwarf Fortress Geothermal Magma Thermodynamics, Hydrothermal Steam Explosions & Continuous 0-7 Pressurized Hydrology`
+- **Origin Chat:** `LAB: Geothermal Magma & Steam`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 65/65 tests green in `src/Staging/DwarfFortress/` (`Chimera.Staging.DwarfFortress.Tests.dll`).
+  - 0-byte steady-state GC allocation verified across 1,000 discrete 60Hz ticks in `GeothermalThermodynamicsTests.cs` and `DfPressurizedHydrologyTests.cs`.
+  - Continuous 0-7 pressurized hydrology integrated (`DfPressurizedHydrologyEngine`), replacing artificial mid-air static water steps with authentic gravitational chute cascading and lateral basin spreading.
+  - Continuous fractional fluid corner sloping (1/7 to 7/7 depth) meshed natively via `GreedyVoxelMesher.GetFluidCornerElevation`.
+  - Soft radial volumetric steam cloud particles (`GradientTexture2D` radial alpha falloff, billboarded particles) eliminating rectangular billboard clipping.
+  - Progressive hydrothermal boiling & volcanic pillow-lava shelf expansion (solid `MaterialId.RockObsidian` shelf creation over multiple ticks).
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`MagmaSteamProvingGround.tscn`).
+  - 2 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/05_geothermal_magma_and_steam/`:
+    * `screenshot_magma_caldera.png` (boiling basalt caldera pool at 1,350K with elevated water reservoir and intact granite sluice gate)
+    * `screenshot_steam_explosion.png` (cascading 0-7 fluid pour down basalt spillway, progressive boiling, soft billowing steam clouds, and solid obsidian shelf formation)
+- **Ingested Deliverables:**
+  - `src/Staging/DwarfFortress/Thermal/VoxelThermalState.cs`: Unmanaged 16-byte packed (`Pack = 4`) thermal struct.
+  - `src/Staging/DwarfFortress/Thermal/PhaseChangeRule.cs`: Pure physical phase change rules (melting 1,473K, boiling 373.15K, quenching 950K).
+  - `src/Staging/DwarfFortress/Thermal/SteamExplosionEvent.cs`: Unmanaged steam event struct ($1,600\times$ volume expansion, pneumatic shockwaves).
+  - `src/Staging/DwarfFortress/Thermal/GeothermalThermodynamicsEngine.cs`: Pure C# 60Hz 3D Fourier heat diffusion ($dQ/dt = -k \nabla^2 T$), buoyant upward magma convection ($1.85\times$), and obsidian quenching.
+  - `src/Staging/DwarfFortress/Tests/GeothermalThermodynamicsTests.cs`: 6 xUnit tests, all passing green.
+  - `src/Chimera.Presentation.Godot/Scenes/MagmaSteamProvingGround.tscn` & `MagmaSteamProvingGround.cs`: Complete real-seed 3D proving ground scene with coupled `DfPressurizedHydrologyEngine`, stepped basalt spillway chute, hero kinematics, mouse-look, slow-motion mode `[S]`, single-step `[.]`, and HUD telemetry.
+  - `Launch_DesignLab_Scenario_05_Magma.bat`: 1-click batch launcher.
+  - `scripts/run_magma_steam_proof.ps1`: Automated proof harvester script.
+  - `docs/dashboard/design_lab/testing/05_geothermal_magma_and_steam/`: Complete testing dossier with README, scenario JSON, vector thumbnail, and proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 05 on the Design Lab dashboard, added live multi-lab R&D progress timeline, and integrated Minecraft-style F3 Debug Overlay with real-time FPS monitoring visible in screenshots.
+
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 06 — Progressive Voxel Damage, Acoustic Impedance & Embodied Agency (Law IX)`
+- **Origin Chat:** `MINI DESIGN LAB: Voxel Fracture & Debris`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 20/20 tests green in `src/Staging/VoxelFracture/VoxelFractureTests.cs` (`Chimera.Staging.VoxelFracture.dll`).
+  - 435/435 tests green in `src/Chimera.Tests/` (`Chimera.Tests.dll`).
+  - 0-byte steady-state GC allocation verified across mining overlay state and contact mechanics.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`VoxelFractureProvingGround.tscn`).
+  - Fresh in-game GPU proof screenshot harvested with visible embodied arm and pickaxe: `docs/dashboard/design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png`.
+- **Ingested Deliverables:**
+  - `src/Staging/VoxelFracture/VoxelFractureContracts.cs`: Pure C# `VoxelMiningCrackMath` ($c = \sqrt{E/\rho}$ wave speed, frequency scaling, directional spall kinematics, material yield tensors).
+  - `src/Chimera.Presentation.Godot/Shaders/voxel_damage_crack.gdshader`: 10-stage Voronoi micro-crack shader with view-projected sub-surface parallax mapping ($d = 0.055$), pulverized rock stress-whitening, and 16x16 pixel-art quantization.
+  - `src/Chimera.Presentation.Godot/Scripts/Voxel/MiningOverlayNode3D.cs`: Presentation controller driving cracking mesh, rock spall particles, and low-latency audio wave synthesis.
+  - `src/Chimera.Presentation.Godot/Scripts/Voxel/HeroFirstPersonArmNode3D.cs`: Embodied 3D right arm (tunic sleeve + forearm/hand) holding 3D pickaxe with 3-phase procedural kinematic swing arc (windup, strike acceleration, impact recoil/recovery) and idle breathing sway.
+  - `src/Chimera.Presentation.Godot/Scripts/Scenes/VoxelFractureProvingGround.cs`: Real-seed procedural quarry terrain (`seed: 1337UL`), multi-mineral testing wall (Granite, Limestone, Basalt, Obsidian, Loam), hero avatar kinematics, equipped tool arsenal cycling (`[T]`), causal damage via `UniversalKineticStrikerEngine`, and HUD telemetry.
+  - `Launch_DesignLab_Scenario_06_Fracture.bat`: 1-click batch launcher.
+  - `docs/dashboard/design_lab.html`: Feature Card 7 & Dossier 7 updated.
+  - `AGENTS.md` & `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`: Codified **Law IX (Embodied Agency, Causal Grounding & Anti-Ghost-Action Mandate)** and logged Incident #034.
+
+### [ARCHIVED — 2026-11-10]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 03 — Real Mountain Reservoir Dam Breach, Inverted U-Bend Air Pocket Burrows & Anti-Den Hazard Sensing`
+- **Origin Chat:** `MINI DESIGN LAB: Natural Hazard Sensing & Creature High-Ground Fleeing (Anti-Den Parity)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 11/11 tests green in `src/Staging/RainWorldEcology/Hazards/NaturalHazardSensingTests.cs` (`RainWorldEcology.dll`).
+  - 556/556 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified (`CreatureHazardSensorState`, `InvertedUBendBurrow`, discrete 60Hz ticks).
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`NaturalHazardProvingGround.tscn`).
+  - 4 fresh in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/03_natural_hazard_sensing/`:
+    * `screenshot_hazard_01_initial.png` (ambient mountain reservoir behind intact sandstone dam wall)
+    * `screenshot_hazard_02_flood_evac.png` (dam breached by pickaxe/[F]; water cascading down flume into wash, lizards scaling 19m basalt towers, badgers sealed in dry U-bend air pockets)
+    * `screenshot_hazard_03_tremor_evac.png` (seismic tremor rumble; creatures evacuating cantilever overhangs to open-sky safety)
+    * `screenshot_hazard_proof.png` (composite proof of anti-den emergency locomotion and real fluid dynamics)
+- **Ingested Deliverables:**
+  - `src/Staging/RainWorldEcology/Hazards/InvertedUBendBurrow.cs`: 48-byte unmanaged struct simulating authentic Pascal diving-bell fluid statics (downward shaft -> horizontal crawlway -> vaulted dry dome).
+  - `src/Staging/RainWorldEcology/Hazards/CreatureHazardSensor.cs`: 0-alloc sensory struct & evaluation logic (`CanClimbWalls`, `IsClimbingWall`, `CanBurrow`, `IsInAirPocket`, vertical wall surface normal sensing, $\nabla Y$ ascent).
+  - `src/Staging/RainWorldEcology/Behavior/AntiDenDisasterBehavior.cs` & `DynamicCreatureStateMachine.cs`: Emergency U-bend excavation and high-ground fleeing vectors.
+  - `src/Chimera.Presentation.Godot/Scenes/NaturalHazardProvingGround.tscn` & `NaturalHazardProvingGround.cs`:
+    * Real Elevated Mountain Reservoir ($Y = 16\dots 26\text{m}$, $Z = -18\dots -10$) storing genuine fluid water voxels.
+    * Breakable Sandstone Retaining Dam Wall at $Z = -10$ (ruptures via pickaxe mining or `[F]` hydraulic surge).
+    * Dynamic cellular fluid hydrology: water discharges through breach, cascades down spillway flume, fills canyon wash naturally without any hardcoded bounding boxes.
+    * Dynamic U-Bend Air Pocket Excavation: `Canyon Badger #1` excavates an inverted siphon into the riverbank and hunkers in the dry air bubble as water submerges the entrance.
+    * Articulated 4-legged quadruped lizards scaling 19m sheer vertical basalt towers.
+  - `scripts/scan_chimera_seed.ps1`: Standalone Seed Cartographer & Formation Finder (Amidst/Chunkbase standard for Chimera).
+  - `Launch_DesignLab_Scenario_03_Hazards.bat` 1-click batch launcher.
+  - `docs/dashboard/design_lab.html` updated with Scenario 03 and visual audit history.
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 07 — 3D Subterranean Fog of War, LOS Raycasting & Anti-Cheat Occlusion`
+- **Origin Chat:** `MINI DESIGN LAB: 3D Subterranean Fog of War (Scenario 07)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 5/5 tests green in `src/Staging/FogOfWar/FogOfWarTests.cs` (`Chimera.Staging.FogOfWar.dll`).
+  - 556/556 tests green across entire solution (`Chimera.sln`).
+  - 0-byte steady-state GC allocation verified.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`FogOfWarProvingGround.tscn`).
+  - 3 in-game GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/07_subterranean_fog_of_war/`:
+    * `screenshot_01_undiscovered_mountain.png` (solid black mountain cutaway occlusion)
+    * `screenshot_02_illuminated_cavern.png` (excavated tunnel + discovered Gold Ore + cavern LOS)
+    * `screenshot_03_cutaway_anticheat_proof.png` (anti-cheat Z-slice occlusion proof)
+- **Ingested Deliverables:**
+  - `src/Staging/FogOfWar/SubterraneanFogOfWarEngine.cs`: Pure C# 3D line-of-sight raycasting, torch station placement, and explored history bitmasks.
+  - `src/Chimera.Presentation.Godot/Shaders/subterranean_fog_of_war.gdshader`: Pitch-black cutaway stone (`#08080A`), explored fog patina, and active LOS lighting.
+  - `src/Chimera.Presentation.Godot/Scenes/FogOfWarProvingGround.tscn` & `FogOfWarProvingGround.cs`: 3D testbed scene with hero kinematics, mining, torch placement [F], Z-slicing [Q/E], debug reveal toggle [T].
+  - `Launch_DesignLab_Scenario_07_FogOfWar.bat` 1-click batch launcher.
+  - Web dashboard updated in `docs/dashboard/design_lab.html`.
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 05 — Subterranean Troglodyte Wildlife & Arboreal Canopy Ecosystem`
+- **Origin Chat:** `MINI DESIGN LAB: Subterranean Troglodytes`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 4/4 tests green in `src/Staging/SubterraneanFauna/SubterraneanTroglodyteTests.cs`.
+  - 547/547 tests green across entire solution.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`TroglodyteProvingGround.tscn`).
+  - 4 in-game GPU verification screenshots harvested.
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 06 — Progressive Voxel Damage, Micro-Fissure Parallax & Acoustic Impedance`
+- **Origin Chat:** `MINI DESIGN LAB: Voxel Fracture & Debris`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 19/19 tests green in `src/Staging/VoxelFracture/VoxelFractureTests.cs`.
+  - 547/547 tests green across entire solution.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`VoxelFractureProvingGround.tscn`).
+  - In-game GPU verification screenshot harvested.
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 05 — Dwarf Fortress Geothermal Magma Thermodynamics & Hydrothermal Steam Explosions`
+- **Origin Chat:** `LAB: Geothermal Magma & Steam`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 64/64 tests green in `src/Staging/DwarfFortress/Tests/`.
+  - 547/547 tests green across entire solution.
+  - Headless Godot 4.7.2 Mono verification exit code 0 (`MagmaSteamProvingGround.tscn`).
+  - 2 real-time in-game GPU proof screenshots harvested.
+
+### [ARCHIVED — 2026-11-09]
+- **Sprint Name:** `MINI DESIGN LAB: Cavern Flora & Spore Farming (DF Cavern Layer 1)`
+- **Origin Chat:** `MINI DESIGN LAB: Cavern Flora & Spore Farming`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED`
+- **Verification Evidence:**
+  - 8/8 tests green in `src/Staging/CavernFlora/CavernFloraTests.cs`.
+  - 547/547 tests green across entire solution.
+  - Headless Godot 4.7.2 Mono verification exit code 0 (`CavernFloraProvingGround.tscn`).
+  - 4 real-time in-game GPU proof screenshots harvested.
 
 ### [ARCHIVED — 2026-11-09]
 - **Sprint Name:** `MINI DESIGN LAB: Natural Hazard Sensing & Creature High-Ground Fleeing (Anti-Den Parity)`

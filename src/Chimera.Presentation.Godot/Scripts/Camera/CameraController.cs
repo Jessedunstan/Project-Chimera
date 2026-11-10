@@ -68,6 +68,7 @@ public partial class CameraController : Node3D
         : _lastValidHeroPosition;
     public Vector3 HeroVelocity => new(_kinematicBody.Velocity.X, _kinematicBody.Velocity.Y, _kinematicBody.Velocity.Z);
     public Vector3 CommanderTarget => _commanderTarget;
+    public float CommanderDistance => _orbitDistance;
 
     private HumanoidVoxelRigNode _heroRig = null!;
     private KinematicBodyState _kinematicBody;
@@ -88,6 +89,7 @@ public partial class CameraController : Node3D
     public override void _Ready()
     {
         Camera = new Camera3D();
+        Camera.Current = true;
         AddChild(Camera);
 
         // Build Hero Avatar CharacterBody3D with canonical Minecraft Java bounding box (0.58m x 1.55m)
@@ -125,17 +127,26 @@ public partial class CameraController : Node3D
     /// <summary>
     /// Triggers a procedural right-arm strike/place swing visible in Commander view.
     /// </summary>
+    /// <summary>When true (e.g. Pause Menu or Inventory modal open), camera ignores input and never recaptures the mouse cursor.</summary>
+    public bool IsUiModalOpen { get; set; }
+
     public void TriggerHeroActionSwing()
     {
         _actionArmSwingTimer = 0.28f;
     }
 
-    public override void _UnhandledInput(InputEvent @event)
+    public override void _Input(InputEvent @event)
     {
-        // Toggle camera modes between Hero First-Person and Commander Orbit with Tab, H, or F5
+        if (IsUiModalOpen)
+        {
+            return;
+        }
+
+        // Universal Camera Mode Toggle: [V] (or [F5]) toggles between Hero First-Person and Commander Orbit.
+        // Frees up [Tab] and [H] for scene switching and standard gameplay menus.
         if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
         {
-            if (keyEvent.Keycode == Key.Tab || keyEvent.Keycode == Key.H || keyEvent.Keycode == Key.F5)
+            if (keyEvent.Keycode == Key.V || keyEvent.Keycode == Key.F5)
             {
                 CycleMode();
                 return;
@@ -150,11 +161,6 @@ public partial class CameraController : Node3D
                 GD.Print($"Isometric Focus Lock: {IsometricFocusLock}");
                 return;
             }
-            if (keyEvent.Keycode == Key.Escape)
-            {
-                Input.MouseMode = Input.MouseModeEnum.Visible;
-                return;
-            }
         }
 
         if (Mode == CameraMode.CommanderOrbit)
@@ -163,20 +169,29 @@ public partial class CameraController : Node3D
         }
         else
         {
-            if (@event is InputEventMouseButton mb && mb.Pressed)
-            {
-                if (Input.MouseMode != Input.MouseModeEnum.Captured)
-                {
-                    Input.MouseMode = Input.MouseModeEnum.Captured;
-                    return;
-                }
-            }
-
             HandleHeroInput(@event);
         }
     }
 
-    private void CycleMode()
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (IsUiModalOpen || Mode == CameraMode.CommanderOrbit)
+        {
+            return;
+        }
+
+        // Re-capture mouse only in _UnhandledInput AFTER UI Buttons have had first priority in _GuiInput
+        if (@event is InputEventMouseButton mb && mb.Pressed)
+        {
+            if (Input.MouseMode != Input.MouseModeEnum.Captured)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+                GetViewport().SetInputAsHandled();
+            }
+        }
+    }
+
+    public void CycleMode()
     {
         Mode = Mode == CameraMode.HeroFirstPerson ? CameraMode.CommanderOrbit : CameraMode.HeroFirstPerson;
         FollowingAI = false;
@@ -239,6 +254,7 @@ public partial class CameraController : Node3D
             {
                 _orbitPitch = Mathf.Clamp(_orbitPitch - (mm.Relative.Y * OrbitSensitivity), Mathf.DegToRad(-85.0f), Mathf.DegToRad(-10.0f));
             }
+            UpdateCameraTransform();
         }
     }
 
@@ -248,6 +264,7 @@ public partial class CameraController : Node3D
         {
             _heroYaw -= mm.Relative.X * MouseSensitivity;
             _heroPitch = Mathf.Clamp(_heroPitch - (mm.Relative.Y * MouseSensitivity), Mathf.DegToRad(-89.0f), Mathf.DegToRad(89.0f));
+            UpdateCameraTransform();
         }
     }
 
@@ -258,7 +275,7 @@ public partial class CameraController : Node3D
     /// </summary>
     public KinematicInput GetHeroInputIntent()
     {
-        if (Mode == CameraMode.CommanderOrbit)
+        if (IsUiModalOpen || Mode == CameraMode.CommanderOrbit)
         {
             return KinematicInput.Idle;
         }
@@ -314,7 +331,7 @@ public partial class CameraController : Node3D
     {
         float dt = (float)delta;
 
-        if (Mode == CameraMode.CommanderOrbit)
+        if (!IsUiModalOpen && Mode == CameraMode.CommanderOrbit)
         {
             ProcessCommanderMovement(dt);
         }
@@ -408,6 +425,15 @@ public partial class CameraController : Node3D
     {
         _heroYaw = yawRad;
         _heroPitch = pitchRad;
+        UpdateCameraTransform();
+    }
+
+    public void SetCommanderOrbitView(Vector3 target, float distance = 32.0f)
+    {
+        Mode = CameraMode.CommanderOrbit;
+        _commanderTarget = target;
+        _orbitDistance = distance;
+        ApplyModeCursorAndAvatarVisibility();
         UpdateCameraTransform();
     }
 

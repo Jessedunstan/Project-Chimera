@@ -8,8 +8,8 @@ set "PATH=C:\Users\para-\chimera_tools\dotnet;C:\Users\para-\chimera_tools\godot
 
 cd /d "%~dp0src\Chimera.Presentation.Godot"
 
-echo Building C# solution...
-dotnet build "%~dp0Chimera.sln"
+echo Building Chimera Presentation & Core...
+dotnet build "%~dp0src\Chimera.Presentation.Godot\Chimera.Presentation.Godot.csproj"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Build failed! Check compiler errors above.
     pause

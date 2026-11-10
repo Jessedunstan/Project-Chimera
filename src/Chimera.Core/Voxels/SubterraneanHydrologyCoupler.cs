@@ -254,6 +254,116 @@ public static class SubterraneanHydrologyCoupler
         return changed;
     }
 
+    /// <summary>
+    /// Evaluates immediate pressurized fluid inflow and hydrostatic head breach anywhere in <see cref="VoxelWorld"/>
+    /// when a solid block at (<paramref name="minedX"/>, <paramref name="minedY"/>, <paramref name="minedZ"/>) is excavated.
+    /// Operates across infinite streamed chunks (even outside the fixed cavern hydrology box) with zero heap allocations.
+    /// </summary>
+    public static bool PropagateLocalVoxelBreach(
+        VoxelWorld world,
+        int minedX,
+        int minedY,
+        int minedZ,
+        out float maxHeadPressureKPa)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        maxHeadPressureKPa = 0f;
+
+        ReadOnlySpan<int> dx = [0, 1, -1, 0, 0];
+        ReadOnlySpan<int> dy = [1, 0, 0, 0, 0];
+        ReadOnlySpan<int> dz = [0, 0, 0, 1, -1];
+
+        MaterialId inflowMat = MaterialId.None;
+        byte maxNeighborDepth = 0;
+        int maxHeadMeters = 0;
+
+        for (int i = 0; i < 5; i++)
+        {
+            int nx = minedX + dx[i];
+            int ny = minedY + dy[i];
+            int nz = minedZ + dz[i];
+
+            Voxel nVoxel = world.GetVoxel(nx, ny, nz);
+            if (!nVoxel.IsFluid)
+            {
+                continue;
+            }
+
+            inflowMat = nVoxel.Material;
+            byte depth = (byte)Math.Clamp((int)nVoxel.CustomData.StrainQuantum, 1, 7);
+            if (depth > maxNeighborDepth)
+            {
+                maxNeighborDepth = depth;
+            }
+
+            int head = 1;
+            for (int h = 1; h <= 32; h++)
+            {
+                if (world.GetVoxel(nx, ny + h, nz).IsFluid)
+                {
+                    head++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (head > maxHeadMeters)
+            {
+                maxHeadMeters = head;
+            }
+        }
+
+        if (inflowMat == MaterialId.None)
+        {
+            return false;
+        }
+
+        float rho = inflowMat == MaterialId.LiquidMagma ? 2700.0f : 1000.0f;
+        maxHeadPressureKPa = VoxelWorld.CalculateHydrostaticHeadPressureKPa(maxHeadMeters, rho);
+
+        byte inflowDepth = (maxHeadMeters >= 2 || world.GetVoxel(minedX, minedY + 1, minedZ).IsFluid)
+            ? (byte)7
+            : (byte)Math.Max(1, maxNeighborDepth - 1);
+
+        ushort tempK = inflowMat == MaterialId.LiquidMagma ? (ushort)1450 : Voxel.StandardRoomTemperatureK;
+        byte bio = inflowMat == MaterialId.LiquidMagma ? (byte)200 : (byte)0;
+
+        world.SetVoxel(minedX, minedY, minedZ, Voxel.CreateFluid(inflowMat, tempK, bio, inflowDepth));
+
+        // Gravitational waterfall chute cascade into open air below the breach
+        for (int fall = 1; fall <= 16; fall++)
+        {
+            int fy = minedY - fall;
+            Voxel below = world.GetVoxel(minedX, fy, minedZ);
+            if (below.IsAir)
+            {
+                world.SetVoxel(minedX, fy, minedZ, Voxel.CreateFluid(inflowMat, tempK, bio, Math.Max((byte)3, inflowDepth)));
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        // Evaluate lateral hydrostatic blowout on adjacent weak retaining walls under high head pressure
+        if (maxHeadPressureKPa > 0f)
+        {
+            for (int i = 1; i < 5; i++)
+            {
+                int wx = minedX + dx[i];
+                int wz = minedZ + dz[i];
+                if (world.EvaluateHydrostaticBreach(wx, minedY, wz, maxHeadPressureKPa, out _, out _))
+                {
+                    world.SetVoxel(wx, minedY, wz, Voxel.CreateFluid(inflowMat, tempK, bio, Math.Max((byte)4, inflowDepth)));
+                }
+            }
+        }
+
+        return true;
+    }
+
     private static bool HasFluidAt(DfSubterraneanHydrologyEngine hydrology, int x, int y, int z)
     {
         return hydrology.InBounds(x, y, z) && hydrology.GetCell(x, y, z).HasFluid;

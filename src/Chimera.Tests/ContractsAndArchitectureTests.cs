@@ -1,10 +1,14 @@
 namespace Chimera.Tests;
 
+using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Chimera.Core.Common;
 using Chimera.Core.Contracts;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Presentation;
+using Chimera.Core.Voxels;
 using Xunit;
 
 public class ContractsAndArchitectureTests
@@ -193,7 +197,7 @@ public class ContractsAndArchitectureTests
         var psi = new System.Diagnostics.ProcessStartInfo
         {
             FileName = dotnetExe,
-            Arguments = $"build \"{godotProjPath}\" --no-restore -c Debug /p:UseSharedCompilation=false /nr:false",
+            Arguments = $"build \"{godotProjPath}\" --no-incremental -c Debug /p:UseSharedCompilation=false /nr:false",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -211,17 +215,89 @@ public class ContractsAndArchitectureTests
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        bool exited = process.WaitForExit(30000);
+        bool exited = process.WaitForExit(35000);
         if (!exited)
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            Assert.Fail("Chimera.Presentation.Godot build timed out after 30 seconds.");
+            Assert.Fail("Chimera.Presentation.Godot non-incremental build timed out after 35 seconds.");
         }
 
         string stdout = stdoutBuilder.ToString();
         string stderr = stderrBuilder.ToString();
 
-        Assert.True(process.ExitCode == 0, $"Chimera.Presentation.Godot failed to build with exit code {process.ExitCode}:\n{stdout}\n{stderr}");
+        Assert.True(process.ExitCode == 0, $"Chimera.Presentation.Godot failed non-incremental build with exit code {process.ExitCode}:\n{stdout}\n{stderr}");
+    }
+
+    [Fact]
+    public void GodotScripts_NotificationHandlers_UseCanonicalGodotConstants()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string godotScriptsDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts");
+        Assert.True(System.IO.Directory.Exists(godotScriptsDir), $"Godot scripts dir must exist at {godotScriptsDir}");
+
+        var csFiles = System.IO.Directory.GetFiles(godotScriptsDir, "*.cs", System.IO.SearchOption.AllDirectories);
+        foreach (var file in csFiles)
+        {
+            string code = System.IO.File.ReadAllText(file);
+            if (!code.Contains("_Notification")) continue;
+
+            if (code.Contains("NotificationWmCloseRequest"))
+            {
+                Assert.Fail($"File {System.IO.Path.GetFileName(file)} uses invalid 'NotificationWmCloseRequest'. Use '(int)Node.NotificationWMCloseRequest'.");
+            }
+        }
+    }
+
+    [Fact]
+    public void AllSourceFiles_MaterialIdUsages_AreValidRegisteredEnumMembers()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var validEnumNames = new HashSet<string>(Enum.GetNames(typeof(Chimera.Core.Macro.Materials.MaterialId)));
+
+        string[] searchDirs = [
+            System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot"),
+            System.IO.Path.Combine(solutionDir, "src", "Chimera.Core"),
+            System.IO.Path.Combine(solutionDir, "src", "Staging")
+        ];
+
+        var regex = new System.Text.RegularExpressions.Regex(@"MaterialId\.([A-Za-z0-9_]+)");
+
+        foreach (var dir in searchDirs)
+        {
+            if (!System.IO.Directory.Exists(dir)) continue;
+            var files = System.IO.Directory.GetFiles(dir, "*.cs", System.IO.SearchOption.AllDirectories);
+            foreach (var file in files)
+            {
+                if (file.Contains("bin") || file.Contains("obj")) continue;
+                string text = System.IO.File.ReadAllText(file);
+                var matches = regex.Matches(text);
+                foreach (System.Text.RegularExpressions.Match match in matches)
+                {
+                    string identifier = match.Groups[1].Value;
+                    Assert.True(validEnumNames.Contains(identifier),
+                        $"Invalid MaterialId member 'MaterialId.{identifier}' found in {System.IO.Path.GetFileName(file)}. Not defined in MaterialId enum!");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void CameraController_AndPauseMenu_DoNotSwallowGuiButtonClicks()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string camPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Camera", "CameraController.cs");
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        string gameManagerPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Game", "GameManager.cs");
+
+        string camCode = System.IO.File.ReadAllText(camPath);
+        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        string gmCode = System.IO.File.ReadAllText(gameManagerPath);
+
+        Assert.Contains("public bool IsUiModalOpen", camCode);
+        Assert.Contains("public override void _UnhandledInput(InputEvent @event)", camCode);
+        Assert.Contains("Name = \"PauseCanvas\"", mainWorldCode);
+        Assert.Contains("Layer = 100", mainWorldCode);
+        Assert.Contains("Input.MouseMode = Input.MouseModeEnum.Visible", gmCode);
     }
 
     [Fact]
@@ -408,6 +484,190 @@ public class ContractsAndArchitectureTests
             string code = System.IO.File.ReadAllText(file);
             Assert.DoesNotContain("using Godot", code);
             Assert.DoesNotContain("Godot.", code);
+        }
+    }
+
+    [Fact]
+    public void Architecture_PresentationScenes_MustUseAuthoritativeAabbColliderForEntities()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist.");
+
+        foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*.cs"))
+        {
+            string code = System.IO.File.ReadAllText(file);
+            // If the scene defines simulated animals, wildlife, or dynamic entities, it MUST bind to AabbVoxelCollider
+            if (code.Contains("SimulatedAnimal") || code.Contains("SimulatedCreature") || code.Contains("SimulatedPawn"))
+            {
+                Assert.Contains("KinematicBodyState", code);
+                Assert.Contains("AabbVoxelCollider.Step", code);
+                Assert.DoesNotContain(".Position += animal.Velocity", code);
+                Assert.DoesNotContain(".Position += a.Velocity", code);
+            }
+        }
+    }
+
+    [Fact]
+    public void Architecture_MainWorldPause_AndSubterraneanFogOfWar_AreEnforced()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+
+        // 1. Simulation worker loop must halt microTick progression when _isPaused is true
+        Assert.Contains("private volatile bool _isPaused;", mainWorldCode);
+        Assert.Contains("if (_isPaused)", mainWorldCode);
+
+        // 2. MainWorld must integrate SubterraneanFogOfWarEngine into RemeshDirty and VoxelWorldPresentation
+        Assert.Contains("SubterraneanFogOfWarEngine", mainWorldCode);
+        Assert.Contains("_voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar)", mainWorldCode);
+        Assert.Contains("_voxelPresentation.FogOfWarEngine = _fogOfWar", mainWorldCode);
+
+        // 3. VoxelSliceCapRenderer must enforce #08080A anti-cheat blackout on Undiscovered voxels
+        string capPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "VoxelSliceCapRenderer.cs");
+        string capCode = System.IO.File.ReadAllText(capPath);
+        Assert.Contains("DiscoveryState.Undiscovered", capCode);
+        Assert.Contains("0.03137f, 0.03137f, 0.03922f", capCode); // #08080A
+
+        // 4. Godot 4 spatial shaders must never use early 'return;' inside fragment() processor function
+        string shadersDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Shaders");
+        foreach (string shaderFile in System.IO.Directory.GetFiles(shadersDir, "*.gdshader"))
+        {
+            string shaderText = System.IO.File.ReadAllText(shaderFile);
+            int fragIdx = shaderText.IndexOf("void fragment()", System.StringComparison.Ordinal);
+            if (fragIdx >= 0)
+            {
+                string fragBody = shaderText.Substring(fragIdx);
+                Assert.DoesNotContain("return;", fragBody, System.StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public void Architecture_GreedyVoxelMesher_BuriedSoilMustNotHaveGrassTurfFlag()
+    {
+        // Stack 3 SoilLoam blocks vertically at (5, 4, 5), (5, 5, 5), (5, 6, 5) inside chunk (0, 1, 0) (World Y = 20, 21, 22).
+        // Only the top block at local Y = 6 (World Y = 22) has open Air at local Y = 7 and must receive negative UV.x (hasGrassTurf = true).
+        // The buried soil blocks at local Y = 4 and 5 have solid soil above them and MUST receive positive UV.x (hasGrassTurf = false).
+        var chunk = new VoxelChunk(new ChunkCoord(0, 1, 0));
+        chunk.SetVoxel(5, 4, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+        chunk.SetVoxel(5, 5, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+        chunk.SetVoxel(5, 6, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+        // Also place a Granite/Basalt rock block at (8, 6, 5) exposed to air — rock must NEVER get hasGrassTurf!
+        chunk.SetVoxel(8, 6, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.RockBasalt));
+
+        var mesher = new GreedyVoxelMesher();
+        var mesh = new ChunkMeshData();
+        mesher.GenerateMesh(chunk, mesh, chunk);
+
+        bool foundTopSoilWithGrass = false;
+        bool foundBuriedSoilWithoutGrass = false;
+        bool foundGraniteTopWithoutGrass = false;
+
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            var pos = mesh.Vertices[i];
+            var norm = mesh.Normals[i];
+            var uv = mesh.UVs[i];
+
+            // Upward face of top soil block at local Y = 7 (top of voxel local Y=6).
+            // All 4 quad corners carry uv.X in [-1000, -1000 + width] (< -10) when HasGrassTurf is true!
+            if (norm.Y > 0.9f && System.MathF.Abs(pos.Y - 7f) < 0.01f && pos.X >= 4.9f && pos.X <= 6.1f)
+            {
+                Assert.True(uv.X < -10f, $"Topmost exposed SoilLoam face at local Y=7 must have UV.X < -10 on ALL 4 vertices, got {uv.X}");
+                foundTopSoilWithGrass = true;
+            }
+            // Upward face of exposed RockBasalt block at X=8..9, local Y=7
+            if (norm.Y > 0.9f && System.MathF.Abs(pos.Y - 7f) < 0.01f && pos.X >= 7.9f && pos.X <= 9.1f)
+            {
+                Assert.True(uv.X >= 0f, $"Exposed RockBasalt top face must NEVER get HasGrassTurf (UV.X must be >= 0, got {uv.X})");
+                if (uv.X > 0.5f)
+                {
+                    foundGraniteTopWithoutGrass = true;
+                }
+            }
+            // Side face of buried soil blocks (local Y between 4 and 6)
+            if (System.MathF.Abs(norm.Y) < 0.1f && pos.X >= 4.9f && pos.X <= 6.1f && pos.Y >= 4.0f && pos.Y <= 6.0f)
+            {
+                if (uv.X < -10f)
+                {
+                    // At local Y=6.0, the bottom vertices of the top block (Y=6..7) sit at Y=6.0.
+                    // Any vertex at local Y=4.0 or Y=5.0 belongs to buried dirt and must NEVER have negative UV.X!
+                    Assert.True(pos.Y >= 5.99f, $"Buried SoilLoam side vertex at local Y={pos.Y} must NOT have negative UV.X ({uv.X})!");
+                }
+                else if (pos.Y < 5.5f && uv.X > 0.5f)
+                {
+                    foundBuriedSoilWithoutGrass = true;
+                }
+            }
+        }
+
+        Assert.True(foundTopSoilWithGrass, "Expected to find topmost exposed SoilLoam top face with negative UV.X.");
+        Assert.True(foundBuriedSoilWithoutGrass, "Expected to find buried SoilLoam side faces with non-negative UV.X.");
+        Assert.True(foundGraniteTopWithoutGrass, "Expected to find exposed IgneousGranite top face with non-negative UV.X.");
+    }
+
+    [Fact]
+    public void Architecture_PresentationBlockMining_MustHookStructuralIntegrityOrCaveIns()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+        // 1. Verify MainWorld.cs hooks DfStructuralIntegrityScanner into interactive mining
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), $"MainWorld.cs must exist at {mainWorldPath}");
+        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("DfStructuralIntegrityScanner.ScanAndExecuteCaveIns", mainWorldCode);
+        Assert.Contains("CaveInEvents", mainWorldCode);
+
+        // 2. Verify DebrisProvingGround.cs binds user mining excavation to structural integrity collapse
+        string debrisScenePath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes", "DebrisProvingGround.cs");
+        Assert.True(System.IO.File.Exists(debrisScenePath), $"DebrisProvingGround.cs must exist at {debrisScenePath}");
+        string debrisCode = System.IO.File.ReadAllText(debrisScenePath);
+        Assert.Contains("DfStructuralIntegrityScanner.ScanAndExecuteCaveIns", debrisCode);
+
+        // 3. Verify that any presentation scene performing excavation under overhangs hooks structural scanning or physics engine
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist.");
+
+        foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*.cs"))
+        {
+            string code = System.IO.File.ReadAllText(file);
+            if (code.Contains("Overhang") && code.Contains("Collapse") && code.Contains("SetVoxel"))
+            {
+                bool hasStructuralHook = code.Contains("DfStructuralIntegrityScanner") ||
+                                         code.Contains("ScanAndExecuteCaveIns") ||
+                                         code.Contains("UniversalPhysicsEngine") ||
+                                         code.Contains("UnifiedPhysics");
+                Assert.True(hasStructuralHook, $"Scene {System.IO.Path.GetFileName(file)} simulates overhang collapse but bypasses structural physics scanner!");
+            }
+        }
+    }
+
+    [Fact]
+    public void Architecture_AllSourceFiles_MustOnlyReferenceDefinedMaterialIds()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string srcDir = System.IO.Path.Combine(solutionDir, "src");
+        var validNames = new HashSet<string>(Enum.GetNames<MaterialId>(), StringComparer.Ordinal);
+        var pattern = new System.Text.RegularExpressions.Regex(@"\bMaterialId\.([A-Za-z0-9_]+)\b");
+
+        foreach (string csFile in System.IO.Directory.GetFiles(srcDir, "*.cs", System.IO.SearchOption.AllDirectories))
+        {
+            if (csFile.Contains("\\obj\\") || csFile.Contains("\\bin\\") || csFile.Contains("\\.godot\\"))
+            {
+                continue;
+            }
+
+            string content = System.IO.File.ReadAllText(csFile);
+            foreach (System.Text.RegularExpressions.Match match in pattern.Matches(content))
+            {
+                string memberName = match.Groups[1].Value;
+                Assert.True(
+                    validNames.Contains(memberName),
+                    $"File '{System.IO.Path.GetFileName(csFile)}' references non-existent 'MaterialId.{memberName}'. " +
+                    $"Only canonical MaterialId enum values in Chimera.Core.Macro.Materials.MaterialId are permitted!");
+            }
         }
     }
 }

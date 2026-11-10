@@ -1,0 +1,136 @@
+{
+  "meta": {
+    "format_version": "4.5",
+    "model_identifier": "chimera_humanoid_anatomical_suite",
+    "name": "Humanoid Anatomical Suite",
+    "box_uv": false
+  },
+  "resolution": {
+    "width": 128,
+    "height": 128
+  },
+  "elements": [
+    {
+      "name": "torso_core",
+      "from": [-16, 12, -8],
+      "to": [16, 52, 8],
+      "color": 0,
+      "origin": [0, 12, 0],
+      "faces": {
+        "north": { "uv": [0, 0, 32, 40], "texture": 0 },
+        "east":  { "uv": [32, 0, 48, 40], "texture": 0 },
+        "south": { "uv": [48, 0, 80, 40], "texture": 0 },
+        "west":  { "uv": [80, 0, 96, 40], "texture": 0 },
+        "up":    { "uv": [0, 40, 32, 56], "texture": 0 },
+        "down":  { "uv": [32, 40, 64, 56], "texture": 0 }
+      }
+    },
+    {
+      "name": "head_cranium",
+      "from": [-9, 58, -10],
+      "to": [9, 80, 10],
+      "color": 1,
+      "origin": [0, 58, 0],
+      "faces": {
+        "north": { "uv": [0, 56, 18, 78], "texture": 0 },
+        "east":  { "uv": [18, 56, 38, 78], "texture": 0 },
+        "south": { "uv": [38, 56, 56, 78], "texture": 0 },
+        "west":  { "uv": [56, 56, 76, 78], "texture": 0 },
+        "up":    { "uv": [76, 56, 94, 76], "texture": 0 },
+        "down":  { "uv": [94, 56, 112, 76], "texture": 0 }
+      }
+    },
+    {
+      "name": "jaw_mandible",
+      "from": [-7, 54, -7],
+      "to": [7, 62, 6],
+      "color": 2,
+      "origin": [0, 58, 0],
+      "faces": {
+        "north": { "uv": [0, 80, 14, 88], "texture": 0 },
+        "south": { "uv": [14, 80, 28, 88], "texture": 0 },
+        "up":    { "uv": [28, 80, 42, 93], "texture": 0 },
+        "down":  { "uv": [42, 80, 56, 93], "texture": 0 }
+      }
+    },
+    {
+      "name": "ear_left",
+      "from": [-10, 64, -2],
+      "to": [-9, 72, 2],
+      "color": 3,
+      "origin": [-9, 64, 0],
+      "faces": {
+        "west":  { "uv": [60, 80, 64, 88], "texture": 0 },
+        "east":  { "uv": [64, 80, 68, 88], "texture": 0 }
+      }
+    },
+    {
+      "name": "ear_right",
+      "from": [9, 64, -2],
+      "to": [10, 72, 2],
+      "color": 3,
+      "origin": [9, 64, 0],
+      "faces": {
+        "west":  { "uv": [68, 80, 72, 88], "texture": 0 },
+        "east":  { "uv": [72, 80, 76, 88], "texture": 0 }
+      }
+    },
+    {
+      "name": "nose_cartilage",
+      "from": [-2, 62, 10],
+      "to": [2, 69, 13],
+      "color": 4,
+      "origin": [0, 62, 10],
+      "faces": {
+        "north": { "uv": [76, 80, 80, 87], "texture": 0 },
+        "up":    { "uv": [80, 80, 84, 83], "texture": 0 },
+        "down":  { "uv": [84, 80, 88, 83], "texture": 0 }
+      }
+    }
+  ],
+  "outliner": [
+    {
+      "name": "root_torso",
+      "origin": [0, 0, 0],
+      "children": [
+        "torso_core",
+        {
+          "name": "neck_head",
+          "origin": [0, 54, 0],
+          "children": [
+            "head_cranium",
+            "jaw_mandible",
+            "ear_left",
+            "ear_right",
+            "nose_cartilage"
+          ]
+        },
+        {
+          "name": "socket_backpack",
+          "origin": [0, 42, -8],
+          "children": []
+        },
+        {
+          "name": "socket_belt_pouch",
+          "origin": [12, 14, 6],
+          "children": []
+        },
+        {
+          "name": "socket_scabbard",
+          "origin": [-14, 10, 2],
+          "children": []
+        },
+        {
+          "name": "socket_trouser_pocket_l",
+          "origin": [-12, 8, 4],
+          "children": []
+        },
+        {
+          "name": "socket_trouser_pocket_r",
+          "origin": [12, 8, 4],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

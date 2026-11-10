@@ -4,42 +4,15 @@ Boot: AGENTS.md (read fully, sections 0, 4, 18, 19, 20), docs/PRD_MASTER.md, wik
 Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/RainWorldEcology, src/Staging/RimWorldPsychology. Wiki: wiki/dwarf_fortress/, wiki/rain_world/, wiki/rimworld/.
 
 ## Status
-- **Frontier A: Natural Hazard Sensing & Animal Disaster Evacuation (Anti-Den Mandate): COMPLETED.**
-  - Staged in `src/Staging/RainWorldEcology/` with 6 passing xUnit tests in `NaturalHazardSensingTests.cs` (suite total: 503/503 passing).
-  - Implemented `NaturalDisasterEngine`: episodic, emergent disaster emergence (flash floods, micro-seismic tremors) with ZERO cyclic modulo clocks.
-  - Implemented `CreatureHazardSensor`: unmanaged 32-byte `CreatureHazardSensorState` evaluating 3D voxel elevation gradients (+Y high ground ascent) and overhead rock raycasts (horizontal evacuation away from cantilever overhangs to open sky).
-  - Implemented `AntiDenDisasterBehavior`: sprint steering and ledge-climbing impulses without artificial den lock-in.
-  - Verified 0-byte steady-state GC allocation across 1,000 discrete 60Hz ticks.
-  - Created testing dossier and artifacts in `docs/dashboard/design_lab/testing/03_natural_hazard_evacuation/` (`README.md`, `scenario_environment.json`, `thumbnail.svg`).
-  - Registered Scenario 03 in `docs/dashboard/design_lab.html`.
-  - Filed Candidate Submission Package in `docs/handoffs/1-COMMANDER.md` Inbox.
-- **Real-World Proving Ground Separation & Cascading Structural Integrity: COMPLETED.**
-  - Separated Loose Debris, Cave-In & Angle of Repose test into dedicated Real-World scene: `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs`.
-  - Wired `DfStructuralIntegrityScanner.ScanAndExecuteCaveIns` directly into `HandleBlockInteraction` on left-click block deletion. When a supporting block is mined, adjacent blocks run a multi-source BFS down to bedrock. Floating or overextended cantilever blocks immediately collapse down to the floor, eliminating floating block artifacts.
-  - Eliminated redundant duplicate `unified_physics` folder and cross-scenario jump buttons so each scenario stands 100% cleanly on its own.
-  - Situated in authentic procedural seed terrain (`seed: 1337UL`) with natural limestone quarry canyon, 7m cantilever rock shelf, 8m sheer drop, bedrock floor, first-person hero avatar kinematics, block raycast mining/placement, and [SPACE] cave-in trigger.
-  - Main Menu upgraded with distinct launch buttons for all tests.
-  - Windows web protocol handler (`scripts/chimera_protocol_handler.bat`) and Web Dashboard (`docs/dashboard/design_lab.html`) updated with dedicated routing and 1-click launch batches (`Launch_DesignLab_Scenario_01.bat`, `Launch_DesignLab_Scenario_02.bat`).
-  - Regression status: 508/508 tests passing (100% green across Chimera.Tests [428], DwarfFortress [58], UnifiedPhysics [14], and RainWorldEcology [8]). Headless Godot boot Exit Code 0.
-- **Unified Theory of Voxel Physics: COMPLETED.** Staged in `src/Staging/UnifiedPhysics/` with 14 passing xUnit tests in `UnifiedPhysicsTests.cs` and `UniversalPhysicsEngineTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox.
-- **Frontier C: DF Pressurized Hydrology & Structural Erosion: COMPLETED.** Staged in `src/Staging/DwarfFortress/Hydrology/` with 5 passing xUnit tests in `DfPressurizedHydrologyTests.cs`. Candidate submission package filed in `docs/handoffs/1-COMMANDER.md` Inbox with presentation plan.
-- **Design Lab Proving Ground Portal Launched:** Created `docs/dashboard/design_lab.html` and integrated into `docs/dashboard/index.html` with interactive feature dossiers and pre-built scenario blueprints.
-- Logged Incident #014, #020, and #021 in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` and codified the Tri-Council Alignment & Anti-Shortcut Review Mandate into `AGENTS.md §4`.
-- Tests: 503/503 PASSING (100% green across Chimera.Tests [425], Chimera.Staging.DwarfFortress.Tests [58], Chimera.Staging.UnifiedPhysics [14], and RainWorldEcology [6]). Headless Godot boot exit code 0.
-- **Continuous 10Hz Hydrology & Interactive First-Person Editing: COMPLETED.** In `DesignLabWorld.cs`, continuous cellular automaton fluid stepping, dynamic head pressure telemetry, left-click block mining with immediate fluid release, right-click block building, and 6-material hotbar palette.
-- **Autonomous Headless Proof Harvester & Local Embodied Agent Bridge: COMPLETED.** Created `scripts/run_headless_visual_proof.ps1` producing verified in-game screenshots (`docs/dashboard/design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png`) in 3.5 seconds, and `scripts/agent_embodied_controller.py` for local Qwen 2.5-VL visual playtesting via Ollama.
-- **Fractional Fluid Height Meshing (1/7 to 7/7) Completed:**
-  - Implemented exact physical fluid depth calculations (`topY = cellY + (rawDepth / 7.0f)`) in `GreedyVoxelMesher.cs`.
-  - Added continuous corner vertex elevation smoothing (`GetFluidCornerElevation`) across adjacent fluid cells, completely eliminating vertical step artifacts between pools and spillways.
-  - Adjusted vertical side quads (North, South, East, West) to extend only from `topY` down to `cellY` (e.g. 14cm film for 1/7 depth) rather than full 1.0m gelatinous blocks.
-  - Enhanced `ChunkNeighborhood.cs` and `VoxelWorld.RemeshDirty` with horizontal diagonal neighbor sampling for 100% seamless boundary culling across chunk borders.
-  - Verified 0-byte steady-state GC allocation across chunk remeshing in `GreedyVoxelMesherFluidTests.cs`.
-  - Verified headless boot with exit code 0 on `Scenes/DesignLabWorld.tscn`.
-- **Proving Ground Fully Wired & Playable:**
-  - `launch_scenario_01.bat` created for instant 1-click launch from the desktop or dashboard.
-  - `[🔬 DESIGN LAB PROVING GROUND]` button wired directly into Godot's `MainMenu.cs`.
-  - Inline vector thumbnail embedded into `docs/dashboard/design_lab.html` (100% immune to `file://` CORS/security blocks).
-  - Headless boot verified: exit code 0 across both `MainMenu.tscn` and `DesignLabWorld.tscn`.
+- **Recent Completed Milestones:**
+  - **Scenario 02 (U-Tube Siphon) & Scenario 03 (Silt Farm) 3D Interactive Drop-In:** Implemented `HydrologyScenario` enum (`DualDamBlowout`, `PressurizedUTube`, `SiltScourAndFarm`) in `DesignLabWorld.cs`. Created batch launchers `Launch_DesignLab_Scenario_01_UTube.bat` and `Launch_DesignLab_Scenario_01_SiltFarm.bat`. Wired HUD and hotkeys [F1]-[F3].
+  - **Structural Stress & Continuous Bedrock Grounding:** Re-engineered `EvaluateStructuralStress` in `UniversalPhysicsEngine.cs` to enforce continuous downward bedrock grounding; unsupported blocks receive infinite shear load (`99999.0f`) and collapse as granular rubble.
+  - **Autonomous Screenshot Capture on Exit:** Implemented `NotificationWMCloseRequest` handlers in `DesignLabWorld.cs` and `DebrisProvingGround.cs`.
+  - **Natural Hazard Sensing & Anti-Den System:** Implemented `NaturalDisasterEngine` and `CreatureHazardSensor` with 0-byte steady-state GC allocation across 1,000 ticks.
+  - **Loose Debris & Cave-Ins (Scenario 02):** Created `Scenes/DebrisProvingGround.tscn` + `DebrisProvingGround.cs` in authentic limestone quarry canyon.
+  - **Unified Theory of Voxel Physics:** Staged in `src/Staging/UnifiedPhysics/` with 14 passing tests.
+  - **DF Pressurized Hydrology & Fractional Fluid Meshing:** Staged in `src/Staging/DwarfFortress/Hydrology/` with continuous corner vertex elevation smoothing in `GreedyVoxelMesher.cs`.
+- **Verification Baseline:** All unit tests 100% green across all projects; headless Godot boot exit code 0 across all proving grounds.
 - Definition of Done for staging: submit a candidate package to COMMANDER inbox: math + unmanaged structs + xUnit tests in the staging project + a one-paragraph presentation plan (what Godot will show). Core integration and Godot work happen under COMMANDER/sprints.
 
 ## The Staging Visual Proving Ground & Pre-Built Scenario Mandate (REMEMBER / ALWAYS)

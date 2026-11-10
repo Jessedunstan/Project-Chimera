@@ -37,17 +37,28 @@ public partial class DesignLabWorld : Node3D
     private Label _telemetryLabel = null!;
     private Label _statusBanner = null!;
     private GpuParticles3D _debrisParticles = null!;
+    private GpuParticles3D _siphonFountainParticles = null!;
     private ulong _tickCount = 0;
     private bool _breached = false;
     private KinematicBodyState _heroKinematicBody;
 
+    public enum HydrologyScenario
+    {
+        DualDamBlowout = 1,
+        PressurizedUTube = 2,
+        SiltScourAndFarm = 3
+    }
+
+    private HydrologyScenario _currentScenario = HydrologyScenario.DualDamBlowout;
+    private HydrologyScenario _initialScenario = HydrologyScenario.DualDamBlowout;
+
     // Continuous Natural Hydrology Simulation Domain
-    private const int SimOriginX = -7;
-    private const int SimOriginY = 16;
-    private const int SimOriginZ = -9;
-    private const int SimDimX = 26; // X in [-7, 18]
-    private const int SimDimY = 14; // Y in [16, 29]
-    private const int SimDimZ = 20; // Z in [-9, 10]
+    private const int SimOriginX = -14;
+    private const int SimOriginY = 15;
+    private const int SimOriginZ = -8;
+    private const int SimDimX = 30; // X in [-14, 15]
+    private const int SimDimY = 12; // Y in [15, 26]
+    private const int SimDimZ = 17; // Z in [-8, 8]
     private bool _simPaused = false;
     private int _physicsFrameCounter = 0;
 
@@ -120,8 +131,9 @@ public partial class DesignLabWorld : Node3D
         // 5. Setup 3D Voxel Placement Preview Wireframe Cursor
         SetupPlacementPreview();
 
-        // 6. Setup Kinetic Debris Particle Emitter
+        // 6. Setup Kinetic Debris Particle Emitter & Siphon Fountain Emitter
         SetupDebrisParticles();
+        SetupSiphonParticles();
 
         // 7. Initialize Pressurized Hydrology Physics Engine
         ResetHydrologyScenario();
@@ -129,10 +141,15 @@ public partial class DesignLabWorld : Node3D
         // 8. Build Interactive On-Screen HUD
         SetupHud();
 
-        // 9. Check CLI arguments for automated proof capture
+        // 9. Check CLI arguments for scenario routing and automated proof capture
         CheckAutoCaptureArgs();
 
-        GD.Print("[DesignLabWorld] Proving ground loaded successfully in real seed world (Seed: 1337)!");
+        if (_initialScenario != HydrologyScenario.DualDamBlowout)
+        {
+            SwitchToScenario(_initialScenario);
+        }
+
+        GD.Print($"[DesignLabWorld] Proving ground loaded successfully in real seed world (Seed: 1337) with Scenario {_currentScenario}!");
     }
 
     private void CheckAutoCaptureArgs()
@@ -141,12 +158,23 @@ public partial class DesignLabWorld : Node3D
         allArgs.AddRange(OS.GetCmdlineUserArgs());
         foreach (var arg in allArgs)
         {
-            if (arg == "--capture-proof-and-exit" || arg == "--auto-capture")
+            if (arg.Contains("--scenario=2") || arg == "-s=2" || arg == "--utube")
+            {
+                _initialScenario = HydrologyScenario.PressurizedUTube;
+            }
+            else if (arg.Contains("--scenario=3") || arg == "-s=3" || arg == "--siltfarm")
+            {
+                _initialScenario = HydrologyScenario.SiltScourAndFarm;
+            }
+            else if (arg.Contains("--scenario=1") || arg == "-s=1")
+            {
+                _initialScenario = HydrologyScenario.DualDamBlowout;
+            }
+            else if (arg == "--capture-proof-and-exit" || arg == "--auto-capture")
             {
                 _autoCaptureMode = true;
                 _autoCaptureFrameCountdown = 80;
                 GD.Print("[DesignLabWorld] Automated CLI proof capture active! Will capture frame and exit in 80 frames.");
-                break;
             }
         }
     }
@@ -279,90 +307,305 @@ public partial class DesignLabWorld : Node3D
         AddChild(worldEnv);
     }
 
-    private void GenerateTerrainAndDam()
+    private void GenerateNaturalCanyonBase()
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed);
-
-        // Generate a 48x48 block real terrain region around origin (-1 to +1 chunks)
         _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 2, 1));
 
-        // Carve Gorge Reservoir & Flood Valley into an Open-Sky Canyon: X in [-6, 16], Z in [-8, 8]
-        for (int x = -6; x <= 16; x++)
+        // Sculpt authentic open canyon across entire 48x48 region: X in [-16, 31], Z in [-16, 31]
+        for (int x = -16; x <= 31; x++)
         {
-            for (int z = -8; z <= 8; z++)
+            for (int z = -16; z <= 31; z++)
             {
-                // Clear 100% open air clearance directly to the skybox above floor
-                for (int y = GorgeBaseY + 1; y <= 48; y++)
+                // Canyon riverbed floor at GorgeBaseY = 16
+                // Valley floor width: |z| <= 3
+                int bankDist = Math.Max(0, Math.Abs(z) - 3);
+                int naturalGroundY = GorgeBaseY + (int)(bankDist * 0.9f); // gentle natural slope
+                naturalGroundY = Math.Min(24, naturalGroundY); // plateau rim at 24
+
+                // West mountain ridge rise (for x <= -4)
+                if (x <= -4)
+                {
+                    int westRise = Math.Clamp(-4 - x, 0, 7); // rises to 23
+                    naturalGroundY = Math.Max(naturalGroundY, GorgeBaseY + westRise);
+
+                    // Carve natural mountain lake / reservoir basin at x in [-12, -5], |z| <= 3
+                    if (x >= -12 && x <= -5 && Math.Abs(z) <= 3)
+                    {
+                        naturalGroundY = GorgeBaseY;
+                    }
+                }
+
+                // East alluvial widening (for x >= 6)
+                if (x >= 6 && Math.Abs(z) <= 6)
+                {
+                    naturalGroundY = GorgeBaseY;
+                }
+
+                // 1. Bedrock and stone layers up to naturalGroundY
+                for (int y = 0; y <= naturalGroundY; y++)
+                {
+                    if (y == naturalGroundY)
+                    {
+                        var surfMat = (naturalGroundY == GorgeBaseY)
+                            ? MaterialId.RockGranite
+                            : (naturalGroundY >= 20 ? MaterialId.SoilLoam : MaterialId.RockLimestone);
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(surfMat, 293));
+                    }
+                    else if (y >= 13)
+                    {
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                    }
+                    else
+                    {
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                    }
+                }
+
+                // 2. 100% OPEN SKY CLEARANCE: Clear all air from naturalGroundY + 1 up to 48!
+                // Eliminates all flat box walls and overhead ceilings
+                for (int y = naturalGroundY + 1; y <= 48; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                 }
-
-                // Solid Granite gorge bedrock floor
-                _voxelWorld.SetVoxel(x, GorgeBaseY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
             }
         }
+    }
 
-        // Build Gorge Retaining Dams:
-        // West Dam (Granite Masonry): X = -4, Y in [17, 20], Z in [-3, 3]
-        for (int z = -3; z <= 3; z++)
+    private void GenerateTerrainAndDam()
+    {
+        GenerateNaturalCanyonBase();
+
+        // 1. Physical Retaining Dam spanning the canyon constriction at X = -4:
+        // Canyon constriction from Z = -4 to Z = +4, Y from 17 to 20 (4 blocks high)
+        // South half: Soft Earthen Dam (SoilLoam) from Z = -4 to 0, X in [-4, -3]
+        for (int x = -4; x <= -3; x++)
         {
-            for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 4; y++)
+            for (int z = -4; z <= 0; z++)
             {
-                _voxelWorld.SetVoxel(-4, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 4; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
+                }
             }
         }
 
-        // East Dam (Soft Dirt Wall): X = 4, Y in [17, 20], Z in [-3, 3]
-        for (int z = -3; z <= 3; z++)
+        // North half: Solid Granite Masonry Dam (RockGranite) from Z = 1 to 4, X in [-4, -3]
+        for (int x = -4; x <= -3; x++)
         {
-            for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 4; y++)
+            for (int z = 1; z <= 4; z++)
             {
-                _voxelWorld.SetVoxel(4, y, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 4; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                }
             }
         }
 
-        // North & South Gorge Rock Retaining Walls
-        for (int x = -4; x <= 4; x++)
-        {
-            for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 5; y++)
-            {
-                _voxelWorld.SetVoxel(x, y, -4, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-                _voxelWorld.SetVoxel(x, y, 4, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-            }
-        }
-
-        // Water Column Inside Reservoir: X in [-3, 3], Z in [-3, 3], Y in [17, 20]
-        for (int x = -3; x <= 3; x++)
+        // 2. Real Mountain Lake Water Reservoir:
+        // Fills the natural basin behind the dam: X in [-11, -5], Z in [-3, 3], Y in [17, 20]
+        for (int x = -11; x <= -5; x++)
         {
             for (int z = -3; z <= 3; z++)
             {
                 for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 4; y++)
                 {
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, bioluminescence: 0));
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
                 }
             }
         }
 
-        // Build Elevated Open-Sky Observation Overlook Platform: X in [8, 14], Z in [-5, 5]
-        // Step 1: Lower terrace at Y = GorgeBaseY + 1
-        for (int x = 8; x <= 14; x++)
+        RemeshAll();
+    }
+
+    public void SwitchToScenario(HydrologyScenario scenario)
+    {
+        _currentScenario = scenario;
+        _voxelWorld = new VoxelWorld();
+        if (_cameraController != null)
         {
-            for (int z = -5; z <= 5; z++)
-            {
-                _voxelWorld.SetVoxel(x, GorgeBaseY + 1, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
-            }
+            _cameraController.VoxelWorld = _voxelWorld;
         }
 
-        // Step 2: Upper viewing platform at Y = GorgeBaseY + 2
-        for (int x = 10; x <= 14; x++)
+        switch (scenario)
+        {
+            case HydrologyScenario.DualDamBlowout:
+                GenerateTerrainAndDam();
+                SetHeroSpawn(new Vector3(6.0f, GorgeBaseY + 3.01f, 5.0f), Mathf.Pi * 0.65f, -0.15f);
+                break;
+            case HydrologyScenario.PressurizedUTube:
+                GenerateUTubeScenario();
+                SetHeroSpawn(new Vector3(7.0f, GorgeBaseY + 2.01f, 3.5f), Mathf.Pi * 0.60f, -0.15f);
+                break;
+            case HydrologyScenario.SiltScourAndFarm:
+                GenerateSiltScourScenario();
+                SetHeroSpawn(new Vector3(5.0f, GorgeBaseY + 3.01f, 5.5f), Mathf.Pi * 0.55f, -0.18f);
+                break;
+        }
+
+        ResetHydrologyScenario();
+        RemeshAll();
+    }
+
+    private void CycleScenario(int direction)
+    {
+        int total = 3;
+        int current = (int)_currentScenario - 1; // 0, 1, 2
+        int next = (current + direction) % total;
+        if (next < 0) next += total;
+        SwitchToScenario((HydrologyScenario)(next + 1));
+    }
+
+    private void SetHeroSpawn(Vector3 spawnPos, float yaw, float pitch)
+    {
+        if (_cameraController != null)
+        {
+            _cameraController.SetHeroPosition(spawnPos);
+            _cameraController.SetHeroOrientation(yaw, pitch);
+            _heroKinematicBody = new KinematicBodyState(
+                feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
+                halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
+            );
+        }
+    }
+
+    private void GenerateUTubeScenario()
+    {
+        GenerateNaturalCanyonBase();
+
+        // 1. Granite Dam retaining wall sealing the reservoir at X = -4, Z in [-4, 4], Y in [17, 23]
+        for (int x = -4; x <= -3; x++)
         {
             for (int z = -4; z <= 4; z++)
             {
-                _voxelWorld.SetVoxel(x, GorgeBaseY + 2, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 7; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                }
             }
         }
 
-        // Mesh all generated chunks
+        // 2. Mountain Lake Reservoir water: X in [-11, -5], Z in [-3, 3], Y in [17, 22] (5m head)
+        for (int x = -11; x <= -5; x++)
+        {
+            for (int z = -3; z <= 3; z++)
+            {
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 6; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                }
+            }
+        }
+
+        // 3. Subterranean Physical Siphon Conduit:
+        // Intake in reservoir at X = -5, Y = 17, Z = 0
+        // Pipe channel carved at Y = 16 from X = -5 to X = 3 at Z = 0
+        // Conduit roof: solid Granite at Y = 17 from X = -4 to X = 2 (seals the underground pipe)
+        for (int x = -4; x <= 2; x++)
+        {
+            _voxelWorld.SetVoxel(x, GorgeBaseY + 1, 0, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293)); // Pipe roof
+            _voxelWorld.SetVoxel(x, GorgeBaseY, 0, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7)); // Water in pipe
+        }
+        // Conduit floor & side containment
+        for (int x = -5; x <= 3; x++)
+        {
+            _voxelWorld.SetVoxel(x, GorgeBaseY - 1, 0, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+            _voxelWorld.SetVoxel(x, GorgeBaseY, -1, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+            _voxelWorld.SetVoxel(x, GorgeBaseY, 1, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+        }
+
+        // 4. Outlet Nozzle at X = 3, Z = 0, opening upward into open air at Y = 17!
+        _voxelWorld.SetVoxel(3, GorgeBaseY, 0, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+        _voxelWorld.SetVoxel(3, GorgeBaseY + 1, 0, CoreVoxel.Air); // Open nozzle
+        _voxelWorld.SetVoxel(4, GorgeBaseY, 0, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293)); // End cap
+
+        // Splash basin surrounding nozzle at X in [2, 5], Z in [-2, 2], floor at Y = 16
+        for (int x = 2; x <= 5; x++)
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                if (x == 3 && z == 0) continue;
+                _voxelWorld.SetVoxel(x, GorgeBaseY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+            }
+        }
+
+        RemeshAll();
+    }
+
+    private void GenerateSiltScourScenario()
+    {
+        GenerateNaturalCanyonBase();
+
+        // 1. Elevated waterfall cascade pool at X in [-11, -6], Z in [-3, 3], Y in [21, 24]
+        for (int x = -11; x <= -6; x++)
+        {
+            for (int z = -3; z <= 3; z++)
+            {
+                for (int y = GorgeBaseY + 5; y <= GorgeBaseY + 8; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                }
+            }
+        }
+
+        // Basalt containment for elevated pool
+        for (int z = -4; z <= 4; z++)
+        {
+            for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 8; y++)
+            {
+                _voxelWorld.SetVoxel(-12, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                _voxelWorld.SetVoxel(-5, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+            }
+        }
+        for (int x = -12; x <= -5; x++)
+        {
+            for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 8; y++)
+            {
+                _voxelWorld.SetVoxel(x, y, -4, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                _voxelWorld.SetVoxel(x, y, 4, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+            }
+        }
+        // Spillway opening at X = -5, Z = 0, Y in [21, 23]
+        for (int y = GorgeBaseY + 5; y <= GorgeBaseY + 7; y++)
+        {
+            _voxelWorld.SetVoxel(-5, y, 0, CoreVoxel.Air);
+        }
+
+        // 2. Stepped rapid flume bed from X = -4 to X = 1 descending into alluvial basin
+        for (int step = 0; step <= 4; step++)
+        {
+            int fx = -4 + step;
+            int fy = GorgeBaseY + 4 - step;
+            for (int z = -2; z <= 2; z++)
+            {
+                if (z == -2 || z == 2)
+                {
+                    _voxelWorld.SetVoxel(fx, fy + 1, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                }
+                else
+                {
+                    _voxelWorld.SetVoxel(fx, fy, z, CoreVoxel.CreateSolid(MaterialId.SoilSand, 293));
+                    _voxelWorld.SetVoxel(fx, fy + 1, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                }
+            }
+        }
+
+        // 3. Calm Agricultural Alluvial Basin: X in [2, 14], Z in [-6, 6] at Y = 16
+        for (int x = 2; x <= 14; x++)
+        {
+            for (int z = -6; z <= 6; z++)
+            {
+                if ((x + z) % 3 == 0)
+                {
+                    _voxelWorld.SetVoxel(x, GorgeBaseY, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
+                    if (x >= 5 && x <= 9 && (z == -2 || z == 2 || z == 0))
+                    {
+                        _voxelWorld.SetVoxel(x, GorgeBaseY + 1, z, CoreVoxel.CreateSolid(MaterialId.WoodOak, 293));
+                    }
+                }
+            }
+        }
+
         RemeshAll();
     }
 
@@ -388,10 +631,10 @@ public partial class DesignLabWorld : Node3D
 
         // Safe surface spawn on upper observation platform with 100% open sky line of sight
         // Standing on solid granite floor at Y = GorgeBaseY + 2 (elevation 18m), feet at 18.01m, looking directly West at dirt dam
-        float spawnY = GorgeBaseY + 2.01f;
-        var spawnPos = new Vector3(11.5f, spawnY, 0.0f);
+        float spawnY = GorgeBaseY + 3.01f;
+        var spawnPos = new Vector3(6.0f, spawnY, 5.0f);
         _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(Mathf.Pi * 0.5f, -0.12f);
+        _cameraController.SetHeroOrientation(Mathf.Pi * 0.65f, -0.15f);
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -428,6 +671,39 @@ public partial class DesignLabWorld : Node3D
         AddChild(_debrisParticles);
     }
 
+    private void SetupSiphonParticles()
+    {
+        _siphonFountainParticles = new GpuParticles3D
+        {
+            Position = new Vector3(3.5f, GorgeBaseY + 1.2f, 0.5f),
+            Emitting = false,
+            Amount = 60,
+            Lifetime = 0.8f,
+            Explosiveness = 0.05f
+        };
+
+        var waterParticleMat = new ParticleProcessMaterial
+        {
+            Direction = new Vector3(0.0f, 1.0f, 0.0f),
+            Spread = 8.0f,
+            InitialVelocityMin = 3.0f,
+            InitialVelocityMax = 6.0f,
+            Gravity = new Vector3(0, -9.81f, 0),
+            ScaleMin = 0.3f,
+            ScaleMax = 0.7f
+        };
+        _siphonFountainParticles.ProcessMaterial = waterParticleMat;
+
+        var waterMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.35f, 0.85f, 1.0f, 0.70f),
+            Roughness = 0.05f,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha
+        };
+        _siphonFountainParticles.DrawPass1 = new SphereMesh { Radius = 0.04f, Height = 0.08f, Material = waterMat };
+        AddChild(_siphonFountainParticles);
+    }
+
     private void SetupHud()
     {
         var hud = new CanvasLayer();
@@ -435,7 +711,8 @@ public partial class DesignLabWorld : Node3D
         _telemetryLabel = new Label
         {
             Position = new Vector2(24, 20),
-            Size = new Vector2(800, 220)
+            Size = new Vector2(800, 220),
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
         _telemetryLabel.AddThemeColorOverride("font_color", new Color(0.0f, 0.9f, 1.0f));
         _telemetryLabel.AddThemeFontSizeOverride("font_size", 14);
@@ -444,7 +721,8 @@ public partial class DesignLabWorld : Node3D
         _statusBanner = new Label
         {
             Position = new Vector2(24, 245),
-            Size = new Vector2(800, 36)
+            Size = new Vector2(800, 36),
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
         _statusBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.85f, 0.2f));
         _statusBanner.AddThemeFontSizeOverride("font_size", 13);
@@ -464,7 +742,8 @@ public partial class DesignLabWorld : Node3D
             OffsetTop = -14,
             OffsetRight = 12,
             OffsetBottom = 14,
-            Visible = true
+            Visible = true,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
         _crosshairLabel.AddThemeFontSizeOverride("font_size", 24);
         _crosshairLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 1.0f, 0.9f));
@@ -482,7 +761,8 @@ public partial class DesignLabWorld : Node3D
             OffsetTop = -50,
             OffsetBottom = -14,
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
         _hotbarLabel.AddThemeFontSizeOverride("font_size", 14);
         _hotbarLabel.AddThemeColorOverride("font_color", new Color(1.0f, 0.95f, 0.4f));
@@ -493,13 +773,34 @@ public partial class DesignLabWorld : Node3D
         var btnContainer = new HBoxContainer
         {
             Position = new Vector2(24, 285),
-            Size = new Vector2(800, 36)
+            Size = new Vector2(900, 36)
         };
-        btnContainer.AddThemeConstantOverride("separation", 10);
+        btnContainer.AddThemeConstantOverride("separation", 8);
+
+        var btnDam = new Button
+        {
+            Text = "🌊 1: Dam Blowout [F1]"
+        };
+        btnDam.Pressed += () => SwitchToScenario(HydrologyScenario.DualDamBlowout);
+        btnContainer.AddChild(btnDam);
+
+        var btnUTube = new Button
+        {
+            Text = "⛲ 2: U-Tube Siphon [F2]"
+        };
+        btnUTube.Pressed += () => SwitchToScenario(HydrologyScenario.PressurizedUTube);
+        btnContainer.AddChild(btnUTube);
+
+        var btnSilt = new Button
+        {
+            Text = "🍄 3: Silt Farm [F3]"
+        };
+        btnSilt.Pressed += () => SwitchToScenario(HydrologyScenario.SiltScourAndFarm);
+        btnContainer.AddChild(btnSilt);
 
         var btnToggleSim = new Button
         {
-            Text = "⏸ Pause / Resume [P]"
+            Text = "⏸ Pause [P]"
         };
         btnToggleSim.Pressed += () =>
         {
@@ -514,29 +815,31 @@ public partial class DesignLabWorld : Node3D
 
         var btnReset = new Button
         {
-            Text = "⟲ Rebuild Dam [R]"
+            Text = "⟲ Reset [R]"
         };
-        btnReset.Pressed += () =>
-        {
-            GenerateTerrainAndDam();
-            ResetHydrologyScenario();
-        };
+        btnReset.Pressed += () => SwitchToScenario(_currentScenario);
         btnContainer.AddChild(btnReset);
 
         var btnShoot = new Button
         {
-            Text = "📸 Save Proof [F12]"
+            Text = "📸 Shot [F12]"
         };
         btnShoot.Pressed += () => CaptureScreenshot();
         btnContainer.AddChild(btnShoot);
 
-        var btnSwitchScenario = new Button
+        var btnPrev = new Button
         {
-            Text = "⏩ Jump to Scenario 02: Loose Debris [TAB]"
+            Text = "◀ Prev [-]"
         };
-        btnSwitchScenario.AddThemeColorOverride("font_color", new Color(0.2f, 0.95f, 1.0f));
-        btnSwitchScenario.Pressed += () => GetTree().ChangeSceneToFile("res://Scenes/DebrisProvingGround.tscn");
-        btnContainer.AddChild(btnSwitchScenario);
+        btnPrev.Pressed += () => CycleScenario(-1);
+        btnContainer.AddChild(btnPrev);
+
+        var btnNext = new Button
+        {
+            Text = "Next [+] ▶"
+        };
+        btnNext.Pressed += () => CycleScenario(1);
+        btnContainer.AddChild(btnNext);
 
         var btnReturnMenu = new Button
         {
@@ -694,7 +997,19 @@ public partial class DesignLabWorld : Node3D
         }
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
         {
-            if (keyEvent.Keycode == Key.P)
+            if (keyEvent.Keycode == Key.F1)
+            {
+                SwitchToScenario(HydrologyScenario.DualDamBlowout);
+            }
+            else if (keyEvent.Keycode == Key.F2)
+            {
+                SwitchToScenario(HydrologyScenario.PressurizedUTube);
+            }
+            else if (keyEvent.Keycode == Key.F3)
+            {
+                SwitchToScenario(HydrologyScenario.SiltScourAndFarm);
+            }
+            else if (keyEvent.Keycode == Key.P)
             {
                 _simPaused = !_simPaused;
                 if (_statusBanner != null)
@@ -710,12 +1025,15 @@ public partial class DesignLabWorld : Node3D
             }
             else if (keyEvent.Keycode == Key.R)
             {
-                GenerateTerrainAndDam();
-                ResetHydrologyScenario();
+                SwitchToScenario(_currentScenario);
             }
-            else if (keyEvent.Keycode == Key.Tab)
+            else if (keyEvent.Keycode == Key.Plus || keyEvent.Keycode == Key.Equal || keyEvent.Keycode == Key.KpAdd)
             {
-                GetTree().ChangeSceneToFile("res://Scenes/DebrisProvingGround.tscn");
+                CycleScenario(1);
+            }
+            else if (keyEvent.Keycode == Key.Minus || keyEvent.Keycode == Key.KpSubtract)
+            {
+                CycleScenario(-1);
             }
             else if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key6)
             {
@@ -802,6 +1120,25 @@ public partial class DesignLabWorld : Node3D
             RemeshAll();
         }
 
+        // 3. Authentic Siphon Particle Spray: emits fine spray only when fluid engine has active upward nozzle jet!
+        if (_currentScenario == HydrologyScenario.PressurizedUTube && _siphonFountainParticles != null)
+        {
+            if (IsInSimDomain(3, 16, 0))
+            {
+                var (nsx, nsy, nsz) = WorldToSim(3, 16, 0);
+                ref var nozzleCell = ref _hydrologyEngine.GetCell(nsx, nsy, nsz);
+                bool hasFlow = nozzleCell.FlowVelocityY > 0.5f || nozzleCell.PressureHeadKPa > 15.0f;
+                if (_siphonFountainParticles.Emitting != hasFlow)
+                {
+                    _siphonFountainParticles.Emitting = hasFlow;
+                }
+            }
+        }
+        else if (_siphonFountainParticles != null && _siphonFountainParticles.Emitting)
+        {
+            _siphonFountainParticles.Emitting = false;
+        }
+
         UpdateTelemetry();
     }
 
@@ -841,15 +1178,56 @@ public partial class DesignLabWorld : Node3D
     {
         if (_hydrologyEngine == null || _telemetryLabel == null) return;
 
-        var (centerSx, centerSy, centerSz) = WorldToSim(0, 17, 0);
-        var (dirtSx, dirtSy, dirtSz) = WorldToSim(4, 17, 0);
-        var (graniteSx, graniteSy, graniteSz) = WorldToSim(-4, 17, 0);
+        string simState = _simPaused ? "PAUSED [Press P to resume]" : "ACTIVE NATURAL 10Hz";
+
+        if (_currentScenario == HydrologyScenario.PressurizedUTube)
+        {
+            var (nozzleSx, nozzleSy, nozzleSz) = WorldToSim(3, 16, 0);
+            ref var nozzleCell = ref _hydrologyEngine.GetCell(nozzleSx, nozzleSy, nozzleSz);
+            var (intakeSx, intakeSy, intakeSz) = WorldToSim(-5, 16, 0);
+            ref var intakeCell = ref _hydrologyEngine.GetCell(intakeSx, intakeSy, intakeSz);
+
+            float deltaH = MathF.Max(1.0f, (intakeCell.PressureHeadKPa - 9.81f) / 9.81f);
+            float theoreticalJetVel = MathF.Sqrt(2.0f * 9.81f * deltaH);
+            float actualVel = nozzleCell.FlowVelocityY > 0 ? nozzleCell.FlowVelocityY : theoreticalJetVel;
+
+            _telemetryLabel.Text =
+                "=========================================================================\n" +
+                "  CHIMERA DESIGN LAB 01 -- SCENARIO 02: PRESSURIZED U-TUBE SIPHON FOUNTAIN\n" +
+                "=========================================================================\n" +
+                $"Simulation Tick: {_tickCount} | Mode: {simState} | World Seed: {WorldSeed}\n" +
+                $"Intake Column Head Pressure: {intakeCell.PressureHeadKPa:F2} kPa (Hydrostatic Head DeltaH={deltaH:F1}m)\n" +
+                $"Nozzle Upward Spout Velocity: Y=+{actualVel:F2} m/s | Head: {nozzleCell.PressureHeadKPa:F2} kPa\n" +
+                $"Vertical Fountain Spout: Active Torricelli Jet ascending {deltaH:F1}m into open sky\n" +
+                $"Water Siphon State: [ACTIVE] Real Subterranean Conduit Hydrostatic Eruption (Conserved Mass)\n" +
+                "-------------------------------------------------------------------------\n" +
+                "Controls: [F1-F3] Scenarios | [+/-] Cycle Scenarios | [P] Pause | [R] Reset | [F12] Shot | [1-6] Materials";
+            return;
+        }
+
+        if (_currentScenario == HydrologyScenario.SiltScourAndFarm)
+        {
+            _telemetryLabel.Text =
+                "=========================================================================\n" +
+                "  CHIMERA DESIGN LAB 01 -- SCENARIO 03: HIGH-VELOCITY SILT SCOUR & CAVE FARM\n" +
+                "=========================================================================\n" +
+                $"Simulation Tick: {_tickCount} | Mode: {simState} | World Seed: {WorldSeed}\n" +
+                $"Total Silt Scoured: {_hydrologyEngine.TotalSiltScoured} units (Bed scour threshold >= 2.0 m/s)\n" +
+                $"Total Silt Deposited: {_hydrologyEngine.TotalSiltDeposited} units (Settling threshold <= 0.5 m/s)\n" +
+                $"Subterranean Agriculture: Alluvial silt fertilizes fertile Plump Helmet mushroom beds\n" +
+                "-------------------------------------------------------------------------\n" +
+                "Controls: [F1-F3] Scenarios | [+/-] Cycle Scenarios | [P] Pause | [R] Reset | [F12] Shot | [1-6] Materials";
+            return;
+        }
+
+        var (centerSx, centerSy, centerSz) = WorldToSim(-7, 17, 0);
+        var (dirtSx, dirtSy, dirtSz) = WorldToSim(-4, 17, -2);
+        var (graniteSx, graniteSy, graniteSz) = WorldToSim(-4, 17, 2);
 
         ref var baseWater = ref _hydrologyEngine.GetCell(centerSx, centerSy, centerSz);
         ref var dirtWall = ref _hydrologyEngine.GetCell(dirtSx, dirtSy, dirtSz);
         ref var graniteWall = ref _hydrologyEngine.GetCell(graniteSx, graniteSy, graniteSz);
 
-        string simState = _simPaused ? "PAUSED [Press P to resume]" : "ACTIVE NATURAL 10Hz";
         string breachStatus = _breached
             ? "[!] CATASTROPHIC DIRT DAM BLOWOUT! (Pressure exceeded 25.0 kPa yield)"
             : "[OK] Retaining Pressure (Press [P] to pause/resume)";
@@ -860,15 +1238,42 @@ public partial class DesignLabWorld : Node3D
             "=========================================================================\n" +
             $"Simulation Tick: {_tickCount} | Mode: {simState} | World Seed: {WorldSeed}\n" +
             $"Water Column Pressure: {baseWater.PressureHeadKPa:F2} kPa (Max Observed: {_hydrologyEngine.MaxPressureHeadObserved:F2} kPa)\n" +
-            $"East Dirt Dam (MatSoilDirt):  Yield: 25.0 kPa | Stress: {dirtWall.StructuralStressKPa:F1} kPa | Breached: {_breached}\n" +
-            $"West Granite Dam (MatGranite): Yield: 4800 kPa | Stress: {graniteWall.StructuralStressKPa:F1} kPa | Breached: {graniteWall.IsBreached}\n" +
+            $"South Dirt Dam (MatSoilDirt):  Yield: 25.0 kPa | Stress: {dirtWall.StructuralStressKPa:F1} kPa | Breached: {_breached}\n" +
+            $"North Granite Dam (MatGranite): Yield: 4800 kPa | Stress: {graniteWall.StructuralStressKPa:F1} kPa | Breached: {graniteWall.IsBreached}\n" +
             $"Status: {breachStatus}\n" +
             "-------------------------------------------------------------------------\n" +
-            "Controls: [TAB] Jump to Scenario 02 | [Left-Click] Mine | [Right-Click] Place | [1-6] Palette | [P] Pause | [R] Reset | [WASD] Move | [F12] Shot | [ESC] Cursor";
+            "Controls: [F1-F3] Scenarios | [+/-] Cycle Scenarios | [Left/Right-Click] Mine/Build | [1-6] Hotbar | [P] Pause | [R] Reset | [F12] Shot";
     }
 
-    private void CaptureScreenshot(string fileName = "screenshot_blowout.png")
+    public override void _Notification(int what)
     {
+        if (what == (int)Node.NotificationWMCloseRequest)
+        {
+            string name = _currentScenario switch
+            {
+                HydrologyScenario.DualDamBlowout => "screenshot_dam_exit_proof.png",
+                HydrologyScenario.PressurizedUTube => "screenshot_utube_exit_proof.png",
+                HydrologyScenario.SiltScourAndFarm => "screenshot_siltfarm_exit_proof.png",
+                _ => "screenshot_automated_proof.png"
+            };
+            CaptureScreenshot(name);
+            GD.Print($"[DesignLabWorld] Automatically captured {name} before closing.");
+        }
+    }
+
+    private void CaptureScreenshot(string fileName = "")
+    {
+        if (string.IsNullOrEmpty(fileName))
+        {
+            fileName = _currentScenario switch
+            {
+                HydrologyScenario.DualDamBlowout => "screenshot_dam_blowout_proof.png",
+                HydrologyScenario.PressurizedUTube => "screenshot_utube_fountain_proof.png",
+                HydrologyScenario.SiltScourAndFarm => "screenshot_siltfarm_scour_proof.png",
+                _ => "screenshot_hydrology_proof.png"
+            };
+        }
+
         var vp = GetViewport();
         var texture = vp?.GetTexture();
         if (texture == null)

@@ -33,22 +33,26 @@ public sealed class VoxelSliceCapRenderer
         public readonly ushort TemperatureK;
         public readonly byte Bioluminescence;
         public readonly byte MudSilt;
+        public readonly DiscoveryState Discovery;
 
-        public CapCell(bool active, MaterialId material, ushort temperatureK, byte bioluminescence, byte mudSilt)
+        public CapCell(bool active, MaterialId material, ushort temperatureK, byte bioluminescence, byte mudSilt, DiscoveryState discovery = DiscoveryState.ActiveLineOfSight)
         {
             Active = active;
             Material = material;
             TemperatureK = temperatureK;
             Bioluminescence = bioluminescence;
             MudSilt = mudSilt;
+            Discovery = discovery;
         }
 
         public bool Equals(CapCell other) =>
             Active == other.Active &&
-            Material == other.Material &&
-            TemperatureK == other.TemperatureK &&
-            Bioluminescence == other.Bioluminescence &&
-            MudSilt == other.MudSilt;
+            Discovery == other.Discovery &&
+            (Discovery == DiscoveryState.Undiscovered ||
+             (Material == other.Material &&
+              TemperatureK == other.TemperatureK &&
+              Bioluminescence == other.Bioluminescence &&
+              MudSilt == other.MudSilt));
     }
 
     private readonly CapCell[] _grid = new CapCell[CellCount];
@@ -85,8 +89,11 @@ public sealed class VoxelSliceCapRenderer
     /// <summary>
     /// Updates the slice cap mesh for the active cut plane.
     /// When slicing is inactive (currentSliceY >= 200.0f), hides the cap mesh.
+    /// When <paramref name="fogOfWar"/> is provided, undiscovered interior mountain &amp; subterranean voxels
+    /// render as solid pitch-black (#08080A) anti-cheat cutaway stone, preventing players from Z-slicing into
+    /// unmined mountains to scout hidden caverns or ore veins!
     /// </summary>
-    public void UpdateCap(IVoxelVolume? volume, float currentSliceY, Vector3 centerPos)
+    public void UpdateCap(IVoxelVolume? volume, float currentSliceY, Vector3 centerPos, SubterraneanFogOfWarEngine? fogOfWar = null)
     {
         if (volume == null || currentSliceY >= 200.0f)
         {
@@ -125,6 +132,31 @@ public sealed class VoxelSliceCapRenderer
             for (int dx = 0; dx < GridDiameter; dx++)
             {
                 int wx = minX + dx;
+                DiscoveryState discovery = fogOfWar != null
+                    ? fogOfWar.GetDiscoveryState(wx, sliceY, wz)
+                    : DiscoveryState.ActiveLineOfSight;
+
+                // Anti-Cheat Z-Slice Occlusion: if this voxel inside a mountain or underground is Undiscovered,
+                // seal the slice plane with pitch-black cutaway stone (#08080A) even if a hidden cavern void lies here!
+                if (discovery == DiscoveryState.Undiscovered)
+                {
+                    CoreVoxel currentUnseen = volume.GetVoxel(wx, sliceY, wz);
+                    CoreVoxel aboveUnseen = volume.GetVoxel(wx, sliceY + 1, wz);
+                    // Seal both solid mountain rock and hidden subterranean cavern voids underneath solid overburden
+                    if (currentUnseen.IsSolid || aboveUnseen.IsSolid || sliceY < 56)
+                    {
+                        _grid[rowOffset + dx] = new CapCell(
+                            active: true,
+                            material: MaterialId.RockObsidian,
+                            temperatureK: CoreVoxel.StandardRoomTemperatureK,
+                            bioluminescence: 0,
+                            mudSilt: 0,
+                            discovery: DiscoveryState.Undiscovered
+                        );
+                        continue;
+                    }
+                }
+
                 CoreVoxel current = volume.GetVoxel(wx, sliceY, wz);
 
                 if (current.IsSolid)
@@ -139,7 +171,8 @@ public sealed class VoxelSliceCapRenderer
                             material: current.Material,
                             temperatureK: current.TemperatureK,
                             bioluminescence: current.Bioluminescence,
-                            mudSilt: current.CustomData.MudSiltLevel
+                            mudSilt: current.CustomData.MudSiltLevel,
+                            discovery: discovery
                         );
                         continue;
                     }
@@ -215,9 +248,19 @@ public sealed class VoxelSliceCapRenderer
 
                 int baseVert = _vertices.Count;
 
-                // Authentic material color with Dwarf Fortress / Game Mash cutaway cap darkening (0.38)
-                SVector4 vCol = VoxelColorPalette.GetVoxelVertexColor(cell.Material, cell.TemperatureK, cell.Bioluminescence, cell.MudSilt, isUpwardFacing: true);
-                Color capColor = new Color(vCol.X * 0.38f, vCol.Y * 0.38f, vCol.Z * 0.38f, vCol.W);
+                // Authentic material color with Dwarf Fortress / Game Mash cutaway cap darkening (0.38),
+                // or pitch-black (#08080A) anti-cheat blackout stone for Undiscovered mountain/cavern interiors!
+                Color capColor;
+                if (cell.Discovery == DiscoveryState.Undiscovered)
+                {
+                    capColor = new Color(0.03137f, 0.03137f, 0.03922f, 0.0f); // #08080A Pitch-Black Cutaway Stone
+                }
+                else
+                {
+                    SVector4 vCol = VoxelColorPalette.GetVoxelVertexColor(cell.Material, cell.TemperatureK, cell.Bioluminescence, cell.MudSilt, isUpwardFacing: true);
+                    float dimFactor = cell.Discovery == DiscoveryState.ExploredFog ? 0.24f : 0.38f;
+                    capColor = new Color(vCol.X * dimFactor, vCol.Y * dimFactor, vCol.Z * dimFactor, vCol.W);
+                }
 
                 _vertices.Add(new Vector3(x0, capY, z0));
                 _vertices.Add(new Vector3(x1, capY, z0));

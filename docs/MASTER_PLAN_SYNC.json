@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "1.5.0",
-    "lastUpdated":  "2026-11-09T19:05:00+13:00",
+    "version":  "1.6.0",
+    "lastUpdated":  "2026-11-09T22:45:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  8,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "508/508",
+                             "verifiedTests":  "655/655",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,8 +29,8 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "Mainline Integration Chat",
-                                                        "lastActiveTurn":  "Phase 8.9 Autonomous Colonist Architect Designations \u0026 Tri-Mode Camera (HeroFirstPerson, HeroThirdPerson, CommanderOrbit)",
-                                                        "currentFocus":  "Phase 8.9 Autonomous Colonist Architect Designations, Tri-Mode Camera (1st/3rd/Commander), \u0026 Worldgen Visual Polish",
+                                                        "lastActiveTurn":  "Commander Refresh [R]: All 10 Proving Ground Sprints (incl. Scenario 04, 05, 06, 08, 10) Independently Verified (637/637 Tests), Ingested into MainWorld & Archived",
+                                                        "currentFocus":  "Live Pressurized Hydrology Cavern Breaches, 3D Subterranean Fog of War / Anti-Cheat Mountain Occlusion, & Autonomous Dwarf Construction",
                                                         "immediateNextSteps":  [
                                                                                    "Phase 9 Voice \u0026 AI Narrator: [FROZEN BY USER MANDATE] Whisper STT \u0026 Piper TTS permanently paused until infinite voxel gameplay, procedural biomes, and core survival loops are thoroughly functional and polished",
                                                                                    "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives",

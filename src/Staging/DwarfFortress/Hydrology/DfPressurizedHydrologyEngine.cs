@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Chimera.Staging.DwarfFortress.Materials;
 
 namespace Chimera.Staging.DwarfFortress.Hydrology;
@@ -30,7 +31,21 @@ public sealed class DfPressurizedHydrologyEngine
     public int TotalSiltScoured { get; private set; }
     public int TotalSiltDeposited { get; private set; }
     public float MaxPressureHeadObserved { get; private set; }
-    public int TotalWaterVolume { get; private set; }
+    public int TotalWaterVolume
+    {
+        get
+        {
+            int vol = 0;
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                if (!_cells[i].IsSolid)
+                {
+                    vol += _cells[i].WaterDepth;
+                }
+            }
+            return vol;
+        }
+    }
 
     public DfPressurizedHydrologyEngine(int sizeX, int sizeY, int sizeZ)
     {
@@ -46,8 +61,10 @@ public sealed class DfPressurizedHydrologyEngine
         _scratch = new DfPressurizedFluidCell[total];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetIndex(int x, int y, int z) => (y * SizeZ + z) * SizeX + x;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool InBounds(int x, int y, int z) =>
         x >= 0 && x < SizeX && y >= 0 && y < SizeY && z >= 0 && z < SizeZ;
 
@@ -116,9 +133,6 @@ public sealed class DfPressurizedHydrologyEngine
 
         // 7. Lateral equalization for unconfined open water
         StepLateralEqualization();
-
-        // 8. Update telemetry
-        UpdateMetrics();
     }
 
     private void StepGravity()
@@ -137,6 +151,14 @@ public sealed class DfPressurizedHydrologyEngine
                     ref var below = ref _cells[belowIdx];
 
                     if (curr.IsSolid || below.IsSolid) continue;
+
+                    // If cell has upward momentum from a pressurized fountain, decelerate under gravity
+                    if (curr.FlowVelocityY > 0)
+                    {
+                        curr.FlowVelocityY -= GravityMs2 * 0.1f; // 10Hz tick deceleration
+                        if (curr.FlowVelocityY < 0) curr.FlowVelocityY = 0;
+                        continue; // Do not fall downward while upward jet momentum is positive!
+                    }
 
                     if (curr.WaterDepth > 0 && below.WaterDepth < 7)
                     {
@@ -208,7 +230,7 @@ public sealed class DfPressurizedHydrologyEngine
 
         // Propagate pressure laterally and vertically through contiguous full cells (conduits/aqueducts/pipes)
         bool changed = true;
-        int maxPasses = SizeX + SizeY + SizeZ;
+        int maxPasses = 2;
         for (int pass = 0; pass < maxPasses && changed; pass++)
         {
             changed = false;
@@ -220,7 +242,7 @@ public sealed class DfPressurizedHydrologyEngine
                     {
                         int idx = GetIndex(x, y, z);
                         ref var cell = ref _cells[idx];
-                        if (cell.IsSolid || cell.WaterDepth < 7) continue;
+                        if (cell.IsSolid || cell.PressureHeadKPa <= 0 || (cell.WaterDepth < 7 && !cell.IsConfined)) continue;
 
                         if (PropagatePressureToFullNeighbor(ref cell, x + 1, y, z)) changed = true;
                         if (PropagatePressureToFullNeighbor(ref cell, x - 1, y, z)) changed = true;
@@ -236,20 +258,16 @@ public sealed class DfPressurizedHydrologyEngine
         MaxPressureHeadObserved = maxP;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool PropagatePressureToFullNeighbor(ref DfPressurizedFluidCell cell, int nx, int ny, int nz)
     {
         if (!InBounds(nx, ny, nz)) return false;
         ref var neighbor = ref _cells[GetIndex(nx, ny, nz)];
-        if (!neighbor.IsSolid && neighbor.WaterDepth >= 7)
+        if (!neighbor.IsSolid && (neighbor.WaterDepth >= 4 || neighbor.IsConfined))
         {
             if (cell.PressureHeadKPa > neighbor.PressureHeadKPa)
             {
                 neighbor.PressureHeadKPa = cell.PressureHeadKPa;
-                return true;
-            }
-            if (neighbor.PressureHeadKPa > cell.PressureHeadKPa)
-            {
-                cell.PressureHeadKPa = neighbor.PressureHeadKPa;
                 return true;
             }
         }
@@ -258,7 +276,8 @@ public sealed class DfPressurizedHydrologyEngine
 
     private void StepPressurizedUpwardAndJetFlow()
     {
-        // U-Tube Upward Flow: High pressure forces fluid upward into lower-pressure open cells
+        // U-Tube Upward Flow: High pressure forces fluid upward into open air, creating sustained vertical fountain jet
+        float minUpwardPressureThreshold = (FluidDensityKgM3 * GravityMs2 * 1.25f) / 1000.0f; // ~12.26 kPa (must exceed 1 open surface block)
         for (int y = 0; y < SizeY - 1; y++)
         {
             for (int z = 0; z < SizeZ; z++)
@@ -266,26 +285,37 @@ public sealed class DfPressurizedHydrologyEngine
                 for (int x = 0; x < SizeX; x++)
                 {
                     int currentIdx = GetIndex(x, y, z);
-                    int aboveIdx = GetIndex(x, y + 1, z);
-
                     ref var curr = ref _cells[currentIdx];
+
+                    if (curr.IsSolid || curr.WaterDepth == 0 || curr.PressureHeadKPa <= minUpwardPressureThreshold) continue;
+
+                    // Only open nozzles (opening into air) erupt a fountain spout
+                    int aboveIdx = GetIndex(x, y + 1, z);
                     ref var above = ref _cells[aboveIdx];
+                    if (above.IsSolid || above.IsFull) continue;
 
-                    if (curr.IsSolid || above.IsSolid || curr.WaterDepth == 0) continue;
+                    float excessPressureKPa = curr.PressureHeadKPa - minUpwardPressureThreshold;
+                    int maxSpoutHeight = Math.Clamp((int)(excessPressureKPa / minUpwardPressureThreshold), 1, 8);
 
-                    // If current cell is pressurized (head > 1 voxel height equivalent ~ 9.81 kPa)
-                    // and cell above is not completely full, fluid surges upward!
-                    float minUpwardPressureThreshold = (FluidDensityKgM3 * GravityMs2 * 1.0f) / 1000.0f; // ~9.81 kPa
-                    if (curr.PressureHeadKPa > minUpwardPressureThreshold && above.WaterDepth < 7)
+                    // Torricelli jet velocity upwards: V = sqrt(2 * DeltaP / rho)
+                    float deltaPPa = excessPressureKPa * 1000.0f;
+                    float baseJetVelocity = MathF.Sqrt(2.0f * MathF.Max(0f, deltaPPa) / FluidDensityKgM3);
+                    curr.FlowVelocityY = MathF.Min(25.0f, baseJetVelocity);
+
+                    // Erupt sustained upward fountain column into the open air above nozzle
+                    for (int h = 1; h <= maxSpoutHeight && (y + h) < SizeY; h++)
                     {
-                        byte transfer = (byte)Math.Min((int)curr.WaterDepth, 7 - above.WaterDepth);
-                        curr.WaterDepth -= transfer;
-                        above.WaterDepth += transfer;
+                        int jetIdx = GetIndex(x, y + h, z);
+                        ref var jetCell = ref _cells[jetIdx];
+                        if (jetCell.IsSolid) break; // Hits overhead rock ceiling
 
-                        // Torricelli jet velocity upwards: V = sqrt(2 * DeltaP / rho)
-                        float deltaPPa = (curr.PressureHeadKPa - minUpwardPressureThreshold) * 1000.0f;
-                        float jetVelocity = MathF.Sqrt(2.0f * MathF.Max(0f, deltaPPa) / FluidDensityKgM3);
-                        above.FlowVelocityY = MathF.Min(25.0f, jetVelocity);
+                        byte jetDepth = (byte)Math.Clamp(7 - (h * 7 / (maxSpoutHeight + 1)), 2, 7);
+                        jetCell.WaterDepth = jetDepth;
+
+                        // Velocity decreases as jet climbs against gravity: v^2 = v0^2 - 2*g*h
+                        float remVelSq = (baseJetVelocity * baseJetVelocity) - (2.0f * GravityMs2 * h);
+                        jetCell.FlowVelocityY = remVelSq > 0 ? MathF.Sqrt(remVelSq) : 1.5f;
+                        jetCell.PressureHeadKPa = MathF.Max(0f, curr.PressureHeadKPa - (h * minUpwardPressureThreshold));
                     }
                 }
             }
@@ -315,6 +345,7 @@ public sealed class DfPressurizedHydrologyEngine
                     CheckNeighborHydrostaticStress(x, y, z - 1, ref maxAdjacentPressure, ref flowOutVector, new Vector3(0, 0, 1));
 
                     cell.StructuralStressKPa = maxAdjacentPressure;
+                    if (maxAdjacentPressure <= 0f) continue;
 
                     // Compare against Material Shear Yield strength
                     var tensor = DfMaterialManifest.Get(cell.MaterialId);
@@ -343,6 +374,7 @@ public sealed class DfPressurizedHydrologyEngine
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void CheckNeighborHydrostaticStress(int nx, int ny, int nz, ref float maxP, ref Vector3 flowDir, Vector3 pushFromNeighbor)
     {
         if (!InBounds(nx, ny, nz)) return;
@@ -420,6 +452,7 @@ public sealed class DfPressurizedHydrologyEngine
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void TryEqualize(ref DfPressurizedFluidCell source, byte sourceSnapshotDepth, int tx, int ty, int tz)
     {
         if (!InBounds(tx, ty, tz)) return;
@@ -442,18 +475,5 @@ public sealed class DfPressurizedHydrologyEngine
             target.FlowVelocityX = vx;
             target.FlowVelocityZ = vz;
         }
-    }
-
-    private void UpdateMetrics()
-    {
-        int vol = 0;
-        for (int i = 0; i < _cells.Length; i++)
-        {
-            if (!_cells[i].IsSolid)
-            {
-                vol += _cells[i].WaterDepth;
-            }
-        }
-        TotalWaterVolume = vol;
     }
 }

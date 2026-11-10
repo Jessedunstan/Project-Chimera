@@ -34,6 +34,7 @@ public partial class MainMenu : Control
 
     public override void _Ready()
     {
+        Input.MouseMode = Input.MouseModeEnum.Visible;
         BuildUiProgrammatically();
     }
 
@@ -273,6 +274,71 @@ public partial class MainMenu : Control
             GetTree().ChangeSceneToFile("res://Scenes/NaturalHazardProvingGround.tscn");
         };
         vbox.AddChild(hazardProvingGroundButton);
+
+        var fowButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 07: 3D Subterranean Fog of War",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        fowButton.AddThemeColorOverride("font_color", new Color(0.0f, 0.9f, 1.0f));
+        fowButton.AddThemeFontSizeOverride("font_size", 13);
+        fowButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/FogOfWarProvingGround.tscn");
+        };
+        vbox.AddChild(fowButton);
+
+        var fractureButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 06: Voxel Fracture & Acoustic Impedance",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        fractureButton.AddThemeColorOverride("font_color", new Color(1.0f, 0.7f, 0.2f));
+        fractureButton.AddThemeFontSizeOverride("font_size", 13);
+        fractureButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/VoxelFractureProvingGround.tscn");
+        };
+        vbox.AddChild(fractureButton);
+
+        var magmaButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 05: Magma Thermodynamics & Steam",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        magmaButton.AddThemeColorOverride("font_color", new Color(1.0f, 0.35f, 0.2f));
+        magmaButton.AddThemeFontSizeOverride("font_size", 13);
+        magmaButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/MagmaSteamProvingGround.tscn");
+        };
+        vbox.AddChild(magmaButton);
+
+        var troglodyteButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 05b: Subterranean Troglodytes",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        troglodyteButton.AddThemeColorOverride("font_color", new Color(0.2f, 0.9f, 0.5f));
+        troglodyteButton.AddThemeFontSizeOverride("font_size", 13);
+        troglodyteButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/TroglodyteProvingGround.tscn");
+        };
+        vbox.AddChild(troglodyteButton);
+
+        var floraButton = new Button
+        {
+            Text = "🔬 DESIGN LAB 04: Cavern Flora & Spore Farming",
+            CustomMinimumSize = new Vector2(350, 36)
+        };
+        floraButton.AddThemeColorOverride("font_color", new Color(0.85f, 0.35f, 1.0f));
+        floraButton.AddThemeFontSizeOverride("font_size", 13);
+        floraButton.Pressed += () =>
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/CavernFloraProvingGround.tscn");
+        };
+        vbox.AddChild(floraButton);
 
         var unifiedPhysicsButton = new Button
         {

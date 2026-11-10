@@ -25,6 +25,7 @@ public sealed class GreedyVoxelMesher
         public readonly byte MudSilt;
         public readonly bool IsFractional;
         public readonly byte FluidDepth;
+        public readonly bool HasGrassTurf;
 
         public FaceMask(
             bool exists,
@@ -35,7 +36,8 @@ public sealed class GreedyVoxelMesher
             byte mudSilt = 0,
             bool isFluid = false,
             bool isFractional = false,
-            byte fluidDepth = 7)
+            byte fluidDepth = 7,
+            bool hasGrassTurf = false)
         {
             Exists = exists;
             FacingPositive = facingPositive;
@@ -46,6 +48,7 @@ public sealed class GreedyVoxelMesher
             MudSilt = mudSilt;
             IsFractional = isFractional;
             FluidDepth = fluidDepth;
+            HasGrassTurf = hasGrassTurf;
         }
 
         public bool Equals(FaceMask other)
@@ -58,12 +61,13 @@ public sealed class GreedyVoxelMesher
                    TemperatureK == other.TemperatureK &&
                    Bioluminescence == other.Bioluminescence &&
                    MudSilt == other.MudSilt &&
-                   FluidDepth == other.FluidDepth;
+                   FluidDepth == other.FluidDepth &&
+                   HasGrassTurf == other.HasGrassTurf;
         }
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt, IsFractional);
+        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt, HasGrassTurf);
     }
 
     // Reusable 2D slice buffer (max 16x16 = 256 entries)
@@ -196,6 +200,8 @@ public sealed class GreedyVoxelMesher
                             else
                             {
                                 byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
+                                bool hasGrassA = IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
+                                                 (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax, ay + 1, az).IsSolid && !queryVolume.GetVoxel(ax, ay + 1, az).IsFluid));
                                 _mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: true,
@@ -203,7 +209,8 @@ public sealed class GreedyVoxelMesher
                                     temperatureK: voxelA.TemperatureK,
                                     bioluminescence: voxelA.Bioluminescence,
                                     mudSilt: silt,
-                                    isFluid: false
+                                    isFluid: false,
+                                    hasGrassTurf: hasGrassA
                                 );
                             }
                         }
@@ -217,6 +224,10 @@ public sealed class GreedyVoxelMesher
                             }
                             else
                             {
+                                bool hasGrassB = d != 1 &&
+                                                 IsGrassEligibleSoil(voxelB.Material, chunk.Coord.Y * VoxelChunk.SizeY + by) &&
+                                                 !queryVolume.GetVoxel(bx, by + 1, bz).IsSolid &&
+                                                 !queryVolume.GetVoxel(bx, by + 1, bz).IsFluid;
                                 _mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: false,
@@ -224,7 +235,8 @@ public sealed class GreedyVoxelMesher
                                     temperatureK: voxelB.TemperatureK,
                                     bioluminescence: voxelB.Bioluminescence,
                                     mudSilt: 0,
-                                    isFluid: false
+                                    isFluid: false,
+                                    hasGrassTurf: hasGrassB
                                 );
                             }
                         }
@@ -397,6 +409,7 @@ public sealed class GreedyVoxelMesher
                             Vector3 v3 = CreateVertex(d, u, v, q + 1, i, j + height);
 
                             // Adjust winding order for facing direction so normal faces outwards
+                            float uvWidth = currentFace.HasGrassTurf ? -width : width;
                             if (currentFace.IsFluid)
                             {
                                 if (currentFace.FacingPositive)
@@ -412,11 +425,11 @@ public sealed class GreedyVoxelMesher
                             {
                                 if (currentFace.FacingPositive)
                                 {
-                                    outputMesh.AddQuad(v0, v1, v2, v3, normal, color, width, height);
+                                    outputMesh.AddQuad(v0, v1, v2, v3, normal, color, uvWidth, height);
                                 }
                                 else
                                 {
-                                    outputMesh.AddQuad(v0, v3, v2, v1, normal, color, width, height);
+                                    outputMesh.AddQuad(v0, v3, v2, v1, normal, color, uvWidth, height);
                                 }
                             }
                         }
@@ -494,6 +507,18 @@ public sealed class GreedyVoxelMesher
             if (nDepth != myDepth) return true;
         }
         return false;
+    }
+
+    private static bool IsGrassEligibleSoil(MaterialId mat, int worldY)
+    {
+        // Only surface soil blocks (Loam, Clay, Silt, Peat, Humus — excluding desert Sand and all rock/wood)
+        // at surface elevations (worldY >= 14) with open air directly above grow grass turf!
+        if (worldY < 14) return false;
+        return mat == MaterialId.SoilLoam ||
+               mat == MaterialId.SoilClay ||
+               mat == MaterialId.SoilSilt ||
+               mat == MaterialId.SoilPeat ||
+               mat == MaterialId.SoilHumus;
     }
 
     private static int GetDimension(int axis) => axis switch

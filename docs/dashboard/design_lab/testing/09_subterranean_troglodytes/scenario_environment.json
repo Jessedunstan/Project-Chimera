@@ -1,0 +1,65 @@
+{
+  "scenarioId": "scenario_09_subterranean_troglodytes",
+  "name": "Design Lab Scenario 09: Subterranean Troglodyte Wildlife",
+  "feature": "Tower Cap Stem Climbing, Canopy Nesting & Buoyant Water Swimming",
+  "cavernLayer": 1,
+  "biome": "SporeForest",
+  "dimensions": { "x": 32, "y": 16, "z": 32 },
+  "initialState": {
+    "structures": [
+      {
+        "name": "CavernFloodedChannel",
+        "material": "LiquidWater",
+        "elevationY": 10,
+        "widthM": 6,
+        "depthM": 1.0,
+        "expectedAnimalResponse": "BuoyantSwimmingAndBankClimbing"
+      },
+      {
+        "name": "WestTowerCapTree",
+        "trunkMaterial": "WoodTowerCap",
+        "canopyMaterial": "FloraSporeCap",
+        "trunkElevationY": [11, 16],
+        "canopyElevationY": 17,
+        "expectedAnimalResponse": "VerticalStemClimbingAndCanopyNesting"
+      },
+      {
+        "name": "EastTowerCapTree",
+        "trunkMaterial": "WoodTowerCap",
+        "canopyMaterial": "FloraSporeCap",
+        "trunkElevationY": [11, 17],
+        "canopyElevationY": 18,
+        "expectedAnimalResponse": "VerticalStemClimbingAndCanopyNesting"
+      },
+      {
+        "name": "ArableSporeSoilBanks",
+        "material": "SoilLoam",
+        "elevationY": 10,
+        "crops": "FloraPlumpHelmet",
+        "expectedAnimalResponse": "FloorStalkingAndForaging"
+      }
+    ],
+    "wildlifeAgents": [
+      { "name": "Grok", "role": "Alpha Stalker", "startState": "Stalking" },
+      { "name": "Skar", "role": "Trunk Climber", "startState": "ClimbingStem" },
+      { "name": "Vex", "role": "Channel Swimmer", "startState": "SwimmingChannel" },
+      { "name": "Snag", "role": "Canopy Nester", "startState": "NestingInCanopy" }
+    ],
+    "hazards": [
+      {
+        "type": "FlashFloodSurge",
+        "peakWaterY": 12.8,
+        "expectedAnimalResponse": "ScrambleUpTowerCapToCanopyRefuge"
+      }
+    ]
+  },
+  "expectedOutcomes": {
+    "steadyStateGcAllocationBytes": 0,
+    "tickBudgetMs": 0.02,
+    "simulationFrequencyHz": 60,
+    "pureCSharpModelViewIsolation": true,
+    "archimedesBuoyancyValid": true,
+    "towerCapStemClimbingValid": true,
+    "canopyNestingValid": true
+  }
+}

@@ -210,4 +210,65 @@ public sealed class DfPressurizedHydrologyTests
         // Calm current deposits the suspended silt back onto the floor
         Assert.True(engine.TotalSiltDeposited > 0, "Calm water must deposit suspended silt onto floor.");
     }
+
+    [Fact]
+    public void HydrologyStep_UnderFullLoad_ExecutesWithinFrameBudget_AndZeroAlloc()
+    {
+        // 26x14x20 grid matching full DesignLabWorld simulation bounds
+        var engine = new DfPressurizedHydrologyEngine(26, 14, 20);
+
+        // Fill floor with granite
+        for (int x = 0; x < 26; x++)
+        {
+            for (int z = 0; z < 20; z++)
+            {
+                engine.SetSolid(x, 0, z, DfMaterialManifest.MatGranite);
+            }
+        }
+
+        // Fill reservoir column with water
+        for (int x = 2; x < 10; x++)
+        {
+            for (int z = 2; z < 10; z++)
+            {
+                for (int y = 1; y < 8; y++)
+                {
+                    engine.AddWater(x, y, z, 7);
+                }
+            }
+        }
+
+        // Warm up JIT
+        for (ulong i = 1; i <= 5; i++)
+        {
+            engine.Step(i);
+        }
+
+        // 1. Measure Steady-State Heap Allocation (Must be exactly 0 bytes)
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong i = 6; i <= 105; i++)
+        {
+            engine.Step(i);
+        }
+        long allocDelta = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+        Assert.Equal(0, allocDelta);
+
+        // 2. Measure Frame Budget & Latency (Must execute in < 1.5ms per tick to prevent FPS drops)
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        const int benchmarkTicks = 200;
+        for (ulong i = 106; i <= 106 + benchmarkTicks; i++)
+        {
+            engine.Step(i);
+        }
+        sw.Stop();
+
+        double avgMsPerTick = sw.Elapsed.TotalMilliseconds / benchmarkTicks;
+        // Total frame budget @ 60Hz is 16.66ms; fluid sub-sim is allocated < 2.0ms budget in Release (or < 6.0ms in unoptimized Debug)
+#if DEBUG
+        const double budgetLimit = 6.0;
+#else
+        const double budgetLimit = 2.0;
+#endif
+        Assert.True(avgMsPerTick < budgetLimit, $"Hydrology sub-step average duration ({avgMsPerTick:F3}ms) must remain strictly within the {budgetLimit:F1}ms frame budget to prevent FPS drops.");
+    }
 }

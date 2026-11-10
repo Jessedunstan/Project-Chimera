@@ -163,4 +163,32 @@ public sealed class PressurizedHydrologyCoreTests
         Assert.Equal(MaterialId.None, granMat);
         Assert.Equal(4800.0f, granYield);
     }
+
+    [Fact]
+    public void PropagateLocalVoxelBreach_CascadesPressurizedWaterAndBlowsOutWeakRetainingWall()
+    {
+        var world = new VoxelWorld();
+
+        // Build a 6m tall water column at (-450, 68..73, -250) (far from origin, testing infinite chunk streaming coordinates)
+        for (int y = 68; y <= 73; y++)
+        {
+            world.SetVoxel(-450, y, -250, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+        }
+
+        // Solid floor at Y = 64
+        world.SetVoxel(-449, 64, -250, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // Adjacent weak peat retaining wall at (-448, 68, -250) (ShearYield = 40 kPa < 6m water head ~58.86 kPa)
+        world.SetVoxel(-448, 68, -250, Voxel.CreateSolid(MaterialId.SoilPeat));
+
+        // Excavate the dam block at (-449, 68, -250)
+        world.SetVoxel(-449, 68, -250, Voxel.Air);
+        bool breached = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(world, -449, 68, -250, out float headKPa);
+
+        Assert.True(breached, "Breaching block adjacent to 6m reservoir must trigger pressurized inflow.");
+        Assert.True(headKPa > 50.0f, $"Expected > 50 kPa hydrostatic head for 6m water column, got {headKPa} kPa.");
+        Assert.True(world.GetVoxel(-449, 68, -250).IsFluid, "Mined breach cell must fill with water.");
+        Assert.True(world.GetVoxel(-449, 65, -250).IsFluid, "Water must cascade down into open air above the granite floor.");
+        Assert.True(world.GetVoxel(-448, 68, -250).IsFluid, "Weak SoilPeat retaining wall (40 kPa) must blow out under 58.86 kPa head pressure.");
+    }
 }

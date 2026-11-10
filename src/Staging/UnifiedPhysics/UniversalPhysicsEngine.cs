@@ -269,6 +269,19 @@ public sealed class UniversalPhysicsEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsColumnGroundedToBedrock(int x, int y, int z)
+    {
+        for (int checkY = y; checkY >= 0; checkY--)
+        {
+            if (checkY == 0) return true;
+            ref readonly var c = ref _cellsRead[GetIndex(x, checkY, z)];
+            if (c.HasFlag(CellFlags.BedrockSupport)) return true;
+            if (c.IsEmpty || c.IsGas) return false;
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private float EvaluateStructuralStress(
         int x, int y, int z,
         in UniversalCellState src,
@@ -280,36 +293,47 @@ public sealed class UniversalPhysicsEngine
             return 0.0f;
         }
 
-        // Check if supported from directly below (by solid foundation or dense buoyant fluid)
-        ref readonly var belowCell = ref _cellsRead[GetIndex(x, y - 1, z)];
-        if (belowCell.IsSolid || belowCell.IsLiquid)
+        // Check if supported from directly below (by solid foundation or dense buoyant fluid grounded to bedrock)
+        if (IsColumnGroundedToBedrock(x, y - 1, z))
         {
+            ref readonly var belowCell = ref _cellsRead[GetIndex(x, y - 1, z)];
             // Vertical compressive load: supported by column or fluid buoyant bed
             return belowCell.InternalStressKPa * 0.35f;
         }
 
         // Unsupported from below -> Cantilever overhang
-        // Count solid horizontal connections
-        int horizontalSupports = 0;
+        // Follow continuous solid beam horizontally in 4 cardinal directions until finding a grounded column
+        int minGroundedSpan = int.MaxValue;
         Span<(int dx, int dz)> lateral = stackalloc (int, int)[]
         {
             (-1, 0), (1, 0), (0, -1), (0, 1)
         };
 
-        for (int i = 0; i < lateral.Length; i++)
+        for (int dir = 0; dir < lateral.Length; dir++)
         {
-            int nx = x + lateral[i].dx;
-            int nz = z + lateral[i].dz;
-            if (InBounds(nx, y, nz) && _cellsRead[GetIndex(nx, y, nz)].IsSolid)
+            int dx = lateral[dir].dx;
+            int dz = lateral[dir].dz;
+
+            for (int step = 1; step <= 8; step++)
             {
-                horizontalSupports++;
+                int nx = x + dx * step;
+                int nz = z + dz * step;
+                if (!InBounds(nx, y, nz)) break;
+                ref readonly var beamCell = ref _cellsRead[GetIndex(nx, y, nz)];
+                if (!beamCell.IsSolid) break; // Broken beam! Cannot transmit shear across air!
+
+                if (beamCell.HasFlag(CellFlags.BedrockSupport) || IsColumnGroundedToBedrock(nx, y, nz))
+                {
+                    if (step < minGroundedSpan) minGroundedSpan = step;
+                    break;
+                }
             }
         }
 
-        if (horizontalSupports == 0)
+        if (minGroundedSpan == int.MaxValue)
         {
-            // Floating solid voxel with zero support: infinite shear load
-            return 9999.0f;
+            // Floating solid voxel with zero connection to grounded bedrock: infinite shear load
+            return 99999.0f;
         }
 
         // Overhang shear load: W = rho * g * V / Area (in kPa)
@@ -325,16 +349,7 @@ public sealed class UniversalPhysicsEngine
             overburdenKPa += (aboveTensor.DensityKgM3 * 9.81f * (aboveCell.MassQuantity / 7.0f)) / 1000.0f;
         }
 
-        // Cantilever shear stress with lever-arm penalty for distance to support column
-        int span = 1;
-        for (int d = 1; d <= 8; d++)
-        {
-            if (InBounds(x - d, y - 1, z) && _cellsRead[GetIndex(x - d, y - 1, z)].IsSolid) { span = d; break; }
-            if (InBounds(x + d, y - 1, z) && _cellsRead[GetIndex(x + d, y - 1, z)].IsSolid) { span = d; break; }
-            if (InBounds(x, y - 1, z - d) && _cellsRead[GetIndex(x, y - 1, z - d)].IsSolid) { span = d; break; }
-            if (InBounds(x, y - 1, z + d) && _cellsRead[GetIndex(x, y - 1, z + d)].IsSolid) { span = d; break; }
-        }
-
+        int span = minGroundedSpan;
         float totalLoadKPa = selfWeightKPa + overburdenKPa;
         float cantileverShear = totalLoadKPa * (span * span * 15.0f);
 

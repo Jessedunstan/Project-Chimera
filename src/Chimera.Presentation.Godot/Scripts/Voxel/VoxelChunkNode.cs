@@ -109,8 +109,11 @@ public partial class VoxelChunkNode : StaticBody3D
             MeshInstance.Mesh = arrayMesh;
             MeshInstance.MaterialOverride = material;
 
-            // Generate concave collision shape for hero physics interactions
-            CollisionShape.Shape = arrayMesh.CreateTrimeshShape();
+            // Note: Concave trimesh physics shapes are completely skipped.
+            // Authoritative hero/entity kinematics and swept AABB collisions are computed
+            // directly against VoxelWorld in 60Hz pure C# (AabbVoxelCollider.cs), eliminating
+            // thousands of expensive Godot Physics Trimesh allocations and frame-time stalls.
+            CollisionShape.Shape = null;
         }
         else
         {

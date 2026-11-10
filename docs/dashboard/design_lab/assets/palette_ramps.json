@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChimeraHueShiftedPaletteRamps",
+  "description": "Law X compliant 5-step hue-shifted color ramps with warm highlights, cool ambient shadows, and 3:1 luminance contrast.",
+  "ramps": {
+    "melanin_tier1_alabaster": {
+      "name": "Fair / Alabaster Skin",
+      "steps": [
+        { "name": "highlight", "hex": "#FFF3E8", "hue": 28, "saturation": 9, "value": 100, "note": "Warm solar highlight (+8° H)" },
+        { "name": "mid_tone", "hex": "#ECC8B2", "hue": 23, "saturation": 24, "value": 92, "note": "Base epidermal tone" },
+        { "name": "core_flesh", "hex": "#D4A286", "hue": 21, "saturation": 37, "value": 83, "note": "Subcutaneous capillary flush" },
+        { "name": "deep_shadow", "hex": "#9C584E", "hue": 8, "saturation": 50, "value": 61, "note": "Venous ambient crevice (-15° H)" },
+        { "name": "boundary_edge", "hex": "#63322E", "hue": 4, "saturation": 53, "value": 39, "note": "Boundary line (>3:1 contrast)" }
+      ]
+    },
+    "melanin_tier3_bronze_ochre": {
+      "name": "Bronze / Ochre Skin",
+      "steps": [
+        { "name": "highlight", "hex": "#E0A97E", "hue": 26, "saturation": 44, "value": 88, "note": "Warm golden highlight (+6° H)" },
+        { "name": "mid_tone", "hex": "#BA7B4E", "hue": 25, "saturation": 58, "value": 73, "note": "Base golden tan" },
+        { "name": "core_flesh", "hex": "#94562D", "hue": 23, "saturation": 69, "value": 58, "note": "Dense melanin absorption" },
+        { "name": "deep_shadow", "hex": "#663319", "hue": 20, "saturation": 75, "value": 40, "note": "Cool occlusion shadow" },
+        { "name": "boundary_edge", "hex": "#3D1B0B", "hue": 19, "saturation": 82, "value": 24, "note": "High contrast silhouette edge" }
+      ]
+    },
+    "melanin_tier5_deep_umber": {
+      "name": "Deep Umber / Obsidian Skin",
+      "steps": [
+        { "name": "highlight", "hex": "#7A533E", "hue": 21, "saturation": 49, "value": 48, "note": "Warm specular highlight" },
+        { "name": "mid_tone", "hex": "#4E2E20", "hue": 19, "saturation": 59, "value": 31, "note": "Rich umber base" },
+        { "name": "core_flesh", "hex": "#3A1E14", "hue": 16, "saturation": 65, "value": 23, "note": "Deep dermal melanin" },
+        { "name": "deep_shadow", "hex": "#240E0A", "hue": 9, "saturation": 72, "value": 14, "note": "Cool umber cavity" },
+        { "name": "boundary_edge", "hex": "#120504", "hue": 5, "saturation": 78, "value": 7, "note": "Sharp silhouette cutoff" }
+      ]
+    },
+    "internal_viscera_blood": {
+      "name": "Oxygenated Blood & Organ Muscle",
+      "steps": [
+        { "name": "highlight", "hex": "#FF5E63", "hue": 358, "saturation": 63, "value": 100, "note": "Fresh arterial sheen" },
+        { "name": "mid_tone", "hex": "#C41E24", "hue": 358, "saturation": 85, "value": 77, "note": "Myoglobin rich muscle" },
+        { "name": "core_flesh", "hex": "#8F1018", "hue": 356, "saturation": 89, "value": 56, "note": "Deep organ tissue" },
+        { "name": "deep_shadow", "hex": "#54060E", "hue": 354, "saturation": 93, "value": 33, "note": "Venous pooled blood" },
+        { "name": "boundary_edge", "hex": "#290105", "hue": 353, "saturation": 98, "value": 16, "note": "Gore edge definition" }
+      ]
+    },
+    "skeletal_bone_ivory": {
+      "name": "Compact & Spongy Bone Core",
+      "steps": [
+        { "name": "highlight", "hex": "#FFFBEB", "hue": 46, "saturation": 8, "value": 100, "note": "Polished cortical bone crest" },
+        { "name": "mid_tone", "hex": "#E3D8BC", "hue": 43, "saturation": 17, "value": 89, "note": "Dense osteon matrix" },
+        { "name": "core_flesh", "hex": "#B8A782", "hue": 41, "saturation": 29, "value": 72, "note": "Marrow canal border" },
+        { "name": "deep_shadow", "hex": "#756545", "hue": 39, "saturation": 41, "value": 46, "note": "Spongy trabecular shadow" },
+        { "name": "boundary_edge", "hex": "#423824", "hue": 38, "saturation": 46, "value": 26, "note": "Fracture fault edge" }
+      ]
+    }
+  }
+}

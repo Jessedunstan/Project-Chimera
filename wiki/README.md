@@ -49,7 +49,8 @@ flowchart TD
 wiki/
 ├── 📖 README.md                                  # You are here (Home Hub & Master Index)
 ├── 🎮 user_guide/
-│   └── getting_started.md                       # Player & Playtester Guide: Controls, Cameras, Mining, & Survival
+│   ├── getting_started.md                       # Player & Playtester Guide: Controls, Cameras, Mining, & Survival
+│   └── cartographer_guide.md                    # Seed Cartographer CLI/GUI: Formation Finder & Chunkbase Parity
 ├── 🛠️ operations/
 │   ├── developer_runbook.md                     # Developer Runbook: Toolchains, Build Commands, Godot Editor, & CI
 │   └── antigravity_citadel_operator_guide.md    # Antigravity Skills, Swarms, Demiurge, & Citadel Exchange Guide

@@ -35,6 +35,10 @@ public static class AntiDenDisasterBehavior
             {
                 currentState = RealizedBehaviorState.Idle;
             }
+            // Decelerate / bring velocity to a halt when safe
+            velocity.X = MathF.FusedMultiplyAdd(-velocity.X, 0.20f, velocity.X);
+            velocity.Z = MathF.FusedMultiplyAdd(-velocity.Z, 0.20f, velocity.Z);
+            velocity.Y = 0.0f; // STOP ANY UPWARD VELOCITY IMMEDIATELY WHEN SAFE
             return;
         }
 
@@ -43,6 +47,18 @@ public static class AntiDenDisasterBehavior
 
         float speed = baseMoveSpeed * EvacuationSprintSpeedMultiplier * (0.8f + (0.4f * sensor.HazardUrgency));
         Vector3 desiredVel = sensor.EscapeDirection * speed;
+
+        // Vertical wall climbing adherence (Rain World Lizard / Spire Crawler parity)
+        if (sensor.IsClimbingWall)
+        {
+            velocity.Y = Math.Clamp(speed * 0.85f, 0.0f, 3.5f); // Controlled vertical wall ascent
+            velocity.X = MathF.FusedMultiplyAdd(desiredVel.X - velocity.X, 0.40f, velocity.X);
+            velocity.Z = MathF.FusedMultiplyAdd(desiredVel.Z - velocity.Z, 0.40f, velocity.Z);
+            return;
+        }
+
+        // If not actively climbing a wall, upward velocity decays under gravity
+        velocity.Y = MathF.Max(0.0f, velocity.Y - (18.0f * (1.0f / 60.0f)));
 
         // Smooth acceleration towards escape vector
         velocity.X = MathF.FusedMultiplyAdd(desiredVel.X - velocity.X, 0.25f, velocity.X);

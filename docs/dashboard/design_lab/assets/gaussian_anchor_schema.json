@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GaussianAnchorQuadSchema",
+  "description": "Parametric anchor points binding 3D Gaussians to micro-voxel quad faces for real-time SplattingAvatar synthesis without neural hallucination.",
+  "type": "object",
+  "required": [
+    "quad_index",
+    "part_id",
+    "parametric_uv",
+    "normal_offset_mm",
+    "scale_ellipsoid_mm",
+    "rotation_quaternion",
+    "opacity",
+    "spherical_harmonics_rgb"
+  ],
+  "properties": {
+    "quad_index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Index of the host micro-voxel quad face."
+    },
+    "part_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Anatomical part enum index for skeletal and continuous slider deformation binding."
+    },
+    "parametric_uv": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Normalized (u, v) coordinates on the planar quad."
+    },
+    "normal_offset_mm": {
+      "type": "number",
+      "minimum": -5.0,
+      "maximum": 15.0,
+      "description": "Signed offset in millimeters along the quad outward normal vector."
+    },
+    "scale_ellipsoid_mm": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0.1, "maximum": 50.0 },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Semi-major axes radii [sx, sy, sz] in millimeters."
+    },
+    "rotation_quaternion": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "Local orientation quaternion [x, y, z, w] relative to the quad's local tangent frame."
+    },
+    "opacity": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Base alpha opacity of the Gaussian splat."
+    },
+    "spherical_harmonics_rgb": {
+      "type": "object",
+      "properties": {
+        "dc": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Degree 0 (DC) base diffuse color [r, g, b] in linear color space."
+        },
+        "l1_0": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "l1_1": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "l1_2": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+      },
+      "required": ["dc"]
+    }
+  }
+}

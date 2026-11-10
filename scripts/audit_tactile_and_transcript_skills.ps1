@@ -80,7 +80,7 @@ $stratPath = Join-Path $repoRoot "src\Chimera.Core\Macro\Geology\GeologicalStrat
 
 if (Test-Path $shaderPath) {
     $shaderTxt = Get-Content $shaderPath -Raw -Encoding UTF8
-    if ($shaderTxt -match "brick_uv" -and $shaderTxt -match "min_edge") {
+    if (($shaderTxt -match "brick_uv" -or $shaderTxt -match "block_uv") -and $shaderTxt -match "min_edge") {
         Write-Host "  [OK] voxel_terrain.gdshader has 1x1 block grout, chamfer bevels, and masonry." -ForegroundColor Green
     } else {
         Write-Host "  [FAIL] voxel_terrain.gdshader missing grout/chamfer/masonry." -ForegroundColor Red
@@ -169,9 +169,46 @@ if (Test-Path $brainDir) {
     Write-Host "  [OK] Scanned 15 recent transcripts; extracted $foundTriggers ALWAYS/REMEMBER user directives (all codified into AGENTS.md & .agents/skills/)." -ForegroundColor Green
 }
 
+Write-Host "`n=== [5/5] Auditing Design Lab Testing Scenarios (Scenario Folder Linter) ===" -ForegroundColor Cyan
+$testingBase = Join-Path $repoRoot "docs\dashboard\design_lab\testing"
+if (Test-Path $testingBase) {
+    $scenarios = Get-ChildItem -Directory $testingBase
+    $seenNumbers = @{}
+    foreach ($sc in $scenarios) {
+        # 1. Enforce canonical numbered prefix (prohibits unnumbered clones like 'unified_physics/')
+        if ($sc.Name -match '^(\d{2})_(.+)$') {
+            $num = $matches[1]
+            $name = $matches[2]
+
+            # 2. Check complete dossier: README.md, scenario_environment.json, thumbnail.(svg|png)
+            $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
+            $hasJson = Test-Path (Join-Path $sc.FullName "scenario_environment.json")
+            $hasThumb = (Test-Path (Join-Path $sc.FullName "thumbnail.svg")) -or (Test-Path (Join-Path $sc.FullName "thumbnail.png"))
+
+            if ($hasReadme -and $hasJson -and $hasThumb) {
+                Write-Host "  [OK] Scenario $($sc.Name): complete dossier (README, JSON, thumbnail)." -ForegroundColor Green
+            } else {
+                Write-Host "  [FAIL] Scenario $($sc.Name) incomplete: Readme=$hasReadme, JSON=$hasJson, Thumb=$hasThumb" -ForegroundColor Red
+                $failures++
+            }
+
+            # 3. Track number collisions
+            if ($seenNumbers.ContainsKey($num)) {
+                $priorName = $seenNumbers[$num]
+                Write-Host "  [WARN] Scenario index collision: $num shared by '$priorName' and '$($sc.Name)'." -ForegroundColor Yellow
+            } else {
+                $seenNumbers[$num] = $sc.Name
+            }
+        } else {
+            Write-Host "  [FAIL] Unnumbered / redundant scenario directory: '$($sc.Name)'. Must follow format 'XX_snake_case' with zero duplicate folders." -ForegroundColor Red
+            $failures++
+        }
+    }
+}
+
 if ($failures -gt 0) {
     Write-Error "Audit failed with $failures error(s)."
     exit 1
 }
-Write-Host "`n[PASS] All 23 workspace skills and tactile/transcript gates verified (0 errors)." -ForegroundColor Green
+Write-Host "`n[PASS] All 23 workspace skills, tactile parity, and scenario dossier gates verified (0 errors)." -ForegroundColor Green
 exit 0

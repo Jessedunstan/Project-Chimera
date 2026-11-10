@@ -1,0 +1,64 @@
+{
+  "scenarioId": "scenario_06_voxel_damage_cracking",
+  "name": "Progressive Voxel Fracture, 10-Stage Micro-Cracking & Acoustic Impedance",
+  "feature": "10-Stage Parallax Cracking, Directional Rock Spall & Acoustic Synthesis",
+  "dimensions": { "x": 16, "y": 14, "z": 16 },
+  "initialState": {
+    "worldSeed": 1337,
+    "geologicalStrata": [
+      {
+        "material": "RockGranite",
+        "densityKgM3": 2650,
+        "youngsModulusPa": 52000000000,
+        "acousticSpeedMs": 4430,
+        "pitchMultiplier": 1.05,
+        "acousticQFactor": 12.0
+      },
+      {
+        "material": "RockLimestone",
+        "densityKgM3": 2500,
+        "youngsModulusPa": 25000000000,
+        "acousticSpeedMs": 3162,
+        "pitchMultiplier": 0.89,
+        "acousticQFactor": 9.0
+      },
+      {
+        "material": "RockBasalt",
+        "densityKgM3": 2900,
+        "youngsModulusPa": 70000000000,
+        "acousticSpeedMs": 4913,
+        "pitchMultiplier": 1.11,
+        "acousticQFactor": 15.0
+      },
+      {
+        "material": "RockObsidian",
+        "densityKgM3": 2400,
+        "youngsModulusPa": 72000000000,
+        "acousticSpeedMs": 5477,
+        "pitchMultiplier": 1.17,
+        "acousticQFactor": 15.0
+      },
+      {
+        "material": "SoilLoam",
+        "densityKgM3": 1400,
+        "youngsModulusPa": 1000000000,
+        "acousticSpeedMs": 845,
+        "pitchMultiplier": 0.65,
+        "acousticQFactor": 2.5
+      }
+    ],
+    "ground": {
+      "material": "RockGranite",
+      "elevationY": 16
+    }
+  },
+  "expectedOutcomes": {
+    "crackShaderStages": 10,
+    "subSurfaceParallaxActive": true,
+    "directionalSpallNormalCone": true,
+    "acousticWaveSpeedScalingFormula": "c = sqrt(E / rho)",
+    "proceduralAudioBufferSteadyStateGcAllocationBytes": 0,
+    "discreteDamageStageFormula": "clamp(int(progress * 10.0), 0, 9)",
+    "catastrophicFractureShatterTriggered": true
+  }
+}

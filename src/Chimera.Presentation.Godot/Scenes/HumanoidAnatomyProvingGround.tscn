@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://bchimeraanatomy01"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/HumanoidAnatomyProvingGround.cs" id="1_anatomy"]
+
+[node name="HumanoidAnatomyProvingGround" type="Node3D"]
+script = ExtResource("1_anatomy")

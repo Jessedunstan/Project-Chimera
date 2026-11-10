@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://bchimerapsych08"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/CavernClaustrophobiaProvingGround.cs" id="1_psychology"]
+
+[node name="CavernClaustrophobiaProvingGround" type="Node3D"]
+script = ExtResource("1_psychology")

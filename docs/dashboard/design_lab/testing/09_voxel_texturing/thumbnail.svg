@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="100%" height="100%">
+  <defs>
+    <linearGradient id="skyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e3c72" />
+      <stop offset="100%" stop-color="#2a5298" />
+    </linearGradient>
+    <linearGradient id="grassGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2e7d32" />
+      <stop offset="50%" stop-color="#4caf50" />
+      <stop offset="100%" stop-color="#388e3c" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe082" />
+      <stop offset="50%" stop-color="#ffd54f" />
+      <stop offset="100%" stop-color="#ffb300" />
+    </linearGradient>
+    <linearGradient id="waterGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0288d1" />
+      <stop offset="100%" stop-color="#03a9f4" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background Sky -->
+  <rect width="400" height="300" fill="url(#skyGrad)" />
+
+  <!-- Geological Strata Cutaway Cross-Section -->
+  <!-- Topsoil Grass -->
+  <rect x="30" y="50" width="340" height="25" fill="url(#grassGrad)" stroke="#1b5e20" stroke-width="2" rx="4" />
+  <text x="45" y="67" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="12">Topsoil (Grass Turf HasGrassTurf == true)</text>
+
+  <!-- Subsoil Loam & Clay -->
+  <rect x="30" y="75" width="340" height="30" fill="#6d4c41" stroke="#4e342e" stroke-width="2" />
+  <text x="45" y="95" fill="#d7ccc8" font-family="sans-serif" font-weight="bold" font-size="12">Buried Subsoil (Loam, Clay &amp; Peat Clods)</text>
+
+  <!-- Sedimentary Rock Band (Sandstone & Limestone) -->
+  <rect x="30" y="105" width="340" height="35" fill="#d7ccc8" stroke="#a1887f" stroke-width="2" />
+  <text x="45" y="127" fill="#4e342e" font-family="sans-serif" font-weight="bold" font-size="12">Sedimentary Beds (Limestone &amp; Sandstone)</text>
+
+  <!-- Deep Bedrock Granite with Gold & Diamond Flecks -->
+  <rect x="30" y="140" width="340" height="70" fill="#78909c" stroke="#455a64" stroke-width="2" />
+  <text x="45" y="160" fill="#eceff1" font-family="sans-serif" font-weight="bold" font-size="12">Igneous/Metamorphic Core (Granite &amp; Basalt)</text>
+
+  <!-- Ore Inclusions -->
+  <!-- Gold Flecks -->
+  <polygon points="120,175 130,170 140,175 135,188 125,188" fill="url(#goldGrad)" stroke="#ff6f00" stroke-width="1.5" />
+  <polygon points="145,178 152,174 158,178 155,186 148,186" fill="url(#goldGrad)" stroke="#ff6f00" stroke-width="1.5" />
+  <text x="165" y="184" fill="#ffd54f" font-family="sans-serif" font-weight="bold" font-size="11">OreNativeGold Vein</text>
+
+  <!-- Diamond Crystal Pocket -->
+  <polygon points="260,180 270,165 280,180 270,195" fill="#e0f7fa" stroke="#00e5ff" stroke-width="1.5" />
+  <text x="288" y="184" fill="#80deea" font-family="sans-serif" font-weight="bold" font-size="11">GemDiamond</text>
+
+  <!-- Hydrological Canal Basin with Wetness Darkening & Moss -->
+  <rect x="30" y="210" width="200" height="50" fill="#37474f" stroke="#263238" stroke-width="2" />
+  <rect x="40" y="225" width="120" height="25" fill="url(#waterGrad)" rx="2" />
+  <rect x="160" y="220" width="60" height="30" fill="#2e7d32" opacity="0.85" />
+  <text x="45" y="242" fill="#e1f5fe" font-family="sans-serif" font-weight="bold" font-size="11">DF 0-7 Water</text>
+  <text x="165" y="240" fill="#a5d6a7" font-family="sans-serif" font-weight="bold" font-size="10">Bryophyte Moss</text>
+
+  <!-- Title Pill -->
+  <rect x="30" y="15" width="340" height="26" fill="#111827" rx="6" stroke="#00e5ff" stroke-width="1.5" />
+  <text x="200" y="32" fill="#00e5ff" font-family="monospace" font-size="12" font-weight="bold" text-anchor="middle">SCENARIO 10: TACTILE STRATIGRAPHY &amp; ORES</text>
+</svg>

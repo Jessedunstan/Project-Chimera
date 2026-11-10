@@ -19,22 +19,23 @@ namespace Chimera.Presentation.Godot.Scenes;
 
 /// <summary>
 /// Dedicated Real-Seed 3D Interactive Proving Ground for Chimera Design Lab Scenario 03:
-/// - Demonstrates Anti-Den Natural Hazard Sensing & Creature High-Ground Fleeing.
-/// - Procedurally generated real voxel seed world (seed 1337) featuring:
-///   * Low river wash basin (Y = 16) where floodwaters collect.
-///   * Cantilever cliff overhang (Y = 23) susceptible to seismic collapse.
-///   * High escape plateau (Y = 26) with stepped climbing ledges.
-/// - Live autonomous creature agents evaluating environmental hazard gradients:
-///   * Flash floods trigger +Y elevation ascent gradient fleeing to high plateaus.
-///   * Seismic tremors trigger cantilever overhang evacuation to open sky.
-///   * Zero artificial shelter dens, zero cyclic rain clocks.
+/// - Demonstrates Anti-Den Natural Hazard Sensing, Dynamic High-Ground Fleeing & Vertical Wall Climbing.
+/// - Procedurally generated high-verticality seed world (Seed 1337):
+///   * Deep Canyon Chasm (Y = 8m) with low river wash.
+///   * Two Sheer 19m Basalt Climbing Spires (Y = 8m to 27m) connected by a high natural stone arch.
+///   * Sheer vertical cliff walls and high mesa plateaus (Y = 28m).
+/// - Procedural Articulated Animal Rigs:
+///   * 4-legged articulated quadruped lizards & grazers with hip, knee, and foot-claw joints.
+///   * Procedural walking gaits (diagonal trot) and dynamic 90-degree wall-climbing splay postures.
+///   * Lizards dynamically detect vertical solid rock and scale sheer vertical cliffs to escape floodwaters!
 /// - Interactive Controls:
-///   [F]   Trigger Flash Flood (Water rises in river wash, animals scale plateaus)
-///   [T]   Trigger Seismic Tremor (Overhang rumbles, animals flee out to open sky)
+///   [F]   Trigger Flash Flood (Water rises to Y=19m, lizards scale vertical spires)
+///   [T]   Trigger Seismic Tremor (Overhang rumbles, creatures evacuate to open sky)
+///   [E]   Toggle Test Environment (Twin Spire Chasm vs Stepped Quarry Terraces)
 ///   [R]   Reset Disasters & Reposition Animals
 ///   [TAB] Cycle Scenarios (Scenario 01 / Scenario 02 / Scenario 03)
 ///   [F12] Capture Proof Screenshot
-///   [1-6] Voxel Building Palette, Left-Click Mine, Right-Click Build
+///   [1-6] Palette, Left-Click Mine, Right-Click Build
 /// </summary>
 public partial class NaturalHazardProvingGround : Node3D
 {
@@ -52,20 +53,22 @@ public partial class NaturalHazardProvingGround : Node3D
 
     private ulong _tickCount = 0;
     private const ulong WorldSeed = 1337UL;
-    private const int GorgeBaseY = 15;
-    private const float BaselineWaterLevelY = 15.5f;
-    private const float PeakFloodWaterLevelY = 20.0f;
+    private const int GorgeBaseY = 8;
+    private const float BaselineWaterLevelY = 8.5f;
+    private const float PeakFloodWaterLevelY = 19.0f;
 
     private KinematicBodyState _heroKinematicBody;
     private MeshInstance3D? _placementPreviewBox;
     private StandardMaterial3D? _previewMaterial;
+
+    private int _currentEnvironmentIndex = 0; // 0 = Twin Spire Canyon, 1 = Stepped Quarry Terraces
 
     // Palette for interactive mining/building
     private readonly (MaterialId id, string name)[] _palette = new[]
     {
         (MaterialId.RockGranite, "1: Granite"),
         (MaterialId.RockLimestone, "2: Limestone"),
-        (MaterialId.RockBasalt, "3: Basalt"),
+        (MaterialId.RockBasalt, "3: Basalt Spire"),
         (MaterialId.SoilSand, "4: Sand/Wash"),
         (MaterialId.SoilLoam, "5: Dirt/Grass"),
         (MaterialId.LiquidWater, "6: Water")
@@ -73,23 +76,85 @@ public partial class NaturalHazardProvingGround : Node3D
     private int _paletteIndex = 0;
     private MaterialId _selectedMaterial = MaterialId.RockGranite;
 
-    // Simulated Animal Agent in the Proving Ground
+    // Articulated Procedural Leg Component
+    private sealed class ArticulatedLeg
+    {
+        public Node3D HipPivot = null!;
+        public MeshInstance3D UpperLeg = null!;
+        public Node3D KneePivot = null!;
+        public MeshInstance3D LowerLeg = null!;
+        public MeshInstance3D Foot = null!;
+        public Vector3 RestHipOffset;
+        public bool IsLeft;
+        public bool IsFront;
+
+        public void Animate(float walkPhase, float speed, bool isClimbing, Vector3 wallNormal)
+        {
+            float legPhase = walkPhase + (IsFront ? 0.0f : Mathf.Pi * 0.75f) + (IsLeft ? 0.0f : Mathf.Pi);
+
+            if (isClimbing)
+            {
+                // Wall-climbing splay gait: legs spread wide and claw into vertical rock
+                float lateralSplay = IsLeft ? -0.45f : 0.45f;
+                float verticalClaw = Mathf.Sin(legPhase * 1.4f) * 0.35f;
+
+                HipPivot.Position = RestHipOffset + new Vector3(lateralSplay, verticalClaw, (IsFront ? 0.25f : -0.25f));
+                HipPivot.RotationDegrees = new Vector3(
+                    Mathf.Sin(legPhase * 1.4f) * 25.0f,
+                    IsLeft ? -35.0f : 35.0f,
+                    IsLeft ? -25.0f : 25.0f
+                );
+                KneePivot.RotationDegrees = new Vector3(-20.0f + Mathf.Cos(legPhase * 1.4f) * 20.0f, 0, 0);
+            }
+            else if (speed > 0.1f)
+            {
+                // Ground quadruped trot gait
+                float swing = Mathf.Sin(legPhase) * 0.32f;
+                float lift = Mathf.Max(0.0f, Mathf.Cos(legPhase)) * 0.18f;
+
+                HipPivot.Position = RestHipOffset + new Vector3(0, lift, swing * 0.4f);
+                HipPivot.RotationDegrees = new Vector3(swing * 45.0f, 0, 0);
+                KneePivot.RotationDegrees = new Vector3(Mathf.Max(0.0f, -swing * 55.0f), 0, 0);
+            }
+            else
+            {
+                // Idle rest stance
+                HipPivot.Position = RestHipOffset;
+                HipPivot.RotationDegrees = Vector3.Zero;
+                KneePivot.RotationDegrees = Vector3.Zero;
+            }
+        }
+    }
+
+    // Simulated Animal with Procedural Multi-Leg Rig
     private sealed class SimulatedAnimal
     {
         public string Name { get; set; } = "";
         public string Role { get; set; } = "";
+        public bool CanClimbWalls { get; set; } = false;
+        public bool CanBurrow { get; set; } = false;
+        public InvertedUBendBurrow ActiveBurrow = InvertedUBendBurrow.None;
         public SVector3 Position;
         public SVector3 Velocity;
         public SVector3 InitialPosition;
+        public KinematicBodyState KinematicBody;
         public RealizedBehaviorState State = RealizedBehaviorState.Idle;
         public CreatureHazardSensorState LastSensor;
-        public float MoveSpeed = 3.8f;
+        public float MoveSpeed = 4.2f;
+
         public Node3D VisualRoot = null!;
+        public Node3D BodyNode = null!;
         public Label3D BillboardLabel = null!;
-        public MeshInstance3D BodyMesh = null!;
+        public MeshInstance3D TorsoMesh = null!;
+        public MeshInstance3D HeadMesh = null!;
+        public MeshInstance3D TailMesh = null!;
+        public readonly List<ArticulatedLeg> Legs = new();
+        public float WalkPhase = 0.0f;
     }
 
     private readonly List<SimulatedAnimal> _animals = new();
+    private bool _isDamBreached = false;
+    private int _fluidStepCountdown = 0;
 
     // Automated Proof Capture Harness
     private bool _autoCaptureMode = false;
@@ -106,8 +171,8 @@ public partial class NaturalHazardProvingGround : Node3D
         _voxelPresentation = new VoxelWorldPresentation();
         AddChild(_voxelPresentation);
 
-        // 3. Generate Real Procedural Terrain with River Wash, Overhang & High Plateau
-        GenerateHazardTerrain();
+        // 3. Generate Diverse Terrain (Twin Spire Canyon Chasm)
+        GenerateActiveEnvironment();
 
         // 4. Setup First-Person Character Avatar & Camera Controller
         SetupHeroAvatar();
@@ -121,16 +186,16 @@ public partial class NaturalHazardProvingGround : Node3D
         // 7. Initialize Natural Disaster Simulation Engine
         _disasterEngine = new NaturalDisasterEngine();
 
-        // 8. Spawn Simulated Wildlife
+        // 8. Spawn Simulated Articulated Wildlife (Lizards with Wall-Climbing Legs & Grazers)
         SpawnSimulatedCreatures();
 
         // 9. Build Interactive On-Screen HUD
         SetupHud();
 
-        // 10. Check CLI arguments for automated headless proof harvesting
+        // 10. Check CLI arguments for automated proof harvesting
         CheckAutoCaptureArgs();
 
-        GD.Print("[NaturalHazardProvingGround] Scenario 03 initialized successfully (Seed: 1337)!");
+        GD.Print("[NaturalHazardProvingGround] Scenario 03 initialized with Articulated Leg Kinematics (Seed: 1337)!");
     }
 
     private void CheckAutoCaptureArgs()
@@ -153,11 +218,11 @@ public partial class NaturalHazardProvingGround : Node3D
     {
         var dirLight = new DirectionalLight3D
         {
-            Position = new Vector3(15, 35, 20),
+            Position = new Vector3(15, 45, 20),
             RotationDegrees = new Vector3(-55, 35, 0),
             ShadowEnabled = true,
             LightColor = new Color(1.0f, 0.98f, 0.93f),
-            LightEnergy = 1.35f
+            LightEnergy = 1.4f
         };
         AddChild(dirLight);
 
@@ -170,105 +235,275 @@ public partial class NaturalHazardProvingGround : Node3D
                 {
                     SkyMaterial = new ProceduralSkyMaterial
                     {
-                        SkyTopColor = new Color(0.20f, 0.50f, 0.90f),
-                        SkyHorizonColor = new Color(0.70f, 0.82f, 0.96f),
-                        GroundBottomColor = new Color(0.12f, 0.16f, 0.20f),
-                        GroundHorizonColor = new Color(0.55f, 0.68f, 0.82f)
+                        SkyTopColor = new Color(0.18f, 0.48f, 0.92f),
+                        SkyHorizonColor = new Color(0.68f, 0.80f, 0.95f),
+                        GroundBottomColor = new Color(0.10f, 0.14f, 0.18f),
+                        GroundHorizonColor = new Color(0.50f, 0.65f, 0.80f)
                     }
                 },
-                AmbientLightColor = new Color(0.68f, 0.74f, 0.82f),
-                AmbientLightEnergy = 0.80f
+                AmbientLightColor = new Color(0.70f, 0.76f, 0.85f),
+                AmbientLightEnergy = 0.85f
             }
         };
         AddChild(worldEnv);
     }
 
-    private void GenerateHazardTerrain()
+    private void GenerateActiveEnvironment()
+    {
+        if (_currentEnvironmentIndex == 0)
+        {
+            GenerateTwinSpireCanyon();
+        }
+        else
+        {
+            GenerateTerracedQuarryAmphitheater();
+        }
+    }
+
+    /// <summary>
+    /// Environment 1: Massive 40m x 40m Canyon Gorge with Two Sheer 19m Basalt Spires and High Arch.
+    /// Perfectly suited for testing vertical wall-climbing lizards escaping deep flood surges.
+    /// </summary>
+    private void GenerateTwinSpireCanyon()
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed);
+        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-2, 0, -2), new ChunkCoord(2, 2, 2));
 
-        // Generate baseline 48x48 region
-        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 2, 1));
-
-        // 1. Carve River Wash Basin: X from -4 to 4, Z from -14 to 14
-        // Riverbed floor at Y = 16 (GorgeBaseY + 1)
-        for (int x = -4; x <= 4; x++)
+        // 1. Excavate wide canyon gorge chasm: X from -16 to 16, Z from -16 to 16
+        // Base gorge floor at Y = GorgeBaseY (8m)
+        for (int x = -16; x <= 16; x++)
         {
-            for (int z = -14; z <= 14; z++)
+            for (int z = -16; z <= 16; z++)
             {
-                for (int y = GorgeBaseY + 2; y <= GorgeBaseY + 16; y++)
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 22; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                 }
-                // River wash floor: Sand and Loam
-                MaterialId mat = (Math.Abs(x) <= 2) ? MaterialId.SoilSand : MaterialId.SoilLoam;
-                _voxelWorld.SetVoxel(x, GorgeBaseY + 1, z, CoreVoxel.CreateSolid(mat, 293));
+                // Gorge floor: solid limestone bedrock and loam/sand riverbed
                 _voxelWorld.SetVoxel(x, GorgeBaseY, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
+                MaterialId washMat = (Math.Abs(x) <= 4) ? MaterialId.SoilSand : MaterialId.SoilLoam;
+                _voxelWorld.SetVoxel(x, GorgeBaseY + 1, z, CoreVoxel.CreateSolid(washMat, 293));
             }
         }
 
-        // 2. Build High Escape Plateau on East (X from 5 to 18, Z from -14 to 14)
-        // Stepped ledges at Y = 18, 21, 24, 26
-        for (int x = 5; x <= 18; x++)
+        // 2. Build West Sheer Basalt Climbing Spire (X: -5..-3, Z: -3..-1) from Y=8 to Y=27 (19m sheer vertical tower!)
+        for (int x = -5; x <= -3; x++)
         {
-            for (int z = -14; z <= 14; z++)
+            for (int z = -3; z <= -1; z++)
             {
-                int targetTopY = GorgeBaseY + 11; // 26m
-                if (x == 5) targetTopY = GorgeBaseY + 3; // 18m ledge
-                else if (x == 6) targetTopY = GorgeBaseY + 6; // 21m ledge
-                else if (x == 7) targetTopY = GorgeBaseY + 9; // 24m ledge
-
-                for (int y = GorgeBaseY + 1; y <= targetTopY; y++)
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 19; y++)
                 {
-                    MaterialId rockMat = (y >= GorgeBaseY + 9) ? MaterialId.RockGranite : MaterialId.RockLimestone;
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(rockMat, 293));
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
                 }
+            }
+        }
 
-                // Clear headroom above plateau
-                for (int y = targetTopY + 1; y <= GorgeBaseY + 18; y++)
+        // 3. Build East Sheer Basalt Climbing Spire (X: 3..5, Z: 1..3) from Y=8 to Y=27
+        for (int x = 3; x <= 5; x++)
+        {
+            for (int z = 1; z <= 3; z++)
+            {
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 19; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                }
+            }
+        }
+
+        // 4. Natural Granite Stone Arch Bridge connecting the spires at Y = GorgeBaseY + 16..17 (24-25m)
+        for (int x = -3; x <= 3; x++)
+        {
+            for (int z = -1; z <= 1; z++)
+            {
+                _voxelWorld.SetVoxel(x, GorgeBaseY + 16, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                _voxelWorld.SetVoxel(x, GorgeBaseY + 17, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+            }
+        }
+
+        // 5. High Eastern Stepped Mesa (X: 10..18, Z: -16..16) with tiered ledges at Y=14, 20, 26m
+        for (int x = 9; x <= 18; x++)
+        {
+            for (int z = -16; z <= 16; z++)
+            {
+                int topY = (x <= 11) ? GorgeBaseY + 6 : ((x <= 14) ? GorgeBaseY + 12 : GorgeBaseY + 18);
+                for (int y = GorgeBaseY + 1; y <= topY; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
+                }
+            }
+        }
+
+        // 6. Western Cantilever Cliff (X: -18..-10, Z: -16..16) with solid column and 4m jutting overhang at Y=23m
+        for (int x = -18; x <= -10; x++)
+        {
+            for (int z = -16; z <= 16; z++)
+            {
+                int colY = (x <= -13) ? GorgeBaseY + 18 : GorgeBaseY + 15;
+                for (int y = GorgeBaseY + 1; y <= colY; y++)
+                {
+                    // Leave hollow cavern space under cantilever overhang (X: -12..-10, Y: 10..14)
+                    if (x >= -12 && y >= GorgeBaseY + 2 && y <= GorgeBaseY + 13)
+                    {
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                    }
+                    else
+                    {
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                    }
+                }
+            }
+        }
+
+        // 7. Elevated Mountain Lake Reservoir & Breakable Retaining Dam (North Cliffs: X: -8..8, Z: -18..-10, Y: 15..26)
+        // Authentic elevated water body held back by breakable sandstone/earthen retaining wall at Z = -10
+        for (int x = -8; x <= 8; x++)
+        {
+            for (int z = -18; z <= -10; z++)
+            {
+                // Mountain basin bedrock floor at Y = GorgeBaseY + 7 (15m)
+                _voxelWorld.SetVoxel(x, GorgeBaseY + 7, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+
+                for (int y = GorgeBaseY + 8; y <= GorgeBaseY + 18; y++) // 16m to 26m
+                {
+                    if (z == -10 && Math.Abs(x) <= 4)
+                    {
+                        // Destructible Sandstone Retaining Dam Wall!
+                        // Breakable by player pickaxe or hydraulic disaster trigger [F]
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockSandstone, 293));
+                    }
+                    else if (x == -8 || x == 8 || z == -18)
+                    {
+                        // Solid granite mountain retention walls
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                    }
+                    else
+                    {
+                        // Genuine fluid water body stored in elevated mountain reservoir!
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                    }
+                }
+            }
+        }
+
+        // 8. Spillway Flume: Sloping water channel from base of dam (Z = -9) into river wash (Z = 0)
+        for (int z = -9; z <= -1; z++)
+        {
+            int flumeFloorY = GorgeBaseY + 1 + (int)((-z / 9.0f) * 6.0f); // 14m down to 8m
+            for (int x = -3; x <= 3; x++)
+            {
+                _voxelWorld.SetVoxel(x, flumeFloorY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                // Flume channel air clearance
+                for (int cy = flumeFloorY + 1; cy <= flumeFloorY + 6; cy++)
+                {
+                    _voxelWorld.SetVoxel(x, cy, z, CoreVoxel.Air);
+                }
+            }
+        }
+
+        _isDamBreached = false;
+        RemeshAll();
+    }
+
+    /// <summary>
+    /// Environment 2: Stepped Quarry Amphitheater with vertical quarry cuts and stone columns.
+    /// </summary>
+    private void GenerateTerracedQuarryAmphitheater()
+    {
+        var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed + 999UL);
+        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-2, 0, -2), new ChunkCoord(2, 2, 2));
+
+        for (int x = -16; x <= 16; x++)
+        {
+            for (int z = -16; z <= 16; z++)
+            {
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 24; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                 }
+                _voxelWorld.SetVoxel(x, GorgeBaseY, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                _voxelWorld.SetVoxel(x, GorgeBaseY + 1, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
             }
         }
 
-        // 3. Build Cantilever Cliff Overhang on West (X from -14 to -3, Z from -14 to 14)
-        // Solid supporting column at X <= -8
-        for (int x = -16; x <= -8; x++)
+        // Tiered concentric semicircular quarry ledges
+        for (int tier = 1; tier <= 4; tier++)
         {
-            for (int z = -14; z <= 14; z++)
+            int tierRadius = 6 + (tier * 3);
+            int tierY = GorgeBaseY + (tier * 4);
+            for (int x = -tierRadius; x <= tierRadius; x++)
             {
-                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 12; y++)
+                for (int z = 0; z <= tierRadius; z++)
+                {
+                    if (x * x + z * z <= tierRadius * tierRadius && x * x + z * z >= (tierRadius - 3) * (tierRadius - 3))
+                    {
+                        for (int y = GorgeBaseY + 1; y <= tierY; y++)
+                        {
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Central vertical observation monolith (X: -1..1, Z: -6..-4)
+        for (int x = -1; x <= 1; x++)
+        {
+            for (int z = -6; z <= -4; z++)
+            {
+                for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 18; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
                 }
             }
         }
 
-        // Cantilever rock shelf extending over canyon: X from -7 to -3 at Y = GorgeBaseY + 8..9 (23-24m)
-        // With hollow open air underneath from Y = 17 to 22!
-        for (int x = -7; x <= -3; x++)
+        // 7. Elevated Mountain Lake Reservoir & Breakable Retaining Dam (North Cliffs: X: -8..8, Z: -18..-10, Y: 15..26)
+        // Authentic elevated water body held back by breakable sandstone/earthen retaining wall at Z = -10
+        for (int x = -8; x <= 8; x++)
         {
-            for (int z = -12; z <= 12; z++)
+            for (int z = -18; z <= -10; z++)
             {
-                // Clear hollow under-overhang cavern space
-                for (int y = GorgeBaseY + 2; y <= GorgeBaseY + 7; y++)
-                {
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
-                }
-                // Solid rock roof
-                _voxelWorld.SetVoxel(x, GorgeBaseY + 8, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
-                _voxelWorld.SetVoxel(x, GorgeBaseY + 9, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+                // Mountain basin bedrock floor at Y = GorgeBaseY + 7 (15m)
+                _voxelWorld.SetVoxel(x, GorgeBaseY + 7, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
 
-                // Clear open sky above shelf
-                for (int y = GorgeBaseY + 10; y <= GorgeBaseY + 18; y++)
+                for (int y = GorgeBaseY + 8; y <= GorgeBaseY + 18; y++) // 16m to 26m
                 {
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                    if (z == -10 && Math.Abs(x) <= 4)
+                    {
+                        // Destructible Sandstone Retaining Dam Wall!
+                        // Breakable by player pickaxe or hydraulic disaster trigger [F]
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockSandstone, 293));
+                    }
+                    else if (x == -8 || x == 8 || z == -18)
+                    {
+                        // Solid granite mountain retention walls
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                    }
+                    else
+                    {
+                        // Genuine fluid water body stored in elevated mountain reservoir!
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                    }
                 }
             }
         }
 
-        // Mesh all generated chunks
+        // 8. Spillway Flume: Sloping water channel from base of dam (Z = -9) into river wash (Z = 0)
+        for (int z = -9; z <= -1; z++)
+        {
+            int flumeFloorY = GorgeBaseY + 1 + (int)((-z / 9.0f) * 6.0f); // 14m down to 8m
+            for (int x = -3; x <= 3; x++)
+            {
+                _voxelWorld.SetVoxel(x, flumeFloorY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                // Flume channel air clearance
+                for (int cy = flumeFloorY + 1; cy <= flumeFloorY + 6; cy++)
+                {
+                    _voxelWorld.SetVoxel(x, cy, z, CoreVoxel.Air);
+                }
+            }
+        }
+
+        _isDamBreached = false;
         RemeshAll();
     }
 
@@ -292,11 +527,11 @@ public partial class NaturalHazardProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        // Safe surface spawn on plateau observation platform looking down canyon
-        float spawnY = GorgeBaseY + 11.01f; // Elevation 26.01m
-        var spawnPos = new Vector3(8.0f, spawnY, -8.0f);
+        // Safe surface spawn on south scenic overlook looking north straight into the twin spires and gorge
+        float spawnY = GorgeBaseY + 18.01f; // 26.01m
+        var spawnPos = new Vector3(0.0f, spawnY, -14.0f);
         _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(Mathf.Pi * 0.70f, -0.22f);
+        _cameraController.SetHeroOrientation(Mathf.Pi, -0.22f);
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -310,91 +545,231 @@ public partial class NaturalHazardProvingGround : Node3D
     {
         _dustParticles = new GpuParticles3D
         {
-            Position = new Vector3(-5.0f, GorgeBaseY + 8.0f, 0.0f),
+            Position = new Vector3(0.0f, GorgeBaseY + 17.0f, 0.0f),
             Emitting = false,
             OneShot = false,
-            Amount = 80,
-            Lifetime = 1.5f
+            Amount = 100,
+            Lifetime = 1.8f
         };
 
         var particleMat = new ParticleProcessMaterial
         {
-            Direction = new Vector3(0.3f, -1.0f, 0.0f),
-            Spread = 30.0f,
+            Direction = new Vector3(0.0f, -1.0f, 0.0f),
+            Spread = 40.0f,
             InitialVelocityMin = 2.0f,
-            InitialVelocityMax = 6.0f,
-            Gravity = new Vector3(0, -7.0f, 0)
+            InitialVelocityMax = 7.0f,
+            Gravity = new Vector3(0, -6.0f, 0)
         };
         _dustParticles.ProcessMaterial = particleMat;
 
         var dustMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.75f, 0.70f, 0.60f, 0.65f),
+            AlbedoColor = new Color(0.72f, 0.68f, 0.58f, 0.65f),
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha
         };
-        _dustParticles.DrawPass1 = new BoxMesh { Size = new Vector3(0.25f, 0.25f, 0.25f), Material = dustMat };
+        _dustParticles.DrawPass1 = new BoxMesh { Size = new Vector3(0.28f, 0.28f, 0.28f), Material = dustMat };
         AddChild(_dustParticles);
     }
 
     private void SpawnSimulatedCreatures()
     {
-        // 4 Wildlife agents demonstrating distinct hazard responses:
-        // 2 River Wash Grazers (Flood Inundation test)
-        CreateAnimal("River Lizard #1", "River Wash Grazer", new SVector3(0.0f, GorgeBaseY + 2.0f, 2.0f), new Color(0.2f, 0.85f, 0.35f));
-        CreateAnimal("River Lizard #2", "River Wash Grazer", new SVector3(1.5f, GorgeBaseY + 2.0f, -3.0f), new Color(0.25f, 0.75f, 0.45f));
+        _animals.Clear();
 
-        // 2 Overhang Dwellers (Seismic Tremor & Cantilever Overhang test)
-        CreateAnimal("Cliff Stalker #1", "Cantilever Dweller", new SVector3(-5.5f, GorgeBaseY + 2.0f, 0.0f), new Color(0.95f, 0.55f, 0.20f));
-        CreateAnimal("Cliff Stalker #2", "Cantilever Dweller", new SVector3(-6.0f, GorgeBaseY + 2.0f, 4.0f), new Color(0.85f, 0.45f, 0.25f));
+        // 2 Wall-Climbing Spire Lizards (Equipped with articulated climbing legs & wall adhesion)
+        CreateArticulatedCreature(
+            name: "Spire Lizard #1",
+            role: "Vertical Wall Climber",
+            canClimb: true,
+            canBurrow: false,
+            startPos: new SVector3(-4.0f, GorgeBaseY + 2.0f, -0.5f), // At base of West Spire
+            skinColor: new Color(0.15f, 0.90f, 0.80f), // Bright Cyan Lizard
+            moveSpeed: 4.5f
+        );
+
+        CreateArticulatedCreature(
+            name: "Spire Lizard #2",
+            role: "Vertical Wall Climber",
+            canClimb: true,
+            canBurrow: false,
+            startPos: new SVector3(4.0f, GorgeBaseY + 2.0f, 0.5f), // At base of East Spire
+            skinColor: new Color(0.95f, 0.25f, 0.85f), // Magenta Spire Lizard
+            moveSpeed: 4.8f
+        );
+
+        // 1 Subterranean Burrowing Badger (Excavates Inverted U-Bend Diving Bell Air Pocket)
+        CreateArticulatedCreature(
+            name: "Canyon Badger #1",
+            role: "U-Bend Siphon Burrower",
+            canClimb: false,
+            canBurrow: true,
+            startPos: new SVector3(1.0f, GorgeBaseY + 2.0f, 3.5f), // Riverbed loam bank
+            skinColor: new Color(0.55f, 0.38f, 0.24f), // Earth Brown Badger
+            moveSpeed: 3.2f
+        );
+
+        // 1 Canyon Grazer (Herbivore with trotting legs, seeking ramps & plateaus)
+        CreateArticulatedCreature(
+            name: "Canyon Grazer #1",
+            role: "Terrace Herbivore",
+            canClimb: false,
+            canBurrow: false,
+            startPos: new SVector3(-1.5f, GorgeBaseY + 2.0f, -4.0f),
+            skinColor: new Color(0.45f, 0.80f, 0.35f), // Green Grazer
+            moveSpeed: 3.6f
+        );
     }
 
-    private void CreateAnimal(string name, string role, SVector3 startPos, Color color)
+    private void CreateArticulatedCreature(
+        string name,
+        string role,
+        bool canClimb,
+        bool canBurrow,
+        SVector3 startPos,
+        Color skinColor,
+        float moveSpeed)
     {
         var root = new Node3D { Position = new Vector3(startPos.X, startPos.Y, startPos.Z) };
 
-        // Body Mesh
-        var body = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.7f, 1.3f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = color, Roughness = 0.6f }
-        };
-        body.Position = new Vector3(0, 0.35f, 0);
-        root.AddChild(body);
+        var bodyNode = new Node3D();
+        root.AddChild(bodyNode);
 
-        // Head Accent
+        var skinMat = new StandardMaterial3D { AlbedoColor = skinColor, Roughness = 0.5f };
+        var accentMat = new StandardMaterial3D { AlbedoColor = skinColor.Lightened(0.25f), Roughness = 0.4f };
+        var clawMat = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.12f, 0.15f), Roughness = 0.3f };
+
+        // 1. Torso Mesh
+        var torso = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.80f, 0.45f, 1.35f) },
+            MaterialOverride = skinMat,
+            Position = new Vector3(0, 0.40f, 0)
+        };
+        bodyNode.AddChild(torso);
+
+        // 2. Head & Glowing Eye Accent
         var head = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.6f, 0.5f, 0.6f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = color.Lightened(0.2f) }
+            Mesh = new BoxMesh { Size = new Vector3(0.55f, 0.38f, 0.55f) },
+            MaterialOverride = accentMat,
+            Position = new Vector3(0, 0.50f, 0.85f)
         };
-        head.Position = new Vector3(0, 0.5f, 0.75f);
-        root.AddChild(head);
+        bodyNode.AddChild(head);
 
-        // Overhead Billboard Label
+        var eyeMat = new StandardMaterial3D
+        {
+            AlbedoColor = canClimb ? new Color(1.0f, 0.95f, 0.2f) : new Color(0.2f, 0.9f, 1.0f),
+            EmissionEnabled = true,
+            Emission = canClimb ? new Color(1.0f, 0.95f, 0.2f) : new Color(0.2f, 0.9f, 1.0f),
+            EmissionEnergyMultiplier = 2.0f
+        };
+        var eyeL = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.12f, 0.12f) }, MaterialOverride = eyeMat, Position = new Vector3(-0.25f, 0.55f, 0.95f) };
+        var eyeR = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.12f, 0.12f) }, MaterialOverride = eyeMat, Position = new Vector3(0.25f, 0.55f, 0.95f) };
+        bodyNode.AddChild(eyeL);
+        bodyNode.AddChild(eyeR);
+
+        // 3. Tail Segment
+        var tail = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.35f, 0.25f, 0.85f) },
+            MaterialOverride = skinMat,
+            Position = new Vector3(0, 0.35f, -0.95f)
+        };
+        bodyNode.AddChild(tail);
+
+        // 4. Four Articulated Legs (Front-Left, Front-Right, Back-Left, Back-Right)
+        var animal = new SimulatedAnimal
+        {
+            Name = name,
+            Role = role,
+            CanClimbWalls = canClimb,
+            CanBurrow = canBurrow,
+            Position = startPos,
+            InitialPosition = startPos,
+            KinematicBody = new KinematicBodyState(feetPosition: startPos, halfExtents: new SVector3(0.40f, 0.35f, 0.40f)),
+            Velocity = SVector3.Zero,
+            MoveSpeed = moveSpeed,
+            VisualRoot = root,
+            BodyNode = bodyNode,
+            TorsoMesh = torso,
+            HeadMesh = head,
+            TailMesh = tail
+        };
+
+        // Create 4 distinct articulated legs
+        animal.Legs.Add(BuildLeg(bodyNode, new Vector3(-0.42f, 0.35f, 0.45f), isLeft: true, isFront: true, skinMat, clawMat));
+        animal.Legs.Add(BuildLeg(bodyNode, new Vector3(0.42f, 0.35f, 0.45f), isLeft: false, isFront: true, skinMat, clawMat));
+        animal.Legs.Add(BuildLeg(bodyNode, new Vector3(-0.42f, 0.35f, -0.45f), isLeft: true, isFront: false, skinMat, clawMat));
+        animal.Legs.Add(BuildLeg(bodyNode, new Vector3(0.42f, 0.35f, -0.45f), isLeft: false, isFront: false, skinMat, clawMat));
+
+        // 5. Overhead Billboard Label
         var label = new Label3D
         {
             Text = $"{name}\n[SAFE]",
-            Position = new Vector3(0, 1.4f, 0),
+            Position = new Vector3(0, 1.5f, 0),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 14,
             Modulate = Colors.White
         };
         root.AddChild(label);
+        animal.BillboardLabel = label;
 
         AddChild(root);
-
-        var animal = new SimulatedAnimal
-        {
-            Name = name,
-            Role = role,
-            Position = startPos,
-            InitialPosition = startPos,
-            Velocity = SVector3.Zero,
-            VisualRoot = root,
-            BillboardLabel = label,
-            BodyMesh = body
-        };
         _animals.Add(animal);
+    }
+
+    private ArticulatedLeg BuildLeg(
+        Node3D parent,
+        Vector3 hipOffset,
+        bool isLeft,
+        bool isFront,
+        Material limbMat,
+        Material clawMat)
+    {
+        var hip = new Node3D { Position = hipOffset };
+        parent.AddChild(hip);
+
+        // Upper Leg Segment
+        var upper = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.18f, 0.35f, 0.18f) },
+            MaterialOverride = limbMat,
+            Position = new Vector3(0, -0.16f, 0)
+        };
+        hip.AddChild(upper);
+
+        // Knee Pivot
+        var knee = new Node3D { Position = new Vector3(0, -0.32f, 0) };
+        hip.AddChild(knee);
+
+        // Lower Leg Segment
+        var lower = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.14f, 0.32f, 0.14f) },
+            MaterialOverride = limbMat,
+            Position = new Vector3(0, -0.14f, 0)
+        };
+        knee.AddChild(lower);
+
+        // Foot / Claw
+        var foot = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.22f, 0.08f, 0.28f) },
+            MaterialOverride = clawMat,
+            Position = new Vector3(0, -0.28f, 0.08f)
+        };
+        knee.AddChild(foot);
+
+        return new ArticulatedLeg
+        {
+            HipPivot = hip,
+            UpperLeg = upper,
+            KneePivot = knee,
+            LowerLeg = lower,
+            Foot = foot,
+            RestHipOffset = hipOffset,
+            IsLeft = isLeft,
+            IsFront = isFront
+        };
     }
 
     private void SetupPlacementPreview()
@@ -423,12 +798,12 @@ public partial class NaturalHazardProvingGround : Node3D
 
         var panel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(520, 270),
+            CustomMinimumSize = new Vector2(560, 280),
             Position = new Vector2(16, 16)
         };
         var style = new StyleBoxFlat
         {
-            BgColor = new Color(0.08f, 0.10f, 0.14f, 0.88f),
+            BgColor = new Color(0.06f, 0.08f, 0.12f, 0.90f),
             CornerRadiusBottomLeft = 8,
             CornerRadiusBottomRight = 8,
             CornerRadiusTopLeft = 8,
@@ -446,15 +821,15 @@ public partial class NaturalHazardProvingGround : Node3D
 
         var title = new Label
         {
-            Text = "🔬 SCENARIO 03: NATURAL HAZARD SENSING & ANTI-DEN",
+            Text = "🔬 SCENARIO 03: NATURAL HAZARDS, ANTI-DEN & WALL-CLIMBING RIG",
             Modulate = new Color(0.35f, 0.95f, 0.55f)
         };
-        title.AddThemeFontSizeOverride("font_size", 14);
+        title.AddThemeFontSizeOverride("font_size", 13);
         vbox.AddChild(title);
 
         _statusBanner = new Label
         {
-            Text = "STATUS: Normal Clear Weather (No Active Disasters)",
+            Text = "STATUS: Normal Ambient Weather (No Disasters Active)",
             Modulate = new Color(0.85f, 0.95f, 1.0f)
         };
         _statusBanner.AddThemeFontSizeOverride("font_size", 12);
@@ -462,7 +837,7 @@ public partial class NaturalHazardProvingGround : Node3D
 
         _telemetryLabel = new Label
         {
-            Text = "Evaluating wildlife sensory gradients...",
+            Text = "Evaluating articulated animal kinematics & wall adhesion...",
             Modulate = new Color(0.90f, 0.90f, 0.90f)
         };
         _telemetryLabel.AddThemeFontSizeOverride("font_size", 11);
@@ -481,14 +856,16 @@ public partial class NaturalHazardProvingGround : Node3D
         btnTremor.Pressed += TriggerSeismicTremor;
         btnRow.AddChild(btnTremor);
 
+        var btnEnv = new Button { Text = "🗺️ Env Switch [E]" };
+        btnEnv.AddThemeColorOverride("font_color", new Color(0.2f, 0.9f, 1.0f));
+        btnEnv.Pressed += ToggleEnvironment;
+        btnRow.AddChild(btnEnv);
+
         var btnReset = new Button { Text = "🔄 Reset [R]" };
         btnReset.Pressed += ResetScenario;
         btnRow.AddChild(btnReset);
 
-        var btnSwitch = new Button
-        {
-            Text = "🔬 Switch Scene [TAB]"
-        };
+        var btnSwitch = new Button { Text = "🔬 Switch Scene [TAB]" };
         btnSwitch.AddThemeColorOverride("font_color", new Color(0.9f, 0.4f, 1.0f));
         btnSwitch.Pressed += SwitchToScenario01;
         btnRow.AddChild(btnSwitch);
@@ -501,7 +878,7 @@ public partial class NaturalHazardProvingGround : Node3D
         _hotbarLabel = new Label
         {
             Position = new Vector2(16, GetViewport().GetVisibleRect().Size.Y - 42),
-            Text = "Hotbar: [1] Granite  [2] Limestone  [3] Basalt  [4] Sand  [5] Dirt  [6] Water",
+            Text = "Hotbar: [1] Granite  [2] Limestone  [3] Basalt Spire  [4] Sand  [5] Dirt  [6] Water",
             Modulate = new Color(1f, 0.95f, 0.7f)
         };
         _hotbarLabel.AddThemeFontSizeOverride("font_size", 13);
@@ -524,11 +901,11 @@ public partial class NaturalHazardProvingGround : Node3D
         // 1. Step Natural Disaster Engine
         _disasterEngine.StepMicroTick(_tickCount);
 
-        // 2. Dynamic Disaster Effects (Water Level & Dust Particles)
+        // 2. Dynamic Disaster Effects (Water Level & Particles)
         ApplyDisasterEffects();
 
-        // 3. Step Simulated Animal Hazards & Evacuation Kinematics
-        StepAnimals();
+        // 3. Step Articulated Animal Hazards, Kinematics & Leg Motion
+        StepAnimals((float)delta);
 
         // 4. Update Hero Kinematics via AabbVoxelCollider
         if (_cameraController != null)
@@ -553,32 +930,13 @@ public partial class NaturalHazardProvingGround : Node3D
 
     private void ApplyDisasterEffects()
     {
-        if (_disasterEngine.ActiveDisaster == EmergentDisasterType.FlashFlood)
+        if (_disasterEngine.ActiveDisaster == EmergentDisasterType.FlashFlood || _isDamBreached)
         {
-            float waterY = _disasterEngine.FloodWaterLevelY;
-            // Dynamically flood the river wash with real water voxels
-            int intWaterY = (int)MathF.Floor(waterY);
-            bool remeshNeeded = false;
-
-            for (int x = -4; x <= 4; x++)
+            _fluidStepCountdown--;
+            if (_fluidStepCountdown <= 0)
             {
-                for (int z = -14; z <= 14; z++)
-                {
-                    for (int y = GorgeBaseY + 2; y <= intWaterY; y++)
-                    {
-                        var cur = _voxelWorld.GetVoxel(x, y, z);
-                        if (cur.IsAir)
-                        {
-                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
-                            remeshNeeded = true;
-                        }
-                    }
-                }
-            }
-
-            if (remeshNeeded)
-            {
-                RemeshAll();
+                _fluidStepCountdown = 3; // Step fluid cellular dynamics every 3 frames (20 Hz)
+                StepFluidHydrologySimulation();
             }
         }
         else if (_disasterEngine.ActiveDisaster == EmergentDisasterType.SeismicTremor)
@@ -597,14 +955,150 @@ public partial class NaturalHazardProvingGround : Node3D
         }
     }
 
-    private void StepAnimals()
+    private static readonly (int dx, int dz)[] LateralFluidOffsets = new (int, int)[] { (0, 1), (1, 0), (-1, 0), (0, -1) };
+
+    private void StepFluidHydrologySimulation()
+    {
+        bool remeshNeeded = false;
+
+        // 1. If dam is breached, continuous physical discharge from mountain reservoir breach opening (Z = -9, Y = 14)
+        if (_isDamBreached)
+        {
+            for (int x = -2; x <= 2; x++)
+            {
+                if (_voxelWorld.GetVoxel(x, GorgeBaseY + 7, -9).IsAir)
+                {
+                    _voxelWorld.SetVoxel(x, GorgeBaseY + 7, -9, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+                    remeshNeeded = true;
+                }
+            }
+        }
+
+        // 2. Cellular fluid flow: fluid drops down into Air or spreads laterally into lower Air neighbors
+        // Respects authentic U-bend air pockets (fluid cannot enter unvented dome chamber)
+        for (int y = GorgeBaseY + 1; y <= GorgeBaseY + 18; y++)
+        {
+            for (int z = -14; z <= 14; z++)
+            {
+                for (int x = -14; x <= 14; x++)
+                {
+                    var v = _voxelWorld.GetVoxel(x, y, z);
+                    if (!v.IsFluid) continue;
+
+                    // Gravity fall: if cell below is Air and not a sealed air pocket
+                    var below = _voxelWorld.GetVoxel(x, y - 1, z);
+                    if (below.IsAir && !IsInsideActiveAirPocket(x, y - 1, z))
+                    {
+                        _voxelWorld.SetVoxel(x, y - 1, z, v);
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                        remeshNeeded = true;
+                        continue;
+                    }
+
+                    // Lateral spreading down slope / flume into canyon
+                    if (y <= GorgeBaseY + 14)
+                    {
+                        for (int o = 0; o < LateralFluidOffsets.Length; o++)
+                        {
+                            var (dx, dz) = LateralFluidOffsets[o];
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            if (Math.Abs(nx) > 15 || Math.Abs(nz) > 15) continue;
+
+                            var target = _voxelWorld.GetVoxel(nx, y, nz);
+                            if (target.IsAir && !IsInsideActiveAirPocket(nx, y, nz))
+                            {
+                                var targetBelow = _voxelWorld.GetVoxel(nx, y - 1, nz);
+                                if (targetBelow.IsSolid || targetBelow.IsFluid)
+                                {
+                                    _voxelWorld.SetVoxel(nx, y, nz, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 4));
+                                    remeshNeeded = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (remeshNeeded)
+        {
+            RemeshAll();
+        }
+    }
+
+    private bool IsInsideActiveAirPocket(int x, int y, int z)
+    {
+        for (int i = 0; i < _animals.Count; i++)
+        {
+            var a = _animals[i];
+            if (a.CanBurrow && a.ActiveBurrow.Phase == UBendBurrowPhase.OccupyingAirPocket)
+            {
+                int dx = (int)MathF.Round(a.ActiveBurrow.AirPocketDomePos.X);
+                int dy = (int)MathF.Round(a.ActiveBurrow.AirPocketDomePos.Y);
+                int dz = (int)MathF.Round(a.ActiveBurrow.AirPocketDomePos.Z);
+                // Protect the vaulted dome chamber from water entry (trapped air pressure!)
+                if (Math.Abs(x - dx) <= 1 && (y == dy || y == dy + 1) && Math.Abs(z - dz) <= 1)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void StepAnimals(float delta)
     {
         for (int i = 0; i < _animals.Count; i++)
         {
             var animal = _animals[i];
 
-            // Evaluate dynamic sensory hazard gradient
-            var sensor = CreatureHazardSensor.EvaluateHazard(animal.Position, _disasterEngine, _voxelWorld);
+            // 1. Subterranean U-Bend Diving Bell Burrow Excavation
+            if (animal.CanBurrow)
+            {
+                bool isPeril = _isDamBreached || _disasterEngine.IsActive;
+                if (isPeril)
+                {
+                    if (animal.ActiveBurrow.Phase == UBendBurrowPhase.Unexcavated)
+                    {
+                        animal.ActiveBurrow = InvertedUBendBurrow.CreatePlan(
+                            new SVector3(animal.Position.X, animal.Position.Y, animal.Position.Z),
+                            new SVector3(1, 0, 0)
+                        );
+                    }
+
+                    if (animal.ActiveBurrow.Phase != UBendBurrowPhase.OccupyingAirPocket)
+                    {
+                        bool excavated = animal.ActiveBurrow.StepExcavation(_voxelWorld);
+                        if (excavated) RemeshAll();
+                    }
+
+                    if (animal.ActiveBurrow.Phase == UBendBurrowPhase.OccupyingAirPocket)
+                    {
+                        // Safely hunkered inside the vaulted dry air pocket!
+                        animal.KinematicBody.Position = animal.ActiveBurrow.AirPocketDomePos;
+                        animal.Position = animal.KinematicBody.Position;
+                        animal.Velocity = SVector3.Zero;
+                        animal.KinematicBody.Velocity = SVector3.Zero;
+                        animal.VisualRoot.Position = new Vector3(animal.Position.X, animal.Position.Y, animal.Position.Z);
+                        animal.BillboardLabel.Text = $"{animal.Name}\n[SAFE IN U-BEND AIR POCKET]\nTrapped Air Bubble Intact";
+                        animal.BillboardLabel.Modulate = new Color(0.2f, 0.95f, 0.4f);
+                        continue;
+                    }
+                }
+            }
+
+            // Evaluate dynamic sensory hazard gradient with wall-climbing capability
+            bool isInAir = animal.CanBurrow && animal.ActiveBurrow.Phase == UBendBurrowPhase.OccupyingAirPocket;
+            var sensor = CreatureHazardSensor.EvaluateHazard(
+                animal.Position,
+                _disasterEngine,
+                _voxelWorld,
+                canClimbWalls: animal.CanClimbWalls,
+                canBurrow: animal.CanBurrow,
+                isInAirPocket: isInAir
+            );
             animal.LastSensor = sensor;
 
             // Apply Anti-Den Evacuation Kinematics
@@ -614,27 +1108,86 @@ public partial class NaturalHazardProvingGround : Node3D
             animal.Velocity = vel;
             animal.State = state;
 
-            // Integrate velocity into position
-            animal.Position += animal.Velocity * (1.0f / 60.0f);
+            // Authoritative Swept Kinematics (Mandatory AabbVoxelCollider Invariant)
+            var inputIntent = new KinematicInput(
+                moveDirection: new System.Numerics.Vector2(vel.X, vel.Z),
+                jump: false, // Swept kinematics automatically steps up 1m ledges
+                dive: false,
+                moveSpeed: animal.MoveSpeed,
+                jumpVelocity: 4.5f,
+                gravity: 18.0f // TRUE UNBREAKABLE GRAVITY ALWAYS ACTIVE
+            );
+            AabbVoxelCollider.Step(_voxelWorld, ref animal.KinematicBody, in inputIntent);
 
-            // Ground clamping: ensure creature stays on surface
-            int vx = (int)MathF.Floor(animal.Position.X);
-            int vz = (int)MathF.Floor(animal.Position.Z);
-            int groundY = FindSurfaceY(vx, vz, (int)animal.Position.Y + 3, GorgeBaseY);
-            if (animal.Position.Y < groundY + 1.0f)
+            // Controlled vertical wall climbing: only while touching wall and below spire crest (Y < 27.0m)
+            if (sensor.IsClimbingWall && vel.Y > 0.1f && animal.KinematicBody.Position.Y < 27.0f)
             {
-                animal.Position.Y = groundY + 1.0f;
-                if (animal.Velocity.Y < 0.0f) animal.Velocity.Y = 0.0f;
+                animal.KinematicBody.Velocity.Y = Math.Clamp(vel.Y, 0.0f, 3.2f);
+                animal.KinematicBody.Position.Y += animal.KinematicBody.Velocity.Y * (1.0f / 60.0f);
             }
+            else if (animal.KinematicBody.Position.Y >= 27.0f)
+            {
+                // Reached spire crest / natural arch: zero upward velocity so animal lands firmly on top
+                if (animal.KinematicBody.Velocity.Y > 0.0f)
+                {
+                    animal.KinematicBody.Velocity.Y = 0.0f;
+                }
+            }
+
+            animal.Position = animal.KinematicBody.Position;
+            animal.Velocity = animal.KinematicBody.Velocity;
 
             // Sync visual Godot node
             animal.VisualRoot.Position = new Vector3(animal.Position.X, animal.Position.Y, animal.Position.Z);
 
+            // Animate 4 articulated legs & body orientation
+            float currentSpeed = new Vector2(animal.Velocity.X, animal.Velocity.Z).Length();
+            if (sensor.IsClimbingWall) currentSpeed = MathF.Abs(animal.Velocity.Y);
+
+            animal.WalkPhase += delta * currentSpeed * 4.2f;
+
+            if (sensor.IsClimbingWall)
+            {
+                // Pitch body upward along vertical wall face ($75^\circ$)
+                animal.BodyNode.RotationDegrees = new Vector3(-75.0f, 0, 0);
+            }
+            else
+            {
+                // Align yaw with horizontal travel direction
+                if (animal.Velocity.X * animal.Velocity.X + animal.Velocity.Z * animal.Velocity.Z > 0.04f)
+                {
+                    float targetYaw = Mathf.Atan2(animal.Velocity.X, animal.Velocity.Z);
+                    animal.BodyNode.Rotation = new Vector3(0, targetYaw, 0);
+                }
+                else
+                {
+                    animal.BodyNode.RotationDegrees = Vector3.Zero;
+                }
+            }
+
+            // Animate each of the 4 articulated legs
+            for (int l = 0; l < animal.Legs.Count; l++)
+            {
+                animal.Legs[l].Animate(animal.WalkPhase, currentSpeed, sensor.IsClimbingWall, Vector3.Up);
+            }
+
+            // Tail sway
+            animal.TailMesh.RotationDegrees = new Vector3(
+                0,
+                Mathf.Sin(animal.WalkPhase * 0.7f) * 18.0f,
+                0
+            );
+
             // Update billboard badge
             if (sensor.IsInSafeZone || sensor.HazardUrgency <= 0.05f)
             {
-                animal.BillboardLabel.Text = $"{animal.Name}\n[SAFE ON HIGH GROUND]";
+                animal.BillboardLabel.Text = $"{animal.Name}\n[SAFE ON HIGH SUMMIT]";
                 animal.BillboardLabel.Modulate = new Color(0.3f, 0.95f, 0.4f);
+            }
+            else if (sensor.IsClimbingWall)
+            {
+                animal.BillboardLabel.Text = $"{animal.Name}\n[🧗 CLIMBING VERTICAL SPIRE FACE (+Y: {animal.Position.Y:F1}m)]\nUrgency: {sensor.HazardUrgency * 100:F0}%";
+                animal.BillboardLabel.Modulate = new Color(0.15f, 0.95f, 1.0f);
             }
             else
             {
@@ -692,22 +1245,23 @@ public partial class NaturalHazardProvingGround : Node3D
 
     private void UpdateTelemetry()
     {
+        string envName = _currentEnvironmentIndex == 0 ? "Twin Spire Canyon Chasm" : "Stepped Quarry Terraces";
         string disasterStatus = _disasterEngine.ActiveDisaster switch
         {
             EmergentDisasterType.FlashFlood => $"🌊 FLASH FLOOD ACTIVE | Water Y: {_disasterEngine.FloodWaterLevelY:F2}m (Peak: {PeakFloodWaterLevelY:F1}m)",
             EmergentDisasterType.SeismicTremor => $"🌋 SEISMIC TREMOR ACTIVE | Tremor Amp: {_disasterEngine.TremorAmplitude:F2}g (Overhang Risk)",
-            _ => "☀️ CLEAR / IDLE | No active disasters (Press [F] or [T])"
+            _ => $"☀️ CLEAR / AMBIENT | Env: {envName} (Press [F], [T] or [E])"
         };
         _statusBanner.Text = disasterStatus;
 
-        string tele = $"Discrete Tick: {_tickCount} | Seed: {WorldSeed}\n";
+        string tele = $"Discrete Tick: {_tickCount} | Seed: {WorldSeed} | Env: {envName}\n";
         for (int i = 0; i < _animals.Count; i++)
         {
             var a = _animals[i];
-            string safeStr = a.LastSensor.IsInSafeZone ? "SAFE" : "EVACUATING";
+            string safeStr = a.LastSensor.IsInSafeZone ? "SAFE" : (a.LastSensor.IsClimbingWall ? "🧗 CLIMBING WALL" : "EVACUATING");
             tele += $"• {a.Name} [{a.Role}]: Pos=({a.Position.X:F1}, {a.Position.Y:F1}, {a.Position.Z:F1}) | {safeStr} | Urgency={a.LastSensor.HazardUrgency * 100:F0}%\n";
         }
-        tele += $"\nHotbar Selected: {_palette[_paletteIndex].name} | Controls: [F] Flood, [T] Tremor, [R] Reset, [TAB] Switch";
+        tele += $"\nHotbar: {_palette[_paletteIndex].name} | Controls: [F] Flood, [T] Tremor, [E] Env Switch, [R] Reset, [TAB] Scene";
         _telemetryLabel.Text = tele;
     }
 
@@ -722,6 +1276,9 @@ public partial class NaturalHazardProvingGround : Node3D
                     break;
                 case Key.T:
                     TriggerSeismicTremor();
+                    break;
+                case Key.E:
+                    ToggleEnvironment();
                     break;
                 case Key.R:
                     ResetScenario();
@@ -753,14 +1310,31 @@ public partial class NaturalHazardProvingGround : Node3D
 
     public void TriggerFlashFlood()
     {
-        GD.Print("[NaturalHazardProvingGround] Triggering emergent Flash Flood disaster!");
+        GD.Print("[NaturalHazardProvingGround] Triggering emergent Mountain Lake Dam Breach & Flood!");
         _disasterEngine.TriggerDisaster(
             EmergentDisasterType.FlashFlood,
-            intensity: 0.85f,
-            durationSeconds: 45.0f,
+            intensity: 0.95f,
+            durationSeconds: 60.0f,
             currentTick: _tickCount,
             baselineWaterY: BaselineWaterLevelY,
             peakWaterY: PeakFloodWaterLevelY);
+
+        BreachDamWall();
+    }
+
+    public void BreachDamWall()
+    {
+        _isDamBreached = true;
+        // Rupture the central sandstone dam wall at Z = -10, X = -2..2, Y = 10..18
+        for (int x = -2; x <= 2; x++)
+        {
+            for (int y = GorgeBaseY + 2; y <= GorgeBaseY + 10; y++)
+            {
+                _voxelWorld.SetVoxel(x, y, -10, CoreVoxel.Air);
+            }
+        }
+        RemeshAll();
+        GD.Print("[NaturalHazardProvingGround] DAM BREACHED! Elevated mountain reservoir releasing water into canyon flume!");
     }
 
     public void TriggerSeismicTremor()
@@ -768,38 +1342,39 @@ public partial class NaturalHazardProvingGround : Node3D
         GD.Print("[NaturalHazardProvingGround] Triggering emergent Seismic Tremor disaster!");
         _disasterEngine.TriggerDisaster(
             EmergentDisasterType.SeismicTremor,
-            intensity: 0.90f,
+            intensity: 0.92f,
             durationSeconds: 35.0f,
             currentTick: _tickCount);
+    }
+
+    public void ToggleEnvironment()
+    {
+        _currentEnvironmentIndex = (_currentEnvironmentIndex + 1) % 2;
+        GD.Print($"[NaturalHazardProvingGround] Toggling environment to index {_currentEnvironmentIndex}!");
+        ResetScenario();
+        GenerateActiveEnvironment();
     }
 
     public void ResetScenario()
     {
         GD.Print("[NaturalHazardProvingGround] Resetting scenario & wildlife positions.");
         _disasterEngine = new NaturalDisasterEngine();
+        _isDamBreached = false;
+        GenerateActiveEnvironment();
 
-        // Clear flooded water voxels in wash
-        for (int x = -4; x <= 4; x++)
-        {
-            for (int z = -14; z <= 14; z++)
-            {
-                for (int y = GorgeBaseY + 2; y <= GorgeBaseY + 10; y++)
-                {
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
-                }
-            }
-        }
-        RemeshAll();
-
-        // Reset animal positions & velocities
+        // Reset animal positions, velocities & leg gait
         for (int i = 0; i < _animals.Count; i++)
         {
             var a = _animals[i];
             a.Position = a.InitialPosition;
             a.Velocity = SVector3.Zero;
+            a.KinematicBody = new KinematicBodyState(feetPosition: a.InitialPosition, halfExtents: new SVector3(0.40f, 0.35f, 0.40f));
             a.State = RealizedBehaviorState.Idle;
             a.LastSensor = CreatureHazardSensorState.Safe;
+            a.ActiveBurrow = InvertedUBendBurrow.None;
+            a.WalkPhase = 0.0f;
             a.VisualRoot.Position = new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+            a.BodyNode.RotationDegrees = Vector3.Zero;
             a.BillboardLabel.Text = $"{a.Name}\n[SAFE]";
             a.BillboardLabel.Modulate = Colors.White;
         }
@@ -843,6 +1418,14 @@ public partial class NaturalHazardProvingGround : Node3D
                 // Delete / Mine Voxel
                 var (mx, my, mz) = (hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                 _voxelWorld.SetVoxel(mx, my, mz, CoreVoxel.Air);
+
+                // If user pickaxe ruptures the sandstone retaining dam at Z = -10
+                if (mz == -10 && Math.Abs(mx) <= 4 && my >= GorgeBaseY + 2 && my <= GorgeBaseY + 18)
+                {
+                    _isDamBreached = true;
+                    GD.Print("[NaturalHazardProvingGround] DAM BREACHED BY PICKAXE! Water cascading down flume!");
+                }
+
                 RemeshAll();
             }
             else if (button == MouseButton.Right)
@@ -871,7 +1454,7 @@ public partial class NaturalHazardProvingGround : Node3D
         }
         else if (_autoCaptureFrameCountdown == 85)
         {
-            // Mid-flood: animals fleeing along +Y gradient to high ground
+            // Mid-flood: lizards scaling sheer vertical basalt spires with articulated legs
             CaptureScreenshot("screenshot_hazard_02_flood_evac.png");
             ResetScenario();
             TriggerSeismicTremor();
@@ -884,7 +1467,7 @@ public partial class NaturalHazardProvingGround : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[NaturalHazardProvingGround] Proof harvest complete. Exiting cleanly.");
+            GD.Print("[NaturalHazardProvingGround] Multi-stage proof harvest complete. Exiting cleanly.");
             GetTree().Quit(0);
         }
     }

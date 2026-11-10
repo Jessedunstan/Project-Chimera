@@ -37,6 +37,17 @@ public sealed class DynamicCreatureStateMachine
     /// </summary>
     public bool IsBurrowingSpecies { get; set; } = false;
 
+    /// <summary>
+    /// Gets or sets whether this species has wall-climbing adhesion (e.g. Lizards, Dropbugs, Spiders).
+    /// Allows scaling 90-degree vertical cliff faces and rock spires.
+    /// </summary>
+    public bool CanClimbWalls { get; set; } = false;
+
+    /// <summary>
+    /// Inverted U-bend diving bell burrow state for burrowing species (Badgers, Foxes, Troglodytes).
+    /// </summary>
+    public InvertedUBendBurrow ActiveBurrow = InvertedUBendBurrow.None;
+
     public UnmanagedCreatureMemory Memory;
     public ZeroAllocPathfinderSteering Steering { get; } = new();
 
@@ -174,7 +185,34 @@ public sealed class DynamicCreatureStateMachine
         bool hasActiveHazard = disasterEngine != null && disasterEngine.IsActive;
         if (hasActiveHazard)
         {
-            var sensorState = CreatureHazardSensor.EvaluateHazard(Position, disasterEngine!, voxelVolume);
+            bool inAirPocket = IsBurrowingSpecies &&
+                               ActiveBurrow.Phase == UBendBurrowPhase.OccupyingAirPocket &&
+                               (voxelVolume is VoxelWorld vw) &&
+                               ActiveBurrow.EvaluateAirPocketSafety(vw, disasterEngine!.FloodWaterLevelY);
+
+            var sensorState = CreatureHazardSensor.EvaluateHazard(
+                Position,
+                disasterEngine!,
+                voxelVolume,
+                CanClimbWalls,
+                canBurrow: IsBurrowingSpecies,
+                isInAirPocket: inAirPocket);
+
+            if (IsBurrowingSpecies && !inAirPocket && voxelVolume is VoxelWorld vWorld)
+            {
+                if (ActiveBurrow.Phase == UBendBurrowPhase.Unexcavated)
+                {
+                    ActiveBurrow = InvertedUBendBurrow.CreatePlan(Position, new Vector3(1, 0, 0));
+                }
+                ActiveBurrow.StepExcavation(vWorld);
+                if (ActiveBurrow.Phase == UBendBurrowPhase.OccupyingAirPocket)
+                {
+                    Position = ActiveBurrow.AirPocketDomePos;
+                    Velocity = Vector3.Zero;
+                    State = RealizedBehaviorState.Idle;
+                    return;
+                }
+            }
 
             if (!sensorState.IsInSafeZone && sensorState.HazardUrgency > 0.05f)
             {
@@ -188,7 +226,7 @@ public sealed class DynamicCreatureStateMachine
             }
             else if (State == RealizedBehaviorState.ShelterSeeking && sensorState.IsInSafeZone)
             {
-                // Successfully reached high ground or safe zone
+                // Successfully reached high ground or safe air pocket
                 State = RealizedBehaviorState.Idle;
             }
         }

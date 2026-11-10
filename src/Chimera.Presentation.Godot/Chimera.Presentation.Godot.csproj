@@ -11,5 +11,15 @@
     <ProjectReference Include="..\Chimera.Narrative\Chimera.Narrative.csproj" />
     <ProjectReference Include="..\Staging\UnifiedPhysics\Chimera.Staging.UnifiedPhysics.csproj" />
     <ProjectReference Include="..\Staging\RainWorldEcology\RainWorldEcology.csproj" />
+    <ProjectReference Include="..\Staging\CavernFlora\Chimera.Staging.CavernFlora.csproj" />
+    <ProjectReference Include="..\Staging\VoxelFracture\Chimera.Staging.VoxelFracture.csproj" />
+    <ProjectReference Include="..\Staging\SubterraneanFauna\Chimera.Staging.SubterraneanFauna.csproj" />
+    <ProjectReference Include="..\Staging\FogOfWar\Chimera.Staging.FogOfWar.csproj" />
+    <ProjectReference Include="..\Staging\RimWorldPsychology\RimWorldPsychology.csproj" />
+    <ProjectReference Include="..\Staging\AssetStudio\Chimera.Staging.AssetStudio.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Staging\DwarfFortress\Thermal\*.cs" Link="Staging\Thermal\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

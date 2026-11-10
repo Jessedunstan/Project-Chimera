@@ -2,26 +2,24 @@
 title: "Application Block Diagram & Class Hierarchy"
 category: "architecture"
 status: "stable"
-last_updated: "2026-10-27"
+last_updated: "2026-11-10"
 owner_role: "reference-coordinator"
 source_files:
   - "src/Chimera.Core/Voxels/VoxelWorld.cs"
   - "src/Chimera.Core/Navigation/VoxelPathfinder.cs"
   - "src/Chimera.Core/Physics/AabbVoxelCollider.cs"
+  - "src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs"
+  - "src/Chimera.Core/Macro/Geology/DfStructuralIntegrityScanner.cs"
   - "src/Chimera.Core/Ecology/Realization/EcologyRealizer.cs"
-  - "src/Chimera.Core/Ecology/Realization/ShelterEvacuationController.cs"
   - "src/Chimera.Core/Presentation/DoubleBufferedSnapshot.cs"
   - "src/Chimera.Core/Macro/Anatomy/DfBodyPartAnatomy.cs"
   - "src/Chimera.Core/Macro/Mechanisms/DfMechanicalPowerGrid.cs"
   - "src/Chimera.Core/Macro/Atmosphere/DfAtmosphericWeatherEngine.cs"
   - "src/Chimera.Core/Macro/Hydrology/DfFluvialBasinEngine.cs"
-  - "src/Chimera.Core/Macro/Engineering/DfBridgeEngine.cs"
-  - "src/Chimera.Core/Macro/Beasts/DfBeastGenerator.cs"
-  - "src/Chimera.Core/Macro/Metallurgy/DfMetallurgyEngine.cs"
-  - "src/Chimera.Core/Macro/Brewing/DfBrewingEngine.cs"
-  - "src/Chimera.Core/Macro/Diplomacy/DfTradeAndDiplomacyEngine.cs"
   - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"
   - "src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs"
+  - "src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelSliceCapRenderer.cs"
+  - "src/Chimera.Presentation.Godot/Scripts/Scenes/DesignLabWorld.cs"
 depends_on:
   - "wiki/architecture/model_view_isolation.md"
 ---
@@ -40,11 +38,14 @@ Project Chimera strictly enforces pure separation between the deterministic simu
 flowchart TD
     subgraph PresentationContainer["Chimera.Presentation.Godot (View & Input)"]
         MW["MainWorld.cs (Bootstrap & Scene Orchestrator)"]
-        VWP["VoxelWorldPresentation.cs (Mesh Instances & Material)"]
-        CC["CameraController.cs (RTS & Hero Orbit/First-Person)"]
-        GVM["GreedyVoxelMesher.cs (Client Mesh Generation)"]
+        VWP["VoxelWorldPresentation.cs (Mesh Instances & Chunk Nodes)"]
+        VSC["VoxelSliceCapRenderer.cs (Solid Cutaway Top Caps & Darkening)"]
+        FIP["FluidImmersionPresenter.cs (Full-Screen Immersion & Breath HUD)"]
+        CC["CameraController.cs (RTS & Hero First/Third-Person)"]
+        GVM["GreedyVoxelMesher.cs (Client Dual-Surface Meshing)"]
         VR["VoxelRaycast.cs (Interactive Mining & Placing DDA)"]
-        Shaders["voxel_terrain.gdshader (Thermal, Biolum, Chromatic)"]
+        Shaders["voxel_terrain.gdshader & voxel_fluid.gdshader (cull_back, Thermal, Depth-Fade)"]
+        DLW["DesignLabWorld.cs (3D Interactive Proving Ground Viewport)"]
     end
 
     subgraph ThreadBoundary["Lock-Free Concurrency Boundary"]
@@ -55,25 +56,36 @@ flowchart TD
         VW["VoxelWorld.cs\n(Sparse 16x16x16 Chunk Manager)"]
         VP["VoxelPathfinder.cs\n(3D A* Euclidean Grid Navigation)"]
         AVC["AabbVoxelCollider.cs\n(Swept 60Hz Kinematic Collisions)"]
-        ER["EcologyRealizer.cs\n(Predator/Prey/Scavenger Behaviors)"]
-        SEC["ShelterEvacuationController.cs\n(Den Lockdown & Flood Refuge)"]
-        EHC["EnvironmentalHazardCycle.cs\n(Rain World Cycle & Downpour)"]
-        GSG["GeologicalStratigraphyGenerator.cs\n(4-Tier DF Seeded Stratigraphy)"]
+        UKSE["UniversalKineticStrikerEngine.cs\n(Physical Striker Kinetic & Fracture Tensors)"]
+        DSIS["DfStructuralIntegrityScanner.cs\n(Cantilever Overhang Stress & Cave-Ins)"]
+        DPHE["DfPressurizedHydrologyEngine.cs\n(Hydrostatic Head Pressure & Dam Blowouts)"]
+        ER["EcologyRealizer.cs\n(Autonomous Food Webs & Threat Memory)"]
+        NHS["NaturalHazardSensing\n(Flood High-Ground Ascent & Tremor Evacuation)"]
+        GSG["GeologicalStratigraphyGenerator.cs\n(DF Cavern Stratigraphy & Biomes)"]
         HL["HistoricalLedger.cs\n(Native Memory Unmanaged Chronicle)"]
         SME["SliderMathEngine & ReactionMatrix.cs\n(Thermodynamics & Scaling)"]
     end
 
+    subgraph ToolchainContainer["Standalone Toolchain (Pure C#)"]
+        CCLI["ChimeraCartographer (CLI & GUI)\n(Chunkbase/Amidst Seed Parity, 24k chunks/sec)"]
+    end
+
     %% Flow connections
+    CCLI -->|Direct Zero-Alloc Sampling| GSG
+    CCLI -->|Evaluates Caverns & Spires| CRC["CavernRegionCarver.cs"]
     MW -->|Polls current snapshot| DBS
     MW -->|Raycasts against| VW
+    MW -->|Renders cutaway caps via| VSC
+    MW -->|Samples fluid hazards via| FIP
     SimulationContainer -->|Publishes completed tick| DBS
     MW -->|Renders chunks via| VWP
-    VWP -->|Applies shader| Shaders
+    VWP -->|Applies shaders| Shaders
     VW -->|Voxel collision checks| AVC
     VW -->|Cell query & walkable floor| VP
+    VW -->|Evaluates structural integrity| DSIS
+    VW -->|Steps hydrostatic fluid cells| DPHE
     ER -->|Dispatches movement & flee| VP
-    ER -->|Queries den refuge| SEC
-    SEC -->|Checks downpour state| EHC
+    ER -->|Evaluates flood/tremor gradients| NHS
 ```
 
 ---
@@ -190,28 +202,31 @@ classDiagram
         +StepPhysics(world, dt, gravity) float
     }
 
-    %% Ecology & Realization Subsystem
+    %% Ecology & Natural Hazard Sensing Subsystem (Anti-Den Mandate Incident #020)
     class EcologyRealizer {
         -RealizedBehaviorState[] _internalStates
         +float HuntingHungerThreshold
         +float PerceptionRadius
-        +EvaluateCreatureTick(ref CreatureAgent agent, ReadOnlySpan~CreatureAgent~ others, in EnvironmentalHazardCycle cycle) RealizedBehaviorState
-        +IsShelterSeekingPhase(in EnvironmentalHazardCycle cycle)$ bool
+        +EvaluateCreatureTick(ref CreatureAgent agent, ReadOnlySpan~CreatureAgent~ others, in NaturalHazardGradient hazard) RealizedBehaviorState
+        +SenseHazardGradient(in NaturalHazardGradient hazard, Vector3 position)$ Vector3
     }
 
-    class ShelterEvacuationController {
-        -List~ShelterDen~ _dens
-        +RegisterDen(ShelterDen den) void
-        +RequestEvacuation(ulong entityId, Vector3 entityPos, float massKg, out ShelterDen? den) bool
-        +TryExit(ulong entityId, out ShelterDen? den) bool
-        +EnforceLockdown() void
+    class NaturalHazardSensingEngine {
+        +float FloodWaterElevation
+        +float TremorIntensity
+        +Vector3 CalculateEscapeVector(Vector3 entityPos, HazardType hazardKind)
+        +EvaluateOverhangInstability(VoxelWorld world, Vector3 entityPos) float
     }
 
-    class EnvironmentalHazardCycle {
-        +int CycleDurationSeconds
-        +RainHazardPhase CurrentPhase
-        +bool SheltersLocked
-        +StepCycle(float dt) void
+    class DfPressurizedHydrologyEngine {
+        +StepHydrology(VoxelWorld world, ulong tick) void
+        +InjectFluid(int x, int y, int z, byte fluidLevel) bool
+        +GetFluidPressure(int x, int y, int z) byte
+    }
+
+    class DfStructuralIntegrityScanner {
+        +ScanChunkStability(VoxelWorld world, ChunkCoord coord) StabilityReport
+        +TriggerCollapseIfUnsupported(VoxelWorld world, int x, int y, int z) bool
     }
 
     %% Dwarf Fortress Macro Subsystems
@@ -554,8 +569,8 @@ classDiagram
     VoxelPathfinder ..> PathResult : Produces
     AabbVoxelCollider --> IVoxelVolume : Sweeps voxels
     AabbVoxelCollider ..> KinematicBodyState : Updates
-    EcologyRealizer ..> EnvironmentalHazardCycle : Evaluates
-    ShelterEvacuationController ..> EnvironmentalHazardCycle : Responds to
+    EcologyRealizer ..> NaturalHazardSensingEngine : Queries hazard vectors
+    DfPressurizedHydrologyEngine ..> VoxelWorld : Advances continuous 0-7 fluid flow
     DfAnatomicalDamageEvaluator ..> DfBodyPartAnatomy : Updates
     DfMechanicalPowerGrid ..> DfSubterraneanHydrologyEngine : Pumps fluid
     DfStructuralIntegrityScanner ..> VoxelWorld : Evaluates support & executes collapses
@@ -590,14 +605,26 @@ classDiagram
         -GreedyVoxelMesher _mesher
         -DoubleBufferedSnapshot~WorldRenderSnapshot~ _snapshotBuffer
         -VoxelWorldPresentation _voxelPresentation
+        -VoxelSliceCapRenderer _sliceCapRenderer
+        -FluidImmersionPresenter _fluidImmersionPresenter
         -CameraController _cameraController
-        -EnvironmentalHazardCycle _hazardCycle
-        -ShelterEvacuationController _evacuationController
+        -NaturalHazardSensingEngine _hazardSensing
         -EcologyRealizer _ecologyRealizer
         +override _Ready() void
         +override _Process(double delta) void
         -SetupEnvironment() void
         -HandleMiningInteraction() void
+    }
+
+    class VoxelSliceCapRenderer {
+        -MeshInstance3D _capMeshInstance
+        +UpdateSliceCap(VoxelWorld world, int sliceY) void
+        +ClearCapMesh() void
+    }
+
+    class FluidImmersionPresenter {
+        +DoubleBufferedSnapshot~WorldRenderSnapshot~ SnapshotBuffer
+        +override _Process(double delta) void
     }
 
     class VoxelWorldPresentation {
@@ -619,6 +646,8 @@ classDiagram
     }
 
     MainWorld --> VoxelWorldPresentation
+    MainWorld --> VoxelSliceCapRenderer
+    MainWorld --> FluidImmersionPresenter
     MainWorld --> CameraController
     MainWorld --> GreedyVoxelMesher
     VoxelWorldPresentation --> GreedyVoxelMesher

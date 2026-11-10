@@ -43,6 +43,7 @@ flowchart TD
 | **Lock-Free Snapshots** | Communication across threads occurs strictly through `DoubleBufferedSnapshot<T>` using `Interlocked.Exchange`. | Verified by `ContractsAndArchitectureTests` and `AllocationInvariantTests`. |
 | **Voxel Primacy** | Physical structures exist exclusively as discrete voxels in `VoxelWorld`; floating primitive `BoxMesh` shelters are forbidden. | Verified by `SpatialAndBridgeSentinelTests`. |
 | **Presentation Coverage** | Every Core subsystem namespace must be audited and tracked in `wiki/presentation/presentation_coverage_matrix.md`. | Audited by `scripts/audit_bridge_coverage.ps1` and `SpatialAndBridgeSentinelTests`. |
+| **Autonomous Readiness Audit** | Design Labs must run automated presentation-simulation parity audits mapping all sim states to visual shaders/meshes/overlays (not just text HUD). | Enforced by `PresentationSimulationParityTests` and in-engine visual audits. |
 
 ---
 

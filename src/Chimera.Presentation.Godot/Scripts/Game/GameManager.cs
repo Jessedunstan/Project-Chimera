@@ -33,11 +33,13 @@ public static class GameManager
     }
 
     /// <summary>
-    /// Returns to the main menu.
+    /// Returns to the main menu, ensuring mouse cursor is visible and scene tree is unpaused.
     /// </summary>
     public static void ReturnToMainMenu(SceneTree tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
+        tree.Paused = false;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
         tree.ChangeSceneToFile("res://Scenes/MainMenu.tscn");
     }
 }

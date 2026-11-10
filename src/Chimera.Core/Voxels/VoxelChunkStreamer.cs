@@ -46,18 +46,21 @@ public sealed class VoxelChunkStreamer
         int r = _config.RenderDistanceChunks;
         int rSq = r * r;
 
-        // Precompute all relative (dx, dy, dz) offsets within render distance
-        // Covers vertical range [-8 to 8] which encompasses all subterranean caverns and surface stratigraphy
+        // Precompute all relative (dx, dy, dz) offsets within render distance using ellipsoidal vertical falloff
+        // Center chunks: full depth caverns and surface sky are active (dy = -6 to +6).
+        // Perimeter chunks: vertical range narrows to surface terrain (dy = -2 to +2), preventing 3,700+ chunk bloat.
         var offsetsList = new List<RelativeChunkOffset>();
         for (int dx = -r; dx <= r; dx++)
         {
             for (int dz = -r; dz <= r; dz++)
             {
-                if ((dx * dx) + (dz * dz) <= rSq)
+                int horizDistSq = (dx * dx) + (dz * dz);
+                if (horizDistSq <= rSq)
                 {
-                    for (int dy = -8; dy <= 8; dy++)
+                    int maxDy = Math.Max(2, (int)MathF.Round(MathF.Sqrt(Math.Max(0, rSq - horizDistSq)) * 0.75f));
+                    for (int dy = -maxDy; dy <= maxDy; dy++)
                     {
-                        int metric = (dx * dx) + (dz * dz) + (Math.Abs(dy) * 2);
+                        int metric = horizDistSq + (Math.Abs(dy) * 4);
                         offsetsList.Add(new RelativeChunkOffset(dx, dy, dz, metric));
                     }
                 }

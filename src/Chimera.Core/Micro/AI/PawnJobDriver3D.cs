@@ -171,6 +171,61 @@ public sealed class PawnJobDriver3D
     }
 
     /// <summary>
+    /// Cancels all queued Architect designations within the specified 3D bounding box (inclusive).
+    /// If the active order falls within the box, cancels the active job and returns to Idle.
+    /// Returns the number of cancelled designations. Zero steady-state heap allocations.
+    /// </summary>
+    public int CancelDesignationsInBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        int cancelled = 0;
+
+        // Check active order
+        if (IsArchitectWorkJob &&
+            ActiveOrder.TargetX >= minX && ActiveOrder.TargetX <= maxX &&
+            ActiveOrder.TargetY >= minY && ActiveOrder.TargetY <= maxY &&
+            ActiveOrder.TargetZ >= minZ && ActiveOrder.TargetZ <= maxZ)
+        {
+            CurrentJob = PawnJobKind.Idle;
+            ActiveOrder = default;
+            IsInteractingAtGoal = false;
+            Locomotion.CancelPath();
+            cancelled++;
+        }
+
+        // Compact ring buffer
+        if (_orderCount > 0)
+        {
+            int validCount = 0;
+            Span<ArchitectDesignationOrder> temp = stackalloc ArchitectDesignationOrder[_orderCount];
+            for (int i = 0; i < _orderCount; i++)
+            {
+                int idx = (_orderHead + i) % MaxQueuedOrders;
+                var ord = _orderBuffer[idx];
+                if (ord.TargetX >= minX && ord.TargetX <= maxX &&
+                    ord.TargetY >= minY && ord.TargetY <= maxY &&
+                    ord.TargetZ >= minZ && ord.TargetZ <= maxZ)
+                {
+                    cancelled++;
+                }
+                else
+                {
+                    temp[validCount++] = ord;
+                }
+            }
+
+            _orderHead = 0;
+            _orderTail = validCount % MaxQueuedOrders;
+            _orderCount = validCount;
+            for (int i = 0; i < validCount; i++)
+            {
+                _orderBuffer[i] = temp[i];
+            }
+        }
+
+        return cancelled;
+    }
+
+    /// <summary>
     /// Evaluates need urgencies, mental state, and queued Architect designations to determine the highest priority job.
     /// </summary>
     public PawnJobKind EvaluateHighestPriorityJob(
@@ -288,7 +343,68 @@ public sealed class PawnJobDriver3D
         }
 
         standPosition = bestStand;
-        return found;
+        if (found)
+        {
+            return true;
+        }
+
+        // Autonomous Scaffolding Fallback: if block is elevated out of reach, find an adjacent position to place temporary scaffolding
+        return TryResolveScaffoldPlacement(volume, targetX, targetY, targetZ, pawnCurrentPosition, out _, out standPosition);
+    }
+
+    /// <summary>
+    /// Checks whether an elevated target block can be reached via temporary scaffolding,
+    /// returning the scaffolding placement coordinate (scaffoldCoord) and the stand position on top.
+    /// </summary>
+    public static bool TryResolveScaffoldPlacement(
+        IVoxelVolume volume,
+        int targetX,
+        int targetY,
+        int targetZ,
+        Vector3 pawnCurrentPosition,
+        out Vector3 scaffoldCoord,
+        out Vector3 standPosition)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        scaffoldCoord = Vector3.Zero;
+        standPosition = Vector3.Zero;
+
+        // Search adjacent cardinal offsets for a floor block below target
+        (int dx, int dz)[] cardinals = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        for (int i = 0; i < cardinals.Length; i++)
+        {
+            var (dx, dz) = cardinals[i];
+            int fx = targetX + dx;
+            int fz = targetZ + dz;
+
+            // Check if there is solid ground 2 to 4 blocks below target
+            for (int dy = 2; dy <= 4; dy++)
+            {
+                int groundY = targetY - dy;
+                if (volume.GetVoxel(fx, groundY, fz).IsSolid)
+                {
+                    bool clear = true;
+                    for (int y = groundY + 1; y <= targetY + 1; y++)
+                    {
+                        if (volume.GetVoxel(fx, y, fz).IsSolid)
+                        {
+                            clear = false;
+                            break;
+                        }
+                    }
+
+                    if (clear)
+                    {
+                        int scafY = targetY - 1;
+                        scaffoldCoord = new Vector3(fx, scafY, fz);
+                        standPosition = new Vector3(fx + 0.5f, scafY + 1.0f, fz + 0.5f);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

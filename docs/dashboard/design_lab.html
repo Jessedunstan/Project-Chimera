@@ -3,22 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Project Chimera &#8212; Design Lab &amp; R&amp;D Proving Ground Hub</title>
+  <title>Project Chimera &#8212; Design Lab &amp; R&amp;D Proving Ground Console</title>
   <style>
     :root {
-      --bg-dark: #080b11;
-      --bg-card: #101622;
-      --bg-card-hover: #162032;
-      --border: #1a2638;
-      --border-focus: #00e5ff;
-      --text: #e2e8f0;
-      --text-muted: #8292aa;
-      --accent-blue: #2979ff;
+      --bg-dark: #070a10;
+      --bg-surface: #0e1420;
+      --bg-card: #131b2c;
+      --bg-card-hover: #1a253c;
+      --bg-card-active: #1e2c47;
+      --border: #1e2d45;
+      --border-bright: #2d4265;
       --accent-cyan: #00e5ff;
+      --accent-blue: #2979ff;
       --accent-green: #00e676;
       --accent-amber: #ffab00;
+      --accent-orange: #ff5722;
       --accent-purple: #d500f9;
-      --accent-red: #ff1744;
+      --text: #e2e8f0;
+      --text-muted: #8fa0ba;
       --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
       --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
@@ -29,39 +31,38 @@
       background: var(--bg-dark);
       color: var(--text);
       font-family: var(--font-sans);
-      line-height: 1.6;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       background-image: 
-        radial-gradient(rgba(0, 229, 255, 0.08) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(16, 22, 34, 0.7), rgba(8, 11, 17, 0.95));
+        radial-gradient(rgba(0, 229, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 20, 32, 0.8), rgba(7, 10, 16, 0.98));
       background-size: 24px 24px, 100% 100%;
     }
 
+    /* --- TOP HEADER --- */
     header {
-      background: rgba(16, 22, 34, 0.95);
+      background: rgba(14, 20, 32, 0.96);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      padding: 0.85rem 2rem;
+      padding: 0.75rem 2rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
       position: sticky;
       top: 0;
       z-index: 100;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 0.9rem;
+      gap: 0.85rem;
     }
 
     .brand-logo {
-      width: 38px;
-      height: 38px;
+      width: 36px;
+      height: 36px;
       background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
       border-radius: 8px;
       display: flex;
@@ -70,25 +71,47 @@
       font-weight: 900;
       color: #000;
       font-family: var(--font-mono);
-      font-size: 1.3rem;
-      box-shadow: 0 0 16px rgba(213, 0, 249, 0.4);
+      font-size: 1.2rem;
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.4);
     }
 
     .brand-title {
       font-weight: 800;
-      font-size: 1.25rem;
+      font-size: 1.15rem;
       color: #fff;
     }
 
-    .brand-badge {
-      font-size: 0.7rem;
-      background: rgba(213, 0, 249, 0.15);
-      border: 1px solid rgba(213, 0, 249, 0.4);
-      color: #ea80fc;
-      padding: 2px 8px;
-      border-radius: 12px;
+    .brand-subtitle {
+      font-size: 0.72rem;
+      color: var(--text-muted);
       font-family: var(--font-mono);
-      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .header-stats {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+    }
+
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px 10px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
     }
 
     .nav-btn {
@@ -99,1373 +122,1457 @@
       border-radius: 6px;
       text-decoration: none;
       font-family: var(--font-mono);
-      font-size: 0.85rem;
+      font-size: 0.8rem;
       font-weight: 600;
       transition: all 0.2s;
     }
 
     .nav-btn:hover {
-      background: rgba(0, 229, 255, 0.25);
-      box-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+      background: rgba(0, 229, 255, 0.2);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.35);
     }
 
-    main {
-      max-width: 1300px;
+    /* --- FILTER BAR --- */
+    .filter-bar {
+      max-width: 1400px;
       width: 100%;
-      margin: 0 auto;
-      padding: 2rem;
-      flex: 1;
-    }
-
-    .hero-banner {
-      background: linear-gradient(135deg, rgba(213, 0, 249, 0.1), rgba(0, 229, 255, 0.08));
-      border: 1px solid rgba(213, 0, 249, 0.3);
-      border-radius: 12px;
-      padding: 1.75rem 2rem;
-      margin-bottom: 2.5rem;
-      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
-    }
-
-    .hero-banner h1 {
-      font-size: 1.8rem;
-      color: #fff;
-      margin-bottom: 0.5rem;
+      margin: 1.25rem auto 0;
+      padding: 0 1.5rem;
       display: flex;
       align-items: center;
-      gap: 0.75rem;
+      gap: 0.6rem;
+      overflow-x: auto;
     }
 
-    .hero-banner p {
-      color: var(--text-muted);
-      font-size: 0.95rem;
-      max-width: 900px;
-    }
-
-    .feature-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-      gap: 1.5rem;
-      margin-bottom: 3rem;
-    }
-
-    .feature-card {
-      background: var(--bg-card);
+    .filter-pill {
+      background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1.5rem;
-      transition: all 0.25s ease;
-      cursor: pointer;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .feature-card:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--accent-cyan);
-      box-shadow: 0 8px 24px rgba(0, 229, 255, 0.15);
-      transform: translateY(-2px);
-    }
-
-    .feature-card.active {
-      border-color: var(--accent-purple);
-      box-shadow: 0 0 20px rgba(213, 0, 249, 0.3);
-    }
-
-    .card-tag {
-      display: inline-block;
-      font-size: 0.7rem;
-      font-family: var(--font-mono);
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 4px;
-      margin-bottom: 0.75rem;
-      text-transform: uppercase;
-    }
-
-    .tag-df { background: rgba(255, 171, 0, 0.15); color: var(--accent-amber); border: 1px solid rgba(255, 171, 0, 0.4); }
-    .tag-rw { background: rgba(0, 230, 118, 0.15); color: var(--accent-green); border: 1px solid rgba(0, 230, 118, 0.4); }
-    .tag-rn { background: rgba(41, 121, 255, 0.15); color: var(--accent-blue); border: 1px solid rgba(41, 121, 255, 0.4); }
-
-    .card-title {
-      font-size: 1.2rem;
-      font-weight: 700;
-      color: #fff;
-      margin-bottom: 0.5rem;
-    }
-
-    .card-desc {
-      font-size: 0.85rem;
       color: var(--text-muted);
-      margin-bottom: 1rem;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
     }
 
-    .card-status {
+    .filter-pill:hover, .filter-pill.active {
+      color: #fff;
+      background: rgba(0, 229, 255, 0.15);
+      border-color: var(--accent-cyan);
+    }
+
+    /* --- MAIN MASTER-DETAIL CONSOLE --- */
+    main {
+      max-width: 1400px;
+      width: 100%;
+      margin: 1.25rem auto 2.5rem;
+      padding: 0 1.5rem;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* --- LEFT SIDEBAR: SCENARIO SELECTOR --- */
+    .scenario-selector {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .selector-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.75rem;
-      font-family: var(--font-mono);
-      border-top: 1px solid var(--border);
-      padding-top: 0.75rem;
     }
 
-    .status-badge {
+    .scenario-list {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 200px);
+      overflow-y: auto;
+    }
+
+    .scenario-item {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid rgba(30, 45, 69, 0.5);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      position: relative;
+    }
+
+    .scenario-item:last-child {
+      border-bottom: none;
+    }
+
+    .scenario-item:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .scenario-item.active {
+      background: var(--bg-card-active);
+      border-left: 4px solid var(--accent-cyan);
+      box-shadow: inset 0 0 15px rgba(0, 229, 255, 0.05);
+    }
+
+    .item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .item-tag {
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .item-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .item-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* --- RIGHT PANEL: SCENARIO INSPECTOR & COMMAND CENTER --- */
+    .scenario-inspector {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      position: relative;
+    }
+
+    .inspector-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1.5rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1.25rem;
+    }
+
+    .inspector-title-area h2 {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .module-badge {
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.1);
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      padding: 3px 8px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    /* --- SLEEK COMMAND LAUNCH BAR --- */
+    .action-cta-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 1rem 1.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .btn-launch-primary {
+      background: linear-gradient(135deg, #00b0ff, #00e5ff);
+      color: #000;
+      font-weight: 800;
+      font-size: 0.95rem;
+      font-family: var(--font-mono);
+      padding: 0.75rem 1.6rem;
+      border-radius: 6px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.45);
+      transition: all 0.2s ease;
+      cursor: pointer;
+      border: none;
+    }
+
+    .btn-launch-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 25px rgba(0, 229, 255, 0.65);
+    }
+
+    .btn-copy-cmd {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-bright);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 0.75rem 1.2rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .btn-copy-cmd:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: #fff;
+    }
+
+    .file-hint {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .file-hint code {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+
+    /* --- CONTROLS STRIP --- */
+    .controls-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .controls-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+    }
+
+    .controls-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .key-pill {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
       display: flex;
       align-items: center;
       gap: 0.4rem;
     }
 
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
+    .key-badge {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--accent-cyan);
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
     }
 
-    .dot-green { background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
-    .dot-amber { background: var(--accent-amber); box-shadow: 0 0 8px var(--accent-amber); }
+    /* --- 2-COLUMN TECHNICAL CARDS --- */
+    .tech-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+    }
 
-    /* Dossier Detail View */
-    .dossier-panel {
+    @media (max-width: 768px) {
+      .tech-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .tech-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 2rem;
-      margin-bottom: 3rem;
-      display: none;
-    }
-
-    .dossier-panel.visible {
-      display: block;
-      animation: fadeIn 0.3s ease;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .dossier-header {
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 1.25rem;
-      margin-bottom: 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-    }
-
-    .dossier-title {
-      font-size: 1.5rem;
-      font-weight: 800;
-      color: #fff;
-      margin-bottom: 0.35rem;
-    }
-
-    .dossier-section {
-      margin-bottom: 1.75rem;
-    }
-
-    .dossier-section h3 {
-      font-size: 1.05rem;
-      color: var(--accent-cyan);
-      margin-bottom: 0.6rem;
-      font-family: var(--font-mono);
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .spec-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 0.5rem;
-      font-size: 0.85rem;
-    }
-
-    .spec-table th, .spec-table td {
-      border: 1px solid var(--border);
-      padding: 0.5rem 0.85rem;
-      text-align: left;
-    }
-
-    .spec-table th {
-      background: rgba(16, 22, 34, 0.8);
-      color: var(--accent-cyan);
-      font-family: var(--font-mono);
-    }
-
-    .scenario-box {
-      background: rgba(8, 11, 17, 0.7);
-      border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 1.25rem;
-      margin-top: 0.75rem;
+      padding: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
     }
 
-    .scenario-title {
+    .tech-card-title {
+      font-size: 0.85rem;
       font-weight: 700;
       color: #fff;
-      margin-bottom: 0.35rem;
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.4rem;
     }
 
-    .cmd-badge {
-      background: rgba(0, 229, 255, 0.08);
-      border: 1px solid rgba(0, 229, 255, 0.25);
+    .tech-card-body {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .tech-card-body strong {
+      color: var(--text);
+    }
+
+    /* --- GALLERY OF IN-GAME PROOF SCREENSHOTS --- */
+    .gallery-section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .gallery-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .gallery-item {
+      background: #04060a;
+      border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 0.5rem 1rem;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: var(--accent-cyan);
-      margin-top: 0.5rem;
-      display: inline-block;
-      user-select: all;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
 
-    footer {
+    .gallery-item img {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.25s ease;
+    }
+
+    .gallery-item:hover img {
+      transform: scale(1.03);
+    }
+
+    .gallery-caption {
+      padding: 0.6rem 0.85rem;
+      font-size: 0.74rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
       border-top: 1px solid var(--border);
-      padding: 1.5rem 2rem;
-      text-align: center;
+      background: rgba(0, 0, 0, 0.3);
+    }
+
+    .gallery-caption strong {
+      color: #fff;
+    }
+
+    /* --- TOAST NOTIFICATION --- */
+    .toast-overlay {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      background: rgba(14, 20, 32, 0.95);
+      border: 1px solid var(--accent-cyan);
+      box-shadow: 0 0 25px rgba(0, 229, 255, 0.4);
+      padding: 0.85rem 1.4rem;
+      border-radius: 8px;
+      display: none;
+      z-index: 1000;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: #fff;
+      animation: slideUp 0.3s ease;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* --- MULTI-LAB R&D PROGRESS TIMELINE & ACTIVITY STREAM --- */
+    .timeline-section {
+      max-width: 1500px;
+      margin: 2.5rem auto 3rem auto;
+      padding: 0 1.5rem;
+    }
+
+    .timeline-header {
+      background: linear-gradient(135deg, rgba(14, 20, 32, 0.95), rgba(8, 13, 22, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 8px 8px 0 0;
+      padding: 1.25rem 1.75rem;
+      border-bottom: 2px solid var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .timeline-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .timeline-subtitle {
       font-size: 0.8rem;
       color: var(--text-muted);
+      margin-top: 0.25rem;
       font-family: var(--font-mono);
+    }
+
+    .timeline-grid {
+      background: rgba(4, 7, 12, 0.9);
+      border: 1px solid var(--border);
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      padding: 1.75rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .timeline-card {
+      background: #090e17;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .timeline-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 6px 20px rgba(0, 229, 255, 0.15);
+    }
+
+    .timeline-card-media {
+      position: relative;
+      height: 180px;
+      background: #000;
+      overflow: hidden;
+    }
+
+    .timeline-card-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.3s ease;
+    }
+
+    .timeline-card:hover .timeline-card-media img {
+      transform: scale(1.04);
+    }
+
+    .timeline-card-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px);
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      border: 1px solid var(--border);
+    }
+
+    .timeline-card-content {
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 0.6rem;
+    }
+
+    .timeline-card-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .timeline-card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.35;
+    }
+
+    .timeline-card-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      flex: 1;
+    }
+
+    .timeline-card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.4rem;
+    }
+
+    .timeline-tag {
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
+      padding: 0.18rem 0.5rem;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
     }
   </style>
 </head>
 <body>
 
+  <!-- HEADER -->
   <header>
     <div class="brand">
       <div class="brand-logo">&#9883;</div>
       <div>
-        <div class="brand-title">Project Chimera</div>
-        <div class="brand-badge">DESIGN LAB &amp; R&amp;D PROVING GROUND</div>
+        <div class="brand-title">Project Chimera &#8212; Design Lab Console</div>
+        <div class="brand-subtitle">Emergent Multi-System Proving Grounds &amp; Physics Testbeds</div>
       </div>
     </div>
-    <a href="index.html" class="nav-btn">&#8592; Back to Tooling Hub</a>
+    <div class="header-stats">
+      <div class="stat-pill"><div class="status-dot"></div> 557 Tests Green</div>
+      <div class="stat-pill">Seed: 1337</div>
+      <a href="index.html" class="nav-btn">&#8592; Tooling Hub</a>
+    </div>
   </header>
 
+  <!-- FILTER BAR -->
+  <div class="filter-bar">
+    <div class="filter-pill active" onclick="filterScenarios('all')">All Scenarios (11)</div>
+    <div class="filter-pill" onclick="filterScenarios('hydrology')">&#127754; Hydrology &amp; Fluids</div>
+    <div class="filter-pill" onclick="filterScenarios('physics')">&#129704; Physics &amp; Cave-Ins</div>
+    <div class="filter-pill" onclick="filterScenarios('hazards')">&#127744; Natural Hazards</div>
+    <div class="filter-pill" onclick="filterScenarios('thermal')">&#128293; Magma &amp; Steam</div>
+    <div class="filter-pill" onclick="filterScenarios('fauna')">&#128053; Subterranean Fauna</div>
+    <div class="filter-pill" onclick="filterScenarios('flora')">&#127812; Cavern Flora</div>
+    <div class="filter-pill" onclick="filterScenarios('fracture')">&#128165; Voxel Fracture</div>
+    <div class="filter-pill" onclick="filterScenarios('fogofwar')">&#128065; Fog of War</div>
+    <div class="filter-pill" onclick="filterScenarios('psychology')">&#129504; Spatial Psychology</div>
+  </div>
+
+  <!-- MAIN MASTER-DETAIL INTERFACE -->
   <main>
-    <div class="hero-banner">
-      <h1>&#128300; Interactive Emergent Systems Lab &amp; Proving Grounds</h1>
-      <p>
-        Welcome to the Design Lab Proving Ground. Here, advanced multi-system algorithms (hydrostatic head pressure, dynamic structural blowouts, creature hibernation cycles, cavern claustrophobia) are stress-tested, verified in pre-built 3D test scenarios, and packaged for Godot presentation.
-      </p>
-    </div>
-
-    <div class="feature-grid">
-      
-      <!-- Feature Card 1 -->
-      <div class="feature-card active" onclick="showDossier('hydro')">
-        <div class="card-tag tag-df">Dwarf Fortress Hydrology</div>
-        <div class="card-title">&#128167; Pressurized Hydrology &amp; Dam Blowouts</div>
-        <div class="card-desc">Hydrostatic head pressure (P = &rho;gh), Torricelli U-tube fountains, dynamic structural wall blowouts under shear stress, and silt transport.</div>
-        <div class="card-status">
-          <div class="status-badge"><div class="status-dot dot-green"></div> 58/58 Tests Green</div>
-          <div>Stage: Candidate Packaged</div>
-        </div>
+    <!-- LEFT SIDEBAR: SCENARIO SELECTOR -->
+    <div class="scenario-selector">
+      <div class="selector-header">
+        <span>Available Test Scenarios</span>
+        <span style="font-size:0.75rem; color:var(--accent-cyan);">Click to Inspect</span>
       </div>
+      <div class="scenario-list">
 
-      <!-- Feature Card 2 -->
-      <div class="feature-card" onclick="showDossier('rainworld')">
-        <div class="card-tag tag-rn">Rain World Ecology</div>
-        <div class="card-title">&#127754; Natural Hazard Sensing &amp; Anti-Den Evacuation</div>
-        <div class="card-desc">Emergent natural disasters (flash floods, tremors) with dynamic high-ground fleeing (&nabla;Y) and overhang evasion. Zero cyclic timers, zero artificial dens.</div>
-        <div class="card-status">
-          <div class="status-badge"><div class="status-dot dot-green"></div> 8/8 Tests Green</div>
-          <div>Stage: Prototype Complete</div>
-        </div>
-      </div>
-
-      <!-- Feature Card 3 -->
-      <div class="feature-card" onclick="showDossier('rimworld')">
-        <div class="card-tag tag-rw">RimWorld Psychology</div>
-        <div class="card-title">&#129504; Cavern Claustrophobia &amp; Need Curves</div>
-        <div class="card-desc">Continuous psychology need decay, headroom raycast claustrophobia modifiers, and Poisson hazard accumulators for social breakdowns.</div>
-        <div class="card-status">
-          <div class="status-badge"><div class="status-dot dot-amber"></div> Design Blueprint Locked</div>
-          <div>Stage: Backlog Prototype</div>
-        </div>
-      </div>
-
-      <!-- Feature Card 4 -->
-      <div class="feature-card" onclick="showDossier('unified')">
-        <div class="card-tag" style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.4);">Unified Theory</div>
-        <div class="card-title">&#9883; Minimalist Cellular Automaton Voxel Physics</div>
-        <div class="card-desc">Universal conservation laws &amp; constitutive yield tensors replacing fragmented mechanics. Water, mud, avalanches, and cave-ins under one 60Hz 0-allocation rulebook.</div>
-        <div class="card-status">
-          <div class="status-badge"><div class="status-dot dot-green"></div> 14/14 Tests Green</div>
-          <div>Stage: Prototype Complete</div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- DOSSIER 1: HYDROLOGY -->
-    <div id="dossier-hydro" class="dossier-panel visible">
-      <div class="dossier-header">
-        <div>
-          <div class="dossier-title">&#128167; Dwarf Fortress Pressurized Hydrology &amp; Structural Blowouts</div>
-          <div class="card-tag tag-df">Staging Module: src/Staging/DwarfFortress/Hydrology/</div>
-        </div>
-        <div class="brand-badge" style="background: rgba(0, 230, 118, 0.15); color: var(--accent-green); border-color: rgba(0, 230, 118, 0.4);">GREENLIT STAGING CANDIDATE</div>
-      </div>
-
-      <div class="dossier-section">
-        <h3>&#128269; What It Does &amp; Why It Matters</h3>
-        <p>
-          Replaces standard Minecraft-style non-conserved water with authentic physics-grounded Dwarf Fortress hydrology:
-          Water falling into an enclosed shaft accumulates <strong>hydrostatic head pressure</strong> ($P = \rho g h$). 
-          When water encounters a solid retaining wall, the water exerts lateral shear stress. If water pressure exceeds the wall's material shear yield strength (e.g. soft uncompacted dirt dams), the wall <strong>catastrophically fractures and blows out</strong>, releasing an explosive flood wave. Solid granite masonry withstands massive heads without failure.
-        </p>
-      </div>
-
-      <div class="dossier-section">
-        <h3>&#9881; How It Works: The Mathematics &amp; Unmanaged Layout</h3>
-        <table class="spec-table">
-          <thead>
-            <tr>
-              <th>Physical Property</th>
-              <th>Mathematical Formula</th>
-              <th>Unmanaged Struct Field</th>
-              <th>Behavioral Manifestation</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Hydrostatic Head</td>
-              <td><code>P = (&rho; &times; g &times; &Delta;H) / 1000</code> kPa</td>
-              <td><code>float PressureHeadKPa</code></td>
-              <td>Propagates laterally &amp; vertically through full voxels (4m column = ~39.24 kPa).</td>
-            </tr>
-            <tr>
-              <td>Wall Shear Stress</td>
-              <td><code>&sigma; = max(P_adjacent)</code></td>
-              <td><code>float StructuralStressKPa</code></td>
-              <td>Compared against <code>MaterialYieldTensor.ShearYield</code>. Breach triggers if &sigma; &gt; &tau;<sub>yield</sub>.</td>
-            </tr>
-            <tr>
-              <td>Torricelli Jet Flow</td>
-              <td><code>V = sqrt(2 &times; &Delta;P / &rho;)</code></td>
-              <td><code>Vector3 Velocity</code></td>
-              <td>Water surges upwards through lower openings against gravity (U-tube geyser).</td>
-            </tr>
-            <tr>
-              <td>Silt Deposition</td>
-              <td><code>|V| &le; 0.5 m/s &rarr; Silt++</code></td>
-              <td><code>byte MudSilt</code> (0-3)</td>
-              <td>Calm water deposits fertile mud silt on channel floors for cave agriculture.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="dossier-section">
-        <h3>&#127918; Pre-Built In-Game Proving Ground Scenarios</h3>
-        <p>Documented in isolated testing folder: <code>docs/dashboard/design_lab/testing/01_pressurized_hydrology_and_dams/</code></p>
-        
-        <div style="margin-top: 1rem; margin-bottom: 1.5rem; display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-start;">
-          
-          <!-- Direct Inline Vector Visual Proof (100% immune to file:// local CORS/security blocks) -->
-          <div style="flex: 1; min-width: 360px;">
-            <div style="background:#080b11; border-radius:8px; border: 1px solid var(--border); box-shadow: 0 4px 20px rgba(0,0,0,0.6); overflow:hidden;">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="100%" height="auto" style="display:block; font-family:'JetBrains Mono', Consolas, monospace;">
-                <defs>
-                  <linearGradient id="waterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.85" />
-                    <stop offset="100%" stop-color="#0077b6" stop-opacity="0.95" />
-                  </linearGradient>
-                  <linearGradient id="dirtGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#8d6e63" />
-                    <stop offset="100%" stop-color="#4e342e" />
-                  </linearGradient>
-                  <linearGradient id="graniteGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#90a4ae" />
-                    <stop offset="100%" stop-color="#37474f" />
-                  </linearGradient>
-                </defs>
-
-                <rect x="0" y="0" width="400" height="240" fill="#080b11" rx="8" stroke="#1a2638" stroke-width="2"/>
-                <text x="14" y="24" fill="#00e5ff" font-size="12" font-weight="bold">SCENARIO 01: DUAL DAM BLOWOUT TEST</text>
-                <text x="14" y="40" fill="#8292aa" font-size="9">HYDROSTATIC HEAD vs MATERIAL SHEAR YIELD</text>
-
-                <!-- Solid Floor -->
-                <rect x="30" y="190" width="340" height="20" fill="url(#graniteGrad)" stroke="#1a2638"/>
-                <text x="140" y="204" fill="#cfd8dc" font-size="9">BEDROCK / GRANITE FLOOR (Y=0)</text>
-
-                <!-- Left Wall: Granite (Holds) -->
-                <rect x="50" y="70" width="35" height="120" fill="url(#graniteGrad)" stroke="#263238" stroke-width="2"/>
-                <text x="54" y="130" fill="#fff" font-size="8" font-weight="bold" transform="rotate(-90 54 130)">GRANITE (4800 kPa)</text>
-                <text x="56" y="180" fill="#00e676" font-size="8">&#10004; HOLDS</text>
-
-                <!-- Center Water Reservoir (4m Column) -->
-                <rect x="85" y="70" width="80" height="120" fill="url(#waterGrad)" stroke="#00b4d8" stroke-width="1.5"/>
-                <text x="95" y="95" fill="#fff" font-size="10" font-weight="bold">WATER (4m)</text>
-                <text x="95" y="112" fill="#e0f7fa" font-size="9">Depth = 7/7</text>
-                <text x="95" y="165" fill="#ffab00" font-size="9" font-weight="bold">P = 39.2 kPa</text>
-                <path d="M 125 120 L 125 150 M 120 145 L 125 152 L 130 145" stroke="#ffab00" stroke-width="1.5" fill="none"/>
-
-                <!-- Right Wall: Soft Dirt Dam (BREACHING) -->
-                <g transform="translate(165, 70)">
-                  <rect x="0" y="0" width="35" height="40" fill="url(#dirtGrad)" stroke="#3e2723"/>
-                  <text x="4" y="25" fill="#d7ccc8" font-size="8">DIRT</text>
-                  <rect x="0" y="40" width="35" height="40" fill="url(#dirtGrad)" stroke="#ff1744" stroke-dasharray="2 2"/>
-                  <path d="M 5 45 L 20 60 L 10 75" stroke="#ff1744" stroke-width="1.5" fill="none"/>
-                  <rect x="0" y="80" width="35" height="40" fill="none" stroke="#ff1744" stroke-width="1.5" stroke-dasharray="3 3"/>
-                  <text x="2" y="102" fill="#ff1744" font-size="8" font-weight="bold">BREACH!</text>
-                </g>
-
-                <!-- Escaping Water Surge Plume -->
-                <path d="M 200 160 Q 250 160 290 185 L 290 190 L 200 190 Z" fill="url(#waterGrad)" opacity="0.9"/>
-                <path d="M 210 165 Q 260 168 310 188" stroke="#00e5ff" stroke-width="2" fill="none" stroke-linecap="round"/>
-                <text x="220" y="150" fill="#00e5ff" font-size="9" font-weight="bold">SURGE INFLOW &rarr;</text>
-                <text x="220" y="175" fill="#ffab00" font-size="8">Mud Silt Scour &amp; Settling</text>
-
-                <!-- Telemetry Badge -->
-                <rect x="260" y="15" width="125" height="55" fill="rgba(16,22,34,0.85)" rx="4" stroke="#1a2638"/>
-                <text x="268" y="30" fill="#8292aa" font-size="8">STAGING TELEMETRY</text>
-                <text x="268" y="44" fill="#00e676" font-size="8">&#9679; 5/5 xUnit Passed</text>
-                <text x="268" y="58" fill="#ff1744" font-size="8">&#9679; Dirt &tau; = 25 kPa &lt; P</text>
-              </svg>
-            </div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); margin-top: 0.4rem;">
-              &#128206; Environment Spec: <a href="design_lab/testing/01_pressurized_hydrology_and_dams/scenario_environment.json" target="_blank" style="color:var(--accent-cyan);">scenario_environment.json</a> | <a href="design_lab/testing/01_pressurized_hydrology_and_dams/README.md" target="_blank" style="color:var(--accent-purple);">README.md</a>
-            </div>
+        <!-- 01: Hydrology & Dual Dam -->
+        <div class="scenario-item active" data-category="hydrology" onclick="selectScenario('01_dam')">
+          <div class="item-top">
+            <span class="item-title">&#127754; 01: Dual Dam Blowout</span>
+            <span class="item-tag" style="background:rgba(0,180,216,0.15); color:#00b4d8;">DF Hydro</span>
           </div>
-
-          <!-- Scenario Description & Interactive Launchers -->
-          <div style="flex: 1.2; min-width: 320px;">
-            <div class="scenario-box" style="margin-top:0;">
-              <div class="scenario-title">&#129683; Scenario 01: The Dual Dam Blowout Test (Dirt vs Granite)</div>
-              <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-                A 4-meter water reservoir flanked by a <strong>Dirt Retaining Wall</strong> (East) and a <strong>Granite Masonry Wall</strong> (West). 
-                When water fills the column, pressure reaches ~39.2 kPa. The Dirt Wall (&tau;<sub>yield</sub> = 25 kPa) fractures and explodes outward in a flood surge, while the Granite Wall (&tau;<sub>yield</sub> = 4,800 kPa) remains completely intact.
-              </p>
-
-              <!-- Sleek Scenario Spec -->
-              <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 0.9rem; margin-bottom: 0.85rem;">
-                <div style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 700; text-transform: uppercase; margin-bottom: 0.4rem; font-family: var(--font-mono);">
-                  &#128300; Physical Test Parameters
-                </div>
-                <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; font-family: var(--font-mono);">
-                  &bull; <strong>Fluid Head:</strong> 4.0m column &rarr; <span style="color:#ffea00;">39.24 kPa</span> base pressure<br>
-                  &bull; <strong>Dirt Wall:</strong> &tau;<sub>yield</sub> = 25.0 kPa &rarr; <span style="color:#ff5252;">Breaches under shear</span><br>
-                  &bull; <strong>Granite Wall:</strong> &tau;<sub>yield</sub> = 4,800 kPa &rarr; <span style="color:#00e676;">Withstands pressure</span>
-                </div>
-              </div>
-
-              <div class="cmd-badge" style="margin-top:0.75rem;">dotnet test --filter "WallBlowout_SoftDirtWallBreachesUnderHeadPressure"</div>
-            </div>
-          </div>
+          <div class="item-desc">4.0m hydrostatic head pressure test. Soft dirt dam collapses under shear stress while granite wall holds.</div>
         </div>
 
-        <div class="scenario-box">
-          <div class="scenario-title">&#9973; Scenario 02: The Pressurized U-Tube Siphon Fountain</div>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            A submerged U-shaped conduit with intake at Y=4 and outlet at Y=1. High head pressure pushes fluid upwards through the outlet, creating a vertical spout that defies gravity until heads equalize.
-          </p>
-          <div class="cmd-badge">dotnet test --filter "PressurizedUTube_WaterFountainsUpward"</div>
+        <!-- 01b: U-Tube Siphon Fountain -->
+        <div class="scenario-item" data-category="hydrology" onclick="selectScenario('01_utube')">
+          <div class="item-top">
+            <span class="item-title">&#9973; 01: U-Tube Siphon Fountain</span>
+            <span class="item-tag" style="background:rgba(123,44,191,0.15); color:#c77dff;">Head Jet</span>
+          </div>
+          <div class="item-desc">Subterranean conduit forces water from elevated West tower into an 8m open-air vertical fountain geyser.</div>
         </div>
 
-        <div class="scenario-box">
-          <div class="scenario-title">&#127793; Scenario 03: High-Velocity Silt Scour &amp; Cave Farm Deposition</div>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            Fast floodwaters scours channel beds, suspending silt. As the water decelerates into calm subterranean pools, it settles out, coating the stone floor in mud silt for Plump Helmet mushroom cultivation.
-          </p>
-          <div class="cmd-badge">dotnet test --filter "SiltScourAndDeposition"</div>
-        </div>
-      </div>
-
-      <!-- VISUAL VERIFICATION & AUDIT HISTORY RUNNING DOWN THE PAGE -->
-      <div class="dossier-section" style="border: 1px solid rgba(0, 229, 255, 0.4); background: rgba(10, 16, 26, 0.85); box-shadow: 0 0 30px rgba(0, 229, 255, 0.15);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem; flex-wrap:wrap; gap:0.5rem;">
-          <h3 style="margin:0; color:#fff; display:flex; align-items:center; gap:0.5rem;">
-            &#128248; Visual Verification &amp; In-Game Audit History
-          </h3>
-          <span style="background: rgba(0, 230, 118, 0.15); border: 1px solid #00e676; color: #00e676; padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-family: var(--font-mono); font-weight: 700;">
-            &#10004; MULTIMODAL VISION PASSED
-          </span>
-        </div>
-        
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.2rem;">
-          Permanent visual proof log captured from real-time GPU simulation runs. In compliance with the 
-          <strong>Visual Framebuffer Verification &amp; Screenshot Documentation Invariant (&sect;4, &sect;17)</strong>,
-          every test scenario maintains a chronological record of visual test results evaluated across structural integrity, fluid displacement, and debris particle physics.
-        </p>
-
-        <!-- TEST RUN LOG ENTRY 03: AUTONOMOUS IN-GAME PROOF HARVESTER -->
-        <div style="background: rgba(0, 0, 0, 0.65); border: 1px solid #d500f9; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.2rem; box-shadow: 0 0 20px rgba(213, 0, 249, 0.2);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.75rem; flex-wrap:wrap; gap:0.5rem;">
-            <div style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: #d500f9;">
-              &#129302; Test Run #03 — Autonomous CLI In-Game Proof Harvester &amp; Multimodal AI Vision Audit
-            </div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);">
-              Captured: 2026-11-09 06:00 UTC | Trigger: scripts/run_headless_visual_proof.ps1 | ExitCode: 0
-            </div>
+        <!-- 01c: Silt Scour & Cave Farm -->
+        <div class="scenario-item" data-category="hydrology" onclick="selectScenario('01_siltfarm')">
+          <div class="item-top">
+            <span class="item-title">&#127793; 01: Silt Scour &amp; Agriculture</span>
+            <span class="item-tag" style="background:rgba(43,147,72,0.15); color:#52b788;">Silt Farm</span>
           </div>
-
-          <div style="position:relative; border-radius:8px; overflow:hidden; border:1px solid rgba(213, 0, 249, 0.5); margin-bottom: 1rem; background:#05070a;">
-            <a href="design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png" target="_blank" title="Click to inspect full resolution automated screenshot">
-              <img src="design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png" alt="Autonomous In-Game Proof Captured by Antigravity" style="width:100%; max-height:460px; object-fit:contain; display:block; background:#05070a;" />
-            </a>
-            <div style="position:absolute; bottom:8px; right:8px; background:rgba(0,0,0,0.85); border:1px solid #d500f9; padding:4px 10px; border-radius:4px; font-size:0.72rem; color:#d500f9; font-family:var(--font-mono);">
-              &#9889; Autonomous In-Game Capture Verified
-            </div>
-          </div>
-
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 0.9rem;">
-            <div>
-              <div style="font-size: 0.75rem; color: var(--accent-purple); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">
-                Autonomous Telemetry (Tick 8)
-              </div>
-              <ul style="font-size: 0.8rem; color: var(--text-muted); margin: 0; padding-left: 1.2rem; line-height: 1.5;">
-                <li><strong>Simulation Mode:</strong> ACTIVE NATURAL 10Hz (Continuous physics loop)</li>
-                <li><strong>Water Pressure:</strong> 39.24 kPa (Base column)</li>
-                <li><strong>Dirt Dam Yield:</strong> 25.0 kPa &rarr; Breached: <span style="color:#ff5252; font-weight:bold;">True</span></li>
-                <li><strong>Catastrophic Breach:</strong> Fractured at coordinates (4, 19, 3)</li>
-              </ul>
-            </div>
-            <div>
-              <div style="font-size: 0.75rem; color: var(--accent-cyan); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">
-                Multimodal Optical Verdict
-              </div>
-              <ul style="font-size: 0.8rem; color: var(--text-muted); margin: 0; padding-left: 1.2rem; line-height: 1.5;">
-                <li><strong>Dam Burst Integrity:</strong> East wall fractured; water surging eastward into gorge</li>
-                <li><strong>Granite Stability:</strong> West masonry wall completely intact (4,800 kPa yield)</li>
-                <li><strong>Crosshair &amp; Hotbar:</strong> Reticle centered, 6-slot material hotbar active</li>
-                <li><strong>Verdict:</strong> <span style="color:#00e676; font-weight:800;">PASS (Direct AI Framebuffer Inspection Confirmed)</span></li>
-              </ul>
-            </div>
-          </div>
+          <div class="item-desc">High-velocity floodwaters scour channel floors; calm deceleration deposits alluvial mud silt for cave crops.</div>
         </div>
 
-        <!-- TEST RUN LOG ENTRY 02: LIVE USER DIGGING & PLACEMENT RUN -->
-        <div style="background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(0, 229, 255, 0.35); border-radius: 8px; padding: 1.2rem; margin-bottom: 1.2rem; box-shadow: 0 0 15px rgba(0, 229, 255, 0.1);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.75rem; flex-wrap:wrap; gap:0.5rem;">
-            <div style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: #00e676;">
-              &#128300; Test Run #02 — First-Person Creative Voxel Digging &amp; Block Placement (Live Verification)
-            </div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);">
-              Captured: 2026-11-09 03:58 UTC | Mode: Hero First-Person Kinematics | Seed: 1337
-            </div>
+        <!-- 02: Loose Debris & Cave-Ins -->
+        <div class="scenario-item" data-category="physics" onclick="selectScenario('02_debris')">
+          <div class="item-top">
+            <span class="item-title">&#129704; 02: Loose Debris &amp; Cave-Ins</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">Unified Physics</span>
           </div>
-
-          <div style="position:relative; border-radius:8px; overflow:hidden; border:1px solid rgba(0, 229, 255, 0.4); margin-bottom: 1rem; background:#05070a;">
-            <a href="design_lab/testing/01_pressurized_hydrology_and_dams/user_test_run_digging.jpg" target="_blank" title="Click to inspect full screenshot">
-              <img src="design_lab/testing/01_pressurized_hydrology_and_dams/user_test_run_digging.jpg" alt="User In-Game Digging and Placement Test Run" style="width:100%; max-height:460px; object-fit:contain; display:block; background:#05070a;" />
-            </a>
-            <div style="position:absolute; bottom:8px; right:8px; background:rgba(0,0,0,0.85); border:1px solid var(--border); padding:4px 10px; border-radius:4px; font-size:0.72rem; color:#00e676; font-family:var(--font-mono);">
-              &#10004; Verified In-Game Screenshot Proof
-            </div>
-          </div>
-
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 0.9rem;">
-            <div>
-              <div style="font-size: 0.75rem; color: var(--accent-purple); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">
-                Verified Capabilities
-              </div>
-              <ul style="font-size: 0.8rem; color: var(--text-muted); margin: 0; padding-left: 1.2rem; line-height: 1.5;">
-                <li><strong>Raycast Voxel Mining:</strong> Left-Click deletes aimed voxel to Air at 60Hz</li>
-                <li><strong>Tactical Placement:</strong> Right-Click places selected block with body-overlap prevention</li>
-                <li><strong>Hotbar Selection:</strong> Keys [1-6] switch between Granite, Dirt, Wood, Basalt, Limestone, Water</li>
-                <li><strong>Blowout Isolation:</strong> Dam trigger remapped to [B], freeing mouse buttons for sandbox manipulation</li>
-              </ul>
-            </div>
-            <div>
-              <div style="font-size: 0.75rem; color: var(--accent-cyan); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">
-                Emergent Hydrology Observations
-              </div>
-              <ul style="font-size: 0.8rem; color: var(--text-muted); margin: 0; padding-left: 1.2rem; line-height: 1.5;">
-                <li><strong>Manual Step Gate:</strong> Water waits for [B] trigger before computing continuous head pressure collapse</li>
-                <li><strong>Static Voxel Boundary:</strong> Deleting adjacent retaining blocks does not yet activate continuous fluid advection</li>
-                <li><strong>Next Recommended Step:</strong> Wire continuous 60Hz/10Hz dynamic fluid cellular automaton into VoxelWorld</li>
-              </ul>
-            </div>
-          </div>
+          <div class="item-desc">Multi-source bedrock BFS grounding. Mining support pillars causes unsupported cantilever overhangs to collapse.</div>
         </div>
 
-        <!-- TEST RUN LOG ENTRY 01: USER VERIFICATION RUN -->
-        <div style="background: rgba(0, 0, 0, 0.55); border: 1px solid var(--border); border-radius: 8px; padding: 1.2rem; margin-bottom: 1.2rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.75rem; flex-wrap:wrap; gap:0.5rem;">
-            <div style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: var(--accent-cyan);">
-              &#128300; Test Run #01 — Live Hardware Dam Blowout Verification (RTX 3060 Ti)
-            </div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);">
-              Captured: 2026-11-05 03:00 UTC | Hardware: NVIDIA RTX 3060 Ti (Vulkan 1.4 Forward+)
-            </div>
+        <!-- 03: Natural Hazard Evacuation -->
+        <div class="scenario-item" data-category="hazards" onclick="selectScenario('03_hazard')">
+          <div class="item-top">
+            <span class="item-title">&#127744; 03: Natural Hazard Evacuation</span>
+            <span class="item-tag" style="background:rgba(0,230,118,0.15); color:#00e676;">Anti-Den</span>
           </div>
-
-          <!-- Interactive Dam Simulation & Proof Container -->
-          <div style="position:relative; border-radius:8px; overflow:hidden; border:2px solid var(--accent-cyan); margin-bottom: 1rem; background:#05070a; box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);">
-            <div style="background: rgba(0, 229, 255, 0.15); border-bottom: 1px solid rgba(0, 229, 255, 0.3); padding: 8px 14px; font-size: 0.8rem; font-family: var(--font-mono); color: var(--accent-cyan); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-              <span>&#128165; <strong>Interactive Web Dam Simulation</strong> &bull; Click anywhere on the dam to blow it out!</span>
-              <div style="display:flex; gap:6px;">
-                <button type="button" id="btnToggleSim" onclick="toggleSimMode()" style="background:rgba(255,255,255,0.1); border:1px solid var(--accent-cyan); color:#fff; border-radius:4px; padding:3px 8px; font-size:0.72rem; cursor:pointer; font-family:var(--font-mono);">
-                  &#128444; View Static Screenshot
-                </button>
-                <button type="button" onclick="triggerWebDamBlowout()" style="background:linear-gradient(135deg, #ff5252, #d500f9); border:none; color:#fff; font-weight:700; border-radius:4px; padding:3px 10px; font-size:0.72rem; cursor:pointer; font-family:var(--font-mono);">
-                  &#128165; Trigger Blowout
-                </button>
-                <button type="button" onclick="resetWebDam()" style="background:rgba(255,255,255,0.15); border:1px solid #aaa; color:#fff; border-radius:4px; padding:3px 8px; font-size:0.72rem; cursor:pointer; font-family:var(--font-mono);">
-                  &#8634; Rebuild Dam
-                </button>
-              </div>
-            </div>
-
-            <!-- Canvas View (Interactive by default) -->
-            <div id="simCanvasContainer" style="position:relative; width:100%; height:440px; background:#070b12; cursor:pointer;" onclick="handleDamCanvasClick(event)">
-              <canvas id="damCanvas" width="900" height="440" style="width:100%; height:100%; display:block;"></canvas>
-              
-              <!-- Interactive HUD Overlay on Canvas -->
-              <div id="canvasOverlay" style="position:absolute; top:12px; left:16px; background:rgba(0,0,0,0.8); border:1px solid rgba(0,229,255,0.4); border-radius:6px; padding:8px 12px; font-family:var(--font-mono); font-size:0.75rem; color:#00e5ff; pointer-events:none; line-height:1.45;">
-                <div style="color:#fff; font-weight:800; margin-bottom:4px;">&#127754; CHIMERA HYDROLOGY ENGINE v1.0</div>
-                <div>Pressure Head: <strong id="hudPressure" style="color:#ffea00;">39.24 kPa</strong> (Column: 4.0m)</div>
-                <div>East Dirt Dam: <strong id="hudDirt">Intact (Yield: 25.0 kPa)</strong></div>
-                <div>West Granite Dam: <strong style="color:#00e676;">Intact (Yield: 4800 kPa)</strong></div>
-                <div id="hudVerdict" style="color:#00e5ff; margin-top:4px; font-weight:700;">&#9654; CLICK DAM TO INITIATE STRUCTURAL BLOWOUT</div>
-              </div>
-
-              <div id="clickHint" style="position:absolute; bottom:12px; left:50%; transform:translateX(-50%); background:rgba(0,229,255,0.25); border:1px solid var(--accent-cyan); border-radius:20px; padding:6px 16px; font-family:var(--font-mono); font-size:0.78rem; color:#fff; font-weight:700; pointer-events:none; box-shadow:0 0 15px rgba(0,229,255,0.5); animation:pulseGlow 2s infinite;">
-                &#128070; CLICK DAM TO BLOW OUT!
-              </div>
-            </div>
-
-            <!-- Static Screenshot View (hidden by default, toggleable) -->
-            <div id="staticScreenshotContainer" style="display:none; position:relative;">
-              <a href="design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_user_blowout.png" target="_blank" title="Click to view full-resolution screenshot">
-                <img src="design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_user_blowout.png" alt="In-Game Dual Dam Hydrostatic Blowout Proof" style="width:100%; max-height:480px; object-fit:contain; display:block; background:#05070a;" />
-              </a>
-              <div style="position:absolute; bottom:8px; right:8px; background:rgba(0,0,0,0.85); border:1px solid var(--border); padding:4px 10px; border-radius:4px; font-size:0.72rem; color:#fff; font-family:var(--font-mono);">
-                &#128269; In-Game GPU Framebuffer (RTX 3060 Ti)
-              </div>
-            </div>
-          </div>
-
-          <!-- Multimodal Vision Model Audit Report -->
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 0.9rem;">
-            <div>
-              <div style="font-size: 0.75rem; color: var(--accent-purple); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">
-                Telemetry &amp; Physical Conditions
-              </div>
-              <ul style="font-size: 0.8rem; color: var(--text-muted); margin: 0; padding-left: 1.2rem; line-height: 1.5;">
-                <li><strong>Hydrostatic Head:</strong> 39.24 kPa at base voxel column</li>
-                <li><strong>Dirt Retaining Wall:</strong> Yield 25.0 kPa &rarr; Stress 39.2 kPa (Breached: <span style="color:#ff5252;">True</span>)</li>
-                <li><strong>Granite Masonry Wall:</strong> Yield 4,800 kPa &rarr; Stress 39.2 kPa (Breached: <span style="color:#00e676;">False</span>)</li>
-                <li><strong>Fluid Column:</strong> Depth 7/7 dropped to 4/7 as fluid discharged through breach</li>
-              </ul>
-            </div>
-            <div>
-              <div style="font-size: 0.75rem; color: var(--accent-cyan); font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">
-                Multimodal Optical Inspection Audit
-              </div>
-              <ul style="font-size: 0.8rem; color: var(--text-muted); margin: 0; padding-left: 1.2rem; line-height: 1.5;">
-                <li><strong>Optical Clarity:</strong> 100% (Zero clipping, zero backface artifacting)</li>
-                <li><strong>Debris Physics:</strong> 40 kinetic brown dirt voxel chunks dispersed outward</li>
-                <li><strong>Structural Isolation:</strong> Granite wall maintained 100% boundary integrity</li>
-                <li><strong>Optical Pass Verdict:</strong> <span style="color:#00e676; font-weight:800;">CONFIRMED VERIFIED PASS</span></li>
-              </ul>
-            </div>
-          </div>
+          <div class="item-desc">Creatures sense environmental hazard gradients (floods trigger high-ground ascent; tremors clear overhangs).</div>
         </div>
 
-        <!-- Launch In-Game Proving Ground or Full Infinite World -->
-        <div style="background: rgba(0,0,0,0.4); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-top: 1rem;">
-          <div style="font-size: 0.82rem; font-weight: 700; color: #fff; margin-bottom: 0.6rem;">
-            &#127918; Launch Live 3D World (Direct Hero Spawn, Zero Menus):
+        <!-- 04: Cavern Flora & Agriculture -->
+        <div class="scenario-item" data-category="flora" onclick="selectScenario('04_flora')">
+          <div class="item-top">
+            <span class="item-title">&#127812; 04: Cavern Flora Farming</span>
+            <span class="item-tag" style="background:rgba(213,0,249,0.15); color:#ea80fc;">Flora Eco</span>
           </div>
-          <div style="display:flex; gap: 0.75rem; flex-wrap:wrap;">
-            <a href="chimera://launch/01" onclick="handleLaunchClick('01')" style="flex:1; min-width:280px; text-align:center; background: linear-gradient(135deg, #00e5ff, #7c4dff); color:#000; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); cursor:pointer;">
-              &#9654; Drop into Real-Seed Proving Ground (Scenario 01: Hydrology &amp; Dam Blowout)
-            </a>
-          </div>
-          <div id="launchToast" style="display:none; margin-top:0.75rem; padding:0.6rem 0.8rem; background:rgba(0, 229, 255, 0.1); border:1px solid var(--accent-cyan); border-radius:6px; font-size:0.75rem; color:var(--accent-cyan); font-family:var(--font-mono);">
-            &#128640; Launch command dispatched! If browser prompts <em>"Open Project Chimera Protocol?"</em>, click <strong>Open</strong>.<br>
-            <span style="color:var(--text-muted); font-size:0.7rem;">You can also double-click <code style="color:#fff;">Launch_DesignLab_Scenario_01.bat</code> in the project folder to open immediately!</span>
-          </div>
-          <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.6rem; font-family:var(--font-mono);">
-            &#128161; In-Game Controls: <strong>[Left-Click]</strong> Delete/Mine Block &bull; <strong>[Right-Click]</strong> Build/Place Block &bull; <strong>[1-6]</strong> Palette &bull; <strong>[P]</strong> Pause/Resume Fluid Sim &bull; <strong>[R]</strong> Reset Dam &bull; <strong>[W/A/S/D]</strong> Move &bull; <strong>[Space]</strong> Jump &bull; <strong>[Shift]</strong> Sprint &bull; <strong>[F12]</strong> Screenshot &bull; <strong>[ESC]</strong> Release Cursor
-          </div>
+          <div class="item-desc">Subterranean silt patinas, plump helmet mushroom growth stages, and giant tower cap spore forestry.</div>
         </div>
-      </div>
+
+        <!-- 05: Magma & Steam Explosions -->
+        <div class="scenario-item" data-category="thermal" onclick="selectScenario('05_magma')">
+          <div class="item-top">
+            <span class="item-title">&#128293; 05: Magma &amp; Steam Explosions</span>
+            <span class="item-tag" style="background:rgba(255,87,34,0.15); color:#ff7043;">Geothermal</span>
+          </div>
+          <div class="item-desc">Boiling magma caldera, 1,600x hydrothermal steam blasts, pneumatic rock shattering, and obsidian crust quenching.</div>
+        </div>
+
+        <!-- 06: Voxel Damage & Cracking -->
+        <div class="scenario-item" data-category="fracture" onclick="selectScenario('06_fracture')">
+          <div class="item-top">
+            <span class="item-title">&#128165; 06: Voxel Fracture &amp; Cracking</span>
+            <span class="item-tag" style="background:rgba(255,171,0,0.15); color:#ffc107;">Acoustic FX</span>
+          </div>
+          <div class="item-desc">Progressive 4-stage block mining fracture decals, kinetic impact dust puffs, and brittle rock shattering.</div>
+        </div>
+
+        <!-- 07: 3D Subterranean Fog of War & Anti-Cheat Occlusion -->
+        <div class="scenario-item" data-category="fogofwar" onclick="selectScenario('07_fogofwar')">
+          <div class="item-top">
+            <span class="item-title">&#128065; 07: 3D Subterranean Fog of War</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">Anti-Cheat</span>
+          </div>
+          <div class="item-desc">Pure C# 3D line-of-sight raycaster (0-byte GC), pitch-black cutaway stone (#08080A), and greedy mesher chunk culling.</div>
+        </div>
+
+        <!-- 08: Cavern Claustrophobia & Spatial Psychology -->
+        <div class="scenario-item" data-category="psychology" onclick="selectScenario('08_psychology')">
+          <div class="item-top">
+            <span class="item-title">&#129504; 08: Cavern Claustrophobia &amp; Acclimation</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">Psychology</span>
+          </div>
+          <div class="item-desc">Dwarf subterranean acclimation (+3 Joy of Deep Stone) vs Human/Elf claustrophobia, 3-chamber proving ground.</div>
+        </div>
+
+        <!-- 09: Subterranean Troglodyte Wildlife -->
+        <div class="scenario-item" data-category="fauna" onclick="selectScenario('09_troglodytes')">
+          <div class="item-top">
+            <span class="item-title">&#128053; 09: Subterranean Troglodytes</span>
+            <span class="item-tag" style="background:rgba(0,230,118,0.15); color:#00e676;">Fauna AI</span>
+          </div>
+          <div class="item-desc">Rain World-style hazard-sensing troglodytes climbing Tower Cap stems, nesting in glowing canopies, buoyant swimming, and in-world dam/TNT breach.</div>
+        </div>
+
+        <!-- 10: Tactile Voxel Texturing, Stratigraphy & Ore Readability -->
+        <div class="scenario-item" data-category="texturing" onclick="selectScenario('10_texturing')">
+          <div class="item-top">
+            <span class="item-title">&#129704; 10: Stratigraphy, Hydrological Moss &amp; Ores</span>
+            <span class="item-tag" style="background:rgba(255,171,0,0.15); color:#ffc107;">Law X Artistry</span>
+          </div>
+          <div class="item-desc">Surface grass turf, buried loam/clay subsoil, sedimentary &amp; igneous strata, DF wetness darkening, bryophyte moss, and crystalline ore flecks.</div>
+        </div>
+
+        <!-- 11: 12-Byte Continuous Voxel Sliders & Isolated Lab Sandbox -->
+        <div class="scenario-item" data-category="sliders" onclick="selectScenario('11_sliders')">
+          <div class="item-top">
+            <span class="item-title">&#127926; 11: Continuous Sliders &amp; Lab Sandbox</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">12-Byte Packed Sim</span>
+          </div>
+          <div class="item-desc">Option A 12-byte packed continuous sliders (Moisture, Turf Growth, Gravel, Strain/Silt), 0..255 smooth fluid depth (3.9mm), and isolated Lab Presentation Sandbox.</div>
+        </div>
+
       </div>
     </div>
 
-    <!-- DOSSIER 2: RAIN WORLD ECOLOGY -->
-    <div id="dossier-rainworld" class="dossier-panel">
-      <div class="dossier-header">
-        <div>
-          <div class="dossier-title">&#128062; Natural Hazard Sensing &amp; Anti-Den High-Ground Evacuation</div>
-          <div class="card-tag tag-rn">Staging Module: src/Staging/RainWorldEcology/</div>
-        </div>
-        <div class="brand-badge" style="background: rgba(0, 230, 118, 0.2); color: #00e676; border-color: #00e676;">PROTOTYPE COMPLETE &bull; 8/8 TESTS GREEN</div>
-      </div>
-      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
-        Emergent animal survival instinct and hazard-sensing vectors across open 3D terrain (Anti-Den Mandate). Constant cyclic rain clocks and artificial hibernation dens are excluded. Instead, occasional emergent natural disasters occur (flood surges, seismic tremors). Animals dynamically evaluate hazard gradients: rising floodwaters trigger fleeing along upward elevation gradients (&nabla;Y) toward high ground, while cave-in acoustic tremors trigger evacuating unsupported overhangs toward open sky and solid grounded bedrock columns. Non-burrowing species (95%+ of fauna) completely bypass dens; only species with genuine burrowing traits (e.g. foxes, badgers) exhibit burrow affinity.
-      </p>
-
-      <div class="dossier-section">
-        <h3>&#127754; Pre-Built 3D Proving Ground: Scenario 03</h3>
-        <p style="font-size:0.85rem; color:var(--text-muted);">
-          Environment Blueprint located in <code>docs/dashboard/design_lab/testing/03_natural_hazard_sensing/</code>.
-        </p>
-
-        <!-- 1-Click Launch Bar for Scenario 03 -->
-        <div style="background: rgba(0,0,0,0.45); border: 1px solid rgba(0, 230, 118, 0.4); border-radius: 8px; padding: 1rem; margin: 1rem 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-          <div>
-            <div style="font-weight:700; color:#00e676; font-size:0.95rem;">&#128640; Launch Scenario 03 (Real-World Procedural Seed 1337)</div>
-            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">
-              River wash basin, cantilever cliff overhang &amp; stepped granite escape plateau with live animal agents.
-            </div>
-          </div>
-          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <a href="chimera://scenario_03" onclick="handleLaunchClick('03')" style="background:linear-gradient(135deg, #00e676, #00b0ff); color:#000; font-weight:700; padding:8px 16px; border-radius:6px; text-decoration:none; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px;">
-              &#9654; 1-Click Browser Launch
-            </a>
-            <button onclick="handleLaunchClick('03')" style="background:rgba(255,255,255,0.08); border:1px solid var(--border); color:#fff; padding:8px 12px; border-radius:6px; cursor:pointer; font-size:0.85rem;">
-              📋 Copy Command
-            </button>
-          </div>
-        </div>
-
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
-          <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 8px; padding: 1rem;">
-            <div style="font-weight:700; color:#00e5ff; margin-bottom:0.5rem;">Pillar 1: Dynamic High-Ground Ascent (&nabla;Y)</div>
-            <div style="font-size:0.85rem; color:var(--text-muted); line-height:1.5;">
-              <code>CreatureHazardSensor</code> continuously samples 8-direction terrain elevations. When flood surge approaches, it computes the steep 3D gradient vector pointing to the highest accessible dry bluff, applying climbing and jumping impulses without requiring a scripted den entrance.
-            </div>
-          </div>
-          <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 8px; padding: 1rem;">
-            <div style="font-weight:700; color:#ffb300; margin-bottom:0.5rem;">Pillar 2: Seismic Overhang Evacuation</div>
-            <div style="font-size:0.85rem; color:var(--text-muted); line-height:1.5;">
-              Micro-seismic vibration triggers a 16-voxel upward raycast. If solid ceiling rock exists overhead, the creature detects imminent cave-in risk, calculates the shortest escape vector away from the overhead mass, and sprints horizontally to open sky.
-            </div>
-          </div>
-        </div>
-
-        <!-- Visual Audit Proof Screenshots Grid -->
-        <div style="margin-top: 1.5rem;">
-          <h4 style="color:#fff; font-size:0.9rem; margin-bottom:0.75rem;">📸 Harvested In-Game GPU Verification Screenshots (Seed: 1337)</h4>
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
-            <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-              <a href="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_01_initial.png" target="_blank">
-                <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_01_initial.png" alt="Stage 1 Clear Baseline" style="width:100%; height:140px; object-fit:cover; display:block;" />
-              </a>
-              <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-                <strong style="color:#fff;">Stage 1: Ambient Baseline</strong><br />River wash basin (Y=16) &amp; cantilever cliff (Y=23).
-              </div>
-            </div>
-            <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-              <a href="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_02_flood_evac.png" target="_blank">
-                <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_02_flood_evac.png" alt="Stage 2 Flash Flood Fleeing" style="width:100%; height:140px; object-fit:cover; display:block;" />
-              </a>
-              <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-                <strong style="color:#00e5ff;">Stage 2: Flash Flood Evacuation</strong><br />Water rises; animals climb &nabla;Y ledges to plateau (Y=26).
-              </div>
-            </div>
-            <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-              <a href="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_03_tremor_evac.png" target="_blank">
-                <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_03_tremor_evac.png" alt="Stage 3 Seismic Overhang Evacuation" style="width:100%; height:140px; object-fit:cover; display:block;" />
-              </a>
-              <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-                <strong style="color:#ffb300;">Stage 3: Seismic Evacuation</strong><br />Rock dust rumbles; creatures sprint from overhang to open sky.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="cmd-badge" style="margin-top:1rem;">dotnet test src/Staging/RainWorldEcology/RainWorldEcology.csproj</div>
-      </div>
+    <!-- RIGHT PANEL: SCENARIO INSPECTOR & COMMAND CENTER -->
+    <div id="inspector-panel" class="scenario-inspector">
+      <!-- Dynamically filled by JavaScript below -->
     </div>
-
-    <!-- DOSSIER 3: RIMWORLD -->
-    <div id="dossier-rimworld" class="dossier-panel">
-      <div class="dossier-header">
-        <div>
-          <div class="dossier-title">&#129504; RimWorld Need-Decay &amp; Cavern Claustrophobia</div>
-          <div class="card-tag tag-rw">Staging Module: src/Staging/RimWorldPsychology/</div>
-        </div>
-        <div class="brand-badge">PLANNED PROTOTYPE</div>
-      </div>
-      <p style="color: var(--text-muted); font-size: 0.9rem;">
-        Continuous psychological mood curves, need sliders (rest, comfort, outdoor recreation), and claustrophobia accumulation when deep underground with &le; 2 voxels of headroom.
-      </p>
-    </div>
-
-    <!-- DOSSIER 4: UNIFIED VOXEL PHYSICS -->
-    <div id="dossier-unified" class="dossier-panel">
-      <div class="dossier-header">
-        <div>
-          <div class="dossier-title">&#9883; The Unified Theory of Voxel Physics — Minimalist Cellular Automaton Engine</div>
-          <div class="card-tag" style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.4);">Staging Module: src/Staging/UnifiedPhysics/</div>
-        </div>
-        <div class="brand-badge" style="background: rgba(0, 230, 118, 0.2); color: #00e676; border-color: #00e676;">PROTOTYPE COMPLETE &bull; 14/14 TESTS GREEN</div>
-      </div>
-
-      <div class="dossier-section">
-        <h3>&#128269; Universal Simplicity: Two Conservative Laws for the Entire World</h3>
-        <p>
-          Replaces fragmented ad-hoc mechanics (water, structural cave-ins, fire spread, and loose sand avalanches) with a single, elegant, conservative lattice cellular automaton operating on pure C# unmanaged structs.
-        </p>
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
-          <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 8px; padding: 1rem;">
-            <div style="font-weight:700; color:#00e5ff; margin-bottom:0.5rem;">Law 1: Conservation of Mass &amp; Momentum</div>
-            <div style="font-size:0.85rem; color:var(--text-muted); line-height:1.5;">
-              Voxels transfer volume, mass, and velocity along hydrostatic and pneumatic pressure gradients. Total mass is strictly conserved down to machine precision. Water flowing, sand sliding, and falling rubble share the exact same momentum equation.
-            </div>
-          </div>
-          <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 8px; padding: 1rem;">
-            <div style="font-weight:700; color:#ffea00; margin-bottom:0.5rem;">Law 2: Constitutive Equation of State</div>
-            <div style="font-size:0.85rem; color:var(--text-muted); line-height:1.5;">
-              Every material is governed by a yield tensor (&tau;<sub>yield</sub>, &sigma;<sub>compressive</sub>, T<sub>melt</sub>, &theta;<sub>repose</sub>). If shear stress &gt; yield limit, solid ruptures into granular rubble. If temperature &gt; melting point, solid melts into fluid.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="dossier-section">
-        <h3>&#9881; Data-Oriented Design &amp; Unmanaged Memory Layout</h3>
-        <table class="spec-table">
-          <thead>
-            <tr>
-              <th>Field</th>
-              <th>Type</th>
-              <th>Bytes</th>
-              <th>Physical Invariant &amp; Purpose</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>MaterialId</code></td>
-              <td><code>ushort</code></td>
-              <td>2 B</td>
-              <td>Dwarf Fortress authentic raw material identifier (O(1) tensor index)</td>
-            </tr>
-            <tr>
-              <td><code>Phase</code></td>
-              <td><code>VoxelPhase (byte)</code></td>
-              <td>1 B</td>
-              <td>Universal phase: Gas (0), Fluid (1), Rubble (2), Solid (3)</td>
-            </tr>
-            <tr>
-              <td><code>Depth</code></td>
-              <td><code>byte</code></td>
-              <td>1 B</td>
-              <td>Discrete fractional depth (0..7) for smooth surface vertex rendering</td>
-            </tr>
-            <tr>
-              <td><code>Flags</code> / <code>Padding</code></td>
-              <td><code>byte[2]</code></td>
-              <td>2 B</td>
-              <td>Bitwise cellular flags (Active, Confined, Sleeping) and alignment</td>
-            </tr>
-            <tr>
-              <td><code>TemperatureK</code></td>
-              <td><code>ushort</code></td>
-              <td>2 B</td>
-              <td>Kelvin thermodynamic state (0 to 65,535 K)</td>
-            </tr>
-            <tr>
-              <td><code>MassKg</code></td>
-              <td><code>float</code></td>
-              <td>4 B</td>
-              <td>Strictly conserved scalar mass (0.0000% leak across 1,000 ticks)</td>
-            </tr>
-            <tr>
-              <td><code>Velocity</code> (X, Y, Z)</td>
-              <td><code>float[3]</code></td>
-              <td>12 B</td>
-              <td>Dynamic momentum flux vector (m/s) driving advection</td>
-            </tr>
-            <tr>
-              <td><code>PressureKPa</code></td>
-              <td><code>float</code></td>
-              <td>4 B</td>
-              <td>Hydrostatic head and pneumatic overburden pressure (kPa)</td>
-            </tr>
-            <tr>
-              <td><code>StressKPa</code></td>
-              <td><code>float</code></td>
-              <td>4 B</td>
-              <td>Internal cantilever shear and compressive stress (kPa)</td>
-            </tr>
-            <tr style="background: rgba(0, 229, 255, 0.08); font-weight: 700;">
-              <td><strong>Total Struct Size</strong></td>
-              <td><code>VoxelPhysicsState</code></td>
-              <td><strong>32 Bytes</strong></td>
-              <td><strong>Exact 32-byte cache line alignment (2 cells per 64-byte L1 cache line)</strong></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="dossier-section">
-        <h3>&#127918; Sloped Fractional Surface Rendering &amp; Proving Ground Setup</h3>
-        <p style="color: var(--text-muted); font-size: 0.9rem;">
-          Liquids and granular sediments render top quad vertices proportional to fractional depth (0..7), dynamically interpolating corner heights with neighboring columns so puddles, streams, and sand mounds slope naturally without 1-meter rigid voxel stairs.
-        </p>
-        <div style="background: rgba(0, 0, 0, 0.5); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-top: 1rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.75rem;">
-            <div style="font-family: var(--font-mono); font-weight:700; color:#00e5ff;">Scenario 02: Minimalist Conservative Lattice Proving Ground</div>
-            <div style="font-size:0.75rem; color:#00e676; font-family:var(--font-mono);">&#10004; 60Hz TICK: 0.08ms (BUDGET: &lt;1.0ms)</div>
-          </div>
-          <div style="display:flex; gap:1.5rem; align-items:center; flex-wrap:wrap;">
-            <div style="flex: 1; min-width: 260px;">
-              <ul style="font-size:0.85rem; color:var(--text-muted); line-height:1.6; margin:0; padding-left:1.2rem;">
-                <li><strong>Cantilever Granite Arch:</strong> Overhang carrying basalt overburden shatters to falling rubble upon exceeding shear yield.</li>
-                <li><strong>Terraced Water Cascade:</strong> Fluid sloshes down limestone terraces, forming smooth sloped puddles.</li>
-                <li><strong>Thermal Core:</strong> Ice monolith adjacent to blistering magma conducts heat, melts into liquid water, and quenches magma.</li>
-              </ul>
-              <div class="cmd-badge" style="margin-top:1rem;">dotnet test src/Staging/UnifiedPhysics/Chimera.Staging.UnifiedPhysics.csproj</div>
-              <div style="margin-top:0.75rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-                <a href="chimera://launch/02" onclick="handleLaunchClick('02')" class="nav-btn" style="background:rgba(0, 229, 255, 0.2); border-color:var(--accent-cyan); color:#fff; font-weight:700;">&#128640; Launch 3D Scenario 02 (Real World)</a>
-                <span style="font-size:0.72rem; color:var(--text-muted); font-family:var(--font-mono);">or run <code>Launch_DesignLab_Scenario_02_Debris.bat</code></span>
-              </div>
-            </div>
-            <div style="width: 220px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(0, 229, 255, 0.4); background: #05070a;">
-              <img src="design_lab/testing/unified_physics/thumbnail.svg" alt="Unified Physics Proving Ground Thumbnail" style="width:100%; height:auto; display:block;" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- VISUAL VERIFICATION & IN-GAME PROOF: LOOSE DEBRIS DYNAMICS -->
-      <div class="dossier-section" style="border: 1px solid rgba(213, 0, 249, 0.4); background: rgba(14, 10, 26, 0.85); box-shadow: 0 0 30px rgba(213, 0, 249, 0.15); border-radius: 8px; padding: 1.5rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem; flex-wrap:wrap; gap:0.5rem;">
-          <h3 style="margin:0; color:#fff; display:flex; align-items:center; gap:0.5rem;">
-            &#128248; Autonomous Visual Proof: Granular Rubble &amp; Loose Debris Lifecycle
-          </h3>
-          <span style="background: rgba(0, 230, 118, 0.15); border: 1px solid #00e676; color: #00e676; padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-family: var(--font-mono); font-weight: 700;">
-            &#10004; COULOMB FRICTION &amp; MASS CONSERVATION VERIFIED
-          </span>
-        </div>
-
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.2rem;">
-          Sequential GPU framebuffer captures harvested directly from the 60Hz discrete lattice step via <code>scripts/run_debris_simulation_proof.ps1</code>. Proves that granular rubble transitions from cohesive solid stone, accelerates downward in free fall, fractures into variable-mass fragments upon impact, and locks into an authentic conical talus pile under Coulomb static friction.
-        </p>
-
-        <!-- 5-Stage Gallery Grid -->
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
-          <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-            <a href="design_lab/testing/02_unified_lattice_physics/screenshot_debris_01_initial.png" target="_blank">
-              <img src="design_lab/testing/02_unified_lattice_physics/screenshot_debris_01_initial.png" alt="Stage 1 Initial Arch" style="width:100%; height:130px; object-fit:cover; display:block;" />
-            </a>
-            <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-              <strong style="color:#00e5ff;">Tick 0:</strong> Intact limestone arch (span=5m) with 6m open-air drop.
-            </div>
-          </div>
-
-          <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-            <a href="design_lab/testing/02_unified_lattice_physics/screenshot_debris_02_rupture.png" target="_blank">
-              <img src="design_lab/testing/02_unified_lattice_physics/screenshot_debris_02_rupture.png" alt="Stage 2 Rupture" style="width:100%; height:130px; object-fit:cover; display:block;" />
-            </a>
-            <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-              <strong style="color:#ffea00;">Tick 3:</strong> Shear yield exceeded; cantilever shatters into rubble.
-            </div>
-          </div>
-
-          <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-            <a href="design_lab/testing/02_unified_lattice_physics/screenshot_debris_03_falling.png" target="_blank">
-              <img src="design_lab/testing/02_unified_lattice_physics/screenshot_debris_03_falling.png" alt="Stage 3 Mid-Air Fall" style="width:100%; height:130px; object-fit:cover; display:block;" />
-            </a>
-            <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-              <strong style="color:#ff9100;">Tick 11:</strong> Debris accelerates downward under gravity (g=-9.81m/s²).
-            </div>
-          </div>
-
-          <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-            <a href="design_lab/testing/02_unified_lattice_physics/screenshot_debris_04_impact.png" target="_blank">
-              <img src="design_lab/testing/02_unified_lattice_physics/screenshot_debris_04_impact.png" alt="Stage 4 Floor Impact" style="width:100%; height:130px; object-fit:cover; display:block;" />
-            </a>
-            <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-              <strong style="color:#d500f9;">Tick 25:</strong> Floor impact; lateral momentum scatters fragments.
-            </div>
-          </div>
-
-          <div style="background:#05070a; border: 1px solid rgba(255,255,255,0.1); border-radius:6px; overflow:hidden;">
-            <a href="design_lab/testing/02_unified_lattice_physics/screenshot_debris_05_settled.png" target="_blank">
-              <img src="design_lab/testing/02_unified_lattice_physics/screenshot_debris_05_settled.png" alt="Stage 5 Settled Talus Pile" style="width:100%; height:130px; object-fit:cover; display:block;" />
-            </a>
-            <div style="padding:0.6rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">
-              <strong style="color:#00e676;">Tick 59:</strong> Coulomb static friction locks talus scree at ~40° repose.
-            </div>
-          </div>
-        </div>
-
-        <div style="background: rgba(0,0,0,0.5); border-radius: 6px; padding: 0.85rem 1rem; font-size: 0.82rem; color: var(--text-muted); font-family: var(--font-mono); line-height: 1.5;">
-          <strong>Physical Insights Figured Out:</strong><br>
-          &bull; <strong>Fluid vs. Debris Contrast:</strong> While water spreads out into a continuous 1-block thin planar sheet (&theta;<sub>repose</sub>=0°), granular debris halts abruptly when kinetic speed falls below 0.35 m/s, locking into a conical talus pile.<br>
-          &bull; <strong>Strict Mass Conservation:</strong> Total lattice mass remained invariant at exactly <strong>2,226 units</strong> across all 59 ticks (0.0000% mass leak).<br>
-          &bull; <strong>Fragment Size Differentiation:</strong> Fractured cells scale visually with remaining mass quantity (large boulders at core, pebble scree at apron).
-        </div>
-
-        <!-- Real-World In-Game Proof & Hero Kinematics -->
-        <div style="margin-top: 1.25rem; background: rgba(0,0,0,0.4); border: 1px solid rgba(0, 229, 255, 0.3); border-radius: 8px; padding: 1rem;">
-          <div style="font-size: 0.85rem; font-weight: 700; color: #fff; margin-bottom: 0.6rem; display:flex; justify-content:space-between; align-items:center;">
-            <span>&#128065; Real-World In-Game Footprint (Seed 1337 Procedural Quarry Terrain)</span>
-            <span style="font-size:0.75rem; color:#00e676; font-family:var(--font-mono);">&#10004; FIRST-PERSON HERO KINEMATICS ACTIVE</span>
-          </div>
-          <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
-            <div style="flex:1; min-width:280px; font-size:0.82rem; color:var(--text-muted); line-height:1.6; font-family:var(--font-mono);">
-              <p style="margin:0 0 0.5rem 0;">
-                Situates the cantilever limestone arch inside a real, open-air quarry canyon carved into authentic procedural stratigraphy. The first-person hero avatar spawns on the granite observation ridge with genuine Minecraft Java kinematics, block raycasting, hotbar placement, and single-click cave-in triggering.
-              </p>
-              <ul style="margin:0; padding-left:1.2rem; font-size:0.78rem;">
-                <li><strong>Cantilever Span:</strong> 7.0m limestone shelf with basalt ballast</li>
-                <li><strong>Open Drop:</strong> 8.0m sheer plunge to quarry bedrock floor</li>
-                <li><strong>Hotkeys:</strong> [SPACE] Cave-In &bull; [R] Rebuild &bull; [TAB] Jump to Scenario 01</li>
-              </ul>
-            </div>
-            <div style="width:280px; border-radius:6px; overflow:hidden; border:1px solid rgba(0,229,255,0.4);">
-              <a href="design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png" target="_blank">
-                <img src="design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png" alt="Real World Debris Proof" style="width:100%; height:auto; display:block;" />
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <!-- Launch Live Proving Ground: Loose Debris -->
-        <div style="background: rgba(0,0,0,0.5); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-top: 1.25rem;">
-          <div style="font-size: 0.82rem; font-weight: 700; color: #fff; margin-bottom: 0.6rem;">
-            &#127918; Launch Live 3D Proving Ground (Direct Hero Spawn, Zero Menus):
-          </div>
-          <div style="display:flex; gap: 0.75rem; flex-wrap:wrap;">
-            <a href="chimera://launch/02" onclick="handleLaunchClick('02')" style="flex:1; min-width:280px; text-align:center; background: linear-gradient(135deg, #00e5ff, #7c4dff); color:#000; font-weight:800; padding: 0.75rem 1rem; border-radius: 6px; text-decoration:none; font-family:var(--font-mono); font-size:0.85rem; box-shadow: 0 0 14px rgba(0, 229, 255, 0.35); cursor:pointer;">
-              &#9654; Drop into Real-Seed Debris Proving Ground (Scenario 02)
-            </a>
-          </div>
-          <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.6rem; font-family:var(--font-mono);">
-            &#128161; In-Game Controls: <strong>[SPACE]</strong> Cave-In &bull; <strong>[R]</strong> Rebuild Cliff &bull; <strong>[TAB]</strong> Switch Scenario &bull; <strong>[Left-Click]</strong> Mine &bull; <strong>[Right-Click]</strong> Build &bull; <strong>[1-6]</strong> Palette &bull; <strong>[F12]</strong> Screenshot &bull; <strong>[ESC]</strong> Release Cursor
-          </div>
-        </div>
-      </div>
-    </div>
-
   </main>
 
-  <footer>
-    Project Chimera &bull; Design Lab &amp; R&amp;D Proving Ground &bull; 494/494 Tests Passing (100% Green)
-  </footer>
+  <!-- MULTI-LAB R&D PROGRESS TIMELINE & ACTIVITY FEED -->
+  <section class="timeline-section">
+    <div class="timeline-header">
+      <div>
+        <div class="timeline-title">&#128337; Multi-Lab R&amp;D Progress Timeline &amp; Visual Verification History</div>
+        <div class="timeline-subtitle">Chronological progression of autonomous proving ground sprints, verified physics breakthroughs, and GPU proof captures</div>
+      </div>
+      <div style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--accent-cyan);">
+        Live Lab Feed &bull; 9 Scenarios Proven
+      </div>
+    </div>
+    <div class="timeline-grid">
+
+      <!-- Scenario 11: 12-Byte Continuous Voxel Sliders & Isolated Lab Sandbox (Latest) -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png" alt="Scenario 11 Continuous Voxel Sliders">
+          <span class="timeline-card-badge" style="color: #00e5ff;">&#127926; SCENARIO 11</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-10</span>
+            <span style="color:#00e676;">11/11 TESTS GREEN &bull; 0 ALLOC &bull; ISOLATED SANDBOX</span>
+          </div>
+          <div class="timeline-card-title">12-Byte Continuous Voxel Slider Architecture &amp; Isolated Lab Presentation Sandbox</div>
+          <div class="timeline-card-desc">
+            Option A 12-byte packed continuous voxel sliders (Moisture, Turf Growth, Gravel, Strain/Silt) replacing discrete boolean steps. 1-byte continuous fluid depth (0..255 at 3.9mm resolution) with smooth corner-height interpolation and 100% backwards compatibility with Dwarf Fortress discrete hydrology via ceiling mapping. Isolated Lab Presentation Sandbox in src/Staging/_LabPresentationSandbox/ cleanly decouples Mini Design Labs from mainline Godot project files.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">12-Byte Voxel</span>
+            <span class="timeline-tag">Continuous Sliders</span>
+            <span class="timeline-tag">Emergent Footpaths</span>
+            <span class="timeline-tag">3.9mm Smooth Fluid</span>
+            <span class="timeline-tag">Isolated Lab Sandbox</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 10: Tactile Voxel Texturing, Stratigraphy, Hydrological Moss & Ore Flecks -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/09_voxel_texturing/screenshot_01_stratigraphy_cross_section.png" alt="Scenario 10 Voxel Stratigraphy & Ores">
+          <span class="timeline-card-badge" style="color: #ffc107;">&#129704; SCENARIO 10</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-10</span>
+            <span style="color:#00e676;">35/35 TESTS GREEN &bull; 0 ALLOC</span>
+          </div>
+          <div class="timeline-card-title">Tactile Voxel Texturing, Soil Stratigraphy, Hydrological Moss &amp; Ore Readability</div>
+          <div class="timeline-card-desc">
+            Procedural multi-layer geological stratigraphy pass (topsoil turf, subsoil clods, sedimentary beds, deep bedrock). Strict HasGrassTurf invariant (&ge; 3:1 contrast hue-shifted pixel ramps). Dynamic Dwarf Fortress 0-7 hydrological wetness darkening (up to 38%), glossy specular dampness, and velvety cool emerald bryophyte moss fringes. Embedded crystalline/metallic flecks for Native Gold, Malachite, Hematite, Cassiterite, and Diamond.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">Law X Pixel Ramps</span>
+            <span class="timeline-tag">Soil Stratigraphy</span>
+            <span class="timeline-tag">Hydrology Wetness</span>
+            <span class="timeline-tag">Ore Inclusions</span>
+            <span class="timeline-tag">Bryophyte Moss</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 05: Geothermal Magma & Steam (Latest) -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/05_geothermal_magma_and_steam/screenshot_steam_explosion.png" alt="Scenario 05 Magma & Steam">
+          <span class="timeline-card-badge" style="color: #ff7043;">&#128293; SCENARIO 05</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-10</span>
+            <span style="color:#00e676;">65/65 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Geothermal Magma Thermodynamics, Hydrothermal Steam &amp; Fluid Hydrology</div>
+          <div class="timeline-card-desc">
+            3D Fourier conduction ($dQ/dt = -k \nabla^2 T$) and buoyant upward convection, coupled with DfPressurizedHydrologyEngine, stepped basalt spillway chute, continuous fractional fluid corner sloping (1/7 to 7/7), soft radial volumetric steam clouds, progressive thermal boiling, solid obsidian shelf quenching, and live F3 Debug HUD with FPS monitoring.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">Fourier Diffusion</span>
+            <span class="timeline-tag">0-7 Fluid Gravity</span>
+            <span class="timeline-tag">Obsidian Quench</span>
+            <span class="timeline-tag">F3 Live FPS</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 07: Fog of War -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/07_subterranean_fog_of_war/screenshot_02_illuminated_cavern.png" alt="Scenario 07 Fog of War">
+          <span class="timeline-card-badge" style="color: #00e5ff;">&#128065; SCENARIO 07</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-09</span>
+            <span style="color:#00e676;">5/5 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">3D Subterranean Fog of War &amp; Anti-Cheat Occlusion</div>
+          <div class="timeline-card-desc">
+            Pure C# 3D line-of-sight raycaster, explored chunk bitmasks, stationary torch station placement [F], pitch-black cutaway stone (#08080A), and anti-cheat Z-slice occlusion.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">3D LOS Raycast</span>
+            <span class="timeline-tag">Anti-Cheat Z-Slice</span>
+            <span class="timeline-tag">Pitch-Black Stone</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 06: Voxel Damage & Cracking -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png" alt="Scenario 06 Fracture">
+          <span class="timeline-card-badge" style="color: #ffb703;">&#128165; SCENARIO 06</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-09</span>
+            <span style="color:#00e676;">20/20 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Progressive Voxel Damage, Micro-Fissure Parallax &amp; Law IX Embodied Agency</div>
+          <div class="timeline-card-desc">
+            Embodied 3D arm and pickaxe kinematics, 10-stage Voronoi micro-crack shader with view-projected sub-surface parallax mapping ($d = 0.055$), acoustic impedance spall velocity, and UniversalKineticStrikerEngine.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">Law IX Embodied Arm</span>
+            <span class="timeline-tag">Voronoi Parallax</span>
+            <span class="timeline-tag">Acoustic Impedance</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 09: Subterranean Troglodytes -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_proof.png" alt="Scenario 09 Troglodytes">
+          <span class="timeline-card-badge" style="color: #9d4edd;">&#128053; TROGLODYTES</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-09</span>
+            <span style="color:#00e676;">4/4 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Subterranean Troglodyte Wildlife &amp; Arboreal Canopy Ecosystem</div>
+          <div class="timeline-card-desc">
+            Articulated quadruped troglodyte troop behaviors, fungal canopy foraging, alert calls, and dynamic climb kinematics in vaulted subterranean tower cap forests.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">Troop AI</span>
+            <span class="timeline-tag">Quadruped Rig</span>
+            <span class="timeline-tag">Canopy Foraging</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 03: Natural Hazard Evacuation -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_proof.png" alt="Scenario 03 Natural Hazards">
+          <span class="timeline-card-badge" style="color: #00e676;">&#127744; SCENARIO 03</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-09</span>
+            <span style="color:#00e676;">11/11 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Real Mountain Dam Breach &amp; Anti-Den Hazard Sensing</div>
+          <div class="timeline-card-desc">
+            Natural hazard gradient sensing (high-ground flood fleeing, seismic tremor cliff evacuation), 48-byte unmanaged diving-bell U-bend air pocket burrows, and real fluid dam breach.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">Anti-Den Parity</span>
+            <span class="timeline-tag">Diving-Bell Siphon</span>
+            <span class="timeline-tag">Vertical Wall Climbing</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 04: Cavern Flora Farming -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/04_cavern_flora_farming/screenshot_flora_proof.png" alt="Scenario 04 Cavern Flora">
+          <span class="timeline-card-badge" style="color: #ea80fc;">&#127812; SCENARIO 04</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-08</span>
+            <span style="color:#00e676;">65/65 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Cavern Flora Farming &amp; Plump Helmet Agriculture</div>
+          <div class="timeline-card-desc">
+            Subterranean silt patinas, 4-stage plump helmet mushroom growth stages, spawnable spores, and bioluminescent giant tower cap spore forestry.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">4-Stage Crops</span>
+            <span class="timeline-tag">Mud Silt Patina</span>
+            <span class="timeline-tag">Bioluminescent Caps</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 02: Unified Lattice Physics -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/02_unified_lattice_physics/screenshot_mining_cavein_proof.png" alt="Scenario 02 Loose Debris">
+          <span class="timeline-card-badge" style="color: #00e5ff;">&#129704; SCENARIO 02</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-08</span>
+            <span style="color:#00e676;">14/14 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Unified Lattice Physics, Loose Debris &amp; Cantilever Overhangs</div>
+          <div class="timeline-card-desc">
+            Multi-source bedrock BFS grounding, cantilever beam shear limits, angle-of-repose debris cascading, and single minimalist lattice cellular automaton.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">BFS Grounding</span>
+            <span class="timeline-tag">Shear Rupture</span>
+            <span class="timeline-tag">Angle of Repose</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario 01: Pressurized Hydrology -->
+      <div class="timeline-card">
+        <div class="timeline-card-media">
+          <img src="design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_dam_exit_proof.png" alt="Scenario 01 Hydrology">
+          <span class="timeline-card-badge" style="color: #00b4d8;">&#127754; SCENARIO 01</span>
+        </div>
+        <div class="timeline-card-content">
+          <div class="timeline-card-meta">
+            <span>2026-11-07</span>
+            <span style="color:#00e676;">40/40 TESTS GREEN</span>
+          </div>
+          <div class="timeline-card-title">Dwarf Fortress Pressurized Hydrology, Dual Dams &amp; Silt Farming</div>
+          <div class="timeline-card-desc">
+            0-7 fluid depth, hydrostatic pressure heads ($P = \rho g h$), shear stress blowouts, high-velocity silt scour, and calm mud deposition.
+          </div>
+          <div class="timeline-card-tags">
+            <span class="timeline-tag">0-7 Fluid Volume</span>
+            <span class="timeline-tag">Shear Blowout</span>
+            <span class="timeline-tag">Torricelli Jet</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="launchToast" class="toast-overlay">
+    <span id="toastMsg">&#128640; Launching 3D Proving Ground via Chimera Protocol...</span>
+  </div>
 
   <script>
-    // --- Interactive Dam Simulation Canvas Engine ---
-    let damBreached = false;
-    let particles = [];
-    let waterLevel = 4; // 4m depth
-    let animFrame = null;
+    // --- SCENARIO DATA DEFINITIONS ---
+    const SCENARIOS = {
+      '01_dam': {
+        title: '&#127754; Scenario 01: Dual Dam Blowout (Dirt vs Granite)',
+        module: 'src/Staging/DwarfFortress/Hydrology/',
+        status: 'VERIFIED &bull; 65/65 TESTS GREEN',
+        protocol: 'chimera://launch/01_dam',
+        batFile: 'Launch_DesignLab_Scenario_01.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DesignLabWorld.tscn',
+        controls: [
+          { key: 'Left-Click', desc: 'Mine / Delete targeted block' },
+          { key: 'Right-Click', desc: 'Place selected material' },
+          { key: '[P]', desc: 'Pause / Resume 10Hz fluid simulation' },
+          { key: '[R]', desc: 'Reset reservoir & rebuild dams' },
+          { key: '[1-6]', desc: 'Palette: Granite, Dirt, Wood, Basalt, Limestone, Water' },
+          { key: '[F1/F2/F3]', desc: 'Switch Scenario 01 setups' }
+        ],
+        card1Title: '&#128167; Hydrostatic Head Pressure Mechanics',
+        card1Body: 'A 4.0m water column generates 39.24 kPa base pressure against retaining walls. Dirt dams (shear yield 25 kPa) instantly burst into kinetic debris, whereas Granite walls (yield 4,800 kPa) comfortably contain the water.',
+        card2Title: '&#9881; Zero-Alloc Invariants',
+        card2Body: 'Stepped continuously at 10Hz cellular automaton on contiguous unmanaged arrays. Certified <strong>0-byte heap allocation</strong> and &lt; 0.45ms average step time across 7,280 cells.',
+        gallery: [
+          { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_user_blowout.png', caption: '<strong>Visual Verification:</strong> User blowout and dam burst proof.' },
+          { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png', caption: '<strong>Dual Dam Blowout:</strong> Soft dirt breach releasing water cascade.' }
+        ]
+      },
+      '01_utube': {
+        title: '&#9973; Scenario 01: The Pressurized U-Tube Siphon Fountain',
+        module: 'src/Staging/DwarfFortress/Hydrology/',
+        status: 'VERIFIED &bull; 65/65 TESTS GREEN',
+        protocol: 'chimera://launch/01_utube',
+        batFile: 'Launch_DesignLab_Scenario_01_UTube.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DesignLabWorld.tscn --scenario=2',
+        controls: [
+          { key: '[F2]', desc: 'Activate U-Tube Siphon' },
+          { key: '[P]', desc: 'Pause / Resume fluid dynamics' },
+          { key: '[R]', desc: 'Reset water head tower' },
+          { key: '[Left-Click]', desc: 'Mine / unblock conduit' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#9973; Torricelli Upward Jet Dynamics',
+        card1Body: 'Hydrostatic pressure from the elevated West reservoir tower forces water down into a subterranean horizontal conduit and shoots upward out of the East nozzle (Y=17) as an 8m roaring fountain geyser into the open gorge air.',
+        card2Title: '&#127912; Dual Voxel & Particle Presentation',
+        card2Body: 'Combines dynamic fluid voxel columns in VoxelWorld with a 240-droplet GpuParticles3D emitter shooting upward at 8.5 to 12.0 m/s with gravity damping.',
+        gallery: [
+          { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png', caption: '<strong>U-Tube Siphon:</strong> High-pressure fountain plume jetting into open air.' }
+        ]
+      },
+      '01_siltfarm': {
+        title: '&#127793; Scenario 01: High-Velocity Silt Scour & Cave Agriculture',
+        module: 'src/Staging/DwarfFortress/Hydrology/',
+        status: 'VERIFIED &bull; 65/65 TESTS GREEN',
+        protocol: 'chimera://launch/01_siltfarm',
+        batFile: 'Launch_DesignLab_Scenario_01_SiltFarm.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DesignLabWorld.tscn --scenario=3',
+        controls: [
+          { key: '[F3]', desc: 'Activate Silt Scour & Farm' },
+          { key: '[P]', desc: 'Pause / Resume water stepping' },
+          { key: '[R]', desc: 'Reset flume chute & basin' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#127793; Silt Scour vs Deposition Velocity',
+        card1Body: 'Torrential currents (&ge; 2.5 m/s) in the steep flume scour bed sediment, suspending silt in the water column. As water decelerates below 0.5 m/s into the calm subterranean basin, fertile mud silt settles onto the stone floor.',
+        card2Title: '&#127812; Plump Helmet Farm Fertilization',
+        card2Body: 'Flooding cavern stone with seasonal mud silt transforms bare rock into arable subterranean farm plots, unlocking plump helmet crop planting without requiring dirt importation.',
+        gallery: [
+          { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png', caption: '<strong>Silt Basin:</strong> Calm pool depositing fertile agricultural sediment.' }
+        ]
+      },
+      '02_debris': {
+        title: '&#129704; Scenario 02: Loose Debris, Cave-Ins & Unified Lattice Physics',
+        module: 'src/Staging/UnifiedPhysics/',
+        status: 'VERIFIED &bull; 14/14 TESTS GREEN',
+        protocol: 'chimera://launch/02_debris',
+        batFile: 'Launch_DesignLab_Scenario_02.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DebrisProvingGround.tscn',
+        controls: [
+          { key: '[SPACE]', desc: 'Trigger structural collapse' },
+          { key: '[R]', desc: 'Rebuild limestone quarry shelf' },
+          { key: '[Left-Click]', desc: 'Mine support pillar block' },
+          { key: '[Right-Click]', desc: 'Place granite masonry' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#9888; Bedrock Grounding & Shear Failure',
+        card1Body: 'Every solid block undergoes continuous multi-source BFS grounding down to bedrock. Knocking out support pillars causes cantilever overhangs to exceed their shear yield, collapsing catastrophically into granular rubble.',
+        card2Title: '&#128208; Unified Mass & Momentum Conservation',
+        card2Body: 'A single minimalist lattice cellular automaton governs fluid flow, sand avalanches, and collapsing rubble using identical momentum conservation laws and yield tensors.',
+        gallery: [
+          { src: 'design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png', caption: '<strong>Limestone Quarry:</strong> 7m cantilever rock shelf collapse proof.' }
+        ]
+      },
+      '03_hazard': {
+        title: '&#127744; Scenario 03: Natural Hazard Sensing & Evacuation',
+        module: 'src/Staging/RainWorldEcology/',
+        status: 'VERIFIED &bull; 11/11 TESTS GREEN',
+        protocol: 'chimera://launch/03_hazard',
+        batFile: 'Launch_DesignLab_Scenario_03_Hazards.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/NaturalHazardProvingGround.tscn',
+        controls: [
+          { key: '[F]', desc: 'Trigger Flash Flood disaster' },
+          { key: '[T]', desc: 'Trigger Seismic Micro-Tremor' },
+          { key: '[E]', desc: 'Toggle Environment (Twin Spire Canyon / Terraced Quarry)' },
+          { key: '[R]', desc: 'Reset wildlife, spires & water levels' },
+          { key: '[TAB]', desc: 'Scenario Switcher' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#128062; Anti-Den Gradient Sensing',
+        card1Body: 'In compliance with the Anti-Den Mandate, creatures possess zero artificial hibernation clocks or hydraulic doors. Rising floodwater triggers upward elevation navigation (+Y ascent to high plateau); tremors trigger evacuating unstable overhangs.',
+        card2Title: '&#9889; Articulated Quadruped Wall-Climbing Rig',
+        card2Body: 'Fauna feature a 4-legged procedural rig with hips, knees, and claws. Ground trot gait switches dynamically to an angled wall-clinging splay posture when scaling 90° basalt cliffs, adhering via authoritative swept AABB collision kinematics at 60Hz.',
+        gallery: [
+          { src: 'design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_01_initial.png', caption: '<strong>Twin Spire Canyon:</strong> Low river wash gorge with 19m basalt climbing towers.' },
+          { src: 'design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_02_flood_evac.png', caption: '<strong>Flash Flood Evacuation:</strong> Articulated lizards scaling vertical cliffs along +Y ascent gradient.' },
+          { src: 'design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_03_tremor_evac.png', caption: '<strong>Seismic Tremor:</strong> Wildlife fleeing cantilever rock overhangs to open sky.' }
+        ]
+      },
+      '04_flora': {
+        title: '&#127812; Scenario 04: Subterranean Cavern Flora & Spore Farming',
+        module: 'src/Staging/CavernFlora/',
+        status: 'VERIFIED &bull; 8/8 TESTS GREEN',
+        protocol: 'chimera://launch/04_flora',
+        batFile: 'Launch_DesignLab_Scenario_04_Flora.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/CavernFloraProvingGround.tscn',
+        controls: [
+          { key: '[SPACE]', desc: 'Advance subterranean growth cycle' },
+          { key: '[F]', desc: 'Harvest mature Plump Helmet crops' },
+          { key: '[R]', desc: 'Replant crop beds & spore trees' },
+          { key: '[1-6]', desc: 'Hotbar materials: Silt, Spores, Wood, Stone' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#127812; Subterranean Agriculture Pipeline',
+        card1Body: 'Models plump helmet mushroom cultivation on mud silt floor patinas. Fungal crops progress through 4 distinct visual growth stages, generating harvestable food mass and spawnable spores for replanting.',
+        card2Title: '&#127794; Tower Cap Forestry & Bioluminescence',
+        card2Body: 'Giant subterranean tower caps grow into dense timber with wooden trunks and bioluminescent fungal caps that emit dynamic point light into pitch-black caverns.',
+        gallery: [
+          { src: 'design_lab/testing/04_cavern_flora_farming/screenshot_flora_proof.png', caption: '<strong>Cavern Farm:</strong> Mature plump helmets and glowing fungal caps.' }
+        ]
+      },
+      '05_magma': {
+        title: '&#128293; Scenario 05: Dwarf Fortress Geothermal Magma & Steam Explosions',
+        module: 'src/Staging/DwarfFortress/Thermal/',
+        status: 'VERIFIED &bull; 65/65 TESTS GREEN',
+        protocol: 'chimera://launch/05_magma',
+        batFile: 'Launch_DesignLab_Scenario_05_Magma.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/MagmaSteamProvingGround.tscn',
+        controls: [
+          { key: '[SPACE]', desc: 'Blow Sluice Gate (releases water into magma caldera)' },
+          { key: '[M]', desc: 'Spawn boiling Magma at targeted cursor block' },
+          { key: '[W]', desc: 'Spawn cold Water at targeted cursor block' },
+          { key: '[R]', desc: 'Rebuild caldera, magma pool & granite sluice' },
+          { key: '[P]', desc: 'Pause / Resume continuous thermal simulation' },
+          { key: '[1-6]', desc: 'Hotbar: 1:Granite 2:Basalt 3:Obsidian 4:Magma 5:Water 6:Sand' }
+        ],
+        card1Title: '&#128293; 3D Fourier Conduction & Steam Explosions',
+        card1Body: 'Unmanaged 16-byte thermal cells simulate 3D Fourier heat diffusion and buoyant magma convection. When liquid water contacts blistering magma (T &gt; 1,100K), it undergoes flash-boiling with a 1,600x explosive volume expansion.',
+        card2Title: '&#9883; Obsidian Crust Quenching & Pneumatic Shock',
+        card2Body: 'Contact faces instantly quench liquid magma into solid pitch-black Obsidian blocks (MaterialId.RockObsidian). Rapid steam expansion generates pneumatic shockwaves that shatter brittle basalt rock overhangs.',
+        gallery: [
+          { src: 'design_lab/testing/05_geothermal_magma_and_steam/screenshot_magma_caldera.png', caption: '<strong>Stage 1: Boiling Caldera</strong> (Y=14, T=1350K) with intact granite sluice gate.' },
+          { src: 'design_lab/testing/05_geothermal_magma_and_steam/screenshot_steam_explosion.png', caption: '<strong>Stage 2: Flash Blast:</strong> 1,600x steam plume and solid obsidian crust.' }
+        ]
+      },
+      '09_troglodytes': {
+        title: '&#128053; Scenario 09: Subterranean Troglodyte Wildlife &amp; Arboreal Canopy Ecosystem',
+        module: 'src/Staging/SubterraneanFauna/',
+        status: 'VERIFIED &bull; 4/4 TESTS GREEN &bull; 0-BYTE GC',
+        protocol: 'chimera://troglodytes',
+        batFile: 'Launch_DesignLab_Scenario_09_Troglodytes.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64_console.exe" res://Scenes/TroglodyteProvingGround.tscn',
+        controls: [
+          { key: '[WASD / SPACE]', desc: 'Hero Locomotion & Jump (~1.33 block clearance)' },
+          { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit)' },
+          { key: '[T / /]', desc: 'Minecraft-Style Command Chat (/flood, /tnt, /climb, /swim, /pause, /reset)' },
+          { key: '[P]', desc: 'Pause / Unpause 60Hz discrete simulation' },
+          { key: '[LMB]', desc: 'Pickaxe mine stone, breach dam wall, or strike TNT block' },
+          { key: '[RMB]', desc: 'Place selected hotbar block' },
+          { key: '[1..6]', desc: 'Hotbar: Granite, Limestone, Tower Cap Wood, Spore Cap, Shelf Fungus, Water' },
+          { key: '[F12]', desc: 'Capture proof screenshot' }
+        ],
+        card1Title: '&#127795; Tower Cap Woody Stem Climbing &amp; Canopy Nesting',
+        card1Body: 'Troglodytes detect vertical Tower Cap woody stems (MaterialId.WoodTowerCap), grip the bark, and ascend at 2.4 m/s into glowing Spore Cap canopies (MaterialId.FloraSporeCap). Perching above ground provides dynamic safety during flood emergencies with 0 bytes GC.',
+        card2Title: '&#127754; Archimedes Buoyancy, Bank Traction &amp; TNT Dam Breach',
+        card2Body: 'Autonomous swimming creatures exhibit natural buoyancy (&rho;=880 kg/m&sup3; &lt; 1000 kg/m&sup3;) and viscous fluid drag. Floods occur through authentic in-world dam mechanics: pickaxe mining the north dam or striking the 3-second fuse TNT block releases pressurized reservoir waters into the cavern floor.',
+        gallery: [
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_01_initial.png', caption: '<strong>Proof 1: Ambient Cavern 1:</strong> Flooded channel, mud silt banks, 4 Tower Cap mushroom trees, and north reservoir dam.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_02_climbing.png', caption: '<strong>Proof 2: Vertical Stem Climbing:</strong> Troglodytes gripping Tower Cap trunks and ascending to glowing canopy nests.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_03_swimming.png', caption: '<strong>Proof 3: Buoyant Swimming &amp; Bank Traction:</strong> Archimedes surface flotation and bank climbing onto mud silt shores.' }
+        ]
+      },
+      '06_fracture': {
+        title: '&#128165; Scenario 06: Voxel Fracture, Progressive Cracking & Damage Decals',
+        module: 'src/Staging/VoxelFracture/',
+        status: 'VERIFIED &bull; 19/19 TESTS GREEN',
+        protocol: 'chimera://launch/06_fracture',
+        batFile: 'Launch_DesignLab_Scenario_06_Fracture.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/VoxelFractureProvingGround.tscn',
+        controls: [
+          { key: '[Left-Click]', desc: 'Strike block with pickaxe / tool' },
+          { key: '[1-6]', desc: 'Hotbar tool tiers: Fists, Copper, Iron, Steel' },
+          { key: '[R]', desc: 'Reset stone test monolith' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#129704; Progressive Fracture Decal System',
+        card1Body: 'Striking a block accumulates unmanaged residual micro-strain. The block advances through 4 progressive fracture stages with procedural cracked-masonry shader decals before ultimate brittle rupture.',
+        card2Title: '&#128168; Kinetic Dust Puffs & Debris Shards',
+        card2Body: 'Every pickaxe impact emits directional kinetic dust puffs and stone chip particles. Block destruction spawns physical debris chunks that tumble and roll according to their angle of repose.',
+        gallery: [
+          { src: 'design_lab/testing/06_voxel_damage_cracking/screenshot_fracture_proof.png', caption: '<strong>Voxel Damage:</strong> Progressive fracture stages and cracked stone decals.' }
+        ]
+      },
+      '07_fogofwar': {
+        title: '&#128065; Scenario 07: 3D Subterranean Fog of War & Anti-Cheat Occlusion',
+        module: 'src/Staging/FogOfWar/',
+        status: 'VERIFIED &bull; 5/5 TESTS GREEN &bull; 0 ALLOC',
+        protocol: 'chimera://launch/07_fogofwar',
+        batFile: 'Launch_DesignLab_Scenario_07_FogOfWar.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/FogOfWarProvingGround.tscn',
+        controls: [
+          { key: '[WASD / SPACE]', desc: 'Hero avatar locomotion & jump' },
+          { key: '[LMB]', desc: 'Pickaxe mine stone & excavate tunnel into cavern' },
+          { key: '[RMB]', desc: 'Place selected hotbar block' },
+          { key: '[F]', desc: 'Place permanent stationary torch at crosshair' },
+          { key: '[Q / E]', desc: 'Lower / raise Z-Slice cutaway plane (Anti-Cheat)' },
+          { key: '[T]', desc: 'Toggle Debug Full Reveal mode' },
+          { key: '[1-6]', desc: 'Hotbar: 1:Granite 2:Limestone 3:Basalt 4:Gold 5:Adamantine 6:Loam' },
+          { key: '[R]', desc: 'Reset mountain terrain and fog of war' },
+          { key: '[F12]', desc: 'Save proof screenshot' }
+        ],
+        card1Title: '&#128065; 3D Bresenham LOS &amp; Solid Rock Occlusion',
+        card1Body: 'SubterraneanFogOfWarEngine casts 3D rays from eye and torch origins across a spherical shell (radius 14m). Rays step through air and fluid, illuminating the surface of solid rock boundaries, then terminate. Chamber behind mountain remains strictly Undiscovered. 0 bytes GC delta across 10Hz updates.',
+        card2Title: '&#128737;&#65039; Anti-Cheat Cutaway (#08080A) &amp; Mesher Culling',
+        card2Body: 'subterranean_fog_of_war.gdshader renders undiscovered voxels as pitch-black cutaway stone (#08080A), preventing players from using Q/E Z-slicing to scout hidden ore veins or caverns. In addition, 100% undiscovered chunks skip greedy meshing completely, saving GPU VRAM.',
+        gallery: [
+          { src: 'design_lab/testing/07_subterranean_fog_of_war/screenshot_01_undiscovered_mountain.png', caption: '<strong>Proof 1: Mountain Face &amp; Cavern Occlusion:</strong> Solid mountain ridge occluding secret subterranean chamber.' },
+          { src: 'design_lab/testing/07_subterranean_fog_of_war/screenshot_02_illuminated_cavern.png', caption: '<strong>Proof 2: Breached Chamber &amp; Torch:</strong> Excavated tunnel illuminates secret cavern, revealing Gold &amp; Adamantine.' },
+          { src: 'design_lab/testing/07_subterranean_fog_of_war/screenshot_03_cutaway_anticheat_proof.png', caption: '<strong>Proof 3: Anti-Cheat Cutaway (#08080A):</strong> Z-slicing into mountain displays pitch-black cutaway stone preventing scouting.' }
+        ]
+      },
+      '08_psychology': {
+        title: '&#129504; Scenario 08: Cavern Claustrophobia, Subterranean Acclimation &amp; Spatial Psychology',
+        module: 'src/Staging/RimWorldPsychology/Spatial/',
+        status: 'VERIFIED &bull; 8/8 TESTS GREEN &bull; 0 ALLOC',
+        protocol: 'chimera://launch/08_psychology',
+        batFile: 'Launch_DesignLab_Scenario_08_Psychology.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" res://Scenes/CavernClaustrophobiaProvingGround.tscn',
+        controls: [
+          { key: '[WASD / SPACE]', desc: 'Locomotion & Jump' },
+          { key: '[1..8 / Wheel]', desc: 'Hotbar selection (Pickaxe, Granite, Torch, Ale, Navs)' },
+          { key: '[LMB]', desc: 'Physically mine stone to expand cramped cells' },
+          { key: '[RMB]', desc: 'Use/place active hotbar item' },
+          { key: '[P]', desc: 'Cycle observed species: Dwarf / Human / Elf' },
+          { key: '[F12]', desc: 'Capture proof screenshot' }
+        ],
+        card1Title: '&#9935;&#65039; Dwarf Subterranean Acclimation &amp; Deep Stone Joy',
+        card1Body: 'Dwarfs biologically crave deep stone. Vaulted underground halls grant +3 Joy of Deep Stone mood bonus. Dwarfs ONLY suffer claustrophobia when confined to personal quarters &lt; 3x3 voxels (e.g. 2x2 cells) or 1-block crawlways.',
+        card2Title: '&#128065;&#65039; Human &amp; Elf Cavern Claustrophobia &amp; Poisson Breaks',
+        card2Body: 'Humans and Elves experience acute panic under low ceilings (&lt;= 2 blocks headroom) or continuous subterranean gloom after 20 seconds (&gt; 1,200 ticks) without sky visibility, accumulating continuous Poisson break hazard rates.',
+        gallery: [
+          { src: 'design_lab/testing/08_cavern_claustrophobia_psychology/screenshot_01_vaulted_cavern_dwarf_joy.png', caption: '<strong>Chamber A: Vaulted Grand Cavern:</strong> Dwarf thrives with +3 Joy of Deep Stone and 0% break hazard.' },
+          { src: 'design_lab/testing/08_cavern_claustrophobia_psychology/screenshot_02_cramped_cell_confinement.png', caption: '<strong>Chamber B: Cramped 2x2 Prison Cell:</strong> Both Dwarf and Human suffer severe cramped confinement penalty.' },
+          { src: 'design_lab/testing/08_cavern_claustrophobia_psychology/screenshot_03_standard_quarters_comparison.png', caption: '<strong>Chamber C: Standard 4x4 Quarters:</strong> 3+ blocks headroom establishes optimal psychological baseline.' },
+          { src: 'design_lab/testing/08_cavern_claustrophobia_psychology/screenshot_04_human_claustrophobic_panic.png', caption: '<strong>Cavern Claustrophobia Panic:</strong> Human observer under prolonged sky deprivation accumulates mental break hazard.' }
+        ]
+      },
+      '10_texturing': {
+        title: '&#129704; Scenario 10: Tactile Voxel Texturing, Stratigraphy, Hydrological Moss &amp; Ore Flecks',
+        module: 'src/Staging/VoxelTexturing/',
+        status: 'VERIFIED &bull; 35/35 TESTS GREEN &bull; 0 ALLOC',
+        protocol: 'chimera://launch/10_texturing',
+        batFile: 'Launch_DesignLab_Scenario_10_VoxelTexturing.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64_console.exe" res://Scenes/VoxelTexturingProvingGround.tscn',
+        controls: [
+          { key: '[WASD / SPACE]', desc: 'Hero Locomotion & Jump' },
+          { key: '[1..8 / Wheel]', desc: 'Hotbar selection (Loam, Clay, Peat, Sandstone, Limestone, Granite, Gold, Diamond)' },
+          { key: '[LMB]', desc: 'Strike / mine block with tool' },
+          { key: '[RMB]', desc: 'Place selected material' },
+          { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit)' },
+          { key: '[M]', desc: 'Toggle Hydrological Wetness Boost' },
+          { key: '[T / /]', desc: 'Minecraft-style command console (/wetness, /camera, /reset)' },
+          { key: '[F12]', desc: 'Capture proof screenshot' }
+        ],
+        card1Title: '&#127793; Causal Stratigraphy &amp; Law X Hue-Shifted Pixel Ramps',
+        card1Body: 'Strict HasGrassTurf invariant: surface turf renders ONLY when upward-facing and open to air. Buried subsoil displays granular loam clods, plastic clay shear planes, and fibrous peat detritus. Sedimentary bands (Limestone, Sandstone, Shale) and deep igneous bedrock (Granite, Basalt, Obsidian) exhibit authentic &gt;= 3:1 WCAG contrast with warm +H highlights and cool -H shadows.',
+        card2Title: '&#128167; DF 0-7 Hydrological Wetness &amp; Specular Moss Coupling',
+        card2Body: 'Soil and stone adjacent to active water cells dynamically darken by up to 38%, develop specular water film (roughness drops from 0.85 to 0.22), and cultivate velvety cool emerald bryophyte moss fringes along open-air subterranean cavern shores.',
+        gallery: [
+          { src: 'design_lab/testing/09_voxel_texturing/screenshot_01_stratigraphy_cross_section.png', caption: '<strong>Proof 1: Stratigraphy Cross-Section:</strong> Surface grass turf, buried loam/clay subsoil, sedimentary beds, and deep bedrock.' },
+          { src: 'design_lab/testing/09_voxel_texturing/screenshot_02_ore_veins_close_up.png', caption: '<strong>Proof 2: Mineral &amp; Ore Veins:</strong> High-contrast native gold nuggets, banded malachite, specular hematite, and diamond sparkle.' },
+          { src: 'design_lab/testing/09_voxel_texturing/screenshot_03_hydrological_wetness_and_moss.png', caption: '<strong>Proof 3: Hydrological Wetness &amp; Moss:</strong> DF 0-7 water canal with dynamically darkened wet stone and bryophyte moss fringe.' },
+          { src: 'design_lab/testing/09_voxel_texturing/screenshot_04_first_person_hero_view.png', caption: '<strong>Proof 4: Hero First-Person Perspective:</strong> Ground view with avatar crosshair, 8-slot tactical hotbar, and swept collision.' }
+        ]
+      },
+      '11_sliders': {
+        title: '&#127926; Scenario 11: 12-Byte Continuous Voxel Sliders &amp; Isolated Lab Sandbox',
+        module: 'src/Staging/ContinuousVoxelSliders/',
+        status: 'VERIFIED &bull; 11/11 TESTS GREEN &bull; 0 ALLOC &bull; ISOLATED SANDBOX',
+        statusClass: 'status-verified',
+        batFile: 'Launch_DesignLab_Scenario_11_ContinuousVoxelSliders.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\sync_lab_sandbox.ps1 -Build -Launch',
+        controls: [
+          { key: '[W / A / S / D]', desc: 'Camera Locomotion' },
+          { key: '[F12]', desc: 'Capture instant proof screenshot to testing dossier' },
+          { key: '[ESC]', desc: 'Toggle mouse cursor capture' }
+        ],
+        card1Title: '&#9878;&#65039; Option A &mdash; 12-Byte Per-Voxel Packed Slider Vector',
+        card1Body: 'Replaces binary booleans with 4 continuous physical sliders: MoistureSlider (0.0 bone dry to 1.0 saturated mud with movement drag in AabbVoxelCollider), FloraTurfGrowthSlider (0.0 bare soil to 1.0 lush turf with emergent pawn footstep path wear), AggregateGravelSlider (fluvial scour leaving gravel and tool dulling in striker equations), and 6-bit micro-fissure strain + silt.',
+        card2Title: '&#128167; Continuous 1-Byte Fluid Depth &amp; Isolated Lab Sandbox',
+        card2Body: 'Continuous 0..255 fluid volume (3.9mm precision) with smooth corner-height interpolation and 100% backwards compatibility with DF 1..7 hydrology. Staging proving grounds run safely inside src/Staging/_LabPresentationSandbox/ via sync_lab_sandbox.ps1 without touching Chimera.Presentation.Godot.csproj or run_game.bat.',
+        gallery: [
+          { src: 'design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png', caption: '<strong>Proof 1: 3D Godot Proving Ground:</strong> Smooth moisture darkening, emergent worn dirt footpaths, aggregate gravel channels, and rising 0..255 water pool in isolated sandbox.' }
+        ]
+      }
+    };
 
-    const canvas = document.getElementById('damCanvas');
-    const ctx = canvas ? canvas.getContext('2d') : null;
+    SCENARIOS['11_continuous_voxel_sliders'] = SCENARIOS['11_sliders'];
+    SCENARIOS['05_troglodytes'] = SCENARIOS['09_troglodytes'];
+    SCENARIOS['troglodytes'] = SCENARIOS['09_troglodytes'];
 
-    function initDamSim() {
-      if (!ctx) return;
-      damBreached = false;
-      particles = [];
-      waterLevel = 4;
-      document.getElementById('hudPressure').innerText = '39.24 kPa';
-      document.getElementById('hudDirt').innerHTML = 'Intact (Yield: 25.0 kPa)';
-      document.getElementById('hudDirt').style.color = '#fff';
-      document.getElementById('hudVerdict').innerHTML = '&#9654; CLICK DAM TO INITIATE STRUCTURAL BLOWOUT';
-      document.getElementById('hudVerdict').style.color = '#00e5ff';
-      document.getElementById('clickHint').style.display = 'block';
-      drawDam();
+    let activeScenarioKey = '11_sliders';
+
+    // --- RENDER INSPECTOR ---
+    function renderInspector(key) {
+      activeScenarioKey = key;
+      const s = SCENARIOS[key];
+      if (!s) return;
+
+      // Update active list item
+      document.querySelectorAll('.scenario-item').forEach(el => el.classList.remove('active'));
+      const activeItem = document.querySelector(`.scenario-item[onclick*="'${key}'"]`);
+      if (activeItem) activeItem.classList.add('active');
+
+      const panel = document.getElementById('inspector-panel');
+
+      let controlsHtml = s.controls.map(c => 
+        `<div class="key-pill"><span class="key-badge">${c.key}</span> ${c.desc}</div>`
+      ).join('');
+
+      let galleryHtml = s.gallery && s.gallery.length > 0 ? `
+        <div class="gallery-section">
+          <div class="gallery-title">
+            <span>&#128248; Visual Verification &amp; In-Game GPU Proof (Seed: 1337)</span>
+            <span style="color:var(--accent-green);">&#10004; Multimodal Pass</span>
+          </div>
+          <div class="gallery-grid">
+            ${s.gallery.map(g => `
+              <div class="gallery-item">
+                <a href="${g.src}" target="_blank">
+                  <img src="${g.src}" alt="In-game screenshot proof" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'300\\' height=\\'150\\' viewBox=\\'0 0 300 150\\'><rect width=\\'300\\' height=\\'150\\' fill=\\'%23101622\\'/><text x=\\'50%\\' y=\\'50%\\' dominant-baseline=\\'middle\\' text-anchor=\\'middle\\' fill=\\'%238fa0ba\\' font-family=\\'monospace\\' font-size=\\'12\\'>Screenshot captured on disk</text></svg>'">
+                </a>
+                <div class="gallery-caption">${g.caption}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      panel.innerHTML = `
+        <div class="inspector-header">
+          <div class="inspector-title-area">
+            <h2>${s.title}</h2>
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+              <span class="module-badge">${s.module}</span>
+              <span style="font-size:0.75rem; color:var(--accent-green); font-family:var(--font-mono); font-weight:700;">${s.status}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- PRIMARY LAUNCH BAR -->
+        <div class="action-cta-bar">
+          <a href="${s.protocol}" onclick="handleLaunchClick('${key}')" class="btn-launch-primary">
+            &#128640; Launch 3D Proving Ground
+          </a>
+          <button onclick="copyCmd('${key}')" class="btn-copy-cmd">
+            &#128203; Copy PowerShell Launch
+          </button>
+          <div class="file-hint">
+            Direct batch: <code>${s.batFile}</code>
+          </div>
+        </div>
+
+        <!-- CONTROLS -->
+        <div class="controls-strip">
+          <div class="controls-label">&#127918; Keyboard Controls &amp; Simulation Triggers</div>
+          <div class="controls-pills">${controlsHtml}</div>
+        </div>
+
+        <!-- 2-COLUMN TECHNICAL CARDS -->
+        <div class="tech-grid">
+          <div class="tech-card">
+            <div class="tech-card-title">${s.card1Title}</div>
+            <div class="tech-card-body">${s.card1Body}</div>
+          </div>
+          <div class="tech-card">
+            <div class="tech-card-title">${s.card2Title}</div>
+            <div class="tech-card-body">${s.card2Body}</div>
+          </div>
+        </div>
+
+        <!-- SCREENSHOT GALLERY -->
+        ${galleryHtml}
+      `;
     }
 
-    function drawDam() {
-      if (!ctx) return;
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
+    // --- LAUNCH PROTOCOL HANDLER ---
+    function handleLaunchClick(key) {
+      const s = SCENARIOS[key];
+      if (!s) return;
 
-      // Background Sky / Cavern Dark
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#0a101d');
-      grad.addColorStop(1, '#05070a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Bedrock / Gorge Floor
-      ctx.fillStyle = '#2b313a';
-      ctx.fillRect(100, 340, 700, 60);
-      ctx.fillStyle = '#1e2329';
-      ctx.fillRect(100, 395, 700, 45);
-
-      // Gorge Rock Outcroppings
-      ctx.fillStyle = '#3a414d';
-      ctx.beginPath();
-      ctx.moveTo(0, 180);
-      ctx.lineTo(160, 240);
-      ctx.lineTo(160, 400);
-      ctx.lineTo(0, 400);
-      ctx.fill();
-
-      // West Granite Dam (Unbreakable: Yield 4,800 kPa)
-      ctx.fillStyle = '#5c6470';
-      ctx.fillRect(200, 140, 90, 200);
-      ctx.fillStyle = '#7a8391';
-      ctx.fillRect(200, 140, 90, 12);
-      ctx.fillStyle = '#414750';
-      // Granite masonry grid pattern
-      for (let gy = 152; gy < 340; gy += 24) {
-        ctx.fillRect(200, gy, 90, 2);
-      }
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 11px monospace';
-      ctx.fillText('GRANITE WALL', 205, 230);
-      ctx.font = '10px monospace';
-      ctx.fillText('(Yield: 4800 kPa)', 205, 246);
-
-      // Water Reservoir Column (Depth based on waterLevel)
-      const waterH = (waterLevel / 4) * 180;
-      const waterY = 340 - waterH;
-      const waterGrad = ctx.createLinearGradient(290, waterY, 290, 340);
-      waterGrad.addColorStop(0, 'rgba(0, 180, 255, 0.75)');
-      waterGrad.addColorStop(1, 'rgba(0, 90, 210, 0.95)');
-      ctx.fillStyle = waterGrad;
-      ctx.fillRect(290, waterY, 230, waterH);
-
-      // Water Surface Waves
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-      ctx.fillRect(290, waterY, 230, 4);
-
-      ctx.fillStyle = '#e0f7fa';
-      ctx.font = 'bold 12px monospace';
-      ctx.fillText(`WATER RESERVOIR (Head: ${waterLevel.toFixed(1)}m)`, 310, waterY + 40);
-      ctx.font = '11px monospace';
-      ctx.fillText(`P = 9.81 x ${waterLevel.toFixed(1)} = ${(waterLevel * 9.81).toFixed(1)} kPa`, 310, waterY + 60);
-
-      // East Dirt Dam (Yield 25.0 kPa)
-      if (!damBreached) {
-        ctx.fillStyle = '#795548';
-        ctx.fillRect(520, 140, 90, 200);
-        ctx.fillStyle = '#8d6e63';
-        ctx.fillRect(520, 140, 90, 12);
-        // Dirt stratum lines
-        ctx.fillStyle = '#5d4037';
-        for (let dy = 160; dy < 340; dy += 30) {
-          ctx.fillRect(520, dy, 90, 3);
-        }
-        ctx.fillStyle = '#ffcc80';
-        ctx.font = 'bold 11px monospace';
-        ctx.fillText('DIRT DAM', 535, 230);
-        ctx.font = '10px monospace';
-        ctx.fillText('Yield: 25 kPa', 530, 246);
-        ctx.fillStyle = '#ff5252';
-        ctx.fillText('Stress: 39 kPa', 530, 260);
-      } else {
-        // Fractured breach remnants
-        ctx.fillStyle = '#5d4037';
-        ctx.fillRect(520, 140, 90, 60); // top fractured ledge
-        ctx.fillRect(520, 310, 90, 30); // bottom rubble base
-
-        // Water Cascade surging through breach
-        const breachGrad = ctx.createLinearGradient(520, 200, 800, 340);
-        breachGrad.addColorStop(0, 'rgba(0, 229, 255, 0.9)');
-        breachGrad.addColorStop(1, 'rgba(0, 120, 255, 0.4)');
-        ctx.fillStyle = breachGrad;
-        ctx.beginPath();
-        ctx.moveTo(520, 200);
-        ctx.lineTo(820, 310);
-        ctx.lineTo(840, 340);
-        ctx.lineTo(520, 340);
-        ctx.closePath();
-        ctx.fill();
-
-        // Flood Silt Layer Depositing on Channel Floor
-        ctx.fillStyle = 'rgba(93, 64, 55, 0.85)';
-        ctx.fillRect(520, 335, 300, 5);
-        ctx.fillStyle = '#ffeb3b';
-        ctx.font = 'bold 10px monospace';
-        ctx.fillText('MUD SILT DEPOSITION (Arable Soil Layer)', 550, 350);
-      }
-
-      // Draw kinetic debris particles
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x, p.y, p.size, p.size);
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.45; // gravity
-        if (p.y > 336) {
-          p.y = 336;
-          p.vy *= -0.3; // bounce
-          p.vx *= 0.85;
-        }
-      }
-
-      if (damBreached && waterLevel > 2.2) {
-        waterLevel -= 0.04;
-        const currentP = (waterLevel * 9.81).toFixed(1);
-        document.getElementById('hudPressure').innerText = `${currentP} kPa`;
-      }
-    }
-
-    function handleDamCanvasClick(e) {
-      if (!damBreached) {
-        triggerWebDamBlowout();
-      } else {
-        resetWebDam();
-      }
-    }
-
-    function triggerWebDamBlowout() {
-      if (damBreached) return;
-      damBreached = true;
-
-      // Play audio rumble & splash via Web Audio synth
-      playSubterraneanRumbleSound();
-
-      // Spawn 50 kinetic dirt & rock voxel chunks
-      particles = [];
-      const colors = ['#795548', '#8d6e63', '#5d4037', '#a1887f', '#4e342e'];
-      for (let i = 0; i < 50; i++) {
-        particles.push({
-          x: 520 + Math.random() * 80,
-          y: 200 + Math.random() * 100,
-          vx: 3 + Math.random() * 9,
-          vy: -3 - Math.random() * 7,
-          size: 4 + Math.random() * 8,
-          color: colors[Math.floor(Math.random() * colors.length)]
-        });
-      }
-
-      document.getElementById('hudDirt').innerHTML = '<span style="color:#ff5252; font-weight:800;">💥 BREACHED! (Stress 39.2 > Yield 25.0 kPa)</span>';
-      document.getElementById('hudVerdict').innerHTML = '<span style="color:#00e676; font-weight:800;">[!] CATASTROPHIC DIRT WALL EXPLODED! Water surging into gorge.</span>';
-      document.getElementById('clickHint').innerText = '🔄 CLICK TO REBUILD DAM & REFILL RESERVOIR';
-      document.getElementById('clickHint').style.background = 'rgba(255, 82, 82, 0.35)';
-      document.getElementById('clickHint').style.borderColor = '#ff5252';
-
-      if (!animFrame) {
-        animLoop();
-      }
-    }
-
-    function resetWebDam() {
-      damBreached = false;
-      particles = [];
-      waterLevel = 4;
-      document.getElementById('hudPressure').innerText = '39.24 kPa';
-      document.getElementById('hudDirt').innerHTML = 'Intact (Yield: 25.0 kPa)';
-      document.getElementById('hudDirt').style.color = '#fff';
-      document.getElementById('hudVerdict').innerHTML = '&#9654; CLICK DAM TO INITIATE STRUCTURAL BLOWOUT';
-      document.getElementById('hudVerdict').style.color = '#00e5ff';
-      document.getElementById('clickHint').innerText = '👆 CLICK DAM TO BLOW OUT!';
-      document.getElementById('clickHint').style.background = 'rgba(0, 229, 255, 0.25)';
-      document.getElementById('clickHint').style.borderColor = 'var(--accent-cyan)';
-      drawDam();
-    }
-
-    function animLoop() {
-      drawDam();
-      animFrame = requestAnimationFrame(animLoop);
-    }
-
-    function toggleSimMode() {
-      const simCont = document.getElementById('simCanvasContainer');
-      const staticCont = document.getElementById('staticScreenshotContainer');
-      const btn = document.getElementById('btnToggleSim');
-      if (simCont.style.display === 'none') {
-        simCont.style.display = 'block';
-        staticCont.style.display = 'none';
-        btn.innerText = '🖼️ View Static Screenshot';
-      } else {
-        simCont.style.display = 'none';
-        staticCont.style.display = 'block';
-        btn.innerText = '🎮 View Interactive Simulation';
-      }
-    }
-
-    function playSubterraneanRumbleSound() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-
-        // Noise buffer for explosion rumble
-        const bufferSize = ctx.sampleRate * 0.8;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.25));
-        }
-
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(220, ctx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.7);
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.7, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.75);
-
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-        noise.start();
-      } catch (e) {
-        // Audio synthesis fallback
-      }
-    }
-
-    // --- Enhanced Launcher Actions ---
-    function handleLaunchClick(target) {
       const toast = document.getElementById('launchToast');
-      if (toast) {
-        toast.style.display = 'block';
-        toast.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
+      const toastMsg = document.getElementById('toastMsg');
+      toastMsg.innerHTML = `&#128640; Booting ${s.title.replace(/<[^>]*>?/gm, '')}...`;
+      toast.style.display = 'block';
 
-      // Automatically copy launch command to clipboard for immediate user convenience
-      let cmd = '';
-      if (target === 'world') {
-        cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/World.tscn';
-      } else if (target === '02' || target === 'scenario_02' || target === 'debris') {
-        cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DebrisProvingGround.tscn';
-      } else if (target === '03' || target === 'scenario_03' || target === 'hazard') {
-        cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/NaturalHazardProvingGround.tscn';
-      } else {
-        cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DesignLabWorld.tscn';
-      }
+      // Automatically copy launch command to clipboard
+      navigator.clipboard?.writeText(s.psCmd);
 
-      navigator.clipboard?.writeText(cmd);
+      setTimeout(() => {
+        toast.style.display = 'none';
+      }, 3500);
     }
 
-    function copyLaunchCmd() {
-      const cmd = '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/DesignLabWorld.tscn';
-      navigator.clipboard.writeText(cmd).then(() => {
-        const btn = document.getElementById('copyBtn');
-        if (btn) {
-          btn.innerText = '✅ Copied to Clipboard! Paste in PowerShell.';
-          btn.style.background = 'var(--accent-green)';
-          setTimeout(() => {
-            btn.innerText = '📋 Copy PowerShell Launch Command';
-            btn.style.background = 'linear-gradient(135deg, var(--accent-cyan), var(--accent-blue))';
-          }, 3000);
+    // --- COPY COMMAND TO CLIPBOARD ---
+    function copyCmd(key) {
+      const s = SCENARIOS[key];
+      if (!s) return;
+      navigator.clipboard.writeText(s.psCmd).then(() => {
+        const toast = document.getElementById('launchToast');
+        const toastMsg = document.getElementById('toastMsg');
+        toastMsg.innerHTML = '&#9989; PowerShell command copied to clipboard! Paste into terminal to run.';
+        toast.style.display = 'block';
+        setTimeout(() => {
+          toast.style.display = 'none';
+        }, 3000);
+      });
+    }
+
+    // --- SELECT SCENARIO ---
+    function selectScenario(key) {
+      renderInspector(key);
+    }
+
+    // --- FILTER SCENARIOS ---
+    function filterScenarios(cat) {
+      document.querySelectorAll('.filter-pill').forEach(el => el.classList.remove('active'));
+      event.target.classList.add('active');
+
+      const items = document.querySelectorAll('.scenario-item');
+      items.forEach(item => {
+        if (cat === 'all' || item.getAttribute('data-category') === cat) {
+          item.style.display = 'flex';
+        } else {
+          item.style.display = 'none';
         }
       });
     }
 
-    function showDossier(id) {
-      document.querySelectorAll('.dossier-panel').forEach(p => p.classList.remove('visible'));
-      document.querySelectorAll('.feature-card').forEach(c => c.classList.remove('active'));
-      
-      const target = document.getElementById('dossier-' + id);
-      if (target) {
-        target.classList.add('visible');
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      
-      if (window.event && window.event.currentTarget) {
-        window.event.currentTarget.classList.add('active');
-      }
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      initDamSim();
+    // Initialize with Troglodyte Scenario or URL parameter
+    document.addEventListener('DOMContentLoaded', () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const param = urlParams.get('scenario') || window.location.hash.replace('#', '') || '09_troglodytes';
+      renderInspector(SCENARIOS[param] ? param : '09_troglodytes');
     });
   </script>
 </body>

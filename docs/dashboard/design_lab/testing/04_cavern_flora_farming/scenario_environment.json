@@ -1,0 +1,63 @@
+{
+  "scenarioId": "scenario_04_cavern_flora_farming",
+  "name": "Scenario 04: Cavern Flora & Spore Farming (DF Cavern Layer 1)",
+  "feature": "Plump Helmet 4-Stage Agriculture & Tower Cap Ecosystem",
+  "dimensions": { "x": 32, "y": 14, "z": 32 },
+  "initialState": {
+    "structures": [
+      {
+        "name": "CavernVaultFloor",
+        "material": "RockGranite",
+        "elevationY": 10,
+        "cavernLayer": "Cavern1_SporeForest"
+      },
+      {
+        "name": "MudSiltAgriculturalBeds",
+        "material": "SoilSilt",
+        "siltDepth": "ArableSporeSoil",
+        "elevationY": 10,
+        "isIrrigated": true
+      },
+      {
+        "name": "TowerCapMushrooms",
+        "trunkMaterial": "WoodTowerCap",
+        "canopyMaterial": "FloraSporeCap",
+        "trunkHeightRange": [5, 6],
+        "sporeEmission": true
+      },
+      {
+        "name": "WallShelfFungi",
+        "material": "FloraBioluminescentFungus",
+        "elevationRange": [12, 16],
+        "bioluminescence": 230
+      },
+      {
+        "name": "SubterraneanFoodStockpile",
+        "position": [-11.5, 10, 0],
+        "components": ["WoodenPallet", "StorageBarrels", "DynamicCrates"],
+        "storedItem": "FloraPlumpHelmet"
+      },
+      {
+        "name": "AutonomousDwarfs",
+        "colonists": [
+          { "name": "Urist McHarvester", "title": "Master Farmer", "role": "CropScoutAndHarvester" },
+          { "name": "Dorik McPlanter", "title": "Herbalist", "role": "CropScoutAndPlanter" }
+        ]
+      }
+    ],
+    "growthStages": [
+      { "stage": 0, "name": "Spores", "progressRange": [0.0, 0.25], "bioluminescence": 20 },
+      { "stage": 1, "name": "Sprout", "progressRange": [0.25, 0.50], "bioluminescence": 45 },
+      { "stage": 2, "name": "Stalk", "progressRange": [0.50, 0.90], "bioluminescence": 75 },
+      { "stage": 3, "name": "Mature", "progressRange": [0.90, 1.0], "bioluminescence": 125, "harvestable": true }
+    ]
+  },
+  "expectedOutcomes": {
+    "fourStageProgressionValid": true,
+    "mudSiltRequirementEnforced": true,
+    "cleanBedrockStallsGrowth": true,
+    "canopyForagingYieldsSpores": true,
+    "steadyStateGcAllocationBytes": 0,
+    "tickBudgetMs": 0.015
+  }
+}

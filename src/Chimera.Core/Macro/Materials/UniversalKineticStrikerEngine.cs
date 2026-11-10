@@ -259,7 +259,8 @@ public static class UniversalKineticStrikerEngine
         float rawYield = targetMaterial.ShearYield < targetMaterial.ShearFracture
             ? targetMaterial.ShearYield
             : targetMaterial.ShearFracture * 0.5f;
-        float effectiveYield = Math.Clamp(rawYield * fractureMod, 1.0f, effectiveFracture - 0.1f);
+        float maxYieldBound = MathF.Max(1.0f, effectiveFracture - 0.1f);
+        float effectiveYield = Math.Clamp(rawYield * fractureMod, 1.0f, maxYieldBound);
 
         if (appliedShearKpa < effectiveYield)
         {

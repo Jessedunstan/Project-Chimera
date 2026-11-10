@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Numerics;
 
 namespace Chimera.Core.Voxels;
@@ -111,29 +111,31 @@ public sealed class ChunkMeshData
         EnsureCapacity(4, 6);
 
         int baseIndex = VertexCount;
+        float u0 = uvWidth < 0f ? -1000f : 0f;
+        float u1 = uvWidth < 0f ? -1000f + MathF.Abs(uvWidth) : uvWidth;
 
         _vertices[VertexCount] = v0;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
-        _uvs[VertexCount] = new Vector2(0f, 0f);
+        _uvs[VertexCount] = new Vector2(u0, 0f);
         VertexCount++;
 
         _vertices[VertexCount] = v1;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
-        _uvs[VertexCount] = new Vector2(uvWidth, 0f);
+        _uvs[VertexCount] = new Vector2(u1, 0f);
         VertexCount++;
 
         _vertices[VertexCount] = v2;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
-        _uvs[VertexCount] = new Vector2(uvWidth, uvHeight);
+        _uvs[VertexCount] = new Vector2(u1, uvHeight);
         VertexCount++;
 
         _vertices[VertexCount] = v3;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
-        _uvs[VertexCount] = new Vector2(0f, uvHeight);
+        _uvs[VertexCount] = new Vector2(u0, uvHeight);
         VertexCount++;
 
         // Two triangles matching Godot ArrayMesh CW front-facing winding: (0, 2, 1) and (0, 3, 2)
