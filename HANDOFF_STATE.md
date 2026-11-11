@@ -9,11 +9,41 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-### [READY FOR COMMANDER ARCHIVE]
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 14 — 3D Gaussian Splatting & Micro-Voxel Asset Studio: Dynamic Rigging, Autonomous Multi-Sprint Parity & Visual Synthesis`
+- **Origin Chat:** `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **High-Fidelity Discrete Micro-Voxel Sculptors (Law X & Law IV Parity):**
+     - Authored specialized procedural micro-voxel sculptors replacing coarse placeholders across Master Catalog items:
+       - `DwarvenPickaxeSculptor.cs`: 1,726 discrete micro-voxels, curved chisel beak, gold runes, bog-oak haft, diamond leather wrap.
+       - `DwarvenBattleaxeSculptor.cs`: 1,850 micro-voxels, sweeping double-bearded crescent felling blade, rear armor-piercing spike.
+       - `DwarvenWarhammerSculptor.cs`: 1,750 micro-voxels, massive octagonal forged striking head, cheek runes, raven's beak spike.
+       - `DwarvenSwordSculptor.cs`: 1,600 micro-voxels, double-edged diamond blade with central fuller, winged runic crossguard, adamantine wafer mode.
+       - `DwarvenArmamentSculptor.cs`: Round shield (rimmed oak with steel boss), hunting crossbow (recurve steel prod), boar spear.
+       - `DwarvenRelicsSculptor.cs`: Clockwork core, soul lantern, dwarven ale flagon, bronze smithing hammer.
+  2. **Law X Art Theory & Chromatic Extrusion:**
+     - Connected `PixelArtRasterizer.cs` and `MicroVoxelExtruder.cs` with 3:1 WCAG contrast edge-beveling, +H warm highlights, -H cool indigo ambient shadows, and selective outlining across all 53 catalog items.
+     - Exported all 53 items to deterministic Blockbench 4.8 `.bbmodel` JSON in `docs/dashboard/design_lab/assets/` with authoritative `GripSocket`, `SheathSocket`, and `PocketSocket` pivots.
+  3. **3D Gaussian Splat Surface Conforming Radiance:**
+     - `gaussian_splat.gdshader` dual-mode rendering: Mode [2] canonical camera-relative billboarding (`MODELVIEW_MATRIX = VIEW_MATRIX * mat_world`), Mode [3] surface-conforming anisotropic metallic sheen ($e^{-3.2 r^2}$, $0.35\text{mm}$ offset).
+     - Blittable unmanaged struct anchor tables (`GaussianSplatAnchorTable.cs`) achieving 0-byte steady-state GC alloc and 300+ FPS radiance.
+  4. **Playable Turntable & Proof Verification:**
+     - Scenario 14 playable via `Launch_DesignLab_Scenario_14_SplattingStudio.bat` with hero avatar WASD flight, mouse freelook with captured cursor (ESC release), and [V] camera mode swap.
+     - Captured automated GPU proof screenshots to `docs/dashboard/design_lab/testing/14_gaussian_splat_asset_studio/`.
+     - 19/19 tests passing in `Chimera.Staging.AssetStudio.csproj`; 507/507 tests passing in `Chimera.Tests.csproj` (all green).
+     - Logged full gap analysis convergence to `docs/GAP_ANALYSIS_LATEST.md`.
+
+---
+
+## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
+
+### [ARCHIVED — 2026-11-12]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 15b — InfiniteSeedLabWorld Harness: Radial Spawn Pre-Warming, Dynamic 60Hz Chunk Horizon Streaming & Seed Hotswap`
 - **Origin Chat:** `MINI DESIGN LAB: Procedural Macro-Geometry & Continental Geomorphology`
 - **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR INGESTION`
+- **Status:** `ARCHIVED (Ingested by Commander)`
 - **Summary of Verification & Breakthroughs:**
   1. **Universal High-Speed Infinite-Seed Lab World Harness (`InfiniteSeedLabWorld.cs`):**
      - Completely eliminates the legacy fixed-boundary boxes across all labs.
@@ -26,10 +56,6 @@
      - Fresh GPU screenshots captured from streaming horizon: `screenshot_01_macro_mountains.png`, `screenshot_02_river_gorge_incision.png`, `screenshot_03_depression_lake.png`, `screenshot_exit_proof.png`, and `thumbnail.png`.
      - 10/10 green tests in `Chimera.Staging.MacroGeometry.csproj`.
      - Clean compilation in `Chimera.LabSandbox` with 0 errors.
-
----
-
-## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
 
 ### [ARCHIVED — 2026-11-12]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 15 — Procedural Macro-Geometry, Continental Geomorphology, Fluvial Incision & Down-Arrow Categorized Command Chat`

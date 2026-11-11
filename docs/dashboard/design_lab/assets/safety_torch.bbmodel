@@ -1,0 +1,3133 @@
+﻿{
+  "meta": {
+    "format_version": "4.8",
+    "model_format": "generic_model",
+    "box_uv": false
+  },
+  "name": "Miner's Safety Torch",
+  "geometry_name": "safety_torch",
+  "visible_box": [16, 16, 16],
+  "resolution": { "width": 64, "height": 64 },
+  "elements": [
+    {
+      "name": "voxel_0",
+      "box_uv": false,
+      "from": [-0.704, 1.760, -0.176],
+      "to": [-0.528, 1.936, 0.000],
+      "origin": [-0.616, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0000-4bb0-8000-0000e9472ceb"
+    },
+    {
+      "name": "voxel_1",
+      "box_uv": false,
+      "from": [-0.704, 1.760, 0.000],
+      "to": [-0.528, 1.936, 0.176],
+      "origin": [-0.616, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0001-4bb0-8000-0000e9472cea"
+    },
+    {
+      "name": "voxel_2",
+      "box_uv": false,
+      "from": [-0.528, 1.760, -0.176],
+      "to": [-0.352, 1.936, 0.000],
+      "origin": [-0.440, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0002-4bb0-8000-0000e9472ce9"
+    },
+    {
+      "name": "voxel_3",
+      "box_uv": false,
+      "from": [-0.528, 1.760, 0.000],
+      "to": [-0.352, 1.936, 0.176],
+      "origin": [-0.440, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0003-4bb0-8000-0000e9472ce8"
+    },
+    {
+      "name": "voxel_4",
+      "box_uv": false,
+      "from": [-0.352, 1.760, -0.176],
+      "to": [-0.176, 1.936, 0.000],
+      "origin": [-0.264, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0004-4bb0-8000-0000e9472cef"
+    },
+    {
+      "name": "voxel_5",
+      "box_uv": false,
+      "from": [-0.352, 1.760, 0.000],
+      "to": [-0.176, 1.936, 0.176],
+      "origin": [-0.264, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0005-4bb0-8000-0000e9472cee"
+    },
+    {
+      "name": "voxel_6",
+      "box_uv": false,
+      "from": [-0.176, 1.760, -0.176],
+      "to": [-0.000, 1.936, 0.000],
+      "origin": [-0.088, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0006-4bb0-8000-0000e9472ced"
+    },
+    {
+      "name": "voxel_7",
+      "box_uv": false,
+      "from": [-0.176, 1.760, 0.000],
+      "to": [-0.000, 1.936, 0.176],
+      "origin": [-0.088, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0007-4bb0-8000-0000e9472cec"
+    },
+    {
+      "name": "voxel_8",
+      "box_uv": false,
+      "from": [0.000, 1.760, -0.176],
+      "to": [0.176, 1.936, 0.000],
+      "origin": [0.088, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0008-4bb0-8000-0000e9472ce3"
+    },
+    {
+      "name": "voxel_9",
+      "box_uv": false,
+      "from": [0.000, 1.760, 0.000],
+      "to": [0.176, 1.936, 0.176],
+      "origin": [0.088, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0009-4bb0-8000-0000e9472ce2"
+    },
+    {
+      "name": "voxel_10",
+      "box_uv": false,
+      "from": [0.176, 1.760, -0.176],
+      "to": [0.352, 1.936, 0.000],
+      "origin": [0.264, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-000a-4bb0-8000-0000e9472ce1"
+    },
+    {
+      "name": "voxel_11",
+      "box_uv": false,
+      "from": [0.176, 1.760, 0.000],
+      "to": [0.352, 1.936, 0.176],
+      "origin": [0.264, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-000b-4bb0-8000-0000e9472ce0"
+    },
+    {
+      "name": "voxel_12",
+      "box_uv": false,
+      "from": [0.352, 1.760, -0.176],
+      "to": [0.528, 1.936, 0.000],
+      "origin": [0.440, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-000c-4bb0-8000-0000e9472ce7"
+    },
+    {
+      "name": "voxel_13",
+      "box_uv": false,
+      "from": [0.352, 1.760, 0.000],
+      "to": [0.528, 1.936, 0.176],
+      "origin": [0.440, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-000d-4bb0-8000-0000e9472ce6"
+    },
+    {
+      "name": "voxel_14",
+      "box_uv": false,
+      "from": [0.528, 1.760, -0.176],
+      "to": [0.704, 1.936, 0.000],
+      "origin": [0.616, 1.848, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-000e-4bb0-8000-0000e9472ce5"
+    },
+    {
+      "name": "voxel_15",
+      "box_uv": false,
+      "from": [0.528, 1.760, 0.000],
+      "to": [0.704, 1.936, 0.176],
+      "origin": [0.616, 1.848, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-000f-4bb0-8000-0000e9472ce4"
+    },
+    {
+      "name": "voxel_16",
+      "box_uv": false,
+      "from": [-0.704, 1.584, -0.176],
+      "to": [-0.528, 1.760, 0.000],
+      "origin": [-0.616, 1.672, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0010-4bb0-8000-0000e9472cfb"
+    },
+    {
+      "name": "voxel_17",
+      "box_uv": false,
+      "from": [-0.704, 1.584, 0.000],
+      "to": [-0.528, 1.760, 0.176],
+      "origin": [-0.616, 1.672, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0011-4bb0-8000-0000e9472cfa"
+    },
+    {
+      "name": "voxel_18",
+      "box_uv": false,
+      "from": [-0.528, 1.584, -0.176],
+      "to": [-0.352, 1.760, 0.000],
+      "origin": [-0.440, 1.672, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0012-4bb0-8000-0000e9472cf9"
+    },
+    {
+      "name": "voxel_19",
+      "box_uv": false,
+      "from": [-0.528, 1.584, 0.000],
+      "to": [-0.352, 1.760, 0.176],
+      "origin": [-0.440, 1.672, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0013-4bb0-8000-0000e9472cf8"
+    },
+    {
+      "name": "voxel_20",
+      "box_uv": false,
+      "from": [-0.352, 1.584, -0.176],
+      "to": [-0.176, 1.760, 0.000],
+      "origin": [-0.264, 1.672, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0014-4bb0-8000-0000e9472cff"
+    },
+    {
+      "name": "voxel_21",
+      "box_uv": false,
+      "from": [-0.352, 1.584, 0.000],
+      "to": [-0.176, 1.760, 0.176],
+      "origin": [-0.264, 1.672, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0015-4bb0-8000-0000e9472cfe"
+    },
+    {
+      "name": "voxel_22",
+      "box_uv": false,
+      "from": [-0.176, 1.584, -0.176],
+      "to": [-0.000, 1.760, 0.000],
+      "origin": [-0.088, 1.672, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0016-4bb0-8000-0000e9472cfd"
+    },
+    {
+      "name": "voxel_23",
+      "box_uv": false,
+      "from": [-0.176, 1.584, 0.000],
+      "to": [-0.000, 1.760, 0.176],
+      "origin": [-0.088, 1.672, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0017-4bb0-8000-0000e9472cfc"
+    },
+    {
+      "name": "voxel_24",
+      "box_uv": false,
+      "from": [0.000, 1.584, -0.176],
+      "to": [0.176, 1.760, 0.000],
+      "origin": [0.088, 1.672, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0018-4bb0-8000-0000e9472cf3"
+    },
+    {
+      "name": "voxel_25",
+      "box_uv": false,
+      "from": [0.000, 1.584, 0.000],
+      "to": [0.176, 1.760, 0.176],
+      "origin": [0.088, 1.672, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0019-4bb0-8000-0000e9472cf2"
+    },
+    {
+      "name": "voxel_26",
+      "box_uv": false,
+      "from": [0.176, 1.584, -0.176],
+      "to": [0.352, 1.760, 0.000],
+      "origin": [0.264, 1.672, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-001a-4bb0-8000-0000e9472cf1"
+    },
+    {
+      "name": "voxel_27",
+      "box_uv": false,
+      "from": [0.176, 1.584, 0.000],
+      "to": [0.352, 1.760, 0.176],
+      "origin": [0.264, 1.672, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-001b-4bb0-8000-0000e9472cf0"
+    },
+    {
+      "name": "voxel_28",
+      "box_uv": false,
+      "from": [0.352, 1.584, -0.176],
+      "to": [0.528, 1.760, 0.000],
+      "origin": [0.440, 1.672, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-001c-4bb0-8000-0000e9472cf7"
+    },
+    {
+      "name": "voxel_29",
+      "box_uv": false,
+      "from": [0.352, 1.584, 0.000],
+      "to": [0.528, 1.760, 0.176],
+      "origin": [0.440, 1.672, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-001d-4bb0-8000-0000e9472cf6"
+    },
+    {
+      "name": "voxel_30",
+      "box_uv": false,
+      "from": [0.528, 1.584, -0.176],
+      "to": [0.704, 1.760, 0.000],
+      "origin": [0.616, 1.672, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-001e-4bb0-8000-0000e9472cf5"
+    },
+    {
+      "name": "voxel_31",
+      "box_uv": false,
+      "from": [0.528, 1.584, 0.000],
+      "to": [0.704, 1.760, 0.176],
+      "origin": [0.616, 1.672, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-001f-4bb0-8000-0000e9472cf4"
+    },
+    {
+      "name": "voxel_32",
+      "box_uv": false,
+      "from": [-0.704, 1.408, -0.176],
+      "to": [-0.528, 1.584, 0.000],
+      "origin": [-0.616, 1.496, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0020-4bb0-8000-0000e9472ccb"
+    },
+    {
+      "name": "voxel_33",
+      "box_uv": false,
+      "from": [-0.704, 1.408, 0.000],
+      "to": [-0.528, 1.584, 0.176],
+      "origin": [-0.616, 1.496, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0021-4bb0-8000-0000e9472cca"
+    },
+    {
+      "name": "voxel_34",
+      "box_uv": false,
+      "from": [-0.528, 1.408, -0.176],
+      "to": [-0.352, 1.584, 0.000],
+      "origin": [-0.440, 1.496, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0022-4bb0-8000-0000e9472cc9"
+    },
+    {
+      "name": "voxel_35",
+      "box_uv": false,
+      "from": [-0.528, 1.408, 0.000],
+      "to": [-0.352, 1.584, 0.176],
+      "origin": [-0.440, 1.496, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0023-4bb0-8000-0000e9472cc8"
+    },
+    {
+      "name": "voxel_36",
+      "box_uv": false,
+      "from": [-0.352, 1.408, -0.176],
+      "to": [-0.176, 1.584, 0.000],
+      "origin": [-0.264, 1.496, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0024-4bb0-8000-0000e9472ccf"
+    },
+    {
+      "name": "voxel_37",
+      "box_uv": false,
+      "from": [-0.352, 1.408, 0.000],
+      "to": [-0.176, 1.584, 0.176],
+      "origin": [-0.264, 1.496, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0025-4bb0-8000-0000e9472cce"
+    },
+    {
+      "name": "voxel_38",
+      "box_uv": false,
+      "from": [-0.176, 1.408, -0.176],
+      "to": [-0.000, 1.584, 0.000],
+      "origin": [-0.088, 1.496, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0026-4bb0-8000-0000e9472ccd"
+    },
+    {
+      "name": "voxel_39",
+      "box_uv": false,
+      "from": [-0.176, 1.408, 0.000],
+      "to": [-0.000, 1.584, 0.176],
+      "origin": [-0.088, 1.496, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0027-4bb0-8000-0000e9472ccc"
+    },
+    {
+      "name": "voxel_40",
+      "box_uv": false,
+      "from": [0.000, 1.408, -0.176],
+      "to": [0.176, 1.584, 0.000],
+      "origin": [0.088, 1.496, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0028-4bb0-8000-0000e9472cc3"
+    },
+    {
+      "name": "voxel_41",
+      "box_uv": false,
+      "from": [0.000, 1.408, 0.000],
+      "to": [0.176, 1.584, 0.176],
+      "origin": [0.088, 1.496, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0029-4bb0-8000-0000e9472cc2"
+    },
+    {
+      "name": "voxel_42",
+      "box_uv": false,
+      "from": [0.176, 1.408, -0.176],
+      "to": [0.352, 1.584, 0.000],
+      "origin": [0.264, 1.496, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-002a-4bb0-8000-0000e9472cc1"
+    },
+    {
+      "name": "voxel_43",
+      "box_uv": false,
+      "from": [0.176, 1.408, 0.000],
+      "to": [0.352, 1.584, 0.176],
+      "origin": [0.264, 1.496, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-002b-4bb0-8000-0000e9472cc0"
+    },
+    {
+      "name": "voxel_44",
+      "box_uv": false,
+      "from": [0.352, 1.408, -0.176],
+      "to": [0.528, 1.584, 0.000],
+      "origin": [0.440, 1.496, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-002c-4bb0-8000-0000e9472cc7"
+    },
+    {
+      "name": "voxel_45",
+      "box_uv": false,
+      "from": [0.352, 1.408, 0.000],
+      "to": [0.528, 1.584, 0.176],
+      "origin": [0.440, 1.496, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-002d-4bb0-8000-0000e9472cc6"
+    },
+    {
+      "name": "voxel_46",
+      "box_uv": false,
+      "from": [0.528, 1.408, -0.176],
+      "to": [0.704, 1.584, 0.000],
+      "origin": [0.616, 1.496, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-002e-4bb0-8000-0000e9472cc5"
+    },
+    {
+      "name": "voxel_47",
+      "box_uv": false,
+      "from": [0.528, 1.408, 0.000],
+      "to": [0.704, 1.584, 0.176],
+      "origin": [0.616, 1.496, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-002f-4bb0-8000-0000e9472cc4"
+    },
+    {
+      "name": "voxel_48",
+      "box_uv": false,
+      "from": [-0.704, 1.232, -0.176],
+      "to": [-0.528, 1.408, 0.000],
+      "origin": [-0.616, 1.320, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0030-4bb0-8000-0000e9472cdb"
+    },
+    {
+      "name": "voxel_49",
+      "box_uv": false,
+      "from": [-0.704, 1.232, 0.000],
+      "to": [-0.528, 1.408, 0.176],
+      "origin": [-0.616, 1.320, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0031-4bb0-8000-0000e9472cda"
+    },
+    {
+      "name": "voxel_50",
+      "box_uv": false,
+      "from": [-0.528, 1.232, -0.176],
+      "to": [-0.352, 1.408, 0.000],
+      "origin": [-0.440, 1.320, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0032-4bb0-8000-0000e9472cd9"
+    },
+    {
+      "name": "voxel_51",
+      "box_uv": false,
+      "from": [-0.528, 1.232, 0.000],
+      "to": [-0.352, 1.408, 0.176],
+      "origin": [-0.440, 1.320, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0033-4bb0-8000-0000e9472cd8"
+    },
+    {
+      "name": "voxel_52",
+      "box_uv": false,
+      "from": [-0.352, 1.232, -0.176],
+      "to": [-0.176, 1.408, 0.000],
+      "origin": [-0.264, 1.320, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0034-4bb0-8000-0000e9472cdf"
+    },
+    {
+      "name": "voxel_53",
+      "box_uv": false,
+      "from": [-0.352, 1.232, 0.000],
+      "to": [-0.176, 1.408, 0.176],
+      "origin": [-0.264, 1.320, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0035-4bb0-8000-0000e9472cde"
+    },
+    {
+      "name": "voxel_54",
+      "box_uv": false,
+      "from": [-0.176, 1.232, -0.176],
+      "to": [-0.000, 1.408, 0.000],
+      "origin": [-0.088, 1.320, -0.088],
+      "color": "#F8FCFF",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0036-4bb0-8000-0000e9472cdd"
+    },
+    {
+      "name": "voxel_55",
+      "box_uv": false,
+      "from": [-0.176, 1.232, 0.000],
+      "to": [-0.000, 1.408, 0.176],
+      "origin": [-0.088, 1.320, 0.088],
+      "color": "#F8FCFF",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0037-4bb0-8000-0000e9472cdc"
+    },
+    {
+      "name": "voxel_56",
+      "box_uv": false,
+      "from": [0.000, 1.232, -0.176],
+      "to": [0.176, 1.408, 0.000],
+      "origin": [0.088, 1.320, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0038-4bb0-8000-0000e9472cd3"
+    },
+    {
+      "name": "voxel_57",
+      "box_uv": false,
+      "from": [0.000, 1.232, 0.000],
+      "to": [0.176, 1.408, 0.176],
+      "origin": [0.088, 1.320, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0039-4bb0-8000-0000e9472cd2"
+    },
+    {
+      "name": "voxel_58",
+      "box_uv": false,
+      "from": [0.176, 1.232, -0.176],
+      "to": [0.352, 1.408, 0.000],
+      "origin": [0.264, 1.320, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-003a-4bb0-8000-0000e9472cd1"
+    },
+    {
+      "name": "voxel_59",
+      "box_uv": false,
+      "from": [0.176, 1.232, 0.000],
+      "to": [0.352, 1.408, 0.176],
+      "origin": [0.264, 1.320, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-003b-4bb0-8000-0000e9472cd0"
+    },
+    {
+      "name": "voxel_60",
+      "box_uv": false,
+      "from": [0.352, 1.232, -0.176],
+      "to": [0.528, 1.408, 0.000],
+      "origin": [0.440, 1.320, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-003c-4bb0-8000-0000e9472cd7"
+    },
+    {
+      "name": "voxel_61",
+      "box_uv": false,
+      "from": [0.352, 1.232, 0.000],
+      "to": [0.528, 1.408, 0.176],
+      "origin": [0.440, 1.320, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-003d-4bb0-8000-0000e9472cd6"
+    },
+    {
+      "name": "voxel_62",
+      "box_uv": false,
+      "from": [0.528, 1.232, -0.176],
+      "to": [0.704, 1.408, 0.000],
+      "origin": [0.616, 1.320, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-003e-4bb0-8000-0000e9472cd5"
+    },
+    {
+      "name": "voxel_63",
+      "box_uv": false,
+      "from": [0.528, 1.232, 0.000],
+      "to": [0.704, 1.408, 0.176],
+      "origin": [0.616, 1.320, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-003f-4bb0-8000-0000e9472cd4"
+    },
+    {
+      "name": "voxel_64",
+      "box_uv": false,
+      "from": [-0.704, 1.056, -0.176],
+      "to": [-0.528, 1.232, 0.000],
+      "origin": [-0.616, 1.144, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0040-4bb0-8000-0000e9472cab"
+    },
+    {
+      "name": "voxel_65",
+      "box_uv": false,
+      "from": [-0.704, 1.056, 0.000],
+      "to": [-0.528, 1.232, 0.176],
+      "origin": [-0.616, 1.144, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0041-4bb0-8000-0000e9472caa"
+    },
+    {
+      "name": "voxel_66",
+      "box_uv": false,
+      "from": [-0.528, 1.056, -0.176],
+      "to": [-0.352, 1.232, 0.000],
+      "origin": [-0.440, 1.144, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0042-4bb0-8000-0000e9472ca9"
+    },
+    {
+      "name": "voxel_67",
+      "box_uv": false,
+      "from": [-0.528, 1.056, 0.000],
+      "to": [-0.352, 1.232, 0.176],
+      "origin": [-0.440, 1.144, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0043-4bb0-8000-0000e9472ca8"
+    },
+    {
+      "name": "voxel_68",
+      "box_uv": false,
+      "from": [-0.352, 1.056, -0.176],
+      "to": [-0.176, 1.232, 0.000],
+      "origin": [-0.264, 1.144, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0044-4bb0-8000-0000e9472caf"
+    },
+    {
+      "name": "voxel_69",
+      "box_uv": false,
+      "from": [-0.352, 1.056, 0.000],
+      "to": [-0.176, 1.232, 0.176],
+      "origin": [-0.264, 1.144, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0045-4bb0-8000-0000e9472cae"
+    },
+    {
+      "name": "voxel_70",
+      "box_uv": false,
+      "from": [-0.176, 1.056, -0.176],
+      "to": [-0.000, 1.232, 0.000],
+      "origin": [-0.088, 1.144, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0046-4bb0-8000-0000e9472cad"
+    },
+    {
+      "name": "voxel_71",
+      "box_uv": false,
+      "from": [-0.176, 1.056, 0.000],
+      "to": [-0.000, 1.232, 0.176],
+      "origin": [-0.088, 1.144, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0047-4bb0-8000-0000e9472cac"
+    },
+    {
+      "name": "voxel_72",
+      "box_uv": false,
+      "from": [0.000, 1.056, -0.176],
+      "to": [0.176, 1.232, 0.000],
+      "origin": [0.088, 1.144, -0.088],
+      "color": "#00F5FF",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0048-4bb0-8000-0000e9472ca3"
+    },
+    {
+      "name": "voxel_73",
+      "box_uv": false,
+      "from": [0.000, 1.056, 0.000],
+      "to": [0.176, 1.232, 0.176],
+      "origin": [0.088, 1.144, 0.088],
+      "color": "#00F5FF",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0049-4bb0-8000-0000e9472ca2"
+    },
+    {
+      "name": "voxel_74",
+      "box_uv": false,
+      "from": [0.176, 1.056, -0.176],
+      "to": [0.352, 1.232, 0.000],
+      "origin": [0.264, 1.144, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-004a-4bb0-8000-0000e9472ca1"
+    },
+    {
+      "name": "voxel_75",
+      "box_uv": false,
+      "from": [0.176, 1.056, 0.000],
+      "to": [0.352, 1.232, 0.176],
+      "origin": [0.264, 1.144, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-004b-4bb0-8000-0000e9472ca0"
+    },
+    {
+      "name": "voxel_76",
+      "box_uv": false,
+      "from": [0.352, 1.056, -0.176],
+      "to": [0.528, 1.232, 0.000],
+      "origin": [0.440, 1.144, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-004c-4bb0-8000-0000e9472ca7"
+    },
+    {
+      "name": "voxel_77",
+      "box_uv": false,
+      "from": [0.352, 1.056, 0.000],
+      "to": [0.528, 1.232, 0.176],
+      "origin": [0.440, 1.144, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-004d-4bb0-8000-0000e9472ca6"
+    },
+    {
+      "name": "voxel_78",
+      "box_uv": false,
+      "from": [0.528, 1.056, -0.176],
+      "to": [0.704, 1.232, 0.000],
+      "origin": [0.616, 1.144, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-004e-4bb0-8000-0000e9472ca5"
+    },
+    {
+      "name": "voxel_79",
+      "box_uv": false,
+      "from": [0.528, 1.056, 0.000],
+      "to": [0.704, 1.232, 0.176],
+      "origin": [0.616, 1.144, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-004f-4bb0-8000-0000e9472ca4"
+    },
+    {
+      "name": "voxel_80",
+      "box_uv": false,
+      "from": [-0.704, 0.880, -0.176],
+      "to": [-0.528, 1.056, 0.000],
+      "origin": [-0.616, 0.968, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0050-4bb0-8000-0000e9472cbb"
+    },
+    {
+      "name": "voxel_81",
+      "box_uv": false,
+      "from": [-0.704, 0.880, 0.000],
+      "to": [-0.528, 1.056, 0.176],
+      "origin": [-0.616, 0.968, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0051-4bb0-8000-0000e9472cba"
+    },
+    {
+      "name": "voxel_82",
+      "box_uv": false,
+      "from": [-0.528, 0.880, -0.176],
+      "to": [-0.352, 1.056, 0.000],
+      "origin": [-0.440, 0.968, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0052-4bb0-8000-0000e9472cb9"
+    },
+    {
+      "name": "voxel_83",
+      "box_uv": false,
+      "from": [-0.528, 0.880, 0.000],
+      "to": [-0.352, 1.056, 0.176],
+      "origin": [-0.440, 0.968, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0053-4bb0-8000-0000e9472cb8"
+    },
+    {
+      "name": "voxel_84",
+      "box_uv": false,
+      "from": [-0.352, 0.880, -0.176],
+      "to": [-0.176, 1.056, 0.000],
+      "origin": [-0.264, 0.968, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0054-4bb0-8000-0000e9472cbf"
+    },
+    {
+      "name": "voxel_85",
+      "box_uv": false,
+      "from": [-0.352, 0.880, 0.000],
+      "to": [-0.176, 1.056, 0.176],
+      "origin": [-0.264, 0.968, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0055-4bb0-8000-0000e9472cbe"
+    },
+    {
+      "name": "voxel_86",
+      "box_uv": false,
+      "from": [-0.176, 0.880, -0.176],
+      "to": [-0.000, 1.056, 0.000],
+      "origin": [-0.088, 0.968, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0056-4bb0-8000-0000e9472cbd"
+    },
+    {
+      "name": "voxel_87",
+      "box_uv": false,
+      "from": [-0.176, 0.880, 0.000],
+      "to": [-0.000, 1.056, 0.176],
+      "origin": [-0.088, 0.968, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0057-4bb0-8000-0000e9472cbc"
+    },
+    {
+      "name": "voxel_88",
+      "box_uv": false,
+      "from": [0.000, 0.880, -0.176],
+      "to": [0.176, 1.056, 0.000],
+      "origin": [0.088, 0.968, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0058-4bb0-8000-0000e9472cb3"
+    },
+    {
+      "name": "voxel_89",
+      "box_uv": false,
+      "from": [0.000, 0.880, 0.000],
+      "to": [0.176, 1.056, 0.176],
+      "origin": [0.088, 0.968, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0059-4bb0-8000-0000e9472cb2"
+    },
+    {
+      "name": "voxel_90",
+      "box_uv": false,
+      "from": [0.176, 0.880, -0.176],
+      "to": [0.352, 1.056, 0.000],
+      "origin": [0.264, 0.968, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-005a-4bb0-8000-0000e9472cb1"
+    },
+    {
+      "name": "voxel_91",
+      "box_uv": false,
+      "from": [0.176, 0.880, 0.000],
+      "to": [0.352, 1.056, 0.176],
+      "origin": [0.264, 0.968, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-005b-4bb0-8000-0000e9472cb0"
+    },
+    {
+      "name": "voxel_92",
+      "box_uv": false,
+      "from": [0.352, 0.880, -0.176],
+      "to": [0.528, 1.056, 0.000],
+      "origin": [0.440, 0.968, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-005c-4bb0-8000-0000e9472cb7"
+    },
+    {
+      "name": "voxel_93",
+      "box_uv": false,
+      "from": [0.352, 0.880, 0.000],
+      "to": [0.528, 1.056, 0.176],
+      "origin": [0.440, 0.968, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-005d-4bb0-8000-0000e9472cb6"
+    },
+    {
+      "name": "voxel_94",
+      "box_uv": false,
+      "from": [0.528, 0.880, -0.176],
+      "to": [0.704, 1.056, 0.000],
+      "origin": [0.616, 0.968, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-005e-4bb0-8000-0000e9472cb5"
+    },
+    {
+      "name": "voxel_95",
+      "box_uv": false,
+      "from": [0.528, 0.880, 0.000],
+      "to": [0.704, 1.056, 0.176],
+      "origin": [0.616, 0.968, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-005f-4bb0-8000-0000e9472cb4"
+    },
+    {
+      "name": "voxel_96",
+      "box_uv": false,
+      "from": [-0.704, 0.704, -0.176],
+      "to": [-0.528, 0.880, 0.000],
+      "origin": [-0.616, 0.792, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0060-4bb0-8000-0000e9472c8b"
+    },
+    {
+      "name": "voxel_97",
+      "box_uv": false,
+      "from": [-0.704, 0.704, 0.000],
+      "to": [-0.528, 0.880, 0.176],
+      "origin": [-0.616, 0.792, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0061-4bb0-8000-0000e9472c8a"
+    },
+    {
+      "name": "voxel_98",
+      "box_uv": false,
+      "from": [-0.528, 0.704, -0.176],
+      "to": [-0.352, 0.880, 0.000],
+      "origin": [-0.440, 0.792, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0062-4bb0-8000-0000e9472c89"
+    },
+    {
+      "name": "voxel_99",
+      "box_uv": false,
+      "from": [-0.528, 0.704, 0.000],
+      "to": [-0.352, 0.880, 0.176],
+      "origin": [-0.440, 0.792, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0063-4bb0-8000-0000e9472c88"
+    },
+    {
+      "name": "voxel_100",
+      "box_uv": false,
+      "from": [-0.352, 0.704, -0.176],
+      "to": [-0.176, 0.880, 0.000],
+      "origin": [-0.264, 0.792, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0064-4bb0-8000-0000e9472c8f"
+    },
+    {
+      "name": "voxel_101",
+      "box_uv": false,
+      "from": [-0.352, 0.704, 0.000],
+      "to": [-0.176, 0.880, 0.176],
+      "origin": [-0.264, 0.792, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0065-4bb0-8000-0000e9472c8e"
+    },
+    {
+      "name": "voxel_102",
+      "box_uv": false,
+      "from": [-0.176, 0.704, -0.176],
+      "to": [-0.000, 0.880, 0.000],
+      "origin": [-0.088, 0.792, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0066-4bb0-8000-0000e9472c8d"
+    },
+    {
+      "name": "voxel_103",
+      "box_uv": false,
+      "from": [-0.176, 0.704, 0.000],
+      "to": [-0.000, 0.880, 0.176],
+      "origin": [-0.088, 0.792, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0067-4bb0-8000-0000e9472c8c"
+    },
+    {
+      "name": "voxel_104",
+      "box_uv": false,
+      "from": [0.000, 0.704, -0.176],
+      "to": [0.176, 0.880, 0.000],
+      "origin": [0.088, 0.792, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0068-4bb0-8000-0000e9472c83"
+    },
+    {
+      "name": "voxel_105",
+      "box_uv": false,
+      "from": [0.000, 0.704, 0.000],
+      "to": [0.176, 0.880, 0.176],
+      "origin": [0.088, 0.792, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0069-4bb0-8000-0000e9472c82"
+    },
+    {
+      "name": "voxel_106",
+      "box_uv": false,
+      "from": [0.176, 0.704, -0.176],
+      "to": [0.352, 0.880, 0.000],
+      "origin": [0.264, 0.792, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-006a-4bb0-8000-0000e9472c81"
+    },
+    {
+      "name": "voxel_107",
+      "box_uv": false,
+      "from": [0.176, 0.704, 0.000],
+      "to": [0.352, 0.880, 0.176],
+      "origin": [0.264, 0.792, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-006b-4bb0-8000-0000e9472c80"
+    },
+    {
+      "name": "voxel_108",
+      "box_uv": false,
+      "from": [0.352, 0.704, -0.176],
+      "to": [0.528, 0.880, 0.000],
+      "origin": [0.440, 0.792, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-006c-4bb0-8000-0000e9472c87"
+    },
+    {
+      "name": "voxel_109",
+      "box_uv": false,
+      "from": [0.352, 0.704, 0.000],
+      "to": [0.528, 0.880, 0.176],
+      "origin": [0.440, 0.792, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-006d-4bb0-8000-0000e9472c86"
+    },
+    {
+      "name": "voxel_110",
+      "box_uv": false,
+      "from": [0.528, 0.704, -0.176],
+      "to": [0.704, 0.880, 0.000],
+      "origin": [0.616, 0.792, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-006e-4bb0-8000-0000e9472c85"
+    },
+    {
+      "name": "voxel_111",
+      "box_uv": false,
+      "from": [0.528, 0.704, 0.000],
+      "to": [0.704, 0.880, 0.176],
+      "origin": [0.616, 0.792, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-006f-4bb0-8000-0000e9472c84"
+    },
+    {
+      "name": "voxel_112",
+      "box_uv": false,
+      "from": [-0.704, 0.528, -0.176],
+      "to": [-0.528, 0.704, 0.000],
+      "origin": [-0.616, 0.616, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0070-4bb0-8000-0000e9472c9b"
+    },
+    {
+      "name": "voxel_113",
+      "box_uv": false,
+      "from": [-0.704, 0.528, 0.000],
+      "to": [-0.528, 0.704, 0.176],
+      "origin": [-0.616, 0.616, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0071-4bb0-8000-0000e9472c9a"
+    },
+    {
+      "name": "voxel_114",
+      "box_uv": false,
+      "from": [-0.528, 0.528, -0.176],
+      "to": [-0.352, 0.704, 0.000],
+      "origin": [-0.440, 0.616, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0072-4bb0-8000-0000e9472c99"
+    },
+    {
+      "name": "voxel_115",
+      "box_uv": false,
+      "from": [-0.528, 0.528, 0.000],
+      "to": [-0.352, 0.704, 0.176],
+      "origin": [-0.440, 0.616, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0073-4bb0-8000-0000e9472c98"
+    },
+    {
+      "name": "voxel_116",
+      "box_uv": false,
+      "from": [-0.352, 0.528, -0.176],
+      "to": [-0.176, 0.704, 0.000],
+      "origin": [-0.264, 0.616, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0074-4bb0-8000-0000e9472c9f"
+    },
+    {
+      "name": "voxel_117",
+      "box_uv": false,
+      "from": [-0.352, 0.528, 0.000],
+      "to": [-0.176, 0.704, 0.176],
+      "origin": [-0.264, 0.616, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0075-4bb0-8000-0000e9472c9e"
+    },
+    {
+      "name": "voxel_118",
+      "box_uv": false,
+      "from": [-0.176, 0.528, -0.176],
+      "to": [-0.000, 0.704, 0.000],
+      "origin": [-0.088, 0.616, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0076-4bb0-8000-0000e9472c9d"
+    },
+    {
+      "name": "voxel_119",
+      "box_uv": false,
+      "from": [-0.176, 0.528, 0.000],
+      "to": [-0.000, 0.704, 0.176],
+      "origin": [-0.088, 0.616, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0077-4bb0-8000-0000e9472c9c"
+    },
+    {
+      "name": "voxel_120",
+      "box_uv": false,
+      "from": [0.000, 0.528, -0.176],
+      "to": [0.176, 0.704, 0.000],
+      "origin": [0.088, 0.616, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0078-4bb0-8000-0000e9472c93"
+    },
+    {
+      "name": "voxel_121",
+      "box_uv": false,
+      "from": [0.000, 0.528, 0.000],
+      "to": [0.176, 0.704, 0.176],
+      "origin": [0.088, 0.616, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0079-4bb0-8000-0000e9472c92"
+    },
+    {
+      "name": "voxel_122",
+      "box_uv": false,
+      "from": [0.176, 0.528, -0.176],
+      "to": [0.352, 0.704, 0.000],
+      "origin": [0.264, 0.616, -0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-007a-4bb0-8000-0000e9472c91"
+    },
+    {
+      "name": "voxel_123",
+      "box_uv": false,
+      "from": [0.176, 0.528, 0.000],
+      "to": [0.352, 0.704, 0.176],
+      "origin": [0.264, 0.616, 0.088],
+      "color": "#FFEB78",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-007b-4bb0-8000-0000e9472c90"
+    },
+    {
+      "name": "voxel_124",
+      "box_uv": false,
+      "from": [0.352, 0.528, -0.176],
+      "to": [0.528, 0.704, 0.000],
+      "origin": [0.440, 0.616, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-007c-4bb0-8000-0000e9472c97"
+    },
+    {
+      "name": "voxel_125",
+      "box_uv": false,
+      "from": [0.352, 0.528, 0.000],
+      "to": [0.528, 0.704, 0.176],
+      "origin": [0.440, 0.616, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-007d-4bb0-8000-0000e9472c96"
+    },
+    {
+      "name": "voxel_126",
+      "box_uv": false,
+      "from": [0.528, 0.528, -0.176],
+      "to": [0.704, 0.704, 0.000],
+      "origin": [0.616, 0.616, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-007e-4bb0-8000-0000e9472c95"
+    },
+    {
+      "name": "voxel_127",
+      "box_uv": false,
+      "from": [0.528, 0.528, 0.000],
+      "to": [0.704, 0.704, 0.176],
+      "origin": [0.616, 0.616, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-007f-4bb0-8000-0000e9472c94"
+    },
+    {
+      "name": "voxel_128",
+      "box_uv": false,
+      "from": [-0.704, 0.352, -0.176],
+      "to": [-0.528, 0.528, 0.000],
+      "origin": [-0.616, 0.440, -0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0080-4bb0-8000-0000e9472c6b"
+    },
+    {
+      "name": "voxel_129",
+      "box_uv": false,
+      "from": [-0.704, 0.352, 0.000],
+      "to": [-0.528, 0.528, 0.176],
+      "origin": [-0.616, 0.440, 0.088],
+      "color": "#CABB3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0081-4bb0-8000-0000e9472c6a"
+    },
+    {
+      "name": "voxel_130",
+      "box_uv": false,
+      "from": [-0.528, 0.352, -0.176],
+      "to": [-0.352, 0.528, 0.000],
+      "origin": [-0.440, 0.440, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0082-4bb0-8000-0000e9472c69"
+    },
+    {
+      "name": "voxel_131",
+      "box_uv": false,
+      "from": [-0.528, 0.352, 0.000],
+      "to": [-0.352, 0.528, 0.176],
+      "origin": [-0.440, 0.440, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0083-4bb0-8000-0000e9472c68"
+    },
+    {
+      "name": "voxel_132",
+      "box_uv": false,
+      "from": [-0.352, 0.352, -0.176],
+      "to": [-0.176, 0.528, 0.000],
+      "origin": [-0.264, 0.440, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0084-4bb0-8000-0000e9472c6f"
+    },
+    {
+      "name": "voxel_133",
+      "box_uv": false,
+      "from": [-0.352, 0.352, 0.000],
+      "to": [-0.176, 0.528, 0.176],
+      "origin": [-0.264, 0.440, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0085-4bb0-8000-0000e9472c6e"
+    },
+    {
+      "name": "voxel_134",
+      "box_uv": false,
+      "from": [-0.176, 0.352, -0.176],
+      "to": [-0.000, 0.528, 0.000],
+      "origin": [-0.088, 0.440, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0086-4bb0-8000-0000e9472c6d"
+    },
+    {
+      "name": "voxel_135",
+      "box_uv": false,
+      "from": [-0.176, 0.352, 0.000],
+      "to": [-0.000, 0.528, 0.176],
+      "origin": [-0.088, 0.440, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0087-4bb0-8000-0000e9472c6c"
+    },
+    {
+      "name": "voxel_136",
+      "box_uv": false,
+      "from": [0.000, 0.352, -0.176],
+      "to": [0.176, 0.528, 0.000],
+      "origin": [0.088, 0.440, -0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0088-4bb0-8000-0000e9472c63"
+    },
+    {
+      "name": "voxel_137",
+      "box_uv": false,
+      "from": [0.000, 0.352, 0.000],
+      "to": [0.176, 0.528, 0.176],
+      "origin": [0.088, 0.440, 0.088],
+      "color": "#262E3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0089-4bb0-8000-0000e9472c62"
+    },
+    {
+      "name": "voxel_138",
+      "box_uv": false,
+      "from": [0.176, 0.352, -0.176],
+      "to": [0.352, 0.528, 0.000],
+      "origin": [0.264, 0.440, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-008a-4bb0-8000-0000e9472c61"
+    },
+    {
+      "name": "voxel_139",
+      "box_uv": false,
+      "from": [0.176, 0.352, 0.000],
+      "to": [0.352, 0.528, 0.176],
+      "origin": [0.264, 0.440, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-008b-4bb0-8000-0000e9472c60"
+    },
+    {
+      "name": "voxel_140",
+      "box_uv": false,
+      "from": [0.352, 0.352, -0.176],
+      "to": [0.528, 0.528, 0.000],
+      "origin": [0.440, 0.440, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-008c-4bb0-8000-0000e9472c67"
+    },
+    {
+      "name": "voxel_141",
+      "box_uv": false,
+      "from": [0.352, 0.352, 0.000],
+      "to": [0.528, 0.528, 0.176],
+      "origin": [0.440, 0.440, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-008d-4bb0-8000-0000e9472c66"
+    },
+    {
+      "name": "voxel_142",
+      "box_uv": false,
+      "from": [0.528, 0.352, -0.176],
+      "to": [0.704, 0.528, 0.000],
+      "origin": [0.616, 0.440, -0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-008e-4bb0-8000-0000e9472c65"
+    },
+    {
+      "name": "voxel_143",
+      "box_uv": false,
+      "from": [0.528, 0.352, 0.000],
+      "to": [0.704, 0.528, 0.176],
+      "origin": [0.616, 0.440, 0.088],
+      "color": "#0B1F3E",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-008f-4bb0-8000-0000e9472c64"
+    },
+    {
+      "name": "voxel_144",
+      "box_uv": false,
+      "from": [0.000, 0.176, -0.176],
+      "to": [0.176, 0.352, 0.000],
+      "origin": [0.088, 0.264, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0090-4bb0-8000-0000e9472c7b"
+    },
+    {
+      "name": "voxel_145",
+      "box_uv": false,
+      "from": [0.000, 0.176, 0.000],
+      "to": [0.176, 0.352, 0.176],
+      "origin": [0.088, 0.264, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0091-4bb0-8000-0000e9472c7a"
+    },
+    {
+      "name": "voxel_146",
+      "box_uv": false,
+      "from": [0.000, 0.000, -0.176],
+      "to": [0.176, 0.176, 0.000],
+      "origin": [0.088, 0.088, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0092-4bb0-8000-0000e9472c79"
+    },
+    {
+      "name": "voxel_147",
+      "box_uv": false,
+      "from": [0.000, 0.000, 0.000],
+      "to": [0.176, 0.176, 0.176],
+      "origin": [0.088, 0.088, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0093-4bb0-8000-0000e9472c78"
+    },
+    {
+      "name": "voxel_148",
+      "box_uv": false,
+      "from": [0.000, -0.176, -0.176],
+      "to": [0.176, -0.000, 0.000],
+      "origin": [0.088, -0.088, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0094-4bb0-8000-0000e9472c7f"
+    },
+    {
+      "name": "voxel_149",
+      "box_uv": false,
+      "from": [0.000, -0.176, 0.000],
+      "to": [0.176, -0.000, 0.176],
+      "origin": [0.088, -0.088, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0095-4bb0-8000-0000e9472c7e"
+    },
+    {
+      "name": "voxel_150",
+      "box_uv": false,
+      "from": [0.000, -0.352, -0.176],
+      "to": [0.176, -0.176, 0.000],
+      "origin": [0.088, -0.264, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0096-4bb0-8000-0000e9472c7d"
+    },
+    {
+      "name": "voxel_151",
+      "box_uv": false,
+      "from": [0.000, -0.352, 0.000],
+      "to": [0.176, -0.176, 0.176],
+      "origin": [0.088, -0.264, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0097-4bb0-8000-0000e9472c7c"
+    },
+    {
+      "name": "voxel_152",
+      "box_uv": false,
+      "from": [0.000, -0.528, -0.176],
+      "to": [0.176, -0.352, 0.000],
+      "origin": [0.088, -0.440, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0098-4bb0-8000-0000e9472c73"
+    },
+    {
+      "name": "voxel_153",
+      "box_uv": false,
+      "from": [0.000, -0.528, 0.000],
+      "to": [0.176, -0.352, 0.176],
+      "origin": [0.088, -0.440, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-0099-4bb0-8000-0000e9472c72"
+    },
+    {
+      "name": "voxel_154",
+      "box_uv": false,
+      "from": [0.000, -0.704, -0.176],
+      "to": [0.176, -0.528, 0.000],
+      "origin": [0.088, -0.616, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-009a-4bb0-8000-0000e9472c71"
+    },
+    {
+      "name": "voxel_155",
+      "box_uv": false,
+      "from": [0.000, -0.704, 0.000],
+      "to": [0.176, -0.528, 0.176],
+      "origin": [0.088, -0.616, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-009b-4bb0-8000-0000e9472c70"
+    },
+    {
+      "name": "voxel_156",
+      "box_uv": false,
+      "from": [0.000, -0.880, -0.176],
+      "to": [0.176, -0.704, 0.000],
+      "origin": [0.088, -0.792, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-009c-4bb0-8000-0000e9472c77"
+    },
+    {
+      "name": "voxel_157",
+      "box_uv": false,
+      "from": [0.000, -0.880, 0.000],
+      "to": [0.176, -0.704, 0.176],
+      "origin": [0.088, -0.792, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-009d-4bb0-8000-0000e9472c76"
+    },
+    {
+      "name": "voxel_158",
+      "box_uv": false,
+      "from": [0.000, -1.056, -0.176],
+      "to": [0.176, -0.880, 0.000],
+      "origin": [0.088, -0.968, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-009e-4bb0-8000-0000e9472c75"
+    },
+    {
+      "name": "voxel_159",
+      "box_uv": false,
+      "from": [0.000, -1.056, 0.000],
+      "to": [0.176, -0.880, 0.176],
+      "origin": [0.088, -0.968, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-009f-4bb0-8000-0000e9472c74"
+    },
+    {
+      "name": "voxel_160",
+      "box_uv": false,
+      "from": [0.000, -1.232, -0.176],
+      "to": [0.176, -1.056, 0.000],
+      "origin": [0.088, -1.144, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a0-4bb0-8000-0000e9472c4b"
+    },
+    {
+      "name": "voxel_161",
+      "box_uv": false,
+      "from": [0.000, -1.232, 0.000],
+      "to": [0.176, -1.056, 0.176],
+      "origin": [0.088, -1.144, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a1-4bb0-8000-0000e9472c4a"
+    },
+    {
+      "name": "voxel_162",
+      "box_uv": false,
+      "from": [0.000, -1.408, -0.176],
+      "to": [0.176, -1.232, 0.000],
+      "origin": [0.088, -1.320, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a2-4bb0-8000-0000e9472c49"
+    },
+    {
+      "name": "voxel_163",
+      "box_uv": false,
+      "from": [0.000, -1.408, 0.000],
+      "to": [0.176, -1.232, 0.176],
+      "origin": [0.088, -1.320, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a3-4bb0-8000-0000e9472c48"
+    },
+    {
+      "name": "voxel_164",
+      "box_uv": false,
+      "from": [0.000, -1.584, -0.176],
+      "to": [0.176, -1.408, 0.000],
+      "origin": [0.088, -1.496, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a4-4bb0-8000-0000e9472c4f"
+    },
+    {
+      "name": "voxel_165",
+      "box_uv": false,
+      "from": [0.000, -1.584, 0.000],
+      "to": [0.176, -1.408, 0.176],
+      "origin": [0.088, -1.496, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a5-4bb0-8000-0000e9472c4e"
+    },
+    {
+      "name": "voxel_166",
+      "box_uv": false,
+      "from": [0.000, -1.760, -0.176],
+      "to": [0.176, -1.584, 0.000],
+      "origin": [0.088, -1.672, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a6-4bb0-8000-0000e9472c4d"
+    },
+    {
+      "name": "voxel_167",
+      "box_uv": false,
+      "from": [0.000, -1.760, 0.000],
+      "to": [0.176, -1.584, 0.176],
+      "origin": [0.088, -1.672, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a7-4bb0-8000-0000e9472c4c"
+    },
+    {
+      "name": "voxel_168",
+      "box_uv": false,
+      "from": [0.000, -1.936, -0.176],
+      "to": [0.176, -1.760, 0.000],
+      "origin": [0.088, -1.848, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a8-4bb0-8000-0000e9472c43"
+    },
+    {
+      "name": "voxel_169",
+      "box_uv": false,
+      "from": [0.000, -1.936, 0.000],
+      "to": [0.176, -1.760, 0.176],
+      "origin": [0.088, -1.848, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00a9-4bb0-8000-0000e9472c42"
+    },
+    {
+      "name": "voxel_170",
+      "box_uv": false,
+      "from": [0.000, -2.112, -0.176],
+      "to": [0.176, -1.936, 0.000],
+      "origin": [0.088, -2.024, -0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00aa-4bb0-8000-0000e9472c41"
+    },
+    {
+      "name": "voxel_171",
+      "box_uv": false,
+      "from": [0.000, -2.112, 0.000],
+      "to": [0.176, -1.936, 0.176],
+      "origin": [0.088, -2.024, 0.088],
+      "color": "#FFFF4B",
+      "faces": {
+        "north": { "uv": [0, 0, 1, 1], "texture": null },
+        "east": { "uv": [0, 0, 1, 1], "texture": null },
+        "south": { "uv": [0, 0, 1, 1], "texture": null },
+        "west": { "uv": [0, 0, 1, 1], "texture": null },
+        "up": { "uv": [0, 0, 1, 1], "texture": null },
+        "down": { "uv": [0, 0, 1, 1], "texture": null }
+      },
+      "uuid": "e9472ceb-00ab-4bb0-8000-0000e9472c40"
+    }
+  ],
+  "outliner": [
+    {
+      "name": "GripSocket",
+      "origin": [0.000, -1.600, 0.000],
+      "rotation": [0.000, 0.000, 0.000],
+      "uuid": "e9472ceb-2711-4bb0-8000-0000e9470bfa",
+      "children": [
+        "e9472ceb-0000-4bb0-8000-0000e9472ceb",
+        "e9472ceb-0001-4bb0-8000-0000e9472cea",
+        "e9472ceb-0002-4bb0-8000-0000e9472ce9",
+        "e9472ceb-0003-4bb0-8000-0000e9472ce8",
+        "e9472ceb-0004-4bb0-8000-0000e9472cef",
+        "e9472ceb-0005-4bb0-8000-0000e9472cee",
+        "e9472ceb-0006-4bb0-8000-0000e9472ced",
+        "e9472ceb-0007-4bb0-8000-0000e9472cec",
+        "e9472ceb-0008-4bb0-8000-0000e9472ce3",
+        "e9472ceb-0009-4bb0-8000-0000e9472ce2",
+        "e9472ceb-000a-4bb0-8000-0000e9472ce1",
+        "e9472ceb-000b-4bb0-8000-0000e9472ce0",
+        "e9472ceb-000c-4bb0-8000-0000e9472ce7",
+        "e9472ceb-000d-4bb0-8000-0000e9472ce6",
+        "e9472ceb-000e-4bb0-8000-0000e9472ce5",
+        "e9472ceb-000f-4bb0-8000-0000e9472ce4",
+        "e9472ceb-0010-4bb0-8000-0000e9472cfb",
+        "e9472ceb-0011-4bb0-8000-0000e9472cfa",
+        "e9472ceb-0012-4bb0-8000-0000e9472cf9",
+        "e9472ceb-0013-4bb0-8000-0000e9472cf8",
+        "e9472ceb-0014-4bb0-8000-0000e9472cff",
+        "e9472ceb-0015-4bb0-8000-0000e9472cfe",
+        "e9472ceb-0016-4bb0-8000-0000e9472cfd",
+        "e9472ceb-0017-4bb0-8000-0000e9472cfc",
+        "e9472ceb-0018-4bb0-8000-0000e9472cf3",
+        "e9472ceb-0019-4bb0-8000-0000e9472cf2",
+        "e9472ceb-001a-4bb0-8000-0000e9472cf1",
+        "e9472ceb-001b-4bb0-8000-0000e9472cf0",
+        "e9472ceb-001c-4bb0-8000-0000e9472cf7",
+        "e9472ceb-001d-4bb0-8000-0000e9472cf6",
+        "e9472ceb-001e-4bb0-8000-0000e9472cf5",
+        "e9472ceb-001f-4bb0-8000-0000e9472cf4",
+        "e9472ceb-0020-4bb0-8000-0000e9472ccb",
+        "e9472ceb-0021-4bb0-8000-0000e9472cca",
+        "e9472ceb-0022-4bb0-8000-0000e9472cc9",
+        "e9472ceb-0023-4bb0-8000-0000e9472cc8",
+        "e9472ceb-0024-4bb0-8000-0000e9472ccf",
+        "e9472ceb-0025-4bb0-8000-0000e9472cce",
+        "e9472ceb-0026-4bb0-8000-0000e9472ccd",
+        "e9472ceb-0027-4bb0-8000-0000e9472ccc",
+        "e9472ceb-0028-4bb0-8000-0000e9472cc3",
+        "e9472ceb-0029-4bb0-8000-0000e9472cc2",
+        "e9472ceb-002a-4bb0-8000-0000e9472cc1",
+        "e9472ceb-002b-4bb0-8000-0000e9472cc0",
+        "e9472ceb-002c-4bb0-8000-0000e9472cc7",
+        "e9472ceb-002d-4bb0-8000-0000e9472cc6",
+        "e9472ceb-002e-4bb0-8000-0000e9472cc5",
+        "e9472ceb-002f-4bb0-8000-0000e9472cc4",
+        "e9472ceb-0030-4bb0-8000-0000e9472cdb",
+        "e9472ceb-0031-4bb0-8000-0000e9472cda",
+        "e9472ceb-0032-4bb0-8000-0000e9472cd9",
+        "e9472ceb-0033-4bb0-8000-0000e9472cd8",
+        "e9472ceb-0034-4bb0-8000-0000e9472cdf",
+        "e9472ceb-0035-4bb0-8000-0000e9472cde",
+        "e9472ceb-0036-4bb0-8000-0000e9472cdd",
+        "e9472ceb-0037-4bb0-8000-0000e9472cdc",
+        "e9472ceb-0038-4bb0-8000-0000e9472cd3",
+        "e9472ceb-0039-4bb0-8000-0000e9472cd2",
+        "e9472ceb-003a-4bb0-8000-0000e9472cd1",
+        "e9472ceb-003b-4bb0-8000-0000e9472cd0",
+        "e9472ceb-003c-4bb0-8000-0000e9472cd7",
+        "e9472ceb-003d-4bb0-8000-0000e9472cd6",
+        "e9472ceb-003e-4bb0-8000-0000e9472cd5",
+        "e9472ceb-003f-4bb0-8000-0000e9472cd4",
+        "e9472ceb-0040-4bb0-8000-0000e9472cab",
+        "e9472ceb-0041-4bb0-8000-0000e9472caa",
+        "e9472ceb-0042-4bb0-8000-0000e9472ca9",
+        "e9472ceb-0043-4bb0-8000-0000e9472ca8",
+        "e9472ceb-0044-4bb0-8000-0000e9472caf",
+        "e9472ceb-0045-4bb0-8000-0000e9472cae",
+        "e9472ceb-0046-4bb0-8000-0000e9472cad",
+        "e9472ceb-0047-4bb0-8000-0000e9472cac",
+        "e9472ceb-0048-4bb0-8000-0000e9472ca3",
+        "e9472ceb-0049-4bb0-8000-0000e9472ca2",
+        "e9472ceb-004a-4bb0-8000-0000e9472ca1",
+        "e9472ceb-004b-4bb0-8000-0000e9472ca0",
+        "e9472ceb-004c-4bb0-8000-0000e9472ca7",
+        "e9472ceb-004d-4bb0-8000-0000e9472ca6",
+        "e9472ceb-004e-4bb0-8000-0000e9472ca5",
+        "e9472ceb-004f-4bb0-8000-0000e9472ca4",
+        "e9472ceb-0050-4bb0-8000-0000e9472cbb",
+        "e9472ceb-0051-4bb0-8000-0000e9472cba",
+        "e9472ceb-0052-4bb0-8000-0000e9472cb9",
+        "e9472ceb-0053-4bb0-8000-0000e9472cb8",
+        "e9472ceb-0054-4bb0-8000-0000e9472cbf",
+        "e9472ceb-0055-4bb0-8000-0000e9472cbe",
+        "e9472ceb-0056-4bb0-8000-0000e9472cbd",
+        "e9472ceb-0057-4bb0-8000-0000e9472cbc",
+        "e9472ceb-0058-4bb0-8000-0000e9472cb3",
+        "e9472ceb-0059-4bb0-8000-0000e9472cb2",
+        "e9472ceb-005a-4bb0-8000-0000e9472cb1",
+        "e9472ceb-005b-4bb0-8000-0000e9472cb0",
+        "e9472ceb-005c-4bb0-8000-0000e9472cb7",
+        "e9472ceb-005d-4bb0-8000-0000e9472cb6",
+        "e9472ceb-005e-4bb0-8000-0000e9472cb5",
+        "e9472ceb-005f-4bb0-8000-0000e9472cb4",
+        "e9472ceb-0060-4bb0-8000-0000e9472c8b",
+        "e9472ceb-0061-4bb0-8000-0000e9472c8a",
+        "e9472ceb-0062-4bb0-8000-0000e9472c89",
+        "e9472ceb-0063-4bb0-8000-0000e9472c88",
+        "e9472ceb-0064-4bb0-8000-0000e9472c8f",
+        "e9472ceb-0065-4bb0-8000-0000e9472c8e",
+        "e9472ceb-0066-4bb0-8000-0000e9472c8d",
+        "e9472ceb-0067-4bb0-8000-0000e9472c8c",
+        "e9472ceb-0068-4bb0-8000-0000e9472c83",
+        "e9472ceb-0069-4bb0-8000-0000e9472c82",
+        "e9472ceb-006a-4bb0-8000-0000e9472c81",
+        "e9472ceb-006b-4bb0-8000-0000e9472c80",
+        "e9472ceb-006c-4bb0-8000-0000e9472c87",
+        "e9472ceb-006d-4bb0-8000-0000e9472c86",
+        "e9472ceb-006e-4bb0-8000-0000e9472c85",
+        "e9472ceb-006f-4bb0-8000-0000e9472c84",
+        "e9472ceb-0070-4bb0-8000-0000e9472c9b",
+        "e9472ceb-0071-4bb0-8000-0000e9472c9a",
+        "e9472ceb-0072-4bb0-8000-0000e9472c99",
+        "e9472ceb-0073-4bb0-8000-0000e9472c98",
+        "e9472ceb-0074-4bb0-8000-0000e9472c9f",
+        "e9472ceb-0075-4bb0-8000-0000e9472c9e",
+        "e9472ceb-0076-4bb0-8000-0000e9472c9d",
+        "e9472ceb-0077-4bb0-8000-0000e9472c9c",
+        "e9472ceb-0078-4bb0-8000-0000e9472c93",
+        "e9472ceb-0079-4bb0-8000-0000e9472c92",
+        "e9472ceb-007a-4bb0-8000-0000e9472c91",
+        "e9472ceb-007b-4bb0-8000-0000e9472c90",
+        "e9472ceb-007c-4bb0-8000-0000e9472c97",
+        "e9472ceb-007d-4bb0-8000-0000e9472c96",
+        "e9472ceb-007e-4bb0-8000-0000e9472c95",
+        "e9472ceb-007f-4bb0-8000-0000e9472c94",
+        "e9472ceb-0080-4bb0-8000-0000e9472c6b",
+        "e9472ceb-0081-4bb0-8000-0000e9472c6a",
+        "e9472ceb-0082-4bb0-8000-0000e9472c69",
+        "e9472ceb-0083-4bb0-8000-0000e9472c68",
+        "e9472ceb-0084-4bb0-8000-0000e9472c6f",
+        "e9472ceb-0085-4bb0-8000-0000e9472c6e",
+        "e9472ceb-0086-4bb0-8000-0000e9472c6d",
+        "e9472ceb-0087-4bb0-8000-0000e9472c6c",
+        "e9472ceb-0088-4bb0-8000-0000e9472c63",
+        "e9472ceb-0089-4bb0-8000-0000e9472c62",
+        "e9472ceb-008a-4bb0-8000-0000e9472c61",
+        "e9472ceb-008b-4bb0-8000-0000e9472c60",
+        "e9472ceb-008c-4bb0-8000-0000e9472c67",
+        "e9472ceb-008d-4bb0-8000-0000e9472c66",
+        "e9472ceb-008e-4bb0-8000-0000e9472c65",
+        "e9472ceb-008f-4bb0-8000-0000e9472c64",
+        "e9472ceb-0090-4bb0-8000-0000e9472c7b",
+        "e9472ceb-0091-4bb0-8000-0000e9472c7a",
+        "e9472ceb-0092-4bb0-8000-0000e9472c79",
+        "e9472ceb-0093-4bb0-8000-0000e9472c78",
+        "e9472ceb-0094-4bb0-8000-0000e9472c7f",
+        "e9472ceb-0095-4bb0-8000-0000e9472c7e",
+        "e9472ceb-0096-4bb0-8000-0000e9472c7d",
+        "e9472ceb-0097-4bb0-8000-0000e9472c7c",
+        "e9472ceb-0098-4bb0-8000-0000e9472c73",
+        "e9472ceb-0099-4bb0-8000-0000e9472c72",
+        "e9472ceb-009a-4bb0-8000-0000e9472c71",
+        "e9472ceb-009b-4bb0-8000-0000e9472c70",
+        "e9472ceb-009c-4bb0-8000-0000e9472c77",
+        "e9472ceb-009d-4bb0-8000-0000e9472c76",
+        "e9472ceb-009e-4bb0-8000-0000e9472c75",
+        "e9472ceb-009f-4bb0-8000-0000e9472c74",
+        "e9472ceb-00a0-4bb0-8000-0000e9472c4b",
+        "e9472ceb-00a1-4bb0-8000-0000e9472c4a",
+        "e9472ceb-00a2-4bb0-8000-0000e9472c49",
+        "e9472ceb-00a3-4bb0-8000-0000e9472c48",
+        "e9472ceb-00a4-4bb0-8000-0000e9472c4f",
+        "e9472ceb-00a5-4bb0-8000-0000e9472c4e",
+        "e9472ceb-00a6-4bb0-8000-0000e9472c4d",
+        "e9472ceb-00a7-4bb0-8000-0000e9472c4c",
+        "e9472ceb-00a8-4bb0-8000-0000e9472c43",
+        "e9472ceb-00a9-4bb0-8000-0000e9472c42",
+        "e9472ceb-00aa-4bb0-8000-0000e9472c41",
+        "e9472ceb-00ab-4bb0-8000-0000e9472c40"
+      ]
+    },
+    {
+      "name": "SheathSocket",
+      "origin": [0.000, 0.000, 0.000],
+      "rotation": [0.000, 0.000, 15.000],
+      "uuid": "e9472ceb-2712-4bb0-8000-0000e9470bf9",
+      "children": []
+    },
+    {
+      "name": "PocketSocket",
+      "origin": [0.000, 0.000, 0.000],
+      "rotation": [0.000, 0.000, 0.000],
+      "uuid": "e9472ceb-2713-4bb0-8000-0000e9470bf8",
+      "children": []
+    }
+  ]
+}

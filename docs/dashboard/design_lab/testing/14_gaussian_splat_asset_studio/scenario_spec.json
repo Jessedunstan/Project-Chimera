@@ -1,0 +1,20 @@
+{
+  "scenario_id": "14_gaussian_splat_asset_studio",
+  "title": "3D Gaussian Splatting & Micro-Voxel Asset Studio",
+  "category": "AssetStudio",
+  "description": "Dynamic discrete micro-voxel extrusion, Blockbench JSON export, and 3D Gaussian Splatting radiance synthesis for 50 master catalog items.",
+  "status": "Verified",
+  "entrypoint_scene": "res://Scenes/GaussianSplatAssetViewer.tscn",
+  "batch_launcher": "Launch_DesignLab_Scenario_14_SplattingStudio.bat",
+  "proof_screenshots": [
+    "screenshot_01_micro_voxel_mesh.png",
+    "screenshot_02_gaussian_splats_cloud.png",
+    "screenshot_03_hybrid_photoreal_splats.png",
+    "screenshot_exit_proof.png"
+  ],
+  "invariants_tested": [
+    "Law I: Model-View Decoupling & 0-byte steady-state GC alloc",
+    "Law X: Discrete Micro-Voxel Hue Ramps & Mass-Conserving Sharpening",
+    "Law VIII: Standard Turntable & Kinematic Inspection Controls"
+  ]
+}

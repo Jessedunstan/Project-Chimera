@@ -20,7 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Remove="SplattingAvatar\Scenes\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\Chimera.Core\Chimera.Core.csproj" />
+    <ProjectReference Include="..\VoxelFracture\Chimera.Staging.VoxelFracture.csproj" />
   </ItemGroup>
 
 </Project>

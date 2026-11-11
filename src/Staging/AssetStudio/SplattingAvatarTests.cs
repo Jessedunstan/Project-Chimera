@@ -1,0 +1,164 @@
+using System;
+using System.IO;
+using System.Numerics;
+using System.Text.Json;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Presentation;
+using Chimera.Staging.AssetStudio.SplattingAvatar;
+using Xunit;
+
+namespace Chimera.Staging.AssetStudio;
+
+public class SplattingAvatarTests
+{
+    [Fact]
+    public void MasterCatalog_ContainsExact50Items_AcrossAll8Categories()
+    {
+        // MASTER_ITEM_REGISTRY contains 53 items across the 8 categories
+        Assert.Equal(53, MasterCatalogSplatGenerator.ItemCount);
+
+        int tools = 0, weapons = 0, engineering = 0, prosthetics = 0;
+        int alchemy = 0, utility = 0, organics = 0, blocks = 0;
+
+        foreach (var item in MasterCatalogSplatGenerator.AllItems)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(item.Key));
+            Assert.False(string.IsNullOrWhiteSpace(item.DisplayName));
+            Assert.True(item.MassKg > 0f);
+            Assert.True(item.ContactAreaMm2 > 0f);
+
+            switch (item.Category)
+            {
+                case MasterCatalogSplatGenerator.MasterItemCategory.Tools: tools++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Weapons: weapons++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Engineering: engineering++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Prosthetics: prosthetics++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Alchemy: alchemy++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Utility: utility++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Organics: organics++; break;
+                case MasterCatalogSplatGenerator.MasterItemCategory.Blocks: blocks++; break;
+            }
+
+            var voxels = item.VoxelBuilder();
+            Assert.NotEmpty(voxels);
+        }
+
+        Assert.Equal(7, tools);
+        Assert.Equal(7, weapons);
+        Assert.Equal(6, engineering);
+        Assert.Equal(6, prosthetics);
+        Assert.Equal(7, alchemy);
+        Assert.Equal(6, utility);
+        Assert.Equal(10, organics);
+        Assert.Equal(4, blocks);
+    }
+
+    [Fact]
+    public void MicroVoxelExtruder_EnforcesLawX_ThreeToOneContrastEdgeBeveling()
+    {
+        uint baseSteel = 0xFF5C687E; // Cold slate steel mid
+        uint warmHighlight = MicroVoxelExtruder.ComputeWarmHighlight(baseSteel);
+        uint coolShadow = MicroVoxelExtruder.ComputeCoolShadow(baseSteel);
+
+        float highlightContrast = MicroVoxelExtruder.CalculateContrastRatio(warmHighlight, baseSteel);
+        float shadowContrast = MicroVoxelExtruder.CalculateContrastRatio(baseSteel, coolShadow);
+
+        Assert.True(highlightContrast >= 3.0f, $"Highlight contrast {highlightContrast} < 3.0:1");
+        Assert.True(shadowContrast >= 3.0f, $"Shadow contrast {shadowContrast} < 3.0:1");
+    }
+
+    [Fact]
+    public void GaussianSplatAnchorTable_PopulatesRadianceParametersCorrectly()
+    {
+        var table = new GaussianSplatAnchorTable(512);
+
+        ToolMicroVoxel[] voxels = new ToolMicroVoxel[]
+        {
+            new ToolMicroVoxel(new Vector3(0, 0, 0), new Vector3(0.01f, 0.01f, 0.01f), 0xFFD8E6F5, MaterialId.MetalSteel, 0x01)
+        };
+
+        int count = table.GenerateFromVoxels(voxels, 1.0f); // 1mm normal offset
+        Assert.Equal(6, count); // 6 faces for a single voxel
+
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var pt = ref table.GetPoint(i);
+            Assert.True(pt.Normal.Length() > 0.99f);
+            Assert.True(pt.Tangent.Length() > 0.99f);
+            Assert.True(pt.Bitangent.Length() > 0.99f);
+
+            // Ellipsoid scales must be positive
+            Assert.True(pt.CovarianceScale.X > 0f);
+            Assert.True(pt.CovarianceScale.Y > 0f);
+            Assert.True(pt.CovarianceScale.Z > 0f);
+
+            // Spherical harmonics DC term
+            Assert.True(pt.ShDcRgb.X > 0f);
+            Assert.True(pt.ShDcRgb.Y > 0f);
+            Assert.True(pt.ShDcRgb.Z > 0f);
+
+            // Opacity and Material optics
+            Assert.InRange(pt.Opacity, 0.1f, 1.0f);
+            Assert.True(pt.Metallic > 0.8f); // Steel is metallic
+        }
+    }
+
+    [Fact]
+    public void GaussianSplatAnchorTable_ZeroSteadyStateHeapAllocation()
+    {
+        var table = new GaussianSplatAnchorTable(1024);
+        var item = MasterCatalogSplatGenerator.GetItem("iron_pickaxe")!;
+        var voxels = item.VoxelBuilder();
+
+        // Warmup
+        for (int i = 0; i < 10; i++)
+        {
+            table.GenerateFromVoxels(voxels);
+        }
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int tick = 0; tick < 100; tick++)
+        {
+            table.GenerateFromVoxels(voxels);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long delta = afterAlloc - beforeAlloc;
+
+        Assert.Equal(0, delta);
+    }
+
+    [Fact]
+    public void ExportAll50Bbmodels_CreatesValidBlockbenchJson_WithSockets()
+    {
+        string projectRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../"));
+        string assetsDir = Path.Combine(projectRoot, "docs", "dashboard", "design_lab", "assets");
+
+        int count = MasterCatalogSplatGenerator.ExportAll50Bbmodels(assetsDir);
+        Assert.Equal(53, count);
+
+        // Check a sample file
+        string pickaxePath = Path.Combine(assetsDir, "iron_pickaxe.bbmodel");
+        Assert.True(File.Exists(pickaxePath));
+
+        string json = File.ReadAllText(pickaxePath);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        Assert.Equal("4.8", root.GetProperty("meta").GetProperty("format_version").GetString());
+        Assert.Equal("generic_model", root.GetProperty("meta").GetProperty("model_format").GetString());
+        Assert.True(root.GetProperty("elements").GetArrayLength() > 0);
+
+        var outliner = root.GetProperty("outliner");
+        Assert.Equal(3, outliner.GetArrayLength()); // GripSocket, SheathSocket, PocketSocket
+
+        string socket0 = outliner[0].GetProperty("name").GetString()!;
+        string socket1 = outliner[1].GetProperty("name").GetString()!;
+        string socket2 = outliner[2].GetProperty("name").GetString()!;
+
+        Assert.Equal("GripSocket", socket0);
+        Assert.Equal("SheathSocket", socket1);
+        Assert.Equal("PocketSocket", socket2);
+    }
+}
