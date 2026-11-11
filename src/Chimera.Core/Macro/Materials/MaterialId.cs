@@ -47,6 +47,7 @@ public enum MaterialId : ushort
     RockGranite = 200,
     RockDiorite = 201,
     RockGabbro = 202,
+    RockSlade = 240, // Indestructible DF underworld bedrock
 
     // --- Common & Precious Metals (250 - 299) ---
     MetalIron = 250,
@@ -79,6 +80,9 @@ public enum MaterialId : ushort
     OreGalena = 309,
     OreBauxite = 310,
     OreKimberlite = 311,
+    OreSphalerite = 312, // Zinc ore
+    OreCinnabar = 313, // Mercury ore
+    MineralSlag = 320, // Smelting byproduct: Calcium silicate glassy slag
 
     // --- Gems (350 - 399) ---
     GemDiamond = 350,
@@ -86,10 +90,14 @@ public enum MaterialId : ushort
     GemSapphire = 352,
     GemEmerald = 353,
     GemAmethyst = 354,
+    GemCrystal = 355, // Luminescent subterranean crystal clusters
 
     // --- Organics & Fluids (400 - 450) ---
     WoodOak = 400,
     WoodPine = 401,
+    WoodRedwood = 402, // Mountain-height Redwood / Yggdrasil timber
+    FloraLeaves = 403, // Volumetric tree canopy leaves
+    FloraVine = 404, // Pandora sky-island hanging roots & climbing vines
     FloraPlumpHelmet = 405,
     WoodTowerCap = 406,
     FloraSporeCap = 407,
@@ -97,5 +105,6 @@ public enum MaterialId : ushort
     Bone = 410,
     LiquidWater = 420,
     SolidIce = 421,
+    SolidSnow = 422, // Compact glacial / tundra snow
     LiquidMagma = 430
 }

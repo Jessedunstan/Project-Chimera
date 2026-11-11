@@ -39,6 +39,8 @@ public static class MaterialRegistry
         return idx < MaxMaterialCapacity ? Table[idx] : Table[0];
     }
 
+    public static MaterialCategory GetCategory(MaterialId id) => GetProperties(id).Category;
+
     public static bool TryGetProperties(MaterialId id, out RawMaterialProperties properties)
     {
         ushort idx = (ushort)id;
@@ -311,6 +313,15 @@ public static class MaterialRegistry
             shearYield: 6500f, shearFracture: 6500f, shearStrainAtYield: 112f,
             maxEdge: 10000f), "Gabbro");
 
+        Register(new RawMaterialProperties(
+            MaterialId.RockSlade, MaterialCategory.IgneousIntrusiveRock,
+            solidDensity: 50000f, specificHeat: 9999f, meltingPointK: 50000f, boilingPointK: 90000f,
+            impactYield: 99999999f, impactFracture: 99999999f, impactStrainAtYield: 1f,
+            compressiveYield: 99999999f, compressiveFracture: 99999999f, compressiveStrainAtYield: 1f,
+            tensileYield: 99999999f, tensileFracture: 99999999f, tensileStrainAtYield: 1f,
+            shearYield: 99999999f, shearFracture: 99999999f, shearStrainAtYield: 1f,
+            maxEdge: 99999999f), "Slade");
+
         // ----------------------------------------------------
         // METALS
         // ----------------------------------------------------
@@ -461,6 +472,96 @@ public static class MaterialRegistry
             shearYield: 6000f, shearFracture: 6000f, shearStrainAtYield: 115f,
             maxEdge: 10000f), "Kimberlite");
 
+        Register(new RawMaterialProperties(
+            MaterialId.OreTetrahedrite, MaterialCategory.Ore,
+            solidDensity: 4900f, specificHeat: 450f, meltingPointK: 1300f, boilingPointK: 2500f,
+            impactYield: 85000f, impactFracture: 85000f, impactStrainAtYield: 130f,
+            compressiveYield: 85000f, compressiveFracture: 85000f, compressiveStrainAtYield: 130f,
+            tensileYield: 4200f, tensileFracture: 4200f, tensileStrainAtYield: 130f,
+            shearYield: 4200f, shearFracture: 4200f, shearStrainAtYield: 130f,
+            maxEdge: 8500f), "Tetrahedrite");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreNativeGold, MaterialCategory.Ore,
+            solidDensity: 19300f, specificHeat: 129f, meltingPointK: 1337f, boilingPointK: 3129f,
+            impactYield: 200000f, impactFracture: 500000f, impactStrainAtYield: 200f,
+            compressiveYield: 200000f, compressiveFracture: 500000f, compressiveStrainAtYield: 200f,
+            tensileYield: 100000f, tensileFracture: 220000f, tensileStrainAtYield: 200f,
+            shearYield: 100000f, shearFracture: 220000f, shearStrainAtYield: 500f,
+            maxEdge: 5000f), "Native Gold");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreNativeSilver, MaterialCategory.Ore,
+            solidDensity: 10490f, specificHeat: 235f, meltingPointK: 1235f, boilingPointK: 2435f,
+            impactYield: 170000f, impactFracture: 450000f, impactStrainAtYield: 210f,
+            compressiveYield: 170000f, compressiveFracture: 450000f, compressiveStrainAtYield: 210f,
+            tensileYield: 85000f, tensileFracture: 190000f, tensileStrainAtYield: 210f,
+            shearYield: 85000f, shearFracture: 190000f, shearStrainAtYield: 520f,
+            maxEdge: 6000f), "Native Silver");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreNativePlatinum, MaterialCategory.Ore,
+            solidDensity: 21450f, specificHeat: 133f, meltingPointK: 2041f, boilingPointK: 4098f,
+            impactYield: 240000f, impactFracture: 600000f, impactStrainAtYield: 180f,
+            compressiveYield: 240000f, compressiveFracture: 600000f, compressiveStrainAtYield: 180f,
+            tensileYield: 120000f, tensileFracture: 280000f, tensileStrainAtYield: 180f,
+            shearYield: 120000f, shearFracture: 280000f, shearStrainAtYield: 450f,
+            maxEdge: 8000f), "Native Platinum");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreCassiterite, MaterialCategory.Ore,
+            solidDensity: 6980f, specificHeat: 350f, meltingPointK: 1900f, boilingPointK: 2800f,
+            impactYield: 120000f, impactFracture: 120000f, impactStrainAtYield: 125f,
+            compressiveYield: 120000f, compressiveFracture: 120000f, compressiveStrainAtYield: 125f,
+            tensileYield: 5500f, tensileFracture: 5500f, tensileStrainAtYield: 125f,
+            shearYield: 5500f, shearFracture: 5500f, shearStrainAtYield: 125f,
+            maxEdge: 9000f), "Cassiterite");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreGalena, MaterialCategory.Ore,
+            solidDensity: 7500f, specificHeat: 210f, meltingPointK: 1387f, boilingPointK: 2000f,
+            impactYield: 80000f, impactFracture: 80000f, impactStrainAtYield: 140f,
+            compressiveYield: 80000f, compressiveFracture: 80000f, compressiveStrainAtYield: 140f,
+            tensileYield: 3800f, tensileFracture: 3800f, tensileStrainAtYield: 140f,
+            shearYield: 3800f, shearFracture: 3800f, shearStrainAtYield: 140f,
+            maxEdge: 7000f), "Galena");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreBauxite, MaterialCategory.Ore,
+            solidDensity: 2400f, specificHeat: 900f, meltingPointK: 2300f, boilingPointK: 3200f,
+            impactYield: 90000f, impactFracture: 90000f, impactStrainAtYield: 135f,
+            compressiveYield: 90000f, compressiveFracture: 90000f, compressiveStrainAtYield: 135f,
+            tensileYield: 4500f, tensileFracture: 4500f, tensileStrainAtYield: 135f,
+            shearYield: 4500f, shearFracture: 4500f, shearStrainAtYield: 135f,
+            maxEdge: 6000f), "Bauxite");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreSphalerite, MaterialCategory.Ore,
+            solidDensity: 4050f, specificHeat: 510f, meltingPointK: 1450f, boilingPointK: 2200f,
+            impactYield: 100000f, impactFracture: 100000f, impactStrainAtYield: 130f,
+            compressiveYield: 100000f, compressiveFracture: 100000f, compressiveStrainAtYield: 130f,
+            tensileYield: 5000f, tensileFracture: 5000f, tensileStrainAtYield: 130f,
+            shearYield: 5000f, shearFracture: 5000f, shearStrainAtYield: 130f,
+            maxEdge: 8000f), "Sphalerite");
+
+        Register(new RawMaterialProperties(
+            MaterialId.OreCinnabar, MaterialCategory.Ore,
+            solidDensity: 8100f, specificHeat: 190f, meltingPointK: 853f, boilingPointK: 1100f,
+            impactYield: 60000f, impactFracture: 60000f, impactStrainAtYield: 150f,
+            compressiveYield: 60000f, compressiveFracture: 60000f, compressiveStrainAtYield: 150f,
+            tensileYield: 3000f, tensileFracture: 3000f, tensileStrainAtYield: 150f,
+            shearYield: 3000f, shearFracture: 3000f, shearStrainAtYield: 150f,
+            maxEdge: 5000f), "Cinnabar");
+
+        Register(new RawMaterialProperties(
+            MaterialId.MineralSlag, MaterialCategory.Ore,
+            solidDensity: 2500f, specificHeat: 850f, meltingPointK: 1550f, boilingPointK: 2400f,
+            impactYield: 50000f, impactFracture: 50000f, impactStrainAtYield: 160f,
+            compressiveYield: 50000f, compressiveFracture: 50000f, compressiveStrainAtYield: 160f,
+            tensileYield: 2500f, tensileFracture: 2500f, tensileStrainAtYield: 160f,
+            shearYield: 2500f, shearFracture: 2500f, shearStrainAtYield: 160f,
+            maxEdge: 3000f), "Calcium Silicate Slag");
+
         // ----------------------------------------------------
         // GEMS
         // ----------------------------------------------------
@@ -472,6 +573,51 @@ public static class MaterialRegistry
             tensileYield: 2800000f, tensileFracture: 2800000f, tensileStrainAtYield: 500f,
             shearYield: 2800000f, shearFracture: 2800000f, shearStrainAtYield: 500f,
             maxEdge: 100000f), "Diamond");
+
+        Register(new RawMaterialProperties(
+            MaterialId.GemRuby, MaterialCategory.Gem,
+            solidDensity: 4000f, specificHeat: 750f, meltingPointK: 2300f, boilingPointK: 3500f,
+            impactYield: 4500000f, impactFracture: 4500000f, impactStrainAtYield: 450f,
+            compressiveYield: 4500000f, compressiveFracture: 4500000f, compressiveStrainAtYield: 450f,
+            tensileYield: 2200000f, tensileFracture: 2200000f, tensileStrainAtYield: 450f,
+            shearYield: 2200000f, shearFracture: 2200000f, shearStrainAtYield: 450f,
+            maxEdge: 80000f), "Ruby");
+
+        Register(new RawMaterialProperties(
+            MaterialId.GemSapphire, MaterialCategory.Gem,
+            solidDensity: 4000f, specificHeat: 750f, meltingPointK: 2300f, boilingPointK: 3500f,
+            impactYield: 4500000f, impactFracture: 4500000f, impactStrainAtYield: 450f,
+            compressiveYield: 4500000f, compressiveFracture: 4500000f, compressiveStrainAtYield: 450f,
+            tensileYield: 2200000f, tensileFracture: 2200000f, tensileStrainAtYield: 450f,
+            shearYield: 2200000f, shearFracture: 2200000f, shearStrainAtYield: 450f,
+            maxEdge: 80000f), "Sapphire");
+
+        Register(new RawMaterialProperties(
+            MaterialId.GemEmerald, MaterialCategory.Gem,
+            solidDensity: 2760f, specificHeat: 800f, meltingPointK: 1700f, boilingPointK: 2800f,
+            impactYield: 3800000f, impactFracture: 3800000f, impactStrainAtYield: 400f,
+            compressiveYield: 3800000f, compressiveFracture: 3800000f, compressiveStrainAtYield: 400f,
+            tensileYield: 1800000f, tensileFracture: 1800000f, tensileStrainAtYield: 400f,
+            shearYield: 1800000f, shearFracture: 1800000f, shearStrainAtYield: 400f,
+            maxEdge: 70000f), "Emerald");
+
+        Register(new RawMaterialProperties(
+            MaterialId.GemAmethyst, MaterialCategory.Gem,
+            solidDensity: 2650f, specificHeat: 700f, meltingPointK: 1900f, boilingPointK: 3000f,
+            impactYield: 3200000f, impactFracture: 3200000f, impactStrainAtYield: 350f,
+            compressiveYield: 3200000f, compressiveFracture: 3200000f, compressiveStrainAtYield: 350f,
+            tensileYield: 1500000f, tensileFracture: 1500000f, tensileStrainAtYield: 350f,
+            shearYield: 1500000f, shearFracture: 1500000f, shearStrainAtYield: 350f,
+            maxEdge: 60000f), "Amethyst");
+
+        Register(new RawMaterialProperties(
+            MaterialId.GemCrystal, MaterialCategory.Gem,
+            solidDensity: 2650f, specificHeat: 700f, meltingPointK: 2100f, boilingPointK: 3200f,
+            impactYield: 1200000f, impactFracture: 1200000f, impactStrainAtYield: 300f,
+            compressiveYield: 1200000f, compressiveFracture: 1200000f, compressiveStrainAtYield: 300f,
+            tensileYield: 600000f, tensileFracture: 600000f, tensileStrainAtYield: 300f,
+            shearYield: 600000f, shearFracture: 600000f, shearStrainAtYield: 300f,
+            maxEdge: 40000f), "Luminescent Crystal");
 
         // ----------------------------------------------------
         // FLUIDS & ORGANICS
@@ -495,6 +641,15 @@ public static class MaterialRegistry
             maxEdge: 5000f), "Ice");
 
         Register(new RawMaterialProperties(
+            MaterialId.SolidSnow, MaterialCategory.Organic,
+            solidDensity: 450f, specificHeat: 2100f, meltingPointK: 273.15f, boilingPointK: 373.15f,
+            impactYield: 800f, impactFracture: 1200f, impactStrainAtYield: 1500f,
+            compressiveYield: 800f, compressiveFracture: 1200f, compressiveStrainAtYield: 1500f,
+            tensileYield: 400f, tensileFracture: 600f, tensileStrainAtYield: 2000f,
+            shearYield: 300f, shearFracture: 500f, shearStrainAtYield: 2000f,
+            maxEdge: 100f), "Snow");
+
+        Register(new RawMaterialProperties(
             MaterialId.WoodOak, MaterialCategory.Organic,
             solidDensity: 700f, specificHeat: 1700f, meltingPointK: 573.15f, boilingPointK: 700f,
             impactYield: 40000f, impactFracture: 70000f, impactStrainAtYield: 350f,
@@ -502,6 +657,33 @@ public static class MaterialRegistry
             tensileYield: 90000f, tensileFracture: 120000f, tensileStrainAtYield: 350f,
             shearYield: 10000f, shearFracture: 20000f, shearStrainAtYield: 800f,
             maxEdge: 1000f), "Oak Wood");
+
+        Register(new RawMaterialProperties(
+            MaterialId.WoodRedwood, MaterialCategory.Organic,
+            solidDensity: 550f, specificHeat: 1800f, meltingPointK: 580f, boilingPointK: 710f,
+            impactYield: 48000f, impactFracture: 82000f, impactStrainAtYield: 380f,
+            compressiveYield: 48000f, compressiveFracture: 82000f, compressiveStrainAtYield: 380f,
+            tensileYield: 95000f, tensileFracture: 130000f, tensileStrainAtYield: 380f,
+            shearYield: 12000f, shearFracture: 24000f, shearStrainAtYield: 850f,
+            maxEdge: 1200f), "Redwood Wood");
+
+        Register(new RawMaterialProperties(
+            MaterialId.FloraLeaves, MaterialCategory.Organic,
+            solidDensity: 120f, specificHeat: 3200f, meltingPointK: 350f, boilingPointK: 400f,
+            impactYield: 200f, impactFracture: 400f, impactStrainAtYield: 5000f,
+            compressiveYield: 200f, compressiveFracture: 400f, compressiveStrainAtYield: 5000f,
+            tensileYield: 150f, tensileFracture: 300f, tensileStrainAtYield: 6000f,
+            shearYield: 100f, shearFracture: 200f, shearStrainAtYield: 6000f,
+            maxEdge: 0f), "Canopy Leaves");
+
+        Register(new RawMaterialProperties(
+            MaterialId.FloraVine, MaterialCategory.Organic,
+            solidDensity: 220f, specificHeat: 3400f, meltingPointK: 360f, boilingPointK: 410f,
+            impactYield: 1200f, impactFracture: 2500f, impactStrainAtYield: 3500f,
+            compressiveYield: 1200f, compressiveFracture: 2500f, compressiveStrainAtYield: 3500f,
+            tensileYield: 5000f, tensileFracture: 9000f, tensileStrainAtYield: 4000f,
+            shearYield: 1500f, shearFracture: 3000f, shearStrainAtYield: 3500f,
+            maxEdge: 0f), "Hanging Vines");
 
         Register(new RawMaterialProperties(
             MaterialId.FloraPlumpHelmet, MaterialCategory.Organic,

@@ -1,103 +1,231 @@
 @echo off
-set "URI=%~1"
+setlocal enabledelayedexpansion
+
+set "RAW_URI=%~1"
+set "REPO_ROOT=C:\Users\para-\Documents\antigravity\Project Chimera"
 set "GODOT_EXE=C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
-set "PROJECT_DIR=C:\Users\para-\Documents\antigravity\Project Chimera\src\Chimera.Presentation.Godot"
+set "PROJECT_DIR=%REPO_ROOT%\src\Chimera.Presentation.Godot"
 set "DOTNET_PATH=C:\Users\para-\chimera_tools\dotnet"
 set "PATH=%DOTNET_PATH%;C:\Users\para-\chimera_tools\godot;%PATH%"
 
-cd /d "%PROJECT_DIR%"
+:: Clean up URI: strip protocol prefix and trailing slashes
+set "KEY=%RAW_URI:chimera://launch/=%"
+set "KEY=%KEY:chimera://=%"
+set "KEY=%KEY:/=%"
+set "KEY=%KEY: =%"
+set "KEY=%KEY:"=%"
 
-echo [Chimera] Launching: %URI%
+echo [%date% %time%] Invoked with: "%RAW_URI%" -> Parsed Key: "%KEY%" >> "%REPO_ROOT%\scripts\protocol_debug.log"
+echo [Chimera Protocol] Parsed Key: "%KEY%" from Raw URI: "%RAW_URI%"
 
-:: 1. Full infinite world launch
-echo %URI% | findstr /i "world infinite game main" >nul
-if %errorlevel% equ 0 (
+cd /d "%REPO_ROOT%"
+
+if /i "%KEY%"=="01_dam" (
+    echo [Chimera] Booting Scenario 01: Dual Dam Blowout
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_01.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="01_utube" (
+    echo [Chimera] Booting Scenario 01: U-Tube Siphon Fountain
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_01_UTube.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="01_siltfarm" (
+    echo [Chimera] Booting Scenario 01: Silt Scour and Cave Farm
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_01_SiltFarm.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="02_debris" (
+    echo [Chimera] Booting Scenario 02: Loose Debris and Cave-Ins
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_02_Debris.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="03_hazard" (
+    echo [Chimera] Booting Scenario 03: Natural Hazard Evacuation
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_03_Hazards.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="03_hazards" (
+    echo [Chimera] Booting Scenario 03: Natural Hazard Evacuation
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_03_Hazards.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="04_flora" (
+    echo [Chimera] Booting Scenario 04: Cavern Flora and Spore Farming
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_04_Flora.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="05_magma" (
+    echo [Chimera] Booting Scenario 05: Geothermal Magma and Steam Caldera
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_05_Magma.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="06_fracture" (
+    echo [Chimera] Booting Scenario 06: Voxel Fracture and Damage Decals
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_06_Fracture.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="07_fogofwar" (
+    echo [Chimera] Booting Scenario 07: Subterranean Fog of War
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_07_FogOfWar.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="08_psychology" (
+    echo [Chimera] Booting Scenario 08: Cavern Claustrophobia Psychology
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_08_Psychology.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="09_troglodytes" (
+    echo [Chimera] Booting Scenario 09: Subterranean Troglodytes
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Troglodytes.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="troglodytes" (
+    echo [Chimera] Booting Scenario 09: Subterranean Troglodytes
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Troglodytes.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="05_troglodytes" (
+    echo [Chimera] Booting Scenario 09: Subterranean Troglodytes
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Troglodytes.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="09_anatomy" (
+    echo [Chimera] Booting Scenario 09: Humanoid Anatomical Suite
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Anatomy.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="specimen_hub" (
+    echo [Chimera] Booting Master Specimen Hub and Living Menagerie
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_Master_Specimen_Hub.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="10_texturing" (
+    echo [Chimera] Booting Scenario 10: Voxel Texturing and Stratigraphy
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_VoxelTexturing.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="09_texturing" (
+    echo [Chimera] Booting Scenario 10: Voxel Texturing and Stratigraphy
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_VoxelTexturing.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="10_chimney" (
+    echo [Chimera] Booting Scenario 10: Thermal Stack Chimney
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_Chimney.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="10_thermal_stack_chimney" (
+    echo [Chimera] Booting Scenario 10: Thermal Stack Chimney
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_Chimney.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="11_sliders" (
+    echo [Chimera] Booting Scenario 11: Continuous Voxel Sliders
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_11_ContinuousVoxelSliders.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="12_geothermal" (
+    echo [Chimera] Booting Scenario 12: Geothermal Geysers
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_12_GeothermalGeyser.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="12_thermodynamics" (
+    echo [Chimera] Booting Scenario 12: Thermodynamics & Ice Expansion
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_12_ThermalThermodynamics.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="12_thermal_thermodynamics" (
+    echo [Chimera] Booting Scenario 12: Thermodynamics & Ice Expansion
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_12_ThermalThermodynamics.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="13_fluvial" (
+    echo [Chimera] Booting Scenario 13: Fluvial Hydrology
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_13_FluvialHydrology.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="13_fluvial_hydrology" (
+    echo [Chimera] Booting Scenario 13: Fluvial Hydrology
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_13_FluvialHydrology.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="14_splatting_studio" (
+    echo [Chimera] Booting Scenario 14: 3D Gaussian Splatting and Micro-Voxel Asset Studio
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_SplattingStudio.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="14_gaussian_splat_asset_studio" (
+    echo [Chimera] Booting Scenario 14: 3D Gaussian Splatting and Micro-Voxel Asset Studio
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_SplattingStudio.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="15_macro_geometry" (
+    echo [Chimera] Booting Scenario 15: Procedural Macro-Geometry and Fluvial Sim
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_15_MacroGeometry.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="16_foundry" (
+    echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="16_dwarven_foundry" (
+    echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="foundry" (
+    echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="15_procedural_macro_geometry" (
+    echo [Chimera] Booting Scenario 15: Procedural Macro-Geometry and Fluvial Sim
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_15_MacroGeometry.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="macro_geometry" (
+    echo [Chimera] Booting Scenario 15: Procedural Macro-Geometry and Fluvial Sim
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_15_MacroGeometry.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="tree_arboretum" (
+    echo [Chimera] Booting Universal Tree Arboretum Proving Ground
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_Tree_Arboretum.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="standalone_asset_viewer" (
+    echo [Chimera] Booting Standalone 3D Item Viewer and Pixel Art Gallery
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_Asset_Gallery_Viewer.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="horizon_impostors" (
+    echo [Chimera] Booting Far-LOD Horizon Mountain Impostors
+    start "" powershell -ExecutionPolicy Bypass -File "%REPO_ROOT%\scripts\run_horizon_impostors_proof.ps1"
+    exit /b 0
+)
+if /i "%KEY%"=="minimap_hud" (
+    echo [Chimera] Booting Tactile Radar Mini-Map HUD
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_MiniMap.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="hotbar_items" (
+    echo [Chimera] Booting 53 Micro-Voxel Hotbar Viewmodels
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Hotbar.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="world" (
     echo [Chimera] Booting Full Infinite Voxel World
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/World.tscn
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn
+    exit /b 0
+)
+if /i "%KEY%"=="main" (
+    echo [Chimera] Booting Main Menu
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/MainMenu.tscn
     exit /b 0
 )
 
-:: 2. Scenario 05: Geothermal Magma and Steam Explosions
-echo %URI% | findstr /i "magma steam thermal 05_magma 05_thermal scenario_05_magma caldera" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Geothermal Magma and Steam Caldera
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/MagmaSteamProvingGround.tscn
-    exit /b 0
-)
-
-:: 3. Scenario 05 (Troglodytes): Subterranean Wildlife
-echo %URI% | findstr /i "troglodyte troglodytes 05_troglodytes fauna" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Subterranean Troglodytes Proving Ground
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/TroglodyteProvingGround.tscn
-    exit /b 0
-)
-
-:: 4. Scenario 06: Voxel Fracture and Progressive Damage
-echo %URI% | findstr /i "06 06_fracture fracture crack acoustic" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Voxel Fracture and Damage Decals
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/VoxelFractureProvingGround.tscn
-    exit /b 0
-)
-
-:: 5. Scenario 04: Cavern Flora and Spore Agriculture
-echo %URI% | findstr /i "04 04_flora flora plump spore farming" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Cavern Flora and Spore Farming
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/CavernFloraProvingGround.tscn
-    exit /b 0
-)
-
-:: 6. Scenario 07: Subterranean Fog of War
-echo %URI% | findstr /i "07 07_fow fow fogofwar darkness" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Subterranean Fog of War
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/FogOfWarProvingGround.tscn
-    exit /b 0
-)
-
-:: 7. Scenario 03: Natural Hazard Sensing and Evacuation
-echo %URI% | findstr /i "03 03_hazard hazard flood tremor evacuation" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Natural Hazard Evacuation
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/NaturalHazardProvingGround.tscn
-    exit /b 0
-)
-
-:: 8. Scenario 02: Loose Debris, Cave-Ins and Unified Lattice Physics
-echo %URI% | findstr /i "02 02_debris debris cavein physics unified" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Loose Debris and Cave-Ins
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DebrisProvingGround.tscn
-    exit /b 0
-)
-
-:: 9. Scenario 01 U-Tube Siphon Fountain
-echo %URI% | findstr /i "utube siphon 01_utube" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: U-Tube Siphon Fountain
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DesignLabWorld.tscn --scenario=2
-    exit /b 0
-)
-
-:: 10. Scenario 01 Silt Scour and Cave Farm
-echo %URI% | findstr /i "silt siltfarm 01_siltfarm" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Silt Scour and Cave Farm
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DesignLabWorld.tscn --scenario=3
-    exit /b 0
-)
-
-:: 11. Scenario 01: Dual Dam Blowout
-echo %URI% | findstr /i "01 01_dam dual_dam hydrology dam" >nul
-if %errorlevel% equ 0 (
-    echo [Chimera] Booting Design Lab: Dual Dam Blowout
-    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DesignLabWorld.tscn
-    exit /b 0
-)
-
-:: Default fallback: launch DesignLabWorld
-echo [Chimera] Booting Proving Ground Default
-start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" Scenes/DesignLabWorld.tscn
-exit /b 0
+:: Loud Failure: Never silently boot Scenario 01!
+echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")
+exit /b 1

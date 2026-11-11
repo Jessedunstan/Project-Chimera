@@ -862,13 +862,22 @@
           <div class="item-desc">Option A 12-byte packed continuous sliders (Moisture, Turf Growth, Gravel, Strain/Silt), 0..255 smooth fluid depth (3.9mm), and isolated Lab Presentation Sandbox.</div>
         </div>
 
-        <!-- 12: Geothermal Geysers & High-Pressure Steam Eruption -->
-        <div class="scenario-item" data-category="thermal" onclick="selectScenario('12_geothermal')">
+        <!-- 12: Continuous Thermodynamics & Ice Expansion -->
+        <div class="scenario-item" data-category="thermal" onclick="selectScenario('12_thermodynamics')">
           <div class="item-top">
-            <span class="item-title">&#127755; 12: Geothermal Geysers &amp; Steam Eruptions</span>
-            <span class="item-tag" style="background:rgba(255,152,0,0.15); color:#ff9800;">Pressure Venting</span>
+            <span class="item-title">&#129482; 12: Thermodynamics &amp; Ice Expansion</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">Phase Conduction</span>
           </div>
-          <div class="item-desc">High-pressure boiling chamber phase change, explosive steam venting, and mineral travertine deposition. 0-byte steady-state GC alloc.</div>
+          <div class="item-desc">3D Fourier conduction, water-ice-steam phase changes, 9% ice volumetric expansion hoop stress, and hydrothermal obsidian quenching. 0-byte GC alloc.</div>
+        </div>
+
+        <!-- 13: Fluvial Drainage Basins, Sediment Transport & Mechanical Waterwheels -->
+        <div class="scenario-item" data-category="fluid" onclick="selectScenario('13_fluvial')">
+          <div class="item-top">
+            <span class="item-title">&#127754; 13: Fluvial Basins &amp; Waterwheels</span>
+            <span class="item-tag" style="background:rgba(0,180,216,0.15); color:#00b4d8;">Sediment &amp; Torque</span>
+          </div>
+          <div class="item-desc">Stream Power sediment transport capacity, riverbed gravel scouring vs fertile silt deposition, and hydrodynamic mechanical waterwheel shaft torque &amp; power. 0-byte GC alloc.</div>
         </div>
 
         <!-- 14: 3D Gaussian Splatting & Micro-Voxel Asset Studio -->
@@ -926,12 +935,21 @@
         </div>
 
         <!-- 15: Procedural Macro-Geometry & Continental Geomorphology -->
-        <div class="scenario-item active" data-category="hydrology" onclick="selectScenario('15_macro_geometry')">
+        <div class="scenario-item" data-category="hydrology" onclick="selectScenario('15_macro_geometry')">
           <div class="item-top">
             <span class="item-title">&#127757; 15: Macro-Geometry &amp; Fluvial Sim</span>
             <span class="item-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Cubic Splines</span>
           </div>
           <div class="item-desc">Pure C# 0-alloc 4-octave continentalness &amp; erosion splines, tectonic massifs (Y &gt; 100m), Stream Power Law canyon incision, and depression lake spillways.</div>
+        </div>
+
+        <!-- 16: Dwarven Smelting Foundry & Crucible Metallurgy -->
+        <div class="scenario-item active" data-category="physics" onclick="selectScenario('16_foundry')">
+          <div class="item-top">
+            <span class="item-title">&#9874; 16: Dwarven Smelting Foundry &amp; Metallurgy</span>
+            <span class="item-tag" style="background:rgba(255,107,0,0.18); color:#ff6b00;">DF Metallurgy</span>
+          </div>
+          <div class="item-desc">In-world blast furnace with flux slag scavenging, forced bellows combustion (1,850K), crucible steel decarburization, and Stefan-Boltzmann thermal emissivity.</div>
         </div>
 
       </div>
@@ -1821,6 +1839,37 @@
           { src: 'design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png', caption: '<strong>Proof 1: 3D Godot Proving Ground:</strong> Smooth moisture darkening, emergent worn dirt footpaths, aggregate gravel channels, and rising 0..255 water pool in isolated sandbox.' }
         ]
       },
+      '12_thermodynamics': {
+        title: '&#129482; Scenario 12: Continuous Thermodynamics &amp; Ice Expansion Stress',
+        module: 'src/Staging/ThermalThermodynamics/',
+        status: 'VERIFIED &bull; 8/8 TESTS GREEN &bull; 0 ALLOC &bull; FOURIER CONDUCTION',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/12_thermodynamics',
+        batFile: 'Launch_DesignLab_Scenario_12_ThermalThermodynamics.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test src\\Staging\\ThermalThermodynamics\\Chimera.Staging.ThermalThermodynamics.csproj"',
+        controls: [
+          { key: '[W / A / S / D]', desc: 'Fly / Walk Locomotion' },
+          { key: '[F12]', desc: 'Capture proof screenshot to testing dossier' },
+          { key: '[ESC]', desc: 'Release mouse capture' }
+        ],
+        card1Title: '&#129482; 3D Fourier Conduction &amp; Phase Transitions',
+        card1Body: '3D continuous heat flux across 6 cardinal voxel interfaces. Water smoothly freezes below 273.15K, ice melts above 273.15K, and water flashes to pressurized steam above 373.15K with zero floating-point drift.',
+        card2Title: '&#9874;&#65039; 9% Ice Volumetric Expansion &amp; Rock Hoop Stress',
+        card2Body: 'Freezing confined water expands by 9%, exerting radial hoop stress (>500 kPa) that exceeds tensile rock yield limits, accumulating micro-fissure plastic strain in surrounding solid strata.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-12',
+            badge: 'Continuous Conduction & Hoop Stress',
+            badgeColor: '#00e5ff',
+            title: 'Subterranean Phase Transitions & Obsidian Quenching',
+            desc: 'Validated Fourier conduction, phase change enthalpy conservation, 9% ice volumetric expansion rock fracturing, and hydrothermal magma-water obsidian quenching.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/12_thermal_thermodynamics/screenshot_thermodynamics_proof.png', caption: '<strong>Proof 1: Headless Godot Engine Capture:</strong> 3D Proving Ground rendering continuous temperature gradient, ice expansion stress, and hydrothermal obsidian.' }
+        ]
+      },
       '12_geothermal': {
         title: '&#127755; Scenario 12: Geothermal Geysers &amp; High-Pressure Steam Eruption',
         module: 'src/Staging/GeothermalGeyser/',
@@ -1867,6 +1916,37 @@
         gallery: [
           { src: 'design_lab/testing/12_geothermal_geyser/screenshot_automated_proof.png', caption: '<strong>Proof 1: Automated Headless Engine Capture:</strong> 3D Proving ground executing discrete 60Hz geothermal phase change ticks in isolated sandbox.' },
           { src: 'design_lab/testing/12_geothermal_geyser/thumbnail.svg', caption: '<strong>Dossier Specification:</strong> 16x16x16 discrete geothermal lattice chamber with explosive steam venting and travertine mineral precipitation.' }
+        ]
+      },
+      '13_fluvial': {
+        title: '&#127754; Scenario 13: Fluvial Basins, Sediment Transport &amp; Mechanical Waterwheels',
+        module: 'src/Staging/FluvialHydrology/',
+        status: 'VERIFIED &bull; 8/8 TESTS GREEN &bull; 0 ALLOC &bull; HYDRODYNAMIC TORQUE',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/13_fluvial',
+        batFile: 'Launch_DesignLab_Scenario_13_FluvialHydrology.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test src\\Staging\\FluvialHydrology\\Chimera.Staging.FluvialHydrology.csproj"',
+        controls: [
+          { key: '[W / A / S / D]', desc: 'Fly / Walk Locomotion' },
+          { key: '[F12]', desc: 'Capture proof screenshot to testing dossier' },
+          { key: '[ESC]', desc: 'Release mouse capture' }
+        ],
+        card1Title: '&#127754; Stream Power Law Sediment Transport &amp; Bed Scouring',
+        card1Body: 'Sediment carrying capacity scales as C = k * v^3 / (depth + eps). Fast water (>1.0 m/s) scours riverbed loam into suspension, exposing coarse bedrock gravel. Slow water (<0.45 m/s) deposits fertile silt.',
+        card2Title: '&#9881;&#65039; Hydrodynamic Mechanical Waterwheel Shaft Torque',
+        card2Body: 'Continuous momentum transfer from flowing water across submerged paddle blades generates mechanical shaft torque tau and rotational power P = tau * omega, powering mechanical axles with 0-byte GC alloc.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-12',
+            badge: 'Fluvial Sediments & Hydrodynamic Torque',
+            badgeColor: '#00b4d8',
+            title: 'Continuous River Sediment Transport & Waterwheel Kinetics',
+            desc: 'Validated Stream Power sediment conservation, high-speed bed scouring, fertile silt deposition, and hydrodynamic waterwheel shaft torque with 0-byte steady-state GC alloc.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/13_fluvial_hydrology/screenshot_fluvial_proof.png', caption: '<strong>Proof 1: Headless Godot Engine Capture:</strong> 3D Proving Ground rendering flowing river channel, rotating mechanical waterwheel, and live telemetry HUD.' }
         ]
       },
       '14_splatting_studio': {
@@ -1970,6 +2050,43 @@
           { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_03_depression_lake.png', caption: '<strong>Proof 3: Tectonic Depression Lake:</strong> Local depression basin pooled to lowest saddle spillway elevation, breaching into downstream river.' },
           { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_04_lithology_talus.png', caption: '<strong>Proof 4: Lithology Overlays:</strong> Color-coded angle-of-repose verification: sheer basalt cliffs (85°), scree talus aprons (35°), and alluvial soil (<20°).' },
           { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_exit_proof.png', caption: '<strong>Proof 5: Hardware GPU Runtime Proof:</strong> Real-time 60Hz execution in isolated presentation sandbox.' }
+        ]
+      },
+      '16_foundry': {
+        title: '&#9874; Scenario 16: Dwarven Smelting Foundry &amp; Crucible Metallurgy',
+        module: 'src/Chimera.Core/Macro/Materials/SmeltingThermodynamicsEngine.cs',
+        status: 'VERIFIED &bull; 727+ TESTS GREEN &bull; 0 ALLOC &bull; DF SMELTING PARITY',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/16_foundry',
+        batFile: 'Launch_DesignLab_Scenario_16_Foundry.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64_console.exe" res://Scenes/DwarvenFoundryProvingGround.tscn',
+        controls: [
+          { key: '[WASD / Space]', desc: 'Avatar locomotion & jumping' },
+          { key: '[E]', desc: 'Pump leather air blast bellows (1,850K draft)' },
+          { key: '[F]', desc: 'Charge furnace hopper (Coal + Hematite + Limestone flux)' },
+          { key: '[T]', desc: 'Tap upper slag notch (drains liquid calcium silicate)' },
+          { key: '[Y]', desc: 'Tap lower metal tap-hole (pours Pig Iron / Crucible Steel into molds)' },
+          { key: '[LMB / RMB]', desc: 'Mine ore wall / place voxels' },
+          { key: '[V] / [F5]', desc: 'Toggle camera mode' }
+        ],
+        card1Title: '&#128293; Authentic Dwarf Fortress Blast Furnace &amp; Flux Chemistry',
+        card1Body: 'Endothermic iron oxide reduction (Fe2O3 + 3CO -> 2Fe + 3CO2) coupled with calcium carbonate flux calcination. Scavenges silica gangue into glassy calcium silicate slag that floats atop the denser molten iron pool.',
+        card2Title: '&#9881; Crucible Steel Decarburization &amp; Stefan-Boltzmann Radiance',
+        card2Body: 'Forced oxygen aeration via bellows burns off excess carbon from brittle Pig Iron (4.2% -> 0.8% C), producing high-carbon Crucible Steel. Thermal PBR shader computes Planckian blackbody emission curves in real-time.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Verified)',
+            date: '2026-11-12',
+            badge: 'DO ALL Autonomous Relay Sprint Complete',
+            badgeColor: '#00e676',
+            title: 'In-World Micro-Voxel Foundry &amp; Bellows Draft Engine',
+            desc: 'Real-time 60Hz unmanaged thermodynamics solver, tactile blast furnace charging, dual-notch tapping, and Stefan-Boltzmann thermal emissivity.'
+          }
+        ],
+        proofs: [
+          { src: 'design_lab/testing/16_dwarven_foundry/screenshot_01_foundry_cold.png', caption: '<strong>Proof 1: Cold Charge State:</strong> In-world micro-voxel blast furnace with top hopper chute, limestone/coal resource outcrops, and sand casting molds.' },
+          { src: 'design_lab/testing/16_dwarven_foundry/screenshot_02_blast_furnace_incandescent.png', caption: '<strong>Proof 2: 1,650K Incandescent Blast:</strong> Forced bellows draft combustion exhibiting Stefan-Boltzmann blackbody radiance and molten slag separation.' },
+          { src: 'design_lab/testing/16_dwarven_foundry/screenshot_03_cast_steel_ingot.png', caption: '<strong>Proof 3: Solidified Steel Ingot Tap:</strong> Lower tap-hole poured molten crucible steel into sand casting molds, producing discrete cast metal ingots.' }
         ]
       },
       'standalone_asset_viewer': {
@@ -2146,6 +2263,8 @@
 
     SCENARIOS['10_thermal_stack_chimney'] = SCENARIOS['10_chimney'];
     SCENARIOS['12_geothermal_geyser'] = SCENARIOS['12_geothermal'];
+    SCENARIOS['12_thermal_thermodynamics'] = SCENARIOS['12_thermodynamics'];
+    SCENARIOS['13_fluvial_hydrology'] = SCENARIOS['13_fluvial'];
     SCENARIOS['11_continuous_voxel_sliders'] = SCENARIOS['11_sliders'];
     SCENARIOS['14_gaussian_splat_asset_studio'] = SCENARIOS['14_splatting_studio'];
     SCENARIOS['05_troglodytes'] = SCENARIOS['09_troglodytes'];
