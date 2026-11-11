@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
+using Chimera.Staging.AssetStudio.SplattingAvatar;
 
 namespace Chimera.Presentation.Godot.Voxel;
 
@@ -73,6 +74,9 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     private StandardMaterial3D _voxelArmMaterial = null!;
     private MeshInstance3D _voxelToolMeshInstance = null!;
     private StandardMaterial3D _voxelToolMaterial = null!;
+    private MultiMeshInstance3D _toolSplatMultiMesh = null!;
+    private ShaderMaterial _toolSplatMaterial = null!;
+    private GaussianSplatAnchorTable _splatAnchorTable = null!;
 
     // Procedural swing state
     private float _swingProgress = 1.0f; // 1.0 = idle, 0.0..1.0 = actively swinging
@@ -144,6 +148,27 @@ public partial class HeroFirstPersonArmNode3D : Node3D
         };
         _toolRoot.AddChild(_voxelToolMeshInstance);
 
+        // -------------------------------------------------------------
+        // 3. 3D GAUSSIAN SPLAT RADIANCE SHEEN OVERLAY (Mode [3] Sheen)
+        // -------------------------------------------------------------
+        var splatShader = GD.Load<Shader>("res://Shaders/gaussian_splat.gdshader");
+        _toolSplatMaterial = new ShaderMaterial
+        {
+            Shader = splatShader
+        };
+        _toolSplatMaterial.SetShaderParameter("u_billboard", false);
+        _toolSplatMaterial.SetShaderParameter("u_splat_size_mult", 1.05f);
+        _toolSplatMaterial.SetShaderParameter("u_falloff_sharpness", 3.2f);
+
+        _toolSplatMultiMesh = new MultiMeshInstance3D
+        {
+            Name = "ToolSplatMultiMesh",
+            MaterialOverride = _toolSplatMaterial
+        };
+        _toolRoot.AddChild(_toolSplatMultiMesh);
+
+        _splatAnchorTable = new GaussianSplatAnchorTable(8192);
+
         RebuildVoxelToolMesh();
     }
 
@@ -195,6 +220,61 @@ public partial class HeroFirstPersonArmNode3D : Node3D
 
         ArrayMesh mesh = VoxelToolMeshBuilder.BuildMesh(voxels);
         _voxelToolMeshInstance.Mesh = mesh;
+        UpdateSplatCloud(voxels);
+    }
+
+    private void UpdateSplatCloud(ToolMicroVoxel[]? voxels)
+    {
+        if (_toolSplatMultiMesh == null || _splatAnchorTable == null || voxels == null || voxels.Length == 0)
+        {
+            if (_toolSplatMultiMesh != null) _toolSplatMultiMesh.Multimesh = null;
+            return;
+        }
+
+        int count = _splatAnchorTable.GenerateFromVoxels(voxels, 0.35f);
+        if (count == 0)
+        {
+            _toolSplatMultiMesh.Multimesh = null;
+            return;
+        }
+
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            UseCustomData = true,
+            Mesh = new QuadMesh { Size = new Vector2(1.0f, 1.0f) },
+            InstanceCount = count
+        };
+
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var pt = ref _splatAnchorTable.GetPoint(i);
+            Vector3 tangent = new Vector3(pt.Tangent.X, pt.Tangent.Y, pt.Tangent.Z);
+            Vector3 bitangent = new Vector3(pt.Bitangent.X, pt.Bitangent.Y, pt.Bitangent.Z);
+            Vector3 normal = new Vector3(pt.Normal.X, pt.Normal.Y, pt.Normal.Z);
+
+            Basis basis = new Basis(
+                tangent * (pt.CovarianceScale.X * 1.55f),
+                bitangent * (pt.CovarianceScale.Y * 1.55f),
+                normal * (pt.CovarianceScale.Z * 1.20f)
+            );
+            Vector3 origin = new Vector3(pt.Position.X, pt.Position.Y, pt.Position.Z);
+            mm.SetInstanceTransform(i, new Transform3D(basis, origin));
+
+            Color col = new Color(
+                Math.Clamp(pt.ShDcRgb.X / GaussianSplatAnchorTable.SphericalHarmonicsY00, 0f, 1f),
+                Math.Clamp(pt.ShDcRgb.Y / GaussianSplatAnchorTable.SphericalHarmonicsY00, 0f, 1f),
+                Math.Clamp(pt.ShDcRgb.Z / GaussianSplatAnchorTable.SphericalHarmonicsY00, 0f, 1f),
+                pt.Opacity
+            );
+            mm.SetInstanceColor(i, col);
+
+            Color custom = new Color(pt.ShAnisotropicSheen.X, pt.ShAnisotropicSheen.Y, pt.ShAnisotropicSheen.Z, pt.Metallic);
+            mm.SetInstanceCustomData(i, custom);
+        }
+
+        _toolSplatMultiMesh.Multimesh = mm;
     }
 
     /// <summary>
@@ -250,6 +330,9 @@ public partial class HeroFirstPersonArmNode3D : Node3D
                 def.Material
             );
             SetCustomToolMesh(def.DisplayName, mesh, striker);
+
+            var voxels = def.VoxelBuilder?.Invoke();
+            UpdateSplatCloud(voxels);
 
             // Dynamically assign weapon kinematic class
             if (itemKey.Contains("spear") || itemKey.Contains("scalpel") || itemKey.Contains("dagger"))

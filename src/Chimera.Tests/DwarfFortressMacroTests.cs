@@ -287,4 +287,105 @@ public sealed class DwarfFortressMacroTests
         Assert.Equal(1, engine.TotalDerailments);
         Assert.True(cart.Velocity.Y > 0.0f, "Derailed cart should experience upward kinetic lift");
     }
+
+    [Fact]
+    public void MaterialRegistry_AllDwarfFortressMaterials_AreRegisteredAndConformToPhysicalLaws()
+    {
+        // 1. Flux stones required for Pig Iron & Steel smelting
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockLimestone, out var limestone));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockChalk, out var chalk));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockDolomite, out var dolomite));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockMarble, out var marble));
+        Assert.True(limestone.SolidDensity > 2000f && chalk.SolidDensity > 2000f);
+
+        // 2. Hydrocarbon coal fuels
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockBituminousCoal, out var bitCoal));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockLignite, out var lignite));
+        Assert.True(bitCoal.MeltingPointK < 1000f && lignite.MeltingPointK < 1000f, "Coals pyrolyze at lower temperatures");
+
+        // 3. Strategic base & precious metal ores
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.OreHematite, out var hematite));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.OreCassiterite, out var cassiterite));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.OreGalena, out var galena));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.OreSphalerite, out var sphalerite));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.OreNativeGold, out var gold));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.MineralSlag, out var slag));
+
+        // 4. Underworld bedrock & divine wafer
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.RockSlade, out var slade));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.MetalAdamantine, out var adamantine));
+        Assert.True(slade.ImpactYield > 10000000f, "Slade must be practically indestructible");
+        Assert.True(adamantine.SolidDensity < 500f, "Adamantine is miraculously lightweight");
+
+        // 5. Gems
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.GemDiamond, out var diamond));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.GemRuby, out var ruby));
+        Assert.True(MaterialRegistry.TryGetProperties(MaterialId.GemSapphire, out var sapphire));
+        Assert.True(diamond.ImpactFracture >= ruby.ImpactFracture);
+    }
+
+    [Fact]
+    public void Smelting_WithLimestoneFlux_SeparatesCleanMoltenPigIronAndSlag()
+    {
+        var furnace = new BlastFurnaceState
+        {
+            FuelMassKg = 50.0f,
+            OreMassKg = 20.0f,
+            FluxMassKg = 6.0f,
+            OreType = MaterialId.OreHematite,
+            FluxType = MaterialId.RockLimestone,
+            TemperatureKelvin = 1500.0f
+        };
+
+        // Run 600 ticks (10 seconds of simulated smelting)
+        for (int i = 0; i < 600; i++)
+        {
+            SmeltingThermodynamicsEngine.StepTick(ref furnace, 1.0f / 60.0f);
+        }
+
+        Assert.True(furnace.MoltenMetalMassKg > 0.0f, "Molten metal must be produced");
+        Assert.True(furnace.MoltenSlagMassKg > 0.0f, "Glassy slag must form from flux");
+        Assert.Equal(MaterialId.MetalPigIron, furnace.ResultingMetalType);
+
+        // Tap slag first (higher notch)
+        float slagTapped = SmeltingThermodynamicsEngine.TapSlag(ref furnace);
+        Assert.True(slagTapped > 0.0f);
+        Assert.Equal(0.0f, furnace.MoltenSlagMassKg);
+
+        // Tap metal second
+        var (metal, metalMass) = SmeltingThermodynamicsEngine.TapMetal(ref furnace);
+        Assert.Equal(MaterialId.MetalPigIron, metal);
+        Assert.True(metalMass > 0.0f);
+    }
+
+    [Fact]
+    public void Smelting_DecarburizationWithBellows_ProducesCrucibleSteel()
+    {
+        var furnace = new BlastFurnaceState
+        {
+            FuelMassKg = 100.0f,
+            OreMassKg = 0.0f, // Already reduced into pig iron
+            MoltenMetalMassKg = 15.0f,
+            CarbonPercentage = 4.2f,
+            ResultingMetalType = MaterialId.MetalPigIron,
+            TemperatureKelvin = 1650.0f
+        };
+
+        // Pump bellows intensely for 1,200 ticks (20 seconds) to aerate oxygen and burn excess carbon
+        for (int i = 0; i < 1200; i++)
+        {
+            if (i % 60 == 0)
+            {
+                SmeltingThermodynamicsEngine.PumpBellows(ref furnace, 1.0f);
+            }
+            SmeltingThermodynamicsEngine.StepTick(ref furnace, 1.0f / 60.0f);
+        }
+
+        Assert.True(furnace.CarbonPercentage < 2.0f, $"Carbon percentage ({furnace.CarbonPercentage}) must decrease through aeration");
+        Assert.Equal(MaterialId.MetalSteel, furnace.ResultingMetalType);
+
+        var (metal, mass) = SmeltingThermodynamicsEngine.TapMetal(ref furnace);
+        Assert.Equal(MaterialId.MetalSteel, metal);
+        Assert.True(mass >= 14.0f);
+    }
 }
