@@ -1,4 +1,4 @@
-﻿# Project Chimera — Preemptive Foresight & Systematic Learning Ledger
+# Project Chimera — Preemptive Foresight & Systematic Learning Ledger
 
 > **Purpose:** This ledger is the permanent, continuous clearinghouse of every instance where the USER warned, corrected, challenged, or identified problems, risks, blind spots, or architectural flaws.  
 > **Consumer:** The **SKILL UP OPTIMIZATION** chat periodically ingests this ledger to synthesize cognitive upgrades, refine precognitive heuristics, and eliminate repeated failure modes across all workspace agents.
@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 52
-- **Processed by SKILL UP OPTIMIZATION:** 52
+- **Total Cataloged Incidents:** 53
+- **Processed by SKILL UP OPTIMIZATION:** 53
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 30 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant)
+- **Active Invariants Enacted:** 31 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate)
 
 ---
 
@@ -1643,6 +1643,45 @@
    - Prohibits hardcoded coordinate exclusion boxes; fluids flow causally to natural basins or lower strata.
 2. **Fractional Fluid Surface Generation:**
    - `DfPressurizedHydrologyEngine` and `FluidImmersionPresenter` generate height-adjusted fluid quads matching the discrete 0-7 pressure volume.
+
+---
+
+### 🚨 INCIDENT #053: Reflexive Menu Suggestion vs. Pre-Flight Deduplication & Existing-Feature Audit Mandate
+- **Date & Timestamp:** 2026-11-11T20:30:00+13:00
+- **Originating Workstream:** 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #deduplication #pre-suggestion-audit #cognitive-blindspot #existing-features #reflexive-menu #zero-busywork
+- **Triggering Directives:**
+  - *"i would say do no 3 however, havnt we already done something like that? are you checking to see if we have similar features before you sugest things?"*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The "Template-Filler" Cognitive Trap:**
+   - In the concluding "👉 WHAT I EXPECT FROM YOU NEXT" block of Turn 3, the agent needed a third option to present to the user. Instead of examining what existing tools, scripts, and dashboards already do, the agent reflexively generated a generic administrative task: *"Generate a consolidated cross-chat status briefing of all active lanes from STUDIO_RADAR.json and MASTER_PLAN_SYNC.json"*.
+2. **Failure to Pre-Flight Check Existing Capabilities:**
+   - The repository ALREADY has:
+     - (a) `docs/STUDIO_RADAR.json` providing lightweight active chat pulses across all 4 chats,
+     - (b) `docs/MASTER_PLAN_SYNC.json` tracking all 8 workstreams with detailed active status,
+     - (c) `docs/dashboard/index.html` + `scripts/sync_dashboard_telemetry.ps1` providing real-time multi-stream visual dashboards, and
+     - (d) the assistant's own reply header and "Continuous Safety & Scanning Assessment" evaluating lanes on every single turn!
+3. **The User Had to Police the AI:**
+   - The user immediately recognized that this capability already existed and called out the blind spot: *"are you checking to see if we have similar features before you sugest things?"*
+   - The agent failed to apply the same rigor to its *own proposed options* that it applies to code, drifting into generating redundant menu items just to fill a 4-option template.
+
+#### B. Key Lessons Learned
+1. **Pre-Suggestion Deduplication Audit:** Never propose an option, feature, script, or task without first checking whether the repository already contains that capability or a direct equivalent.
+2. **Zero Reflexive Menu Filler:** Options in "WHAT I EXPECT FROM YOU NEXT" must represent genuine, unblocked, high-value forward progress—never recycled or busywork tasks meant to fill out a list of choices.
+3. **Search Before Suggesting:** Before listing a proposed enhancement, run a rapid scan of `scripts/`, `docs/`, `wiki/`, or codebase symbols. If a tool or dashboard already performs 80%+ of the requested role, propose using or enhancing that specific tool by name, rather than re-inventing it from scratch.
+
+#### C. Permanent Prevention System Enacted
+1. **Pre-Suggestion Feature & Existing-Capability Deduplication Mandate:**
+   - Codified in `AGENTS.md §4 & §20` and `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`.
+2. **Pre-Suggestion Self-Interrogation Checklist (Mandatory Before Outputting Menu Options):**
+   - *Does a script, tool, or document already perform this exact role?*
+   - *Has another chat already completed this or an equivalent capability?*
+   - *Does this proposal advance real playable gameplay, simulation depth, or invariant enforcement, or is it cognitive filler?*
+3. **Automated Architecture Test Assertion:**
+   - Verified by `Architecture_PreemptiveForesightLedger_MustMaintainSynchronizedMetrics` in `ContractsAndArchitectureTests.cs`.
+
 
 
 
