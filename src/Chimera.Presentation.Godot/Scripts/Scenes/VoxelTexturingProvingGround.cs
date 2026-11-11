@@ -80,6 +80,9 @@ public partial class VoxelTexturingProvingGround : Node3D
     private bool _autoCaptureMode = false;
     private int _autoCaptureFrameCountdown = 130;
     private float _wetnessBoost = 1.0f;
+    private int _demoViewpointIndex = 0;
+    private bool _showcaseOrbitActive = false;
+    private float _showcaseOrbitAngle = 0.0f;
 
     public override void _Ready()
     {
@@ -137,7 +140,16 @@ public partial class VoxelTexturingProvingGround : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_cameraController != null && _voxelWorld != null)
+        if (_showcaseOrbitActive && _cameraController != null)
+        {
+            _showcaseOrbitAngle += (float)delta * 0.45f;
+            float radius = 4.2f;
+            float camX = MathF.Sin(_showcaseOrbitAngle) * radius;
+            float camZ = -6.0f + MathF.Cos(_showcaseOrbitAngle) * radius;
+            _cameraController.GlobalPosition = new Vector3(camX, 11.2f, camZ);
+            _cameraController.LookAt(new Vector3(0.0f, 10.5f, -6.0f), Vector3.Up);
+        }
+        else if (_cameraController != null && _voxelWorld != null)
         {
             var intent = _cameraController.GetHeroInputIntent();
             AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent);
@@ -407,8 +419,8 @@ public partial class VoxelTexturingProvingGround : Node3D
         _telemetryLabel = new Label
         {
             Position = new Vector2(16, 16),
-            Size = new Vector2(520, 140),
-            Text = "Project Chimera — Scenario 10: Tactile Voxel Texturing & Continuous Sliders\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\nFPS: 60.0 | Law X: Hue-Shifted Pixel-Art Ramps\nCamera: Hero Mode [V toggle] | Wetness: 1.0x [M toggle]"
+            Size = new Vector2(580, 140),
+            Text = "Project Chimera — Scenario 10: Tactile Voxel Texturing & Continuous Sliders\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\n[F1] Cycle Viewpoints (Overview / Diamonds / Ripples / Hero) | [F2] Orbit Showcase\nCamera: Hero Mode [V toggle] | Wetness: 1.0x [M toggle] | [T / /] Commands"
         };
         hudCanvas.AddChild(_telemetryLabel);
 
@@ -572,6 +584,39 @@ public partial class VoxelTexturingProvingGround : Node3D
             else if (keyEvent.Keycode == Key.V || keyEvent.Keycode == Key.F5)
             {
                 _cameraController.CycleMode();
+            }
+            else if (keyEvent.Keycode == Key.F1)
+            {
+                _showcaseOrbitActive = false;
+                _demoViewpointIndex = (_demoViewpointIndex + 1) % 4;
+                switch (_demoViewpointIndex)
+                {
+                    case 0:
+                        _cameraController.GlobalPosition = new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y + 1.6f, _heroKinematicBody.Position.Z);
+                        GD.Print("[VoxelTexturingProvingGround] Viewpoint 0: Hero Avatar First-Person");
+                        break;
+                    case 1:
+                        _cameraController.GlobalPosition = new Vector3(0, 18, 12);
+                        _cameraController.LookAt(new Vector3(0, 14, -6), Vector3.Up);
+                        GD.Print("[VoxelTexturingProvingGround] Viewpoint 1: Geological Stratigraphy Quarry Overview");
+                        break;
+                    case 2:
+                        _cameraController.GlobalPosition = new Vector3(0, 11.2f, -2.5f);
+                        _cameraController.LookAt(new Vector3(0, 10.5f, -6), Vector3.Up);
+                        GD.Print("[VoxelTexturingProvingGround] Viewpoint 2: Diamond & Ore Vein Crystalline Facets Close-Up");
+                        break;
+                    case 3:
+                        _cameraController.GlobalPosition = new Vector3(0, 12, 11);
+                        _cameraController.LookAt(new Vector3(0, 9, 6), Vector3.Up);
+                        GD.Print("[VoxelTexturingProvingGround] Viewpoint 3: Hydrological Canal & Capillary Wetness Ripples");
+                        break;
+                }
+            }
+            else if (keyEvent.Keycode == Key.F2)
+            {
+                _showcaseOrbitActive = !_showcaseOrbitActive;
+                _showcaseOrbitAngle = 0.0f;
+                GD.Print($"[VoxelTexturingProvingGround] Showcase Diamond/Ore Orbit Mode: {(_showcaseOrbitActive ? "ACTIVE" : "DISABLED")}");
             }
             else if (keyEvent.Keycode == Key.M)
             {

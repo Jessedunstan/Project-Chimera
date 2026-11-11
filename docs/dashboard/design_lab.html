@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -695,8 +695,9 @@
 
   <!-- FILTER BAR -->
   <div class="filter-bar">
-    <div class="filter-pill active" onclick="filterScenarios('all')">All Scenarios (14)</div>
+    <div class="filter-pill active" onclick="filterScenarios('all')">All Scenarios (15)</div>
     <div class="filter-pill" onclick="filterScenarios('asset')">&#10024; 3D Asset Studio</div>
+    <div class="filter-pill" onclick="filterScenarios('texturing')">&#128142; Voxel Texturing &amp; Crystal Facets</div>
     <div class="filter-pill" onclick="filterScenarios('hydrology')">&#127754; Hydrology &amp; Fluids</div>
     <div class="filter-pill" onclick="filterScenarios('physics')">&#129704; Physics &amp; Cave-Ins</div>
     <div class="filter-pill" onclick="filterScenarios('hazards')">&#127744; Natural Hazards</div>
@@ -834,13 +835,13 @@
           <div class="item-desc">51-part micro-voxel humanoid rig, continuous facial morphs (Human, Elf, Dwarf, Goblin), 5-digit hands with Two-Bone IK, and wearable pockets.</div>
         </div>
 
-        <!-- 09B: Tactile Voxel Texturing, Stratigraphy & Ore Readability -->
-        <div class="scenario-item" data-category="texturing" onclick="selectScenario('10_texturing')">
+        <!-- 09B / 10: Tactile Voxel Texturing, Crystal Facets, Wetness Ripples & Stratigraphy -->
+        <div class="scenario-item" data-category="texturing" data-id="10_texturing" onclick="selectScenario('10_texturing')">
           <div class="item-top">
-            <span class="item-title">&#129704; 09B: Stratigraphy, Hydrological Moss &amp; Ores</span>
-            <span class="item-tag" style="background:rgba(255,171,0,0.15); color:#ffc107;">Law X Artistry</span>
+            <span class="item-title">&#128142; 10: Voxel Texturing, Crystal Facets &amp; Ripples</span>
+            <span class="item-tag" style="background:rgba(255,171,0,0.15); color:#ffc107;">Law X Artistry &amp; Gems</span>
           </div>
-          <div class="item-desc">Surface grass turf, buried loam/clay subsoil, sedimentary &amp; igneous strata, DF wetness darkening, bryophyte moss, and crystalline ore flecks.</div>
+          <div class="item-desc">Octahedral diamond cleavage (54.7&deg;), specular hematite/gold veins, capillary wetness ripples, footstep turf wear, and hue-shifted stratigraphy.</div>
         </div>
 
         <!-- 10: Thermal Stack Chimney & Subterranean Airway Proving Ground -->
@@ -1651,21 +1652,21 @@
         ]
       },
       '10_texturing': {
-        title: '&#129704; Scenario 09B: Tactile Voxel Texturing, Stratigraphy, Hydrological Moss &amp; Ore Flecks',
+        title: '&#128142; Scenario 10: Tactile Voxel Texturing, Crystal Facets, Wetness Ripples &amp; Stratigraphy',
         module: 'src/Staging/VoxelTexturing/',
         status: 'VERIFIED &bull; 42/42 TESTS GREEN &bull; 0 ALLOC',
         protocol: 'chimera://launch/10_texturing',
         batFile: 'Launch_DesignLab_Scenario_10_VoxelTexturing.bat',
         psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64_console.exe" res://Scenes/VoxelTexturingProvingGround.tscn',
         controls: [
-          { key: '[WASD / SPACE]', desc: 'Hero Locomotion & Jump' },
+          { key: '[F1]', desc: 'Cycle Showcase Viewpoints (Quarry Overview / Diamond Close-Up / Canal Ripples / Hero)' },
+          { key: '[F2]', desc: 'Toggle Diamond &amp; Ore Crystalline Facet Orbit Showcase' },
+          { key: '[WASD / SPACE]', desc: 'Hero Locomotion &amp; Jump (Sprinting causes footstep turf wear!)' },
           { key: '[1..8 / Wheel]', desc: 'Hotbar selection (Loam, Clay, Peat, Sandstone, Limestone, Granite, Gold, Diamond)' },
-          { key: '[LMB]', desc: 'Strike / mine block with tool' },
-          { key: '[RMB]', desc: 'Place selected material' },
+          { key: '[LMB / RMB]', desc: 'Strike / mine block or Place selected material' },
           { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit)' },
           { key: '[M]', desc: 'Toggle Hydrological Wetness Boost' },
-          { key: '[T / /]', desc: 'Minecraft-style command console (/wetness, /camera, /reset)' },
-          { key: '[F12]', desc: 'Capture proof screenshot' }
+          { key: '[T / /]', desc: 'Minecraft-style command console (/wetness, /camera, /reset)' }
         ],
         card1Title: '&#127793; Causal Stratigraphy &amp; Law X Hue-Shifted Pixel Ramps',
         card1Body: 'Strict HasGrassTurf invariant: surface turf renders ONLY when upward-facing and open to air. Buried subsoil displays granular loam clods, plastic clay shear planes, and fibrous peat detritus. Sedimentary bands (Limestone, Sandstone, Shale) and deep igneous bedrock (Granite, Basalt, Obsidian) exhibit authentic &gt;= 3:1 WCAG contrast with warm +H highlights and cool -H shadows.',
@@ -2314,13 +2315,13 @@
         items.forEach(item => {
           const cat = item.getAttribute('data-category');
           const id = item.getAttribute('data-id') || '';
-          if (cat === 'asset' || cat === 'anatomy' || id === 'tree_arboretum' || id === 'standalone_asset_viewer' || cat === 'fauna') {
+          if (cat === 'asset' || cat === 'texturing' || cat === 'anatomy' || id === 'tree_arboretum' || id === 'standalone_asset_viewer' || cat === 'fauna') {
             item.style.display = 'flex';
           } else {
             item.style.display = 'none';
           }
         });
-        selectScenario('standalone_asset_viewer');
+        selectScenario('10_texturing');
       } else {
         simBtn.classList.add('active');
         filterBar.style.display = 'flex';
@@ -2339,7 +2340,8 @@
 
       const items = document.querySelectorAll('.scenario-item');
       items.forEach(item => {
-        if (cat === 'all' || item.getAttribute('data-category') === cat) {
+        const itemCat = item.getAttribute('data-category');
+        if (cat === 'all' || itemCat === cat || (cat === 'asset' && itemCat === 'texturing')) {
           item.style.display = 'flex';
         } else {
           item.style.display = 'none';
