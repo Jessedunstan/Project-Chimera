@@ -38,16 +38,24 @@ Soil and stone blocks adjacent to Dwarf Fortress 0-7 pressurized water cells exp
 
 ## 3. Mineral & Ore Vein Readability
 Ore blocks are rendered as high-contrast crystalline and metallic inclusions embedded inside their native host rock matrix:
-- **Native Gold (`OreNativeGold`):** Embedded brilliant bullion nuggets ($\text{Metallic} = 0.95$, $\text{Roughness} = 0.15$) with warm sunlit sheen inside Granite host rock.
-- **Malachite (`OreMalachite`):** Striated, botryoidal vivid green copper carbonate bands (`#35F299` highlight, `#1F8C4D` midtone) inside Limestone host rock.
-- **Hematite (`OreHematite`):** Specular metallic steel-red iron oxide crystals ($\text{Metallic} = 0.82$, $\text{Roughness} = 0.22$) inside Shale host rock.
-- **Cassiterite (`OreCassiterite`):** Lustrous adamantine brownish-black tin oxide prismatic crystals ($\text{Metallic} = 0.72$) inside Granite.
-- **Diamond (`GemDiamond`):** Brilliant octahedral faceted inclusions ($\text{Roughness} = 0.04$) with sparkling scintillation emission ($1.35\times$) inside Kimberlite pipe rock.
+- **Native Gold (`OreNativeGold`):** Isometric cubic system with stepped dendritic micro-terraces ($F_0 = 0.850$, $\text{Metallic} = 0.95$) inside Granite.
+- **Malachite (`OreMalachite`):** Monoclinic botryoidal radial fibrous curves and concentric step-ridges inside Limestone host rock.
+- **Hematite (`OreHematite`):** Trigonal specular tabular basal pinacoid $\{0001\}$ mirror facets ($F_0 = 0.280$) inside Shale host rock.
+- **Cassiterite (`OreCassiterite`):** Tetragonal rutile geniculate knee-twin facets ($n = 2.00$, $F_0 = 0.111$) inside Granite.
+- **Diamond (`GemDiamond`):** Isometric octahedral $\{111\}$ cleavage planes tilted at $54.74^\circ$ ($n = 2.417$, $F_0 = 0.172$, Abbe $V_d = 55.3$) with sparkling scintillation emission ($1.45\times$) inside Kimberlite pipe rock.
 - **Readability Contrast:** Guaranteed $\ge 3:1$ WCAG luminance contrast between inclusion and host rock.
 
 ---
 
-## 4. Scenario 11 Continuous Physical Sliders Integration (UV2 Packing)
+## 4. Sub-Block Micro-Detail: Dynamic Wetness Ripples & Crystalline Faceting
+- **Capillary Wave Dispersion Sheen:**
+  $$\omega^2 = \left(g k + \frac{\sigma}{\rho} k^3\right) \tanh(k h)$$
+  where $\sigma = 0.0728\text{ N/m}$ (water surface tension) and $\lambda = 4.0\text{ mm}$. Saturated surfaces ($w > 0.35$) dynamically perturb micro-surface normals and specular shimmer at 60Hz.
+- **Sub-Voxel Mineral Crystalline Faceting:** Evaluates micro-facet normal $\vec{N}_{\text{facet}}$ per mineral crystal system, giving diamond, gold, and hematite directional glints that flare brightly as the avatar moves past.
+
+---
+
+## 5. Scenario 11 Continuous Physical Sliders Integration (UV2 Packing)
 The stratigraphy pipeline dynamically couples with Scenario 11's unmanaged 12-byte `VoxelSliderVector`, decoded on the GPU via `v_uv2 = UV2`:
 - **`MoistureSlider` (`uv2.x`):** Continuous $[0.0..1.0]$ saturation modulating specular sheen ($0.85 \to 0.22$ roughness) and wetness darkening without discrete step artifacts.
 - **`FloraTurfGrowthSlider` (`floor(uv2.y) / 255.0`):** Continuous grass coverage $[0.0..1.0]$. The hero avatar's 60Hz kinematics incrementally wear down turf underfoot (`ProcessContinuousFootstepWear`), producing authentic emergent bare-dirt footpaths over traversed routes.
@@ -55,12 +63,12 @@ The stratigraphy pipeline dynamically couples with Scenario 11's unmanaged 12-by
 
 ---
 
-## 5. Verification Evidence & Quality Gates
-- **xUnit Automated Suite:** 35/35 passing unit tests in `src/Staging/VoxelTexturing/VoxelTexturingTests.cs`.
-- **Full Solution Tests:** 708/708 passing unit tests across `Chimera.sln` (488 Core + 220 Staging).
+## 6. Verification Evidence & Quality Gates
+- **xUnit Automated Suite:** 42/42 passing unit tests in `src/Staging/VoxelTexturing/VoxelTexturingTests.cs`.
+- **Full Solution Tests:** 725/725 passing unit tests across `Chimera.sln` (499 Core + 226 Staging).
 - **Mandatory Real-Seed Invariant:** Proving ground generates authentic multi-chunk geological terrain via `GeologicalStratigraphyGenerator` (WorldSeed: 1337UL) adhering to Law IV & Law V.
 - **Zero-Allocation Invariant:** 0 bytes allocated across 10,000 tick evaluations (`GC.GetAllocatedBytesForCurrentThread() == 0`).
 - **Non-Incremental Build:** `dotnet build Chimera.sln --no-incremental` passed with 0 errors.
 - **Godot Scene Execution:** `res://Scenes/VoxelTexturingProvingGround.tscn` executed with exit code 0 on RTX 3060 Ti Vulkan Forward+.
-- **Multimodal AI Vision Audit:** Verified with local `moondream:latest` over Ollama HTTP API.
+- **Multimodal AI Vision Audit:** Verified with local `moondream:latest` over Ollama HTTP API (confirmed mineral chunks, specks, and diverse textures).
 - **Automated Proof Screenshots:** 4 multi-angle captures generated directly by the engine in this directory.

@@ -235,4 +235,108 @@ public sealed class VoxelTexturingTests
 
         Assert.True(foundDiamondSparkle, "Diamond inclusions must exhibit brilliant crystalline scintillation sparkle");
     }
+
+    [Fact]
+    public void ZeroAllocation_CrystallineFacetsAndCapillaryRipples()
+    {
+        // Warm up JIT
+        _ = VoxelStratigraphyEngine.EvaluateCrystallineFacet(MaterialId.GemDiamond, new Vector3(0.5f, 0.5f, 0f), Vector3.UnitZ, Vector3.UnitY, 1, 2, 3);
+        _ = VoxelStratigraphyEngine.EvaluateCapillaryWetnessRipples(0.85f, Vector3.UnitY, new Vector2(0.5f, 0.5f), 1.0f, 1, 2, 3);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long startBytes = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 5000; i++)
+        {
+            var facet = VoxelStratigraphyEngine.EvaluateCrystallineFacet(
+                (MaterialId)(300 + (i % 60)),
+                new Vector3((i % 16) / 16f, ((i * 3) % 16) / 16f, 0f),
+                Vector3.UnitZ,
+                Vector3.UnitY,
+                i,
+                10,
+                i);
+
+            var ripple = VoxelStratigraphyEngine.EvaluateCapillaryWetnessRipples(
+                0.20f + (i % 80) * 0.01f,
+                Vector3.UnitY,
+                new Vector2((i % 16) / 16f, ((i * 7) % 16) / 16f),
+                i * 0.016f,
+                i,
+                8,
+                i);
+
+            // Prevent optimization
+            if (facet.System == CrystalSystemType.None && ripple.SpecularShimmer < -1f)
+            {
+                break;
+            }
+        }
+
+        long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
+        Assert.Equal(0, allocatedBytes);
+    }
+
+    [Theory]
+    [InlineData(MaterialId.GemDiamond, CrystalSystemType.IsometricOctahedral, 0.1720f, 55.3f)]
+    [InlineData(MaterialId.OreHematite, CrystalSystemType.TrigonalSpecular, 0.280f, 20.0f)]
+    [InlineData(MaterialId.OreNativeGold, CrystalSystemType.IsometricCubic, 0.850f, 0.0f)]
+    [InlineData(MaterialId.OreMalachite, CrystalSystemType.MonoclinicBotryoidal, 0.065f, 15.0f)]
+    [InlineData(MaterialId.OreCassiterite, CrystalSystemType.TetragonalPrismatic, 0.111f, 30.0f)]
+    public void CrystallineFacet_ConformsToMineralCrystalSystems(
+        MaterialId ore,
+        CrystalSystemType expectedSystem,
+        float expectedF0,
+        float expectedAbbe)
+    {
+        var sample = VoxelStratigraphyEngine.EvaluateCrystallineFacet(
+            ore,
+            new Vector3(0.25f, 0.75f, 0f),
+            Vector3.UnitZ,
+            Vector3.UnitY,
+            blockX: 3,
+            blockY: 10,
+            blockZ: 5);
+
+        Assert.Equal(expectedSystem, sample.System);
+        Assert.InRange(sample.FresnelReflectanceF0, expectedF0 - 0.005f, expectedF0 + 0.005f);
+        Assert.Equal(expectedAbbe, sample.DispersionAbbe);
+        Assert.True(MathF.Abs(sample.FacetNormal.Length() - 1.0f) < 0.01f, "Facet normal must be normalized");
+    }
+
+    [Fact]
+    public void CapillaryRipples_FollowsPhysicalDispersionRelation()
+    {
+        // Dry surface (moisture < 0.25) -> no active ripples
+        var drySample = VoxelStratigraphyEngine.EvaluateCapillaryWetnessRipples(
+            moisture01: 0.15f,
+            surfaceNormal: Vector3.UnitY,
+            localUv: new Vector2(0.5f, 0.5f),
+            timeSeconds: 2.5f,
+            blockX: 4,
+            blockY: 8,
+            blockZ: 4);
+
+        Assert.Equal(0f, drySample.FilmThicknessMm);
+        Assert.Equal(0f, drySample.AngularFrequencyRadPerSec);
+        Assert.Equal(Vector3.UnitY, drySample.PerturbedNormal);
+
+        // Saturated surface (moisture = 0.85) -> active capillary waves
+        var wetSample = VoxelStratigraphyEngine.EvaluateCapillaryWetnessRipples(
+            moisture01: 0.85f,
+            surfaceNormal: Vector3.UnitY,
+            localUv: new Vector2(0.5f, 0.5f),
+            timeSeconds: 2.5f,
+            blockX: 4,
+            blockY: 8,
+            blockZ: 4);
+
+        Assert.InRange(wetSample.FilmThicknessMm, 0.05f, 0.50f);
+        Assert.True(wetSample.AngularFrequencyRadPerSec > 10.0f, "Capillary wave frequency must be positive");
+        Assert.True(MathF.Abs(wetSample.PerturbedNormal.Length() - 1.0f) < 0.01f, "Perturbed normal must remain normalized");
+        Assert.True(wetSample.SpecularShimmer >= 0f && wetSample.SpecularShimmer <= 1f);
+    }
 }

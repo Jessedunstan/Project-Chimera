@@ -207,8 +207,9 @@ void fragment() {
     }
 
     // =========================================================================
-    // 2. MINERAL & ORE VEIN READABILITY (Embedded Crystalline Flecks)
+    // 2. MINERAL & ORE VEIN READABILITY (Embedded Crystalline Facets)
     // =========================================================================
+    vec3 facet_normal_perturb = vec3(0.0);
     if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond) {
         vec2 oreCell = cellular2d(block_uv * 12.0);
         float oreHash = oreCell.y;
@@ -216,45 +217,59 @@ void fragment() {
 
         if (is_gold_ore) {
             if (oreDist < 0.38) {
+                // Isometric Cubic System: Stepped micro-terraces
+                float stepU = floor(block_uv.x * 24.0) / 24.0;
                 base_color = mix(vec3(0.95, 0.82, 0.20), vec3(1.0, 0.96, 0.55), oreHash);
                 mat_metallic = 0.95;
-                mat_roughness = 0.15;
+                mat_roughness = 0.12;
+                facet_normal_perturb = vec3((oreHash - 0.5) * 0.3, 0.0, (stepU - 0.5) * 0.4);
             } else {
                 base_color = vec3(0.55, 0.50, 0.48); // Host rock matrix
                 mat_metallic = 0.04;
                 mat_roughness = 0.85;
             }
         } else if (is_malachite) {
+            // Monoclinic System: Botryoidal radial fibrous micro-structure
             float malBands = sin((block_uv.x + block_uv.y) * 24.0 + oreHash * 6.0) * 0.5 + 0.5;
             if (oreDist < 0.55 || malBands > 0.50) {
                 base_color = mix(vec3(0.12, 0.55, 0.30), vec3(0.35, 0.95, 0.60), malBands);
                 mat_metallic = 0.35;
-                mat_roughness = 0.30;
+                mat_roughness = 0.25;
+                facet_normal_perturb = vec3(cos(malBands * 6.28) * 0.35, 0.0, sin(malBands * 6.28) * 0.35);
             } else {
                 base_color = vec3(0.65, 0.62, 0.58); // Host limestone matrix
             }
         } else if (is_hematite) {
+            // Trigonal System: Specular tabular basal pinacoid {0001} mirror facets
             if (oreDist < 0.45) {
                 base_color = mix(vec3(0.45, 0.15, 0.14), vec3(0.85, 0.35, 0.30), oreHash);
-                mat_metallic = 0.82;
-                mat_roughness = 0.22;
+                mat_metallic = 0.85;
+                mat_roughness = 0.16;
+                facet_normal_perturb = vec3((oreHash - 0.5) * 0.4, 0.0, (fract(block_uv.y * 16.0) - 0.5) * 0.3);
             } else {
                 base_color = vec3(0.38, 0.38, 0.40); // Host metamorphic schist matrix
             }
         } else if (is_cassiterite) {
+            // Tetragonal System: Geniculate knee-twin facets (n=2.00)
             if (oreDist < 0.40) {
                 base_color = mix(vec3(0.20, 0.16, 0.12), vec3(0.58, 0.48, 0.35), oreHash);
                 mat_metallic = 0.72;
-                mat_roughness = 0.20;
+                mat_roughness = 0.18;
+                facet_normal_perturb = vec3(0.35 * (oreHash > 0.5 ? 1.0 : -1.0), 0.0, 0.25);
             } else {
                 base_color = vec3(0.68, 0.58, 0.55); // Host granite matrix
             }
         } else if (is_diamond) {
+            // Isometric Octahedral System: Cleavage {111} at 54.74 deg tilt
             if (oreDist < 0.28) {
                 base_color = mix(vec3(0.75, 0.92, 0.98), vec3(1.0, 1.0, 1.0), oreHash);
-                mat_metallic = 0.08;
-                mat_roughness = 0.04;
-                mat_emission = 1.35; // Scintillating facet glint
+                mat_metallic = 0.10;
+                mat_roughness = 0.03;
+                mat_emission = 1.45; // Brilliant scintillation
+                // 54.7 degree octahedral facet normal perturbation (1/sqrt(3) ~ 0.577)
+                float sx = (oreHash > 0.5) ? 0.577 : -0.577;
+                float sz = (fract(oreHash * 7.1) > 0.5) ? 0.577 : -0.577;
+                facet_normal_perturb = vec3(sx, 0.0, sz);
             } else {
                 base_color = vec3(0.28, 0.32, 0.34); // Host kimberlite pipe matrix
             }
@@ -268,6 +283,7 @@ void fragment() {
     float water_prox = clamp(1.0 - (dist_to_water_table / 3.0), 0.0, 1.0);
     // Dynamic wetness driven by continuous MoistureSlider or water proximity
     float wetness = clamp(max(moisture_slider, water_prox) * u_global_wetness_boost, 0.0, 1.0);
+    vec3 ripple_normal_perturb = vec3(0.0);
 
     if (wetness > 0.02 && !is_water && !is_magma) {
         // Dynamic darkening: damp rock/soil darkens by up to 38%
@@ -275,6 +291,15 @@ void fragment() {
         // Specular dampness: roughness drops and wet specular reflection develops
         mat_roughness = mix(mat_roughness, 0.22, wetness);
         mat_metallic = mix(mat_metallic, 0.35, wetness * 0.6);
+
+        // Dynamic Capillary Wetness Ripples on saturated surfaces (wetness > 0.35)
+        if (wetness > 0.35) {
+            float phase_x = (v_world_position.x + clean_uv.x) * 16.0 + TIME * 4.2;
+            float phase_z = (v_world_position.z + clean_uv.y) * 16.0 + TIME * 5.1;
+            float dEtaX = cos(phase_x) * 0.12 * (wetness - 0.35);
+            float dEtaZ = sin(phase_z) * 0.12 * (wetness - 0.35);
+            ripple_normal_perturb = vec3(dEtaX, 0.0, dEtaZ);
+        }
 
         // Subterranean Bryophyte Moss: develops on damp surfaces exposed to cavern air
         if (wetness > 0.25 && abs(v_normal.y) < 0.85) {
@@ -301,7 +326,9 @@ void fragment() {
     float bevel_shade = smoothstep(0.040, 0.15, min_edge);
     base_color *= mix(0.85, 1.0, bevel_shade);
 
-    vec3 view_normal = (VIEW_MATRIX * vec4(normalize(v_normal), 0.0)).xyz;
+    // Compute perturbed world normal combining base normal, crystalline facets, and capillary ripples
+    vec3 combined_world_normal = normalize(v_normal + facet_normal_perturb + ripple_normal_perturb);
+    vec3 view_normal = (VIEW_MATRIX * vec4(combined_world_normal, 0.0)).xyz;
     NORMAL = view_normal;
 
     vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);
