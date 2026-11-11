@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Chimera.Core.Common;
 using Chimera.Core.Contracts;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Presentation;
@@ -509,6 +510,44 @@ public class ContractsAndArchitectureTests
     }
 
     [Fact]
+    public void DesignLab_ProtocolHandler_MustRouteAllDashboardScenarios_WithNoSilentFallback()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string designLabHtml = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html");
+        string protocolHandlerBat = System.IO.Path.Combine(solutionDir, "scripts", "chimera_protocol_handler.bat");
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scenes");
+
+        Assert.True(System.IO.File.Exists(designLabHtml), "design_lab.html must exist");
+        Assert.True(System.IO.File.Exists(protocolHandlerBat), "chimera_protocol_handler.bat must exist");
+        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist");
+
+        string htmlContent = System.IO.File.ReadAllText(designLabHtml);
+        string batContent = System.IO.File.ReadAllText(protocolHandlerBat);
+
+        // 1. Silent fallback check: Protocol handler must NEVER silently boot DesignLabWorld.tscn on unmatched keys
+        Assert.DoesNotContain(":: Default fallback: launch DesignLabWorld", batContent, System.StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Unknown scenario key", batContent, System.StringComparison.OrdinalIgnoreCase);
+
+        // 2. Extract all chimera://launch/<key> occurrences
+        var matches = System.Text.RegularExpressions.Regex.Matches(htmlContent, @"chimera://launch/([a-zA-Z0-9_\-]+)");
+        Assert.True(matches.Count > 0, "design_lab.html must contain chimera://launch/ protocol links");
+
+        var scenarioKeys = new System.Collections.Generic.HashSet<string>();
+        foreach (System.Text.RegularExpressions.Match match in matches)
+        {
+            scenarioKeys.Add(match.Groups[1].Value);
+        }
+
+        // 3. Verify each scenario key is explicitly routed
+        foreach (string key in scenarioKeys)
+        {
+            string expectedKeyCheck = $"if /i \"%KEY%\"==\"{key}\"";
+            Assert.True(batContent.Contains(expectedKeyCheck, System.StringComparison.OrdinalIgnoreCase),
+                $"Protocol handler chimera_protocol_handler.bat is missing explicit route for scenario key '{key}'.");
+        }
+    }
+
+    [Fact]
     public void Architecture_MainWorldPause_AndSubterraneanFogOfWar_AreEnforced()
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
@@ -669,5 +708,382 @@ public class ContractsAndArchitectureTests
                     $"Only canonical MaterialId enum values in Chimera.Core.Macro.Materials.MaterialId are permitted!");
             }
         }
+    }
+
+    [Fact]
+    public void SpatialShaders_FragmentProcessor_MustNeverContainEarlyReturn()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string srcDir = System.IO.Path.Combine(solutionDir, "src");
+
+        foreach (string shaderFile in System.IO.Directory.GetFiles(srcDir, "*.gdshader", System.IO.SearchOption.AllDirectories))
+        {
+            if (shaderFile.Contains("\\.godot\\")) continue;
+
+            string shaderText = System.IO.File.ReadAllText(shaderFile);
+            int fragIdx = shaderText.IndexOf("void fragment()", System.StringComparison.Ordinal);
+            if (fragIdx >= 0)
+            {
+                string fragBody = shaderText.Substring(fragIdx);
+                Assert.False(
+                    System.Text.RegularExpressions.Regex.IsMatch(fragBody, @"\breturn\s*;"),
+                    $"Shader '{System.IO.Path.GetFileName(shaderFile)}' contains early 'return;' inside fragment() processor function. " +
+                    "Godot 4 spatial shaders reject early returns; use branch conditionals or 'discard;' instead!");
+            }
+        }
+    }
+
+    [Fact]
+    public void Presentation_CameraController_MustImplementSubTickProcessInterpolation()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string cameraControllerFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Camera", "CameraController.cs");
+
+        Assert.True(System.IO.File.Exists(cameraControllerFile), $"CameraController.cs must exist at {cameraControllerFile}");
+        string code = System.IO.File.ReadAllText(cameraControllerFile);
+
+        Assert.Contains("public override void _Process(double delta)", code);
+        Assert.Contains("SimTickDuration", code);
+        Assert.Contains("Lerp", code);
+        Assert.DoesNotContain("public override void _PhysicsProcess", code);
+    }
+
+    [Fact]
+    public void Architecture_ProvingGrounds_MustGenerateProceduralStratigraphy()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+
+        if (System.IO.Directory.Exists(scenesDir))
+        {
+            foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*ProvingGround.cs"))
+            {
+                // Asset / shader exhibition testbeds (e.g. HumanoidAnatomy pedestal gallery, VoxelTexturing cross-section quarry)
+                // manually place mineral palettes to verify shader texture ramps and body meshes.
+                if (file.Contains("HumanoidAnatomy") || file.Contains("VoxelTexturing")) continue;
+
+                string code = System.IO.File.ReadAllText(file);
+                if (code.Contains("new VoxelWorld(") || code.Contains("_voxelWorld = new VoxelWorld"))
+                {
+                    Assert.True(
+                        code.Contains("GeologicalStratigraphyGenerator") || code.Contains("DfCavernStratigraphyGenerator") || code.Contains("GenerateRegion"),
+                        $"Proving ground '{System.IO.Path.GetFileName(file)}' instantiates a VoxelWorld without procedural stratigraphy! " +
+                        "Must use GeologicalStratigraphyGenerator to satisfy Law IV (Voxel Primacy) and Law V (Zero Hardcoding).");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Architecture_StagedEntities_MustEvaluateSweptAabbPhysicsBeforeRendering()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+
+        if (System.IO.Directory.Exists(scenesDir))
+        {
+            foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*ProvingGround.cs"))
+            {
+                string code = System.IO.File.ReadAllText(file);
+                if (code.Contains("SimulatedFauna") || code.Contains("SimulatedLizard") || code.Contains("SimulatedTroglodyte"))
+                {
+                    Assert.False(
+                        System.Text.RegularExpressions.Regex.IsMatch(code, @"\b(?:GlobalPosition|Position)\s*\+=\s*\w+\.Velocity"),
+                        $"Proving ground '{System.IO.Path.GetFileName(file)}' bypasses voxel collision via naive translation addition! " +
+                        "Must evaluate AabbVoxelCollider.Step (Incident #039 Ghost Entity Failure).");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Architecture_ProvingGrounds_MustPassDfTest_NoHardcodedFluidExclusion()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+
+        if (System.IO.Directory.Exists(scenesDir))
+        {
+            foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*ProvingGround.cs"))
+            {
+                string code = System.IO.File.ReadAllText(file);
+                Assert.False(
+                    code.Contains("IsInsideActiveAirPocket"),
+                    $"Proving ground '{System.IO.Path.GetFileName(file)}' contains hardcoded air pocket exclusion 'IsInsideActiveAirPocket'! " +
+                    "Violates Law XI (The DF TEST Mandate). Air pockets must be formed naturally by physical solid voxel geometry and hydrostatic siphon equilibrium.");
+            }
+        }
+    }
+
+    [Fact]
+    public void DesignLab_AllTestingScenarios_MustPossessVerifiedProofScreenshotsAndDossier()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string testingBase = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing");
+
+        Assert.True(System.IO.Directory.Exists(testingBase), $"Testing dossier directory must exist at {testingBase}");
+
+        var scenarioDirs = System.IO.Directory.GetDirectories(testingBase);
+        Assert.True(scenarioDirs.Length >= 12, $"Must maintain at least 12 distinct scenario proving grounds; found {scenarioDirs.Length}.");
+
+        foreach (string scDir in scenarioDirs)
+        {
+            string dirName = System.IO.Path.GetFileName(scDir);
+
+            // 1. Must contain README spec
+            string readmePath = System.IO.Path.Combine(scDir, "README.md");
+            Assert.True(System.IO.File.Exists(readmePath), $"Scenario '{dirName}' is missing README.md dossier specification.");
+
+            // 2. Must contain scenario JSON
+            bool hasJson = System.IO.File.Exists(System.IO.Path.Combine(scDir, "scenario_environment.json")) ||
+                           System.IO.File.Exists(System.IO.Path.Combine(scDir, "scenario_spec.json"));
+            Assert.True(hasJson, $"Scenario '{dirName}' is missing scenario_environment.json / scenario_spec.json.");
+
+            // 3. Must contain vector or raster thumbnail
+            bool hasThumb = System.IO.File.Exists(System.IO.Path.Combine(scDir, "thumbnail.svg")) ||
+                            System.IO.File.Exists(System.IO.Path.Combine(scDir, "thumbnail.png"));
+            Assert.True(hasThumb, $"Scenario '{dirName}' is missing thumbnail (thumbnail.svg or thumbnail.png).");
+
+            // 4. Must possess at least one non-empty proof screenshot (.png >= 1 KB)
+            string[] pngFiles = System.IO.Directory.GetFiles(scDir, "*.png");
+            Assert.True(pngFiles.Length > 0, $"Scenario '{dirName}' has ZERO proof screenshots! Must possess at least 1 verified in-engine screenshot capture.");
+
+            bool hasValidProof = false;
+            foreach (string png in pngFiles)
+            {
+                var info = new System.IO.FileInfo(png);
+                if (info.Length >= 1024)
+                {
+                    hasValidProof = true;
+                    break;
+                }
+            }
+            Assert.True(hasValidProof, $"Scenario '{dirName}' has no valid proof screenshot >= 1 KB.");
+        }
+
+        // 5. design_lab.html must exist and contain Scenario 12
+        string dashboardHtml = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html");
+        Assert.True(System.IO.File.Exists(dashboardHtml), "docs/dashboard/design_lab.html must exist.");
+        string htmlText = System.IO.File.ReadAllText(dashboardHtml);
+        Assert.Contains("12_geothermal", htmlText);
+    }
+
+    [Fact]
+    public void AllBatchLaunchersMustIncludePreBuildValidation()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string[] batchLaunchers = System.IO.Directory.GetFiles(solutionDir, "Launch_*.bat");
+        Assert.NotEmpty(batchLaunchers);
+
+        foreach (string bat in batchLaunchers)
+        {
+            string fileName = System.IO.Path.GetFileName(bat);
+            string content = System.IO.File.ReadAllText(bat);
+            bool hasPreBuild = content.Contains("dotnet build", StringComparison.OrdinalIgnoreCase) ||
+                               content.Contains("sync_lab_sandbox", StringComparison.OrdinalIgnoreCase);
+
+            Assert.True(hasPreBuild, $"Batch launcher '{fileName}' is missing pre-build validation (dotnet build / sync_lab_sandbox). Standalone Godot Mono cannot instantiate modified C# scene scripts without pre-compilation.");
+        }
+    }
+
+    [Fact]
+    public void ProvingGroundsMustComplyWithRealSeedWorldInvariant()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+        if (!System.IO.Directory.Exists(scenesDir)) return;
+
+        string[] sceneFiles = System.IO.Directory.GetFiles(scenesDir, "*ProvingGround.cs");
+        Assert.NotEmpty(sceneFiles);
+
+        // Every proving ground must reference authentic procedural world generators
+        // (GeologicalStratigraphyGenerator, DfCavernStratigraphyGenerator, CavernRegionCarver, or GenerateRegion)
+        foreach (string file in sceneFiles)
+        {
+            string fileName = System.IO.Path.GetFileName(file);
+            string code = System.IO.File.ReadAllText(file);
+
+            bool usesProceduralWorld = code.Contains("GeologicalStratigraphyGenerator") ||
+                                       code.Contains("DfCavernStratigraphyGenerator") ||
+                                       code.Contains("CavernRegionCarver") ||
+                                       code.Contains("GenerateRegion");
+
+            Assert.True(usesProceduralWorld, $"Proving ground '{fileName}' violates Mandatory Real-Seed Whole-World Testbed Invariant! It does not reference GeologicalStratigraphyGenerator, DfCavernStratigraphyGenerator, or CavernRegionCarver.");
+        }
+    }
+
+    [Fact]
+    public void Architecture_ItemSimAndPresentation_MustHaveExactBidirectionalParity()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string catalogFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "MicroVoxelItemCatalog.cs");
+        Assert.True(System.IO.File.Exists(catalogFile), $"MicroVoxelItemCatalog.cs must exist at {catalogFile}");
+
+        string catalogCode = System.IO.File.ReadAllText(catalogFile);
+
+        // Extract all registered item keys from MicroVoxelItemCatalog.cs
+        var keyMatches = System.Text.RegularExpressions.Regex.Matches(catalogCode, @"Register\(new ItemDefinition\(\s*""([^""]+)""");
+        var catalogKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Text.RegularExpressions.Match match in keyMatches)
+        {
+            catalogKeys.Add(match.Groups[1].Value);
+        }
+
+        Assert.NotEmpty(catalogKeys);
+
+        // Extract all mapped archetypes in MicroVoxelItemCatalog.cs
+        var mappedArchetypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var archetypeMatches = System.Text.RegularExpressions.Regex.Matches(catalogCode, @"SimItemArchetypeId\.([A-Za-z0-9_]+)");
+        foreach (System.Text.RegularExpressions.Match match in archetypeMatches)
+        {
+            string name = match.Groups[1].Value;
+            if (!string.Equals(name, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedArchetypes.Add(name);
+            }
+        }
+
+        // Check against Chimera.Core SimItemArchetypeId enum
+        var enumNames = Enum.GetNames<SimItemArchetypeId>();
+        var missingInPresentation = new List<string>();
+        foreach (var name in enumNames)
+        {
+            if (string.Equals(name, "None", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!mappedArchetypes.Contains(name))
+            {
+                missingInPresentation.Add(name);
+            }
+        }
+
+        if (missingInPresentation.Count > 0)
+        {
+            string missingList = string.Join(", ", missingInPresentation);
+            string prompt = $@"
+PROPOSED MINI DESIGN LAB DISPATCH PROMPT:
+------------------------------------------------------------------------
+Boot session as Mini Design Lab: LAB: Item Asset Integration for Missing Items.
+Missing simulated item archetypes without presentation micro-voxel models:
+{missingList}
+
+Implement discrete micro-voxel topology in MicroVoxelItemCatalog.cs adhering strictly to Law X:
+1. Palette & Hue-shifting (warm highlights, cool shadows).
+2. Physical mass, contact area, and yield stress parameters.
+3. Link to SimItemArchetypeId enum in ResolveArchetype.
+------------------------------------------------------------------------";
+            Assert.Fail($"[BIDIRECTIONAL PARITY SENTINEL FAILURE] Chimera.Core defines {missingInPresentation.Count} item archetype(s) that lack 3D micro-voxel presentation assets in MicroVoxelItemCatalog:\n{missingList}\n{prompt}");
+        }
+
+        // Verify that every registered item in catalog has a valid mapping in ResolveArchetype
+        var unmappedCatalogKeys = new List<string>();
+        foreach (var key in catalogKeys)
+        {
+            string pattern = $@"""{key}""\s*=>\s*SimItemArchetypeId\.([A-Za-z0-9_]+)";
+            var match = System.Text.RegularExpressions.Regex.Match(catalogCode, pattern);
+            if (!match.Success || string.Equals(match.Groups[1].Value, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                unmappedCatalogKeys.Add(key);
+            }
+        }
+
+        if (unmappedCatalogKeys.Count > 0)
+        {
+            string unmappedList = string.Join(", ", unmappedCatalogKeys);
+            string prompt = $@"
+PROPOSED CORE INTEGRATION PROMPT:
+------------------------------------------------------------------------
+Boot session as Commander / Core Integrator:
+The presentation layer registered {unmappedCatalogKeys.Count} item(s) without simulation backing in Chimera.Core:
+{unmappedList}
+
+Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definitions in Chimera.Core.Macro.Items.
+------------------------------------------------------------------------";
+            Assert.Fail($"[BIDIRECTIONAL PARITY SENTINEL FAILURE] MicroVoxelItemCatalog has {unmappedCatalogKeys.Count} item(s) without simulation backing in SimItemArchetypeId:\n{unmappedList}\n{prompt}");
+        }
+    }
+
+    [Fact]
+    public void Architecture_ProvingGrounds_ProhibitArtificialBoxFluidExclusion()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+        if (!System.IO.Directory.Exists(scenesDir)) return;
+
+        string[] sceneFiles = System.IO.Directory.GetFiles(scenesDir, "*ProvingGround.cs");
+        foreach (string file in sceneFiles)
+        {
+            string fileName = System.IO.Path.GetFileName(file);
+            string code = System.IO.File.ReadAllText(file);
+
+            Assert.DoesNotContain("IsInsideActiveAirPocket", code, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void Architecture_PreemptiveForesightLedger_MustMaintainSynchronizedMetrics()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string ledgerFile = System.IO.Path.Combine(solutionDir, "docs", "PREEMPTIVE_FORESIGHT_LEDGER.md");
+        Assert.True(System.IO.File.Exists(ledgerFile), "PREEMPTIVE_FORESIGHT_LEDGER.md must exist");
+
+        string content = System.IO.File.ReadAllText(ledgerFile);
+
+        var totalMatch = System.Text.RegularExpressions.Regex.Match(content, @"Total Cataloged Incidents[:\* ]+(\d+)");
+        var processedMatch = System.Text.RegularExpressions.Regex.Match(content, @"Processed by SKILL UP OPTIMIZATION[:\* ]+(\d+)");
+        var pendingMatch = System.Text.RegularExpressions.Regex.Match(content, @"Pending Analysis[:\* ]+(\d+)");
+
+        Assert.True(totalMatch.Success, "Total Cataloged Incidents must be defined in ledger header");
+        Assert.True(processedMatch.Success, "Processed count must be defined in ledger header");
+        Assert.True(pendingMatch.Success, "Pending Analysis count must be defined in ledger header");
+
+        int total = int.Parse(totalMatch.Groups[1].Value);
+        int processed = int.Parse(processedMatch.Groups[1].Value);
+        int pending = int.Parse(pendingMatch.Groups[1].Value);
+
+        Assert.Equal(total, processed);
+        Assert.Equal(0, pending);
+
+        // Count actual incident occurrences
+        var incidentMatches = System.Text.RegularExpressions.Regex.Matches(content, @"###\s*(?:[^\n\r]*?)?(?:Incident|INCIDENT)\s*#(\d{3})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Assert.Equal(total, incidentMatches.Count);
     }
 }

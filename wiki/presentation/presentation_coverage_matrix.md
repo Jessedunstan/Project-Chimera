@@ -50,6 +50,8 @@ pie title Presentation Actualization Status
 | **Z-Level Cutaway Slicing & Bayer Dither** | `VoxelWorld.cs` | `voxel_terrain.gdshader`, `MainWorld.cs` | 🟢 Fully Rendered | Dynamic surface-calibrated GPU discard slicing (`u_slice_y`, `Q/E`) and 4x4 Bayer ray-tube dither dissolve. |
 | **Infinite Minecraft-Scale Chunk Streaming** | `VoxelChunkStreamer.cs`, `VoxelWorld.cs` | `VoxelWorldPresentation.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Worker-thread chunk load/unload, object pooling, nearest-first priority, and 108,889+ quads rendered. |
 | **Main Menu & Hybrid UI Architecture** | `WorldConfig.cs` | `MainMenu.cs`, `CreativeInventoryMenu.cs`, `HeroInventoryMenu.cs`, `ArchitectMenu.cs` | 🟢 Fully Rendered | Seed creator, Survival/Creative toggle, [E] Creative Palette / 27-slot Hero Backpack + DF Wound Doll, and [Tab] Architect Dock. |
+| **Sim-Item Archetype Registry & Micro-Voxel Catalog** | `SimItemArchetypeRegistry.cs`, `SimItemOwnershipEngine.cs` | `MicroVoxelItemCatalog.cs`, `TactileHotbarHud.cs`, `ItemViewerGalleryModal.cs` | 🟢 Fully Rendered | 55 unmanaged item archetypes paired with discrete micro-voxel topology, 32x32 pixel art icons, dynamic tip-sharpening mass wear, and 100% bidirectional parity gate. |
+| **Minecraft-Style Command Chat Engine** | `MinecraftCommandChat.cs` | `MasterSpecimenHub.cs`, `MainWorld.cs` | 🟢 Fully Rendered | In-game command chat (`[T]` / `[/]`) routing simulation overrides (`/focus`, `/surge`, `/morph`, `/spore`, `/steam`, `/light`) without polluting character locomotion keys. |
 
 ---
 

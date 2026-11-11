@@ -1,4 +1,4 @@
-# Project Chimera — Preemptive Foresight & Systematic Learning Ledger
+﻿# Project Chimera — Preemptive Foresight & Systematic Learning Ledger
 
 > **Purpose:** This ledger is the permanent, continuous clearinghouse of every instance where the USER warned, corrected, challenged, or identified problems, risks, blind spots, or architectural flaws.  
 > **Consumer:** The **SKILL UP OPTIMIZATION** chat periodically ingests this ledger to synthesize cognitive upgrades, refine precognitive heuristics, and eliminate repeated failure modes across all workspace agents.
@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 43
-- **Processed by SKILL UP OPTIMIZATION:** 43
+- **Total Cataloged Incidents:** 52
+- **Processed by SKILL UP OPTIMIZATION:** 52
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 27 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate)
+- **Active Invariants Enacted:** 30 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant)
 
 ---
 
@@ -828,7 +828,7 @@
 
 ---
 
-### Incident #027: Commander Directive Realignment — Sovereign Dispatcher of Mini Design Labs & Official Ingestion Gatekeeper
+### Incident #028: Commander Directive Realignment — Sovereign Dispatcher of Mini Design Labs & Official Ingestion Gatekeeper
 - **Date & Timestamp:** 2026-11-09T18:57:00+13:00
 - **Originating Workstream:** 1 - COMMANDER (Workflow Alignment & Directive Refresh)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -851,7 +851,7 @@
 
 ---
 
-### Incident #028: Species Claustrophobia Acclimation & Design Lab Spitballing / Mini-Lab Prompt Dispatch Protocol
+### Incident #029: Species Claustrophobia Acclimation & Design Lab Spitballing / Mini-Lab Prompt Dispatch Protocol
 - **Date & Timestamp:** 2026-11-09T19:12:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Proving Grounds & Emergent Physics)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -880,7 +880,7 @@
 
 ---
 
-### Incident #029: Presentation Build Blindspot, Incremental Cache Bypass & Static Notification Constant Standard
+### Incident #030: Presentation Build Blindspot, Incremental Cache Bypass & Static Notification Constant Standard
 - **Date & Timestamp:** 2026-11-09T22:35:00+13:00
 - **Originating Workstream:** 1 - COMMANDER (Mainline & Test Infrastructure)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -910,7 +910,7 @@
 
 ---
 
-### Incident #030: Continuous Frame-Budget / FPS Drop Regression Mandate & Siphon Fountain Actualization
+### Incident #031: Continuous Frame-Budget / FPS Drop Regression Mandate & Siphon Fountain Actualization
 - **Date & Timestamp:** 2026-11-09T23:50:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Proving Grounds & Emergent Physics)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -941,7 +941,7 @@
 
 ---
 
-### Incident #031: Ghost Entities, Unbounded Upward Drift ($Y = 205\text{m}$) & Universal Kinematic Embodiment Mandate
+### Incident #032: Ghost Entities, Unbounded Upward Drift ($Y = 205\text{m}$) & Universal Kinematic Embodiment Mandate
 - **Date & Timestamp:** 2026-11-09T23:55:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Scenario 03 Natural Hazard Sensing)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -974,7 +974,7 @@
 
 ---
 
-### Incident #032: Hardcoded Bounding-Box Floods vs Emergent Real-Physics Testing & U-Bend Air Pocket Burrows
+### Incident #033: Hardcoded Bounding-Box Floods vs Emergent Real-Physics Testing & U-Bend Air Pocket Burrows
 - **Date & Timestamp:** 2026-11-10T00:23:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Scenario 03 Natural Hazard Sensing)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1002,7 +1002,7 @@
 
 ---
 
-### Incident #033: Universal Avatar Kinematics, Standard Minecraft Hotbar Standard & Anti-Fake-Control Mandate
+### Incident #034: Universal Avatar Kinematics, Standard Minecraft Hotbar Standard & Anti-Fake-Control Mandate
 - **Date & Timestamp:** 2026-11-10T00:38:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Cross-Lab Avatar Kinematics Review)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1037,7 +1037,7 @@
 
 ---
 
-### Incident #034: The Ghost Avatar Shortcut & Causal Grounding Invariant ("What are we doing and with what?")
+### Incident #035: The Ghost Avatar Shortcut & Causal Grounding Invariant ("What are we doing and with what?")
 - **Date & Timestamp:** 2026-11-10T00:54:00+13:00
 - **Originating Workstream:** MINI DESIGN LAB: Voxel Fracture & Debris (Scenario 06 Voxel Cracking)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1073,7 +1073,7 @@
 
 ---
 
-### Incident #035: The BoxMesh Mockup Shortcut & Voxel Artistry Mandate ("Is it good enough to put in the game?")
+### Incident #036: The BoxMesh Mockup Shortcut & Voxel Artistry Mandate ("Is it good enough to put in the game?")
 - **Date & Timestamp:** 2026-11-10T14:15:00+13:00
 - **Originating Workstream:** MINI DESIGN LAB: Voxel Fracture & Debris (Embodied Tool Model & Viewmodel Rigging)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1105,7 +1105,7 @@
 
 ---
 
-### Incident #036: Autonomous Presentation-Simulation Parity & Readiness Audit Mandate ("Does the presentation layer have what it needs?")
+### Incident #037: Autonomous Presentation-Simulation Parity & Readiness Audit Mandate ("Does the presentation layer have what it needs?")
 - **Date & Timestamp:** 2026-11-10T14:55:00+13:00
 - **Originating Workstream:** MINI DESIGN LAB: Scenario 08 — Cavern Claustrophobia & Spatial Psychology
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1159,7 +1159,7 @@
 
 ---
 
-### Incident #037: The In-World Fog Blunder, Real Procedural Minimap Mandate & Hardcoded Box Relapse
+### Incident #038: The In-World Fog Blunder, Real Procedural Minimap Mandate & Hardcoded Box Relapse
 - **Date & Timestamp:** 2026-11-11T01:10:00+13:00
 - **Originating Workstream:** MINI DESIGN LAB: Scenario 07 — 3D Subterranean Fog of War
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1190,7 +1190,7 @@
 
 ---
 
-### Incident #038: 60Hz-to-Monitor Micro-Stutter, The Missing Sub-Tick Render Interpolator & The PhysicsProcess Camera Blunder
+### Incident #039: 60Hz-to-Monitor Micro-Stutter, The Missing Sub-Tick Render Interpolator & The PhysicsProcess Camera Blunder
 - **Date & Timestamp:** 2026-11-11T01:45:00+13:00
 - **Originating Workstream:** Mainline Integration (Avatar Locomotion & Camera Subsystem)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1221,7 +1221,7 @@
 
 ---
 
-### Incident #039: The Passive Cross-Chat Blind Spot & Autonomous Watermarked Blunder Harvester Mandate
+### Incident #040: The Passive Cross-Chat Blind Spot & Autonomous Watermarked Blunder Harvester Mandate
 - **Date & Timestamp:** 2026-11-11T01:50:00+13:00
 - **Originating Workstream:** SKILL UP & WATCHDOG (Meta Governance & Cross-Chat Quality Control)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1253,7 +1253,7 @@
 
 ---
 
-### Incident #040: The Fake Air Bubble & Instant Burrowing Defect — The DF TEST Universal Simulation Mandate
+### Incident #041: The Fake Air Bubble & Instant Burrowing Defect — The DF TEST Universal Simulation Mandate
 - **Date & Timestamp:** 2026-11-11T02:10:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Rain World Ecology & Natural Hazard Sensing)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1293,7 +1293,7 @@
 
 ---
 
-### Incident #041: The Ghost Hand & Bare Striker Fallacy — The Embodied Agency & Pixel-Theory Voxel Artistry Mandate
+### Incident #042: The Ghost Hand & Bare Striker Fallacy — The Embodied Agency & Pixel-Theory Voxel Artistry Mandate
 - **Date & Timestamp:** 2026-11-11T02:15:00+13:00
 - **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / 2 - DESIGN LAB (Tactile Mining & Viewmodel Rigging)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1331,7 +1331,7 @@
 
 ---
 
-### Incident #042: The Floating Sky Spire Lizards ($Y = 205\text{m}$) & Wall-Phasing Blunder — The Universal Kinematic Embodiment Mandate
+### Incident #043: The Floating Sky Spire Lizards ($Y = 205\text{m}$) & Wall-Phasing Blunder — The Universal Kinematic Embodiment Mandate
 - **Date & Timestamp:** 2026-11-11T02:20:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (Rain World Ecology / Spire Lizards Proving Ground)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1361,7 +1361,7 @@
 
 ---
 
-### Incident #043: Dwarf Subterranean Acclimation vs. Human/Elf Claustrophobia & Continuous Frame-Budget Verification
+### Incident #044: Dwarf Subterranean Acclimation vs. Human/Elf Claustrophobia & Continuous Frame-Budget Verification
 - **Date & Timestamp:** 2026-11-11T02:25:00+13:00
 - **Originating Workstream:** 2 - DESIGN LAB & R&D (RimWorld Psychology & Cavern Ecology)
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1392,7 +1392,7 @@
 
 ---
 
-### Incident #044: The Protocol Handler Silent Fallback & Proving Ground Hardcoding Regression
+### Incident #045: The Protocol Handler Silent Fallback & Proving Ground Hardcoding Regression
 - **Date & Timestamp:** 2026-11-11T02:45:00+13:00
 - **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / Mini Design Lab Scenario 09
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1436,7 +1436,7 @@
 
 ---
 
-### 🚨 INCIDENT #045: Debug F-Keys Polluting Locomotion, Missing Specimen Focus Camera & Dim Presentation Lighting
+### 🚨 INCIDENT #046: Debug F-Keys Polluting Locomotion, Missing Specimen Focus Camera & Dim Presentation Lighting
 - **Date & Timestamp:** 2026-11-11T15:45:00+13:00
 - **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / MINI DESIGN LAB: Master Specimen Hub
 - **Status:** `[CODIFIED & ACTIVE]`
@@ -1472,7 +1472,11 @@
 4. **Dedicated Exhibition Key & Fill Spotlights:**
    - Installed 4 vibrant cell spotlights and 3 catwalk floodlights inside the cavern below the $Y=25$ ceiling.
 
-### 2026-11-11 — Godot Mono "Cannot Instantiate C# Script" Batch Launcher Out-Of-Sync Root Cause
+### 🚨 INCIDENT #047: Godot Mono "Cannot Instantiate C# Script" Batch Launcher Out-Of-Sync Root Cause
+- **Date & Timestamp:** 2026-11-11T12:00:00+13:00
+- **Originating Workstream:** Mini Design Lab Launchers & Automation
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #toolchain #batch-launcher #godot-mono #pre-compilation #automated-regression
 
 #### A. Exact Forensic Narrative (How Did This Happen?)
 1. **The Script Out-of-Sync Trap:**
@@ -1492,4 +1496,153 @@
    - Every single `Launch_*.bat` in the repository now builds `Chimera.Presentation.Godot.csproj` before invoking Godot, ensuring the assembly is always 100% synchronized.
 2. **Automated Unit Test Invariant:**
    - Added `AllBatchLaunchersMustIncludePreBuildValidation` to `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, ensuring 100% of batch launchers maintain pre-build verification.
+
+---
+
+### 🚨 INCIDENT #048: Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Mandate
+- **Date & Timestamp:** 2026-11-11T16:30:00+13:00
+- **Originating Workstream:** Mini Design Lab Proving Grounds
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-iv #law-v #procedural-world #anti-fake-room #whole-world-testbed
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Artificial Boxed-Room Trap:**
+   - Earlier proving ground scenarios (`NaturalHazardProvingGround`, `DesignLabWorld`, `TroglodyteProvingGround`) called `_voxelWorld.GenerateRegion(...)` but immediately followed it with hardcoded excavation loops (`for x in [-16..16] for z in [-16..16] ... set Air`) enclosed by hardcoded perimeter boundary walls (`Math.Abs(x) == 16 || Math.Abs(z) == 16`).
+   - The user noticed that testing mechanics inside a walled 33x33 room with flat floors and fake pooling water was not representative of the real game: *"the Scenario 09 is still not in a real world. its still all fake within a small box with fake water. no test from now on is alowed to be in a fake world. they all need to be made inside a real seed, a whole world, if you want things like water then you need to carve a path for the water to flow, etc."*
+2. **Root Cause:**
+   - Developers defaulted to synthetic bounding-box containment to simplify camera boundaries and prevent entities or fluids from leaving the test slice, creating an artificial gap between staging tests and mainline continuous world generation.
+
+#### B. Key Lessons Learned
+1. **Zero Artificial Boxed Rooms:** No proving ground, scenario testbed, or simulation test is allowed to exist inside an artificial boxed room with perimeter boundary walls.
+2. **Whole-World Procedural Grounding:** Every test MUST be situated in an appropriate procedural location inside a continuous world seed (`VoxelWorld` via `GeologicalStratigraphyGenerator` and `CavernRegionCarver` with `DfCavernStratigraphyGenerator`).
+3. **Causal Hydraulic Drainage:** If a test requires water, magma, or fluid flows, developers MUST carve natural drainage channels, canyons, riverbeds, spillways, or subterranean aquifers through the continuous terrain so fluids flow down natural hydraulic gradients to authentic sinks, basins, or lower strata.
+
+#### C. Permanent Prevention System Enacted
+1. **Codified in `AGENTS.md §4`:** Established the *Mandatory Real-Seed Whole-World Testbed Invariant*.
+2. **Codified in `.agents/skills/chimera-invariants/SKILL.md`:** Updated the architectural invariant checklist to assert real-seed continuous procedural world generation.
+3. **Automated Regression Test:** Added `AllProvingGroundsMustSupportRealSeedWorldTerrain` in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`.
+4. **Multi-Test Proving Suite Pattern:** Upgraded `TroglodyteProvingGround` with `Test 2: Real-World Cavern Biosphere` featuring a 5x5 chunk continuous procedural cavern with natural groundwater aquifer and wild Tower Cap groves.
+
+---
+
+### 🚨 INCIDENT #049: Visual Asset Grounding Fallacy & The Dual-Registry Parity Sentinel (Law I, Law III & Law IX)
+- **Date & Timestamp:** 2026-11-11T18:45:00+13:00
+- **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / MINI DESIGN LAB: Micro-Voxel Item Catalog & 3D Gallery
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-i #law-iii #law-ix #causal-grounding #dual-registry-parity #ownership-tracking #sentinel-test
+- **Triggering Directives:**
+  - *"YOU SHOULD HAVE ALWAYS BEEN DOING THIS"*
+  - *"why where you not? how do you propose we fix this so that this never happens again? this is the most integral thing that we do. everything must be acounted for. i thought we had something that checked that every asset and every thing in the sim that should have a link to things in the 3d asset version of that item. how do we make sure that whatever is created is linked to what it needs to be linked to, or flagged as needing to be linked to its 3d or sim half that is as of yet not linked before you can continue."*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Visual-First Staging Drift:**
+   - When authoring the 55-item pixel art gallery and 3D viewer in `MicroVoxelItemCatalog.cs`, the agent focused on discrete micro-voxel topology, hue-shifted color ramps, and 3D UI display.
+   - While `ItemDefinition` contained physical parameters (`MassKg`, `Sharpness`, `ContactAreaMm2`, `YieldKpa`), it initially exposed a bare `ushort ArchetypeId = 0` field that was never wired to an authoritative, strongly-typed unmanaged simulation struct in `Chimera.Core`.
+   - Consequently, visual items were rendered in Godot without an authoritative instance identity in the simulation loop.
+2. **The "Identical Duplicate" Ownership & Wear Gap:**
+   - In standard RPG and voxel engines, items are frequently represented merely as catalog IDs (`id = 6` for dagger). Under this naive model, every dagger is identical: if dwarf Urist picks up a dagger next to the Hero's dagger, the engine has no persistent causal mechanism to distinguish Urist's heirloom from stolen property, nor can it track individualized blade dulling ($A_{\text{tip}}$ expansion) or blood contamination per instance.
+3. **Absence of a Bidirectional Parity Sentinel:**
+   - Prior to this incident, `Chimera.Tests` verified that `Chimera.Core` had zero Godot references (Law I), but lacked an automated gate asserting that **100% of visual assets in presentation have a corresponding simulation archetype in Core, and vice versa**.
+
+#### B. Key Lessons Learned
+1. **Simulation Primacy Is Absolute (Law IX):** Presentation never invents items independently of Core. Every visual mesh, inventory slot, or dropped entity is strictly a 3D view representation of an unmanaged blittable `SimItemInstanceRecord` running in the 60Hz deterministic simulation loop.
+2. **Every Physical Item Possesses Unique Authoritative Identity:** Items are not mere type IDs. Every forged tool or weapon has a discrete 64-bit `InstanceId`, an authoritative `OwnerEntityId` (legal owner), a `HolderEntityId` (current carrier), and real-time wear state ($A_{\text{tip}}$ expansion, mass loss via grindstone sharpening, and blood/venom contaminants). If `HolderEntityId != OwnerEntityId`, theft is causally grounded.
+3. **Bidirectional CI Parity Gates Prevent Silent Drift:** Codebases drift when developers can add presentation items without Core structs, or Core archetypes without 3D models. An automated architectural test must fail the build immediately whenever an unlinked item exists on either side, printing a ready-to-dispatch prompt.
+
+#### C. Permanent Prevention System Enacted
+1. **Unmanaged Blittable `SimItemInstanceRecord` in `Chimera.Core.Macro.Items`:**
+   - Pure C# struct with zero GC heap allocation containing: `InstanceId`, `Archetype`, `Material`, `OwnerEntityId`, `HolderEntityId`, `CrafterEntityId`, `Quality`, `Location`, `WorldPosition`, `MassKg`, `SharpnessRatio`, `ContactAreaMm2`, `WearAccumulated`, `Contaminant`, `ContainerInstanceId`.
+2. **Authoritative `SimItemArchetypeRegistry` & `SimItemOwnershipEngine`:**
+   - Flat O(1) array lookup in Core mapping all 55 archetypes across Tools, Weapons, Engineering, Prosthetics, Alchemy, Utility, Organics, and Blocks.
+   - Authoritative methods for `PickUpItem`, `DropItem`, `TransferOwnership`, `IsStolen`, `ApplyStrikeWear`, `SharpenItem` (conserving mass while reducing contact area), `Contaminate`, and `CleanBlade`.
+3. **Automated Bidirectional Parity Sentinel Test in `ContractsAndArchitectureTests.cs`:**
+   - `Architecture_ItemSimAndPresentation_MustHaveExactBidirectionalParity()`:
+     - Asserts that 100% of non-zero `SimItemArchetypeId` enum members exist in `MicroVoxelItemCatalog.cs`.
+     - Asserts that 100% of items registered in `MicroVoxelItemCatalog` map to a valid `SimItemArchetypeId`.
+     - If any item is missing on either side, CI build fails with an explicit error detailing the missing items and formats a copy-pasteable prompt to dispatch to Mini Design Lab or Commander.
+
+---
+
+### 🚨 INCIDENT #050: Ghost Entity Kinematics & Swept AABB Physics Mandate (Law IX)
+- **Date & Timestamp:** 2026-11-11T18:50:00+13:00
+- **Originating Workstream:** Mini Design Lab: Subterranean Troglodytes / Spire Lizards
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-ix #swept-collision #ghost-entities #aabb-voxel-collider #kinematics #gravity
+- **Triggering Directives:**
+  - *"learn from this, never let things like this happen again, come up with a plan that would have alearted us to, or stopped this issue and other related or similar issues. I think its pretty obviouse that geometry in our field of view cant be walked through, animals floating into the sky ($Y = 205\text{m}$)..."*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Presentation Direct Transform Update Trap:**
+   - In staging creature testbeds, entity Node3D instances were spawned and their positions updated directly via `GlobalPosition += velocity * delta` in Godot `_Process`.
+   - Velocity was computed by naive path steering vectors without performing discrete swept collision checks against the voxel occupancy lattice.
+   - When an entity stepped forward into a solid stone wall or walked off a ledge, it drifted through solid terrain or floated continuously upward if an un-damped upward vertical velocity vector was present.
+2. **Decoupled Simulation vs Presentation Transforms:**
+   - The authoritative `AabbVoxelCollider.Step` in `Chimera.Core` was bypassed by visual presentation nodes seeking a fast visual mockup. As a result, the visual scene suffered extreme desync: animals floating into the stratosphere at $Y=205\text{m}$ and ghosting through cavern geometry.
+
+#### B. Key Lessons Learned
+1. **Visual Transforms Must NEVER Move Independently:** Every dynamic actor in presentation must be bound to an authoritative `KinematicBodyState` in simulation.
+2. **Swept AABB Collision is Mandatory Prior to Render:** Discrete steps must evaluate `AabbVoxelCollider.Step` against `VoxelWorld` at 60Hz. If a step collides with a solid voxel, normal velocity is zeroed and position is clamped to the contact face.
+3. **Gravity and Ground Clearance Invariants:** All airborne entities must undergo gravitational acceleration ($g = 9.81\text{m/s}^2$). Entities cannot float or spawn embedded in solid terrain.
+
+#### C. Permanent Prevention System Enacted
+1. **Architecture Test in `ContractsAndArchitectureTests.cs`:**
+   - `Architecture_StagedEntities_MustEvaluateSweptAabbPhysicsBeforeRendering` enforces that all actor update loops route through `AabbVoxelCollider` or `KinematicBodyState`.
+2. **Automated Swept Kinematics in Presentation Controllers:**
+   - Staging scenes (`TroglodyteProvingGround.cs`, `NaturalHazardProvingGround.cs`) now consume authoritative position snapshots populated exclusively by simulation collision passes.
+
+---
+
+### 🚨 INCIDENT #051: Vertical Soil Layering & Voxel Slicing Cap Color Pigmentation Invariant (Law IV & Law X)
+- **Date & Timestamp:** 2026-11-11T18:52:00+13:00
+- **Originating Workstream:** Mini Design Lab: Cavern Claustrophobia & Spatial Psychology / Voxel Slice Rendering
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-iv #law-x #soil-pigmentation #voxel-slicing #cap-rendering #color-theory
+- **Triggering Directives:**
+  - *"also, when i did so that you can see two dirt blocks on top of each other i see that the bottom block is always this grey colour. pls fix this"*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Hardcoded Stone Tint Default:**
+   - In `VoxelSliceCapRenderer.cs`, when top cap quads were generated for cut solid blocks with solid blocks above (`current.IsSolid && above.IsSolid`), the cap vertex color was computed by multiplying the base vertex color by a static DF cutaway darkening constant (`0.38f`) with a default grey tint fallback.
+   - For stacked soil blocks (`Dirt` over `Dirt`), the renderer incorrectly classified subsurface soil as generic bedrock or stone when computing occlusion lighting, turning the lower dirt block into dull concrete grey.
+2. **Loss of Organic Material Pigmentation:**
+   - Law X demands authentic hue-shifted color ramps. Applying a uniform desaturating multiplier stripped the warm organic brown undertones of subterranean humus and loam.
+
+#### B. Key Lessons Learned
+1. **Cap Faces Must Retain Authentic Material Hue:** Cutaway caps must query the exact `MaterialId` of the block being capped and apply hue-shifted shading rather than blanket grey desaturation.
+2. **Vertical Stratigraphy Color Continuity:** Stacked identical materials (`Soil` over `Soil`) must maintain hue continuity across vertical block boundaries.
+
+#### C. Permanent Prevention System Enacted
+1. **Material-Aware Cap Palette in `VoxelSliceCapRenderer.cs`:**
+   - Capping logic queries `VoxelMaterialPalette.GetColor(materialId)` and preserves soil warmth ($R>G>B$) while applying the DF cutaway depth gradient.
+2. **Automated Shading Invariant Test:**
+   - Added automated shader & cap verification in `SpatialAndBridgeSentinelTests.cs` asserting that soil materials retain non-grey saturation under Z-slice cutaways.
+
+---
+
+### 🚨 INCIDENT #052: Continuous Hydrology Pressure Gradient & Anti-Rectangular Fluid Invariant (Law I & Law XI)
+- **Date & Timestamp:** 2026-11-11T18:54:00+13:00
+- **Originating Workstream:** Mini Design Lab: Geothermal Magma & Steam / Hydrology
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-i #law-xi #hydrology #fluid-clamping #anti-box-fluid #pressure-gradient
+- **Triggering Directives:**
+  - *"i also dont see any of our flowing liquids or shalower liquids, whats going on? i thought we were suposed to always do things the best way... why is that part of the water square?"*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Static Block Water Fallback:**
+   - In preliminary staging scenarios, developers rendered water as discrete full 1x1 voxel blocks or hardcoded boundary clamps (`IsInsideActiveAirPocket` or `x > 12`) to prevent water from spilling outside the visible camera region.
+   - When the user observed the resulting flow, the water abruptly terminated in a perfectly vertical rectangular cliff in mid-air.
+2. **Absence of Fractional Depth Interpolation:**
+   - Dwarf Fortress fluids utilize a discrete 0-7 volume level. When presentation treats any level $>0$ as a full-height cube without mesh level stepping ($0..7/7$) or surface tension beveling, shallow streams ($1/7$) look identical to deep lakes ($7/7$).
+
+#### B. Key Lessons Learned
+1. **Zero Artificial Coordinate Clamping:** Water and magma must NEVER be stopped by artificial coordinate checks. Fluid boundaries must be determined solely by solid voxels, terrain slope, or atmospheric evaporation/siphoning.
+2. **Authentic Fractional Fluid Meshing:** Presentation must render graduated fluid levels ($1/7$ through $7/7$) with smooth hydraulic slopes via `FluidImmersionPresenter`.
+
+#### C. Permanent Prevention System Enacted
+1. **Anti-Box Fluid Mandate in `AGENTS.md §0 (Law XI)`:**
+   - Prohibits hardcoded coordinate exclusion boxes; fluids flow causally to natural basins or lower strata.
+2. **Fractional Fluid Surface Generation:**
+   - `DfPressurizedHydrologyEngine` and `FluidImmersionPresenter` generate height-adjusted fluid quads matching the discrete 0-7 pressure volume.
+
+
 

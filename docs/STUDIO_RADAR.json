@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-11-11T17:58:00+13:00",
+  "lastUpdated": "2026-11-11T18:20:00+13:00",
   "studioChats": {
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
@@ -15,9 +15,9 @@
     },
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
-      "status": "Handoff Ready",
-      "currentFocus": "Autonomous blunder harvester, atomic scenario reservation bus, Incident #039-#043, 679 green tests",
-      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "scripts/scaffold_mini_design_lab.ps1", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md"]
+      "status": "Active",
+      "currentFocus": "Autonomous blunder harvester running, 686/686 tests green across 13 assemblies, 23 skills verified, swarm active",
+      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/PENDING_BLUNDERS_INGEST.md", "docs/STUDIO_RADAR.json"]
     },
     "4 - ASSET STUDIO": {
       "role": "Micro-Voxel Anatomy & Pixel Artistry",
