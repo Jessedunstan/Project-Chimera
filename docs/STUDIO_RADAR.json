@@ -4,8 +4,8 @@
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
       "status": "Active & Verified",
-      "currentFocus": "745/745 tests green. All compiler blockers cleared. Master Specimen Hub & MainWorld verified with hold-to-mine, 10-stage cracking, troglodytes & GPU chunk upload throttler.",
-      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs", "src/Chimera.Presentation.Godot/Scripts/Scenes/MasterSpecimenHub.cs"]
+      "currentFocus": "753/753 tests green. AgentGravityGrounding (9.81 m/s^2) wired for colonists & creatures (no floating/flying). Macro 1m^3 voxel fracture work budget calibrated for multi-stage crack decals. Scenario 15b ingested.",
+      "activeFiles": ["src/Chimera.Core/Physics/AgentGravityGrounding.cs", "src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs", "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",
@@ -30,6 +30,12 @@
       "status": "Ready for Commander Ingest",
       "currentFocus": "Scenario 15b verified: InfiniteSeedLabWorld live with radial spawn pre-warming & 60Hz dynamic chunk streaming across 64-bit seed horizon",
       "activeFiles": ["src/Staging/WorldGen/MacroGeometry/Scenes/InfiniteSeedLabWorld.cs", "HANDOFF_STATE.md"]
+    },
+    "LAB: Voxel Fracture & Debris": {
+      "role": "Real-Seed Voxel Fracture & DF Cave-In Simulator",
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "Scenario 06 verified: GeologicalStratigraphyGenerator real-seed terrain, SpawnPointResolver safe spawn, DfStructuralIntegrityScanner cave-ins, and micro-voxel viewmodel live with proof screenshot",
+      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/Scenes/VoxelFractureProvingGround.cs", "docs/dashboard/design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png", "HANDOFF_STATE.md"]
     }
   }
 }

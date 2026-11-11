@@ -33,8 +33,7 @@ namespace Chimera.Presentation.Godot.Scenes;
 /// </summary>
 public partial class VoxelFractureProvingGround : Node3D
 {
-    private const ulong WorldSeed = 1337UL;
-    private const int BaseFloorY = 16;
+    private ulong _currentSeed = 1337UL;
     private const float StrikeIntervalSeconds = 0.18f; // ~5.5 strikes per second when holding LMB
 
     private VoxelWorld _voxelWorld = null!;
@@ -44,6 +43,10 @@ public partial class VoxelFractureProvingGround : Node3D
     private MiningOverlayNode3D _miningOverlay = null!;
     private HeroFirstPersonArmNode3D _heroArm = null!;
     private KinematicBodyState _heroKinematicBody;
+    private GeologicalStratigraphyGenerator _stratigraphy = null!;
+    private Vector3 _spawnPosition;
+    private string _caveInAlertText = "";
+    private float _caveInAlertTimer = 0.0f;
 
     // Tactical Building & Mining Palettes
     private readonly (MaterialId id, string name)[] _palette = new[]
@@ -114,32 +117,27 @@ public partial class VoxelFractureProvingGround : Node3D
         // 1. Setup Environment & Lighting
         SetupEnvironment();
 
-        // 2. Initialize Voxel World & Presentation
-        _voxelWorld = new VoxelWorld();
+        // 2. Initialize Voxel Mesher & Generate Real Procedural Seed Terrain
         _mesher = new GreedyVoxelMesher();
-        _voxelPresentation = new VoxelWorldPresentation();
-        AddChild(_voxelPresentation);
-
-        // 3. Generate Real Procedural Seed Terrain with Natural Mineral Strata
         GenerateFractureTestingTerrain();
 
-        // 4. Setup First-Person Character Avatar & Camera Controller
+        // 3. Setup First-Person Character Avatar & Camera Controller
         SetupHeroAvatar();
 
-        // 5. Setup 3D Voxel Placement Preview Wireframe Cursor
+        // 4. Setup 3D Voxel Placement Preview Wireframe Cursor
         SetupPlacementPreview();
 
-        // 6. Setup 10-Stage Mining Cracking Overlay Node with Sub-Surface Parallax
+        // 5. Setup 10-Stage Mining Cracking Overlay Node with Sub-Surface Parallax
         _miningOverlay = new MiningOverlayNode3D { Name = "MiningOverlay" };
         AddChild(_miningOverlay);
 
-        // 7. Build Interactive On-Screen HUD
+        // 6. Build Interactive On-Screen HUD
         SetupHud();
 
-        // 8. Check CLI arguments for automated proof capture
+        // 7. Check CLI arguments for automated proof capture
         CheckAutoCaptureArgs();
 
-        GD.Print("[VoxelFractureProvingGround] Scenario 06 loaded successfully (Real Seed: 1337)!");
+        GD.Print($"[VoxelFractureProvingGround] Scenario 06 loaded successfully (Real Seed: {_currentSeed})!");
     }
 
     private void CheckAutoCaptureArgs()
@@ -165,6 +163,11 @@ public partial class VoxelFractureProvingGround : Node3D
             var intent = _cameraController.GetHeroInputIntent();
             AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent);
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
+        }
+
+        if (_caveInAlertTimer > 0.0f)
+        {
+            _caveInAlertTimer -= (float)delta;
         }
 
         ProcessMiningInput((float)delta);
@@ -211,59 +214,39 @@ public partial class VoxelFractureProvingGround : Node3D
         AddChild(worldEnv);
     }
 
+    private void ResetWorldAndPresentation()
+    {
+        _voxelWorld = new VoxelWorld();
+        if (_cameraController != null)
+        {
+            _cameraController.VoxelWorld = _voxelWorld;
+        }
+
+        if (_voxelPresentation != null && IsInstanceValid(_voxelPresentation))
+        {
+            _voxelPresentation.QueueFree();
+        }
+        _voxelPresentation = new VoxelWorldPresentation();
+        AddChild(_voxelPresentation);
+    }
+
     private void GenerateFractureTestingTerrain()
     {
-        var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed);
-        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 2, 1));
+        ResetWorldAndPresentation();
 
-        // Clear an open amphitheater in front of the hero: X in [-6..10], Z in [-8..8]
-        for (int x = -6; x <= 10; x++)
-        {
-            for (int z = -8; z <= 8; z++)
-            {
-                for (int y = BaseFloorY + 1; y <= BaseFloorY + 14; y++)
-                {
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
-                }
-                // Granite floor at base elevation
-                _voxelWorld.SetVoxel(x, BaseFloorY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-            }
-        }
+        _stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: _currentSeed);
 
-        // Build Multi-Material Mineral Geological Wall in front of Hero at X = 0..3, Z = -4..4
-        // Granite Column (X = 1, Z = -2)
-        for (int y = BaseFloorY + 1; y <= BaseFloorY + 4; y++)
-        {
-            _voxelWorld.SetVoxel(1, y, -2, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-        }
+        // Law IV & Law V: Procedural surface spawn resolved via continuous noise without hardcoded coordinates
+        var safeSpawn = SpawnPointResolver.FindSafeSurfaceSpawn(_stratigraphy, _currentSeed, maxRadiusMeters: 48);
+        _spawnPosition = new Vector3(safeSpawn.X, safeSpawn.Y + 0.05f, safeSpawn.Z);
 
-        // Limestone Column (X = 1, Z = -1)
-        for (int y = BaseFloorY + 1; y <= BaseFloorY + 4; y++)
-        {
-            _voxelWorld.SetVoxel(1, y, -1, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
-        }
+        int centerChunkX = (int)MathF.Floor(_spawnPosition.X / 16.0f);
+        int centerChunkZ = (int)MathF.Floor(_spawnPosition.Z / 16.0f);
 
-        // Basalt Column (X = 1, Z = 0) - Target in direct front of spawn
-        for (int y = BaseFloorY + 1; y <= BaseFloorY + 4; y++)
-        {
-            _voxelWorld.SetVoxel(1, y, 0, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
-        }
-
-        // Obsidian Column (X = 1, Z = 1)
-        for (int y = BaseFloorY + 1; y <= BaseFloorY + 4; y++)
-        {
-            _voxelWorld.SetVoxel(1, y, 1, CoreVoxel.CreateSolid(MaterialId.RockObsidian, 293));
-        }
-
-        // Soil/Loam Deposit (X = 1, Z = 2)
-        for (int y = BaseFloorY + 1; y <= BaseFloorY + 3; y++)
-        {
-            _voxelWorld.SetVoxel(1, y, 2, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
-        }
-
-        // Test Pedestal at X = 2, Y = BaseFloorY + 1, Z = 0 (Basalt Block ready for direct tactile strike test)
-        _voxelWorld.SetVoxel(2, BaseFloorY + 1, 0, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
-        _voxelWorld.SetVoxel(2, BaseFloorY + 2, 0, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+        // Authentic geological volume spanning subterranean caverns up to surface mountain ridges (-2..3 vertical)
+        var minChunk = new ChunkCoord(centerChunkX - 1, -2, centerChunkZ - 1);
+        var maxChunk = new ChunkCoord(centerChunkX + 1, 3, centerChunkZ + 1);
+        _voxelWorld.GenerateRegion(_stratigraphy, minChunk, maxChunk);
 
         RemeshAll();
     }
@@ -288,20 +271,50 @@ public partial class VoxelFractureProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        // Position hero facing the testing mineral wall looking slightly down
-        float spawnY = BaseFloorY + 1.01f;
-        var spawnPos = new Vector3(4.8f, spawnY, 0.0f);
-        _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(Mathf.Pi, -0.15f); // Facing West (-X)
+        _cameraController.SetHeroPosition(_spawnPosition);
+
+        // Orient hero toward highest nearby natural rock slope / cliffside
+        float maxElev = float.MinValue;
+        float bestYaw = 0f;
+        float[] testAngles = { 0f, Mathf.Pi * 0.5f, Mathf.Pi, Mathf.Pi * 1.5f };
+        Vector2[] testDirs = { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) };
+
+        for (int i = 0; i < 4; i++)
+        {
+            int probeX = (int)MathF.Round(_spawnPosition.X + testDirs[i].X * 4.0f);
+            int probeZ = (int)MathF.Round(_spawnPosition.Z + testDirs[i].Y * 4.0f);
+            float elev = _stratigraphy.GetSurfaceElevation(probeX, probeZ);
+            if (elev > maxElev)
+            {
+                maxElev = elev;
+                bestYaw = testAngles[i];
+            }
+        }
+        _cameraController.SetHeroOrientation(bestYaw, -0.12f);
 
         _heroKinematicBody = new KinematicBodyState(
-            feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
+            feetPosition: new SVector3(_spawnPosition.X, _spawnPosition.Y, _spawnPosition.Z),
             halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
         );
 
         // Law IX: Attach physical First-Person Arm & Equipped Tool rig to camera!
         _heroArm = new HeroFirstPersonArmNode3D { Name = "HeroFirstPersonArm" };
         _cameraController.Camera.AddChild(_heroArm);
+
+        // Strict presentation isolation: in Hero First-Person, 3rd-person avatar puppet is 100% invisible!
+        _cameraController.Mode = CameraMode.HeroFirstPerson;
+        if (_cameraController.HeroRig != null) _cameraController.HeroRig.Visible = false;
+        if (_cameraController.HeroAvatar != null) _cameraController.HeroAvatar.Visible = false;
+        _heroArm.Visible = true;
+
+        // Synchronize 1st-person viewmodel visibility on perspective swap [V]
+        _cameraController.ModeChanged += (mode) =>
+        {
+            if (_heroArm != null)
+            {
+                _heroArm.Visible = (mode == CameraMode.HeroFirstPerson);
+            }
+        };
 
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
@@ -402,37 +415,55 @@ public partial class VoxelFractureProvingGround : Node3D
         // 1. Law IX Embodied Presentation: Trigger procedural strike swing arc on the visible avatar arm and tool!
         _heroArm.TriggerSwing(0.18f);
 
-        // 2. Law IX Causal Simulation: Authoritative physics calculation via UniversalKineticStrikerEngine!
+        // 2. Law IX Causal Simulation: Authoritative physics calculation via UniversalKineticStrikerEngine & VoxelMiningCrackMath!
         var targetTensor = VoxelMiningCrackMath.GetMaterialTensor(_targetMaterial);
-        var outcome = UniversalKineticStrikerEngine.EvaluateVoxelExcavation(
+        float progressDelta = VoxelMiningCrackMath.CalculateIncrementalExcavationDamage(
             striker: _heroArm.EquippedStriker,
             targetMaterial: targetTensor,
-            priorAccumulatedDamage: _excavationProgress
+            targetMaterialId: _targetMaterial,
+            out var strikeResult,
+            out var appliedShearKpa
         );
 
-        _lastAppliedShearKpa = outcome.AppliedShearStressKpa;
+        _lastAppliedShearKpa = appliedShearKpa;
         _targetShearYieldKpa = targetTensor.ShearYield;
-        _lastStrikeResult = outcome.StrikeType;
+        _lastStrikeResult = strikeResult;
 
-        DfStrikeResultType presentationResult;
-        if (outcome.IsExcavated || outcome.ExcavationProgress >= 1.0f)
+        if (strikeResult == DfStrikeResultType.Deflected)
         {
-            _excavationProgress = 1.0f;
-            presentationResult = DfStrikeResultType.Shattered;
-        }
-        else
-        {
-            _excavationProgress = outcome.ExcavationProgress;
-            presentationResult = outcome.StrikeType;
+            // Knuckles or blunt tool bouncing off hard rock: 0 damage!
+            UpdateOverlayState(isStrike: true, DfStrikeResultType.Deflected);
+            return;
         }
 
-        UpdateOverlayState(isStrike: true, presentationResult);
+        // Accumulate progressive fracture work
+        _excavationProgress = Math.Clamp(_excavationProgress + progressDelta, 0.0f, 1.0f);
 
-        // 3. Catastrophic fracture complete: destroy voxel and trigger chunk remesh
-        if (presentationResult == DfStrikeResultType.Shattered)
+        if (_excavationProgress >= 1.0f)
         {
+            // 3. Catastrophic fracture complete: destroy voxel and trigger chunk remesh
+            UpdateOverlayState(isStrike: true, DfStrikeResultType.Shattered);
             _totalBlocksMined++;
             _voxelWorld.SetVoxel(_targetVoxelX, _targetVoxelY, _targetVoxelZ, CoreVoxel.Air);
+
+            // Real Dwarf Fortress Structural Integrity Scanner & Cantilever Cave-In Simulator!
+            var caveInEvents = new DfCaveInEvent[64];
+            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(
+                _voxelWorld,
+                _targetVoxelX, _targetVoxelY, _targetVoxelZ,
+                caveInEvents.AsSpan(),
+                scanRadius: 5,
+                scanHeight: 8
+            );
+
+            if (caveInCount > 0)
+            {
+                float totalJoules = 0f;
+                for (int i = 0; i < caveInCount; i++) totalJoules += caveInEvents[i].KineticEnergyJoules;
+                _caveInAlertText = $"⚠️ CAVE-IN COLLAPSE! {caveInCount} unsupported ceiling blocks collapsed ({totalJoules:F0} J kinetic work)!";
+                _caveInAlertTimer = 5.0f;
+                GD.Print($"[VoxelFractureProvingGround] Cave-in triggered at ({_targetVoxelX}, {_targetVoxelY}, {_targetVoxelZ}): {caveInCount} blocks fell ({totalJoules:F0} J).");
+            }
 
             var chunkMeshList = new List<ChunkMeshData>();
             _voxelWorld.RemeshDirty(_mesher, chunkMeshList);
@@ -443,6 +474,11 @@ public partial class VoxelFractureProvingGround : Node3D
 
             _excavationProgress = 0.0f;
             _targetVoxelX = int.MinValue;
+        }
+        else
+        {
+            // Progressive cracking stages [0..9]
+            UpdateOverlayState(isStrike: true, DfStrikeResultType.PlasticDeformation);
         }
     }
 
@@ -566,11 +602,16 @@ public partial class VoxelFractureProvingGround : Node3D
         btnRebuild.Pressed += () =>
         {
             GenerateFractureTestingTerrain();
+            _cameraController.SetHeroPosition(_spawnPosition);
             _excavationProgress = 0.0f;
             _targetVoxelX = int.MinValue;
             UpdateOverlayState(false, DfStrikeResultType.PlasticDeformation);
         };
         btnRow.AddChild(btnRebuild);
+
+        var btnReseed = new Button { Text = "🎲 Re-Seed [X]" };
+        btnReseed.Pressed += ReseedWorld;
+        btnRow.AddChild(btnReseed);
 
         var btnProof = new Button { Text = "📸 Save Proof [F12]" };
         btnProof.Pressed += () => CaptureScreenshot("proof_hero_cracking_stage.png");
@@ -622,19 +663,41 @@ public partial class VoxelFractureProvingGround : Node3D
         _heroArm.SetEquippedTool(name, in striker, color);
     }
 
+    private void ReseedWorld()
+    {
+        _currentSeed = (_currentSeed * 6364136223846793005UL) + 1442695040888963407UL;
+        GenerateFractureTestingTerrain();
+
+        _cameraController.SetHeroPosition(_spawnPosition);
+        _heroKinematicBody = new KinematicBodyState(
+            feetPosition: new SVector3(_spawnPosition.X, _spawnPosition.Y, _spawnPosition.Z),
+            halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
+        );
+
+        _excavationProgress = 0.0f;
+        _targetVoxelX = int.MinValue;
+        UpdateOverlayState(false, DfStrikeResultType.PlasticDeformation);
+        GD.Print($"[VoxelFractureProvingGround] Re-seeded world to seed: {_currentSeed} at spawn: {_spawnPosition}");
+    }
+
     private void UpdateTelemetry()
     {
         var camPos = _cameraController?.Camera?.GlobalPosition ?? Vector3.Zero;
-        _telemetryLabel.Text = $"PROJECT CHIMERA DESIGN LAB -- SCENARIO 06: EMBODIED VOXEL FRACTURE & CAUSAL IMPEDANCE\n" +
-            $"Hero Position: ({camPos.X:F1}, {camPos.Y:F1}, {camPos.Z:F1}) | Seed: {WorldSeed} | FPS: {Engine.GetFramesPerSecond()}\n" +
-            $"Total Strikes Delivered: {_totalStrikesDelivered} | Blocks Mined: {_totalBlocksMined}\n" +
+        _telemetryLabel.Text = $"PROJECT CHIMERA DESIGN LAB -- SCENARIO 06: REAL-SEED VOXEL FRACTURE & DF CAVE-IN SIM\n" +
+            $"Hero Position: ({camPos.X:F1}, {camPos.Y:F1}, {camPos.Z:F1}) | Seed: {_currentSeed} | FPS: {Engine.GetFramesPerSecond()}\n" +
+            $"Total Strikes Delivered: {_totalStrikesDelivered} | Blocks Mined: {_totalBlocksMined} | Structural Integrity: Active\n" +
             $"Law IX & X: Sculpted Micro-Voxel Rig • Mass Conservation m=sum(V*rho) • Kinetic Striker tau=(p*s)/(A*dt)";
 
         var striker = _heroArm?.EquippedStriker ?? default;
         float sharpenPct = (_heroArm?.SharpeningLevel ?? 1.0f) * 100.0f;
         _toolLabel.Text = $"[EQUIPPED STRIKER] {_heroArm?.ToolDisplayName} | Mass: {striker.MassKg:F2} kg | Tip: {striker.ContactAreaMm2:F0} mm² | Sharp: {striker.SharpnessRatio:F2}x | Sharpening: {sharpenPct:F0}% [T: Switch Tool | K: Whetstone Grind]";
 
-        if (_targetVoxelX != int.MinValue && _targetMaterial != MaterialId.None)
+        if (!string.IsNullOrEmpty(_caveInAlertText) && _caveInAlertTimer > 0.0f)
+        {
+            _fractureTelemetryLabel.Text = _caveInAlertText;
+            _fractureTelemetryLabel.AddThemeColorOverride("font_color", new Color(1.0f, 0.35f, 0.2f));
+        }
+        else if (_targetVoxelX != int.MinValue && _targetMaterial != MaterialId.None)
         {
             var props = MaterialRegistry.GetProperties(_targetMaterial);
             float c = VoxelMiningCrackMath.CalculateAcousticSpeedMs(_targetMaterial);
@@ -644,6 +707,7 @@ public partial class VoxelFractureProvingGround : Node3D
             float q = VoxelMiningCrackMath.GetMaterialAcousticQFactor(_targetMaterial);
             int stage = VoxelMiningCrackMath.CalculateDamageStage(_excavationProgress);
 
+            _fractureTelemetryLabel.AddThemeColorOverride("font_color", new Color(0.2f, 0.95f, 1.0f));
             _fractureTelemetryLabel.Text =
                 $"[TARGET VOXEL] ({_targetVoxelX}, {_targetVoxelY}, {_targetVoxelZ}) - Material: {_targetMaterial} (Density: {props.SolidDensity:N0} kg/m³, Yield: {_targetShearYieldKpa:N0} kPa)\n" +
                 $"Applied Shear: {_lastAppliedShearKpa:N0} kPa | Result: {_lastStrikeResult} | Wave Speed c: {c:N0} m/s (Impedance: {(z / 1e6f):F2} MRayls, Pitch: {pitch:F2}x, Q: {q:F1})\n" +
@@ -653,7 +717,8 @@ public partial class VoxelFractureProvingGround : Node3D
         }
         else
         {
-            _fractureTelemetryLabel.Text = "[TARGET] Aim crosshair at rock wall and hold [LMB] to swing equipped pickaxe and deliver kinetic shear impacts.";
+            _fractureTelemetryLabel.AddThemeColorOverride("font_color", new Color(0.2f, 0.95f, 1.0f));
+            _fractureTelemetryLabel.Text = "[TARGET] Aim crosshair at natural rock cliff / cavern wall and hold [LMB] to swing equipped tool. Undermining ceilings triggers real DF cave-ins.";
             _progressBar.Value = 0.0;
         }
     }
@@ -670,8 +735,12 @@ public partial class VoxelFractureProvingGround : Node3D
                 case Key.K:
                     CycleSharpening();
                     break;
+                case Key.X:
+                    ReseedWorld();
+                    break;
                 case Key.R:
                     GenerateFractureTestingTerrain();
+                    _cameraController.SetHeroPosition(_spawnPosition);
                     _excavationProgress = 0.0f;
                     _targetVoxelX = int.MinValue;
                     UpdateOverlayState(false, DfStrikeResultType.PlasticDeformation);
@@ -742,6 +811,7 @@ public partial class VoxelFractureProvingGround : Node3D
             if (!overlapsHero && VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit) == VoxelPlacementRules.PlacementVerdict.Valid)
             {
                 _voxelWorld.SetVoxel(px, py, pz, CoreVoxel.CreateSolid(_selectedMaterial, 293));
+                _heroArm?.TriggerSwing(0.14f);
                 var chunkMeshList = new List<ChunkMeshData>();
                 _voxelWorld.RemeshDirty(_mesher, chunkMeshList);
                 foreach (var mesh in chunkMeshList)
@@ -760,16 +830,27 @@ public partial class VoxelFractureProvingGround : Node3D
 
     private void ProcessAutomatedProofSequence()
     {
-        // Aim at pedestal block (2, BaseFloorY + 1, 0)
-        _targetVoxelX = 2;
-        _targetVoxelY = BaseFloorY + 1;
-        _targetVoxelZ = 0;
-        _targetMaterial = MaterialId.RockBasalt;
-        _targetHitNormal = new Vector3(1, 0, 0); // West face normal
+        // Real-seed raycast probe in front of camera
+        if (_targetVoxelX == int.MinValue && _cameraController?.Camera != null && _voxelWorld != null)
+        {
+            var cam = _cameraController.Camera;
+            var origin = new SVector3(cam.GlobalPosition.X, cam.GlobalPosition.Y, cam.GlobalPosition.Z);
+            var fwd = -cam.GlobalTransform.Basis.Z;
+            var dir = new SVector3(fwd.X, fwd.Y, fwd.Z);
+
+            if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 7.0f, out var hit))
+            {
+                _targetVoxelX = hit.VoxelX;
+                _targetVoxelY = hit.VoxelY;
+                _targetVoxelZ = hit.VoxelZ;
+                _targetMaterial = hit.Voxel.Material;
+                _targetHitNormal = new Vector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
+            }
+        }
 
         if (_autoCaptureFrameCountdown % 15 == 0 && _autoCaptureFrameCountdown > 15)
         {
-            // Deliver simulated strike with visible arm swing!
+            // Deliver simulated strike with visible arm swing on the real terrain!
             _heroArm.TriggerSwing(0.24f);
             _strikeSequenceNumber++;
             _totalStrikesDelivered++;

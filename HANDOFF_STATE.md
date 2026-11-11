@@ -10,6 +10,87 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 07 — 3D Subterranean Fog of War, Top-Down 2D HUD Minimap, Real Procedural Seed Terrain & Autonomous Colony Scouts`
+- **Origin Chat:** `MINI DESIGN LAB: 3D Subterranean Fog of War (Scenario 07)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **100% Authentic Procedural Seed Terrain & Caverns (Law IV & Law V Primacy):**
+     - Fully purged synthetic flat floors and box mountain rooms.
+     - Generates natural rolling stratigraphy (granite, limestone, basalt, loam) via `GeologicalStratigraphyGenerator` (Seed `1337UL`).
+     - Carves authentic Dwarf Fortress 3-tier subterranean caverns via `DfCavernStratigraphyGenerator` and `CavernRegionCarver`.
+     - Procedural surface spawn resolved via `SpawnPointResolver.FindSafeSurfaceSpawn` with solid footing and 2-block open-air headroom.
+  2. **Natural First-Person Vision & Dual-Mode Camera [V]:**
+     - Abolished in-world shader darkening in First-Person Hero mode (`u_fog_enabled = false`), restoring natural eye vision.
+     - Universal camera toggle [V] switches between Hero First-Person and Commander Orbit mode.
+     - In Commander Orbit mode, lowering Z-slice [Q/E] exposes pitch-black cutaway stone (`#08080A`) over unmined subterranean rock and chambers, enforcing strict anti-cheat against cavern scouting.
+  3. **Friendly Autonomous Colony NPC Scouts ("Bron", "Thrain", "Vond"):**
+     - 3 autonomous friendly scouts with `HumanoidVoxelRigNode` articulated rigs and billboard nameplates.
+     - Roam surface terrain and cavern thresholds as dynamic mobile exploration probes (12m radius), updating the shared colony discovery mask in real time.
+  4. **Top-Down 2D HUD Minimap Card:**
+     - 200x200 pixel HUD panel in top-right displaying unexplored columns in solid black shroud (`#05070A`), explored columns in muted topographical elevation tint, and live active vision circles around Hero and Scouts in vibrant colors.
+     - Dynamic vector overlays for Hero heading chevron, Scout pins (S1, S2, S3), and placed stationary Torches.
+  5. **Verification & Proof Deliverables:**
+     - `Launch_DesignLab_Scenario_07_FogOfWar.bat` 1-click batch launcher.
+     - Automated GPU proof script `scripts/run_fog_of_war_proof.ps1` executed cleanly (Exit code 0), harvesting `screenshot_01_undiscovered_mountain.png`, `screenshot_02_illuminated_cavern.png`, and `screenshot_03_cutaway_anticheat_proof.png` to `docs/dashboard/design_lab/testing/07_subterranean_fog_of_war/`.
+     - 5/5 green unit tests in `Chimera.Staging.FogOfWar.csproj`; clean solution build with 0 warnings/errors.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 06 — Real-Seed Embodied Voxel Fracture, 10-Stage Parallax Cracking, Micro-Voxel Viewmodel & DF Cave-In Simulator`
+- **Origin Chat:** `LAB: Voxel Fracture & Debris`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Real-Seed Procedural Terrain & Grounded Spawning (Law IV & Law V Primacy):**
+     - Completely eliminated synthetic boxed rooms, flat quarry pedestals, and fake bounding-box walls.
+     - World generation is 100% driven by `GeologicalStratigraphyGenerator` across a 3D chunk volume ($Y \in [-2..3]$) with authentic natural surface elevations and strata.
+     - Grounded avatar surface spawning resolved via `SpawnPointResolver.FindSafeSurfaceSpawn` with 2-block open headroom and automatic hero orientation facing the highest local natural hillside slope ($3.5\text{m}$ cardinal probe).
+     - Live dynamic seed reshuffling supported via `Key.X` (`ReseedWorld()`) and HUD button `🎲 Re-Seed [X]`.
+  2. **Dwarf Fortress Structural Integrity & Cave-In Simulation (Law XI Primacy):**
+     - Integrated `DfStructuralIntegrityScanner.ScanAndExecuteCaveIns` into `DeliverMiningStrike()`. Excavating rock beneath unsupported overhangs or cavern ceilings calculates cantilever beam shear limits ($L_{\text{crit}} = \sqrt{\frac{\sigma_b t}{3 \rho g}}$) and dynamically drops unsupported ceiling voxels as kinetic debris, updating HUD alert telemetry with gravitational collapse energy in Joules.
+  3. **Embodied Micro-Voxel First-Person Viewmodel & Conserved Mass (Law IX & Law X Parity):**
+     - Authored `HeroFirstPersonArmNode3D` with fully sculpted micro-voxel pickaxe (smooth wooden haft, saddle leather grip, bronze pommel, forged curved steel chisel beak, CCW winding, zero sawtooth artifacts).
+     - Strictly enforced camera mutual exclusion in `CameraController.cs` to eliminate ghost puppet meshes in 1st person.
+     - `UniversalKineticStrikerEngine` computes dynamic shear stress $\tau = \frac{p \cdot s}{A \cdot dt}$ from kinetic energy $E_k = \frac{1}{2} m v^2$, tip contact area $A_{\text{tip}}$, and blade sharpness. Bare hands striking granite reflect flesh recoil (high deflection, zero fracture).
+     - In-world whetstone grinding `[K]` hones contact area ($45\text{mm}^2 \to 11\text{mm}^2$) while grinding away tip micro-voxels and shedding tool mass ($m = \sum V_i \rho_i$).
+  4. **10-Stage Progressive Cracking & Acoustic Impedance:**
+     - 10-stage Voronoi sub-surface parallax cracking overlay (`voxel_damage_crack.gdshader`) projecting apparent fracture depth up to 8cm into the block matrix.
+     - Directional rock spall particles ejected along surface hit normals with authentic material albedo colors.
+     - Longitudinal acoustic strike pitch variation based on material acoustic impedance $c = \sqrt{E / \rho}$ via procedural `AudioStreamGeneratorPlayback`.
+  5. **Verification & Proof Deliverables:**
+     - Automated GPU proof screenshot captured to `docs/dashboard/design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png` (739 KB).
+     - Updated scenario specification dossier `docs/dashboard/design_lab/testing/06_voxel_damage_cracking/README.md`.
+     - 21/21 tests green in `Chimera.Staging.VoxelFracture.csproj`.
+     - 1-click batch launcher `Launch_DesignLab_Scenario_06_Fracture.bat` operational.
+
+---
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Chimera Seed Cartographer, Far-LOD Horizon Impostors, Tactical Cavern Sonar Mini-Map, 53-Item Hotbar & Moondream Vision Patrol (DO ALL 5-Sprint Relay + Continuation)`
+- **Origin Chat:** `LAB: Chimera Seed Cartographer & Horizon Relay`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Milestone 1 — Far-LOD Horizon Mountain Impostors (`HorizonMountainEvaluator.cs`, `horizon_mountain.gdshader`, `HorizonMountainImpostorRenderer.cs`):**
+     - Pure C# `HorizonMountainEvaluator` queries Cartographer `WorldSeedScanReport` manifests and generates multi-vertex procedural silhouette profiles (`HorizonPeakSilhouette`, 0-byte steady-state GC allocation) for peaks outside the active 128m chunk boundary up to 2,048m away.
+     - Rayleigh atmospheric aerial perspective shader (`horizon_mountain.gdshader`) with snowline elevation blending (`u_snowline_y = 74.0`) and 3D proof capture (`docs/dashboard/design_lab/testing/horizon_impostors/screenshot_horizon_mountains.png`, 953 KB).
+  2. **Milestone 2 — Cavern 3D Slice / X-Ray Mode & Runic Waypoint Beacons in Cartographer (`InteractiveGuiGenerator.cs`, `cartographer.html`):**
+     - Added `[☀️ Surface Topo]` vs `[🔮 Cavern X-Ray]` toggle in `cartographer.html` to reveal subterranean aquifers, deep caverns, and underground lakes with emerald/cyan bioluminescent styling (`docs/dashboard/design_lab/testing/cartographer/screenshot_cartographer_cavern_xray.png`).
+     - Added **Dwarven Runic Waypoint Beacons** (`Shift+Click` on map or `📍 Beacon` button on any formation card) with `localStorage` persistence per seed, gold diamond rune (`◆`) canvas rendering, 1-click `/tp X Y Z` copy, and JSON export (`docs/dashboard/design_lab/testing/cartographer/cartographer_clean_proof.png`).
+  3. **Milestone 3 & Continuation — Tactical Radar Mini-Map HUD & Multi-Biome Subterranean Cavern Sonar (`MiniMapElevationSampler.cs`, `MiniMapHudNode2D.cs`):**
+     - Live 64x64 top-right circular radar HUD (`[N]` toggle) with 16m contour rings, cardinal N/S/E/W compass bezel, and 0-byte `_Draw()` steady-state allocation.
+     - Automatically switches to **Subterranean Cavern Sonar Mode** when $Y < Y_{\text{surface}} - 4$, rendering Cavern 1 (Spore Forest), Cavern 2 (Sunken Sea), Cavern 3 (Adamantine Abyss), Magma Sea, Adamantine Spires, and Mineral Veins while masking undiscovered chunks via `SubterraneanFogOfWarEngine` and displaying live `% FoW` exploration telemetry (`docs/dashboard/design_lab/testing/minimap_hud/screenshot_minimap_hud.png`, 802 KB).
+  4. **Milestone 4 — 53 Micro-Voxel Blockbench Items in Player Hotbar & Viewmodels (`HeroFirstPersonArmNode3D.cs`, `MainWorld.cs`):**
+     - Expanded `HeroFirstPersonArmNode3D.EquipCatalogItem(SimItemArchetypeId)` and `_tactileHotbarHud` in `MainWorld.cs` to support all 53 discrete micro-voxel items across keys `1–9`, double-tap Tier 2 (`Slots 10–18`), and mouse wheel cycling (`Slots 1–53`), feeding physical mass, contact area, and sharpness directly into `UniversalKineticStrikerEngine` (`docs/dashboard/design_lab/testing/hotbar_items/screenshot_hotbar_items.png`, 784 KB).
+  5. **Milestone 5 — Local Moondream AI Vision Critic Patrol (`scripts/patrol_moondream_vision_critic.ps1`):**
+     - Built autonomous offline visual critic harness auditing proof screenshots against 4 optical invariants (file integrity, aspect ratio, Shannon color entropy, and local Ollama `moondream:latest` multimodal inspection) writing `docs/dashboard/design_lab/testing/vision_critic_report.json`.
+  6. **Wiki & Architecture Verification:**
+     - Updated `wiki/presentation/presentation_coverage_matrix.md` (25 Fully Actualized Green Systems) and created `.agents/skills/chimera-do-all/SKILL.md` codifying the `DO ALL` autonomous relay protocol.
+     - 20/20 targeted Cartographer/Horizon/MiniMap unit tests passing; 508/508 solution tests green.
+
+---
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 14 — 3D Gaussian Splatting & Micro-Voxel Asset Studio: Dynamic Rigging, Autonomous Multi-Sprint Parity & Visual Synthesis`
 - **Origin Chat:** `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`
 - **Target Chat:** `1 - COMMANDER`

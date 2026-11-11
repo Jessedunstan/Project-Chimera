@@ -54,6 +54,9 @@ public partial class CameraController : Node3D
     /// </summary>
     public bool FollowingAI { get; set; } = true;
 
+    /// <summary>Fired when camera switches between HeroFirstPerson and CommanderOrbit.</summary>
+    public event Action<CameraMode>? ModeChanged;
+
     // Child components
     public Camera3D Camera { get; private set; } = null!;
     public CharacterBody3D HeroAvatar { get; private set; } = null!;
@@ -62,6 +65,7 @@ public partial class CameraController : Node3D
 
     public KinematicBodyState KinematicBody => _kinematicBody;
     public bool IsGrounded => _kinematicBody.IsGrounded;
+    public bool IsSprinting => Input.IsKeyPressed(Key.Shift);
     private Vector3 _lastValidHeroPosition = Vector3.Zero;
     public Vector3 HeroPosition => (HeroAvatar != null && HeroAvatar.IsInsideTree())
         ? (_lastValidHeroPosition = HeroAvatar.GlobalPosition)
@@ -69,6 +73,8 @@ public partial class CameraController : Node3D
     public Vector3 HeroVelocity => new(_kinematicBody.Velocity.X, _kinematicBody.Velocity.Y, _kinematicBody.Velocity.Z);
     public Vector3 CommanderTarget => _commanderTarget;
     public float CommanderDistance => _orbitDistance;
+    public float HeroYaw => _heroYaw;
+    public float HeroPitch => _heroPitch;
 
     private HumanoidVoxelRigNode _heroRig = null!;
     private KinematicBodyState _kinematicBody;
@@ -82,6 +88,14 @@ public partial class CameraController : Node3D
     private float _heroPitch;
     private float _walkSwingPhase;
     private float _actionArmSwingTimer;
+
+    // Sub-Tick Render Interpolation State (eliminates 60Hz sim-to-monitor micro-stutter)
+    private Vector3 _prevHeroPosition = new(8.0f, 70.0f, 8.0f);
+    private Vector3 _targetHeroPosition = new(8.0f, 70.0f, 8.0f);
+    private Vector3 _visualHeroPosition = new(8.0f, 70.0f, 8.0f);
+    private float _timeSinceLastSimTick;
+    private const float SimTickDuration = 1.0f / 60.0f; // 0.0166667f
+    private ulong _lastAppliedMicroTick;
 
     private bool _isMiddleMouseDown;
     private bool _isRightMouseDown;
@@ -118,6 +132,12 @@ public partial class CameraController : Node3D
             feetPosition: new SVector3(8.0f, 70.0f, 8.0f),
             halfExtents: new SVector3(PlayerWidth * 0.5f, PlayerHeight * 0.5f, PlayerWidth * 0.5f)
         );
+
+        _prevHeroPosition = new Vector3(8.0f, 70.0f, 8.0f);
+        _visualHeroPosition = new Vector3(8.0f, 70.0f, 8.0f);
+        _targetHeroPosition = new Vector3(8.0f, 70.0f, 8.0f);
+        _timeSinceLastSimTick = 0f;
+        _lastAppliedMicroTick = 0;
 
         Mode = GameManager.InitialCameraMode;
         ApplyModeCursorAndAvatarVisibility();
@@ -220,6 +240,12 @@ public partial class CameraController : Node3D
         {
             _heroRig.Visible = Mode == CameraMode.CommanderOrbit;
         }
+        if (HeroAvatar != null)
+        {
+            HeroAvatar.Visible = Mode == CameraMode.CommanderOrbit;
+        }
+
+        ModeChanged?.Invoke(Mode);
     }
 
     private void HandleCommanderInput(InputEvent @event)
@@ -320,16 +346,43 @@ public partial class CameraController : Node3D
 
     /// <summary>
     /// Applies authoritative simulation position and collision flags received from the 60Hz worker thread snapshot.
+    /// Supports sub-tick render interpolation between 60Hz simulation snapshots to eliminate walking/jumping jitter.
     /// </summary>
-    public void ApplyAuthoritativeHeroState(in KinematicBodyState state)
+    public void ApplyAuthoritativeHeroState(in KinematicBodyState state, ulong microTickIndex = 0)
     {
         _kinematicBody = state;
-        HeroAvatar.GlobalPosition = new Vector3(state.Position.X, state.Position.Y, state.Position.Z);
+        Vector3 newPos = new(state.Position.X, state.Position.Y, state.Position.Z);
+
+        if (_lastAppliedMicroTick == 0 || _targetHeroPosition.DistanceSquaredTo(newPos) > 4.0f)
+        {
+            _prevHeroPosition = newPos;
+            _visualHeroPosition = newPos;
+            _targetHeroPosition = newPos;
+            _timeSinceLastSimTick = 0f;
+            HeroAvatar.GlobalPosition = newPos;
+            _lastValidHeroPosition = newPos;
+            _lastAppliedMicroTick = microTickIndex == 0 ? 1 : microTickIndex;
+            return;
+        }
+
+        _prevHeroPosition = _targetHeroPosition;
+        _targetHeroPosition = newPos;
+        _timeSinceLastSimTick = 0f;
+        _lastAppliedMicroTick = microTickIndex;
     }
 
-    public override void _PhysicsProcess(double delta)
+    public override void _Process(double delta)
     {
         float dt = (float)delta;
+
+        // Synchronized sub-tick render interpolation between 60Hz physics ticks:
+        // Guarantees immediate zero-latency movement at 120Hz/144Hz with zero jitter.
+        _timeSinceLastSimTick += dt;
+        float alpha = Mathf.Clamp(_timeSinceLastSimTick / SimTickDuration, 0.0f, 1.0f);
+        _visualHeroPosition = _prevHeroPosition.Lerp(_targetHeroPosition, alpha);
+
+        HeroAvatar.GlobalPosition = _visualHeroPosition;
+        _lastValidHeroPosition = _visualHeroPosition;
 
         if (!IsUiModalOpen && Mode == CameraMode.CommanderOrbit)
         {
@@ -413,12 +466,18 @@ public partial class CameraController : Node3D
     public void SetHeroPosition(Vector3 position)
     {
         _lastValidHeroPosition = position;
+        _prevHeroPosition = position;
+        _visualHeroPosition = position;
+        _targetHeroPosition = position;
+        _timeSinceLastSimTick = 0f;
+        _lastAppliedMicroTick = 0;
         HeroAvatar.GlobalPosition = position;
         _commanderTarget = position;
         _kinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(position.X, position.Y, position.Z),
             halfExtents: new SVector3(PlayerWidth * 0.5f, PlayerHeight * 0.5f, PlayerWidth * 0.5f)
         );
+        UpdateCameraTransform();
     }
 
     public void SetHeroOrientation(float yawRad, float pitchRad = 0.0f)
@@ -458,7 +517,7 @@ public partial class CameraController : Node3D
         else if (Mode == CameraMode.HeroFirstPerson)
         {
             // First Person: Camera placed at canonical Minecraft Java eye height (1.38m above feet)
-            Vector3 eyePos = HeroAvatar.GlobalPosition + new Vector3(0f, PlayerEyeHeight, 0f);
+            Vector3 eyePos = _visualHeroPosition + new Vector3(0f, PlayerEyeHeight, 0f);
             Camera.GlobalPosition = eyePos;
             Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
         }

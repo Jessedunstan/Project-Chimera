@@ -38,16 +38,22 @@ public static class VoxelToolMeshBuilder
             byte b = (byte)(v.ColorRgba & 0xFF);
             Color baseColor = new(r / 255.0f, g / 255.0f, b / 255.0f);
 
-            // 6 Faces of the micro-voxel cube
+            // 6 Faces of the micro-voxel cube with strict Counter-Clockwise (CCW) front-facing winding
             // Top (+Y)
-            AddFace(surfaceTool, center, halfSize,
-                new Vector3(-1,  1, -1), new Vector3( 1,  1, -1), new Vector3( 1,  1,  1), new Vector3(-1,  1,  1),
-                Vector3.Up, baseColor * TopShadeMult);
+            if ((v.Flags & 0x10) == 0)
+            {
+                AddFace(surfaceTool, center, halfSize,
+                    new Vector3(-1,  1,  1), new Vector3( 1,  1,  1), new Vector3( 1,  1, -1), new Vector3(-1,  1, -1),
+                    Vector3.Up, baseColor * TopShadeMult);
+            }
 
             // Bottom (-Y)
-            AddFace(surfaceTool, center, halfSize,
-                new Vector3(-1, -1,  1), new Vector3( 1, -1,  1), new Vector3( 1, -1, -1), new Vector3(-1, -1, -1),
-                Vector3.Down, baseColor * BottomShadeMult);
+            if ((v.Flags & 0x20) == 0)
+            {
+                AddFace(surfaceTool, center, halfSize,
+                    new Vector3(-1, -1, -1), new Vector3( 1, -1, -1), new Vector3( 1, -1,  1), new Vector3(-1, -1,  1),
+                    Vector3.Down, baseColor * BottomShadeMult);
+            }
 
             // Front (+Z)
             AddFace(surfaceTool, center, halfSize,
@@ -70,7 +76,7 @@ public static class VoxelToolMeshBuilder
                 Vector3.Left, baseColor * SideShadeMult);
         }
 
-        surfaceTool.GenerateNormals();
+        // Retain crisp, authentic discrete per-face flat normals (Do NOT smooth with GenerateNormals!)
         return surfaceTool.Commit();
     }
 
@@ -90,7 +96,7 @@ public static class VoxelToolMeshBuilder
         Vector3 p2 = center + new Vector3(c2.X * halfSize.X, c2.Y * halfSize.Y, c2.Z * halfSize.Z);
         Vector3 p3 = center + new Vector3(c3.X * halfSize.X, c3.Y * halfSize.Y, c3.Z * halfSize.Z);
 
-        // Quad triangles: (0, 1, 2) and (0, 2, 3)
+        // Counter-Clockwise (CCW) front-facing winding for Godot ArrayMesh
         st.AddVertex(p0);
         st.AddVertex(p1);
         st.AddVertex(p2);
