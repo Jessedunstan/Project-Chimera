@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "1.7.0",
-    "lastUpdated":  "2026-11-11T02:40:00+13:00",
+    "version":  "1.7.2",
+    "lastUpdated":  "2026-11-11T19:05:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  8,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "689/689",
+                             "verifiedTests":  "690/690",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,7 +29,7 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Ingested Scenario 11 (12-Byte Continuous Voxel Slider Architecture, Smooth Hydrology & Continuous Voxel Volume) into Chimera.Core, resolved Master Specimen Hub presentation build & LookAt scene tree errors, eliminated walk/jump camera micro-jitter via sub-tick render interpolation, and verified 689/689 passing tests (100% green)",
+                                                        "lastActiveTurn":  "Integrated Chimera Seed Cartographer formation scanner into Chimera.Core.Macro.Geology, added zero-alloc LandmarkChunkEntry predictive pre-caching to VoxelChunkStreamer, wired asynchronous background landmark registration into MainWorld.cs, archived Scenario 14 (3D Gaussian Splatting & Micro-Voxel Asset Studio), and verified 709/709 passing tests (100% green)",
                                                         "currentFocus":  "Tactile Block Selection Highlight, Progressive Crack Stages, Hero First-Person Arm Kinematics, and Automated Vision Critic Patrol",
                                                         "immediateNextSteps":  [
                                                                                    "Priority B: Wire MiningOverlayNode3D, HeroFirstPersonArmNode3D, and voxel_damage_crack.gdshader into MainWorld.cs for tactile mining feedback and progressive crack stages",
@@ -85,11 +85,12 @@
                               "Stream-7-Skill-Up-Hub":  {
                                                             "name":  "Skill-Up Hub — Meta-Architecture, Skills, \u0026 Capability Orchestrator",
                                                             "ownerChat":  "3 - SKILL UP \u0026 WATCHDOG",
-                                                            "lastActiveTurn":  "Autonomous Watermarked Blunder Harvester operational (scripts/harvest_chat_blunders.ps1), Foresight Ledger Incidents #039-#043 ingested, Scenario 12 Geothermal Geyser integrated with verified headless proof capture, and 667/667 tests passing green across 13 assemblies",
+                                                            "lastActiveTurn":  "Autonomous Watermarked Blunder Harvester operational, Incidents #044-#052 codified into PREEMPTIVE_FORESIGHT_LEDGER.md (52/52 processed, 30 active invariants), 2 new architecture regression gates added in ContractsAndArchitectureTests.cs, living wiki recompiled to 63 pages with presentation coverage matrix updated, and 690/690 tests passing green across 13 assemblies",
                                                             "currentFocus":  "Continuous blunder harvesting, rules-diet preservation (AGENTS.md <= 20KB / <120 lines), and automated AST architectural gates",
                                                             "immediateNextSteps":  [
                                                                                        "Step SU-9: Maintain watermarked transcript blunder sweeps on bootstrap",
-                                                                                       "Step SU-10: Audit and prevent rules-diet creep and scenario index collisions"
+                                                                                       "Step SU-10: Audit and prevent rules-diet creep and scenario index collisions",
+                                                                                       "Step SU-11: Synchronize extended historical rationales in RULES_REFERENCE.md"
                                                                                    ],
                                                             "activeInvariants":  "Zero Paper-Only Rules (every skill backed by executable xUnit or PowerShell gate), Zero Core/Presentation file lock collisions, Playable Game Value First"
                                                         },
