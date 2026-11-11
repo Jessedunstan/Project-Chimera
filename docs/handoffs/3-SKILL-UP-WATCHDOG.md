@@ -2,8 +2,8 @@
 Owns: AGENTS.md, .agents/skills/, docs/, wiki/, scripts/. Does not write game code.
 Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPTIVE_FORESIGHT_LEDGER.md, docs/CHAT_ROSTER.md, this file.
 
-## Status (as of 2026-11-11 18:55)
-- Tests: 690/690 PASSING across all 13 assemblies (100% green: 480/480 in Chimera.Tests, 72/72 in DF, 35/35 in VoxelTexturing, 21/21 in VoxelFracture, 18/18 in RimWorldPsychology, 17/17 in UnifiedPhysics, 14/14 in AssetStudio, 14/14 in RainWorldEcology, 11/11 in ContinuousVoxelSliders, 9/9 in CavernFlora, 5/5 in SubterraneanFauna, 5/5 in FogOfWar, 3/3 in GeothermalGeyser); Godot 4.7.2 headless boot exit code 0.
+## Status (as of 2026-11-12 05:22)
+- Tests: 765/765 PASSING across all 15 assemblies (100% green: 507/507 in Chimera.Tests, 72/72 in DF, 42/42 in VoxelTexturing, 21/21 in VoxelFracture, 19/19 in AssetStudio, 18/18 in RimWorldPsychology, 17/17 in UnifiedPhysics, 14/14 in RainWorldEcology, 13/13 in ContinuousVoxelSliders, 11/11 in MacroGeometry, 9/9 in CavernFlora, 8/8 in ThermalThermodynamics, 5/5 in SubterraneanFauna, 5/5 in FogOfWar, 3/3 in GeothermalGeyser); Godot 4.7.2 headless boot exit code 0.
 - Task 1 (Rules Budget & Invariant Density): COMPLETED. AGENTS.md maintained at 119 lines (19,059 bytes, <= 20 KB budget and < 120 lines standard); full unabridged documentation preserved in docs/RULES_REFERENCE.md; UTF-8 BOM enforced.
 - Task 2 (Programmatic Architecture Test Gate): COMPLETED. RepositoryIntegrity_RulesDietAndHandoffBudgetsEnforced, WorkspaceSkills_AllSkillFrontmatters_AreSyntacticallyValidYamlAndDelimited, VoxelTerrainShader_MustUseCullBackAndDepthDrawOpaque, and SpatialShaders_FragmentProcessor_MustNeverContainEarlyReturn active in src/Chimera.Tests/ContractsAndArchitectureTests.cs.
 - Task 3 (Ledger Ingestion): COMPLETED. Ingested Incidents #001-#052 in docs/PREEMPTIVE_FORESIGHT_LEDGER.md (52/52 processed, 0 pending, 30 active invariants).
@@ -24,6 +24,7 @@ Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPT
 - Task 18 (Living Wiki Synchronization & Coverage Matrix Expansion): COMPLETED. Updated wiki/presentation/presentation_coverage_matrix.md with Sim-Item Registry (55 item archetypes) and Minecraft Command Chat; recompiled 63 living wiki pages into wiki/index.html (690/690 tests green).
 - Task 19 (Pre-Suggestion Deduplication & Incident #053): COMPLETED. Codified Incident #053 (Reflexive Menu Suggestion vs. Pre-Flight Deduplication & Existing-Feature Audit Mandate) into docs/PREEMPTIVE_FORESIGHT_LEDGER.md (53/53 processed, 0 pending, 31 active invariants). Detected active in-flight Core work in src/Chimera.Core/Macro/Flora/ (LastWriteTime < 5m) and respected 3-Chat lane boundaries.
 - Task 20 (Deduplication Guardrails & Automated Skill Gate): COMPLETED. Codified Pre-Suggestion Deduplication Mandate across AGENTS.md §3 & §4, .agents/skills/chimera-prompt-router/SKILL.md, and added automated assertion into scripts/audit_tactile_and_transcript_skills.ps1 and ContractsAndArchitectureTests.cs. AGENTS.md verified at 119 lines, 20,006 bytes (<= 20 KB limit satisfied).
+- Task 21 (Autonomous Refresh & Harvest Pass): COMPLETED. Executed full blunder harvest sweep across 22 transcripts (updated docs/PENDING_BLUNDERS_INGEST.md), verified non-incremental clean build (dotnet build Chimera.sln --no-incremental) and confirmed 765/765 tests passing across all 15 assemblies with Godot headless boot exit code 0. Updated docs/STUDIO_RADAR.json.
 
 ## Standing task queue
 1. [DONE] Rules codification: AGENTS.md (86 lines, 10.2 KB); full reference in docs/RULES_REFERENCE.md §4.

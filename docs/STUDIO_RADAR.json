@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-11-12T03:22:00+13:00",
+  "lastUpdated": "2026-11-12T05:22:00+13:00",
   "studioChats": {
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
@@ -15,9 +15,9 @@
     },
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
-      "status": "Active",
-      "currentFocus": "745/745 tests green across 14 assemblies, living wiki compiled with updated badge",
-      "activeFiles": ["wiki/index.html", "docs/STUDIO_RADAR.json"]
+      "status": "Active & Verified",
+      "currentFocus": "765/765 tests green across 15 assemblies, blunder harvest sweep processed 22 transcripts, Pre-Suggestion Deduplication Mandate active, Godot headless boot exit code 0",
+      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/STUDIO_RADAR.json", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md"]
     },
     "4 - ASSET STUDIO": {
       "role": "Micro-Voxel Anatomy & Pixel Artistry",
