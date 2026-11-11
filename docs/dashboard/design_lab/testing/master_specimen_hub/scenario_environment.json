@@ -1,0 +1,48 @@
+{
+  "scenario_id": "master_specimen_hub",
+  "title": "Master Specimen Hub & Living Menagerie",
+  "category": "Living Menagerie & Terrarium Observation Facility",
+  "world_seed": 1337,
+  "elevation_layer": "Cavern Layer 1 (Y=12 to 25)",
+  "geology": {
+    "floor_material": "Granite Bedrock (MatGranite)",
+    "wall_strata": "Sedimentary Limestone (MatLimestone) & Basalt Intrusion (MatBasalt)",
+    "water_basin": "Cavern Silt Channel (MatSoilDirt + 0..7 Pressurized Hydrology)"
+  },
+  "containment_cells": [
+    {
+      "cell_id": 1,
+      "name": "Tank 1: Subterranean Troglodyte Eco",
+      "dimensions_voxels": [10, 8, 10],
+      "contents": "Active Troglodyte climber/swimmer, Tower Cap fungal tree, water canal with silt floor",
+      "simulation_subsystems": ["RainWorldEcology", "Buoyancy", "ClimbingIK"]
+    },
+    {
+      "cell_id": 2,
+      "name": "Tank 2: Humanoid Anatomical Suite",
+      "dimensions_voxels": [10, 8, 10],
+      "contents": "Human, High Elf, Dwarf, and Goblin live breathing specimens on limestone pedestals with dynamic morphing",
+      "simulation_subsystems": ["AssetStudio", "ContinuousMorphEvaluator", "TwoBoneAnalyticalIk"]
+    },
+    {
+      "cell_id": 3,
+      "name": "Tank 3: Cavern Flora Vivarium",
+      "dimensions_voxels": [10, 8, 10],
+      "contents": "Plump Helmet cluster on moist mud silt, bioluminescent spore cloud particle emitter",
+      "simulation_subsystems": ["CavernFlora", "SporeDispersal"]
+    },
+    {
+      "cell_id": 4,
+      "name": "Tank 4: Geothermal Caldera",
+      "dimensions_voxels": [10, 8, 10],
+      "contents": "Basalt magma basin, volcanic heat glow, high-pressure steam geyser vent plume",
+      "simulation_subsystems": ["GeothermalGeyser", "ThermalAtmosphere"]
+    }
+  ],
+  "controls": {
+    "locomotion": "WASD walk, Space jump, Shift sprint",
+    "camera": "[V] / [F5] Universal camera swap (First-Person Walkway <-> Orbit)",
+    "hotbar": "[1] Diagnostic Bio-Scanner, [2] Surgical Scalpel, [3] Flashlight, [4] Nutrient Dispenser",
+    "stimuli": "[F1-F4] Water surge, Morph focus, Spore burst, Steam eruption"
+  }
+}

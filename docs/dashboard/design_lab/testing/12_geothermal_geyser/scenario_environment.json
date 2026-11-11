@@ -1,0 +1,35 @@
+﻿{
+    "scenarioId":  "scenario_12_geothermal_geyser",
+    "name":  "Geothermal Geysers \u0026 High-Pressure Steam Eruption",
+    "feature":  "GeothermalGeyser",
+    "dimensions":  {
+                       "x":  16,
+                       "y":  16,
+                       "z":  16
+                   },
+    "initialState":  {
+                         "groundFloor":  {
+                                             "material":  "MatGranite",
+                                             "elevationY":  0
+                                         },
+                         "testChamber":  {
+                                             "min":  [
+                                                         4,
+                                                         1,
+                                                         4
+                                                     ],
+                                             "max":  [
+                                                         12,
+                                                         8,
+                                                         12
+                                                     ],
+                                             "wallMaterial":  "MatLimestone",
+                                             "roofMaterial":  "MatBasalt"
+                                         }
+                     },
+    "expectedOutcomes":  {
+                             "zeroSteadyStateAllocations":  true,
+                             "maxTickLatencyMs":  1,
+                             "deterministicVerification":  true
+                         }
+}

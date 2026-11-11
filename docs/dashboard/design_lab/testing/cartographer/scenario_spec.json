@@ -1,0 +1,9 @@
+{
+  "scenario_id": "cartographer",
+  "title": "Chimera Seed Cartographer & Geological Formation Finder",
+  "category": "Tools & WorldGen",
+  "seed": 1337,
+  "radius_chunks": 16,
+  "verified": true,
+  "proof_file": "cartographer_clean_proof.png"
+}

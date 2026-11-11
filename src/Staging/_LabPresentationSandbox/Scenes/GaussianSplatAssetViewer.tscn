@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://bchimeragaussiansplatassetviewer"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/GaussianSplatAssetViewer.cs" id="1_splat_viewer"]
+
+[node name="GaussianSplatAssetViewer" type="Node3D"]
+script = ExtResource("1_splat_viewer")

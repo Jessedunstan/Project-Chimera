@@ -1,25 +1,35 @@
 @echo off
-title Project Chimera - Design Lab Scenario 01 Proving Ground
-echo ===================================================================
-echo   PROJECT CHIMERA -- DESIGN LAB 3D PROVING GROUND
-echo   Scenario 01: Dual Dam Blowout (4m Water Head vs Dirt & Granite)
-echo ===================================================================
+setlocal
+cd /d "%~dp0"
+title Project Chimera - Design Lab Scenario 01: Dual Dam Blowout (Grand Lacustrine Lake & Canyon Spillway)
+echo =====================================================================
+echo  Project Chimera: Design Lab 3D Proving Ground
+echo  Scenario 01: Dual Dam Blowout (Grand Lacustrine Lake & Canyon Spillway)
+echo  (Real Infinite-Seed 1337UL - Authentic Terrain & Whole-World Physics)
+echo =====================================================================
 echo.
-echo Launching Godot directly into Scenes/DesignLabWorld.tscn...
-echo Controls:
-echo   [Left-Click]  Delete / Mine targeted voxel (water flows into hole naturally!)
-echo   [Right-Click] Build / Place selected material (holds back or channels water)
-echo   [1 - 6]       Hotbar: 1:Granite 2:Dirt 3:Wood 4:Basalt 5:Limestone 6:Water
-echo   [P]           Pause / Resume continuous 10Hz fluid simulation
-echo   [R]           Reset dam & refill reservoir
-echo   [W/A/S/D]     First-person movement
-echo   [SPACE]       Jump
-echo   [Shift]       Sprint
-echo   [F12]         Save proof screenshot
-echo   [F5]          Toggle Hero / Commander camera
-echo   [ESC]         Toggle mouse cursor
+echo Standard Avatar Controls (Law VIII):
+echo   [Click Viewport]  Capture mouse freelook (ESC to release cursor)
+echo   [W, A, S, D]      Avatar Locomotion (Walk / Run through real terrain)
+echo   [Space]           Jump (authentic gravity & ground clearance)
+echo   [Shift]           Sprint (2.5x speed)
+echo   [Left-Click]      Mine / strike block (10-stage physical crack progression)
+echo   [Right-Click]     Place selected voxel from hotbar
+echo   [1 - 9]           Select Hotbar slot (Mouse wheel to cycle)
+echo   [V] / [F5]        Toggle Camera: Hero First-Person / Commander Orbit
+echo   [T] / [/]         Command Chat (Press [Down Arrow] for categorized menu)
+echo   [P]               Pause / unpause simulation
+echo   [F12]             Capture High-Resolution Proof Screenshot
 echo.
 
-set PATH=%PATH%;C:\Users\para-\chimera_tools\godot;C:\Users\para-\chimera_tools\dotnet
-cd /d "%~dp0src\Chimera.Presentation.Godot"
-"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path "%~dp0src\Chimera.Presentation.Godot" Scenes/DesignLabWorld.tscn
+set "PATH=C:\Users\para-\chimera_tools\dotnet;C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64;%PATH%"
+set "GODOT_BIN=C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sync_lab_sandbox.ps1" -Build -Scene "InfiniteSeedLabWorld.tscn"
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Sandbox sync or build failed!
+    pause
+    exit /b %ERRORLEVEL%
+)
+
+"%GODOT_BIN%" --path "%~dp0src\Staging\_LabPresentationSandbox" "res://Scenes/InfiniteSeedLabWorld.tscn" --scenario 01_hydrology %*

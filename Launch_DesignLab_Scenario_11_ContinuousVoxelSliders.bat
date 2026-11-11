@@ -1,24 +1,35 @@
 @echo off
-title Project Chimera - Design Lab Scenario 11: Continuous Voxel Sliders
-echo ===================================================================
-echo   PROJECT CHIMERA -- DESIGN LAB 3D PROVING GROUND
-echo   Scenario 11: 12-Byte Continuous Voxel Slider Architecture,
-echo   Smooth Hydrology & Isolated Lab Presentation Sandbox
-echo ===================================================================
+setlocal
+cd /d "%~dp0"
+title Project Chimera - Design Lab Scenario 11: Continuous Voxel Sliders (Moisture, Turf, Gravel)
+echo =====================================================================
+echo  Project Chimera: Design Lab 3D Proving Ground
+echo  Scenario 11: Continuous Voxel Sliders (Moisture, Turf, Gravel)
+echo  (Real Infinite-Seed 1337UL - Authentic Terrain & Whole-World Physics)
+echo =====================================================================
 echo.
-echo Launching isolated Godot sandbox: Scenes/ContinuousVoxelSlidersProvingGround.tscn...
-echo Controls:
-echo   [W/A/S/D]     Camera locomotion
-echo   [F12]         Save proof screenshot
-echo   [ESC]         Toggle mouse cursor
+echo Standard Avatar Controls (Law VIII):
+echo   [Click Viewport]  Capture mouse freelook (ESC to release cursor)
+echo   [W, A, S, D]      Avatar Locomotion (Walk / Run through real terrain)
+echo   [Space]           Jump (authentic gravity & ground clearance)
+echo   [Shift]           Sprint (2.5x speed)
+echo   [Left-Click]      Mine / strike block (10-stage physical crack progression)
+echo   [Right-Click]     Place selected voxel from hotbar
+echo   [1 - 9]           Select Hotbar slot (Mouse wheel to cycle)
+echo   [V] / [F5]        Toggle Camera: Hero First-Person / Commander Orbit
+echo   [T] / [/]         Command Chat (Press [Down Arrow] for categorized menu)
+echo   [P]               Pause / unpause simulation
+echo   [F12]             Capture High-Resolution Proof Screenshot
 echo.
 
 set "PATH=C:\Users\para-\chimera_tools\dotnet;C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64;%PATH%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sync_lab_sandbox.ps1" -Build -Scene "ContinuousVoxelSlidersProvingGround.tscn"
+set "GODOT_BIN=C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sync_lab_sandbox.ps1" -Build -Scene "InfiniteSeedLabWorld.tscn"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Sandbox sync or build failed!
     pause
     exit /b %ERRORLEVEL%
 )
 
-"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path "%~dp0src\Staging\_LabPresentationSandbox" "res://Scenes/ContinuousVoxelSlidersProvingGround.tscn" %*
+"%GODOT_BIN%" --path "%~dp0src\Staging\_LabPresentationSandbox" "res://Scenes/InfiniteSeedLabWorld.tscn" --scenario 11_sliders %*

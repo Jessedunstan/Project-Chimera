@@ -43,19 +43,19 @@ The proving ground drops the player directly into a real-seed (`seed: 1337UL`) s
 - **Brittle Overhang ($Y = 21$):** Basalt rock overhang positioned directly above the contact zone.
 - **Observation Overlook ($Y = 22$):** Elevated granite viewing platform with 100% line of sight across the entire caldera.
 
-### In-Game Controls
-- **`[SPACE]`**: Blow Sluice Gate (releases elevated water cascade directly into the boiling magma pool).
+### In-Game Controls (Law VIII & IX Compliant)
+- **`[SPACE]`**: Strictly JUMP (Locomotion Jump Kinematics).
+- **`[Left-Click]`**: Tool Strike / Mine block with embodied 3D pickaxe (Law IX). Mining the granite barrier breach blocks releases the reservoir water cascade in-world!
+- **`[Right-Click]`**: Place selected material from hotbar.
+- **`[1 - 6]`**: Hotbar palette (Granite, Basalt, Obsidian, Magma, Water, Sand).
 - **`[S]`**: Toggle Slow-Motion mode (0.2x speed) for high-fidelity physical observation of fluid pouring and obsidian quenching.
 - **`[.]`**: Single-step simulation tick forward by 1 tick (when paused).
 - **`[P]`**: Pause / Resume continuous geothermal & hydrology simulation.
-- **`[M]`**: Spawn Magma at targeted cursor voxel ($T = 1,350\text{ K}$).
-- **`[W]`**: Spawn Water at targeted cursor voxel ($T = 293\text{ K}$, depth 7).
-- **`[R]`**: Rebuild caldera, magma pool & granite sluice gate.
+- **`[F3]`**: Toggle comprehensive Minecraft-style F3 Diagnostic HUD with real-time FPS and frametimes.
+- **`[V]`**: Swap between Hero First-Person view (with embodied arm & tool) and Commander Orbit perspective.
+- **`[R]`**: Rebuild caldera, magma pool & granite sluice barrier.
 - **`[TAB]`**: Switch to Scenario 02: Loose Debris Proving Ground.
-- **`[Left-Click]`**: Mine targeted voxel.
-- **`[Right-Click]`**: Place selected voxel from hotbar.
-- **`[1 - 6]`**: Hotbar palette (Granite, Basalt, Obsidian, Magma, Water, Sand).
-- **`[W/A/S/D]`**: First-person hero movement (sprint with Shift, jump with Space).
+- **`[W/A/S/D]`**: Hero movement (sprint with Shift).
 - **`[F12]`**: Capture proof screenshot to testing dossier.
 - **`[ESC]`**: Release / recapture mouse cursor.
 

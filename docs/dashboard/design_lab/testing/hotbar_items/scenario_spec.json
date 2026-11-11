@@ -1,0 +1,7 @@
+{
+  "scenario_id": "hotbar_items",
+  "title": "53 Micro-Voxel Items & Hotbar Viewmodels",
+  "category": "Presentation & Assets",
+  "description": "Tactile 9-slot hotbar HUD with Tier 2 double-tap access and 53 authentic micro-voxel 3D viewmodel meshes equipped directly into the avatar's hand.",
+  "command": "Launch_DesignLab_Scenario_Hotbar.bat"
+}

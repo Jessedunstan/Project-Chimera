@@ -1,0 +1,6 @@
+﻿[gd_scene load_steps=2 format=3 uid="uid://bchimerageothermal_geyser"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/GeothermalGeyserProvingGround.cs" id="1_geothermal_geyser"]
+
+[node name="GeothermalGeyserProvingGround" type="Node3D"]
+script = ExtResource("1_geothermal_geyser")

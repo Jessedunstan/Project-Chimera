@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <rect width="120" height="120" rx="12" fill="#0c1424"/>
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e3a5f"/>
+      <stop offset="100%" stop-color="#4a7c9b"/>
+    </linearGradient>
+    <linearGradient id="mtnGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="35%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+  </defs>
+  <!-- Distant Mountain Peak 1 -->
+  <polygon points="60,28 88,96 32,96" fill="url(#mtnGrad)"/>
+  <polygon points="60,28 88,96 60,96" fill="#1e293b" opacity="0.35"/>
+  <!-- Distant Mountain Peak 2 (Foreground Left) -->
+  <polygon points="36,45 64,104 8,104" fill="#475569"/>
+  <!-- Distant Mountain Peak 3 (Foreground Right) -->
+  <polygon points="84,52 112,104 56,104" fill="#3b4d61"/>
+  <!-- Snow Cap Highlight -->
+  <polygon points="60,28 68,48 60,44 52,48" fill="#f8fafc"/>
+  <!-- Atmospheric Horizon Haze Band -->
+  <rect x="0" y="92" width="120" height="28" fill="#38bdf8" opacity="0.18"/>
+</svg>

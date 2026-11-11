@@ -1,0 +1,14 @@
+{
+  "id": "horizon_impostors",
+  "title": "Far-LOD Horizon Mountain Impostors",
+  "category": "Visual Fidelity & Spatial Streaming",
+  "summary": "MultiMesh-based low-poly mountain silhouette system projecting distant mountain spires and peaks beyond the 8-chunk voxel streaming boundary.",
+  "status": "Verified Green",
+  "coreComponents": [
+    "Chimera.Core.Macro.Geology.HorizonMountainEvaluator",
+    "Chimera.Core.Macro.Geology.GeologicalFormationScanner",
+    "Chimera.Presentation.Godot.Voxel.HorizonMountainImpostorRenderer",
+    "src/Chimera.Presentation.Godot/Shaders/horizon_mountain.gdshader"
+  ],
+  "verificationCommand": "powershell -ExecutionPolicy Bypass -File scripts/run_horizon_impostors_proof.ps1"
+}

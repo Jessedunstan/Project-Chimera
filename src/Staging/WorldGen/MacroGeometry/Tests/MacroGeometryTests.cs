@@ -271,4 +271,32 @@ public class MacroGeometryTests
 
         Assert.Equal(0L, deltaAlloc);
     }
+
+    [Fact]
+    public void MacroGeometryVolumeGenerator_SeaLevelBasin_GeneratesAuthenticLiquidWaterVoxels()
+    {
+        var generator = new MacroGeometryVolumeGenerator(1337UL);
+        
+        // Find a coordinate where surface elevation is below sea level (40.0m)
+        bool tested = false;
+        for (int x = -500; x <= 500; x += 25)
+        {
+            var sample = generator.NoiseEngine.SampleTerrainAt(x, 0);
+            if (sample.SurfaceElevation < 38.0f)
+            {
+                int surfaceY = (int)MathF.Floor(sample.SurfaceElevation);
+                int waterY = surfaceY + 1; // within sea level water column
+                if (waterY <= 40)
+                {
+                    var voxel = generator.GenerateVoxelAt(x, waterY, 0, null, 0, 0);
+                    Assert.Equal(MaterialId.LiquidWater, voxel.Material);
+                    Assert.True(voxel.FluidVolume > 0, "FluidVolume must be greater than zero");
+                    tested = true;
+                    break;
+                }
+            }
+        }
+
+        Assert.True(tested, "Must have tested at least one sub-sea-level oceanic basin coordinate");
+    }
 }

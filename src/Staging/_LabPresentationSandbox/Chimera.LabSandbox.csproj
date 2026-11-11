@@ -16,11 +16,14 @@
     <ProjectReference Include="..\ContinuousVoxelSliders\Chimera.Staging.ContinuousVoxelSliders.csproj" />
     <ProjectReference Include="..\DwarfFortress\Chimera.Staging.DwarfFortress.Tests.csproj" />
     <ProjectReference Include="..\FogOfWar\Chimera.Staging.FogOfWar.csproj" />
+    <ProjectReference Include="..\GeothermalGeyser\Chimera.Staging.GeothermalGeyser.csproj" />
     <ProjectReference Include="..\RainWorldEcology\RainWorldEcology.csproj" />
     <ProjectReference Include="..\RimWorldPsychology\RimWorldPsychology.csproj" />
     <ProjectReference Include="..\SubterraneanFauna\Chimera.Staging.SubterraneanFauna.csproj" />
+    <ProjectReference Include="..\ThermalThermodynamics\Chimera.Staging.ThermalThermodynamics.csproj" />
     <ProjectReference Include="..\UnifiedPhysics\Chimera.Staging.UnifiedPhysics.csproj" />
     <ProjectReference Include="..\VoxelFracture\Chimera.Staging.VoxelFracture.csproj" />
     <ProjectReference Include="..\VoxelTexturing\Chimera.Staging.VoxelTexturing.csproj" />
+    <ProjectReference Include="..\WorldGen\MacroGeometry\Chimera.Staging.MacroGeometry.csproj" />
   </ItemGroup>
 </Project>

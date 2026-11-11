@@ -156,10 +156,13 @@ public sealed class MacroGeometryVolumeGenerator
         else
         {
             // Above bedrock / cavity: Check for standing/flowing water
-            if (worldY <= MathF.Floor(waterSurfaceY) && (isLake || isRiver))
+            const float GlobalSeaLevel = 40.0f;
+            if ((worldY <= MathF.Floor(waterSurfaceY) && (isLake || isRiver)) ||
+                (worldY <= (int)GlobalSeaLevel && finalSurfaceY < GlobalSeaLevel))
             {
-                // Authentic Liquid Water voxel (DF Fluvial simulation)
-                byte fluidVolume = (byte)Math.Clamp((int)((waterSurfaceY - worldY) * 255.0f), 64, 255);
+                // Authentic Liquid Water voxel (DF Fluvial simulation & Sea Level Basins)
+                float targetWaterY = (isLake || isRiver) ? waterSurfaceY : GlobalSeaLevel;
+                byte fluidVolume = (byte)Math.Clamp((int)((targetWaterY - worldY) * 255.0f), 64, 255);
                 return Voxel.CreateFluid(MaterialId.LiquidWater, fluidVolume: fluidVolume);
             }
 

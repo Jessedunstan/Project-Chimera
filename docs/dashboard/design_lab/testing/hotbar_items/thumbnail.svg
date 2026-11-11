@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" width="400" height="225">
+  <rect width="400" height="225" fill="#0b0f17"/>
+  <rect x="60" y="50" width="280" height="40" rx="6" fill="#131b27" stroke="#334155" stroke-width="2"/>
+  <rect x="90" y="46" width="48" height="48" rx="6" fill="#1e293b" stroke="#facc15" stroke-width="3"/>
+  <polygon points="114,56 122,66 114,80 106,66" fill="#38bdf8"/>
+  <rect x="150" y="54" width="32" height="32" rx="4" fill="#1e293b"/>
+  <rect x="190" y="54" width="32" height="32" rx="4" fill="#1e293b"/>
+  <rect x="230" y="54" width="32" height="32" rx="4" fill="#1e293b"/>
+  <rect x="270" y="54" width="32" height="32" rx="4" fill="#1e293b"/>
+  <!-- In-hand Viewmodel Weapon -->
+  <polygon points="260,180 340,110 350,120 280,200" fill="#64748b"/>
+  <polygon points="330,100 370,90 360,130" fill="#38bdf8"/>
+  <rect x="240" y="190" width="50" height="30" rx="8" fill="#d97706"/>
+  <text x="200" y="210" font-family="sans-serif" font-size="13" font-weight="bold" fill="#f8fafc" text-anchor="middle">53 MICRO-VOXEL HOTBAR ITEMS</text>
+</svg>

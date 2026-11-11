@@ -1,18 +1,35 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+title Project Chimera - Design Lab Scenario 04: Cavern Spore Forest & Bioluminescent Mycelium
 echo =====================================================================
-echo  Project Chimera: Design Lab Proving Ground Scenario 04
-echo  Subterranean Cavern Flora & Spore Farming (DF Cavern Layer 1)
+echo  Project Chimera: Design Lab 3D Proving Ground
+echo  Scenario 04: Cavern Spore Forest & Bioluminescent Mycelium
+echo  (Real Infinite-Seed 1337UL - Authentic Terrain & Whole-World Physics)
 echo =====================================================================
+echo.
+echo Standard Avatar Controls (Law VIII):
+echo   [Click Viewport]  Capture mouse freelook (ESC to release cursor)
+echo   [W, A, S, D]      Avatar Locomotion (Walk / Run through real terrain)
+echo   [Space]           Jump (authentic gravity & ground clearance)
+echo   [Shift]           Sprint (2.5x speed)
+echo   [Left-Click]      Mine / strike block (10-stage physical crack progression)
+echo   [Right-Click]     Place selected voxel from hotbar
+echo   [1 - 9]           Select Hotbar slot (Mouse wheel to cycle)
+echo   [V] / [F5]        Toggle Camera: Hero First-Person / Commander Orbit
+echo   [T] / [/]         Command Chat (Press [Down Arrow] for categorized menu)
+echo   [P]               Pause / unpause simulation
+echo   [F12]             Capture High-Resolution Proof Screenshot
+echo.
 
-set GODOT_BIN="C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
+set "PATH=C:\Users\para-\chimera_tools\dotnet;C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64;%PATH%"
+set "GODOT_BIN=C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
 
-if not exist %GODOT_BIN% (
-    echo Error: Godot binary not found at %GODOT_BIN%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sync_lab_sandbox.ps1" -Build -Scene "InfiniteSeedLabWorld.tscn"
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Sandbox sync or build failed!
     pause
-    exit /b 1
+    exit /b %ERRORLEVEL%
 )
 
-echo Launching Scenario 04 directly into Godot...
-%GODOT_BIN% --path src/Chimera.Presentation.Godot res://Scenes/CavernFloraProvingGround.tscn
+"%GODOT_BIN%" --path "%~dp0src\Staging\_LabPresentationSandbox" "res://Scenes/InfiniteSeedLabWorld.tscn" --scenario 04_flora %*

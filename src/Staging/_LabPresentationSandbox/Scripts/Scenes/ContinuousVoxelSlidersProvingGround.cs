@@ -5,6 +5,8 @@ using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Chimera.Staging.ContinuousVoxelSliders;
+using ContinuousVoxel = Chimera.Core.Voxels.Voxel;
+using ContinuousVoxelVolume = Chimera.Staging.ContinuousVoxelSliders.ContinuousVoxelVolume;
 
 namespace Chimera.LabSandbox.Scenes;
 
@@ -416,7 +418,7 @@ public partial class ContinuousVoxelSlidersProvingGround : Node3D
 
         string outDir = Path.Combine(
             Directory.GetCurrentDirectory(),
-            "../../docs/dashboard/design_lab/testing/11_continuous_voxel_sliders");
+            "../../../docs/dashboard/design_lab/testing/11_continuous_voxel_sliders");
 
         if (!Directory.Exists(outDir))
         {
