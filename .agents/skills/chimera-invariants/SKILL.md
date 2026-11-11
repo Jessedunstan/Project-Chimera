@@ -46,3 +46,10 @@ All code in Project Chimera must adhere to four unbreakable invariants. Any pull
 * Communication is strictly one-way: `DoubleBufferedSnapshot<T>.Publish()` atomically swaps the immutable or isolated render snapshot via `Interlocked.Exchange`.
 * The Godot presentation thread reads `DoubleBufferedSnapshot<T>.Current` lock-free.
 * The presentation layer never writes to simulation memory, and the simulation layer never blocks on Godot frame rendering.
+
+---
+
+## 5. Mandatory Real-Seed Whole-World Testbed Invariant (No Fake Worlds)
+* **Zero Artificial Boxed Rooms:** No proving ground, scenario testbed, or simulation test is permitted to exist inside an artificial boxed room (`Math.Abs(x) == 16`) or flat synthetic floor.
+* **Whole-World Procedural Grounding:** Every test MUST be situated in an appropriate procedural location within a continuous world seed (`VoxelWorld` generated via `GeologicalStratigraphyGenerator` and `CavernRegionCarver` with `DfCavernStratigraphyGenerator`).
+* **Causal Hydraulic Drainage:** If a test requires water, magma, or fluid flows, agents must carve natural drainage channels, canyons, riverbeds, spillways, or subterranean aquifers through the continuous terrain so fluids flow causally to natural hydraulic sinks, basins, or lower strata rather than pooling in artificial closed boxes.

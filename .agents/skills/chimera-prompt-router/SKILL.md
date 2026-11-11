@@ -50,6 +50,10 @@ Sprint chats write formal hand-backs directly to `HANDOFF_STATE.md` under `## Ac
      - Whether to **Copy & Paste a prompt into another specific chat**, and
      - Whether this chat is **Active (keep open)**, **Ready for Checkpoint (`Reply 1`)**, or **Safe to Archive Immediately (no replacement needed)**.
 
+4. **Pre-Suggestion Deduplication Audit (Incident #053):**
+   - Before presenting options under `👉 WHAT I EXPECT FROM YOU NEXT`, the agent MUST audit existing scripts, tools, dashboards, and past milestones.
+   - Prohibits offering options for features that already exist, and prohibits inventing administrative busywork to pad a menu template. If only 1 or 2 real tasks exist, present only those.
+
 ---
 
 ## 5. The Explicit Expectation Principle (Cross-Cutting Engineering Discipline)

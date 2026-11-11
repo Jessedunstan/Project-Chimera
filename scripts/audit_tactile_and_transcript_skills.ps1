@@ -113,7 +113,7 @@ if (Test-Path $stratPath) {
 Write-Host "`n=== [3/4] Auditing Prompt Router, Evidence Protocol & Rules Budget ===" -ForegroundColor Cyan
 $agentsPath = Join-Path $repoRoot "AGENTS.md"
 $agentsTxt = Get-Content $agentsPath -Raw -Encoding UTF8
-foreach ($ruleToken in @("PROMPT COUNTER:", "Zero Numbered-List Collision Rule", "Permanent Codification Mandate", "Canonical 3-Chat Studio Topology", "Evidence-Before-Claims", "Definition of Done")) {
+foreach ($ruleToken in @("PROMPT COUNTER:", "Zero Numbered-List Collision Rule", "Permanent Codification Mandate", "Canonical 3-Chat Studio Topology", "Evidence-Before-Claims", "Definition of Done", "Pre-Suggestion Deduplication Mandate")) {
     if ($agentsTxt -match [regex]::Escape($ruleToken)) {
         Write-Host "  [OK] AGENTS.md enforces: $ruleToken" -ForegroundColor Green
     } else {

@@ -338,6 +338,7 @@ public class ContractsAndArchitectureTests
         Assert.True(lineCount < 120, $"AGENTS.md must be < 120 lines (currently {lineCount} lines).");
         string content = System.IO.File.ReadAllText(agentsPath);
         Assert.Contains("## 0. CRITICAL CORE", content);
+        Assert.Contains("Pre-Suggestion Deduplication Mandate", content);
         Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "docs", "STUDIO_MASTER_PLAN.md")), "docs/STUDIO_MASTER_PLAN.md must not exist.");
         string handoffsDir = System.IO.Path.Combine(solutionDir, "docs", "handoffs");
         if (System.IO.Directory.Exists(handoffsDir))
@@ -1085,5 +1086,31 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // Count actual incident occurrences
         var incidentMatches = System.Text.RegularExpressions.Regex.Matches(content, @"###\s*(?:[^\n\r]*?)?(?:Incident|INCIDENT)\s*#(\d{3})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         Assert.Equal(total, incidentMatches.Count);
+    }
+
+    [Fact]
+    public void Architecture_MustNeverContainRedstone_UseRunesOrHydraulics()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string coreDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core");
+        var csFiles = System.IO.Directory.GetFiles(coreDir, "*.cs", System.IO.SearchOption.AllDirectories);
+
+        foreach (var file in csFiles)
+        {
+            if (file.Contains("obj") || file.Contains("bin")) continue;
+            string text = System.IO.File.ReadAllText(file);
+            Assert.False(
+                System.Text.RegularExpressions.Regex.IsMatch(text, @"\bRedstone\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                $"File '{System.IO.Path.GetFileName(file)}' violates the Strict Anti-Redstone Invariant! Project Chimera strictly prohibits redstone; use Dwarven Runes or mechanical hydraulics."
+            );
+        }
     }
 }
