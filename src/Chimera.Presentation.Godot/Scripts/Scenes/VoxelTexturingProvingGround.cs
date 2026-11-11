@@ -6,6 +6,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.UI;
 using Chimera.Presentation.Godot.Voxel;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
 using SVector3 = System.Numerics.Vector3;
@@ -53,17 +54,18 @@ public partial class VoxelTexturingProvingGround : Node3D
     // Tactical Building & Mining Palettes
     private readonly (MaterialId id, string name)[] _palette = new[]
     {
-        (MaterialId.SoilLoam, "1: Soil Loam (Subsoil)"),
-        (MaterialId.SoilClay, "2: Soil Clay (Dense Plastic)"),
-        (MaterialId.SoilPeat, "3: Soil Peat (Fibrous)"),
-        (MaterialId.RockSandstone, "4: Sandstone (Sedimentary)"),
-        (MaterialId.RockLimestone, "5: Limestone (Marine Calcite)"),
-        (MaterialId.RockGranite, "6: Granite (Igneous Phaneritic)"),
-        (MaterialId.OreNativeGold, "7: Native Gold Vein"),
-        (MaterialId.GemDiamond, "8: Diamond Kimberlite")
+        (MaterialId.None, "1: Miner's Pickaxe (Mine Block)"),
+        (MaterialId.SoilLoam, "2: Soil Loam (Subsoil)"),
+        (MaterialId.SoilClay, "3: Soil Clay (Dense Plastic)"),
+        (MaterialId.SoilPeat, "4: Soil Peat (Fibrous)"),
+        (MaterialId.RockSandstone, "5: Sandstone (Sedimentary)"),
+        (MaterialId.RockLimestone, "6: Limestone (Marine Calcite)"),
+        (MaterialId.RockGranite, "7: Granite (Igneous Phaneritic)"),
+        (MaterialId.OreNativeGold, "8: Native Gold Vein"),
+        (MaterialId.GemDiamond, "9: Diamond Kimberlite")
     };
     private int _paletteIndex = 0;
-    private MaterialId _selectedMaterial = MaterialId.SoilLoam;
+    private MaterialId _selectedMaterial = MaterialId.None;
     private MeshInstance3D? _placementPreviewBox;
     private StandardMaterial3D? _previewMaterial;
 
@@ -71,7 +73,7 @@ public partial class VoxelTexturingProvingGround : Node3D
     private Label _telemetryLabel = null!;
     private Label _stratigraphyLabel = null!;
     private Label _slidersLabel = null!;
-    private Label _hotbarLabel = null!;
+    private TactileHotbarHud _hotbarHud = null!;
     private Label _crosshairLabel = null!;
     private Panel _commandChatPanel = null!;
     private LineEdit _commandInput = null!;
@@ -247,15 +249,40 @@ public partial class VoxelTexturingProvingGround : Node3D
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL);
         _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 1, 1));
 
-        // 1. Quarry Base Floor (Y = 8, from X = -14..14, Z = -14..14)
-        for (int x = -14; x <= 14; x++)
+        // 1. Quarry Base Floor (Y = 8, from X = -16..16, Z = -16..16)
+        for (int x = -16; x <= 16; x++)
         {
-            for (int z = -14; z <= 14; z++)
+            for (int z = -16; z <= 16; z++)
             {
                 // Bedrock foundation (Granite, Basalt, Obsidian)
                 _voxelWorld.SetVoxel(x, BaseFloorY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
                 _voxelWorld.SetVoxel(x, BaseFloorY - 1, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
                 _voxelWorld.SetVoxel(x, BaseFloorY - 2, z, CoreVoxel.CreateSolid(MaterialId.RockObsidian, 293));
+            }
+        }
+
+        // Clear open-air quarry pit above floor (X: -16..16, Z: -5..16, Y: BaseFloorY + 1..32)
+        // Eliminates subterranean entrapment: guarantees solid footing and 20+ blocks of open air headroom
+        for (int x = -16; x <= 16; x++)
+        {
+            for (int z = -5; z <= 16; z++)
+            {
+                for (int y = BaseFloorY + 1; y <= 32; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                }
+            }
+        }
+
+        // Clear air space directly above the northern cliff wall (Y: 19..32)
+        for (int x = -16; x <= 16; x++)
+        {
+            for (int z = -16; z <= -6; z++)
+            {
+                for (int y = 19; y <= 32; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                }
             }
         }
 
@@ -383,9 +410,9 @@ public partial class VoxelTexturingProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        var spawnPos = new Vector3(0.0f, BaseFloorY + 1.01f, 0.0f);
+        var spawnPos = new Vector3(0.0f, BaseFloorY + 1.05f, 0.0f);
         _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(Mathf.Pi, -0.15f);
+        _cameraController.SetHeroOrientation(0.0f, 0.0f); // Face North toward the stratigraphy cliff wall with diamond veins
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -449,18 +476,30 @@ public partial class VoxelTexturingProvingGround : Node3D
         };
         hudCanvas.AddChild(_crosshairLabel);
 
-        _hotbarLabel = new Label
+        // 9-Slot Tactile Minecraft-Style Hotbar HUD centered at screen bottom
+        _hotbarHud = new TactileHotbarHud { Name = "TactileHotbar" };
+        hudCanvas.AddChild(_hotbarHud);
+
+        _hotbarHud.SetSlotItem(0, "pickaxe", "Miner's Pickaxe", "Excavation striker: fractures blocks [LMB]", "pickaxe");
+        _hotbarHud.SetSlotItem(1, "loam", "Soil Loam (Subsoil)", "Granular loam soil block [RMB to place]", "feed");
+        _hotbarHud.SetSlotItem(2, "clay", "Soil Clay (Dense)", "Dense plastic clay block [RMB to place]", "feed");
+        _hotbarHud.SetSlotItem(3, "peat", "Soil Peat (Fibrous)", "Spongy fibrous peat block [RMB to place]", "feed");
+        _hotbarHud.SetSlotItem(4, "sandstone", "Sandstone (Sedimentary)", "Cross-bedded sandstone block [RMB to place]", "granite_block");
+        _hotbarHud.SetSlotItem(5, "limestone", "Limestone (Marine)", "Calcitic marine limestone block [RMB to place]", "granite_block");
+        _hotbarHud.SetSlotItem(6, "granite", "Granite (Phaneritic)", "Speckled igneous granite block [RMB to place]", "granite_block");
+        _hotbarHud.SetSlotItem(7, "gold", "Native Gold Vein", "Brilliant golden mineral vein [RMB to place]", "granite_block");
+        _hotbarHud.SetSlotItem(8, "diamond", "Diamond Kimberlite", "Sparkling diamond octahedral gem [RMB to place]", "granite_block");
+
+        _hotbarHud.OnSlotSelected += (slotNum, item) =>
         {
-            Position = new Vector2(16, GetViewport().GetVisibleRect().Size.Y - 50),
-            Size = new Vector2(800, 32),
-            Text = GetHotbarString()
+            _paletteIndex = Math.Clamp(slotNum - 1, 0, _palette.Length - 1);
+            _selectedMaterial = _palette[_paletteIndex].id;
         };
-        hudCanvas.AddChild(_hotbarLabel);
 
         // Command Chat Panel
         _commandChatPanel = new Panel
         {
-            Position = new Vector2(16, GetViewport().GetVisibleRect().Size.Y - 110),
+            Position = new Vector2(16, GetViewport().GetVisibleRect().Size.Y - 140),
             Size = new Vector2(560, 48),
             Visible = false
         };
@@ -474,19 +513,6 @@ public partial class VoxelTexturingProvingGround : Node3D
         };
         _commandInput.TextSubmitted += OnCommandSubmitted;
         _commandChatPanel.AddChild(_commandInput);
-    }
-
-    private string GetHotbarString()
-    {
-        string s = "Hotbar [1-8]: ";
-        for (int i = 0; i < _palette.Length; i++)
-        {
-            if (i == _paletteIndex)
-                s += $"[{_palette[i].name}] ";
-            else
-                s += $"{_palette[i].name} ";
-        }
-        return s;
     }
 
     private void OnCommandSubmitted(string text)
@@ -575,11 +601,10 @@ public partial class VoxelTexturingProvingGround : Node3D
     {
         if (@event is InputEventKey keyEvent && keyEvent.Pressed)
         {
-            if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key8)
+            if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key9)
             {
-                _paletteIndex = (int)(keyEvent.Keycode - Key.Key1);
-                _selectedMaterial = _palette[_paletteIndex].id;
-                _hotbarLabel.Text = GetHotbarString();
+                int slotIdx = (int)(keyEvent.Keycode - Key.Key1);
+                _hotbarHud?.SelectSlot(slotIdx);
             }
             else if (keyEvent.Keycode == Key.V || keyEvent.Keycode == Key.F5)
             {
@@ -654,6 +679,79 @@ public partial class VoxelTexturingProvingGround : Node3D
             else if (keyEvent.Keycode == Key.F12)
             {
                 CaptureScreenshot("manual_proof_texturing.png");
+            }
+        }
+        else if (@event is InputEventMouseButton mb)
+        {
+            if (mb.ButtonIndex == MouseButton.Left && mb.Pressed && Input.MouseMode == Input.MouseModeEnum.Captured)
+            {
+                PerformMineVoxel();
+            }
+            else if (mb.ButtonIndex == MouseButton.Right && mb.Pressed && Input.MouseMode == Input.MouseModeEnum.Captured)
+            {
+                PerformPlaceVoxel();
+            }
+            else if (mb.ButtonIndex == MouseButton.WheelUp && mb.Pressed)
+            {
+                _hotbarHud?.CycleSlot(-1);
+            }
+            else if (mb.ButtonIndex == MouseButton.WheelDown && mb.Pressed)
+            {
+                _hotbarHud?.CycleSlot(1);
+            }
+        }
+    }
+
+    private void PerformMineVoxel()
+    {
+        var camera = GetViewport().GetCamera3D();
+        if (camera == null || _voxelWorld == null) return;
+
+        Vector3 camPos = camera.GlobalPosition;
+        Vector3 camDir = -camera.GlobalTransform.Basis.Z.Normalized();
+
+        var origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
+        var dir = new SVector3(camDir.X, camDir.Y, camDir.Z);
+
+        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, 8.0f, out var hit))
+        {
+            var hitVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+            if (hitVoxel.IsSolid)
+            {
+                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, CoreVoxel.Air);
+                RemeshAll();
+                GD.Print($"[VoxelTexturingProvingGround] Mined {hitVoxel.Material} at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ})");
+            }
+        }
+    }
+
+    private void PerformPlaceVoxel()
+    {
+        var camera = GetViewport().GetCamera3D();
+        if (camera == null || _voxelWorld == null) return;
+
+        Vector3 camPos = camera.GlobalPosition;
+        Vector3 camDir = -camera.GlobalTransform.Basis.Z.Normalized();
+
+        var origin = new SVector3(camPos.X, camPos.Y, camPos.Z);
+        var dir = new SVector3(camDir.X, camDir.Y, camDir.Z);
+
+        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, 8.0f, out var hit))
+        {
+            MaterialId matToPlace = _selectedMaterial == MaterialId.None ? MaterialId.SoilLoam : _selectedMaterial;
+
+            // Prevent entombing hero avatar
+            var heroMin = _heroKinematicBody.Position - _heroKinematicBody.HalfExtents;
+            var heroMax = _heroKinematicBody.Position + _heroKinematicBody.HalfExtents;
+            bool overlapsHero = (hit.PlaceX >= MathF.Floor(heroMin.X) && hit.PlaceX <= MathF.Floor(heroMax.X) &&
+                                 hit.PlaceY >= MathF.Floor(heroMin.Y) && hit.PlaceY <= MathF.Floor(heroMax.Y) &&
+                                 hit.PlaceZ >= MathF.Floor(heroMin.Z) && hit.PlaceZ <= MathF.Floor(heroMax.Z));
+
+            if (!overlapsHero)
+            {
+                _voxelWorld.SetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, CoreVoxel.CreateSolid(matToPlace, 293));
+                RemeshAll();
+                GD.Print($"[VoxelTexturingProvingGround] Placed {matToPlace} at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})");
             }
         }
     }
