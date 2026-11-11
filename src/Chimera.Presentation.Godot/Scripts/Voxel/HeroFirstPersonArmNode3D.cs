@@ -8,26 +8,57 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// <summary>
 /// Embodied First-Person Avatar Arm & Sculpted Discrete Voxel Tool Presenter for Project Chimera.
 /// Enforces Law IX (Embodied Agency) & Law X (Voxel Asset Artistry & Pixel-Theory Standard):
-/// - Physically renders the hero's right arm (stepped voxel sleeve & knuckle fist) and equipped micro-voxel tool.
-/// - Replaces primitive BoxMesh mockups with authentic discrete micro-voxel geometry generated from
-///   classical pixel-art color theory (warm sun highlights, cool slate shadows, stepped curvature).
+/// - Physically renders the hero's right arm (stepped micro-voxel sleeve, cuff, and articulated knuckle fist)
+///   and equipped micro-voxel tool with zero primitive BoxMesh mockups.
+/// - Viewmodel perspective: natural 35°-45° canted grip with forward-pointing arched chisel beak.
+/// - Law X No-Clip Depth Isolation: material render priority and no-clip depth prevent clipping through nearby blocks.
+/// - Dynamic locomotion bobbing: natural stride frequency and bobbing displacement synced to player velocity.
 /// - Dynamic simulation feedback: sharpening slider physically erodes tip voxels, sheds tool mass,
 ///   concentrates tip contact area, and alters applied shear stress in <see cref="UniversalKineticStrikerEngine"/>.
-/// - Viewmodel perspective: natural 35°-45° canted grip with forward-pointing arched chisel beak.
 /// </summary>
 public partial class HeroFirstPersonArmNode3D : Node3D
 {
-    // Natural first-person viewmodel resting pose (lower-right quadrant, canted inward toward crosshair)
-    private static readonly Vector3 RestPosition = new(0.24f, -0.20f, -0.38f);
-    private static readonly Vector3 RestRotationDeg = new(-18.0f, 14.0f, -8.0f);
+    public enum WeaponKinematicClass
+    {
+        ChoppingToolOrAxe,  // Pickaxes, axes, hammers: downward arc & bounce
+        ThrustingPolearm,   // Spears, daggers, rapiers: linear piston thrust forward
+        SlashingSword,      // Gladius, adamantine blade: horizontal sweeping diagonal slash
+        DefensiveShield,    // Round shield: forward-canted bracing punch & block
+        EngineeringOrUtility // Lanterns, vials, coils, blocks: subtle forward inspect/use push
+    }
+
+    public WeaponKinematicClass ActiveKinematicClass { get; private set; } = WeaponKinematicClass.ChoppingToolOrAxe;
+
+    // Natural first-person viewmodel resting pose (prominently framed in lower-right quadrant)
+    private static readonly Vector3 RestPosition = new(0.22f, -0.20f, -0.32f);
+    private static readonly Vector3 RestRotationDeg = new(-22.0f, -16.0f, -6.0f);
 
     // Peak strike impact pose (forward-down thrust towards crosshair contact plane)
-    private static readonly Vector3 StrikePosition = new(0.08f, -0.14f, -0.52f);
-    private static readonly Vector3 StrikeRotationDeg = new(-50.0f, -18.0f, -12.0f);
+    private static readonly Vector3 StrikePosition = new(0.08f, -0.16f, -0.42f);
+    private static readonly Vector3 StrikeRotationDeg = new(-52.0f, -24.0f, -4.0f);
 
     // Windup pose (drawn back and raised)
-    private static readonly Vector3 WindupPosition = new(0.28f, -0.10f, -0.30f);
-    private static readonly Vector3 WindupRotationDeg = new(22.0f, 16.0f, 25.0f);
+    private static readonly Vector3 WindupPosition = new(0.26f, -0.14f, -0.26f);
+    private static readonly Vector3 WindupRotationDeg = new(12.0f, -8.0f, 14.0f);
+
+    // Dynamic Poses for Weapon Classes:
+    // 1. Thrusting (Spear / Boar Pike / Scalpel)
+    private static readonly Vector3 ThrustWindupPos = new(0.24f, -0.18f, -0.18f);
+    private static readonly Vector3 ThrustWindupRot = new(-5.0f, -12.0f, 0.0f);
+    private static readonly Vector3 ThrustStrikePos = new(0.04f, -0.06f, -0.58f);
+    private static readonly Vector3 ThrustStrikeRot = new(-2.0f, -8.0f, 0.0f);
+
+    // 2. Slashing (Gladius / Adamantine Blade)
+    private static readonly Vector3 SlashWindupPos = new(0.32f, -0.06f, -0.24f);
+    private static readonly Vector3 SlashWindupRot = new(20.0f, 35.0f, -15.0f);
+    private static readonly Vector3 SlashStrikePos = new(-0.06f, -0.22f, -0.42f);
+    private static readonly Vector3 SlashStrikeRot = new(-35.0f, -48.0f, 35.0f);
+
+    // 3. Shield Guard (Round Shield)
+    private static readonly Vector3 ShieldRestPos = new(0.14f, -0.16f, -0.28f);
+    private static readonly Vector3 ShieldRestRot = new(-8.0f, -22.0f, 5.0f);
+    private static readonly Vector3 ShieldBracePos = new(0.00f, -0.08f, -0.36f);
+    private static readonly Vector3 ShieldBraceRot = new(0.0f, -5.0f, 0.0f);
 
     // Active tool striker geometry driving physical damage calculations
     public StrikerGeometry EquippedStriker { get; private set; }
@@ -38,18 +69,23 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     // Visual nodes
     private Node3D _armPivot = null!;
     private Node3D _toolRoot = null!;
+    private MeshInstance3D _voxelArmMeshInstance = null!;
+    private StandardMaterial3D _voxelArmMaterial = null!;
     private MeshInstance3D _voxelToolMeshInstance = null!;
     private StandardMaterial3D _voxelToolMaterial = null!;
 
     // Procedural swing state
     private float _swingProgress = 1.0f; // 1.0 = idle, 0.0..1.0 = actively swinging
-    private float _swingDurationSeconds = 0.20f;
+    private float _swingDurationSeconds = 0.18f;
     private float _idleTime = 0.0f;
     private float _sharpeningLevel = 1.0f; // 1.0 = razor-honed, 0.0 = blunt/worn
 
+    // Locomotion bobbing
+    private float _bobbingPhase = 0.0f;
+    private float _currentSpeed = 0.0f;
+
     public override void _Ready()
     {
-        // Rebuild striker from authentic discrete micro-voxel mass integration
         EquippedStriker = VoxelToolModelGenerator.GetAuthoritativeStriker(_sharpeningLevel, 12.0f);
         BuildVisualArmAndToolRig();
     }
@@ -62,83 +98,43 @@ public partial class HeroFirstPersonArmNode3D : Node3D
         _armPivot.RotationDegrees = RestRotationDeg;
 
         // -------------------------------------------------------------
-        // 1. TUNIC SLEEVE (Stepped Voxel Navy Fabric)
+        // 1. EMBODIED MICRO-VOXEL ARM & ARTICULATED FIST (Law IV & Law X)
         // -------------------------------------------------------------
-        var sleeveMaterial = new StandardMaterial3D
+        _voxelArmMaterial = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.18f, 0.28f, 0.42f),
-            Roughness = 0.90f
-        };
-        var sleeveMesh = new MeshInstance3D
-        {
-            Name = "SleeveMesh",
-            Mesh = new BoxMesh { Size = new Vector3(0.11f, 0.11f, 0.22f) },
-            MaterialOverride = sleeveMaterial,
-            Position = new Vector3(0.0f, 0.0f, 0.11f)
-        };
-        _armPivot.AddChild(sleeveMesh);
-
-        // Stepped Cuff Ring
-        var cuffMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.12f, 0.20f, 0.32f),
-            Roughness = 0.92f
-        };
-        var cuffMesh = new MeshInstance3D
-        {
-            Name = "CuffMesh",
-            Mesh = new BoxMesh { Size = new Vector3(0.118f, 0.118f, 0.035f) },
-            MaterialOverride = cuffMaterial,
-            Position = new Vector3(0.0f, 0.0f, 0.015f)
-        };
-        _armPivot.AddChild(cuffMesh);
-
-        // -------------------------------------------------------------
-        // 2. EMBODIED KNUCKLE FIST (Sculpted Voxel Hand Gripping Haft)
-        // -------------------------------------------------------------
-        var skinMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.78f, 0.58f, 0.45f),
-            Roughness = 0.75f
+            VertexColorUseAsAlbedo = true,
+            Roughness = 0.85f,
+            NoDepthTest = true, // Law X No-Clip Depth Isolation
+            RenderPriority = 10
         };
 
-        // Main Hand Body
-        var handMesh = new MeshInstance3D
+        var armVoxels = VoxelToolModelGenerator.BuildAuthenticVoxelHeroArm();
+        _voxelArmMeshInstance = new MeshInstance3D
         {
-            Name = "HandMesh",
-            Mesh = new BoxMesh { Size = new Vector3(0.092f, 0.088f, 0.10f) },
-            MaterialOverride = skinMaterial,
-            Position = new Vector3(0.0f, 0.0f, -0.05f)
+            Name = "VoxelArmMeshInstance",
+            Mesh = VoxelToolMeshBuilder.BuildMesh(armVoxels),
+            MaterialOverride = _voxelArmMaterial
         };
-        _armPivot.AddChild(handMesh);
-
-        // Gripped Thumb Voxel
-        var thumbMesh = new MeshInstance3D
-        {
-            Name = "ThumbMesh",
-            Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.045f, 0.055f) },
-            MaterialOverride = skinMaterial,
-            Position = new Vector3(-0.045f, 0.035f, -0.04f)
-        };
-        _armPivot.AddChild(thumbMesh);
+        _armPivot.AddChild(_voxelArmMeshInstance);
 
         // -------------------------------------------------------------
-        // 3. TOOL ROOT & AUTHENTIC MICRO-VOXEL MESH
+        // 2. TOOL ROOT & AUTHENTIC MICRO-VOXEL MESH
         // -------------------------------------------------------------
-        // Gripped firmly in palm: haft extends upward and forward at natural 40° angle
         _toolRoot = new Node3D
         {
             Name = "ToolRoot",
-            Position = new Vector3(0.0f, 0.03f, -0.06f),
-            RotationDegrees = new Vector3(32.0f, 15.0f, -8.0f)
+            Position = new Vector3(0.0f, -0.02f, -0.04f),
+            RotationDegrees = new Vector3(-42.0f, 6.0f, -10.0f)
         };
         _armPivot.AddChild(_toolRoot);
 
         _voxelToolMaterial = new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
-            Roughness = 0.40f,
-            Metallic = 0.70f
+            Roughness = 0.65f, // Satin wood/metal sheen
+            Metallic = 0.20f,
+            NoDepthTest = true, // Law X No-Clip Depth Isolation
+            RenderPriority = 11
         };
 
         _voxelToolMeshInstance = new MeshInstance3D
@@ -152,13 +148,32 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     }
 
     /// <summary>
-    /// Rebuilds the authentic micro-voxel pickaxe mesh based on current sharpening wear level.
+    /// Updates player locomotion state for natural viewmodel walking bobbing.
+    /// </summary>
+    public void UpdateLocomotion(Vector3 heroVelocity, bool isGrounded, bool isSprinting, double delta)
+    {
+        float dt = (float)delta;
+        float horizontalSpeed = new Vector2(heroVelocity.X, heroVelocity.Z).Length();
+        _currentSpeed = Mathf.Lerp(_currentSpeed, horizontalSpeed, Math.Min(1.0f, dt * 8.0f));
+
+        if (isGrounded && _currentSpeed > 0.15f)
+        {
+            float strideFreq = (isSprinting ? 12.0f : 8.5f) * Math.Clamp(_currentSpeed / 4.3f, 0.4f, 2.0f);
+            _bobbingPhase += strideFreq * dt;
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the authentic micro-voxel pickaxe or hammer mesh based on current tool and sharpening.
     /// Strictly conserves physical mass and updates authoritative striker parameters.
     /// </summary>
     public void SetSharpeningLevel(float level)
     {
         _sharpeningLevel = Math.Clamp(level, 0.0f, 1.0f);
-        EquippedStriker = VoxelToolModelGenerator.GetAuthoritativeStriker(_sharpeningLevel, 12.0f);
+        if (EquippedStriker.StrikerMaterial == MaterialId.MetalIron || EquippedStriker.StrikerMaterial == MaterialId.MetalSteel)
+        {
+            EquippedStriker = VoxelToolModelGenerator.GetAuthoritativeStriker(_sharpeningLevel, EquippedStriker.VelocityMs);
+        }
         RebuildVoxelToolMesh();
     }
 
@@ -166,7 +181,18 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     {
         if (_voxelToolMeshInstance == null) return;
 
-        var voxels = VoxelToolModelGenerator.BuildAuthenticVoxelPickaxe(_sharpeningLevel);
+        ToolMicroVoxel[] voxels;
+        if (EquippedStriker.StrikerMaterial == MaterialId.MetalBronze)
+        {
+            // Heavy Bronze Sledgehammer
+            voxels = VoxelToolModelGenerator.BuildAuthenticVoxelSledgehammer();
+        }
+        else
+        {
+            // Pickaxe (Iron or Steel)
+            voxels = VoxelToolModelGenerator.BuildAuthenticVoxelPickaxe(_sharpeningLevel);
+        }
+
         ArrayMesh mesh = VoxelToolMeshBuilder.BuildMesh(voxels);
         _voxelToolMeshInstance.Mesh = mesh;
     }
@@ -184,8 +210,72 @@ public partial class HeroFirstPersonArmNode3D : Node3D
             _toolRoot.Visible = striker.StrikerMaterial != MaterialId.Bone;
         }
 
-        if (striker.StrikerMaterial == MaterialId.MetalIron || striker.StrikerMaterial == MaterialId.MetalSteel)
+        RebuildVoxelToolMesh();
+    }
+
+    /// <summary>
+    /// Equips a discrete micro-voxel mesh from the master item catalog directly into the avatar's hand.
+    /// </summary>
+    public void SetCustomToolMesh(string displayName, ArrayMesh mesh, in StrikerGeometry striker)
+    {
+        ToolDisplayName = displayName;
+        EquippedStriker = striker;
+
+        if (_toolRoot != null)
         {
+            _toolRoot.Visible = true;
+        }
+
+        if (_voxelToolMeshInstance != null)
+        {
+            _voxelToolMeshInstance.Mesh = mesh;
+        }
+    }
+
+    /// <summary>
+    /// Equips an authentic micro-voxel item from the master catalog by key (e.g. "steel_battleaxe", "water_bucket").
+    /// Automatically looks up discrete micro-voxel topology, physics parameters, and striker geometry.
+    /// </summary>
+    public void EquipCatalogItem(string itemKey)
+    {
+        var def = MicroVoxelItemCatalog.Get(itemKey);
+        if (def != null)
+        {
+            var mesh = MicroVoxelItemCatalog.GetMesh(itemKey);
+            var striker = new StrikerGeometry(
+                def.MassKg,
+                14.0f,
+                def.ContactAreaMm2,
+                def.Sharpness,
+                def.Material
+            );
+            SetCustomToolMesh(def.DisplayName, mesh, striker);
+
+            // Dynamically assign weapon kinematic class
+            if (itemKey.Contains("spear") || itemKey.Contains("scalpel") || itemKey.Contains("dagger"))
+            {
+                ActiveKinematicClass = WeaponKinematicClass.ThrustingPolearm;
+            }
+            else if (itemKey.Contains("sword") || itemKey.Contains("blade"))
+            {
+                ActiveKinematicClass = WeaponKinematicClass.SlashingSword;
+            }
+            else if (itemKey.Contains("shield"))
+            {
+                ActiveKinematicClass = WeaponKinematicClass.DefensiveShield;
+            }
+            else if (def.Category == MicroVoxelItemCatalog.ItemCategory.Engineering || def.Category == MicroVoxelItemCatalog.ItemCategory.Utility || def.Category == MicroVoxelItemCatalog.ItemCategory.Blocks)
+            {
+                ActiveKinematicClass = WeaponKinematicClass.EngineeringOrUtility;
+            }
+            else
+            {
+                ActiveKinematicClass = WeaponKinematicClass.ChoppingToolOrAxe;
+            }
+        }
+        else
+        {
+            ActiveKinematicClass = WeaponKinematicClass.ChoppingToolOrAxe;
             RebuildVoxelToolMesh();
         }
     }
@@ -193,7 +283,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     /// <summary>
     /// Triggers an authentic procedural strike swing arc.
     /// </summary>
-    public void TriggerSwing(float durationSeconds = 0.20f)
+    public void TriggerSwing(float durationSeconds = 0.18f)
     {
         _swingDurationSeconds = MathF.Max(0.08f, durationSeconds);
         _swingProgress = 0.0f; // start swing
@@ -204,45 +294,85 @@ public partial class HeroFirstPersonArmNode3D : Node3D
         float dt = (float)delta;
         _idleTime += dt;
 
+        // Dynamic locomotion bobbing
+        float bobX = 0f;
+        float bobY = 0f;
+        if (_currentSpeed > 0.15f)
+        {
+            float bobAmount = Math.Clamp(_currentSpeed / 4.5f, 0.0f, 1.0f);
+            bobX = MathF.Cos(_bobbingPhase * 0.5f) * (0.010f * bobAmount);
+            bobY = MathF.Abs(MathF.Sin(_bobbingPhase)) * (0.014f * bobAmount);
+        }
+
+        Vector3 effectiveRestPos = ActiveKinematicClass == WeaponKinematicClass.DefensiveShield ? ShieldRestPos : RestPosition;
+        Vector3 effectiveRestRot = ActiveKinematicClass == WeaponKinematicClass.DefensiveShield ? ShieldRestRot : RestRotationDeg;
+
+        Vector3 currentWindupPos, currentWindupRot, currentStrikePos, currentStrikeRot;
+        switch (ActiveKinematicClass)
+        {
+            case WeaponKinematicClass.ThrustingPolearm:
+                currentWindupPos = ThrustWindupPos; currentWindupRot = ThrustWindupRot;
+                currentStrikePos = ThrustStrikePos; currentStrikeRot = ThrustStrikeRot;
+                break;
+            case WeaponKinematicClass.SlashingSword:
+                currentWindupPos = SlashWindupPos; currentWindupRot = SlashWindupRot;
+                currentStrikePos = SlashStrikePos; currentStrikeRot = SlashStrikeRot;
+                break;
+            case WeaponKinematicClass.DefensiveShield:
+                currentWindupPos = ShieldRestPos; currentWindupRot = ShieldRestRot;
+                currentStrikePos = ShieldBracePos; currentStrikeRot = ShieldBraceRot;
+                break;
+            case WeaponKinematicClass.EngineeringOrUtility:
+                currentWindupPos = RestPosition + new Vector3(0.02f, 0.02f, 0.04f);
+                currentWindupRot = RestRotationDeg + new Vector3(4.0f, -4.0f, 2.0f);
+                currentStrikePos = RestPosition + new Vector3(-0.04f, 0.04f, -0.12f);
+                currentStrikeRot = RestRotationDeg + new Vector3(-12.0f, -6.0f, 0.0f);
+                break;
+            default:
+                currentWindupPos = WindupPosition; currentWindupRot = WindupRotationDeg;
+                currentStrikePos = StrikePosition; currentStrikeRot = StrikeRotationDeg;
+                break;
+        }
+
         if (_swingProgress < 1.0f)
         {
             _swingProgress += dt / _swingDurationSeconds;
             if (_swingProgress > 1.0f) _swingProgress = 1.0f;
 
             // 3-Phase Procedural Swing Arc:
-            // Phase 1 (0.0 to 0.22): Fast windup pull-back & lift
-            // Phase 2 (0.22 to 0.62): High-velocity downward strike forward to contact plane
-            // Phase 3 (0.62 to 1.0): Elastic recoil bounce & return to rest
-            if (_swingProgress < 0.22f)
+            // Phase 1 (0.0 to 0.20): Snappy windup pull-back & lift
+            // Phase 2 (0.20 to 0.58): High-velocity downward strike forward to contact plane
+            // Phase 3 (0.58 to 1.0): Elastic recoil bounce & return to rest
+            if (_swingProgress < 0.20f)
             {
-                float t = _swingProgress / 0.22f;
+                float t = _swingProgress / 0.20f;
                 float ease = Mathf.Ease(t, -2.0f);
-                _armPivot.Position = RestPosition.Lerp(WindupPosition, ease);
-                _armPivot.RotationDegrees = RestRotationDeg.Lerp(WindupRotationDeg, ease);
+                _armPivot.Position = effectiveRestPos.Lerp(currentWindupPos, ease) + new Vector3(bobX, -bobY, 0.0f);
+                _armPivot.RotationDegrees = effectiveRestRot.Lerp(currentWindupRot, ease);
             }
-            else if (_swingProgress < 0.62f)
+            else if (_swingProgress < 0.58f)
             {
-                float t = (_swingProgress - 0.22f) / 0.40f;
+                float t = (_swingProgress - 0.20f) / 0.38f;
                 float ease = Mathf.Ease(t, 2.5f);
-                _armPivot.Position = WindupPosition.Lerp(StrikePosition, ease);
-                _armPivot.RotationDegrees = WindupRotationDeg.Lerp(StrikeRotationDeg, ease);
+                _armPivot.Position = currentWindupPos.Lerp(currentStrikePos, ease) + new Vector3(bobX, -bobY, 0.0f);
+                _armPivot.RotationDegrees = currentWindupRot.Lerp(currentStrikeRot, ease);
             }
             else
             {
-                float t = (_swingProgress - 0.62f) / 0.38f;
+                float t = (_swingProgress - 0.58f) / 0.42f;
                 float ease = Mathf.Ease(t, -1.8f);
-                _armPivot.Position = StrikePosition.Lerp(RestPosition, ease);
-                _armPivot.RotationDegrees = StrikeRotationDeg.Lerp(RestRotationDeg, ease);
+                _armPivot.Position = currentStrikePos.Lerp(effectiveRestPos, ease) + new Vector3(bobX, -bobY, 0.0f);
+                _armPivot.RotationDegrees = currentStrikeRot.Lerp(effectiveRestRot, ease);
             }
         }
         else
         {
-            // Subtle idle breathing sway (0.8 Hz)
-            float swayX = MathF.Sin(_idleTime * 1.6f) * 0.003f;
-            float swayY = MathF.Cos(_idleTime * 3.2f) * 0.004f;
+            // Subtle idle breathing sway (0.8 Hz) + Locomotion Bobbing
+            float swayX = MathF.Sin(_idleTime * 1.6f) * 0.003f + bobX;
+            float swayY = MathF.Cos(_idleTime * 3.2f) * 0.004f - bobY;
 
-            _armPivot.Position = RestPosition + new Vector3(swayX, swayY, 0.0f);
-            _armPivot.RotationDegrees = RestRotationDeg + new Vector3(swayY * 100.0f, swayX * 70.0f, 0.0f);
+            _armPivot.Position = effectiveRestPos + new Vector3(swayX, swayY, 0.0f);
+            _armPivot.RotationDegrees = effectiveRestRot + new Vector3(swayY * 70.0f, swayX * 50.0f, 0.0f);
         }
     }
 }
