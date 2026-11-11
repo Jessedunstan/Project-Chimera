@@ -828,12 +828,21 @@
         </div>
 
         <!-- 14: 3D Gaussian Splatting & Micro-Voxel Asset Studio -->
-        <div class="scenario-item active" data-category="asset" onclick="selectScenario('14_splatting_studio')">
+        <div class="scenario-item" data-category="asset" onclick="selectScenario('14_splatting_studio')">
           <div class="item-top">
             <span class="item-title">&#10024; 14: Gaussian Splatting &amp; Asset Studio</span>
             <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">300+ FPS Radiance</span>
           </div>
           <div class="item-desc">32x32 to 3D micro-voxel extruder (3:1 contrast bevel), Blockbench .bbmodel exporter with Grip/Sheath/Pocket sockets, and 300+ FPS 3D Gaussian splat radiance cloud across all 53 items.</div>
+        </div>
+
+        <!-- 15: Procedural Macro-Geometry & Continental Geomorphology -->
+        <div class="scenario-item active" data-category="hydrology" onclick="selectScenario('15_macro_geometry')">
+          <div class="item-top">
+            <span class="item-title">&#127757; 15: Macro-Geometry &amp; Fluvial Sim</span>
+            <span class="item-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Cubic Splines</span>
+          </div>
+          <div class="item-desc">Pure C# 0-alloc 4-octave continentalness &amp; erosion splines, tectonic massifs (Y &gt; 100m), Stream Power Law canyon incision, and depression lake spillways.</div>
         </div>
 
       </div>
@@ -1815,8 +1824,61 @@
           { src: 'design_lab/testing/14_gaussian_splat_asset_studio/screenshot_02_gaussian_splats_cloud.png', caption: '<strong>Proof 2: Pure 3D Gaussian Splat Cloud:</strong> Point radiance cloud rendering at 300+ FPS without hollow quad artifacts.' },
           { src: 'design_lab/testing/14_gaussian_splat_asset_studio/screenshot_01_micro_voxel_mesh.png', caption: '<strong>Proof 3: Pure Micro-Voxel Mesh:</strong> Discrete retro Dwarf Fortress / Minecraft voxel geometry with 3:1 contrast edge beveling.' }
         ]
+      },
+      '15_macro_geometry': {
+        title: '&#127757; Scenario 15: Procedural Macro-Geometry &amp; Continental Geomorphology',
+        module: 'src/Staging/WorldGen/MacroGeometry/',
+        status: 'VERIFIED &bull; 10/10 TESTS GREEN &bull; 0 ALLOC &bull; REAL WORLD SEED 1337',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/15_macro_geometry',
+        batFile: 'Launch_DesignLab_Scenario_15_MacroGeometry.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\sync_lab_sandbox.ps1 -Build -Launch -Scene "MacroGeometryProvingGround.tscn"',
+        controls: [
+          { key: '[Click Viewport]', desc: 'Capture mouse freelook (ESC to release cursor)' },
+          { key: '[W, A, S, D]', desc: 'Avatar Locomotion (Fly / Walk through landscape)' },
+          { key: '[Space / Ctrl]', desc: 'Ascend / Descend (Fly Up / Down)' },
+          { key: '[Shift]', desc: 'Sprint Boost (2.5x speed)' },
+          { key: '[V]', desc: 'Toggle Camera Mode: Hero Avatar Nav / Commander Orbit' },
+          { key: '[T] / [/]', desc: 'Command Chat (Press [Down Arrow] for categorized menu)' },
+          { key: '[F1]', desc: 'Toggle Polygon Wireframe Mode' },
+          { key: '[F2]', desc: 'Toggle Hydrological Runoff Drainage Vectors' },
+          { key: '[F3]', desc: 'Toggle Lithology & Angle-of-Repose Color Tint' },
+          { key: '[F12]', desc: 'Capture High-Resolution Proof Screenshot' }
+        ],
+        card1Title: '&#127757; 4-Octave SIMD Cubic Splines &amp; 3D Density Cavities',
+        card1Body: 'Generates continental provinces (C in [-1, 1]) mapped through C1 continuous Cubic Hermite Splines into ocean basins (Y=16m-40m) up to alpine massifs (Y=120m-240m). Evaluates 3D cavity noise to carve natural stone arches, hollow overhangs, and cliff caves without stepped terracing.',
+        card2Title: '&#127754; Dwarf Fortress Fluvial Sim &amp; Lithology Talus Solver',
+        card2Body: 'Executes D8 steepest-descent runoff conservation, Stream Power Law gorge incision (E = K * A^m * |grad z|^n), and depression lake saddle pass spillway breaches. Enforces physical angles of repose: 85° basalt spires, 60° canyon strata, 35° talus scree aprons, and 15° alluvial loam.',
+        timeline: [
+          {
+            iteration: 'Iteration 2 (Latest)',
+            date: '2026-11-11',
+            badge: 'Down-Arrow Categorized Command Palette',
+            badgeColor: '#38bdf8',
+            title: 'Organized Command Chat Directory',
+            desc: 'Built the categorized command palette popup in MinecraftCommandChat. Pressing [Down Arrow] displays all commands grouped into World & Geology, Hydrology, Physics, Avatar, Visuals, and System with live keyword filtering and auto-completion.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-11',
+            badge: 'Pure C# 0-Alloc Continental Geomorphology',
+            badgeColor: '#00e676',
+            title: 'Tectonic Massifs & Stream Power Gorges',
+            desc: 'Built ContinentalNoiseEngine, HydrologicalDrainageGraph, and LithologyTalusSolver in isolated staging. 10/10 tests green with 0-byte steady-state GC alloc.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_01_macro_mountains.png', caption: '<strong>Proof 1: Giant Mountain Massifs:</strong> Alpine peaks rising past Y = 120m with summit snow caps and basalt climbing spires in Seed 1337UL.' },
+          { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_02_river_gorge_incision.png', caption: '<strong>Proof 2: Stream Power Canyon Incision:</strong> Fluvial runoff cutting dramatic V-shaped gorges and flowing river channels.' },
+          { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_03_depression_lake.png', caption: '<strong>Proof 3: Tectonic Depression Lake:</strong> Local depression basin pooled to lowest saddle spillway elevation, breaching into downstream river.' },
+          { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_04_lithology_talus.png', caption: '<strong>Proof 4: Lithology Overlays:</strong> Color-coded angle-of-repose verification: sheer basalt cliffs (85°), scree talus aprons (35°), and alluvial soil (<20°).' },
+          { src: 'design_lab/testing/15_procedural_macro_geometry/screenshot_exit_proof.png', caption: '<strong>Proof 5: Hardware GPU Runtime Proof:</strong> Real-time 60Hz execution in isolated presentation sandbox.' }
+        ]
       }
     };
+
+    SCENARIOS['15_procedural_macro_geometry'] = SCENARIOS['15_macro_geometry'];
+    SCENARIOS['macro_geometry'] = SCENARIOS['15_macro_geometry'];
 
     SCENARIOS['10_thermal_stack_chimney'] = SCENARIOS['10_chimney'];
     SCENARIOS['12_geothermal_geyser'] = SCENARIOS['12_geothermal'];

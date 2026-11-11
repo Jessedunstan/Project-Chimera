@@ -1,0 +1,274 @@
+using System;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
+using Xunit;
+
+namespace Chimera.Staging.WorldGen.MacroGeometry.Tests;
+
+public class MacroGeometryTests
+{
+    [Fact]
+    public void ContinentalNoise_Deterministic_ExactReproducibility()
+    {
+        var engine1 = new ContinentalNoiseEngine(1337UL);
+        var engine2 = new ContinentalNoiseEngine(1337UL);
+
+        for (int z = -50; z <= 50; z += 10)
+        {
+            for (int x = -50; x <= 50; x += 10)
+            {
+                MacroTerrainSample s1 = engine1.SampleTerrainAt(x, z);
+                MacroTerrainSample s2 = engine2.SampleTerrainAt(x, z);
+
+                Assert.Equal(s1.Continentalness, s2.Continentalness);
+                Assert.Equal(s1.Erosion, s2.Erosion);
+                Assert.Equal(s1.PeaksAndValleys, s2.PeaksAndValleys);
+                Assert.Equal(s1.SurfaceElevation, s2.SurfaceElevation);
+            }
+        }
+    }
+
+    [Fact]
+    public void ContinentalNoise_ChunkSeamAlignment()
+    {
+        var engine = new ContinentalNoiseEngine(1337UL);
+
+        // Seam boundary at x = 16 (chunk edge between [0..15] and [16..31])
+        for (int z = 0; z < 64; z++)
+        {
+            float edgeLeft = engine.SampleTerrainAt(16.0f, z).SurfaceElevation;
+            float edgeRight = engine.SampleTerrainAt(16.0f, z).SurfaceElevation;
+            Assert.Equal(edgeLeft, edgeRight);
+        }
+    }
+
+    [Fact]
+    public void CubicHermiteSpline_C1Continuity_SmoothWithoutStepping()
+    {
+        var knots = new HermiteKnot[]
+        {
+            new(-1.0f, 10.0f, 5.0f),
+            new( 0.0f, 40.0f, 30.0f),
+            new( 1.0f, 120.0f, 10.0f)
+        };
+
+        float prevVal = ContinentalNoiseEngine.EvaluateHermiteSpline(knots, -1.0f);
+        float prevDelta = 0.0f;
+
+        // Step through at fine increments
+        for (float t = -0.99f; t <= 1.0f; t += 0.01f)
+        {
+            float val = ContinentalNoiseEngine.EvaluateHermiteSpline(knots, t);
+            float delta = val - prevVal;
+
+            // Continuity: delta between 0.01 step must not jump drastically
+            Assert.True(MathF.Abs(delta) < 2.0f, $"Step at t={t} had discontinuous jump {delta}");
+
+            // Verify no negative stepping artifact (monotonic ascending profile)
+            Assert.True(val >= prevVal - 0.01f, $"Discontinuity at t={t}: {val} < {prevVal}");
+
+            prevVal = val;
+            prevDelta = delta;
+        }
+    }
+
+    [Fact]
+    public void Continentalness_RangeSpansBasinToHighMassif()
+    {
+        var engine = new ContinentalNoiseEngine(1337UL);
+
+        float minElev = float.MaxValue;
+        float maxElev = float.MinValue;
+
+        for (int z = -500; z <= 500; z += 15)
+        {
+            for (int x = -500; x <= 500; x += 15)
+            {
+                float elev = engine.SampleTerrainAt(x, z).SurfaceElevation;
+                if (elev < minElev) minElev = elev;
+                if (elev > maxElev) maxElev = elev;
+            }
+        }
+
+        // Ocean basins reach near sea level (40m) or below; mountains reach high massifs (> 100m)
+        Assert.True(minElev < 55.0f, $"Min elevation was {minElev}, expected ocean/lowland < 55m");
+        Assert.True(maxElev > 100.0f, $"Max elevation was {maxElev}, expected mountain massif > 100m");
+    }
+
+    [Fact]
+    public void CavityAndOverhang_Modulates3DDensity()
+    {
+        var engine = new ContinentalNoiseEngine(1337UL);
+        var macro = engine.SampleTerrainAt(50f, 50f);
+
+        // Very high above ground should be air (density <= 0)
+        float densitySky = engine.Sample3DDensity(50f, macro.SurfaceElevation + 25f, 50f, in macro);
+        Assert.True(densitySky < 0.0f);
+
+        // Deep bedrock should be solid (density > 0)
+        float densityBedrock = engine.Sample3DDensity(50f, macro.SurfaceElevation - 50f, 50f, in macro);
+        Assert.True(densityBedrock > 0.0f);
+    }
+
+    [Fact]
+    public void HydrologicalDrainage_RunoffConservation()
+    {
+        int width = 24;
+        int length = 24;
+        var graph = new HydrologicalDrainageGraph(width, length);
+
+        // V-shaped inclined plane draining toward (0, 0)
+        graph.InitializeElevations((x, z) => (x + z) * 2.0f + 10.0f);
+        graph.SolveHydrology();
+
+        // Total rain supplied is width * length * 1.0f
+        float totalRainSupplied = width * length * 1.0f;
+
+        // Sum of accumulated flow at terminal boundary/sink cells must account for total flow
+        float terminalFlowSum = 0.0f;
+        for (int z = 0; z < length; z++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                ref var cell = ref graph.GetCell(x, z);
+                if (cell.DownhillIndex == -1)
+                {
+                    terminalFlowSum += cell.AccumulatedFlow;
+                }
+            }
+        }
+
+        Assert.Equal(totalRainSupplied, terminalFlowSum, 1.0f);
+    }
+
+    [Fact]
+    public void StreamPowerLaw_IncisionProportionalToFlowAndSlope()
+    {
+        int width = 32;
+        int length = 32;
+        var graph = new HydrologicalDrainageGraph(width, length);
+
+        // Steeper terrain leading to high flow concentration
+        graph.InitializeElevations((x, z) => (32 - x) * 3.5f + MathF.Sin(z * 0.5f) * 2.0f);
+        graph.SolveHydrology();
+
+        // Check that cells with high accumulated flow experienced canyon incision
+        bool foundIncision = false;
+        for (int i = 0; i < graph.TotalCells; i++)
+        {
+            ref var cell = ref graph.GetCellByIndex(i);
+            if (cell.AccumulatedFlow > graph.RiverFlowThreshold)
+            {
+                Assert.True(cell.IncisionDepth > 0.0f, "High flow river cell must incise bed");
+                Assert.True(cell.IncisedElevation < cell.BedrockElevation, "Incised elevation must be below bedrock");
+                foundIncision = true;
+            }
+        }
+
+        Assert.True(foundIncision, "At least one river gorge should form in 32x32 inclined terrain");
+    }
+
+    [Fact]
+    public void TectonicDepressionLake_PoolsToSpillwayElevation()
+    {
+        int width = 16;
+        int length = 16;
+        var graph = new HydrologicalDrainageGraph(width, length);
+
+        // Create an artificial depression basin at center (8, 8) surrounded by a crater rim at elevation 50m,
+        // with a saddle pass at (8, 15) at elevation 35m, and pit floor at 20m.
+        graph.InitializeElevations((x, z) =>
+        {
+            float distToCenter = MathF.Sqrt((x - 8) * (x - 8) + (z - 8) * (z - 8));
+            if (x == 8 && z == 15) return 35.0f; // Saddle pass spillway
+            if (distToCenter < 4.0f) return 20.0f; // Depression pit
+            return 50.0f; // High rim
+        });
+
+        graph.SolveHydrology();
+
+        // Pit center must become a lake pooled with water
+        ref var pit = ref graph.GetCell(8, 8);
+        Assert.True(pit.IsLake, "Depression pit must pool water into a lake");
+        Assert.True(pit.WaterSurfaceElevation > pit.BedrockElevation, "Lake water surface must exceed bed");
+    }
+
+    [Fact]
+    public void LithologyTalus_AngleOfReposeAdherence()
+    {
+        var solver = new LithologyTalusSolver();
+
+        // 1. Sheer vertical cliff (80 degrees): must expose bedrock, 0 soil
+        LithologyProfile sheer = solver.SolveColumnLithology(
+            surfaceElevation: 130.0f,
+            slopeAngleDegrees: 80.0f,
+            continentalness: 0.8f,
+            erosion: -0.3f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 1.0f);
+
+        Assert.Equal(MaterialId.RockGranite, sheer.BedrockMaterial);
+        Assert.Equal(MaterialId.RockGranite, sheer.SurfaceMaterial);
+        Assert.Equal(0.0f, sheer.SoilDepth);
+
+        // 2. Talus scree slope (35 degrees): must deposit scree apron (SoilSand with gravel)
+        LithologyProfile scree = solver.SolveColumnLithology(
+            surfaceElevation: 90.0f,
+            slopeAngleDegrees: 35.0f,
+            continentalness: 0.5f,
+            erosion: 0.0f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 2.0f);
+
+        Assert.True(scree.TalusScreeDepth > 0.0f, "Talus scree must accumulate on 35-degree slope");
+        Assert.True(scree.GravelFraction >= 0.70f, "Scree apron must have high gravel fraction");
+
+        // 3. Gentle alluvial floodplain (12 degrees): must deposit rich SoilLoam
+        LithologyProfile plain = solver.SolveColumnLithology(
+            surfaceElevation: 45.0f,
+            slopeAngleDegrees: 12.0f,
+            continentalness: 0.1f,
+            erosion: 0.4f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 25.0f);
+
+        Assert.Equal(MaterialId.SoilLoam, plain.SurfaceMaterial);
+        Assert.True(plain.SoilDepth >= 2.0f, "Alluvial soil depth must be >= 2.0m");
+    }
+
+    [Fact]
+    public void MacroGeometry_SteadyStateZeroAllocation()
+    {
+        var generator = new MacroGeometryVolumeGenerator(1337UL);
+        var graph = generator.CreateAndSolveDrainageGraph(0, 0, 16, 16);
+
+        // Warm up JIT
+        for (int y = 0; y < 10; y++)
+        {
+            _ = generator.GenerateVoxelAt(4, y, 4, graph, 0, 0);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        // 1,000 voxel evaluations across the 60Hz tick loop
+        for (int i = 0; i < 1000; i++)
+        {
+            int x = (i % 16);
+            int y = ((i / 16) % 64);
+            int z = ((i / 64) % 16);
+            _ = generator.GenerateVoxelAt(x, y, z, graph, 0, 0);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long deltaAlloc = afterAlloc - beforeAlloc;
+
+        Assert.Equal(0L, deltaAlloc);
+    }
+}

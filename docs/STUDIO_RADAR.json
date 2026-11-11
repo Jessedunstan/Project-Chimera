@@ -9,9 +9,9 @@
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",
-      "status": "Active",
-      "currentFocus": "Thermal stack chimney airway solver & master specimen hub terrarium",
-      "activeFiles": ["src/Staging/DwarfFortress/Atmosphere/ThermalStackAirwaySolver.cs", "docs/dashboard/design_lab/testing/master_specimen_hub/"]
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "Sprint hand-back queued: Real-seed invariant, Scenario 09 multi-test cavern, Scenario 03 natural ravine, individual lab histories",
+      "activeFiles": ["HANDOFF_STATE.md", "src/Chimera.Presentation.Godot/Scripts/Scenes/TroglodyteProvingGround.cs", "src/Chimera.Presentation.Godot/Scripts/Scenes/NaturalHazardProvingGround.cs", "docs/dashboard/design_lab.html"]
     },
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
@@ -21,9 +21,15 @@
     },
     "4 - ASSET STUDIO": {
       "role": "Micro-Voxel Anatomy & Pixel Artistry",
-      "status": "Active",
-      "currentFocus": "51-part humanoid rig, facial sensory morphs, 5-digit IK hands & trouser pockets",
-      "activeFiles": ["src/Staging/AssetStudio/HumanoidAnatomy/"]
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "Scenario 14: Master Dwarven Runic Pickaxe sculpted (1,726 splats, gold runes, bog oak haft), standard avatar controls live, pink discoloration resolved",
+      "activeFiles": ["src/Staging/AssetStudio/SplattingAvatar/DwarvenPickaxeSculptor.cs", "Scenes/GaussianSplatAssetViewer.cs", "HANDOFF_STATE.md"]
+    },
+    "5 - LAB MACRO GEOMETRY": {
+      "role": "Macro-Geometry & Continental Geomorphology",
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "Scenario 15 verified: 10/10 tests green, 0 alloc, continental splines (Y>100m), Stream Power gorges, depression lake spillways & categorized command menu",
+      "activeFiles": ["src/Staging/WorldGen/MacroGeometry/", "HANDOFF_STATE.md", "Launch_DesignLab_Scenario_15_MacroGeometry.bat"]
     }
   }
 }

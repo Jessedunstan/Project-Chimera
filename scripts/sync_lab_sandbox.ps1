@@ -120,19 +120,33 @@ Get-ChildItem -Path $stagingDir -Recurse -Filter "*.gdshader" | Where-Object {
 }
 Write-Host "  [OK] Synced presentation and staging shaders" -ForegroundColor Green
 
-# 6. Sync Proving Ground Scenes and Scripts from Staging
-Get-ChildItem -Path $stagingDir -Recurse -Filter "*ProvingGround.cs" | Where-Object {
-    $_.FullName -notmatch "_LabPresentationSandbox"
-} | ForEach-Object {
-    Copy-Item -Path $_.FullName -Destination (Join-Path $sandboxDir "Scripts\Scenes\$($_.Name)") -Force
+# 6. Sync Proving Ground & Viewer Scenes and Scripts from Staging
+$sceneScriptFilters = @("*ProvingGround.cs", "*AssetViewer.cs", "*Viewer.cs")
+foreach ($filter in $sceneScriptFilters) {
+    Get-ChildItem -Path $stagingDir -Recurse -Filter $filter | Where-Object {
+        $_.FullName -notmatch "_LabPresentationSandbox"
+    } | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination (Join-Path $sandboxDir "Scripts\Scenes\$($_.Name)") -Force
+    }
 }
 
-Get-ChildItem -Path $stagingDir -Recurse -Filter "*ProvingGround.tscn" | Where-Object {
-    $_.FullName -notmatch "_LabPresentationSandbox"
-} | ForEach-Object {
-    Copy-Item -Path $_.FullName -Destination (Join-Path $sandboxDir "Scenes\$($_.Name)") -Force
+$sceneTscnFilters = @("*ProvingGround.tscn", "*AssetViewer.tscn", "*Viewer.tscn")
+foreach ($filter in $sceneTscnFilters) {
+    Get-ChildItem -Path $stagingDir -Recurse -Filter $filter | Where-Object {
+        $_.FullName -notmatch "_LabPresentationSandbox"
+    } | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination (Join-Path $sandboxDir "Scenes\$($_.Name)") -Force
+    }
 }
-Write-Host "  [OK] Synced staging scenes and ProvingGround scripts" -ForegroundColor Green
+
+# Also sync MinecraftCommandChat.cs from Presentation UI
+$mainChat = Join-Path $mainPresDir "Scripts\UI\MinecraftCommandChat.cs"
+$sandboxUI = Join-Path $sandboxDir "Scripts\UI"
+if (-not (Test-Path $sandboxUI)) { New-Item -ItemType Directory -Path $sandboxUI -Force | Out-Null }
+if (Test-Path $mainChat) {
+    Copy-Item -Path $mainChat -Destination (Join-Path $sandboxUI "MinecraftCommandChat.cs") -Force
+}
+Write-Host "  [OK] Synced staging scenes, MinecraftCommandChat and ProvingGround/Viewer scripts" -ForegroundColor Green
 
 # 7. Build if requested
 if ($Build) {

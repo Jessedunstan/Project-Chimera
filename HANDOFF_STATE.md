@@ -9,11 +9,244 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-*(Queue empty — All 7 completed Mini Design Lab sprints [Scenario 04, Scenario 05, Scenario 06, Scenario 08, Scenario 09, Scenario 10, Scenario 11] have been independently verified, ingested into MainWorld, and archived below by 1 - COMMANDER.)*
+### [READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 15 — Procedural Macro-Geometry, Continental Geomorphology, Fluvial Incision & Down-Arrow Categorized Command Chat`
+- **Origin Chat:** `MINI DESIGN LAB: Procedural Macro-Geometry & Continental Geomorphology`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR INGESTION`
+- **Summary of Verification & Breakthroughs:**
+  1. **Pure C# Continental Geomorphology Engine (`ContinentalNoiseEngine.cs`, `HydrologicalDrainageGraph.cs`, `LithologyTalusSolver.cs`):**
+     - 4-octave SIMD/FastNoise coordinate evaluation with Cubic Hermite Splines ($C^1$ continuity, zero stepping terracing).
+     - Continentalness ($C \in [-1, 1]$) generating ocean basins to alpine massifs ($Y = 120\text{m} - 240\text{m}$).
+     - Continuous 3D density noise producing natural stone arches, hollow cantilever overhangs, and cliffside caves.
+     - D8 steepest-descent runoff routing conserving 100% of rainfall inflow.
+     - Stream Power Law canyon incision ($E = K \cdot A^m \cdot |\nabla z|^n$) carving V-shaped gorges with active water flow.
+     - Tectonic depression lake solver pooling water bodies up to lowest saddle pass spillway breaches.
+     - Lithology slope transport enforcing physical angles of repose ($85^\circ$ basalt spires, $60^\circ$ sandstone walls, $35^\circ$ scree talus aprons, $<20^\circ$ alluvial soil).
+  2. **Categorized Minecraft-Style Command Chat Overlay [T] / [/] with Down-Arrow Command Menu:**
+     - Mined AAA/indie best practices for command consoles (Minecraft, WorldEdit, VS Code palette).
+     - Hitting **[T]** or **[/]** opens command line; hitting **[↓ Down Arrow]** pops up the **Categorized Command Palette**.
+     - Grouped into 6 colored domain badges: 🌍 World & Geology, 🌊 Hydrology & Fluids, 🔬 Physics & Atmosphere, 👤 Avatar & Kinematics, 👁️ Visuals & Overlays, and ⚙️ System & Lab Controls.
+     - Real-time substring filtering, [Up / Down] selection, [Tab / Enter] auto-completion, and click support.
+  3. **Verification & Proof Deliverables:**
+     - `10/10` tests passing in `src/Staging/WorldGen/MacroGeometry/Chimera.Staging.MacroGeometry.csproj` (0-byte steady-state GC alloc).
+     - `dotnet build Chimera.sln --no-incremental` built cleanly with 0 errors.
+     - Real hardware GPU proof screenshots in `docs/dashboard/design_lab/testing/15_procedural_macro_geometry/`: `screenshot_01_macro_mountains.png`, `screenshot_02_river_gorge_incision.png`, `screenshot_03_depression_lake.png`, `screenshot_04_lithology_talus.png`, `screenshot_exit_proof.png`, and `thumbnail.png`.
+     - Verified 1-click batch launcher `Launch_DesignLab_Scenario_15_MacroGeometry.bat` and updated `design_lab.html`.
+  4. **Commander Integration Directive:**
+     - To hook `MinecraftCommandChat` into `MainWorld.cs`, instantiate `_commandChat = new MinecraftCommandChat(); AddChild(_commandChat);` and route command events.
+
+---
+
+### [READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 14 — 3D Gaussian Splatting & Micro-Voxel Asset Studio: Master Dwarven Runic Pickaxe & Avatar Navigation Controls`
+- **Origin Chat:** `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR INGESTION`
+- **Summary of Verification & Breakthroughs:**
+  1. **Standard Avatar Locomotion & Freelook Controls (Law VIII):**
+     - Replaced turntable-only drag controls with full avatar navigation matching in-game kinematics:
+       - Viewport click: captures mouse freelook (`Input.MouseModeEnum.Captured`), [ESC] releases.
+       - Locomotion: [W, A, S, D] forward/strafe, [Space] elevate/jump, [Ctrl] descend/crouch, [Shift] sprint boost (2.8x).
+       - Camera swap: [V] toggles between Hero Avatar Navigation (free inspection flight) and Commander Orbit (turntable inspection).
+  2. **Master Dwarven Runic Pickaxe ("Khazalid War-Mattock") Sculptor (`DwarvenPickaxeSculptor.cs`):**
+     - Mined art references from Wētā Workshop (Tolkien Dwarven Mattocks), Warhammer Dawi, and ArtStation.
+     - 1,726 discrete micro-voxels (4.2mm fidelity) adhering strictly to Law X hue-shifted ramps:
+       - Octagonal petrified Bog Oak haft (`#1E130B` to `#543722`) with 3D cross-laced saddle-leather diamond wrap and stitch cords (`#A66436`).
+       - Twin steel side langet reinforcement straps with gold rivet studs (`#FFD700`).
+       - Forged high-carbon steel collar (`#1C222B` to `#47566E`) with inscribed glowing golden Khazalid runes (`#FFF275`).
+       - Gracefully arced downward chisel beak with 3:1 contrast razor-honed cutting edge (`#EBF4FC`).
+       - Faceted square-faced dwarven war-hammer rear counter-poll with chamfered cheek.
+       - Octagonal cast bronze pommel (`#B87333`) with hardened steel pyramid breaker spike.
+  3. **Forensic Resolution of Pink/Salmon Discoloration Defect:**
+     - Identified 8-bit color shift mismatch: `ToolMicroVoxel.ColorRgba` was stored as `0xAARRGGBB` but unpacked as `0xRRGGBBAA`. The alpha byte `0xFF` was assigned to Red, forcing Red = 1.0 on all metals. Corrected in `GaussianSplatAnchorTable.cs`, `BlockbenchModelExporter.cs`, and `GaussianSplatAssetViewer.cs`.
+  4. **3D Gaussian Radiance Shader Refinement:**
+     - Fixed MultiMesh spherical billboarding in `gaussian_splat.gdshader` using canonical camera-relative transform.
+     - Mode [1]: Pure retro micro-voxel geometry.
+     - Mode [2]: Luminous, camera-facing 3D Gaussian Splat hologram (1,726 points).
+     - Mode [3]: Hybrid Splat-On-Voxel with surface-conforming anisotropic metallic sheen ($e^{-3.2 r^2}$, $0.35\text{mm}$ offset).
+  5. **Verification & Proof Deliverables:**
+     - `19/19` tests passing in `src/Staging/AssetStudio/Chimera.Staging.AssetStudio.csproj`.
+     - `481/481` tests passing in `Chimera.sln`.
+     - Fresh GPU proof screenshots captured in `docs/dashboard/design_lab/testing/14_gaussian_splat_asset_studio/`: `screenshot_01_micro_voxel_mesh.png`, `screenshot_02_gaussian_splats_cloud.png`, `screenshot_03_hybrid_photoreal_splats.png`, and `thumbnail.png`.
+     - Verified 1-click launcher `Launch_DesignLab_Scenario_14_SplattingStudio.bat`.
+
+---
+
+### [READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `DESIGN LAB & R&D: Mandatory Real-Seed Invariant, Multi-Test Scenario 09 Cavern Biosphere, Scenario 03 Natural Ravine & Individual Lab History Architecture`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR INGESTION`
+- **Summary of Verification & Breakthroughs:**
+  1. **Mandatory Real-Seed Whole-World Testbed Invariant Codified:**
+     - Enforced Law IV & Law V Primacy: prohibited all artificial boxed rooms (`Math.Abs(x) == 16`) across all lab proving grounds.
+     - Added automated architectural test `ProvingGroundsMustComplyWithRealSeedWorldInvariant` in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`.
+     - Ingested Incident #011 into `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` and updated `.agents/skills/chimera-invariants/SKILL.md`.
+     - Retained strict compliance with `AGENTS.md` line diet (< 120 lines, currently 119 lines).
+  2. **Scenario 09 (Subterranean Troglodytes) Multi-Test Real-World Cavern:**
+     - Created `Test 2: Real-World Cavern Biosphere` in `src/Chimera.Presentation.Godot/Scripts/Scenes/TroglodyteProvingGround.cs`.
+     - 5x5 chunk volume (80m x 48m x 80m) generated via `GeologicalStratigraphyGenerator` and `CavernRegionCarver` with `DfCavernStratigraphyGenerator(worldSeed: 1337UL)`.
+     - Zero perimeter boundary walls; bounded organically by limestone/granite geological strata with > 15m solid rock ceiling.
+     - Natural groundwater aquifer lake with true `MaterialId.LiquidWater` fluid voxels (depth 7), basalt bottom, and moist spore silt shore.
+     - Wild Tower Cap groves rooted in cavern soil with 16m canopy lighting.
+     - Dual-test hot-swappable architecture (`[F2]` toggle or Command Chat `[T]` `/test 1` and `/test 2`).
+     - Automated GPU proof harvesting on RTX 3060 Ti Vulkan: `screenshot_troglodytes_04_realworld_cavern.png` and `screenshot_troglodytes_05_procedural_lake.png`.
+     - Batch launchers: `Launch_DesignLab_Scenario_09_Troglodytes_RealWorld.bat` and updated `Launch_DesignLab_Scenario_09_Troglodytes.bat`.
+  3. **Scenario 03 (Emergent Natural Hazards) Continuous Ravine Watershed:**
+     - Replaced the $33 \times 33$ box in `NaturalHazardProvingGround.cs` with a continuous meandering natural ravine cut through 5x5 chunks of procedural terrain (Seed: 1337UL).
+     - Curvilinear path spanning $Z \in [-26, 28]$ following $X_{\text{center}}(z) = \text{MathF.Sin}(z \cdot 0.12f) \cdot 2.5f$ with gentle southward drainage slope ($Y = 8\text{m} \rightarrow 7\text{m}$) into a wide alluvial wash ($Z \ge 16$).
+     - High basalt climbing spires and granite arch rise naturally from the canyon bed.
+     - Upgraded quarry amphitheater mode to semicircular radial bowl geometry ($R \le 20\text{m}$) without square box cuts.
+     - Updated `docs/dashboard/design_lab/testing/03_natural_hazard_sensing/README.md` with Iteration 4 and controls.
+  4. **Individual Lab History Encapsulation in Design Lab Console:**
+     - Removed the redundant, confusing global multi-lab timeline section from `docs/dashboard/design_lab.html`.
+     - Encapsulated all evolution history strictly *within* the respective labs: populated dedicated `timeline: [...]` arrays for all 17 proving grounds, rendering newest iterations at the top and pushing older iterations down so users scroll down to see the lab's evolution.
+  5. **Mainline & Presentation Health:**
+     - Resolved temporary interface compilation errors in `MainWorld.cs` (ShearYield, DfStrikeResultType).
+     - Full solution builds in < 1s with 0 errors.
+     - 100% green test suite: **690/690 tests passing** across `Chimera.sln` (480 Core + 210 Staging).
 
 ---
 
 ## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 14 — 3D Gaussian Splatting & Micro-Voxel Asset Studio (Dynamic Rigging & Visual Synthesis)`
+- **Origin Chat:** `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
+- **Verification Evidence:**
+  - 19/19 tests green in `src/Staging/AssetStudio/` (`Chimera.Staging.AssetStudio.dll`).
+  - 480/480 tests green across `src/Chimera.Tests/` (`Chimera.Tests.dll`).
+  - 0-byte steady-state GC allocation verified across 100 ticks in `GaussianSplatAnchorTable.GenerateFromVoxels`.
+  - Law X (Voxel Asset Artistry & Pixel-Theory Standard) 3:1 contrast edge beveling verified with WCAG relative luminance contrast $C \ge 3.0:1$ on warm highlights (+H) and cool shadows (-H).
+  - Complete 53-item catalog from `docs/MASTER_ITEM_REGISTRY.md` exported as standard Blockbench 4.8 `.bbmodel` JSON files with authoritative bone pivots (`GripSocket`, `SheathSocket`, `PocketSocket`) in `docs/dashboard/design_lab/assets/<item_key>.bbmodel`.
+  - 3-Mode Interactive 3D Turntable & Radiance Viewer (`GaussianSplatAssetViewer.tscn`).
+  - Godot 4.7.2 Mono verification exit code 0.
+  - Automated proof screenshots harvested in `docs/dashboard/design_lab/testing/14_gaussian_splat_asset_studio/`.
+  - 1-click batch launcher `Launch_DesignLab_Scenario_14_SplattingStudio.bat`.
+  - Registered Scenario 14 in `docs/dashboard/design_lab.html`.
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 03 — Real-Seed Mountain Dam Breach, Wide-Watershed Hydrology, Anti-Den Hazard Sensing & Pascal U-Bend Siphon Burrows`
+- **Origin Chat:** `2 - DESIGN LAB & R&D / MINI DESIGN LAB: Natural Hazard Sensing`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
+- **Verification Evidence:**
+  - 14/14 tests green in `src/Staging/RainWorldEcology/` (`RainWorldEcology.dll`).
+  - 689/689 tests green across full `Chimera.sln`.
+  - 0-byte steady-state GC allocation verified across 1,000 discrete ticks.
+  - Eliminated all artificial bounding box limits (`Math.Abs(nx) > 15` cutoff); fluid flows across full active watershed (48m x 48m) with continuous discrete 0-7 cellular volume conservation.
+  - Authentic procedural terrain generation from world seed `1337UL` via `GeologicalStratigraphyGenerator` & `CavernRegionCarver` across multi-chunk region (`ChunkCoord(-2, -1, -3)` to `(2, 4, 2)`).
+  - In-world physical pickaxe dam breach: user left-clicks destructible sandstone moraine retaining wall at Z = -10 to release mountain lake reservoir downhill into the canyon wash.
+  - Simulation Pause/Unpause hotkey `[P]` (Law VIII Anti-Fake-Control compliant) with live HUD feedback.
+  - Dynamic animal hazard sensing: rising water pressure triggers high-ground ascent navigation (+Y gradient) and vertical wall-climbing on 90° basalt spires; seismic tremors trigger cantilever overhang evacuation.
+  - Authentic DF TEST Pascal diving bell burrow: badgers excavate downward entrance shaft, low siphon crawlway, upward chimney, and vaulted 2x2 dry living chamber with unvented solid roof. Fluid physics naturally prevents water from entering the elevated dome without fake hardcoded exclusion boxes.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`NaturalHazardProvingGround.tscn`).
+  - Fresh GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/03_natural_hazard_sensing/`: `screenshot_hazard_01_initial.png`, `screenshot_hazard_02_flood_evac.png`, `screenshot_hazard_03_tremor_evac.png`, and `screenshot_hazard_proof.png`.
+- **Ingested Deliverables:**
+  - `src/Chimera.Presentation.Godot/Scripts/Scenes/NaturalHazardProvingGround.cs`: Updated real-seed proving ground with wide-watershed hydrology, pickaxe dam breach, `[P]` pause, and diving bell siphon physics.
+  - `Launch_DesignLab_Scenario_03_Hazards.bat`: 1-click batch launcher.
+  - `docs/dashboard/design_lab/testing/03_natural_hazard_sensing/`: Dossier with README, layout JSON, vector thumbnail, and proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 03 and updated timeline stream.
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 05 — Real-Seed Volcanic Caldera, In-World Pickaxe Breach, Embodied Agency (Law VIII & IX) & Geothermal Hydrology`
+- **Origin Chat:** `LAB: Geothermal Magma & Steam`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
+- **Verification Evidence:**
+  - 72/72 tests green in `src/Staging/DwarfFortress/` (`Chimera.Staging.DwarfFortress.Tests.dll`).
+  - 0-byte steady-state GC allocation verified across 1,000 discrete ticks.
+  - Authentic procedural terrain generation from world seed `1337UL` via `GeologicalStratigraphyGenerator` spanning 48x48m multi-strata terrain (no artificial box rooms).
+  - Law VIII Anti-Fake-Control compliance: `SPACE` is strictly JUMP; in-world granite barrier breach via pickaxe mining or UI button; zero fake spawn hotkeys.
+  - Law IX Embodied Agency: `HeroFirstPersonArmNode3D` with micro-voxel pickaxe and 3-phase kinematic strike animation.
+  - Continuous 0-7 cellular hydrology coupled with 3D Fourier conduction ($dQ/dt = -k \nabla^2 T$), progressive latent heat boiling, and solid obsidian pillow-lava shelf expansion.
+  - Minecraft-style F3 Diagnostic HUD with live FPS monitoring and coordinates permanently visible in proof screenshots.
+  - Headless/GPU Godot 4.7.2 Mono verification exit code 0 (`MagmaSteamProvingGround.tscn`).
+  - Fresh GPU proof screenshots harvested in `docs/dashboard/design_lab/testing/05_geothermal_magma_and_steam/`: `screenshot_magma_caldera.png` and `screenshot_steam_explosion.png`.
+- **Ingested Deliverables:**
+  - `src/Chimera.Presentation.Godot/Scenes/MagmaSteamProvingGround.tscn` & `MagmaSteamProvingGround.cs`: Updated real-seed proving ground with embodied pickaxe, F3 HUD, and un-faked in-world barrier breach.
+  - `Launch_DesignLab_Scenario_05_Magma.bat`: 1-click batch launcher.
+  - `scripts/run_magma_steam_proof.ps1`: Automated proof harvester script.
+  - `docs/dashboard/design_lab/testing/05_geothermal_magma_and_steam/`: Dossier with README, layout JSON, vector thumbnail, and proof screenshots.
+  - `docs/dashboard/design_lab.html`: Registered Scenario 05 and updated timeline stream.
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Master Specimen Hub & Living Menagerie (All Creations Online & Procedural Grounding)`
+- **Origin Chat:** `4 - ASSET STUDIO & 3D DESIGN / MINI DESIGN LAB: Master Specimen Hub`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
+- **Ingestion & Verification Summary:**
+  - Complete 3D Living Menagerie facility (`MasterSpecimenHub.cs` / `MasterSpecimenHub.tscn`) excavated from real procedural seed `1337UL` in Cavern Layer 1 ($Y = 12\text{ to }25$).
+  - 4 tempered-glass containment terrariums running live, online simulations side-by-side in continuous 60Hz discrete physics:
+    1. **Tank 1 (Fauna):** Subterranean Troglodyte Eco with Tower Cap fungal tree, buoyant swimming in water canal, dynamic climbing.
+    2. **Tank 2 (Anatomy):** Humanoid Anatomical Suite with 4 live breathing phenotypes (Human, High Elf, Dwarf, Goblin), continuous facial morphing (ears, jaw, nose), 5-digit articulated hands with Two-Bone analytical IK, wearable pockets.
+    3. **Tank 3 (Flora):** Cavern Flora Vivarium with Plump Helmet fungal clusters on moist silt and bioluminescent spore cloud particle systems.
+    4. **Tank 4 (Thermal):** Geothermal Caldera with basalt magma pool, dynamic heat glow, and high-pressure steam geyser eruptions.
+  - Central elevated observation catwalk with hero avatar first-person locomotion and observation terminals.
+  - Law VIII standard controls & Law X pixel art hotbar: WASD walk, Space jump, Shift sprint, `[V]` / `[F5]` camera swap, `[C]` cycle Lock-On Specimen Focus Camera (eye-level observation in front of each glass cage), `[1-9]` / Mouse Wheel Minecraft-style 9-slot Hotbar HUD (`TactileHotbarHud.cs`) with 32x32 procedural pixel-art tool icons (`PixelArtToolIconGenerator.cs`), and Minecraft-style Command Chat `[T]` / `[/]` (`MinecraftCommandChat.cs`) for all simulation overrides (/focus, /surge, /morph, /spore, /steam, /feed). All debug F-keys permanently removed from character locomotion.
+  - 100% test pass: 458 tests passing in `Chimera.Tests.dll`, 14 tests passing in `Chimera.Staging.AssetStudio.dll`.
+  - Automated proof verification: 4 multi-angle hardware GPU screenshots captured to `docs/dashboard/design_lab/testing/master_specimen_hub/` (835KB to 958KB rich captures with full exhibition gallery lighting).
+  - 1-click launcher verified: `Launch_Master_Specimen_Hub.bat` and PowerShell harvester `scripts/run_master_specimen_hub_proof.ps1`.
+  - Protocol handler registered: `chimera://launch/specimen_hub` with strict loud-failure validation in `chimera_protocol_handler.bat` and verified by xUnit architecture test `DesignLab_ProtocolHandler_MustRouteAllDashboardScenarios_WithNoSilentFallback`.
+  - Integrated into `MainMenu.cs` with premier menu button and featured at the top of `docs/dashboard/design_lab.html`.
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 10 — Thermal Stack Chimney & Subterranean Airway Proving Ground`
+- **Origin Chat:** `LAB: Thermal Stack Chimney & Subterranean Airway Proving Ground`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
+- **Ingestion & Verification Summary:**
+  - 72/72 tests green in `src/Staging/DwarfFortress/Chimera.Staging.DwarfFortress.Tests.csproj` (including 6 dedicated tests in `ThermalStackAirwayTests.cs` verifying stack pressure math, 0-byte GC alloc, breach collapse, CO2 dynamics, and hazard sentinels).
+  - Pure C# 10Hz atmosphere solver (`ThermalStackAirwaySolver.cs`) under Law I (Model-View Invariant, zero Godot references, zero heap allocation).
+  - Physical stack effect pressure: $\Delta P = \Delta \rho \cdot g \cdot H = 395.5\text{ Pa}$ from $T_{amb}=293.15\text{ K}$ and $T_{hearth}=750\text{ K}$ across 54m chimney column.
+  - 3.28 m/s airflow sweep through Intake (-12) -> Drift -> Sump (0) -> Hearth (+12) -> Chimney (+35), entraining and flushing Choke Damp (CO2) whenever $v_{draft} > 2.0\text{ m/s}$.
+  - Flue breach collapse: mining basalt flue walls causes draft pressure to collapse, dropping velocity below 2.0 m/s and allowing suffocating Choke Damp to re-accumulate. Patching with basalt restores seal and restores draft.
+  - Law VIII Tactile Hotbar Arsenal: Slot 1 Iron Pickaxe, Slot 2 Basalt Voxel Block, Slot 3 Miner's Safety Torch (flame tilts with draft, snuffs out in Choke Damp), Slot 4 Caged Canary (sings in clean draft, wobbles when flue is breached).
+  - Playable 3D proving ground scene `Scenes/ThermalChimneyProvingGround.tscn` and `ThermalChimneyProvingGround.cs` with dynamic `GpuParticles3D` smoke plume, dust draft motes, and CO2 haze.
+  - Automated headless screenshot proof verified: `docs/dashboard/design_lab/testing/10_thermal_stack_chimney/screenshot_chimney_proof.png`.
+  - 1-click launcher verified: `Launch_DesignLab_Scenario_10_Chimney.bat`.
+  - Registered in `docs/dashboard/design_lab.html` under Scenario 10.
+- **Mandatory Directives for Commander:**
+  1. Ingest `ThermalStackAirwaySolver.cs` into mainline DwarfFortress atmosphere suite when ready for macro-sim integration.
+  2. Maintain 0-byte steady-state GC allocation invariant across all atmospheric solvers.
+  3. Keep `Launch_DesignLab_Scenario_10_Chimney.bat` active in scenario catalog.
+
+### [ARCHIVED — 2026-11-11]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 09 — Subterranean Troglodyte Wildlife, DF Pressurized Hydrology Coupling & Arboreal Canopy Ecosystem`
+- **Origin Chat:** `MINI DESIGN LAB: Subterranean Troglodytes (Cavern Layer 1 Fauna)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
+- **Ingestion & Verification Summary:**
+  - 5/5 tests green in `src/Staging/SubterraneanFauna/SubterraneanTroglodyteTests.cs`.
+  - Pure C# wildlife kinematics (`TroglodyteState`, `TroglodyteSensoryEvaluator`, `TroglodyteKinematics`) with 0-byte GC delta.
+  - Interactive proving ground scene `TroglodyteProvingGround.cs/.tscn` verified in Godot headless (exit code 0).
+  - Universal camera swap key invariant `[V]` / `[F5]` verified in `CameraController.cs`.
+  - Batch launcher `Launch_DesignLab_Scenario_09_Troglodytes.bat` verified.
+- **Mandatory Directives for Commander:**
+  1. **Universal Camera Swap Key Invariant (`Key.V` / `Key.F5`):**
+     - Commander must ensure all mainline scenes adhere to `[V]` (or `[F5]`) for toggling between Hero First-Person and Commander Orbit mode. `[Tab]` is strictly freed for menu and scene cycling. Already verified in `CameraController.cs`.
+  2. **Anti-Fake-Control Mandate (Law VIII):**
+     - Out-of-game simulation overrides must never hijack character locomotion keys (`[F]`, `[G]`, `[V]`). Overrides must reside exclusively in Minecraft-style Command Chat `[T]` / `[/]` or in-world physical triggers (e.g. pickaxe-mining the dam wall or striking the 3-second fuse TNT block).
+  3. **Continuous 0–7 Pressurized Hydrology Coupling:**
+     - `DfPressurizedHydrologyEngine` is coupled directly to `VoxelWorld` at 20Hz. All excavations and explosions immediately set sim cells to air (`_hydrologyEngine.SetAir()`), enabling authentic physical fluid cascades.
+  4. **Downstream Drainage & River Trench Invariant:**
+     - River channels require 1-block freeboard ($Y_{\text{bed}} < Y_{\text{water}} < Y_{\text{bank}}$) and downstream drainage sinks to prevent unnatural stagnant room flooding.
+  5. **Pure C# Wildlife Kinematics (`src/Staging/SubterraneanFauna/`):**
+     - 64-byte unmanaged `TroglodyteState` struct.
+     - 2.4 m/s radial trunk adherence climbing on `WoodTowerCap`.
+     - Canopy nesting on glowing `FloraSporeCap` shelves.
+     - Archimedes buoyant water swimming ($\rho = 880\text{ kg/m}^3$) and bank-climbing traction.
+     - Dynamic hazard sensing grounded in real voxel water submersion (`submersion > 15%`).
+- **Deliverables:**
+  - `src/Staging/SubterraneanFauna/`: `TroglodyteState.cs`, `TroglodyteSensoryEvaluator.cs`, `TroglodyteKinematics.cs`, `SubterraneanTroglodyteTests.cs`.
+  - `src/Chimera.Presentation.Godot/Scenes/`: `TroglodyteProvingGround.tscn`, `TroglodyteProvingGround.cs`.
+  - `src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs`: Public `CycleMode()` bound to `Key.V` and `Key.F5`.
+  - `Launch_DesignLab_Scenario_09_Troglodytes.bat` & `Launch_DesignLab_Scenario_05_Troglodytes.bat`.
+  - `docs/dashboard/design_lab/testing/09_subterranean_troglodytes/`: README (4-iteration timeline), scenario JSON, thumbnail, and proof screenshots.
+  - `docs/dashboard/design_lab.html`: Scenario 09 inspector with interactive controls and 4-stage iteration timeline.
 
 ### [ARCHIVED — 2026-11-11]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 11 — 12-Byte Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Presentation Sandbox`
