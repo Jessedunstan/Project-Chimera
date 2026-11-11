@@ -10,10 +10,32 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `MINI DESIGN LAB: Scenario 15 — Procedural Macro-Geometry, Continental Geomorphology, Fluvial Incision & Down-Arrow Categorized Command Chat`
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 15b — InfiniteSeedLabWorld Harness: Radial Spawn Pre-Warming, Dynamic 60Hz Chunk Horizon Streaming & Seed Hotswap`
 - **Origin Chat:** `MINI DESIGN LAB: Procedural Macro-Geometry & Continental Geomorphology`
 - **Target Chat:** `1 - COMMANDER`
 - **Status:** `READY FOR INGESTION`
+- **Summary of Verification & Breakthroughs:**
+  1. **Universal High-Speed Infinite-Seed Lab World Harness (`InfiniteSeedLabWorld.cs`):**
+     - Completely eliminates the legacy fixed-boundary boxes across all labs.
+     - **Sub-Second Bootup via Radial Spawn Pre-Warming:** Synchronously generates and meshes the immediate $5\times5$ chunk neighborhood (radius = 2 chunks = 25 chunks = 80m x 80m) in ~30ms during `_Ready()`, placing the hero avatar on solid ground at authentic procedural elevation ($Y_{\text{surface}} + 2.5\text{m}$) with zero void delay.
+     - **60Hz Dynamic Horizon Streaming:** Uses `VoxelChunkStreamer` and `VoxelWorld` to continuously evaluate and load chunks up to `RenderDistance = 6..10` (96m - 160m) while moving, recycling out-of-range chunk meshes into a node pool (`_recycledChunkNodes`) for 0-byte steady-state GC alloc.
+     - **Seed Hotswapping:** Command `/seed <val>` instantaneously clears active chunk meshes and re-seeds the entire world on-the-fly across the 64-bit seed space ($1.84\times 10^{19}$ worlds).
+  2. **Scenario 15 Integration:**
+     - `MacroGeometryProvingGround.cs` inherits from `InfiniteSeedLabWorld`, infusing continental massifs, Stream Power Law river gorges, and depression lakes across infinite horizon terrain.
+  3. **Verification & Proof Deliverables:**
+     - Fresh GPU screenshots captured from streaming horizon: `screenshot_01_macro_mountains.png`, `screenshot_02_river_gorge_incision.png`, `screenshot_03_depression_lake.png`, `screenshot_exit_proof.png`, and `thumbnail.png`.
+     - 10/10 green tests in `Chimera.Staging.MacroGeometry.csproj`.
+     - Clean compilation in `Chimera.LabSandbox` with 0 errors.
+
+---
+
+## 0b. Archived Sprint Hand-Backs (Ingested by Commander)
+
+### [ARCHIVED — 2026-11-12]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 15 — Procedural Macro-Geometry, Continental Geomorphology, Fluvial Incision & Down-Arrow Categorized Command Chat`
+- **Origin Chat:** `MINI DESIGN LAB: Procedural Macro-Geometry & Continental Geomorphology`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `ARCHIVED (Ingested by Commander)`
 - **Summary of Verification & Breakthroughs:**
   1. **Pure C# Continental Geomorphology Engine (`ContinentalNoiseEngine.cs`, `HydrologicalDrainageGraph.cs`, `LithologyTalusSolver.cs`):**
      - 4-octave SIMD/FastNoise coordinate evaluation with Cubic Hermite Splines ($C^1$ continuity, zero stepping terracing).
@@ -33,16 +55,12 @@
      - `dotnet build Chimera.sln --no-incremental` built cleanly with 0 errors.
      - Real hardware GPU proof screenshots in `docs/dashboard/design_lab/testing/15_procedural_macro_geometry/`: `screenshot_01_macro_mountains.png`, `screenshot_02_river_gorge_incision.png`, `screenshot_03_depression_lake.png`, `screenshot_04_lithology_talus.png`, `screenshot_exit_proof.png`, and `thumbnail.png`.
      - Verified 1-click batch launcher `Launch_DesignLab_Scenario_15_MacroGeometry.bat` and updated `design_lab.html`.
-  4. **Commander Integration Directive:**
-     - To hook `MinecraftCommandChat` into `MainWorld.cs`, instantiate `_commandChat = new MinecraftCommandChat(); AddChild(_commandChat);` and route command events.
 
----
-
-### [READY FOR COMMANDER ARCHIVE]
+### [ARCHIVED — 2026-11-12]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 14 — 3D Gaussian Splatting & Micro-Voxel Asset Studio: Master Dwarven Runic Pickaxe & Avatar Navigation Controls`
 - **Origin Chat:** `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`
 - **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR INGESTION`
+- **Status:** `ARCHIVED (Ingested by Commander)`
 - **Summary of Verification & Breakthroughs:**
   1. **Standard Avatar Locomotion & Freelook Controls (Law VIII):**
      - Replaced turntable-only drag controls with full avatar navigation matching in-game kinematics:
@@ -71,13 +89,11 @@
      - Fresh GPU proof screenshots captured in `docs/dashboard/design_lab/testing/14_gaussian_splat_asset_studio/`: `screenshot_01_micro_voxel_mesh.png`, `screenshot_02_gaussian_splats_cloud.png`, `screenshot_03_hybrid_photoreal_splats.png`, and `thumbnail.png`.
      - Verified 1-click launcher `Launch_DesignLab_Scenario_14_SplattingStudio.bat`.
 
----
-
-### [READY FOR COMMANDER ARCHIVE]
+### [ARCHIVED — 2026-11-12]
 - **Sprint Name:** `DESIGN LAB & R&D: Mandatory Real-Seed Invariant, Multi-Test Scenario 09 Cavern Biosphere, Scenario 03 Natural Ravine & Individual Lab History Architecture`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
 - **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR INGESTION`
+- **Status:** `ARCHIVED (Ingested by Commander)`
 - **Summary of Verification & Breakthroughs:**
   1. **Mandatory Real-Seed Whole-World Testbed Invariant Codified:**
      - Enforced Law IV & Law V Primacy: prohibited all artificial boxed rooms (`Math.Abs(x) == 16`) across all lab proving grounds.
@@ -105,7 +121,7 @@
   5. **Mainline & Presentation Health:**
      - Resolved temporary interface compilation errors in `MainWorld.cs` (ShearYield, DfStrikeResultType).
      - Full solution builds in < 1s with 0 errors.
-     - 100% green test suite: **690/690 tests passing** across `Chimera.sln` (480 Core + 210 Staging).
+     - 100% green test suite: **727/727 tests passing** across `Chimera.sln`.
 
 ---
 

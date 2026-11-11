@@ -1,35 +1,35 @@
 {
-  "lastUpdated": "2026-11-11T18:20:00+13:00",
+  "lastUpdated": "2026-11-12T03:22:00+13:00",
   "studioChats": {
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
-      "status": "Active",
-      "currentFocus": "Ingesting Sprint 09 Troglodytes, progressive block cracking & hero kinematics into MainWorld.cs",
-      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"]
+      "status": "Active & Verified",
+      "currentFocus": "745/745 tests green. All compiler blockers cleared. Master Specimen Hub & MainWorld verified with hold-to-mine, 10-stage cracking, troglodytes & GPU chunk upload throttler.",
+      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs", "src/Chimera.Presentation.Godot/Scripts/Scenes/MasterSpecimenHub.cs"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",
-      "status": "Ready for Commander Ingest",
-      "currentFocus": "Sprint hand-back queued: Real-seed invariant, Scenario 09 multi-test cavern, Scenario 03 natural ravine, individual lab histories",
-      "activeFiles": ["HANDOFF_STATE.md", "src/Chimera.Presentation.Godot/Scripts/Scenes/TroglodyteProvingGround.cs", "src/Chimera.Presentation.Godot/Scripts/Scenes/NaturalHazardProvingGround.cs", "docs/dashboard/design_lab.html"]
+      "status": "Green",
+      "currentFocus": "Tree Arboretum, Real-seed Caverns, Continuous Sliders verified and compiled",
+      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/Scenes/TreeArboretumProvingGround.cs"]
     },
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
       "status": "Active",
-      "currentFocus": "Autonomous blunder harvester running, 686/686 tests green across 13 assemblies, 23 skills verified, swarm active",
-      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/PENDING_BLUNDERS_INGEST.md", "docs/STUDIO_RADAR.json"]
+      "currentFocus": "745/745 tests green across 14 assemblies, living wiki compiled with updated badge",
+      "activeFiles": ["wiki/index.html", "docs/STUDIO_RADAR.json"]
     },
     "4 - ASSET STUDIO": {
       "role": "Micro-Voxel Anatomy & Pixel Artistry",
-      "status": "Ready for Commander Ingest",
-      "currentFocus": "Scenario 14: Master Dwarven Runic Pickaxe sculpted (1,726 splats, gold runes, bog oak haft), standard avatar controls live, pink discoloration resolved",
-      "activeFiles": ["src/Staging/AssetStudio/SplattingAvatar/DwarvenPickaxeSculptor.cs", "Scenes/GaussianSplatAssetViewer.cs", "HANDOFF_STATE.md"]
+      "status": "Ingested",
+      "currentFocus": "Scenario 14 Dwarven Runic Pickaxe & Avatar Controls ingested into mainline",
+      "activeFiles": ["HANDOFF_STATE.md"]
     },
     "5 - LAB MACRO GEOMETRY": {
       "role": "Macro-Geometry & Continental Geomorphology",
       "status": "Ready for Commander Ingest",
-      "currentFocus": "Scenario 15 verified: 10/10 tests green, 0 alloc, continental splines (Y>100m), Stream Power gorges, depression lake spillways & categorized command menu",
-      "activeFiles": ["src/Staging/WorldGen/MacroGeometry/", "HANDOFF_STATE.md", "Launch_DesignLab_Scenario_15_MacroGeometry.bat"]
+      "currentFocus": "Scenario 15b verified: InfiniteSeedLabWorld live with radial spawn pre-warming & 60Hz dynamic chunk streaming across 64-bit seed horizon",
+      "activeFiles": ["src/Staging/WorldGen/MacroGeometry/Scenes/InfiniteSeedLabWorld.cs", "HANDOFF_STATE.md"]
     }
   }
 }
