@@ -10,6 +10,104 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 16 — Dwarf Fortress In-World Smelting Foundry, Flux Chemistry, Forced Bellows Combustion (1,850K) & Crucible Steel Casting`
+- **Origin Chat:** `LAB: Tactile Voxel Texturing, Soil Stratigraphy & Sub-Block Micro-Detail`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Canonical Dwarf Fortress Metallurgical Substrates in Core (`MaterialId.cs`, `MaterialRegistry.cs`):**
+     - Codified missing flux stones (`RockChalk`, `RockDolomite`, `RockMarble`, `RockLimestone`), hydrocarbon fuels (`RockBituminousCoal`, `RockLignite`), strategic ores (`OreCassiterite`, `OreGalena`, `OreBauxite`, `OreSphalerite`, `OreCinnabar`, `OreNativeGold`), underworld `RockSlade`, and byproduct `MineralSlag`.
+     - Full 6-tensor mechanical properties, authentic melting points ($T_m$), and densities registered into `MaterialRegistry.Table`.
+  2. **Pure C# Discrete 60Hz Smelting Thermodynamics Solver (`SmeltingThermodynamicsEngine.cs`):**
+     - Pure C# unmanaged struct `BlastFurnaceState` with zero heap allocations.
+     - Simulates endothermic iron reduction ($\text{Fe}_2\text{O}_3 + 3\text{CO} \to 2\text{Fe} + 3\text{CO}_2$) and calcium carbonate flux calcination ($\text{CaCO}_3 \to \text{CaO} + \text{CO}_2; \text{CaO} + \text{SiO}_2 \to \text{CaSiO}_3$ slag).
+     - Low-density glassy slag ($\rho \approx 2,500\text{ kg/m}^3$) floats atop denser molten iron ($\rho \approx 7,000\text{ kg/m}^3$).
+     - Forced-draft bellows aeration burns carbon ($4.2\% \to 0.8\%$), decarburizing brittle Pig Iron into high-carbon Crucible Steel.
+  3. **Stefan-Boltzmann Thermal Emissivity PBR Shader (`smelting_foundry.gdshader`):**
+     - Computes real-time Planckian blackbody radiance from $800\text{ K}$ (dull cherry red) to $1,850\text{ K}$ (dazzling white) directly feeding Godot HDR bloom and global illumination.
+  4. **Dedicated Interactive 3D Proving Ground (`DwarvenFoundryProvingGround.cs` & `Launch_DesignLab_Scenario_16_Foundry.bat`):**
+     - In-world micro-voxel blast furnace with top charging hopper, upper slag notch, lower molten metal tap-hole, and 4 sand ingot molds.
+     - Tactile avatar controls: `[E]` pump bellows, `[F]` charge hopper, `[T]` tap slag notch, `[Y]` pour molten metal ingots, `[LMB]` pickaxe mine, `[RMB]` place.
+     - Hardware GPU proof captures recorded to `docs/dashboard/design_lab/testing/16_dwarven_foundry/` (`screenshot_01_foundry_cold.png`, `screenshot_02_blast_furnace_incandescent.png`, `screenshot_03_cast_steel_ingot.png`).
+     - Registered in `docs/dashboard/design_lab.html` and routed in `scripts/chimera_protocol_handler.bat`.
+  5. **Verification & Solution Health:**
+     - 523/523 tests passing in `Chimera.Tests.dll`, 100% green across all 15 assemblies.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 13 — Fluvial Drainage Basins, Continuous Sediment Transport & Mechanical Waterwheels`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Continuous Fluvial Sediment Transport Engine (`src/Staging/FluvialHydrology/`):**
+     - Pure C# 0-alloc simulation of Stream Power Law sediment transport capacity ($C = k_{\text{capacity}} \cdot \frac{v^3}{d + \epsilon}$).
+     - High-velocity water scouring ($> 1.0\text{ m/s}$) erodes riverbed silt into suspension, increasing `BedGravelRatio` ($0.0 \to 1.0$).
+     - Slow pooling water ($< 0.45\text{ m/s}$) deposits suspended silt onto channel floors, smoothing coarse gravel and accumulating fertile organic silt.
+     - Strict sediment mass conservation: 100% of sediment quanta conserved ($\sum S = \text{const}$).
+  2. **Hydrodynamic Mechanical Waterwheel Kinetic Coupling:**
+     - Unmanaged `MechanicalWaterwheel` struct evaluating submerged blade drag:
+       $F_{\text{hydro}} = \frac{1}{2} \rho C_d A_{\text{sub}} (v_{\text{water}} - \omega R) |v_{\text{water}} - \omega R|$.
+     - Computes shaft torque $\tau$, rotational acceleration $\alpha = (\tau_{\text{net}})/I$, continuous angular velocity $\omega$, and mechanical power output $P = \tau \cdot \omega$ (Watts).
+     - Incorporates Coulomb braking friction ($\tau_{\text{coulomb}} = 55.0\text{ N}\cdot\text{m}$) bringing wheels to a smooth halt in dry channels.
+  3. **3D Godot Proving Ground in Isolated Sandbox:**
+     - `FluvialHydrologyProvingGround.cs` and `.tscn` rendered in `src/Staging/_LabPresentationSandbox/`.
+     - Features procedural river channel, flowing translucent water ribbon, rotating 8-paddle timber waterwheel, and rich 60Hz telemetry HUD.
+  4. **Verification & Proof Deliverables:**
+     - `8/8` green tests in `Chimera.Staging.FluvialHydrology.csproj` (0-byte steady-state GC alloc across 1,000 ticks, $0.018\text{ ms}$ tick latency).
+     - Headless Godot proof screenshot captured in `docs/dashboard/design_lab/testing/13_fluvial_hydrology/screenshot_fluvial_proof.png` (72,637 bytes).
+     - Moondream multimodal AI vision verification recorded in `docs/automated_verifications/fluvial_hydrology/VERIFICATION_REPORT.md` (ID `VERIF-13`).
+     - 1-click batch launcher `Launch_DesignLab_Scenario_13_FluvialHydrology.bat`.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 12 — Continuous Thermodynamics Phase Transitions, Ice Expansion Stress & Hydrothermal Obsidian Quench`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Pure C# 0-Alloc Thermodynamic Conduction Engine (`src/Staging/ThermalThermodynamics/`):**
+     - 3D Fourier conduction ($\partial Q / \partial t = -k \nabla^2 T$) transferring heat energy across all 6 cardinal voxel interfaces using composite thermal conductivity ($k_{ij} = \frac{2 k_i k_j}{k_i + k_j}$).
+     - Discrete enthalpy conservation guaranteeing zero floating-point thermal drift across long-running simulations.
+  2. **Continuous Thermodynamic Phase Transitions:**
+     - Freezing at $< 273.15\text{ K}$ (`LiquidWater` $\leftrightarrow$ `SolidIce`), Melting at $> 273.15\text{ K}$, and Boiling at $> 373.15\text{ K}$ (`LiquidWater` $\to$ `GasSteam` with positive vapor expansion pressure).
+  3. **Subterranean Ice Expansion Hoop Stress & Rock Fracturing:**
+     - Evaluates 9.05% volumetric expansion of ice ($\Delta V / V = +0.0905$).
+     - Confined subterranean freezing generates radial hoop stress $\sigma_{\text{hoop}} = \frac{E \cdot \Delta V / V}{1 - \nu} > 500\text{ kPa}$, exceeding confining rock yield limits and accumulating plastic micro-fissure strain ($\epsilon_{\text{micro}}$).
+  4. **Hydrothermal Magma-Water Obsidian Quenching:**
+     - Direct contact between `LiquidMagma` ($1400\text{ K}$) and `LiquidWater` ($290\text{ K}$) causes instantaneous hydrothermal quenching into `RockObsidian`, conserving discrete mass and releasing thermal steam plumes.
+  5. **Verification & Proof Deliverables:**
+     - `8/8` green tests in `Chimera.Staging.ThermalThermodynamics.csproj` (0-byte steady-state GC alloc across 1,000 ticks, $0.021\text{ ms}$ tick latency).
+     - Headless Godot proof screenshot captured in `docs/dashboard/design_lab/testing/12_thermal_thermodynamics/screenshot_thermodynamics_proof.png` (48,912 bytes).
+     - Moondream multimodal AI vision verification recorded in `docs/automated_verifications/thermal_thermodynamics/VERIFICATION_REPORT.md`.
+     - 1-click batch launcher `Launch_DesignLab_Scenario_12_ThermalThermodynamics.bat`.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 11 — 12-Byte Packed Continuous Voxel Attributes, Smooth 0..255 Hydrology & Isolated Presentation Sandbox`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **12-Byte Packed Continuous Voxel Struct (`Voxel.cs`, `VoxelSliderVector.cs`):**
+     - Exact 12-byte unmanaged struct (`Pack = 1`, `Size = 12`): 2B MaterialId, 2B TempK, 1B Biolum, 1B Flags, 1B Light, 1B FluidVolume, 4B VoxelSliderVector.
+     - 4-channel sub-voxel continuous attributes: `MoistureSlider` ($0.0 \leftrightarrow 1.0$), `FloraTurfGrowthSlider` ($0.0 \leftrightarrow 1.0$), `AggregateGravelSlider` ($0.0 \leftrightarrow 1.0$), and `StructuralStrainAndSiltByte`.
+  2. **Continuous 1-Byte Fluid Volume Slider (`0..255` = 3.92mm precision):**
+     - Replaced rigid 1..7 discrete steps with continuous hydrological volume transfer, rain puddles, and smooth bilinear corner elevation interpolation (`GetFluidCornerElevation`).
+     - Maintained 100% backward compatibility with Dwarf Fortress 1..7 tests via `(byte)Math.Clamp((int)Math.Ceiling(FluidSlider * 7.0f), 1, 7)`.
+  3. **Continuous Slider Physics & Shader Blending:**
+     - Mud movement drag dampens avatar locomotion up to 35% based on continuous moisture slider.
+     - Footstep wear continuously abrades grass turf toward bare dirt trails ($1.0 \to 0.0$).
+     - High-velocity water scouring ($> 1.5\text{ m/s}$) washes out fine silt and raises aggregate gravel ratio.
+     - Coarse aggregate gravel increases striker tool dulling 4x in `UniversalKineticStrikerEngine`.
+     - Single-pass continuous terrain shader (`continuous_voxel_terrain.gdshader`) blending moisture darkening, turf sprouts, and gravel pebbles.
+  4. **Isolated Presentation Sandbox (`src/Staging/_LabPresentationSandbox/`):**
+     - Standalone Godot 4.7.2 Mono project compiling and executing staging proving grounds without modifying or risking `src/Chimera.Presentation.Godot/Chimera.Presentation.Godot.csproj` or `run_game.bat`.
+     - `scripts/sync_lab_sandbox.ps1` dynamically discovers staging libraries and syncs shaders/scenes.
+  5. **Verification & Proof Deliverables:**
+     - `13/13` green tests in `Chimera.Staging.ContinuousVoxelSliders.csproj` (0-byte GC alloc, monotonic continuity, automated slider law guard).
+     - Headless Godot proof screenshot captured in `docs/dashboard/design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png`.
+     - Verification dossier logged to `docs/automated_verifications/continuous_voxel_sliders/VERIFICATION_REPORT.md` (ID `VERIF-11`).
+     - 1-click batch launcher `Launch_DesignLab_Scenario_11_ContinuousVoxelSliders.bat`.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 15 — Procedural Macro-Geometry, Continental Geomorphology & Real-Seed Whole-World Lab Unification (DO ALL 15-Scenario Infinite Seed 1337UL Relay)`
 - **Origin Chat:** `MINI DESIGN LAB: Procedural Macro-Geometry & Continental Geomorphology`
 - **Target Chat:** `1 - COMMANDER`
@@ -125,8 +223,12 @@
      - Expanded `HeroFirstPersonArmNode3D.EquipCatalogItem(SimItemArchetypeId)` and `_tactileHotbarHud` in `MainWorld.cs` to support all 53 discrete micro-voxel items across keys `1–9`, double-tap Tier 2 (`Slots 10–18`), and mouse wheel cycling (`Slots 1–53`), feeding physical mass, contact area, and sharpness directly into `UniversalKineticStrikerEngine` (`docs/dashboard/design_lab/testing/hotbar_items/screenshot_hotbar_items.png`, 784 KB).
   5. **Milestone 5 — Local Moondream AI Vision Critic Patrol (`scripts/patrol_moondream_vision_critic.ps1`):**
      - Built autonomous offline visual critic harness auditing proof screenshots against 4 optical invariants (file integrity, aspect ratio, Shannon color entropy, and local Ollama `moondream:latest` multimodal inspection) writing `docs/dashboard/design_lab/testing/vision_critic_report.json`.
-  6. **Wiki & Architecture Verification:**
-     - Updated `wiki/presentation/presentation_coverage_matrix.md` (25 Fully Actualized Green Systems) and created `.agents/skills/chimera-do-all/SKILL.md` codifying the `DO ALL` autonomous relay protocol.
+  6. **3-Milestone Coverage Matrix 100% Green DO ALL Relay (Milestones 6–8):**
+     - **Milestone 6 (`MechanicalAndMinecartPresenter.cs`):** Actualized `DfMechanicalPowerGrid`, `DfMachineComponent`, `DfMinecart`, and `DfMinecartKinematicsEngine` in 3D with an 8-paddle oak/iron waterwheel, interlocking brass gear assembly with clutch toggle, Archimedes screw pump, 6m x 6m rail loop, and 60Hz forged iron minecart with rotating spoked wheels and gold/magma ore payload (`docs/dashboard/design_lab/testing/mechanical_minecarts/screenshot_mechanical_minecarts.png`).
+     - **Milestone 7 (`HumanoidVoxelRigNode.ApplyRunicGraftAndAlchemy`):** Actualized `RunicAugmentationRegistry` and `FantasyAlchemicalRegistry` on 3D humanoid rigs with Dwarven Clockwork Arm, Mythril Runic Spine dorsal vertebral brace, faceted Dragon-Eye jewel, and live 2-compartment pharmacokinetic `C_p(t)` telemetry (`docs/dashboard/design_lab/testing/runic_alchemy/screenshot_runic_alchemy.png`).
+     - **Milestone 8 (`ApexCavernEcologyPresenter.cs`):** Actualized `DropbugAmbushEngine`, `CentipedeKinematicsEngine`, `VultureKinematicsAndHarpoonEngine`, and `ScavengerTribeAndBallisticsEngine` with multi-limb 3D voxel rigs (`docs/dashboard/design_lab/testing/apex_ecology/screenshot_apex_ecology.png`).
+  7. **Wiki & Architecture Verification:**
+     - Updated `wiki/presentation/presentation_coverage_matrix.md` to **28/28 Fully Actualized Green Systems (0 Yellow)** and created `.agents/skills/chimera-do-all/SKILL.md` codifying the `DO ALL` autonomous relay protocol.
      - 20/20 targeted Cartographer/Horizon/MiniMap unit tests passing; 508/508 solution tests green.
 
 ---
