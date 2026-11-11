@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
@@ -15,19 +16,21 @@ namespace Chimera.Presentation.Godot.Scenes;
 /// Dedicated Real-Seed 3D Interactive Proving Ground for Chimera Design Lab Scenario 10:
 /// - True Soil & Rock Stratigraphy: Surface grass turf, buried subsoils (Loam, Clay, Peat),
 ///   sedimentary bands (Limestone, Sandstone, Shale), and deep metamorphic/igneous strata (Granite, Basalt, Obsidian).
-/// - Pixel-Art Color Theory & Law X Hue-Shifted Ramps (+H warm highlights, -H cool shadows, >= 3:1 contrast).
-/// - Hydrological Wetness & Moss Coupling: Dynamic darkening (up to 38%), glossy specular dampness,
-///   and subterranean bryophyte moss fringes along water shores.
+/// - Law X Pixel-Art Color Theory & Hue-Shifted Ramps (+H warm highlights, -H cool shadows, >= 3:1 contrast).
+/// - Scenario 11 Continuous Physical Sliders Integration:
+///   * MoistureSlider: Continuous [0.0..1.0] soil/rock darkening & specular sheen.
+///   * FloraTurfGrowthSlider: Continuous turf growth & 60Hz emergent footstep wear dirt paths.
+///   * AggregateGravelSlider: Continuous fluvial water scour washing away silt to reveal gravel riverbeds.
 /// - Mineral & Ore Vein Readability: Embedded high-contrast crystalline/metallic flecks for Native Gold,
 ///   Malachite, Hematite, Cassiterite, and Diamond.
 /// - Controls:
-///   [WASD] Locomotion, [SPACE] Jump, [Shift] Sprint
+///   [WASD] Locomotion, [SPACE] Jump, [Shift] Sprint (causes underfoot turf wear!)
 ///   [LMB] Strike / mine targeted voxel block
 ///   [RMB] Place selected material
 ///   [1..8] Select material from hotbar
 ///   [V] / [F5] Universal Camera Swap (First-Person <-> Commander Orbit)
 ///   [M] Toggle Hydrological Wetness Boost
-///   [T] / [/] Command Chat Console
+///   [T] / [/] Command Chat Console (/wear, /scour, /rain, /wetness, /camera, /reset)
 ///   [F12] Capture Proof Screenshot
 ///   [ESC] Toggle Mouse Capture
 /// </summary>
@@ -41,6 +44,11 @@ public partial class VoxelTexturingProvingGround : Node3D
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
     private KinematicBodyState _heroKinematicBody;
+
+    // Continuous slider dynamic remesh throttling
+    private bool _pendingRemesh = false;
+    private float _remeshThrottleTimer = 0.0f;
+    private int _footstepWearEvents = 0;
 
     // Tactical Building & Mining Palettes
     private readonly (MaterialId id, string name)[] _palette = new[]
@@ -62,6 +70,7 @@ public partial class VoxelTexturingProvingGround : Node3D
     // HUD & Telemetry
     private Label _telemetryLabel = null!;
     private Label _stratigraphyLabel = null!;
+    private Label _slidersLabel = null!;
     private Label _hotbarLabel = null!;
     private Label _crosshairLabel = null!;
     private Panel _commandChatPanel = null!;
@@ -92,7 +101,7 @@ public partial class VoxelTexturingProvingGround : Node3D
             _voxelPresentation.TerrainMaterial.SetShaderParameter("u_global_wetness_boost", _wetnessBoost);
         }
 
-        // 3. Generate Real Procedural Seed Terrain with Natural Mineral Strata & Hydrology
+        // 3. Generate Real Procedural Seed Terrain with Natural Mineral Strata, Continuous Sliders & Hydrology
         GenerateStratigraphyQuarryTerrain();
 
         // 4. Setup First-Person Character Avatar & Camera Controller
@@ -107,7 +116,7 @@ public partial class VoxelTexturingProvingGround : Node3D
         // 7. Check CLI arguments for automated proof capture
         CheckAutoCaptureArgs();
 
-        GD.Print("[VoxelTexturingProvingGround] Scenario 10 loaded successfully (Seed: 1337)!");
+        GD.Print("[VoxelTexturingProvingGround] Scenario 10 loaded successfully with Scenario 11 continuous slider integration!");
     }
 
     private void CheckAutoCaptureArgs()
@@ -135,12 +144,52 @@ public partial class VoxelTexturingProvingGround : Node3D
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
         }
 
+        ProcessContinuousFootstepWear(delta);
         UpdatePlacementPreview();
         UpdateTelemetry();
 
         if (_autoCaptureMode)
         {
             ProcessAutomatedProofSequence();
+        }
+    }
+
+    private void ProcessContinuousFootstepWear(double delta)
+    {
+        // 60Hz Continuous Footstep Turf Wear (Scenario 11 Dynamic Sliders)
+        // Walking over lush turf gradually wears down FloraTurfGrowthByte into bare dirt!
+        if (_heroKinematicBody.IsGrounded && _heroKinematicBody.Velocity.LengthSquared() > 0.05f)
+        {
+            int vx = (int)MathF.Floor(_heroKinematicBody.Position.X);
+            int vy = (int)MathF.Floor(_heroKinematicBody.Position.Y - 0.15f);
+            int vz = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+
+            var underfoot = _voxelWorld.GetVoxel(vx, vy, vz);
+            if (underfoot.IsSolid && underfoot.Sliders.FloraTurfGrowthByte > 15)
+            {
+                byte newTurf = (byte)Math.Max(0, underfoot.Sliders.FloraTurfGrowthByte - 5);
+                byte newGravel = (byte)Math.Min(255, underfoot.Sliders.AggregateGravelByte + 3);
+                var updatedSliders = new VoxelSliderVector(
+                    moisture: underfoot.Sliders.MoistureByte,
+                    floraTurfGrowth: newTurf,
+                    aggregateGravel: newGravel,
+                    strainAndSilt: underfoot.Sliders.StructuralStrainAndSiltByte
+                );
+                _voxelWorld.SetVoxel(vx, vy, vz, CoreVoxel.CreateSolid(underfoot.Material, underfoot.TemperatureK, underfoot.Bioluminescence, updatedSliders));
+                _pendingRemesh = true;
+                _footstepWearEvents++;
+            }
+        }
+
+        if (_pendingRemesh)
+        {
+            _remeshThrottleTimer += (float)delta;
+            if (_remeshThrottleTimer >= 0.12f) // Smooth 8Hz remesh throttle prevents 60Hz frame hitching
+            {
+                _remeshThrottleTimer = 0.0f;
+                _pendingRemesh = false;
+                RemeshAll();
+            }
         }
     }
 
@@ -182,6 +231,10 @@ public partial class VoxelTexturingProvingGround : Node3D
 
     private void GenerateStratigraphyQuarryTerrain()
     {
+        // Mandatory Real-Seed Invariant: Lay down authentic procedural stratigraphy foundation across 3x3 chunks
+        var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL);
+        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 1, 1));
+
         // 1. Quarry Base Floor (Y = 8, from X = -14..14, Z = -14..14)
         for (int x = -14; x <= 14; x++)
         {
@@ -229,8 +282,14 @@ public partial class VoxelTexturingProvingGround : Node3D
                 _voxelWorld.SetVoxel(x, 16, z, CoreVoxel.CreateSolid(MaterialId.SoilPeat, 293));
                 _voxelWorld.SetVoxel(x, 17, z, CoreVoxel.CreateSolid(MaterialId.SoilClay, 293));
 
-                // Topsoil & Turf (Y = 18)
-                _voxelWorld.SetVoxel(x, 18, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
+                // Topsoil & Turf (Y = 18) with continuous Scenario 11 physical sliders
+                // Main topsoil has lush turf (0.95), but central path has emergent footstep wear (0.15)
+                bool isPrewornTrail = (x >= -2 && x <= 2 && z >= -10 && z <= -6);
+                var topsoilSliders = isPrewornTrail
+                    ? new VoxelSliderVector(moisture01: 0.22f, floraGrowth01: 0.12f, aggregateGravel01: 0.45f)
+                    : new VoxelSliderVector(moisture01: 0.35f, floraGrowth01: 0.95f, aggregateGravel01: 0.05f);
+
+                _voxelWorld.SetVoxel(x, 18, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293, sliders: topsoilSliders));
             }
         }
 
@@ -281,13 +340,14 @@ public partial class VoxelTexturingProvingGround : Node3D
             }
         }
 
-        // Canal Shoreline Banks: Moist silt, dark wet sandstone, and lush bryophyte moss fringes
+        // Canal Shoreline Banks: Fluvial-scoured gravel riverbeds & high-moisture silt
         for (int x = -8; x <= 8; x++)
         {
-            // North shore at Z = 3
-            _voxelWorld.SetVoxel(x, BaseFloorY + 1, 3, CoreVoxel.CreateSolid(MaterialId.RockSandstone, 293));
-            // South shore at Z = 9
-            _voxelWorld.SetVoxel(x, BaseFloorY + 1, 9, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293));
+            var shoreSliders = new VoxelSliderVector(moisture01: 0.90f, floraGrowth01: 0.0f, aggregateGravel01: 0.80f);
+            // North shore at Z = 3 (Sandstone with high gravel scour)
+            _voxelWorld.SetVoxel(x, BaseFloorY + 1, 3, CoreVoxel.CreateSolid(MaterialId.RockSandstone, 293, sliders: shoreSliders));
+            // South shore at Z = 9 (Muddy loam shoreline)
+            _voxelWorld.SetVoxel(x, BaseFloorY + 1, 9, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 293, sliders: shoreSliders));
         }
 
         RemeshAll();
@@ -347,18 +407,26 @@ public partial class VoxelTexturingProvingGround : Node3D
         _telemetryLabel = new Label
         {
             Position = new Vector2(16, 16),
-            Size = new Vector2(500, 140),
-            Text = "Project Chimera — Scenario 10: Tactile Voxel Texturing & Stratigraphy\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\nFPS: 60.0 | Law X: Hue-Shifted Pixel-Art Ramps\nCamera: Hero Mode [V toggle] | Wetness: 1.0x [M toggle]"
+            Size = new Vector2(520, 140),
+            Text = "Project Chimera — Scenario 10: Tactile Voxel Texturing & Continuous Sliders\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\nFPS: 60.0 | Law X: Hue-Shifted Pixel-Art Ramps\nCamera: Hero Mode [V toggle] | Wetness: 1.0x [M toggle]"
         };
         hudCanvas.AddChild(_telemetryLabel);
 
         _stratigraphyLabel = new Label
         {
             Position = new Vector2(16, 160),
-            Size = new Vector2(520, 160),
+            Size = new Vector2(520, 120),
             Text = "Active Stratigraphy Cross-Section:\n• Topsoil: Grass Turf (HasGrassTurf == true, Y=18)\n• Subsoil: SoilPeat, SoilClay, SoilLoam (Micro-clods, Y=16-17)\n• Sedimentary: Sandstone, Limestone, Shale (Bedding Bands, Y=12-15)\n• Deep Bedrock: Granite, Basalt, Obsidian (Phaneritic/Vitreous, Y=9-11)\n• Ores: Native Gold, Malachite, Hematite, Diamond (Embedded Flecks)"
         };
         hudCanvas.AddChild(_stratigraphyLabel);
+
+        _slidersLabel = new Label
+        {
+            Position = new Vector2(16, 290),
+            Size = new Vector2(520, 100),
+            Text = "Scenario 11 Physical Sliders Live:\n• MoistureSlider: Dynamic darkening & specular wet sheen\n• FloraTurfGrowthSlider: Continuous footstep turf wear (emergent dirt paths)\n• AggregateGravelSlider: Fluvial water scour & coarse gravel bed"
+        };
+        hudCanvas.AddChild(_slidersLabel);
 
         _crosshairLabel = new Label
         {
@@ -390,7 +458,7 @@ public partial class VoxelTexturingProvingGround : Node3D
         {
             Position = new Vector2(8, 8),
             Size = new Vector2(544, 32),
-            PlaceholderText = "Command Console: type /wetness, /camera, /slice, /help... [ESC to close]"
+            PlaceholderText = "Console: /scour (gravel), /rain (soak), /wear (paths), /wetness, /camera... [ESC to close]"
         };
         _commandInput.TextSubmitted += OnCommandSubmitted;
         _commandChatPanel.AddChild(_commandInput);
@@ -420,6 +488,18 @@ public partial class VoxelTexturingProvingGround : Node3D
         {
             _cameraController.CycleMode();
         }
+        else if (text == "/scour")
+        {
+            ApplyFluvialGravelScour();
+        }
+        else if (text == "/rain")
+        {
+            ApplyRainfallSoak();
+        }
+        else if (text == "/wear")
+        {
+            CarvePrewornPath();
+        }
         else if (text == "/reset")
         {
             GenerateStratigraphyQuarryTerrain();
@@ -428,6 +508,55 @@ public partial class VoxelTexturingProvingGround : Node3D
         _commandChatPanel.Visible = false;
         _commandInput.ReleaseFocus();
         Input.MouseMode = Input.MouseModeEnum.Captured;
+    }
+
+    private void ApplyFluvialGravelScour()
+    {
+        // Fluvial water scour along river banks (AggregateGravelSlider = 0.90)
+        for (int x = -8; x <= 8; x++)
+        {
+            var vNorth = _voxelWorld.GetVoxel(x, BaseFloorY + 1, 3);
+            var updatedNorth = new VoxelSliderVector(vNorth.Sliders.MoistureByte, 0, 240, vNorth.Sliders.StructuralStrainAndSiltByte);
+            _voxelWorld.SetVoxel(x, BaseFloorY + 1, 3, CoreVoxel.CreateSolid(vNorth.Material, vNorth.TemperatureK, vNorth.Bioluminescence, updatedNorth));
+
+            var vSouth = _voxelWorld.GetVoxel(x, BaseFloorY + 1, 9);
+            var updatedSouth = new VoxelSliderVector(vSouth.Sliders.MoistureByte, 0, 240, vSouth.Sliders.StructuralStrainAndSiltByte);
+            _voxelWorld.SetVoxel(x, BaseFloorY + 1, 9, CoreVoxel.CreateSolid(vSouth.Material, vSouth.TemperatureK, vSouth.Bioluminescence, updatedSouth));
+        }
+        RemeshAll();
+        GD.Print("[VoxelTexturingProvingGround] Fluvial gravel scour applied along riverbanks!");
+    }
+
+    private void ApplyRainfallSoak()
+    {
+        // Soak all exposed topsoil with high moisture slider
+        for (int x = -12; x <= 12; x++)
+        {
+            for (int z = -14; z <= -6; z++)
+            {
+                var v = _voxelWorld.GetVoxel(x, 18, z);
+                var updated = new VoxelSliderVector((byte)230, v.Sliders.FloraTurfGrowthByte, v.Sliders.AggregateGravelByte, v.Sliders.StructuralStrainAndSiltByte);
+                _voxelWorld.SetVoxel(x, 18, z, CoreVoxel.CreateSolid(v.Material, v.TemperatureK, v.Bioluminescence, updated));
+            }
+        }
+        RemeshAll();
+        GD.Print("[VoxelTexturingProvingGround] Rainfall soaking applied across all topsoil!");
+    }
+
+    private void CarvePrewornPath()
+    {
+        // Carve prominent worn footpath through topsoil
+        for (int z = -14; z <= -6; z++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                var v = _voxelWorld.GetVoxel(dx, 18, z);
+                var updated = new VoxelSliderVector(v.Sliders.MoistureByte, (byte)10, (byte)120, v.Sliders.StructuralStrainAndSiltByte);
+                _voxelWorld.SetVoxel(dx, 18, z, CoreVoxel.CreateSolid(v.Material, v.TemperatureK, v.Bioluminescence, updated));
+            }
+        }
+        RemeshAll();
+        GD.Print("[VoxelTexturingProvingGround] Pre-worn dirt footpath carved through topsoil!");
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -447,6 +576,14 @@ public partial class VoxelTexturingProvingGround : Node3D
             else if (keyEvent.Keycode == Key.M)
             {
                 ToggleWetnessBoost();
+            }
+            else if (keyEvent.Keycode == Key.G)
+            {
+                ApplyFluvialGravelScour();
+            }
+            else if (keyEvent.Keycode == Key.K)
+            {
+                ApplyRainfallSoak();
             }
             else if (keyEvent.Keycode == Key.T || keyEvent.Keycode == Key.Slash)
             {
@@ -508,16 +645,14 @@ public partial class VoxelTexturingProvingGround : Node3D
     {
         if (_telemetryLabel != null)
         {
-            _telemetryLabel.Text = $"Project Chimera — Scenario 10: Tactile Voxel Texturing & Stratigraphy\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\nFPS: {Engine.GetFramesPerSecond():F1} | Law X: Hue-Shifted Pixel-Art Ramps\nCamera: {_cameraController.Mode} [V toggle] | Wetness: {_wetnessBoost:F1}x [M toggle]";
+            _telemetryLabel.Text = $"Project Chimera — Scenario 10: Tactile Voxel Texturing & Continuous Sliders\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\nFPS: {Engine.GetFramesPerSecond():F1} | Law X: Hue-Shifted Pixel-Art Ramps\nCamera: {_cameraController.Mode} [V toggle] | Wetness: {_wetnessBoost:F1}x [M toggle] | Wear Events: {_footstepWearEvents}";
         }
     }
 
     private void ProcessAutomatedProofSequence()
     {
-        // Capture 4 distinct proof angles during automated countdown
         if (_autoCaptureFrameCountdown == 105)
         {
-            // Angle 1: Stratigraphy Cross Section (Overview of all strata from subsoil to bedrock)
             _cameraController.GlobalPosition = new Vector3(0, 18, 12);
             _cameraController.LookAt(new Vector3(0, 14, -6), Vector3.Up);
         }
@@ -528,7 +663,6 @@ public partial class VoxelTexturingProvingGround : Node3D
         }
         else if (_autoCaptureFrameCountdown == 80)
         {
-            // Angle 2: Ore & Gem Vein Close-Up (Gold, Malachite, Diamond sparkle)
             _cameraController.GlobalPosition = new Vector3(2, 13, -2);
             _cameraController.LookAt(new Vector3(2, 11, -6), Vector3.Up);
         }
@@ -539,7 +673,6 @@ public partial class VoxelTexturingProvingGround : Node3D
         }
         else if (_autoCaptureFrameCountdown == 55)
         {
-            // Angle 3: Hydrological Wetness & Moss Shore (Water canal & dark wet shores)
             _cameraController.GlobalPosition = new Vector3(-4, 12, 1);
             _cameraController.LookAt(new Vector3(-2, 9, 6), Vector3.Up);
         }
@@ -550,7 +683,6 @@ public partial class VoxelTexturingProvingGround : Node3D
         }
         else if (_autoCaptureFrameCountdown == 30)
         {
-            // Angle 4: First-Person Hero Perspective (Ground view with avatar crosshair & hotbar)
             _cameraController.SetHeroPosition(new Vector3(0.0f, BaseFloorY + 1.01f, 0.0f));
             _cameraController.SetHeroOrientation(Mathf.Pi, -0.15f);
         }

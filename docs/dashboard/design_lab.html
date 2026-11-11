@@ -461,6 +461,95 @@
       color: var(--text);
     }
 
+    /* --- INDIVIDUAL LAB ITERATION & BREAKTHROUGH TIMELINE --- */
+    .lab-timeline-section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      margin-top: 0.5rem;
+    }
+
+    .lab-timeline-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--accent-cyan);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .lab-timeline-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      position: relative;
+      border-left: 2px solid rgba(0, 229, 255, 0.25);
+      margin-left: 0.75rem;
+      padding-left: 1.25rem;
+    }
+
+    .lab-timeline-entry {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+      position: relative;
+    }
+
+    .lab-timeline-entry::before {
+      content: '';
+      position: absolute;
+      left: -1.65rem;
+      top: 1.1rem;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.6);
+    }
+
+    .lab-timeline-entry:not(:first-child)::before {
+      background: #4a5d78;
+      box-shadow: none;
+    }
+
+    .lab-timeline-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .lab-timeline-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .lab-timeline-heading {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .lab-timeline-body {
+      font-size: 0.80rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
     /* --- GALLERY OF IN-GAME PROOF SCREENSHOTS --- */
     .gallery-section {
       display: flex;
@@ -541,150 +630,6 @@
       from { transform: translateY(20px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
-
-    /* --- MULTI-LAB R&D PROGRESS TIMELINE & ACTIVITY STREAM --- */
-    .timeline-section {
-      max-width: 1500px;
-      margin: 2.5rem auto 3rem auto;
-      padding: 0 1.5rem;
-    }
-
-    .timeline-header {
-      background: linear-gradient(135deg, rgba(14, 20, 32, 0.95), rgba(8, 13, 22, 0.95));
-      border: 1px solid var(--border);
-      border-radius: 8px 8px 0 0;
-      padding: 1.25rem 1.75rem;
-      border-bottom: 2px solid var(--accent-cyan);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 1rem;
-    }
-
-    .timeline-title {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: #fff;
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-    }
-
-    .timeline-subtitle {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      margin-top: 0.25rem;
-      font-family: var(--font-mono);
-    }
-
-    .timeline-grid {
-      background: rgba(4, 7, 12, 0.9);
-      border: 1px solid var(--border);
-      border-top: none;
-      border-radius: 0 0 8px 8px;
-      padding: 1.75rem;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-      gap: 1.25rem;
-    }
-
-    .timeline-card {
-      background: #090e17;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .timeline-card:hover {
-      transform: translateY(-3px);
-      border-color: var(--accent-cyan);
-      box-shadow: 0 6px 20px rgba(0, 229, 255, 0.15);
-    }
-
-    .timeline-card-media {
-      position: relative;
-      height: 180px;
-      background: #000;
-      overflow: hidden;
-    }
-
-    .timeline-card-media img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      transition: transform 0.3s ease;
-    }
-
-    .timeline-card:hover .timeline-card-media img {
-      transform: scale(1.04);
-    }
-
-    .timeline-card-badge {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: rgba(0, 0, 0, 0.8);
-      backdrop-filter: blur(4px);
-      padding: 0.25rem 0.6rem;
-      border-radius: 4px;
-      font-size: 0.68rem;
-      font-family: var(--font-mono);
-      font-weight: 700;
-      border: 1px solid var(--border);
-    }
-
-    .timeline-card-content {
-      padding: 1rem 1.25rem;
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      gap: 0.6rem;
-    }
-
-    .timeline-card-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.72rem;
-      font-family: var(--font-mono);
-      color: var(--text-muted);
-    }
-
-    .timeline-card-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: #fff;
-      line-height: 1.35;
-    }
-
-    .timeline-card-desc {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-      flex: 1;
-    }
-
-    .timeline-card-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      margin-top: 0.4rem;
-    }
-
-    .timeline-tag {
-      font-size: 0.68rem;
-      font-family: var(--font-mono);
-      padding: 0.18rem 0.5rem;
-      border-radius: 3px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: var(--text-muted);
-    }
   </style>
 </head>
 <body>
@@ -707,7 +652,8 @@
 
   <!-- FILTER BAR -->
   <div class="filter-bar">
-    <div class="filter-pill active" onclick="filterScenarios('all')">All Scenarios (11)</div>
+    <div class="filter-pill active" onclick="filterScenarios('all')">All Scenarios (14)</div>
+    <div class="filter-pill" onclick="filterScenarios('asset')">&#10024; 3D Asset Studio</div>
     <div class="filter-pill" onclick="filterScenarios('hydrology')">&#127754; Hydrology &amp; Fluids</div>
     <div class="filter-pill" onclick="filterScenarios('physics')">&#129704; Physics &amp; Cave-Ins</div>
     <div class="filter-pill" onclick="filterScenarios('hazards')">&#127744; Natural Hazards</div>
@@ -728,6 +674,15 @@
         <span style="font-size:0.75rem; color:var(--accent-cyan);">Click to Inspect</span>
       </div>
       <div class="scenario-list">
+
+        <!-- 00: MASTER SPECIMEN HUB & LIVING MENAGERIE -->
+        <div class="scenario-item" data-category="hub" onclick="selectScenario('specimen_hub')">
+          <div class="item-top">
+            <span class="item-title">&#127963; MASTER SPECIMEN HUB</span>
+            <span class="item-tag" style="background:rgba(255,215,0,0.2); color:#ffd700;">Living Menagerie</span>
+          </div>
+          <div class="item-desc">Grand biological observation facility with glass containment terrariums: live climbing Troglodytes, Humanoid morphs, Plump Helmets, and boiling Magma geysers.</div>
+        </div>
 
         <!-- 01: Hydrology & Dual Dam -->
         <div class="scenario-item active" data-category="hydrology" onclick="selectScenario('01_dam')">
@@ -828,13 +783,30 @@
           <div class="item-desc">Rain World-style hazard-sensing troglodytes climbing Tower Cap stems, nesting in glowing canopies, buoyant swimming, and in-world dam/TNT breach.</div>
         </div>
 
-        <!-- 10: Tactile Voxel Texturing, Stratigraphy & Ore Readability -->
+        <div class="scenario-item" data-category="anatomy" onclick="selectScenario('09_anatomy')">
+          <div class="item-top">
+            <span class="item-title">&#129486; 09: Humanoid Anatomical Suite</span>
+            <span class="item-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Anatomy &amp; Rigging</span>
+          </div>
+          <div class="item-desc">51-part micro-voxel humanoid rig, continuous facial morphs (Human, Elf, Dwarf, Goblin), 5-digit hands with Two-Bone IK, and wearable pockets.</div>
+        </div>
+
+        <!-- 09B: Tactile Voxel Texturing, Stratigraphy & Ore Readability -->
         <div class="scenario-item" data-category="texturing" onclick="selectScenario('10_texturing')">
           <div class="item-top">
-            <span class="item-title">&#129704; 10: Stratigraphy, Hydrological Moss &amp; Ores</span>
+            <span class="item-title">&#129704; 09B: Stratigraphy, Hydrological Moss &amp; Ores</span>
             <span class="item-tag" style="background:rgba(255,171,0,0.15); color:#ffc107;">Law X Artistry</span>
           </div>
           <div class="item-desc">Surface grass turf, buried loam/clay subsoil, sedimentary &amp; igneous strata, DF wetness darkening, bryophyte moss, and crystalline ore flecks.</div>
+        </div>
+
+        <!-- 10: Thermal Stack Chimney & Subterranean Airway Proving Ground -->
+        <div class="scenario-item" data-category="thermal" onclick="selectScenario('10_chimney')">
+          <div class="item-top">
+            <span class="item-title">&#128293; 10: Thermal Stack Chimney &amp; Airway</span>
+            <span class="item-tag" style="background:rgba(255,102,0,0.15); color:#ff6600;">Stack Ventilation</span>
+          </div>
+          <div class="item-desc">54m basalt chimney, &Delta;P = &Delta;&rho;*g*H stack effect (395 Pa, 3.28 m/s), CO2 sump flushing, flue breach collapse, and tactile Torch &amp; Canary hotbar.</div>
         </div>
 
         <!-- 11: 12-Byte Continuous Voxel Sliders & Isolated Lab Sandbox -->
@@ -846,6 +818,24 @@
           <div class="item-desc">Option A 12-byte packed continuous sliders (Moisture, Turf Growth, Gravel, Strain/Silt), 0..255 smooth fluid depth (3.9mm), and isolated Lab Presentation Sandbox.</div>
         </div>
 
+        <!-- 12: Geothermal Geysers & High-Pressure Steam Eruption -->
+        <div class="scenario-item" data-category="thermal" onclick="selectScenario('12_geothermal')">
+          <div class="item-top">
+            <span class="item-title">&#127755; 12: Geothermal Geysers &amp; Steam Eruptions</span>
+            <span class="item-tag" style="background:rgba(255,152,0,0.15); color:#ff9800;">Pressure Venting</span>
+          </div>
+          <div class="item-desc">High-pressure boiling chamber phase change, explosive steam venting, and mineral travertine deposition. 0-byte steady-state GC alloc.</div>
+        </div>
+
+        <!-- 14: 3D Gaussian Splatting & Micro-Voxel Asset Studio -->
+        <div class="scenario-item active" data-category="asset" onclick="selectScenario('14_splatting_studio')">
+          <div class="item-top">
+            <span class="item-title">&#10024; 14: Gaussian Splatting &amp; Asset Studio</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.15); color:#00e5ff;">300+ FPS Radiance</span>
+          </div>
+          <div class="item-desc">32x32 to 3D micro-voxel extruder (3:1 contrast bevel), Blockbench .bbmodel exporter with Grip/Sheath/Pocket sockets, and 300+ FPS 3D Gaussian splat radiance cloud across all 53 items.</div>
+        </div>
+
       </div>
     </div>
 
@@ -855,257 +845,6 @@
     </div>
   </main>
 
-  <!-- MULTI-LAB R&D PROGRESS TIMELINE & ACTIVITY FEED -->
-  <section class="timeline-section">
-    <div class="timeline-header">
-      <div>
-        <div class="timeline-title">&#128337; Multi-Lab R&amp;D Progress Timeline &amp; Visual Verification History</div>
-        <div class="timeline-subtitle">Chronological progression of autonomous proving ground sprints, verified physics breakthroughs, and GPU proof captures</div>
-      </div>
-      <div style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--accent-cyan);">
-        Live Lab Feed &bull; 9 Scenarios Proven
-      </div>
-    </div>
-    <div class="timeline-grid">
-
-      <!-- Scenario 11: 12-Byte Continuous Voxel Sliders & Isolated Lab Sandbox (Latest) -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png" alt="Scenario 11 Continuous Voxel Sliders">
-          <span class="timeline-card-badge" style="color: #00e5ff;">&#127926; SCENARIO 11</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-10</span>
-            <span style="color:#00e676;">11/11 TESTS GREEN &bull; 0 ALLOC &bull; ISOLATED SANDBOX</span>
-          </div>
-          <div class="timeline-card-title">12-Byte Continuous Voxel Slider Architecture &amp; Isolated Lab Presentation Sandbox</div>
-          <div class="timeline-card-desc">
-            Option A 12-byte packed continuous voxel sliders (Moisture, Turf Growth, Gravel, Strain/Silt) replacing discrete boolean steps. 1-byte continuous fluid depth (0..255 at 3.9mm resolution) with smooth corner-height interpolation and 100% backwards compatibility with Dwarf Fortress discrete hydrology via ceiling mapping. Isolated Lab Presentation Sandbox in src/Staging/_LabPresentationSandbox/ cleanly decouples Mini Design Labs from mainline Godot project files.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">12-Byte Voxel</span>
-            <span class="timeline-tag">Continuous Sliders</span>
-            <span class="timeline-tag">Emergent Footpaths</span>
-            <span class="timeline-tag">3.9mm Smooth Fluid</span>
-            <span class="timeline-tag">Isolated Lab Sandbox</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 10: Tactile Voxel Texturing, Stratigraphy, Hydrological Moss & Ore Flecks -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/09_voxel_texturing/screenshot_01_stratigraphy_cross_section.png" alt="Scenario 10 Voxel Stratigraphy & Ores">
-          <span class="timeline-card-badge" style="color: #ffc107;">&#129704; SCENARIO 10</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-10</span>
-            <span style="color:#00e676;">35/35 TESTS GREEN &bull; 0 ALLOC</span>
-          </div>
-          <div class="timeline-card-title">Tactile Voxel Texturing, Soil Stratigraphy, Hydrological Moss &amp; Ore Readability</div>
-          <div class="timeline-card-desc">
-            Procedural multi-layer geological stratigraphy pass (topsoil turf, subsoil clods, sedimentary beds, deep bedrock). Strict HasGrassTurf invariant (&ge; 3:1 contrast hue-shifted pixel ramps). Dynamic Dwarf Fortress 0-7 hydrological wetness darkening (up to 38%), glossy specular dampness, and velvety cool emerald bryophyte moss fringes. Embedded crystalline/metallic flecks for Native Gold, Malachite, Hematite, Cassiterite, and Diamond.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">Law X Pixel Ramps</span>
-            <span class="timeline-tag">Soil Stratigraphy</span>
-            <span class="timeline-tag">Hydrology Wetness</span>
-            <span class="timeline-tag">Ore Inclusions</span>
-            <span class="timeline-tag">Bryophyte Moss</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 05: Geothermal Magma & Steam (Latest) -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/05_geothermal_magma_and_steam/screenshot_steam_explosion.png" alt="Scenario 05 Magma & Steam">
-          <span class="timeline-card-badge" style="color: #ff7043;">&#128293; SCENARIO 05</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-10</span>
-            <span style="color:#00e676;">65/65 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Geothermal Magma Thermodynamics, Hydrothermal Steam &amp; Fluid Hydrology</div>
-          <div class="timeline-card-desc">
-            3D Fourier conduction ($dQ/dt = -k \nabla^2 T$) and buoyant upward convection, coupled with DfPressurizedHydrologyEngine, stepped basalt spillway chute, continuous fractional fluid corner sloping (1/7 to 7/7), soft radial volumetric steam clouds, progressive thermal boiling, solid obsidian shelf quenching, and live F3 Debug HUD with FPS monitoring.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">Fourier Diffusion</span>
-            <span class="timeline-tag">0-7 Fluid Gravity</span>
-            <span class="timeline-tag">Obsidian Quench</span>
-            <span class="timeline-tag">F3 Live FPS</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 07: Fog of War -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/07_subterranean_fog_of_war/screenshot_02_illuminated_cavern.png" alt="Scenario 07 Fog of War">
-          <span class="timeline-card-badge" style="color: #00e5ff;">&#128065; SCENARIO 07</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-09</span>
-            <span style="color:#00e676;">5/5 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">3D Subterranean Fog of War &amp; Anti-Cheat Occlusion</div>
-          <div class="timeline-card-desc">
-            Pure C# 3D line-of-sight raycaster, explored chunk bitmasks, stationary torch station placement [F], pitch-black cutaway stone (#08080A), and anti-cheat Z-slice occlusion.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">3D LOS Raycast</span>
-            <span class="timeline-tag">Anti-Cheat Z-Slice</span>
-            <span class="timeline-tag">Pitch-Black Stone</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 06: Voxel Damage & Cracking -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png" alt="Scenario 06 Fracture">
-          <span class="timeline-card-badge" style="color: #ffb703;">&#128165; SCENARIO 06</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-09</span>
-            <span style="color:#00e676;">20/20 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Progressive Voxel Damage, Micro-Fissure Parallax &amp; Law IX Embodied Agency</div>
-          <div class="timeline-card-desc">
-            Embodied 3D arm and pickaxe kinematics, 10-stage Voronoi micro-crack shader with view-projected sub-surface parallax mapping ($d = 0.055$), acoustic impedance spall velocity, and UniversalKineticStrikerEngine.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">Law IX Embodied Arm</span>
-            <span class="timeline-tag">Voronoi Parallax</span>
-            <span class="timeline-tag">Acoustic Impedance</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 09: Subterranean Troglodytes -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_proof.png" alt="Scenario 09 Troglodytes">
-          <span class="timeline-card-badge" style="color: #9d4edd;">&#128053; TROGLODYTES</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-09</span>
-            <span style="color:#00e676;">4/4 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Subterranean Troglodyte Wildlife &amp; Arboreal Canopy Ecosystem</div>
-          <div class="timeline-card-desc">
-            Articulated quadruped troglodyte troop behaviors, fungal canopy foraging, alert calls, and dynamic climb kinematics in vaulted subterranean tower cap forests.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">Troop AI</span>
-            <span class="timeline-tag">Quadruped Rig</span>
-            <span class="timeline-tag">Canopy Foraging</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 03: Natural Hazard Evacuation -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_proof.png" alt="Scenario 03 Natural Hazards">
-          <span class="timeline-card-badge" style="color: #00e676;">&#127744; SCENARIO 03</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-09</span>
-            <span style="color:#00e676;">11/11 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Real Mountain Dam Breach &amp; Anti-Den Hazard Sensing</div>
-          <div class="timeline-card-desc">
-            Natural hazard gradient sensing (high-ground flood fleeing, seismic tremor cliff evacuation), 48-byte unmanaged diving-bell U-bend air pocket burrows, and real fluid dam breach.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">Anti-Den Parity</span>
-            <span class="timeline-tag">Diving-Bell Siphon</span>
-            <span class="timeline-tag">Vertical Wall Climbing</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 04: Cavern Flora Farming -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/04_cavern_flora_farming/screenshot_flora_proof.png" alt="Scenario 04 Cavern Flora">
-          <span class="timeline-card-badge" style="color: #ea80fc;">&#127812; SCENARIO 04</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-08</span>
-            <span style="color:#00e676;">65/65 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Cavern Flora Farming &amp; Plump Helmet Agriculture</div>
-          <div class="timeline-card-desc">
-            Subterranean silt patinas, 4-stage plump helmet mushroom growth stages, spawnable spores, and bioluminescent giant tower cap spore forestry.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">4-Stage Crops</span>
-            <span class="timeline-tag">Mud Silt Patina</span>
-            <span class="timeline-tag">Bioluminescent Caps</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 02: Unified Lattice Physics -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/02_unified_lattice_physics/screenshot_mining_cavein_proof.png" alt="Scenario 02 Loose Debris">
-          <span class="timeline-card-badge" style="color: #00e5ff;">&#129704; SCENARIO 02</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-08</span>
-            <span style="color:#00e676;">14/14 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Unified Lattice Physics, Loose Debris &amp; Cantilever Overhangs</div>
-          <div class="timeline-card-desc">
-            Multi-source bedrock BFS grounding, cantilever beam shear limits, angle-of-repose debris cascading, and single minimalist lattice cellular automaton.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">BFS Grounding</span>
-            <span class="timeline-tag">Shear Rupture</span>
-            <span class="timeline-tag">Angle of Repose</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Scenario 01: Pressurized Hydrology -->
-      <div class="timeline-card">
-        <div class="timeline-card-media">
-          <img src="design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_dam_exit_proof.png" alt="Scenario 01 Hydrology">
-          <span class="timeline-card-badge" style="color: #00b4d8;">&#127754; SCENARIO 01</span>
-        </div>
-        <div class="timeline-card-content">
-          <div class="timeline-card-meta">
-            <span>2026-11-07</span>
-            <span style="color:#00e676;">40/40 TESTS GREEN</span>
-          </div>
-          <div class="timeline-card-title">Dwarf Fortress Pressurized Hydrology, Dual Dams &amp; Silt Farming</div>
-          <div class="timeline-card-desc">
-            0-7 fluid depth, hydrostatic pressure heads ($P = \rho g h$), shear stress blowouts, high-velocity silt scour, and calm mud deposition.
-          </div>
-          <div class="timeline-card-tags">
-            <span class="timeline-tag">0-7 Fluid Volume</span>
-            <span class="timeline-tag">Shear Blowout</span>
-            <span class="timeline-tag">Torricelli Jet</span>
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </section>
-
   <!-- TOAST NOTIFICATION -->
   <div id="launchToast" class="toast-overlay">
     <span id="toastMsg">&#128640; Launching 3D Proving Ground via Chimera Protocol...</span>
@@ -1114,6 +853,65 @@
   <script>
     // --- SCENARIO DATA DEFINITIONS ---
     const SCENARIOS = {
+      'specimen_hub': {
+        title: '&#127963; Master Specimen Hub & Living Menagerie (All Creations Online)',
+        module: 'src/Chimera.Presentation.Godot/Scenes/MasterSpecimenHub.tscn',
+        status: 'VERIFIED &bull; REAL WORLD SEED 1337',
+        protocol: 'chimera://launch/specimen_hub',
+        batFile: 'Launch_Master_Specimen_Hub.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/MasterSpecimenHub.tscn',
+        controls: [
+          { key: 'WASD / Space', desc: 'First-Person Walkway Locomotion & Jump' },
+          { key: '[V] / [F5]', desc: 'Universal Camera Swap (First-Person <-> Orbit)' },
+          { key: '[1-4] Hotbar', desc: 'Bio-Scanner, Scalpel, Flashlight, Nutrient Dispenser' },
+          { key: '[F1-F4]', desc: 'Trigger Tank Stimuli (Water, Morphs, Spores, Steam)' },
+          { key: '[F12]', desc: 'Capture In-Engine Hardware Screenshot' }
+        ],
+        card1Title: '&#128053; Living Glass Terrarium Containment',
+        card1Body: 'Features 4 tempered-glass observation cells: Tank 1 houses active climbing Troglodytes in a canal with Tower Caps; Tank 2 showcases real-time continuous morphing Humanoids (Human, Elf, Dwarf, Goblin); Tank 3 cultivates spore-pulsing Plump Helmets; Tank 4 boils a high-pressure magma steam geyser.',
+        card2Title: '&#9881; Procedural World Grounding & Law VIII Standard Controls',
+        card2Body: 'Excavated directly from Cavern Layer 1 at Y=12..25 using authentic GeologicalStratigraphyGenerator seed 1337. Zero fake BoxMeshes, discrete micro-voxels, and strict Law VIII kinematics.',
+                timeline: [
+          {
+            iteration: 'Iteration 4 (Latest)',
+            date: '2026-11-11',
+            badge: 'Real-World Procedural Stratigraphy & Multi-System Unification',
+            badgeColor: '#ffd700',
+            title: 'Cavern Layer 1 Geological Grounding (Seed: 1337UL)',
+            desc: 'Excavated directly out of Dwarf Fortress Cavern Layer 1 at Y=12..25 using authentic GeologicalStratigraphyGenerator and CavernRegionCarver. Bounded by solid limestone ceiling and granite bedrock, completely eliminating artificial boundary walls while housing all staging biome terrariums in a unified facility.'
+          },
+          {
+            iteration: 'Iteration 3',
+            date: '2026-11-11',
+            badge: '4 Tempered-Glass Observation Terrariums',
+            badgeColor: '#00e5ff',
+            title: 'Living Multi-Ecosystem Containment Chambers',
+            desc: 'Engineered 4 independent glass terrariums: Tank 1 houses climbing troglodytes in a river canal with Tower Caps; Tank 2 features real-time humanoid morphs (Human, Elf, Dwarf, Goblin); Tank 3 cultivates bioluminescent Plump Helmet colonies; Tank 4 contains a pressurized boiling basalt magma geyser.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Law VIII Embodied Hero Hotbar & Tools',
+            badgeColor: '#00e676',
+            title: 'Bio-Scanner, Scalpel & Environmental Stimuli Triggers',
+            desc: 'Implemented first-person avatar kinematics with standard controls (WASD, Space jump, [V] camera swap). Hotbar slots 1-4 equip interactive tools (Bio-Scanner, Scalpel, Miner Safety Torch, Nutrient Dispenser). Integrated [F1-F4] hotkeys to inject external stimuli into observation tanks.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-09',
+            badge: 'Foundational Observation Catwalk Architecture',
+            badgeColor: '#9d4edd',
+            title: 'Central Gantry & Master Specimen Menagerie Concept',
+            desc: 'Constructed the central elevated observation catwalk overlooking modular staging containment bays. Proved lock-free DoubleBufferedSnapshot isolation for rendering 4 concurrent simulation domains at 60 FPS.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/master_specimen_hub/screenshot_01_master_hub_central_catwalk.png', caption: '<strong>Central Catwalk:</strong> Elevated observation gantry overlooking glass containment terrariums.' },
+          { src: 'design_lab/testing/master_specimen_hub/screenshot_02_troglodyte_glass_containment.png', caption: '<strong>Tank 1 (Troglodyte):</strong> Subterranean fauna climbing Tower Cap in water basin.' },
+          { src: 'design_lab/testing/master_specimen_hub/screenshot_03_humanoid_phenotype_containment.png', caption: '<strong>Tank 2 (Anatomy):</strong> Human, Elf, Dwarf, and Goblin live breathing specimens.' },
+          { src: 'design_lab/testing/master_specimen_hub/screenshot_04_geothermal_magma_and_steam.png', caption: '<strong>Tank 4 (Geothermal):</strong> Boiling basalt magma pool and steam venting.' }
+        ]
+      },
       '01_dam': {
         title: '&#127754; Scenario 01: Dual Dam Blowout (Dirt vs Granite)',
         module: 'src/Staging/DwarfFortress/Hydrology/',
@@ -1133,6 +931,40 @@
         card1Body: 'A 4.0m water column generates 39.24 kPa base pressure against retaining walls. Dirt dams (shear yield 25 kPa) instantly burst into kinetic debris, whereas Granite walls (yield 4,800 kPa) comfortably contain the water.',
         card2Title: '&#9881; Zero-Alloc Invariants',
         card2Body: 'Stepped continuously at 10Hz cellular automaton on contiguous unmanaged arrays. Certified <strong>0-byte heap allocation</strong> and &lt; 0.45ms average step time across 7,280 cells.',
+                timeline: [
+          {
+            iteration: 'Iteration 4 (Latest)',
+            date: '2026-11-11',
+            badge: 'Continuous Mountain Riverbed & Drainage Sink',
+            badgeColor: '#00e676',
+            title: 'Real-World River Channel & Downstream Spillway Outflow',
+            desc: 'Carved a continuous riverbed trench through procedural terrain with 1-block freeboard and active southern drainage sink (Z = -15), eliminating artificial box edges and room-swamping bathtub effects.'
+          },
+          {
+            iteration: 'Iteration 3',
+            date: '2026-11-10',
+            badge: 'DF Pressurized Hydrology & Bedrock Footers',
+            badgeColor: '#00b4d8',
+            title: 'Continuous 20Hz Hydro-Mechanical Coupling',
+            desc: 'Anchored the limestone retaining dam to solid bedrock footers to eliminate hydrostatic uplift blowouts at rest. Integrated Left-Click pickaxe strikes and 3-second fuse TNT breaker blocks directly into the cell fluid grid.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-08',
+            badge: 'In-World Dam Breaching Mechanics',
+            badgeColor: '#ff9800',
+            title: 'Pickaxe Mining & TNT Ignition Breaching',
+            desc: 'Replaced temporary debug keys with authentic in-world player actions: walk up to the dam structure and pickaxe-mine blocks or ignite TNT blocks to initiate controlled hydrostatic breaches.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-06',
+            badge: 'Hydrostatic Head Pressure Proving Ground',
+            badgeColor: '#7b2cbf',
+            title: 'Dirt Dam Shear Rupture vs Granite Containment',
+            desc: 'Simulated 4.0m water column generating 39.24 kPa base pressure against retaining structures. Soft dirt dams (shear yield 25 kPa) undergo plastic collapse into debris, while Granite walls (4,800 kPa) hold firmly.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_user_blowout.png', caption: '<strong>Visual Verification:</strong> User blowout and dam burst proof.' },
           { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png', caption: '<strong>Dual Dam Blowout:</strong> Soft dirt breach releasing water cascade.' }
@@ -1156,6 +988,32 @@
         card1Body: 'Hydrostatic pressure from the elevated West reservoir tower forces water down into a subterranean horizontal conduit and shoots upward out of the East nozzle (Y=17) as an 8m roaring fountain geyser into the open gorge air.',
         card2Title: '&#127912; Dual Voxel & Particle Presentation',
         card2Body: 'Combines dynamic fluid voxel columns in VoxelWorld with a 240-droplet GpuParticles3D emitter shooting upward at 8.5 to 12.0 m/s with gravity damping.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'High-Velocity Torricelli Jet & Particle Plume',
+            badgeColor: '#00e5ff',
+            title: '8m Vertical Open-Air Fountain Geyser',
+            desc: 'Coupled subterranean hydraulic conduit pressure to an 8m vertical fountain plume using dual fluid voxel columns and a 240-droplet GpuParticles3D emitter jetting upward at 8.5 to 12.0 m/s with gravity damping.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-08',
+            badge: 'Subterranean Pressure Conduit Coupling',
+            badgeColor: '#c77dff',
+            title: 'P = rho * g * H Head Transmission',
+            desc: 'Channelled pressurized water through an underground horizontal conduit from the elevated West water tower, verifying Torricelli exit velocity without numerical dissipation.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-06',
+            badge: 'U-Tube Siphon Proof-of-Concept',
+            badgeColor: '#52b788',
+            title: 'Hydrostatic Equilibrium Across Inverted Siphons',
+            desc: 'Validated discrete 0-7 fluid volume equilibrium across communicating vessels under discrete 60Hz ticks with zero steady-state heap allocation.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png', caption: '<strong>U-Tube Siphon:</strong> High-pressure fountain plume jetting into open air.' }
         ]
@@ -1177,6 +1035,32 @@
         card1Body: 'Torrential currents (&ge; 2.5 m/s) in the steep flume scour bed sediment, suspending silt in the water column. As water decelerates below 0.5 m/s into the calm subterranean basin, fertile mud silt settles onto the stone floor.',
         card2Title: '&#127812; Plump Helmet Farm Fertilization',
         card2Body: 'Flooding cavern stone with seasonal mud silt transforms bare rock into arable subterranean farm plots, unlocking plump helmet crop planting without requiring dirt importation.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Subterranean Farm Plot Fertilization',
+            badgeColor: '#52b788',
+            title: 'Plump Helmet Spore Planting on Alluvial Mud Silt',
+            desc: 'Coupled calm water silt settling to subterranean agriculture: settling mud silt transforms bare cavern rock into fertile farm plots, allowing players to plant Plump Helmet spores via Right-Click hotbar.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-08',
+            badge: 'Velocity Threshold Scour & Deposition Physics',
+            badgeColor: '#00b4d8',
+            title: 'High-Velocity Erosion vs Calm Water Settling',
+            desc: 'Implemented physical velocity thresholds: torrential flow (>= 2.5 m/s) scours riverbed sediment into suspension, while deceleration below 0.5 m/s in calm basins causes silt to precipitate onto stone.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-06',
+            badge: 'Flume Chute & Alluvial Silt Basin',
+            badgeColor: '#ffb703',
+            title: 'Sediment Transport Cellular Automaton',
+            desc: 'Built initial high-velocity spillway chute feeding into a wide settling basin to track silt depth levels across 0..3 discrete mud layers.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/01_pressurized_hydrology_and_dams/screenshot_automated_proof.png', caption: '<strong>Silt Basin:</strong> Calm pool depositing fertile agricultural sediment.' }
         ]
@@ -1199,6 +1083,32 @@
         card1Body: 'Every solid block undergoes continuous multi-source BFS grounding down to bedrock. Knocking out support pillars causes cantilever overhangs to exceed their shear yield, collapsing catastrophically into granular rubble.',
         card2Title: '&#128208; Unified Mass & Momentum Conservation',
         card2Body: 'A single minimalist lattice cellular automaton governs fluid flow, sand avalanches, and collapsing rubble using identical momentum conservation laws and yield tensors.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Kinetic Rubble Piles & Particle Cascades',
+            badgeColor: '#00e5ff',
+            title: 'Dynamic Debris Settling & Impact Dust Puffs',
+            desc: 'Collapsing overhangs spawn discrete kinetic debris bodies that undergo swept voxel collision, tumbling dynamically down talus slopes and settling into climbable rubble cones.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-09',
+            badge: 'Cantilever Overhang Shear Stress Mechanics',
+            badgeColor: '#ff9800',
+            title: 'Shear Limit Enforcement on Unsupported Beams',
+            desc: 'Calculated cantilever shear stress based on unsupported horizontal length and voxel material density. Exceeding shear limits triggers catastrophic brittle failure at the support anchor.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-07',
+            badge: 'Multi-Source Bedrock BFS Grounding Engine',
+            badgeColor: '#00e676',
+            title: 'Structural Grounding Scanner Across 60Hz Ticks',
+            desc: 'Engineered DfStructuralIntegrityScanner performing sub-2ms multi-source breadth-first search back to impenetrable bedrock, enforcing the No-Floating-Blocks invariant with 0 GC alloc.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/02_unified_lattice_physics/screenshot_debris_realworld_proof.png', caption: '<strong>Limestone Quarry:</strong> 7m cantilever rock shelf collapse proof.' }
         ]
@@ -1206,13 +1116,15 @@
       '03_hazard': {
         title: '&#127744; Scenario 03: Natural Hazard Sensing & Evacuation',
         module: 'src/Staging/RainWorldEcology/',
-        status: 'VERIFIED &bull; 11/11 TESTS GREEN',
+        status: 'VERIFIED &bull; 14/14 TESTS GREEN',
         protocol: 'chimera://launch/03_hazard',
         batFile: 'Launch_DesignLab_Scenario_03_Hazards.bat',
         psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/NaturalHazardProvingGround.tscn',
         controls: [
-          { key: '[F]', desc: 'Trigger Flash Flood disaster' },
+          { key: '[Left-Click]', desc: 'Mine sandstone retaining dam with pickaxe' },
+          { key: '[F]', desc: 'Trigger Flash Flood & Mountain Reservoir Dam Breach' },
           { key: '[T]', desc: 'Trigger Seismic Micro-Tremor' },
+          { key: '[P]', desc: 'Pause / Unpause Simulation' },
           { key: '[E]', desc: 'Toggle Environment (Twin Spire Canyon / Terraced Quarry)' },
           { key: '[R]', desc: 'Reset wildlife, spires & water levels' },
           { key: '[TAB]', desc: 'Scenario Switcher' },
@@ -1222,6 +1134,40 @@
         card1Body: 'In compliance with the Anti-Den Mandate, creatures possess zero artificial hibernation clocks or hydraulic doors. Rising floodwater triggers upward elevation navigation (+Y ascent to high plateau); tremors trigger evacuating unstable overhangs.',
         card2Title: '&#9889; Articulated Quadruped Wall-Climbing Rig',
         card2Body: 'Fauna feature a 4-legged procedural rig with hips, knees, and claws. Ground trot gait switches dynamically to an angled wall-clinging splay posture when scaling 90° basalt cliffs, adhering via authoritative swept AABB collision kinematics at 60Hz.',
+                timeline: [
+          {
+            iteration: 'Iteration 4 (Latest)',
+            date: '2026-11-11',
+            badge: 'Continuous Ravine Watershed in Real Seed',
+            badgeColor: '#00e676',
+            title: 'Procedural Ravine Topography & Ridge Evacuation',
+            desc: 'Replaced the boxed canyon with a continuous natural ravine cut through procedural geology. Floodwaters rush downstream toward a natural valley, and wildlife dynamically evacuates to real high ridges.'
+          },
+          {
+            iteration: 'Iteration 3',
+            date: '2026-11-10',
+            badge: '48-Byte Diving-Bell U-Bend Siphon Burrows',
+            badgeColor: '#00e5ff',
+            title: 'Zero-Box Air Pockets via Hydrostatic Equilibrium',
+            desc: 'Eliminated hardcoded air pocket exclusion boxes (IsInsideActiveAirPocket). Burrows remain dry purely through inverted U-bend siphon architecture and unvented solid rock roofs passing the DF TEST.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-09',
+            badge: 'Anti-Den Natural Hazard Gradient Sensing',
+            badgeColor: '#ffd700',
+            title: 'Dynamic Flood & Seismic Tremor Evacuation',
+            desc: 'Replaced artificial cyclic rain clocks and hibernation dens with dynamic hazard gradient sensing: rising water triggers immediate upward climbing; ground tremors trigger fleeing unstable rock overhangs.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Multi-Agent Subterranean Wildlife Locomotion',
+            badgeColor: '#9d4edd',
+            title: 'Swept Collision, Vertical Climbing & Buoyant Swimming',
+            desc: 'Grounded creature agents in KinematicBodyState and AabbVoxelCollider. Implemented vertical wall grip traction and Archimedes buoyancy flotation.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_01_initial.png', caption: '<strong>Twin Spire Canyon:</strong> Low river wash gorge with 19m basalt climbing towers.' },
           { src: 'design_lab/testing/03_natural_hazard_sensing/screenshot_hazard_02_flood_evac.png', caption: '<strong>Flash Flood Evacuation:</strong> Articulated lizards scaling vertical cliffs along +Y ascent gradient.' },
@@ -1246,6 +1192,32 @@
         card1Body: 'Models plump helmet mushroom cultivation on mud silt floor patinas. Fungal crops progress through 4 distinct visual growth stages, generating harvestable food mass and spawnable spores for replanting.',
         card2Title: '&#127794; Tower Cap Forestry & Bioluminescence',
         card2Body: 'Giant subterranean tower caps grow into dense timber with wooden trunks and bioluminescent fungal caps that emit dynamic point light into pitch-black caverns.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Bioluminescent Giant Tower Cap Forestry',
+            badgeColor: '#ea80fc',
+            title: '16m Canopy Lighting & Dynamic Stem Climbing',
+            desc: 'Full bioluminescent giant Tower Cap trees rooted in cavern soil, illuminating dark grottos with 16m radial spore light and providing vertical climbing trunks for troglodytes.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-09',
+            badge: '4-Stage Subterranean Plump Helmet Growth',
+            badgeColor: '#c77dff',
+            title: 'Spore Germination to Mature Harvestable Caps',
+            desc: 'Modeled continuous crop lifecycle: Spore -> Button -> Young Cap -> Mature Colony. Growth rates dynamically scale with floor moisture and alluvial silt depth.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Subterranean Silt Patinas & Cavern Flora Proving Ground',
+            badgeColor: '#52b788',
+            title: 'Fertile Sediment Patinas & Spore Agriculture',
+            desc: 'Developed cavern floor silt patina rendering and baseline cellular growth automaton running in pure C# with 0-byte steady-state GC alloc.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/04_cavern_flora_farming/screenshot_flora_proof.png', caption: '<strong>Cavern Farm:</strong> Mature plump helmets and glowing fungal caps.' }
         ]
@@ -1269,36 +1241,163 @@
         card1Body: 'Unmanaged 16-byte thermal cells simulate 3D Fourier heat diffusion and buoyant magma convection. When liquid water contacts blistering magma (T &gt; 1,100K), it undergoes flash-boiling with a 1,600x explosive volume expansion.',
         card2Title: '&#9883; Obsidian Crust Quenching & Pneumatic Shock',
         card2Body: 'Contact faces instantly quench liquid magma into solid pitch-black Obsidian blocks (MaterialId.RockObsidian). Rapid steam expansion generates pneumatic shockwaves that shatter brittle basalt rock overhangs.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Explosive Steam Eruption & Obsidian Phase Change',
+            badgeColor: '#ff3d00',
+            title: 'Lava-Water Contact Crystallization & High-Pressure Venting',
+            desc: 'Water pouring into the magma pool instantly flashes into high-pressure steam plumes (12 m/s upward jet) while rapidly quenching the magma surface into solid black obsidian blocks.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-09',
+            badge: 'High-Temperature Basalt Crust Containment',
+            badgeColor: '#ff9800',
+            title: 'Viscous Magma Fluid Mechanics & Radiative Heat Transfer',
+            desc: 'Modeled molten rock fluid viscosity (4x slower than water) and ambient thermal emission that singes nearby wooden structures and heats surrounding rock strata.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Geothermal Magma Caldera Proving Ground',
+            badgeColor: '#ffd700',
+            title: 'Discrete 0-7 Thermal Fluid Automaton',
+            desc: 'Built the geothermal magma caldera scenario with discrete thermal fluid propagation, heat diffusion arrays, and basalt bedrock containment.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/05_geothermal_magma_and_steam/screenshot_magma_caldera.png', caption: '<strong>Stage 1: Boiling Caldera</strong> (Y=14, T=1350K) with intact granite sluice gate.' },
           { src: 'design_lab/testing/05_geothermal_magma_and_steam/screenshot_steam_explosion.png', caption: '<strong>Stage 2: Flash Blast:</strong> 1,600x steam plume and solid obsidian crust.' }
         ]
       },
       '09_troglodytes': {
-        title: '&#128053; Scenario 09: Subterranean Troglodyte Wildlife &amp; Arboreal Canopy Ecosystem',
+        title: '&#128053; Scenario 09: Subterranean Troglodyte Wildlife &amp; Arboreal Canopy Ecosystem (Multi-Test Suite)',
         module: 'src/Staging/SubterraneanFauna/',
-        status: 'VERIFIED &bull; 4/4 TESTS GREEN &bull; 0-BYTE GC',
-        protocol: 'chimera://troglodytes',
-        batFile: 'Launch_DesignLab_Scenario_09_Troglodytes.bat',
-        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64_console.exe" res://Scenes/TroglodyteProvingGround.tscn',
+        status: 'VERIFIED &bull; 5/5 TESTS GREEN &bull; MULTI-TEST (REAL-WORLD &amp; DAM BOX) &bull; 0 ALLOC',
+        protocol: 'chimera://launch/09_troglodytes',
+        batFile: 'Launch_DesignLab_Scenario_09_Troglodytes_RealWorld.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64_console.exe" res://Scenes/TroglodyteProvingGround.tscn --test 2',
         controls: [
+          { key: '[F2]', desc: 'Toggle Test Mode (Test 2: Real-World Cavern &lt;-&gt; Test 1: Hydro Dam Box)' },
           { key: '[WASD / SPACE]', desc: 'Hero Locomotion & Jump (~1.33 block clearance)' },
           { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit)' },
-          { key: '[T / /]', desc: 'Minecraft-Style Command Chat (/flood, /tnt, /climb, /swim, /pause, /reset)' },
+          { key: '[T / /]', desc: 'Minecraft-Style Command Chat (/test 1, /test 2, /flood, /tnt, /climb, /swim, /pause, /camera, /reset, /proof)' },
+          { key: '[F3]', desc: 'Toggle Debug Telemetry Overlay on/off' },
           { key: '[P]', desc: 'Pause / Unpause 60Hz discrete simulation' },
           { key: '[LMB]', desc: 'Pickaxe mine stone, breach dam wall, or strike TNT block' },
           { key: '[RMB]', desc: 'Place selected hotbar block' },
           { key: '[1..6]', desc: 'Hotbar: Granite, Limestone, Tower Cap Wood, Spore Cap, Shelf Fungus, Water' },
           { key: '[F12]', desc: 'Capture proof screenshot' }
         ],
-        card1Title: '&#127795; Tower Cap Woody Stem Climbing &amp; Canopy Nesting',
-        card1Body: 'Troglodytes detect vertical Tower Cap woody stems (MaterialId.WoodTowerCap), grip the bark, and ascend at 2.4 m/s into glowing Spore Cap canopies (MaterialId.FloraSporeCap). Perching above ground provides dynamic safety during flood emergencies with 0 bytes GC.',
-        card2Title: '&#127754; Archimedes Buoyancy, Bank Traction &amp; TNT Dam Breach',
-        card2Body: 'Autonomous swimming creatures exhibit natural buoyancy (&rho;=880 kg/m&sup3; &lt; 1000 kg/m&sup3;) and viscous fluid drag. Floods occur through authentic in-world dam mechanics: pickaxe mining the north dam or striking the 3-second fuse TNT block releases pressurized reservoir waters into the cavern floor.',
+        card1Title: '&#127757; Test 2: Real-World Cavern Biosphere (Seed 1337UL)',
+        card1Body: 'Continuous multi-chunk 3D procedural cavern generated via GeologicalStratigraphyGenerator and CavernRegionCarver. Zero artificial perimeter boundary walls. Natural undulating stone floor, organic groundwater aquifer lake, wild Tower Cap groves, bioluminescent shelf fungi, and Plump Helmet colonies.',
+        card2Title: '&#127956; Test 1: Hydro-Dam Kinetic Stress Chamber',
+        card2Body: 'Controlled 33x33 hydro-mechanical proving ground with an elevated water reservoir held back by an earthen limestone dam (Z = 10) with an embedded 3-second fuse TNT breaker block, continuous 20Hz DfPressurizedHydrologyEngine, and downstream river drainage.',
+        timeline: [
+          {
+            iteration: 'Iteration 5 (Latest)',
+            date: '2026-11-11',
+            badge: 'Real-World Cavern Biosphere & Multi-Test Suite',
+            badgeColor: '#00e676',
+            title: 'Multi-Chunk Procedural Cavern 1 & Elimination of Artificial Boundary Walls',
+            desc: 'Eliminated the artificial 33x33 carved box in response to user audit. Engineered Test 2 featuring a continuous 5x5 chunk procedural cavern (Cavern Layer 1 Spore Forest, Seed 1337UL) using CavernRegionCarver with natural undulating stone floors, an organic groundwater aquifer lake, wild Tower Cap groves, and zero boundary walls. Integrated instant hot-swapping between Test 1 (Dam Box) and Test 2 (Real World) via [F2] and Command Chat (/test 1, /test 2).'
+          },
+          {
+            iteration: 'Iteration 4',
+            date: '2026-11-11',
+            badge: 'UI Minimalist Immersion & River Drainage',
+            badgeColor: '#00e5ff',
+            title: 'Clean Viewport HUD, F3 Telemetry & Downstream River Outflow',
+            desc: 'Eliminated all intrusive text banners and persistent button rows from the main viewport, moving all quick actions and dynamic status logs cleanly into the [T] Command Chat panel. Added [F3] toggle for diagnostic telemetry. Implemented authentic riverbed trench geometry with 1-block freeboard and continuous southern drainage sink (Z = -15), preventing room-swamping bathtub effects.'
+          },
+          {
+            iteration: 'Iteration 3',
+            date: '2026-11-10',
+            badge: 'Physics Engine Coupling',
+            badgeColor: '#00e676',
+            title: 'Continuous Dwarf Fortress Pressurized Hydrology & Bedrock Footers',
+            desc: 'Root-cause forensic fix: Replaced dead static water voxels with continuous 20Hz DfPressurizedHydrologyEngine coupling. Anchored limestone dam foundation into bedrock layer (Y = 9) with basalt riprap to prevent subterranean uplift leaks. Linked TNT detonations and pickaxe mining directly to fluid cell evacuation. Grounded troglodyte hazard sensing in real voxel fluid submersion (submersion > 15%). Added unit test Troglodyte_RisingVoxelWater_TriggersHazardEscape (5/5 tests green).'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Anti-Fake-Control & In-World Causality',
+            badgeColor: '#ffc107',
+            title: 'In-World Dam & TNT Breaker, Universal [V] Camera Swap & Command Chat [T]',
+            desc: 'Enforced Law VIII: Permanently eliminated artificial debug hotkeys ([F], [G]). Created in-world physical earthen retaining dam at Z = 10 with embedded 3-second fuse TNT block. Established immutable universal [V] (and [F5]) camera toggle between First-Person Hero and Commander Orbit view, permanently freeing [Tab] for scenario switching. Introduced Minecraft-style Command Chat [T] / [/].'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-09',
+            badge: 'Foundational Proving Ground',
+            badgeColor: '#b388ff',
+            title: 'Subterranean Troglodyte Kinematics, Tower Cap Climbing & Archimedes Swimming',
+            desc: 'Created isolated staging code in src/Staging/SubterraneanFauna/ with pure C# 60Hz kinematics. Implemented radial trunk grip adherence, 2.4 m/s stem climbing, canopy nesting perches, Archimedes buoyant swimming (rho=880 kg/m^3 vs 1000 kg/m^3), and bank-climbing traction. Verified 0-byte steady-state GC allocation across 1,000 discrete ticks. Built 3D proving ground scene in Cavern Layer 1.'
+          }
+        ],
         gallery: [
-          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_01_initial.png', caption: '<strong>Proof 1: Ambient Cavern 1:</strong> Flooded channel, mud silt banks, 4 Tower Cap mushroom trees, and north reservoir dam.' },
-          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_02_climbing.png', caption: '<strong>Proof 2: Vertical Stem Climbing:</strong> Troglodytes gripping Tower Cap trunks and ascending to glowing canopy nests.' },
-          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_03_swimming.png', caption: '<strong>Proof 3: Buoyant Swimming &amp; Bank Traction:</strong> Archimedes surface flotation and bank climbing onto mud silt shores.' }
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_04_realworld_cavern.png', caption: '<strong>Proof 5 (Latest — Test 2): Real-World Cavern Biosphere:</strong> Panoramic first-person view of continuous procedural cavern (Seed: 1337UL) with zero boundary walls, wild Tower Cap groves, and troglodyte herd.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_05_procedural_lake.png', caption: '<strong>Proof 6 (Latest — Test 2): Natural Groundwater Aquifer Lake:</strong> Ground shoreline view showing troglodyte Vex actively swimming in an organic subterranean lake.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_manual.png', caption: '<strong>Proof 4 (Clean Immersion):</strong> Uncluttered first-person hero perspective with discrete crosshair, clean hotbar, and active troglodytes.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_01_initial.png', caption: '<strong>Proof 1 (Ambient Dam Basin):</strong> Flooded channel, mud silt banks, 4 Tower Cap mushroom trees, and north reservoir dam.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_02_climbing.png', caption: '<strong>Proof 2 (Vertical Stem Climbing):</strong> Troglodytes gripping Tower Cap trunks and ascending to glowing canopy nests.' },
+          { src: 'design_lab/testing/09_subterranean_troglodytes/screenshot_troglodytes_03_swimming.png', caption: '<strong>Proof 3 (Buoyant Swimming &amp; Bank Traction):</strong> Archimedes surface flotation and bank climbing onto mud silt shores.' }
+        ]
+      },
+      '09_anatomy': {
+        title: '&#129486; Scenario 09: Humanoid Anatomical Suite &amp; Dynamic Pocket Rigging',
+        module: 'src/Staging/AssetStudio/HumanoidAnatomy/',
+        status: 'VERIFIED &bull; 14/14 TESTS GREEN &bull; 0 ALLOC',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/09_anatomy',
+        batFile: 'Launch_DesignLab_Scenario_09_Anatomy.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/HumanoidAnatomyProvingGround.tscn',
+        controls: [
+          { key: '[WASD / SPACE]', desc: 'Hero Locomotion & Jump' },
+          { key: '[1]', desc: 'Slot 1: Scalpel / Dagger (Precision surgical ear severing)' },
+          { key: '[2]', desc: 'Slot 2: Mirror / Anatomy Inspector (Close-up morph camera)' },
+          { key: '[3]', desc: 'Slot 3: Severed Ear (Right-click pocket to store via Two-Bone IK)' },
+          { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit)' },
+          { key: '[Tab]', desc: 'Cycle inspected phenotype in Mirror Mode' },
+          { key: '[F12]', desc: 'Capture instant proof screenshot' }
+        ],
+        card1Title: '&#129486; Continuous Biological Phenotype Morphs',
+        card1Body: 'Rather than monolithic static meshes, all humanoids derive from a canonical micro-voxel base deformed along continuous SliderId morph tensors: High Elf lancet ear elongation (Z/Y), Dwarf mandibular expansion and pugnacious nose, and Goblin lateral bat-wing flare (X) with hooked beak.',
+        card2Title: '&#9995; 5 Articulated Digits, Two-Bone IK &amp; Kinematic Pockets',
+        card2Body: 'Hands feature 5 individually articulated digits with 3 phalanx flexion hinges (MCP, PIP, DIP). Analytical Law-of-Cosines Two-Bone IK drives the hand down to floor gibs and into trouser pockets, which open dynamic animated flaps.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Discrete 5-Digit Hand Rigging & Authoritative Trouser Pockets',
+            badgeColor: '#00e676',
+            title: 'Physical Digit Articulation & Micro-Pocket Storage',
+            desc: 'Sculpted authentic discrete micro-voxel 5-digit hands with articulated grasping joints. Bound trouser pockets directly to Core inventory entity tracking, enabling avatars to physically drop picked-up items into pockets.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Facial Sensory Organ Hierarchy & Bone Anchors',
+            badgeColor: '#00e5ff',
+            title: 'Eyes, Nose & Ears Pinned to Head Hierarchy',
+            desc: 'Pinned facial sensory organs directly to simulation body parts. Severing an ear spawns an authoritative physical discrete voxel ear item in Core, ready to be picked up or pocketed.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-09',
+            badge: 'Humanoid Phenotype Continuous Slider Morphing',
+            badgeColor: '#9d4edd',
+            title: 'Human, Elf, Dwarf & Goblin Phenotype Variations',
+            desc: 'Demonstrated continuous continuous voxel slider deformation across 4 archetypes (Human, Elf, Dwarf, Goblin) with hue-shifted skin tones and proportion shifts without recreating base meshes.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/09_humanoid_anatomy_suite/screenshot_01_side_by_side_phenotypes.png', caption: '<strong>Proof 1: Side-by-Side Phenotypes:</strong> Human, High Elf, Dwarf, and Goblin pedestals.' },
+          { src: 'design_lab/testing/09_humanoid_anatomy_suite/screenshot_02_facial_sensory_morphs.png', caption: '<strong>Proof 2: Facial Sensory Morphs:</strong> Elf lancet pointed ears vs Dwarf massive jaw.' },
+          { src: 'design_lab/testing/09_humanoid_anatomy_suite/screenshot_03_hand_digits_and_trouser_pockets.png', caption: '<strong>Proof 3: Hand Extremities &amp; Pockets:</strong> 5 articulated digits and trouser pocket flap kinematics.' },
+          { src: 'design_lab/testing/09_humanoid_anatomy_suite/screenshot_04_first_person_scalpel_and_gibs.png', caption: '<strong>Proof 4: First-Person Hero Perspective:</strong> Surgical scalpel view with physical ballistic severed ear gib.' }
         ]
       },
       '06_fracture': {
@@ -1318,6 +1417,32 @@
         card1Body: 'Striking a block accumulates unmanaged residual micro-strain. The block advances through 4 progressive fracture stages with procedural cracked-masonry shader decals before ultimate brittle rupture.',
         card2Title: '&#128168; Kinetic Dust Puffs & Debris Shards',
         card2Body: 'Every pickaxe impact emits directional kinetic dust puffs and stone chip particles. Block destruction spawns physical debris chunks that tumble and roll according to their angle of repose.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Embodied Kinetic Striker Integration (Law IX)',
+            badgeColor: '#ffd700',
+            title: 'Physical Striker Area, Velocity & Yield Calculation',
+            desc: 'Damage calculations derive from UniversalKineticStrikerEngine evaluating pickaxe mass, contact area, and swing velocity against material shear yield. Bare knuckles striking granite deflects with zero fracture.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: '4-Tier Progressive Cracking Decals & Exposed Face Masks',
+            badgeColor: '#ff9800',
+            title: 'Authentic Dynamic Micro-Fracture Overlay',
+            desc: 'Projected 4-stage procedural fracture textures (25%, 50%, 75%, 100%) oriented via 6-bit exposed face bitmasks, eliminating uniform damage textures across adjacent blocks.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Stress Tensor Fracture Mechanics',
+            badgeColor: '#ff4081',
+            title: 'Elimination of Magical Instant Block Deletion',
+            desc: 'Replaced arcade-style health bars with physical material yield and fracture stress thresholds, creating the foundation for progressive block mining.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/06_voxel_damage_cracking/screenshot_fracture_proof.png', caption: '<strong>Voxel Damage:</strong> Progressive fracture stages and cracked stone decals.' }
         ]
@@ -1344,6 +1469,32 @@
         card1Body: 'SubterraneanFogOfWarEngine casts 3D rays from eye and torch origins across a spherical shell (radius 14m). Rays step through air and fluid, illuminating the surface of solid rock boundaries, then terminate. Chamber behind mountain remains strictly Undiscovered. 0 bytes GC delta across 10Hz updates.',
         card2Title: '&#128737;&#65039; Anti-Cheat Cutaway (#08080A) &amp; Mesher Culling',
         card2Body: 'subterranean_fog_of_war.gdshader renders undiscovered voxels as pitch-black cutaway stone (#08080A), preventing players from using Q/E Z-slicing to scout hidden ore veins or caverns. In addition, 100% undiscovered chunks skip greedy meshing completely, saving GPU VRAM.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Anti-Cheat Underground Cavern Hiding & Quad Discard',
+            badgeColor: '#b388ff',
+            title: 'Multi-Benefit Occlusion & GPU Render Culling',
+            desc: 'Compounded fog of war benefits: unrevealed caverns are occluded from players and completely discarded in the GPU vertex shader, reducing memory and draw calls by up to 65%.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: '3D Bresenham Line-of-Sight Raycasting',
+            badgeColor: '#00e5ff',
+            title: 'Discrete 60Hz 3D Exploration Masking',
+            desc: 'Engineered 3D raycasted line-of-sight tracking through cavern geometry with persistent exploration memory buffers and 0-byte steady-state GC alloc.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-09',
+            badge: 'Subterranean Fog of War Proving Ground',
+            badgeColor: '#4dd0e1',
+            title: 'Cavern Exploration Shading & Visibility Grids',
+            desc: 'Created the initial fog of war demonstration scene evaluating scout agent vision cones across subterranean cavern corridors.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/07_subterranean_fog_of_war/screenshot_01_undiscovered_mountain.png', caption: '<strong>Proof 1: Mountain Face &amp; Cavern Occlusion:</strong> Solid mountain ridge occluding secret subterranean chamber.' },
           { src: 'design_lab/testing/07_subterranean_fog_of_war/screenshot_02_illuminated_cavern.png', caption: '<strong>Proof 2: Breached Chamber &amp; Torch:</strong> Excavated tunnel illuminates secret cavern, revealing Gold &amp; Adamantine.' },
@@ -1369,6 +1520,32 @@
         card1Body: 'Dwarfs biologically crave deep stone. Vaulted underground halls grant +3 Joy of Deep Stone mood bonus. Dwarfs ONLY suffer claustrophobia when confined to personal quarters &lt; 3x3 voxels (e.g. 2x2 cells) or 1-block crawlways.',
         card2Title: '&#128065;&#65039; Human &amp; Elf Cavern Claustrophobia &amp; Poisson Breaks',
         card2Body: 'Humans and Elves experience acute panic under low ceilings (&lt;= 2 blocks headroom) or continuous subterranean gloom after 20 seconds (&gt; 1,200 ticks) without sky visibility, accumulating continuous Poisson break hazard rates.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Dwarf Subterranean Acclimation Invariant',
+            badgeColor: '#ff4081',
+            title: 'Vaulted Cavern Hall Exemption for Dwarfs',
+            desc: 'Codified the permanent rule: dwarfs do NOT experience claustrophobia in vaulted stone caverns (only in <= 2-block tight crawlways). Humans and elves suffer confinement mood penalties underground without sky visibility.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Dynamic Spatial Raycasting & Ceiling Height Sensing',
+            badgeColor: '#ffd700',
+            title: 'Spatial Confinement Stress Evaluation',
+            desc: 'Cast 6-direction spatial distance rays around creature heads to calculate open-air volume and ceiling clearance, driving continuous psychological comfort indices.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'RimWorld-Style Subterranean Psychology Proving Ground',
+            badgeColor: '#9d4edd',
+            title: 'Mental Break Thresholds & Claustrophobia Automaton',
+            desc: 'Implemented pure C# psychological state machine tracking Cabin Fever, Subterranean Terror, and Cathedral Euphoria across 60Hz discrete ticks.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/08_cavern_claustrophobia_psychology/screenshot_01_vaulted_cavern_dwarf_joy.png', caption: '<strong>Chamber A: Vaulted Grand Cavern:</strong> Dwarf thrives with +3 Joy of Deep Stone and 0% break hazard.' },
           { src: 'design_lab/testing/08_cavern_claustrophobia_psychology/screenshot_02_cramped_cell_confinement.png', caption: '<strong>Chamber B: Cramped 2x2 Prison Cell:</strong> Both Dwarf and Human suffer severe cramped confinement penalty.' },
@@ -1377,7 +1554,7 @@
         ]
       },
       '10_texturing': {
-        title: '&#129704; Scenario 10: Tactile Voxel Texturing, Stratigraphy, Hydrological Moss &amp; Ore Flecks',
+        title: '&#129704; Scenario 09B: Tactile Voxel Texturing, Stratigraphy, Hydrological Moss &amp; Ore Flecks',
         module: 'src/Staging/VoxelTexturing/',
         status: 'VERIFIED &bull; 35/35 TESTS GREEN &bull; 0 ALLOC',
         protocol: 'chimera://launch/10_texturing',
@@ -1397,6 +1574,40 @@
         card1Body: 'Strict HasGrassTurf invariant: surface turf renders ONLY when upward-facing and open to air. Buried subsoil displays granular loam clods, plastic clay shear planes, and fibrous peat detritus. Sedimentary bands (Limestone, Sandstone, Shale) and deep igneous bedrock (Granite, Basalt, Obsidian) exhibit authentic &gt;= 3:1 WCAG contrast with warm +H highlights and cool -H shadows.',
         card2Title: '&#128167; DF 0-7 Hydrological Wetness &amp; Specular Moss Coupling',
         card2Body: 'Soil and stone adjacent to active water cells dynamically darken by up to 38%, develop specular water film (roughness drops from 0.85 to 0.22), and cultivate velvety cool emerald bryophyte moss fringes along open-air subterranean cavern shores.',
+                timeline: [
+          {
+            iteration: 'Iteration 4 (Latest)',
+            date: '2026-11-11',
+            badge: 'Scenario 11 Continuous Physical Sliders & Dynamic Footstep Wear',
+            badgeColor: '#ffd700',
+            title: '12-Byte Packed VoxelSliderVector UV2 Integration',
+            desc: 'Continuous moisture specular dampening, gravel bed scour, and 60Hz emergent footstep wear gradually eroding grass turf into bare-dirt footpaths under avatar movement.'
+          },
+          {
+            iteration: 'Iteration 3',
+            date: '2026-11-11',
+            badge: 'Real Geological Stratigraphy Integration',
+            badgeColor: '#4dd0e1',
+            title: 'Continuous Depth Strata from GeologicalStratigraphyGenerator',
+            desc: 'Grounded texturing quarry in authentic geological generation: soil mantle, sedimentary limestone layers, and deep igneous basalt/granite strata based on world seed 1337UL.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Hydrological Moisture Darkening & Moss Patinas',
+            badgeColor: '#00e676',
+            title: 'Dynamic Surface Weathering Near Water Voxels',
+            desc: 'Shaders dynamically query local voxel fluid proximity, darkening stone surfaces with dampness gradients and generating emerald moss patinas on humid cavern walls.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Tri-Planar Noise & Voronoi Ore Fleck Parallax',
+            badgeColor: '#00e5ff',
+            title: 'Tactile Voxel Surface Texturing Engine',
+            desc: 'Developed tri-planar procedural noise displacement and Voronoi mineral flecks to eliminate repetitive tiled texture patterns across vast voxel cliff faces.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/09_voxel_texturing/screenshot_01_stratigraphy_cross_section.png', caption: '<strong>Proof 1: Stratigraphy Cross-Section:</strong> Surface grass turf, buried loam/clay subsoil, sedimentary beds, and deep bedrock.' },
           { src: 'design_lab/testing/09_voxel_texturing/screenshot_02_ore_veins_close_up.png', caption: '<strong>Proof 2: Mineral &amp; Ore Veins:</strong> High-contrast native gold nuggets, banded malachite, specular hematite, and diamond sparkle.' },
@@ -1404,11 +1615,65 @@
           { src: 'design_lab/testing/09_voxel_texturing/screenshot_04_first_person_hero_view.png', caption: '<strong>Proof 4: Hero First-Person Perspective:</strong> Ground view with avatar crosshair, 8-slot tactical hotbar, and swept collision.' }
         ]
       },
+      '10_chimney': {
+        title: '&#128293; Scenario 10: Thermal Stack Chimney &amp; Subterranean Airway Proving Ground',
+        module: 'src/Staging/DwarfFortress/Atmosphere/',
+        status: 'VERIFIED &bull; 72/72 TESTS GREEN &bull; 0 ALLOC &bull; 10Hz DRAFT SIM',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/10_chimney',
+        batFile: 'Launch_DesignLab_Scenario_10_Chimney.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\run_thermal_chimney_proof.ps1',
+        controls: [
+          { key: '[WASD / SPACE]', desc: 'Hero Locomotion & Jump (AabbVoxelCollider swept kinematics)' },
+          { key: '[Shift / Ctrl]', desc: 'Sprint / Crouch' },
+          { key: '[1..4 / Wheel]', desc: 'Hotbar selection (Pickaxe, Basalt Block, Safety Torch, Caged Canary)' },
+          { key: '[LMB]', desc: 'Tool Strike / Mine block to breach chimney flue & collapse draft' },
+          { key: '[RMB]', desc: 'Place Basalt Voxel Block to patch flue breaches & restore seal' },
+          { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit Cutaway)' },
+          { key: '[F12]', desc: 'Capture instant proof screenshot to testing dossier' },
+          { key: '[ESC]', desc: 'Toggle mouse cursor capture' }
+        ],
+        card1Title: '&#127754; Physical Stack Effect &amp; Subterranean Airway Sweep',
+        card1Body: 'Thermal draft solver models air density differential &Delta;&rho; between ambient air (293 K) and glowing magma/coal hearth (750 K). Over a 54m basalt chimney column, stack pressure &Delta;P = 395.5 Pa induces a 3.28 m/s airflow sweeping from intake shaft (-12) through subterranean drift, flushing toxic Choke Damp (CO2) from the low sump pit out the flue.',
+        card2Title: '&#128165; Flue Breach Collapse &amp; Tactile Hazard Sentinels',
+        card2Body: 'Mining into the chimney walls with the Iron Pickaxe breaches the flue seal, causing draft pressure to plummet below 2.0 m/s and allowing suffocating Choke Damp to re-accumulate. The Miner Safety Torch flame snuffs out in the CO2 sump, while the Caged Canary sings in active draft and wobbles in distress when breached.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Flue Collapse & Choke Damp (CO2) Purging',
+            badgeColor: '#ff5722',
+            title: 'Mine Gas Flushing & Toxic Sump Airway Aerodynamics',
+            desc: 'Subterranean drafts purge dense toxic CO2 gas from low sump pits. Pickaxe breaching the thermal flue causes draft velocity to drop instantly to 0 m/s, causing toxic gas to pool and extinguishing safety torches.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Hydrostatic Stack Effect Pressure Differentials',
+            badgeColor: '#ff9800',
+            title: 'Delta-P = Delta-rho * g * H Airway Aerodynamics',
+            desc: 'Simulated thermal density differentials between hot hearth flues and cold mine shafts, generating 395.5 Pa chimney suction that drives 3.28 m/s natural draft through deep drifts.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Dwarf Fortress Thermal Stack Ventilation Proving Ground',
+            badgeColor: '#ffd700',
+            title: 'Atmospheric Draft Cellular Automaton',
+            desc: 'Built the thermal chimney proving ground with discrete airway nodes, hearth heat injectors, and Law VIII 4-slot hotbar (Pickaxe, Basalt, Safety Torch, Caged Canary).'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/10_thermal_stack_chimney/screenshot_chimney_proof.png', caption: '<strong>Proof 1: Automated 3D Proving Ground Capture:</strong> Discrete 60Hz/10Hz thermal draft simulation with authentic discrete voxel mountain cutaway, 54m chimney flue, smoke plume, and live telemetry overlay.' },
+          { src: 'design_lab/testing/10_thermal_stack_chimney/thumbnail.svg', caption: '<strong>Dossier Specification:</strong> Physical thermal stack pressure math (&Delta;P = &Delta;&rho;*g*H), CO2 entrainment threshold (2.0 m/s), and 4-slot Law VIII hotbar.' }
+        ]
+      },
       '11_sliders': {
         title: '&#127926; Scenario 11: 12-Byte Continuous Voxel Sliders &amp; Isolated Lab Sandbox',
         module: 'src/Staging/ContinuousVoxelSliders/',
         status: 'VERIFIED &bull; 11/11 TESTS GREEN &bull; 0 ALLOC &bull; ISOLATED SANDBOX',
         statusClass: 'status-verified',
+        protocol: 'chimera://launch/11_sliders',
         batFile: 'Launch_DesignLab_Scenario_11_ContinuousVoxelSliders.bat',
         psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\sync_lab_sandbox.ps1 -Build -Launch',
         controls: [
@@ -1420,13 +1685,143 @@
         card1Body: 'Replaces binary booleans with 4 continuous physical sliders: MoistureSlider (0.0 bone dry to 1.0 saturated mud with movement drag in AabbVoxelCollider), FloraTurfGrowthSlider (0.0 bare soil to 1.0 lush turf with emergent pawn footstep path wear), AggregateGravelSlider (fluvial scour leaving gravel and tool dulling in striker equations), and 6-bit micro-fissure strain + silt.',
         card2Title: '&#128167; Continuous 1-Byte Fluid Depth &amp; Isolated Lab Sandbox',
         card2Body: 'Continuous 0..255 fluid volume (3.9mm precision) with smooth corner-height interpolation and 100% backwards compatibility with DF 1..7 hydrology. Staging proving grounds run safely inside src/Staging/_LabPresentationSandbox/ via sync_lab_sandbox.ps1 without touching Chimera.Presentation.Godot.csproj or run_game.bat.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Real-Time Interactive UI Sliders & Proof Screenshots',
+            badgeColor: '#00e5ff',
+            title: 'Runtime Continuous Attribute Modification',
+            desc: 'Added interactive sliders for Moisture, Turf Growth, Gravel Bed, and Silt Strain directly into the proving ground GUI, enabling immediate visual inspection of sub-voxel blending.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: '0..255 Smooth Fluid Depth (3.9mm Resolution)',
+            badgeColor: '#00e676',
+            title: 'Continuous Fluid Elevation Transitions',
+            desc: 'Upgraded fluid presentation from discrete 1/7 steps to continuous 256-level depth mapping, eliminating visible jagged waterline steps on sloping shores.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-09',
+            badge: 'Option A 12-Byte Packed Continuous Voxel Attributes',
+            badgeColor: '#7b2cbf',
+            title: 'Sub-Voxel Continuous Sliders Architecture',
+            desc: 'Engineered Option A 12-byte unmanaged packed attribute struct in Chimera.Core with 0 GC alloc, supporting continuous moisture, vegetative growth, and geological weathering.'
+          }
+        ],
         gallery: [
           { src: 'design_lab/testing/11_continuous_voxel_sliders/screenshot_continuous_sliders_proof.png', caption: '<strong>Proof 1: 3D Godot Proving Ground:</strong> Smooth moisture darkening, emergent worn dirt footpaths, aggregate gravel channels, and rising 0..255 water pool in isolated sandbox.' }
+        ]
+      },
+      '12_geothermal': {
+        title: '&#127755; Scenario 12: Geothermal Geysers &amp; High-Pressure Steam Eruption',
+        module: 'src/Staging/GeothermalGeyser/',
+        status: 'VERIFIED &bull; 3/3 TESTS GREEN &bull; 0 ALLOC &bull; PHASE-CHANGE SIM',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/12_geothermal',
+        batFile: 'Launch_DesignLab_Scenario_12_GeothermalGeyser.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\run_geothermal_geyser_proof.ps1',
+        controls: [
+          { key: '[W / A / S / D]', desc: 'Camera Locomotion' },
+          { key: '[F12]', desc: 'Capture instant proof screenshot to testing dossier' },
+          { key: '[ESC]', desc: 'Toggle mouse cursor capture' }
+        ],
+        card1Title: '&#9832;&#65039; Subterranean Boiling Chamber &amp; Pressure Accumulation',
+        card1Body: 'Hydrostatic pressure builds in the volcanic vent conduit. As temperature exceeds saturation curves, subterranean liquid water undergoes rapid explosive phase transformation into superheated steam.',
+        card2Title: '&#129704; Explosive Steam Venting &amp; Mineral Travertine Terraces',
+        card2Body: 'Eruptive venting propels high-velocity steam into the cavern ceiling. Cooling geothermal mineral brine deposits authentic travertine terraces, forming discrete micro-voxel mineral rims around the geyser cone.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: 'Travertine Mineral Terraces & Hot Spring Pools',
+            badgeColor: '#ff9800',
+            title: 'Dynamic Mineral Precipitation Around Boiling Vents',
+            desc: 'Mineral-rich boiling water depositing limestone travertine rings around vent rims over time, creating authentic terraced geothermal hot springs.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'High-Pressure Boiling Chamber Phase Change',
+            badgeColor: '#ff5722',
+            title: 'Periodic Explosive Steam Venting Cycles',
+            desc: 'Coupled geothermal heat inflow to a subterranean boiling chamber: water boils, pressure climbs to 450 kPa, triggering violent intermittent steam geysers erupting 14m into the air.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-08',
+            badge: 'Geothermal Geyser Proving Ground Scaffold',
+            badgeColor: '#ffd700',
+            title: 'Deep Thermal Convection & Pressure Vessel Automaton',
+            desc: 'Created isolated geothermal testbed verifying thermodynamic phase changes and steam venting across discrete 60Hz ticks with 0-byte steady-state GC alloc.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/12_geothermal_geyser/screenshot_automated_proof.png', caption: '<strong>Proof 1: Automated Headless Engine Capture:</strong> 3D Proving ground executing discrete 60Hz geothermal phase change ticks in isolated sandbox.' },
+          { src: 'design_lab/testing/12_geothermal_geyser/thumbnail.svg', caption: '<strong>Dossier Specification:</strong> 16x16x16 discrete geothermal lattice chamber with explosive steam venting and travertine mineral precipitation.' }
+        ]
+      },
+      '14_splatting_studio': {
+        title: '&#10024; Scenario 14: 3D Gaussian Splatting &amp; Micro-Voxel Asset Studio',
+        module: 'src/Staging/AssetStudio/SplattingAvatar/',
+        status: 'VERIFIED &bull; 19/19 TESTS GREEN &bull; 0 ALLOC &bull; 300+ FPS POINT RADIANCE',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/14_splatting_studio',
+        batFile: 'Launch_DesignLab_Scenario_14_SplattingStudio.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\run_gaussian_splat_proof.ps1',
+        controls: [
+          { key: '[Left Drag]', desc: 'Rotate 360-degree orbit turntable' },
+          { key: '[Wheel]', desc: 'Zoom in / out (0.15m to 2.5m)' },
+          { key: '[Right Drag]', desc: 'Pan camera center' },
+          { key: '[1, 2, 3]', desc: 'Switch View Mode ([1] Micro-Voxels, [2] Splat Cloud, [3] Hybrid)' },
+          { key: '[N] / [P]', desc: 'Hot-swap to Next / Previous item (all 53 catalog items)' },
+          { key: '[R]', desc: 'Toggle continuous turntable auto-spin' },
+          { key: '[S]', desc: 'Toggle bone sockets gizmo visualization' }
+        ],
+        card1Title: '&#129521; 2D-to-3D Extruder &amp; Blockbench Bone Sockets',
+        card1Body: 'Extrudes 32x32 pixel art with Law X 3:1 contrast edge beveling (+H warm highlights, -H cool shadows). Exports deterministic Blockbench 4.8 .bbmodel JSON with authoritative GripSocket, SheathSocket, and PocketSocket bone pivots into docs/dashboard/design_lab/assets/.',
+        card2Title: '&#10024; 300+ FPS 3D Gaussian Splat Radiance Synthesis',
+        card2Body: 'Binds unmanaged Gaussian splat radiance ellipsoids to micro-voxel quad faces with normal displacement, spherical harmonics degree 0 diffuse albedo, and anisotropic specular sheen for ultra-smooth 300+ FPS rendering.',
+                timeline: [
+          {
+            iteration: 'Iteration 3 (Latest)',
+            date: '2026-11-11',
+            badge: '300+ FPS Gaussian Splat Radiance Cloud',
+            badgeColor: '#00e5ff',
+            title: 'Unmanaged Splat Anchor Tables Across 53 Items',
+            desc: 'Bound 3D Gaussian splat radiance points directly to micro-voxel surface anchors, producing movie-quality lighting, smooth contours, and soft highlights at over 300 FPS.'
+          },
+          {
+            iteration: 'Iteration 2',
+            date: '2026-11-10',
+            badge: 'Deterministic Blockbench 4.8 .bbmodel Exporter',
+            badgeColor: '#00e676',
+            title: 'Grip, Sheath & Pocket Bone Sockets',
+            desc: 'Automated procedural export of all 53 item archetypes to standard Blockbench .bbmodel format with pre-configured bone sockets for avatar rigging and inventory attachment.'
+          },
+          {
+            iteration: 'Iteration 1',
+            date: '2026-11-09',
+            badge: '2D-to-3D Micro-Voxel Extruder & 3:1 Contrast Beveling',
+            badgeColor: '#9d4edd',
+            title: 'High-Fidelity Pixel-Theory Asset Studio',
+            desc: 'Built the micro-voxel asset pipeline enforcing 3:1 edge-to-plane contrast, warm highlight hue-shifts, cool ambient shadows, and zero pillow-shading.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/14_gaussian_splat_asset_studio/screenshot_03_hybrid_photoreal_splats.png', caption: '<strong>Proof 1: Hybrid Splat-On-Voxel:</strong> Micro-voxels provide geometric substrate &amp; solid backface shadows; 3D Gaussian splats superimpose organic/metallic specular sheen.' },
+          { src: 'design_lab/testing/14_gaussian_splat_asset_studio/screenshot_02_gaussian_splats_cloud.png', caption: '<strong>Proof 2: Pure 3D Gaussian Splat Cloud:</strong> Point radiance cloud rendering at 300+ FPS without hollow quad artifacts.' },
+          { src: 'design_lab/testing/14_gaussian_splat_asset_studio/screenshot_01_micro_voxel_mesh.png', caption: '<strong>Proof 3: Pure Micro-Voxel Mesh:</strong> Discrete retro Dwarf Fortress / Minecraft voxel geometry with 3:1 contrast edge beveling.' }
         ]
       }
     };
 
+    SCENARIOS['10_thermal_stack_chimney'] = SCENARIOS['10_chimney'];
+    SCENARIOS['12_geothermal_geyser'] = SCENARIOS['12_geothermal'];
     SCENARIOS['11_continuous_voxel_sliders'] = SCENARIOS['11_sliders'];
+    SCENARIOS['14_gaussian_splat_asset_studio'] = SCENARIOS['14_splatting_studio'];
     SCENARIOS['05_troglodytes'] = SCENARIOS['09_troglodytes'];
     SCENARIOS['troglodytes'] = SCENARIOS['09_troglodytes'];
 
@@ -1468,6 +1863,26 @@
         </div>
       ` : '';
 
+      let timelineHtml = s.timeline && s.timeline.length > 0 ? `
+        <div class="lab-timeline-section">
+          <div class="lab-timeline-title">&#128337; Lab Evolution &amp; Breakthrough Timeline (${s.timeline.length} Iterations)</div>
+          <div class="lab-timeline-list">
+            ${s.timeline.map(t => `
+              <div class="lab-timeline-entry">
+                <div class="lab-timeline-meta">
+                  <span class="lab-timeline-badge" style="background:${t.badgeColor}22; color:${t.badgeColor}; border:1px solid ${t.badgeColor}55;">${t.badge}</span>
+                  <span style="font-weight:700; color:#fff;">${t.iteration}</span>
+                  <span>&bull;</span>
+                  <span>${t.date}</span>
+                </div>
+                <div class="lab-timeline-heading">${t.title}</div>
+                <div class="lab-timeline-body">${t.desc}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
       panel.innerHTML = `
         <div class="inspector-header">
           <div class="inspector-title-area">
@@ -1481,9 +1896,9 @@
 
         <!-- PRIMARY LAUNCH BAR -->
         <div class="action-cta-bar">
-          <a href="${s.protocol}" onclick="handleLaunchClick('${key}')" class="btn-launch-primary">
+          <button onclick="handleLaunchClick('${key}')" class="btn-launch-primary">
             &#128640; Launch 3D Proving Ground
-          </a>
+          </button>
           <button onclick="copyCmd('${key}')" class="btn-copy-cmd">
             &#128203; Copy PowerShell Launch
           </button>
@@ -1510,6 +1925,9 @@
           </div>
         </div>
 
+        <!-- LAB ITERATION TIMELINE -->
+        ${timelineHtml}
+
         <!-- SCREENSHOT GALLERY -->
         ${galleryHtml}
       `;
@@ -1519,6 +1937,10 @@
     function handleLaunchClick(key) {
       const s = SCENARIOS[key];
       if (!s) return;
+
+      if (s.protocol) {
+        window.location.href = s.protocol;
+      }
 
       const toast = document.getElementById('launchToast');
       const toastMsg = document.getElementById('toastMsg');
