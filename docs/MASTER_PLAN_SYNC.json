@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "1.6.0",
-    "lastUpdated":  "2026-11-09T22:45:00+13:00",
+    "version":  "1.7.0",
+    "lastUpdated":  "2026-11-11T02:40:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  8,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "655/655",
+                             "verifiedTests":  "689/689",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -28,18 +28,13 @@
     "activeWorkstreams":  {
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
-                                                        "ownerChat":  "Mainline Integration Chat",
-                                                        "lastActiveTurn":  "Commander Refresh [R]: All 10 Proving Ground Sprints (incl. Scenario 04, 05, 06, 08, 10) Independently Verified (637/637 Tests), Ingested into MainWorld & Archived",
-                                                        "currentFocus":  "Live Pressurized Hydrology Cavern Breaches, 3D Subterranean Fog of War / Anti-Cheat Mountain Occlusion, & Autonomous Dwarf Construction",
+                                                        "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
+                                                        "lastActiveTurn":  "Ingested Scenario 11 (12-Byte Continuous Voxel Slider Architecture, Smooth Hydrology & Continuous Voxel Volume) into Chimera.Core, resolved Master Specimen Hub presentation build & LookAt scene tree errors, eliminated walk/jump camera micro-jitter via sub-tick render interpolation, and verified 689/689 passing tests (100% green)",
+                                                        "currentFocus":  "Tactile Block Selection Highlight, Progressive Crack Stages, Hero First-Person Arm Kinematics, and Automated Vision Critic Patrol",
                                                         "immediateNextSteps":  [
-                                                                                   "Phase 9 Voice \u0026 AI Narrator: [FROZEN BY USER MANDATE] Whisper STT \u0026 Piper TTS permanently paused until infinite voxel gameplay, procedural biomes, and core survival loops are thoroughly functional and polished",
-                                                                                   "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives",
-                                                                                   "Step 9.2: Implement local Ollama streaming client in src/Chimera.Narrative/ (http://localhost:11434/api/generate) with structured JSON prompt templates (Post-Cavern Exploration)",
-                                                                                   "Step 9.3: Build procedural incident fallback generator in Chimera.Core.Director for offline/low-latency incident execution",
-                                                                                   "Step 9.4: Implement Whisper STT voice command parser in Chimera.Voice bridging player speech into simulation directives",
-                                                                                   "Step 9.5: Implement Piper ONNX TTS synthesis pipeline producing raw PCM/Vorbis buffers with timestamped word boundaries",
-                                                                                   "Step 9.6: Wire Godot AudioStreamPlayer3D attached to pawn heads in Presentation, applying 3D DDA acoustic voxel occlusion",
-                                                                                   "Step 9.7: Bind narrator audio stream to Godot 2D Master Narrator audio bus and synchronize dynamic typewriter subtitles in HUD"
+                                                                                   "Priority B: Wire MiningOverlayNode3D, HeroFirstPersonArmNode3D, and voxel_damage_crack.gdshader into MainWorld.cs for tactile mining feedback and progressive crack stages",
+                                                                                   "Priority C: Run Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld",
+                                                                                   "Priority D: Populate Cavern Layer 1 Spore Forest in MainWorld with autonomous Troglodyte climbing and swimming wildlife"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
                                                     },
@@ -90,11 +85,11 @@
                               "Stream-7-Skill-Up-Hub":  {
                                                             "name":  "Skill-Up Hub — Meta-Architecture, Skills, \u0026 Capability Orchestrator",
                                                             "ownerChat":  "3 - SKILL UP \u0026 WATCHDOG",
-                                                            "lastActiveTurn":  "Standing Tasks 1, 3, 4, 5, 6 Complete: Rules Diet \u003c= 20KB, Foresight Ledger Ingestion #001-#009, Dashboard 462-Test Regeneration, Archive Split, and 9-Role Swarm Wiki Sync (462/462 tests green)",
-                                                            "currentFocus":  "Quality guardrails, rules diet, programmatic architecture tests, foresight ledger ingestion",
+                                                            "lastActiveTurn":  "Autonomous Watermarked Blunder Harvester operational (scripts/harvest_chat_blunders.ps1), Foresight Ledger Incidents #039-#043 ingested, Scenario 12 Geothermal Geyser integrated with verified headless proof capture, and 667/667 tests passing green across 13 assemblies",
+                                                            "currentFocus":  "Continuous blunder harvesting, rules-diet preservation (AGENTS.md <= 20KB / <120 lines), and automated AST architectural gates",
                                                             "immediateNextSteps":  [
-                                                                                       "Step SU-7: Task 2 - Await 1-COMMANDER integration of Hook Request for ContractsAndArchitectureTests.cs rules-budget and handoff-size test",
-                                                                                       "Step SU-8: Monitor incoming foresight ledger entries and maintain quality guardrails"
+                                                                                       "Step SU-9: Maintain watermarked transcript blunder sweeps on bootstrap",
+                                                                                       "Step SU-10: Audit and prevent rules-diet creep and scenario index collisions"
                                                                                    ],
                                                             "activeInvariants":  "Zero Paper-Only Rules (every skill backed by executable xUnit or PowerShell gate), Zero Core/Presentation file lock collisions, Playable Game Value First"
                                                         },

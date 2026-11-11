@@ -1,0 +1,29 @@
+{
+  "lastUpdated": "2026-11-11T17:58:00+13:00",
+  "studioChats": {
+    "1 - COMMANDER": {
+      "role": "Mainline Gatekeeper & Integrator",
+      "status": "Active",
+      "currentFocus": "Ingesting Sprint 09 Troglodytes, progressive block cracking & hero kinematics into MainWorld.cs",
+      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"]
+    },
+    "2 - DESIGN LAB": {
+      "role": "Deep Simulation R&D & Proving Grounds",
+      "status": "Active",
+      "currentFocus": "Thermal stack chimney airway solver & master specimen hub terrarium",
+      "activeFiles": ["src/Staging/DwarfFortress/Atmosphere/ThermalStackAirwaySolver.cs", "docs/dashboard/design_lab/testing/master_specimen_hub/"]
+    },
+    "3 - SKILL UP & WATCHDOG": {
+      "role": "Meta Governance, Harvester, Wiki & Audit",
+      "status": "Handoff Ready",
+      "currentFocus": "Autonomous blunder harvester, atomic scenario reservation bus, Incident #039-#043, 679 green tests",
+      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "scripts/scaffold_mini_design_lab.ps1", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md"]
+    },
+    "4 - ASSET STUDIO": {
+      "role": "Micro-Voxel Anatomy & Pixel Artistry",
+      "status": "Active",
+      "currentFocus": "51-part humanoid rig, facial sensory morphs, 5-digit IK hands & trouser pockets",
+      "activeFiles": ["src/Staging/AssetStudio/HumanoidAnatomy/"]
+    }
+  }
+}

@@ -68,13 +68,34 @@ if ([string]::IsNullOrWhiteSpace($Description)) {
     $Description = "Dedicated 3D Design Lab Proving Ground for pure C# $Title mechanics, 60Hz discrete tick simulation, and real-seed voxel presentation."
 }
 
-# 2. Determine Scenario Number
+# 2. Determine Scenario Number (Atomic Bus with File-System Locking)
 $testingBase = Join-Path $repoRoot "docs\dashboard\design_lab\testing"
 if (-not (Test-Path $testingBase)) {
     New-Item -ItemType Directory -Path $testingBase -Force | Out-Null
 }
 
-if ($ScenarioNumber -le 0) {
+$locksDir = Join-Path $repoRoot ".agents\locks"
+if (-not (Test-Path $locksDir)) {
+    New-Item -ItemType Directory -Path $locksDir -Force | Out-Null
+}
+$scenarioRegistryJson = Join-Path $locksDir "scenario_registry.json"
+$scenarioLockFile = Join-Path $locksDir "scenario_reservation.lock"
+
+# Atomic file-lock reservation loop (max 5 seconds wait to avoid race conditions)
+$lockStream = $null
+$maxRetries = 25
+$retryCount = 0
+while ($null -eq $lockStream -and $retryCount -lt $maxRetries) {
+    try {
+        $lockStream = [System.IO.File]::Open($scenarioLockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    } catch {
+        Start-Sleep -Milliseconds 200
+        $retryCount++
+    }
+}
+
+try {
+    # Scan disk for existing scenario directories
     $existing = Get-ChildItem -Directory $testingBase | Where-Object { $_.Name -match '^(\d{2})_' }
     $maxNum = 0
     foreach ($dir in $existing) {
@@ -83,10 +104,48 @@ if ($ScenarioNumber -le 0) {
             if ($n -gt $maxNum) { $maxNum = $n }
         }
     }
-    $ScenarioNumber = $maxNum + 1
+
+    # Read registry if present
+    $registry = @{ "lastReserved" = 0; "reservations" = @{} }
+    if (Test-Path $scenarioRegistryJson) {
+        try {
+            $rawReg = Get-Content $scenarioRegistryJson -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($rawReg.lastReserved) {
+                if ([int]$rawReg.lastReserved -gt $maxNum) { $maxNum = [int]$rawReg.lastReserved }
+            }
+            if ($rawReg.reservations) {
+                foreach ($prop in $rawReg.reservations.PSObject.Properties) {
+                    $registry.reservations[$prop.Name] = $prop.Value
+                }
+            }
+        } catch { }
+    }
+
+    if ($ScenarioNumber -le 0) {
+        $ScenarioNumber = $maxNum + 1
+    }
+
+    $scenarioNumStr = "{0:D2}" -f $ScenarioNumber
+
+    # Record atomic reservation
+    $registry.lastReserved = $ScenarioNumber
+    $registry.reservations[$scenarioNumStr] = @{
+        feature = $pascalName
+        title = $Title
+        reservedAt = (Get-Date -Format "o")
+        processId = $PID
+    }
+
+    $registryJsonText = $registry | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText($scenarioRegistryJson, $registryJsonText, [System.Text.Encoding]::UTF8)
+} finally {
+    if ($null -ne $lockStream) {
+        $lockStream.Close()
+        $lockStream.Dispose()
+        Remove-Item $scenarioLockFile -Force -ErrorAction SilentlyContinue
+    }
 }
 
-$scenarioNumStr = "{0:D2}" -f $ScenarioNumber
 $scenarioDirName = "${scenarioNumStr}_${snakeName}"
 $scenarioDirPath = Join-Path $testingBase $scenarioDirName
 
@@ -131,6 +190,11 @@ if ($PSCmdlet.ShouldProcess($stagingDir, "Create Staging C# Engine & Project")) 
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Scenes\**" />
+    <Compile Remove="*ProvingGround.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -282,34 +346,34 @@ public sealed class ${pascalName}Engine
 
     # xUnit Tests
     $testsPath = Join-Path $stagingTestsDir "${pascalName}Tests.cs"
-    $testsContent = @"
+    $testsTemplate = @'
 using System;
 using System.Diagnostics;
 using Chimera.Core.Macro.Materials;
 using Xunit;
 
-namespace Chimera.Staging.$pascalName.Tests;
+namespace Chimera.Staging.__PASCAL__.Tests;
 
 /// <summary>
-/// Architecture & Performance Verification Suite for $Title.
+/// Architecture & Performance Verification Suite for __TITLE__.
 /// Enforces:
 /// 1. 0-byte steady-state GC allocation across 1,000 discrete ticks.
 /// 2. Sub-millisecond execution latency budget (< 1.0 ms per tick).
 /// 3. Deterministic state preservation.
 /// </summary>
-public sealed class ${pascalName}Tests
+public sealed class __PASCAL__Tests
 {
     [Fact]
     public void ZeroSteadyStateHeapAllocationsAcross1000Ticks()
     {
-        var engine = new ${pascalName}Engine(16, 16, 16);
+        var engine = new __PASCAL__Engine(16, 16, 16);
 
         // Pre-populate cells
         for (int x = 4; x <= 12; x++)
         {
             for (int z = 4; z <= 12; z++)
             {
-                engine.SetCell(x, 1, z, new ${pascalName}CellState(1, 1, 7, 293));
+                engine.SetCell(x, 1, z, new __PASCAL__CellState(1, 1, 7, 293));
             }
         }
 
@@ -339,7 +403,7 @@ public sealed class ${pascalName}Tests
     [Fact]
     public void SubMillisecondLatencyBudgetAcrossDiscreteTicks()
     {
-        var engine = new ${pascalName}Engine(16, 16, 16);
+        var engine = new __PASCAL__Engine(16, 16, 16);
 
         // Warm up
         for (int i = 0; i < 64; i++)
@@ -356,14 +420,14 @@ public sealed class ${pascalName}Tests
         sw.Stop();
 
         double avgMs = sw.Elapsed.TotalMilliseconds / iterations;
-        Assert.True(avgMs < 1.0, $`Average tick latency was {avgMs:F4} ms, exceeding 1.0 ms frame budget!`);
+        Assert.True(avgMs < 1.0, $"Average tick latency was {avgMs:F4} ms, exceeding 1.0 ms frame budget!");
     }
 
     [Fact]
     public void StateInitialization_PreservesCellProperties()
     {
-        var engine = new ${pascalName}Engine(16, 16, 16);
-        var state = new ${pascalName}CellState(42, 2, 7, 350);
+        var engine = new __PASCAL__Engine(16, 16, 16);
+        var state = new __PASCAL__CellState(42, 2, 7, 350);
 
         engine.SetCell(8, 8, 8, state);
         var retrieved = engine.GetCell(8, 8, 8);
@@ -374,7 +438,9 @@ public sealed class ${pascalName}Tests
         Assert.Equal(350, retrieved.TemperatureK);
     }
 }
-"@
+'@
+    $testsContent = $testsTemplate -replace '__PASCAL__', $pascalName `
+                                   -replace '__TITLE__', $Title
     [System.IO.File]::WriteAllText($testsPath, $testsContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created Tests:  src/Staging/$pascalName/Tests/${pascalName}Tests.cs" -ForegroundColor Green
 }
@@ -387,15 +453,15 @@ if ($PSCmdlet.ShouldProcess($scenarioDirPath, "Create Testing Dossier Directory 
 
     # README.md
     $readmePath = Join-Path $scenarioDirPath "README.md"
-    $readmeContent = @"
-# Scenario ${scenarioNumStr}: $Title
+    $readmeTemplate = @'
+# Scenario __SCENARIO_NUM__: __TITLE__
 
 ## Overview
-$Description
+__DESCRIPTION__
 
 ## Core Systems & Innovations
-- **Pure C# Discrete Sim:** Governed by `${pascalName}Engine.cs` operating on discrete 60Hz ticks with zero steady-state heap allocations.
-- **Unmanaged 32-Byte State:** Blit-safe `${pascalName}CellState` packed struct for cache locality.
+- **Pure C# Discrete Sim:** Governed by `__PASCAL__Engine.cs` operating on discrete 60Hz ticks with zero steady-state heap allocations.
+- **Unmanaged 32-Byte State:** Blit-safe `__PASCAL__CellState` packed struct for cache locality.
 - **Physical Integration:** Derives real physical behavior from authentic continuous noise and material tensors.
 - **Multi-Benefit Synergy:** Provides tactile gameplay, visual realism, and optimal GPU/CPU performance without placeholders.
 
@@ -412,65 +478,62 @@ $Description
 
 ## Launching
 Run the 1-click batch launcher from the repository root:
-\`\`\`cmd
-Launch_DesignLab_Scenario_${scenarioNumStr}_${pascalName}.bat
-\`\`\`
-"@
+```cmd
+Launch_DesignLab_Scenario___SCENARIO_NUM_____PASCAL__.bat
+```
+'@
+    $readmeContent = $readmeTemplate -replace '__SCENARIO_NUM__', $scenarioNumStr `
+                                     -replace '__TITLE__', $Title `
+                                     -replace '__DESCRIPTION__', $Description `
+                                     -replace '__PASCAL__', $pascalName
     [System.IO.File]::WriteAllText($readmePath, $readmeContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created Dossier: docs/dashboard/design_lab/testing/$scenarioDirName/README.md" -ForegroundColor Green
 
     # scenario_environment.json
     $jsonPath = Join-Path $scenarioDirPath "scenario_environment.json"
-    $jsonContent = @"
-{
-  "scenarioId": "scenario_${scenarioNumStr}_${snakeName}",
-  "name": "$Title",
-  "feature": "$pascalName",
-  "dimensions": { "x": 16, "y": 16, "z": 16 },
-  "initialState": {
-    "groundFloor": {
-      "material": "MatGranite",
-      "elevationY": 0
-    },
-    "testChamber": {
-      "min": [4, 1, 4],
-      "max": [12, 8, 12],
-      "wallMaterial": "MatLimestone",
-      "roofMaterial": "MatBasalt"
+    $jsonObj = [ordered]@{
+        scenarioId = "scenario_${scenarioNumStr}_${snakeName}"
+        name = $Title
+        feature = $pascalName
+        dimensions = [ordered]@{ x = 16; y = 16; z = 16 }
+        initialState = [ordered]@{
+            groundFloor = [ordered]@{
+                material = "MatGranite"
+                elevationY = 0
+            }
+            testChamber = [ordered]@{
+                min = @(4, 1, 4)
+                max = @(12, 8, 12)
+                wallMaterial = "MatLimestone"
+                roofMaterial = "MatBasalt"
+            }
+        }
+        expectedOutcomes = [ordered]@{
+            zeroSteadyStateAllocations = $true
+            maxTickLatencyMs = 1.0
+            deterministicVerification = $true
+        }
     }
-  },
-  "expectedOutcomes": {
-    "zeroSteadyStateAllocations": true,
-    "maxTickLatencyMs": 1.0,
-    "deterministicVerification": true
-  }
-}
-"@
+    $jsonContent = ($jsonObj | ConvertTo-Json -Depth 5)
     [System.IO.File]::WriteAllText($jsonPath, $jsonContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created JSON:    docs/dashboard/design_lab/testing/$scenarioDirName/scenario_environment.json" -ForegroundColor Green
 
     # thumbnail.svg
     $svgPath = Join-Path $scenarioDirPath "thumbnail.svg"
-    $svgContent = @"
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" width="400" height="225">
-  <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0e1726"/>
-      <stop offset="100%" stop-color="#1b2e4b"/>
-    </linearGradient>
-    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#00e5ff"/>
-      <stop offset="100%" stop-color="#2979ff"/>
-    </linearGradient>
-  </defs>
-  <rect width="400" height="225" fill="url(#bgGrad)"/>
-  <rect x="20" y="20" width="360" height="185" rx="8" fill="#111827" stroke="#374151" stroke-width="2"/>
-  <text x="40" y="65" fill="#00e5ff" font-family="Consolas, monospace" font-size="20" font-weight="bold">SCENARIO ${scenarioNumStr}: $pascalName</text>
-  <text x="40" y="95" fill="#9ca3af" font-family="sans-serif" font-size="13">$Title</text>
-  <rect x="40" y="120" width="320" height="60" rx="4" fill="#1f2937" stroke="#4b5563" stroke-width="1"/>
-  <text x="55" y="155" fill="#10b981" font-family="Consolas, monospace" font-size="14">● 60Hz Simulation | 0 GC Alloc | Pure C#</text>
-</svg>
-"@
+    $svgContent = "<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 400 225"" width=""400"" height=""225"">`r`n" +
+                  "  <defs>`r`n" +
+                  "    <linearGradient id=""bgGrad"" x1=""0"" y1=""0"" x2=""0"" y2=""1"">`r`n" +
+                  "      <stop offset=""0%"" stop-color=""#0e1726""/>`r`n" +
+                  "      <stop offset=""100%"" stop-color=""#1b2e4b""/>`r`n" +
+                  "    </linearGradient>`r`n" +
+                  "  </defs>`r`n" +
+                  "  <rect width=""400"" height=""225"" fill=""url(#bgGrad)""/>`r`n" +
+                  "  <rect x=""20"" y=""20"" width=""360"" height=""185"" rx=""8"" fill=""#111827"" stroke=""#374151"" stroke-width=""2""/>`r`n" +
+                  "  <text x=""40"" y=""65"" fill=""#00e5ff"" font-family=""Consolas, monospace"" font-size=""20"" font-weight=""bold"">SCENARIO ${scenarioNumStr}: $pascalName</text>`r`n" +
+                  "  <text x=""40"" y=""95"" fill=""#9ca3af"" font-family=""sans-serif"" font-size=""13"">$Title</text>`r`n" +
+                  "  <rect x=""40"" y=""120"" width=""320"" height=""60"" rx=""4"" fill=""#1f2937"" stroke=""#4b5563"" stroke-width=""1""/>`r`n" +
+                  "  <text x=""55"" y=""155"" fill=""#10b981"" font-family=""Consolas, monospace"" font-size=""14"">[60Hz Sim] 0 GC Alloc - Pure C#</text>`r`n" +
+                  "</svg>`r`n"
     [System.IO.File]::WriteAllText($svgPath, $svgContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created SVG:     docs/dashboard/design_lab/testing/$scenarioDirName/thumbnail.svg" -ForegroundColor Green
 }
@@ -485,33 +548,34 @@ $scenePath = Join-Path $stagingScenesDir "${pascalName}ProvingGround.tscn"
 $scriptPath = Join-Path $stagingScenesDir "${pascalName}ProvingGround.cs"
 
 if ($PSCmdlet.ShouldProcess($scenePath, "Create Godot Scene and C# Script")) {
-    $tscnContent = @"
-[gd_scene load_steps=2 format=3 uid="uid://bchimera$snakeName"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/${pascalName}ProvingGround.cs" id="1_${snakeName}"]
-
-[node name="${pascalName}ProvingGround" type="Node3D"]
-script = ExtResource("1_${snakeName}")
-"@
+    $tscnLines = @(
+        "[gd_scene load_steps=2 format=3 uid=`"uid://bchimera$snakeName`"]",
+        "",
+        "[ext_resource type=`"Script`" path=`"res://Scripts/Scenes/${pascalName}ProvingGround.cs`" id=`"1_${snakeName}`"]",
+        "",
+        "[node name=`"${pascalName}ProvingGround`" type=`"Node3D`"]",
+        "script = ExtResource(`"1_${snakeName}`")"
+    )
+    $tscnContent = $tscnLines -join "`r`n"
     [System.IO.File]::WriteAllText($scenePath, $tscnContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created Scene:   src/Staging/$pascalName/Scenes/${pascalName}ProvingGround.tscn" -ForegroundColor Green
 
-    $csSceneContent = @"
+    $csSceneTemplate = @'
 using System;
 using System.IO;
 using Godot;
 using Chimera.Core.Voxels;
-using Chimera.Staging.$pascalName;
+using Chimera.Staging.__PASCAL__;
 
 namespace Chimera.LabSandbox.Scenes;
 
 /// <summary>
-/// Dedicated 3D Interactive Proving Ground for Design Lab Scenario ${scenarioNumStr}: $Title.
+/// Dedicated 3D Interactive Proving Ground for Design Lab Scenario __SCENARIO_NUM__: __TITLE__.
 /// Implements automated screenshot proof on exit and isolated lab sandbox execution.
 /// </summary>
-public partial class ${pascalName}ProvingGround : Node3D
+public partial class __PASCAL__ProvingGround : Node3D
 {
-    private ${pascalName}Engine _engine = null!;
+    private __PASCAL__Engine _engine = null!;
     private Camera3D _camera = null!;
     private CanvasLayer _hudLayer = null!;
     private Label _telemetryLabel = null!;
@@ -519,7 +583,7 @@ public partial class ${pascalName}ProvingGround : Node3D
 
     public override void _Ready()
     {
-        _engine = new ${pascalName}Engine(16, 16, 16);
+        _engine = new __PASCAL__Engine(16, 16, 16);
 
         // Setup camera
         _camera = new Camera3D
@@ -535,7 +599,7 @@ public partial class ${pascalName}ProvingGround : Node3D
         _telemetryLabel = new Label
         {
             Position = new Vector2(20, 20),
-            Text = "Design Lab Scenario ${scenarioNumStr}: $Title\nInitializing 60Hz Lattice..."
+            Text = "Design Lab Scenario __SCENARIO_NUM__: __TITLE__\nInitializing 60Hz Lattice..."
         };
         _hudLayer.AddChild(_telemetryLabel);
         AddChild(_hudLayer);
@@ -560,7 +624,7 @@ public partial class ${pascalName}ProvingGround : Node3D
         if (_telemetryLabel != null && _tickCount % 10 == 0)
         {
             _telemetryLabel.Text =
-                $"[Scenario ${scenarioNumStr}: $Title]\n" +
+                $"[Scenario __SCENARIO_NUM__: __TITLE__]\n" +
                 $"Discrete Tick: {_tickCount} (60Hz)\n" +
                 $"Lattice Cells: {_engine.TotalCells}\n" +
                 $"Memory Delta: 0 bytes/tick (DoD Invariant)";
@@ -585,7 +649,7 @@ public partial class ${pascalName}ProvingGround : Node3D
             {
                 string targetDir = System.IO.Path.Combine(
                     ProjectSettings.GlobalizePath("res://"),
-                    "../../docs/dashboard/design_lab/testing/$scenarioDirName"
+                    "../../../docs/dashboard/design_lab/testing/__DIR__"
                 );
                 if (System.IO.Directory.Exists(targetDir))
                 {
@@ -612,7 +676,13 @@ public partial class ${pascalName}ProvingGround : Node3D
         GetTree().Quit(0);
     }
 }
-"@
+'@
+
+    $csSceneContent = $csSceneTemplate -replace '__PASCAL__', $pascalName `
+                                       -replace '__SCENARIO_NUM__', $scenarioNumStr `
+                                       -replace '__TITLE__', $Title `
+                                       -replace '__DIR__', $scenarioDirName
+
     [System.IO.File]::WriteAllText($scriptPath, $csSceneContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created Script:  src/Chimera.Presentation.Godot/Scripts/Scenes/${pascalName}ProvingGround.cs" -ForegroundColor Green
 }
@@ -620,30 +690,37 @@ public partial class ${pascalName}ProvingGround : Node3D
 # 6. Create Automated Proof Harvester Script
 $harvesterPath = Join-Path $repoRoot "scripts\run_${snakeName}_proof.ps1"
 if ($PSCmdlet.ShouldProcess($harvesterPath, "Create Proof Harvester Script")) {
-    $harvesterContent = @"
+    $harvesterTemplate = @'
 <#
 .SYNOPSIS
-    Automated 3D Proof Harvester for Scenario ${scenarioNumStr}: $Title.
+    Automated 3D Proof Harvester for Scenario __SCENARIO_NUM__: __TITLE__.
 #>
-`$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-`$OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 
-`$GodotExe = "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
-`$ProjectDir = "`$PSScriptRoot\..\src\Staging\_LabPresentationSandbox"
-`$TargetDir = "`$PSScriptRoot\..\docs\dashboard\design_lab\testing\$scenarioDirName"
+$GodotExe = "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+$ProjectDir = "$PSScriptRoot\..\src\Staging\_LabPresentationSandbox"
+$TargetDir = "$PSScriptRoot\..\docs\dashboard\design_lab\testing\__DIR__"
 
-Write-Host "Syncing Lab Presentation Sandbox for Scenario $scenarioNumStr..." -ForegroundColor Cyan
-& "`$PSScriptRoot\sync_lab_sandbox.ps1" -Build -Scene "${pascalName}ProvingGround.tscn"
+# Terminate lingering background testhost processes to prevent binary file locks
+Get-Process -Name "testhost*" -ErrorAction SilentlyContinue | Stop-Process -Force
 
-Write-Host "Launching Godot Scenario $scenarioNumStr Proof Harvester..." -ForegroundColor Cyan
-`$proc = Start-Process -FilePath `$GodotExe `
-    -ArgumentList "--path `"`$ProjectDir`" res://Scenes/${pascalName}ProvingGround.tscn --capture-proof-and-exit" `
+Write-Host "Syncing Lab Presentation Sandbox for Scenario __SCENARIO_NUM__..." -ForegroundColor Cyan
+& "$PSScriptRoot\sync_lab_sandbox.ps1" -Build -Scene "__PASCAL__ProvingGround.tscn"
+
+Write-Host "Launching Godot Scenario __SCENARIO_NUM__ Proof Harvester..." -ForegroundColor Cyan
+$proc = Start-Process -FilePath $GodotExe `
+    -ArgumentList "--path `"$ProjectDir`" res://Scenes/__PASCAL__ProvingGround.tscn --capture-proof-and-exit" `
     -PassThru -Wait
 
-Write-Host "Godot exited with code: `$(`$proc.ExitCode)" -ForegroundColor $(if (`$proc.ExitCode -eq 0) { "Green" } else { "Red" })
-exit `$proc.ExitCode
-"@
+Write-Host "Godot exited with code: $($proc.ExitCode)" -ForegroundColor $(if ($proc.ExitCode -eq 0) { "Green" } else { "Red" })
+exit $proc.ExitCode
+'@
+    $harvesterContent = $harvesterTemplate -replace '__SCENARIO_NUM__', $scenarioNumStr `
+                                           -replace '__TITLE__', $Title `
+                                           -replace '__DIR__', $scenarioDirName `
+                                           -replace '__PASCAL__', $pascalName
     [System.IO.File]::WriteAllText($harvesterPath, $harvesterContent.Trim() + "`r`n", $utf8Bom)
     Write-Host "  [OK] Created Runner:  scripts/run_${snakeName}_proof.ps1" -ForegroundColor Green
 }
@@ -651,25 +728,28 @@ exit `$proc.ExitCode
 # 7. Create 1-Click Batch Launcher in Repo Root (Isolated Sandbox Launcher)
 $batPath = Join-Path $repoRoot "Launch_DesignLab_Scenario_${scenarioNumStr}_${pascalName}.bat"
 if ($PSCmdlet.ShouldProcess($batPath, "Create 1-Click Desktop Batch Launcher")) {
-    $batContent = @"
+    $batTemplate = @'
 @echo off
 setlocal
 cd /d "%~dp0"
 echo =====================================================================
-echo  Project Chimera: Design Lab Proving Ground Scenario $scenarioNumStr
-echo  $Title (Isolated Lab Presentation Sandbox)
+echo  Project Chimera: Design Lab Proving Ground Scenario __SCENARIO_NUM__
+echo  __TITLE__ (Isolated Lab Presentation Sandbox)
 echo =====================================================================
 
 set "PATH=C:\Users\para-\chimera_tools\dotnet;C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64;%PATH%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sync_lab_sandbox.ps1" -Build -Scene "${pascalName}ProvingGround.tscn"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\sync_lab_sandbox.ps1" -Build -Scene "__PASCAL__ProvingGround.tscn"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Sandbox sync or build failed!
     pause
     exit /b %ERRORLEVEL%
 )
 
-"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path "%~dp0src\Staging\_LabPresentationSandbox" "res://Scenes/${pascalName}ProvingGround.tscn" %*
-"@
+"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path "%~dp0src\Staging\_LabPresentationSandbox" "res://Scenes/__PASCAL__ProvingGround.tscn" %*
+'@
+    $batContent = $batTemplate -replace '__SCENARIO_NUM__', $scenarioNumStr `
+                               -replace '__TITLE__', $Title `
+                               -replace '__PASCAL__', $pascalName
     [System.IO.File]::WriteAllText($batPath, $batContent.Trim() + "`r`n", [System.Text.Encoding]::ASCII)
     Write-Host "  [OK] Created Launcher: Launch_DesignLab_Scenario_${scenarioNumStr}_${pascalName}.bat" -ForegroundColor Green
 }

@@ -1,0 +1,159 @@
+# =====================================================================
+# Project Chimera: Automated Multi-Chat Blunder & Correction Harvester
+# Scans conversation transcripts incrementally using watermark timestamps,
+# extracting user corrections, agent blunders, and architectural drift.
+# =====================================================================
+param(
+    [string]$WatermarkFile = "$PSScriptRoot\..\docs\transcripts_watermark.json",
+    [string]$OutputFile = "$PSScriptRoot\..\docs\PENDING_BLUNDERS_INGEST.md",
+    [int]$DefaultLookbackHours = 48,
+    [switch]$ForceAll
+)
+
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+
+$brainDir = "C:\Users\para-\.gemini\antigravity\brain"
+if (-not (Test-Path $brainDir)) {
+    Write-Warning "Brain directory not found at $brainDir"
+    exit 0
+}
+
+# 1. Determine Watermark
+$lastScanTime = (Get-Date).AddHours(-$DefaultLookbackHours)
+if (-not $ForceAll -and (Test-Path $WatermarkFile)) {
+    try {
+        $watermarkData = Get-Content $WatermarkFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($watermarkData.last_scanned_utc) {
+            $lastScanTime = [DateTime]::Parse($watermarkData.last_scanned_utc).ToLocalTime()
+            Write-Host "Resuming scan from watermark: $($lastScanTime.ToString('yyyy-MM-dd HH:mm:ss'))" -ForegroundColor Cyan
+        }
+    } catch {
+        Write-Warning "Failed to parse watermark file; defaulting to lookback window."
+    }
+} else {
+    Write-Host "Initial scan: looking back $DefaultLookbackHours hours (since $($lastScanTime.ToString('yyyy-MM-dd HH:mm:ss')))" -ForegroundColor Cyan
+}
+
+$scanStartTimeUtc = (Get-Date).ToUniversalTime().ToString("o")
+
+# 2. Find Candidates
+$transcriptFiles = Get-ChildItem -Path $brainDir -Filter "transcript.jsonl" -Recurse |
+    Where-Object { $_.LastWriteTime -ge $lastScanTime } |
+    Sort-Object LastWriteTime
+
+Write-Host "Evaluating $($transcriptFiles.Count) active transcripts modified since watermark..." -ForegroundColor Yellow
+
+$correctionsFound = [System.Collections.Generic.List[PSCustomObject]]::new()
+
+$userCorrectionRegex = '(?i)\b(why did you|how did this happen|blunder|wrong|broken|don''t|stop doing|bug|error|mistake|failed|always|remember|never)\b'
+$assistantAuditRegex = '(?i)\b(forensic|root-cause|lessons learned|how did this happen|prevention system|10-point knowledge distillation)\b'
+
+foreach ($tf in $transcriptFiles) {
+    $convoId = $tf.Directory.Parent.Parent.Name
+    $lines = Get-Content $tf.FullName -Encoding UTF8
+    
+    $convoItems = [System.Collections.Generic.List[PSCustomObject]]::new()
+
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+
+        try {
+            $step = $line | ConvertFrom-Json
+        } catch {
+            continue
+        }
+
+        # Check for User Corrections or Directives
+        if ($step.type -eq "USER_INPUT") {
+            $txt = $step.content
+            if ($txt -match $userCorrectionRegex) {
+                # Clean up XML tags
+                $clean = $txt -replace '<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>', '' `
+                              -replace '</?USER_REQUEST>', '' `
+                              -replace '\r?\n', ' '
+                $clean = $clean.Trim()
+                if ($clean.Length -gt 240) { $clean = $clean.Substring(0, 240) + "..." }
+
+                $convoItems.Add([PSCustomObject]@{
+                    Source = "USER"
+                    StepIndex = $step.step_index
+                    Timestamp = $step.created_at
+                    Text = $clean
+                })
+            }
+        }
+        # Check for Assistant Blunder Disclosures / Forensics
+        elseif ($step.type -eq "PLANNER_RESPONSE") {
+            $txt = $step.content
+            if ($txt -match $assistantAuditRegex) {
+                $linesInContent = $txt -split "\r?\n"
+                $highlight = ""
+                foreach ($cLine in $linesInContent) {
+                    if ($cLine -match $assistantAuditRegex) {
+                        $highlight = $cLine.Trim()
+                        break
+                    }
+                }
+                if ($highlight.Length -gt 200) { $highlight = $highlight.Substring(0, 200) + "..." }
+
+                if (-not [string]::IsNullOrWhiteSpace($highlight)) {
+                    $convoItems.Add([PSCustomObject]@{
+                        Source = "ASSISTANT_FORENSIC"
+                        StepIndex = $step.step_index
+                        Timestamp = $step.created_at
+                        Text = $highlight
+                    })
+                }
+            }
+        }
+    }
+
+    if ($convoItems.Count -gt 0) {
+        $correctionsFound.Add([PSCustomObject]@{
+            ConversationId = $convoId
+            TranscriptPath = $tf.FullName
+            LastModified = $tf.LastWriteTime
+            Events = $convoItems
+        })
+    }
+}
+
+# 3. Generate Structured Output
+$reportLines = [System.Collections.Generic.List[string]]::new()
+$reportLines.Add("# Multi-Chat Blunder & Correction Harvester Ledger")
+$reportLines.Add("> Generated: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) | Scanned Transcripts: $($transcriptFiles.Count) | Flagged Conversations: $($correctionsFound.Count)")
+$reportLines.Add("")
+
+if ($correctionsFound.Count -eq 0) {
+    $reportLines.Add("No new user corrections, blunders, or forensic reports found since last watermark.")
+} else {
+    foreach ($entry in $correctionsFound) {
+        $shortId = $entry.ConversationId.Substring(0, 8)
+        $pathUrl = $entry.TranscriptPath -replace '\\', '/'
+        $reportLines.Add("### Conversation $shortId ($($entry.LastModified.ToString('yyyy-MM-dd HH:mm:ss')))")
+        $reportLines.Add("- **Full ID:** $($entry.ConversationId)")
+        $reportLines.Add("- **Transcript:** [transcript.jsonl](file:///$pathUrl)")
+        $reportLines.Add("- **Flagged Events:**")
+        foreach ($ev in $entry.Events) {
+            $badge = if ($ev.Source -eq "USER") { "[USER CORRECTION]" } else { "[FORENSIC AUDIT]" }
+            $reportLines.Add("  - $badge Step $($ev.StepIndex): $($ev.Text)")
+        }
+        $reportLines.Add("")
+    }
+}
+
+$utf8Bom = New-Object System.Text.UTF8Encoding $true
+[System.IO.File]::WriteAllLines($OutputFile, $reportLines, $utf8Bom)
+Write-Host "`n[SUCCESS] Harvest report written to $OutputFile" -ForegroundColor Green
+Write-Host "  Found $($correctionsFound.Count) conversations with corrections/blunders." -ForegroundColor Green
+
+# 4. Save New Watermark
+$newWatermark = [ordered]@{
+    last_scanned_utc = $scanStartTimeUtc
+    scanned_at_local = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    total_conversations_flagged = $correctionsFound.Count
+}
+$newWatermark | ConvertTo-Json -Depth 3 | Set-Content -Path $WatermarkFile -Encoding UTF8
+Write-Host "  Updated watermark: $WatermarkFile" -ForegroundColor Cyan

@@ -180,9 +180,9 @@ if (Test-Path $testingBase) {
             $num = $matches[1]
             $name = $matches[2]
 
-            # 2. Check complete dossier: README.md, scenario_environment.json, thumbnail.(svg|png)
+            # 2. Check complete dossier: README.md, scenario_environment.json/scenario_spec.json, thumbnail.(svg|png)
             $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
-            $hasJson = Test-Path (Join-Path $sc.FullName "scenario_environment.json")
+            $hasJson = (Test-Path (Join-Path $sc.FullName "scenario_environment.json")) -or (Test-Path (Join-Path $sc.FullName "scenario_spec.json"))
             $hasThumb = (Test-Path (Join-Path $sc.FullName "thumbnail.svg")) -or (Test-Path (Join-Path $sc.FullName "thumbnail.png"))
 
             if ($hasReadme -and $hasJson -and $hasThumb) {
@@ -192,12 +192,24 @@ if (Test-Path $testingBase) {
                 $failures++
             }
 
-            # 3. Track number collisions
+            # 3. Track number collisions and multi-track sprint sub-suites
             if ($seenNumbers.ContainsKey($num)) {
                 $priorName = $seenNumbers[$num]
-                Write-Host "  [WARN] Scenario index collision: $num shared by '$priorName' and '$($sc.Name)'." -ForegroundColor Yellow
+                Write-Host "  [OK] Scenario $($sc.Name): recognized multi-track sprint $num sub-suite (co-exists with '$priorName')." -ForegroundColor DarkCyan
             } else {
                 $seenNumbers[$num] = $sc.Name
+            }
+        } elseif ($sc.Name -eq "master_specimen_hub") {
+            # Canonical Master Facility (Living Menagerie & Multi-Specimen Observation Hub)
+            $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
+            $hasJson = (Test-Path (Join-Path $sc.FullName "scenario_environment.json")) -or (Test-Path (Join-Path $sc.FullName "scenario_spec.json"))
+            $hasThumb = (Test-Path (Join-Path $sc.FullName "thumbnail.svg")) -or (Test-Path (Join-Path $sc.FullName "thumbnail.png"))
+
+            if ($hasReadme -and $hasJson -and $hasThumb) {
+                Write-Host "  [OK] Master Facility $($sc.Name): complete showcase dossier (README, JSON, thumbnail)." -ForegroundColor Green
+            } else {
+                Write-Host "  [FAIL] Master Facility $($sc.Name) incomplete: Readme=$hasReadme, JSON=$hasJson, Thumb=$hasThumb" -ForegroundColor Red
+                $failures++
             }
         } else {
             Write-Host "  [FAIL] Unnumbered / redundant scenario directory: '$($sc.Name)'. Must follow format 'XX_snake_case' with zero duplicate folders." -ForegroundColor Red

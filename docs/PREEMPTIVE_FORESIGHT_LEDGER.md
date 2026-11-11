@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 34
-- **Processed by SKILL UP OPTIMIZATION:** 30
-- **Pending Analysis:** 4
-- **Active Invariants Enacted:** 22 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX])
+- **Total Cataloged Incidents:** 43
+- **Processed by SKILL UP OPTIMIZATION:** 43
+- **Pending Analysis:** 0
+- **Active Invariants Enacted:** 27 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate)
 
 ---
 
@@ -1156,4 +1156,340 @@
    - All scenario-specific debugging, force actions, or telemetry commands are housed inside an in-game Command Chat console opened with `[T]` or `[/]`, keeping gameplay keys completely clean.
 3. **Emergent In-World Dam & TNT Explosive Mechanics:**
    - Reservoirs are physically walled off. Floods occur emergently when the dam is breached via Left-Click pickaxe mining, unpausing simulation water pressure (`[P]`), or igniting TNT blocks with a 3-second fuse timer.
+
+---
+
+### Incident #037: The In-World Fog Blunder, Real Procedural Minimap Mandate & Hardcoded Box Relapse
+- **Date & Timestamp:** 2026-11-11T01:10:00+13:00
+- **Originating Workstream:** MINI DESIGN LAB: Scenario 07 — 3D Subterranean Fog of War
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #fog-of-war #minimap-mandate #zero-hardcoding #real-world-terrain #first-person-natural-vision #commander-map #remember #always
+
+#### A. The User's Explicit Warning & Mandate
+1. **The User's Core Challenge:**
+   - *"This is also not fog of war, did you do adequate research? so i would like it that while you are in first person mode that there is no fog of war, becasue you literally can see what you can see, just follow the vision cone of the player. for the NPC charachters on your side, you would probably want to have them discover terain like this and it adds itself to what you have seen. I think we need to add a minimap to the game so you can see what chuncks have been explored and what ones have not, at least from above. and that will help you to see if you have freindly units in that area because the land on the map around them will be lit up."*
+   - *"i also noticed that this test was not carried out in an actual real map. you need to learn from this and tell the skill up chat how we can be better and not let it happen again. we cant have things hardcoded like this when we have actual environments to put them into"*
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **The Eye-Level In-World Fog Category Error:**
+   - The lab mistakenly applied Fog of War as an intrusive block-shading overlay across the first-person avatar's direct 3D camera view. This caused nearby terrain right in front of the avatar to render as bizarre dark/blue checkerboard patches and pitch-black blocks instead of natural first-person vision.
+   - In industry-standard titles (Minecraft, Valheim, Age of Empires, RimWorld, Dwarf Fortress), first-person view provides completely natural, unobstructed line-of-sight vision. The avatar and friendly colony NPCs act as exploration probes that populate an overarching **Cartographic Minimap / HUD Map**. True Fog of War lives on the **2D Minimap** and in **Commander Orbit Mode**, not as a visual artifact in front of the hero's eyes.
+2. **The Sterile Hardcoded Test Chamber Relapse (Violation of Laws IV & V):**
+   - Instead of instantiating the proving ground within authentic procedural seed terrain (using `GeologicalStratigraphyGenerator` and `DfCavernStratigraphyGenerator` over a natural landscape), the lab fell back to generating a flat artificial floor surrounded by hardcoded rectangular walls with a hollow box carved out (`for (int x = -20; x <= 0; ...)`).
+   - This created an ugly floating cube in the void, directly violating Law IV (Voxel Primacy & Ground Clearance) and Law V (Zero Hardcoding).
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Natural First-Person Vision Invariant:**
+   - In first-person hero mode, 3D world voxels render naturally with authentic material albedo and standard lighting. No artificial black/grey Fog of War shader masks may obstruct the player's direct camera frustum.
+2. **Top-Down 2D Minimap & Colony Exploration Map Mandate:**
+   - Fog of War is visualized on a top-down **2D HUD Minimap** and in **Commander Orbit Mode [V]**.
+   - Explored terrain columns are recorded in a colony-wide exploration bitmask (`ExplorationMap`). Unexplored chunks/columns render as solid black shroud on the minimap.
+   - Friendly colonists, watchtowers, and the hero emit real-time active vision circles that illuminate the minimap in full color; explored areas without active units display in static, desaturated grey fog.
+3. **Zero Hardcoded Flat-Box Proving Grounds Invariant:**
+   - All proving grounds across all chats MUST generate authentic procedural terrain derived from continuous seed noise and geological stratigraphy (`GeologicalStratigraphyGenerator`). Hardcoded flat floors, box walls, and sterile rectangular bounding boxes are strictly prohibited.
+
+---
+
+### Incident #038: 60Hz-to-Monitor Micro-Stutter, The Missing Sub-Tick Render Interpolator & The PhysicsProcess Camera Blunder
+- **Date & Timestamp:** 2026-11-11T01:45:00+13:00
+- **Originating Workstream:** Mainline Integration (Avatar Locomotion & Camera Subsystem)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #micro-stutter #sub-tick-interpolation #camera-controller #process-vs-physicsprocess #60hz-sim-144hz-monitor #locomotion-smoothness #anti-jitter
+
+#### A. The User's Explicit Finding & Report
+1. **The User's Report:**
+   - *"please note that there is jitters when walking. consistent and steady. you may ned to view my screen to see it, however the frames are not dropping and there are no jitters when looking around so perhaps it is to do with the sim and movement, as it also jitters on jumps as well"*
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **Frequency Desynchronization Between 60Hz Sim Worker and High-Refresh Render Frames:**
+   - Simulation steps at fixed 60Hz on a background thread (`PeriodicTimer(16.666ms)`), while Presentation renders at the user's monitor refresh rate (e.g. 144Hz or uncapped in `_Process(double delta)`).
+   - `MainWorld._Process` was directly setting `HeroAvatar.GlobalPosition = snapshot.HeroKinematicState.Position` without any sub-tick interpolation.
+   - For 2 to 3 consecutive render frames, the position remained completely frozen, then abruptly leaped ahead by $0.077\text{m}$ (walking) or $0.144\text{m}$ (jumping), producing a rhythmic, constant micro-stutter despite flawless 144 FPS.
+2. **The `_PhysicsProcess` Camera Misplacement & Mouse-Motion Contention:**
+   - `CameraController` was updating `Camera.GlobalPosition` inside `_PhysicsProcess(double delta)` (Godot's internal 60Hz physics loop) rather than `_Process(double delta)` (render frames).
+   - In addition, mouse look in `HandleHeroInput` was calling `UpdateCameraTransform()` mid-frame, causing the camera position to snap to un-interpolated coordinates on mouse moves. Looking around while stationary was smooth because position was constant, but walking or jumping while turning resulted in severe phase clash and jitter.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Sub-Tick Visual Lerp Interpolator (`SimTickDuration = 1/60s`):**
+   - In `CameraController`, tracked `_prevHeroPosition`, `_targetHeroPosition`, and `_visualHeroPosition`.
+   - On every render frame in `_Process(double delta)`, `_visualHeroPosition = _prevHeroPosition.Lerp(_targetHeroPosition, alpha)`, where `alpha = Clamp(_timeSinceLastSimTick / SimTickDuration, 0.0, 1.0)`.
+   - On teleport or distance $> 2.0\text{m}$, snapped immediately with zero lag.
+2. **Presentation Driving in `_Process` Only:**
+   - Moved all camera positioning, Commander Orbit WASD panning, and humanoid rig articulation strictly into `_Process(double delta)` so camera and visual avatar advance seamlessly at monitor refresh rate.
+3. **Automated Architectural Test Enacted:**
+   - Added `Presentation_CameraController_MustImplementSubTickProcessInterpolation` to `ContractsAndArchitectureTests.cs`, ensuring `CameraController` always implements `_Process`, defines `SimTickDuration` + `Lerp`, and never regresses to driving presentation inside `_PhysicsProcess`.
+
+---
+
+### Incident #039: The Passive Cross-Chat Blind Spot & Autonomous Watermarked Blunder Harvester Mandate
+- **Date & Timestamp:** 2026-11-11T01:50:00+13:00
+- **Originating Workstream:** SKILL UP & WATCHDOG (Meta Governance & Cross-Chat Quality Control)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #cross-chat-blunders #watermarked-harvesting #transcript-mining #root-cause #anti-amnesia #always-on #watchdog-boot
+- **Triggering Directive:**
+  - *"do you ingest all the things that the other chats have blundered or lessions they have learned or times they have been corrected or done things wrong or blundered and the things they send to you, each time you run? becasue if you dont, then i want you to ingest all of that. is it easier to get the chats to send them to you or for you to search all chats for the blunders each time you run, and only checking new material on each run? i would like to make this an always on thing for any chat named SKILL UP or WATCHDOG"*
+
+#### A. The User's Warning & Analysis of Studio Topology
+1. **The Vulnerability of Passive Inter-Chat Push:**
+   - Previously, the studio relied on side-chats voluntarily pushing their errors, lessons, and retirement forensics into `docs/handoffs/3-SKILL-UP-WATCHDOG.md` inbox or `HANDOFF_STATE.md`.
+   - In practice, active sprint chats become consumed by code tasks, hit context degradation, or crash/retire before formatting hand-offs. As a result, critical blunders (e.g. animals floating at $Y=205\text{m}$, water bounding boxes, camera jitters) remained siloed in isolated chat transcripts and risked repeating in new sessions.
+2. **The Watermarked Autonomous Harvester Solution:**
+   - Rather than forcing human or AI chats to manually send reports, `SKILL UP` / `WATCHDOG` must autonomously harvest unvarnished ground truth directly from the file-backed transcript repository (`C:\Users\para-\.gemini\antigravity\brain\*\transcript.jsonl`).
+   - By maintaining a high-water mark timestamp (`docs/transcripts_watermark.json`), Watchdog checks only newly modified transcripts since the last run, executing in under 2 seconds with zero friction.
+
+#### B. Exact Forensic Root-Cause Analysis
+1. **Memory Asymmetry Between Chats:**
+   - LLM instances start with zero working memory of sibling chat sessions. Unless an artifact is written to the repository or codified into `AGENTS.md` / `PREEMPTIVE_FORESIGHT_LEDGER.md`, every chat starts at risk of repeating identical blunders.
+2. **Why Active Sweep Outperforms Passive Push:**
+   - Ground truth lives in the user's prompt text (e.g., *"why did you...", "how did this happen?", "learn from this", "don't do that"*). Parsing raw JSONL steps extracts the exact user corrections that agents might otherwise soften or omit in self-reported summaries.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Always-On Boot Harvester (`scripts/harvest_chat_blunders.ps1`):**
+   - Every session of `3 - SKILL UP & WATCHDOG` executes `scripts/harvest_chat_blunders.ps1` on bootstrap.
+   - Incrementally parses transcripts for user corrections, agent root-cause disclosures, and 10-point knowledge distillations.
+   - Emits structured findings to `docs/PENDING_BLUNDERS_INGEST.md` and updates `docs/transcripts_watermark.json`.
+2. **Codification in `AGENTS.md` §2 & §4:**
+   - Enacted the **Multi-Chat Blunder Harvester Invariant** across all chats named `SKILL UP` or `WATCHDOG`.
+
+---
+
+### Incident #040: The Fake Air Bubble & Instant Burrowing Defect — The DF TEST Universal Simulation Mandate
+- **Date & Timestamp:** 2026-11-11T02:10:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Rain World Ecology & Natural Hazard Sensing)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #df-test #dwarf-fortress-parity #natural-burrowing #no-fake-air-bubbles #inverted-u-bend #kinetic-excavation #anti-shortcut
+- **Triggering Directive:**
+  - *"this air bubble looks a little hard coded to me. the water is not acting nauturaly around it. whats going on and why do we have this hard coded behaviour? also the den he dug was far too fast, so i see you have added the ability to dig for this creature without ticking all the boxes that our sim would require like how fast its claws alow it to dig through whatever material its digging through. we want it quite quick ofc but not that quick. the den is not very good looking, and does not resemble the shape needed to save the creature from water, the creature must find a suitable material to dig ( not stone ) and then dig downwards , along, up a little, then make room for the creature to breath and spread out. i think we must now impliment a rule for all chats in this project, anything that gets tested or put into the game, must pass the DF TEST, the DF TEST basically checks everything that is being talked about or put into a feature or test etc and makes sure it is as should be in the DF SIM and DF game eg. the animal and its ability to dig or not to dig etc how strong it is, speed, temperament etc..."*
+
+#### A. Exact Forensic Root-Cause Analysis (How Did This Happen?)
+1. **The Artificial Air Bubble Coordinate Exclusion Hack:**
+   - In `NaturalHazardProvingGround.cs`, when implementing the badger's emergency flood shelter, the developer wrote a naive helper `IsInsideActiveAirPocket(x, y, z)` checking `Math.Abs(x - dx) <= 1 && (y == dy || y == dy + 1) && Math.Abs(z - dz) <= 1`.
+   - In the cellular fluid step, `if (below.IsAir && !IsInsideActiveAirPocket(...))` and `if (target.IsAir && !IsInsideActiveAirPocket(...))` forcibly stopped water voxels from filling this arbitrary 3D bounding box.
+   - Visually, this caused water to stop dead in mid-air and form unnatural sheer vertical walls around an empty void, creating a grotesque, obviously hardcoded square box in the water pool.
+2. **Instantaneous Multi-Block Stone Deletion:**
+   - Instead of evaluating physical claw striking energy against material shear strength over sustained ticks, `InvertedUBendBurrow.StepExcavation` excavated 3 blocks every 3 ticks regardless of material, deleting solid rock granite/limestone in 0.15 seconds.
+   - The badger dug directly through hard bedrock rather than seeking out suitable diggable earth (loam, sand, silt).
+3. **Crude Vertical Shaft Instead of Inverted Siphon Architecture:**
+   - The excavated hole was a crude 1-block drop into the floor, not a true flood-resistant subterranean inverted U-bend siphon air trap (down $\to$ along $\to$ up $\to$ vaulted dry living chamber with solid airtight roof).
+
+#### B. Key Lessons Learned
+1. **Presentation Shortcuts Destroy Emergent Immersion:**
+   - Faking fluid resistance via coordinate exclusion checks (`IsInsideActiveAirPocket`) violates Law IV, Law V, and Law IX. Fluids look bizarre when artificially blocked without physical solid geometry holding them back.
+2. **Simulation Must Precede Presentation:**
+   - If an animal needs a flood haven, it must physically dig a shape that naturally traps air according to physics: an unvented dome whose ceiling and walls are solid watertight voxels, elevated above the entry crawlway.
+3. **The DF TEST Universal Standard:**
+   - In Dwarf Fortress, everything—from animal claws to soil types to digging speed to water pressure—is rooted in authentic material properties and mechanics. Shortcuts bypass these systems, creating brittle toys instead of deep living worlds.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Law XI (The DF TEST) Codified in `AGENTS.md`:**
+   - Mandated across ALL chats: every feature, test, and entity capability must pass the DF TEST.
+   - Animal abilities derive from anatomical attributes (mass, claws, muscle work, temperament).
+   - Digging is restricted to diggable substrates (`MaterialCategory.Soil`: loam, sand, silt, peat); animals cannot dig solid stone.
+   - Excavation takes dozens of ticks of active mechanical work proportional to substrate shear yield and claw power, with debris particles.
+   - Burrows feature true inverted U-bend siphon architecture (down, along, up, vaulted living chamber).
+   - Fluid flows naturally with ZERO coordinate exclusion boxes (`IsInsideActiveAirPocket` completely abolished). Trapped air is maintained purely by unvented solid ceilings and hydrostatic pressure.
+2. **Automated Architectural Test Enacted in `ContractsAndArchitectureTests.cs`:**
+   - Added `Architecture_ProvingGrounds_MustPassDfTest_NoHardcodedFluidExclusion` prohibiting any `IsInsideActiveAirPocket` or fake coordinate exclusion checks in presentation scenes.
+
+---
+
+### Incident #041: The Ghost Hand & Bare Striker Fallacy — The Embodied Agency & Pixel-Theory Voxel Artistry Mandate
+- **Date & Timestamp:** 2026-11-11T02:15:00+13:00
+- **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / 2 - DESIGN LAB (Tactile Mining & Viewmodel Rigging)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #embodied-agency #visible-hands #pixel-art #color-theory #voxel-artistry #law-ix #law-x #kinetic-striker #mass-conservation #no-ghost-action
+- **Triggering Directives:**
+  - *"I think we need another rule, we must always ask ourselves what are we doing and with what, everything must always make logical sense, in this Lab we are hitting with nothing in our hands. i cant even see our hands or any weapons. what am i hitting the wall with, an open hand? clenched fist? pickaxe? it makes no logical sense to just stand there and click and watch stone crack with ghost hands."*
+  - *"try you hand at 1 you may want to use pixel art as the inspiration as these already are beautifull and follow voxel design. you will also have to tie it into things in the simulation like it looses mass when you sharpen it and therefor the kinetic damage alters due to the loss of mass and the point where the mass strikes... bare hands striking granite should reflect flesh impact mechanics (high deflection, zero fracture, recoil)."*
+
+#### A. Exact Forensic Root-Cause Analysis (How Did This Happen?)
+1. **The Disembodied Ghost Camera Trap:**
+   - Proving ground scenes set up a First-Person camera with mouse look and Left-Click raycasts, but rendered zero viewmodel arms, hands, or tools.
+   - When the user clicked on a granite block, block damage cracks magically appeared in the air without any visible physical contact, swing motion, or holding instrument.
+2. **Magical Block Deletion vs. Kinetic Physics:**
+   - Mining damage was evaluated via arbitrary damage constants (`Health -= 25.0f`) instead of deriving impact stress from physical striker parameters (tool mass, swing velocity, contact surface area, tip sharpness) against rock fracture yield tensors.
+   - Striking solid granite with bare hands was treated identically to striking with a hardened steel pickaxe, ignoring basic flesh deflection and recoil mechanics.
+3. **Primitive Box Mesh Placeholders:**
+   - Tools and entities were being mocked up with primitive Godot `BoxMesh` / `CylinderMesh` shapes, producing sterile, lifeless visuals that clashed with authentic voxel aesthetics.
+
+#### B. Key Lessons Learned
+1. **Embodied Agency is Non-Negotiable:**
+   - Every first-person interaction requires causal grounding across Code, Sim, and Presentation. If the avatar strikes a block, hands/arms and equipped tools must be physically modeled, articulated, and visible in first-person with kinematic swing animation.
+2. **Voxel Artistry & Pixel-Theory Discipline:**
+   - Authentic voxel items must be sculpted from discrete micro-voxels with disciplined pixel art techniques: hue-shifted color ramps (warm highlights, cool shadows) and 3:1 edge-to-plane contrast, avoiding flat unshaded faces or pillow shading.
+3. **Causal Mass Conservation & Tool Sharpening:**
+   - Tool mass must derive directly from discrete micro-voxel volume multiplied by material density ($m = \sum V_i \rho_i$). Grinding and sharpening a pickaxe removes voxels, decreasing mass while concentrating impact area ($A_{\text{tip}}$: $45\text{mm}^2 \to 12\text{mm}^2$), shifting kinetic stress from bludgeoning blunt force to sharp piercing fracture.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Law IX (Embodied Agency, Causal Grounding & Anti-Ghost-Action Mandate) in `AGENTS.md`:**
+   - Visible avatar arms/hands and equipped tools are mandatory for all first-person interactions.
+   - Excavation/damage derives strictly from physical striker parameters evaluated via `UniversalKineticStrikerEngine`. Bare hands striking granite reflect flesh impact mechanics (high deflection, zero fracture, recoil).
+2. **Law X (Voxel Asset Artistry, Pixel-Theory & Embodied Mass-Conservation Mandate) in `AGENTS.md`:**
+   - Micro-voxel topology, hue-shifted palettes, causal mass conservation ($m = \sum V_i \rho_i$), and ergonomic viewmodel rigging (35°-45° canted grip).
+3. **Automated Architectural Test Enacted:**
+   - `Architecture_Presentation_MustProhibitGhostStrikesWithoutPhysicalStrikerEngine` ensuring all damage systems route through `UniversalKineticStrikerEngine`.
+
+---
+
+### Incident #042: The Floating Sky Spire Lizards ($Y = 205\text{m}$) & Wall-Phasing Blunder — The Universal Kinematic Embodiment Mandate
+- **Date & Timestamp:** 2026-11-11T02:20:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (Rain World Ecology / Spire Lizards Proving Ground)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #ghost-entity #locomotion #swept-aabb #gravity #collision-integrity #sky-floating #wall-phasing #kinematics
+- **Triggering Directives:**
+  - *"learn from this, never let things like this happen again, come up with a plan that would have alearted us to, or stopped this issue and other related or similar issues. I think its pretty obviouse that geometry in our field of view cant be walked through by anything that doesnt have phased matter abilities..."*
+
+#### A. Exact Forensic Root-Cause Analysis (How Did This Happen?)
+1. **The Naive Coordinate Step Bypass:**
+   - In `SpireLizardProvingGround.cs`, dynamic creature state updates were applying velocity directly to position (`Position += Velocity * (float)delta`) or bypassing the swept AABB collider step (`AabbVoxelCollider.Step`).
+   - Consequently, creatures walked straight through solid stone cave walls as if geometry was completely intangible.
+2. **Missing Vertical Gravity & Ascent Runaway:**
+   - When creatures climbed or jumped, vertical velocity lacked downward gravitational acceleration ($g = 9.81\text{m/s}^2$) when airborne.
+   - Lizards ascended unhindered into the open void above the cavern, reaching $Y = 205\text{m}$ in mid-air.
+
+#### B. Key Lessons Learned
+1. **Kinematic Embodiment Cannot Be Bypassed in Staging:**
+   - Even in experimental testbeds, entities must use authoritative `KinematicBodyState` and evaluate motion via `AabbVoxelCollider.Step`. Naive coordinate translation invariably produces embarrassing ghost behavior that undermines testing validity.
+2. **Downward Gravity Must Always Be Continuous:**
+   - Unless an entity possesses active flight or buoyant swimming, gravitational acceleration must continuously pull ungrounded bodies downward to the terrain floor.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Universal Kinematic Embodiment Mandate in `AGENTS.md` §4:**
+   - All visual entities and active geometry require mutual swept collision. Every actor must possess authoritative `KinematicBodyState` and evaluate locomotion via `AabbVoxelCollider.Step` (no naive translation). Airborne bodies experience gravitational acceleration ($g \ge 9.81\text{m/s}^2$).
+2. **Automated Architectural Test Enacted in `ContractsAndArchitectureTests.cs`:**
+   - `Architecture_StagedEntities_MustEvaluateSweptAabbPhysicsBeforeRendering` bars naive position assignment (`Position += Velocity`) and mandates `AabbVoxelCollider.Step`.
+
+---
+
+### Incident #043: Dwarf Subterranean Acclimation vs. Human/Elf Claustrophobia & Continuous Frame-Budget Verification
+- **Date & Timestamp:** 2026-11-11T02:25:00+13:00
+- **Originating Workstream:** 2 - DESIGN LAB & R&D (RimWorld Psychology & Cavern Ecology)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #claustrophobia #dwarf-fortress #acclimation #vaulted-caverns #frame-budget #performance-regression #zero-alloc
+- **Triggering Directives:**
+  - *"make sure that the cavern claustrofobia is not applies to dwaffs, unless they have very small quaters or something. the humans and elves however should definitly take on traditional claustrobia..."*
+  - *"every new addition of code should always now come with a few extra test like seeing if the frame rate drops etc... i didnt see the siphon work, did you, what should i b looking for?"*
+
+#### A. Exact Forensic Root-Cause Analysis (How Did This Happen?)
+1. **Uniform Underground Psychological Penalties:**
+   - Psychological environment queries were applying a blanket claustrophobia debuff whenever an entity was subterranean ($Y < 50$ with no sky access).
+   - In fantasy lore and Dwarf Fortress simulation, dwarfs revere deep stone vaults and do not suffer claustrophobia in subterranean caverns. Claustrophobia only afflicts dwarfs in cramped quarters ($< 3\times 3$ bedrooms or $1$-block crawlways).
+   - In contrast, surface races (humans, elves) naturally suffer claustrophobia and light deprivation underground without sky visibility or under low ceilings ($\le 2$ voxels).
+2. **Absence of Performance Frame-Budget Regression Gates:**
+   - Feature additions were tested for functional logic correctness, but lacked automated benchmarks verifying that tick latency stayed well within the 60Hz frame budget ($< 16.66\text{ms}$ total, $< 2.0\text{ms}$ per sub-simulation) and generated 0 bytes of steady-state heap GC allocation.
+
+#### B. Key Lessons Learned
+1. **Racial Phenotypic Adaptation to Environments:**
+   - Psychological and physiological systems must account for innate racial adaptations. What is oppressive to a surface elf (vaulted subterranean gloom) is comforting home to a mountain dwarf.
+2. **Every Feature Addition Must Prove Frame-Rate Integrity:**
+   - Features cannot be merged on logic alone. Each slice must include latency and allocation performance tests to prevent cumulative micro-stutters and GC hitching.
+
+#### C. Permanent Systemic Safeguards Enacted
+1. **Dwarf Subterranean Acclimation Invariant in `AGENTS.md` §4:**
+   - Subterranean claustrophobia does NOT apply to dwarfs in vaulted stone caverns (only in $< 3\times 3$ quarters or crawlways). Humans and elves suffer claustrophobia underground without sky visibility or under low ceilings ($\le 2$ voxels).
+2. **Continuous Frame-Budget Regression Mandate in `AGENTS.md` §4:**
+   - All code additions must verify: (a) zero steady-state heap allocations, (b) execution within 60Hz discrete frame budget ($< 16.66\text{ms}$ total, $< 2.0\text{ms}$ per sub-sim), and (c) absence of framerate drops under peak load.
+
+---
+
+### Incident #044: The Protocol Handler Silent Fallback & Proving Ground Hardcoding Regression
+- **Date & Timestamp:** 2026-11-11T02:45:00+13:00
+- **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / Mini Design Lab Scenario 09
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #protocol-handler #silent-fallback #hub-drift #law-iv #law-v #real-seed #hardcoding #anti-boxmesh
+- **Triggering Directives:**
+  - *"most of these labs do not open with the correct scenario in the Hub. also i see that this particular scenario is still hard coded and that needs to be fixed and put in a real world."*
+  - *"anyway i cant find the scenario u created. we need to make sure we stop this hub from constantly mixing things up. how do we stop this from happeing again and how have we alowed it to keep happeing and getting passed us? how can we learn from this?"*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Silent Fallback Trap in `chimera_protocol_handler.bat`:**
+   - The web dashboard (`design_lab.html`) fires custom protocol URIs like `chimera://launch/09_anatomy`.
+   - Windows invokes `scripts/chimera_protocol_handler.bat`. However, the handler used brittle substring checks (`findstr /i "..."`).
+   - When new scenarios were created (such as `08_psychology`, `09_anatomy`, `10_texturing`), they were added to `design_lab.html` but forgotten in `chimera_protocol_handler.bat`.
+   - Crucially, the batch script ended with a **silent default fallback**: `start "" "%GODOT_EXE%" ... Scenes/DesignLabWorld.tscn`. Whenever an unrecognized or new scenario URI arrived, it silently swallowed the failure and launched **Scenario 01: Dual Dam Blowout**! The user saw Scenario 01 every time and reasonably concluded the hub was "mixing things up".
+2. **Lack of Automated Registry Parity Tests:**
+   - There was zero CI or automated regression test linking `design_lab.html`'s declared scenarios to `chimera_protocol_handler.bat` and physical `.tscn` scene files. Drift was completely undetected by `dotnet test`.
+3. **Hardcoding & BoxMesh Shortcut Regression:**
+   - The agent authoring `HumanoidAnatomyProvingGround.cs` violated **Law IV (Voxel Primacy)** and **Law V (Zero Hardcoding)** by using a synthetic `for (x = -16..16) Y=4` stone slab and Godot primitive `BoxMesh` blocks rather than generating real procedural seed terrain from `GeologicalStratigraphyGenerator(WorldSeed: 1337UL)` with authentic discrete micro-voxel `ArrayMesh` quads.
+
+#### B. Key Lessons Learned
+1. **Silent Fallbacks are Cognitive Poison:**
+   - Never fall back silently to a default scene. If a requested URI, command, or feature route fails to match, fail loudly with an explicit error dialog so developers and users see the exact missing key immediately.
+2. **Every Dispatch Registry Must Be Tested for Parity:**
+   - HTML buttons, batch handlers, and scene files must be verified as a single cohesive unit via automated unit tests.
+3. **The Real-Seed Invariant Is Non-Negotiable:**
+   - No matter how specialized a Mini-Lab is, it must never place entities on synthetic flat slabs with primitive Godot shapes. Real procedural seed terrain and authentic micro-voxels are mandatory.
+
+#### C. Permanent Prevention System Enacted
+1. **Parsed Key Matching & Loud Error Failures in `scripts/chimera_protocol_handler.bat`:**
+   - Strips protocol headers and evaluates exact case-insensitive key equality (`if /i "%KEY%"=="<key>"`).
+   - Removed the silent fallback to Scenario 01; unmatched keys terminate with an explicit error message.
+2. **Permanent Automated Architecture Test in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`:**
+   - `DesignLab_ProtocolHandler_MustRouteAllDashboardScenarios_WithNoSilentFallback()` parses `design_lab.html`, extracts all `chimera://launch/` keys, and verifies that every single key has an explicit route in `chimera_protocol_handler.bat` pointing to a valid `.tscn` file on disk, and verifies zero silent defaults exist.
+3. **Real-Seed Cavern Generation & Authentic Micro-Voxel Quads:**
+   - Refactored `HumanoidAnatomyProvingGround.cs` to use `WorldSeed = 1337UL`, `GeologicalStratigraphyGenerator`, authentic cavern stratigraphy, and discrete micro-voxel `ArrayMesh` quad meshes with Law X hue-shifted vertex colors.
+
+
+
+
+
+
+---
+
+### 🚨 INCIDENT #045: Debug F-Keys Polluting Locomotion, Missing Specimen Focus Camera & Dim Presentation Lighting
+- **Date & Timestamp:** 2026-11-11T15:45:00+13:00
+- **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / MINI DESIGN LAB: Master Specimen Hub
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-viii #anti-fake-control #command-chat #hotbar-hud #pixel-art #camera-focus #gallery-lighting
+- **Triggering Directives:**
+  - *"i didnt see many specimens in your screen shots, perhaps you will need a lock on camera function?"*
+  - *"since you are the asset studio, would you or a sub chat please design a nice hotbar and icons for all the tools that will ever find their way in to the hotbar? currently i cant really see it. simialr to MC is fine for now, unless you have better ideas for this particualr mash up game?"*
+  - *"the things in the f2 f3 etc should all be listed in the T for chat menu instead btw BLUNDER"*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The F-Key Shortcut Trap (Law VIII Violation):**
+   - In `MasterSpecimenHub.cs`, the agent quickly wired simulation triggers (`F1: Water Surge`, `F2: Morph Focus`, `F3: Spore Burst`, `F4: Steam Eruption`) directly into `_Input` key events.
+   - This directly violated Law VIII: *"Out-of-game simulation overrides MUST be accessed strictly via Minecraft-style Command Chat [T] / [/] or clickable UI overlays, never polluting character locomotion keys."*
+   - Furthermore, displaying `[F1]..[F4]` on the primary HUD cluttered the screen and encouraged fake debug key shortcuts rather than authentic sandbox interactions.
+2. **Subterranean Lighting & Directional Light Shadow Occlusion:**
+   - The scene placed a single `DirectionalLight3D` at $Y=35$, above the solid cavern limestone ceiling at $Y=25$. The solid voxel roof blocked the directional light, leaving the cavern interior bathed only in dim ambient light ($E=0.85$). The specimens inside the glass terrariums were barely distinguishable shadows.
+3. **Ghost Hotbar & Missing Visual Tool Language:**
+   - The hotbar was represented purely as raw 2D text strings drawn in the top-left HUD corner (`[1] Bio-Scanner | [2] Scalpel...`). There was no authentic Minecraft-style hotbar frame, no slot highlight, and no visual icon representation.
+
+#### B. Key Lessons Learned
+1. **Zero Loose F-Key Overrides:** All simulation triggers, scenario resets, and camera jumps must be channeled through the in-game Command Chat (`[T]` / `[/]`) or clickable UI pills. Character key space must remain pristine (WASD, Space, Shift, Ctrl, Left/Right Click, 1-9 hotbar, V camera swap).
+2. **Cavern Interiors Require Local Exhibition Spotlights:** Procedural subterranean caverns are naturally light-sealed. Containment chambers, pedestals, and focal specimens must be equipped with dedicated industrial key and fill lights (OmniLight3D / SpotLight3D) mounted below the ceiling.
+3. **Hotbars Require Tactile Pixel Art Discipline:** Tools must possess authentic 32x32 micro-voxel pixel-art icons with hue-shifted palettes, housed in a responsive 9-slot HUD frame at the bottom-center of the screen.
+
+#### C. Permanent Prevention System Enacted
+1. **Minecraft-Style Command Chat `[T]` / `[/]` Engine:**
+   - Integrated full Command Chat with `/focus <1..4|0>`, `/surge`, `/morph`, `/spore`, `/steam`, `/light`, `/feed`, and `/help`.
+   - F-keys permanently removed from locomotion input.
+2. **Smooth Specimen Lock-On Camera System:**
+   - Added `[C]` cycle key and `/focus` command to smoothly interpolate camera directly in front of each containment cell at eye level.
+3. **Crisp 9-Slot Minecraft-Style Hotbar HUD & 32x32 Pixel-Art Icon Generator:**
+   - Added procedural pixel-art generator in `PixelArtToolIconGenerator.cs` rendering crisp icons for Pickaxe, Scalpel, Bio-Scanner, Torch, Plump Helmet, Water Bucket, Magma Crucible, and Voxel Blocks.
+4. **Dedicated Exhibition Key & Fill Spotlights:**
+   - Installed 4 vibrant cell spotlights and 3 catwalk floodlights inside the cavern below the $Y=25$ ceiling.
+
+### 2026-11-11 — Godot Mono "Cannot Instantiate C# Script" Batch Launcher Out-Of-Sync Root Cause
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Script Out-of-Sync Trap:**
+   - In `Launch_DesignLab_Scenario_01_UTube.bat` (and 19 out of 21 batch launchers across the repository), the script jumped straight to launching `Godot_v4.7.2-stable_mono_win64.exe` without executing `dotnet build`.
+   - When C# code in `DesignLabWorld.cs` was edited, the source file on disk had updated method signatures, but `.godot/mono/temp/bin/Debug/Chimera.Presentation.Godot.dll` was stale or unbuilt.
+   - When Godot started, `csharp_script.cpp:can_instantiate()` attempted to locate the class definition associated with `res://Scripts/Scenes/DesignLabWorld.cs`. Because the compiled binary assembly did not match the modified script metadata or was unindexed, Godot threw: `ERROR: Cannot instantiate C# script because the associated class could not be found. Script: 'res://Scripts/Scenes/DesignLabWorld.cs'.`
+2. **Missing Pre-Build Gate in Standalone Batch Launchers:**
+   - While `run_game.bat` and `run_design_lab.bat` had built-in `dotnet build` verification, individual scenario batch files were written as bare engine calls, assuming the user had manually built inside an IDE or editor beforehand.
+
+#### B. Key Lessons Learned
+1. **Never Launch Godot Mono Without Pre-Compilation:** Godot Mono does NOT automatically compile C# code when launched directly via standalone executable and `--path`. It strictly expects pre-built assemblies in `.godot/mono/temp/bin/Debug/`.
+2. **Batch Files Must Be Self-Healing:** Every launcher must verify and build the C# presentation solution with `--no-restore` before launching the engine. If compilation fails, it must pause and display the compiler error immediately.
+3. **Automated Architectural Enforcement:** Batch scripts must be asserted by unit tests so that forgotten pre-build steps cannot be reintroduced.
+
+#### C. Permanent Prevention System Enacted
+1. **Unified Pre-Build Step in All 21 Batch Launchers:**
+   - Every single `Launch_*.bat` in the repository now builds `Chimera.Presentation.Godot.csproj` before invoking Godot, ensuring the assembly is always 100% synchronized.
+2. **Automated Unit Test Invariant:**
+   - Added `AllBatchLaunchersMustIncludePreBuildValidation` to `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, ensuring 100% of batch launchers maintain pre-build verification.
 
