@@ -121,7 +121,7 @@ Get-ChildItem -Path $stagingDir -Recurse -Filter "*.gdshader" | Where-Object {
 Write-Host "  [OK] Synced presentation and staging shaders" -ForegroundColor Green
 
 # 6. Sync Proving Ground & Viewer Scenes and Scripts from Staging
-$sceneScriptFilters = @("*ProvingGround.cs", "*AssetViewer.cs", "*Viewer.cs")
+$sceneScriptFilters = @("*ProvingGround.cs", "*AssetViewer.cs", "*Viewer.cs", "*LabWorld.cs")
 foreach ($filter in $sceneScriptFilters) {
     Get-ChildItem -Path $stagingDir -Recurse -Filter $filter | Where-Object {
         $_.FullName -notmatch "_LabPresentationSandbox"
@@ -139,12 +139,16 @@ foreach ($filter in $sceneTscnFilters) {
     }
 }
 
-# Also sync MinecraftCommandChat.cs from Presentation UI
+# Also sync MinecraftCommandChat.cs and PixelArtToolIconGenerator.cs from Presentation UI
 $mainChat = Join-Path $mainPresDir "Scripts\UI\MinecraftCommandChat.cs"
+$mainIconGen = Join-Path $mainPresDir "Scripts\UI\PixelArtToolIconGenerator.cs"
 $sandboxUI = Join-Path $sandboxDir "Scripts\UI"
 if (-not (Test-Path $sandboxUI)) { New-Item -ItemType Directory -Path $sandboxUI -Force | Out-Null }
 if (Test-Path $mainChat) {
     Copy-Item -Path $mainChat -Destination (Join-Path $sandboxUI "MinecraftCommandChat.cs") -Force
+}
+if (Test-Path $mainIconGen) {
+    Copy-Item -Path $mainIconGen -Destination (Join-Path $sandboxUI "PixelArtToolIconGenerator.cs") -Force
 }
 Write-Host "  [OK] Synced staging scenes, MinecraftCommandChat and ProvingGround/Viewer scripts" -ForegroundColor Green
 
