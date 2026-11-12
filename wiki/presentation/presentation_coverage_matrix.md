@@ -26,8 +26,8 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 22
-    "🟡 Core Ready (Presentation Hook In Flight)" : 3
+    "🟢 Fully Rendered & Verified" : 28
+    "🟡 Core Ready (Presentation Hook In Flight)" : 0
     "⚪ Simulation Staged / Planned" : 2
 ```
 
@@ -50,8 +50,15 @@ pie title Presentation Actualization Status
 | **Z-Level Cutaway Slicing & Bayer Dither** | `VoxelWorld.cs` | `voxel_terrain.gdshader`, `MainWorld.cs` | 🟢 Fully Rendered | Dynamic surface-calibrated GPU discard slicing (`u_slice_y`, `Q/E`) and 4x4 Bayer ray-tube dither dissolve. |
 | **Infinite Minecraft-Scale Chunk Streaming** | `VoxelChunkStreamer.cs`, `VoxelWorld.cs` | `VoxelWorldPresentation.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Worker-thread chunk load/unload, object pooling, nearest-first priority, and 108,889+ quads rendered. |
 | **Main Menu & Hybrid UI Architecture** | `WorldConfig.cs` | `MainMenu.cs`, `CreativeInventoryMenu.cs`, `HeroInventoryMenu.cs`, `ArchitectMenu.cs` | 🟢 Fully Rendered | Seed creator, Survival/Creative toggle, [E] Creative Palette / 27-slot Hero Backpack + DF Wound Doll, and [Tab] Architect Dock. |
-| **Sim-Item Archetype Registry & Micro-Voxel Catalog** | `SimItemArchetypeRegistry.cs`, `SimItemOwnershipEngine.cs` | `MicroVoxelItemCatalog.cs`, `TactileHotbarHud.cs`, `ItemViewerGalleryModal.cs` | 🟢 Fully Rendered | 55 unmanaged item archetypes paired with discrete micro-voxel topology, 32x32 pixel art icons, dynamic tip-sharpening mass wear, and 100% bidirectional parity gate. |
+| **Sim-Item Archetype Registry & Micro-Voxel Catalog** | `SimItemArchetypeRegistry.cs`, `SimItemOwnershipEngine.cs` | `MicroVoxelItemCatalog.cs`, `TactileHotbarHud.cs`, `ItemViewerGalleryModal.cs`, `HeroFirstPersonArmNode3D.cs` | 🟢 Fully Rendered | 55 unmanaged item archetypes paired with discrete micro-voxel topology, 32x32 pixel art icons, dynamic tip-sharpening mass wear, 5-class kinematic swing poses, Mode [3] surface-conforming 3D Gaussian Splat sheen overlay, and 100% bidirectional parity gate. |
 | **Minecraft-Style Command Chat Engine** | `MinecraftCommandChat.cs` | `MasterSpecimenHub.cs`, `MainWorld.cs` | 🟢 Fully Rendered | In-game command chat (`[T]` / `[/]`) routing simulation overrides (`/focus`, `/surge`, `/morph`, `/spore`, `/steam`, `/light`) without polluting character locomotion keys. |
+| **Seed Cartographer & Landmark Pre-Cache** | `GeologicalFormationScanner.cs`, `VoxelChunkStreamer.cs` | `tools/ChimeraCartographer`, `cartographer.html`, `MainWorld.cs` | 🟢 Fully Rendered | Scans 32x32 chunks in <50ms, clusters contiguous lakes, exposes 3-tier DF cavern X-ray & Z-slices, Runic Waypoint Beacons, and registers high-relief landmarks for background chunk pre-caching. |
+| **Far-LOD Horizon Mountain Impostors** | `HorizonMountainEvaluator.cs` | `HorizonMountainImpostorRenderer.cs`, `horizon_mountain.gdshader` | 🟢 Fully Rendered | 1-draw-call `MultiMeshInstance3D` projecting distant mountain peaks up to 600m beyond the 8-chunk voxel boundary with 4x4 Bayer dither cross-fade and Rayleigh/Mie atmospheric haze. |
+| **Tactical Radar Mini-Map & Cavern Sonar HUD** | `MiniMapElevationSampler.cs`, `SubterraneanFogOfWarEngine.cs` | `MiniMapHudNode2D.cs`, `MainWorld.cs` | 🟢 Fully Rendered | 0-alloc RGBA span radar in top-right HUD; auto-switches between Surface Topography and 3-tier Subterranean Cavern Sonar, masks unexplored Fog-of-War chunks, and tracks `[M]` toggle / `[N]` zoom (32m/64m/128m). |
+| **Universal 19-Species Tree Growth & Arboretum** | `UniversalTreeSpeciesId.cs`, `ProceduralTreeGrowthEngine.cs` | `TreeArboretumProvingGround.cs`, `MainWorld.cs` | 🟢 Fully Rendered | 19 canonical species across DF, MC, RimWorld with substrate moisture/silt sensitivity, sky-down headroom clearance, and discrete micro-voxel foliage quads. |
+| **Commander Holographic Blueprint Projector** | `StructureBlueprint.cs`, `BlueprintCatalog.cs` | `HolographicBlueprintProjector.cs`, `ArchitectMenu.cs` | 🟢 Fully Rendered | Translucent glowing cyan (`#00e5ff`) 3D hologram projection conforming to discrete voxels with 90° rotation (`[R]`), footprint collision, and instant voxel stamping. |
+| **Subterranean Troglodyte AI & Flood Evacuation** | `TroglodyteKinematics.cs`, `TroglodyteState.cs`, `TroglodyteSensoryEvaluator.cs` | `TroglodyteVoxelRigNode.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Cavern Layer 1 wild troglodytes with autonomous Tower Cap trunk climbing, canopy nesting, channel swimming, and dynamic in-situ voxel floodwater detection triggering emergent evacuation into high canopies. |
+| **Agent Gravity Grounding & Anti-Ghost Kinematics** | `AgentGravityGrounding.cs`, `AabbVoxelCollider.cs` | `HumanoidVoxelRigNode.cs`, `TroglodyteVoxelRigNode.cs` | 🟢 Fully Rendered | Downward gravitational acceleration ($g = 9.81\text{ m/s}^2$) with swept AABB obstacle elevation and footing clearance, eliminating floating/flying actors. |
 
 ---
 
@@ -68,7 +75,7 @@ pie title Presentation Actualization Status
 | **Thermodynamics & Heat Diffusion** | `DfThermodynamicsEngine.cs` | `voxel_terrain.gdshader` (Emission) | 🟢 Fully Rendered | Thermal radiance and incandescent glow active in shader. |
 | **Tissue Anatomy & Severed Limb Gibs** | `DfBodyPartAnatomy.cs`, `DfAnatomicalDamageEvaluator.cs`, `SeveredLimbRenderEvent` | `HumanoidVoxelRigNode.cs`, `SeveredVoxelLimbNode.cs`, `severed_tissue_cap.gdshader` | 🟢 Fully Rendered | Procedural contact combat IK, dismemberment unparenting, and concentric tissue cap shader active. |
 | **Atmospheric Weather & Precipitations** | `DfAtmosphericWeatherEngine.cs`, `DfAtmosphericCell.cs` | `GPUParticles3D` (`_weatherParticles`), `[T]` Cycle Toggle | 🟢 Fully Rendered | 60Hz weather engine projected into `WorldRenderSnapshot.Environment`; Rain, Snow, Blood Rain, and Thrilling Sludge. |
-| **Rotational Power Grids & Minecarts** | `DfMechanicalPowerGrid.cs`, `DfMinecart.cs`, `DfMinecartKinematicsEngine.cs` | Presentation Node Pending | 🟡 Core Ready | 3D swept AABB entity collisions, momentum transfer, vertical ragdoll loft, and voxel obstacle rebound live in Core. |
+| **Rotational Power Grids & Minecarts** | `DfMechanicalPowerGrid.cs`, `DfMinecart.cs`, `DfMinecartKinematicsEngine.cs` | `MechanicalAndMinecartPresenter.cs`, `MainWorld.cs` | 🟢 Fully Rendered | 8-paddle oak/iron waterwheel, interlocking brass gear assembly with clutch toggle, Archimedes screw pump, 3D rail circuit, and forged iron minecart with 60Hz kinematics & gold/magma ore payload. |
 
 ---
 
@@ -80,7 +87,7 @@ pie title Presentation Actualization Status
 | **3D Need-Driven & Architect Job Driver** | `PawnJobDriver3D.cs`, `ArchitectDesignationOrder.cs` | `MainWorld.cs` (60Hz Worker Loop), `ArchitectMenu.cs` | 🟢 Fully Rendered | Colonist autonomously walks between dining table, bed, shrine, and executes Commander Architect orders (`MineVoxel`, `ClearSilt`, `FellFlora`, `SmoothRock`, `ConstructStructure`). |
 | **Compound Voxel Humanoid Rig** | `PawnVoxelRigDescriptor.cs` | `HumanoidVoxelRigNode.cs` | 🟢 Fully Rendered | 6 articulated cuboid boxes with shoulder/hip procedural swings. |
 | **Procedural Contact IK & Dismemberment** | `WorldRenderSnapshot.cs`, `DfAnatomicalDamageEvaluator.cs` | `ProceduralContactIkSolver.cs`, `HumanoidVoxelRigNode.cs`, `SeveredVoxelLimbNode.cs` | 🟢 Fully Rendered | Two-bone analytical IK for hands, cranial/jaw bite aiming to defender sockets, dynamic unparenting with swept AABB tumbling. |
-| **Runic Grafts & Fantasy Alchemy** | `RunicAugmentationRegistry.cs`, `FantasyAlchemicalRegistry.cs` | Rig Shader & Telemetry | 🟡 Core Ready | Efficiency multipliers and 2-compartment pharmacokinetics live in Core; visual graft models staged. |
+| **Runic Grafts & Fantasy Alchemy** | `RunicAugmentationRegistry.cs`, `FantasyAlchemicalRegistry.cs` | `HumanoidVoxelRigNode.cs`, `VoxelWorldPresentation.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Dwarven Clockwork Arm, Mythril Runic Spine dorsal brace, faceted Dragon-Eye wyrm jewel, and 2-compartment pharmacokinetic `C_p(t)` telemetry live on 3D humanoid rigs. |
 
 ---
 
@@ -93,7 +100,7 @@ pie title Presentation Actualization Status
 | **Animal Natural Disaster Sensing (Anti-Den)** | `VoxelPathfinder.cs`, `ZeroAllocPathfinderSteering.cs` | Creature Capsule Transforms | 🟢 Fully Rendered | Creatures dynamically sense hazard gradients: rising floods trigger steering toward high ground ($\nabla Y$); cave-in tremors trigger evacuating overhangs. Mandatory den saves excluded. |
 | **3D VoxelPathfinder Waypoint Steering** | `VoxelPathfinder.cs`, `ZeroAllocPathfinderSteering.cs` | Creature Capsule Transforms | 🟢 Fully Rendered | Creatures navigate around cliffs, obstacles, and up 1-block steps. |
 | **Segmented Creature Verlet Ragdoll** | `SegmentedCreatureVoxelRigNode.cs` | Godot 3D Multi-Chunk Rig | 🟢 Fully Rendered | Derives segment yaw/pitch from adjacent body chunks. |
-| **Dropbug, Centipede, Vulture & Scavenger** | `DropbugAmbushEngine.cs`, `CentipedeKinematicsEngine.cs`, `VultureAerodynamicsEngine.cs` | Specialized Multi-Limb Rigs Pending | 🟡 Core Ready | Parabolic ambush, bi-directional electrocution, harpoons, and tribal karma ballistics verified in Core. |
+| **Dropbug, Centipede, Vulture & Scavenger** | `DropbugAmbushEngine.cs`, `CentipedeKinematicsEngine.cs`, `VultureKinematicsAndHarpoonEngine.cs`, `ScavengerTribeAndBallisticsEngine.cs` | `ApexCavernEcologyPresenter.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Specialized multi-limb 3D voxel rigs for inverted ceiling Dropbugs, 8-segment bi-directional electro-Centipedes, 1.5Hz flapping King Vultures with twin harpoons, and antlered Scavenger tribes. |
 
 ---
 
