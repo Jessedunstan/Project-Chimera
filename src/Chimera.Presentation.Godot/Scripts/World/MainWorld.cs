@@ -94,6 +94,7 @@ public partial class MainWorld : Node3D
 
     // Ecology & Hazard Simulation components
     private HorizonMountainImpostorRenderer? _horizonImpostorRenderer;
+    private HorizonTerrainSkirtRenderer? _horizonSkirtRenderer;
     private EnvironmentalHazardCycle _hazardCycle = null!;
     private ShelterEvacuationController _evacuationController = null!;
     private EcologyRealizer _ecologyRealizer = null!;
@@ -312,6 +313,10 @@ public partial class MainWorld : Node3D
 
         _horizonImpostorRenderer = new HorizonMountainImpostorRenderer();
         AddChild(_horizonImpostorRenderer);
+
+        _horizonSkirtRenderer = new HorizonTerrainSkirtRenderer();
+        _horizonSkirtRenderer.Configure(_stratigraphy, _config.RenderDistanceChunks, _config.WaterSeaLevelY);
+        AddChild(_horizonSkirtRenderer);
 
         // Asynchronously scan immediate region for geological formations to populate predictive landmark pre-cache
         Task.Run(() =>
@@ -2620,6 +2625,7 @@ public partial class MainWorld : Node3D
             }
             _streamingCenterChunkX = (int)MathF.Floor(centerPos.X / 16.0f);
             _streamingCenterChunkZ = (int)MathF.Floor(centerPos.Z / 16.0f);
+            _horizonSkirtRenderer?.UpdateCenter(centerPos);
         }
 
         // Dynamic Horizon Distance Fog to smoothly blend chunk perimeter into skybox
@@ -2636,8 +2642,11 @@ public partial class MainWorld : Node3D
             }
             else
             {
-                _worldEnvironment.Environment.FogDensity = 0.0010f;
-                _worldEnvironment.Environment.FogSkyAffect = 0.25f;
+                // Hero mode: fog must swallow the chunk-radius boundary (~128m) so terrain meets the horizon haze instead of cutting off into sky.
+                _worldEnvironment.Environment.FogEnabled = true;
+                _worldEnvironment.Environment.FogLightColor = new Color(0.70f, 0.80f, 0.90f);
+                _worldEnvironment.Environment.FogDensity = 0.0042f;
+                _worldEnvironment.Environment.FogSkyAffect = 0.55f;
             }
         }
 

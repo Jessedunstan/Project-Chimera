@@ -31,7 +31,7 @@ public partial class VoxelWorldPresentation : Node3D
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
 
     /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
-    public int MaxGpuUploadsPerFrame { get; set; } = 3;
+    public int MaxGpuUploadsPerFrame { get; set; } = 6;
 
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
     public int PendingMeshUploadCount => _pendingMeshUploadQueue.Count;
