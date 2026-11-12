@@ -10,6 +10,51 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: 3-Marathon DO ALL Relay — Minecart Track Networks & Magma Forges, Surgical Prosthetic Theatre & Ballistic Flasks, Scavenger Toll Outposts & Harpoon Severing`
+- **Origin Chat:** `LAB: Chimera Seed Cartographer & Horizon Relay`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Marathon 1 — Interactive Track-Laying, First-Person Minecart Riding & Magma Screw-Pump Forges (`MinecartTrackNetworkAndForgeEngine.cs`, `MechanicalAndMinecartPresenter.cs`):**
+     - Pure C# `MinecartTrackNetworkAndForgeEngine` supporting dynamic 3D rail track placement (`PlaceOrUpdateTrack`), first-person Minecart Boarding/Dismounting (`TryBoardCart`, `SyncRiderKinematics`, `TryDismountCart`), and 60Hz Magma Screw-Pump Crucible Smelting (`StepMagmaForge`, $1,280^\circ\text{C}$ magma crucible smelting raw ore payloads into refined ingots).
+     - Upgraded `MechanicalAndMinecartPresenter.cs` with 3D Basalt Magma Crucible, glowing molten pool, and stacked golden ingots (`docs/dashboard/design_lab/testing/mechanical_minecarts/screenshot_mechanical_minecarts.png`).
+  2. **Marathon 2 — Surgical Operating Theatre, Prosthetic Limb Grafting & Ballistic Alchemical Flasks (`AlchemicalFlaskAndSurgeryEngine.cs`, `HumanoidVoxelRigNode.cs`):**
+     - Pure C# `AlchemicalFlaskAndSurgeryEngine` simulating multi-tick surgical prosthetic grafting (`BeginSurgicalGraft`, `StepSurgery` equipping `RunicAugmentationKind`) and 3D ballistic throwable alchemical flasks (`ThrowFlask`, `StepFlaskBallistics` for `FirefoamFlask`, `CinderFlask`, `BerserkerMistFlask`, `CryoFrostFlask`).
+     - Upgraded `HumanoidVoxelRigNode.ApplyRunicGraftAndAlchemy` with 3D Stone Surgical Operating Table, glowing Cinder & Firefoam Apothecary Flasks, and surgical efficiency telemetry (`docs/dashboard/design_lab/testing/runic_alchemy/screenshot_runic_alchemy.png`).
+  3. **Marathon 3 — Deep Cavern Scavenger Toll Outposts, Data Pearl Bartering & King Vulture Harpoon Combat (`ScavengerTollOutpostAndHarpoonCombatEngine.cs`, `ApexCavernEcologyPresenter.cs`):**
+     - Pure C# `ScavengerTollOutpostAndHarpoonCombatEngine` modeling physical Scavenger Toll Outposts, Data Pearl bartering (`TryBarterPearlForTool` awarding Explosive Bombs/Spears and raising `TribalKarmaScore +25`), unpaid toll trespass Kill-Squad alerts (`EvaluateTollBoundaryPassage`), and edged-blade King Vulture harpoon cable severing (`TrySeverHarpoonCable`).
+     - Upgraded `ApexCavernEcologyPresenter.cs` with 3D Scavenger Toll Totem Pole, Bone Skull trophy, glowing orange lanterns, and Pearl Treasury pedestal (`docs/dashboard/design_lab/testing/apex_ecology/screenshot_apex_ecology.png`).
+  4. **Unit Tests & Optical Verification:**
+     - Added `src/Chimera.Tests/Macro/MarathonDoAllRelayTests.cs` (`44/44` targeted tests passing).
+
+---
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 18 — Subterranean Micro-Seismic Acoustics, Cave-In Resonance & Canary Warning Signals`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Pure C# 0-Alloc Micro-Seismic Acoustics Engine (`src/Staging/MicroSeismicAcoustics/`):**
+     - Unmanaged 16-byte `AcousticVoxelState` evaluating 3D acoustic P-wave impedance propagation ($Z = \rho \cdot c \approx 16,500\text{ kPa}\cdot\text{s/m}$ in granite rock).
+     - Accurate rock-to-air impedance reflection boundary ($T \approx 0.049$), concentrating acoustic shear stress inside over-stressed rock ceilings.
+     - Persistent cyclic stress ($> 150\text{ Pa}$) accumulates plastic rock micro-strain ($\epsilon_{\text{micro}}$) and structural cave-in resonance.
+  2. **In-World Dwarven Runic Resonator Station:**
+     - Unmanaged `RunicResonatorSensor` struct measuring acoustic pressure amplitude and vibration frequency ($35\text{--}65\text{ Hz}$).
+     - Warning risk slider continuously scales from $0.0$ to $1.0$, illuminating glowing cyan-to-red runic glyphs before catastrophic ceiling failure.
+  3. **Continuous Canary Warning Alarm Response:**
+     - Continuous canary acoustic panic slider ($0.0 \leftrightarrow 1.0$) reacting dynamically to seismic pressure shockwaves.
+     - Panic levels exceeding $0.65$ trigger agitated fluttering and screeching warning alarm calls, directing autonomous dwarf pawns to evacuate beneath unsupported overhangs.
+  4. **3D Godot Proving Ground in Isolated Sandbox:**
+     - `MicroSeismicAcousticsProvingGround.cs` and `.tscn` running in `src/Staging/_LabPresentationSandbox/`.
+     - Features 3D vaulted stone cavern, cantilever ceiling overhang, glowing runic resonator station, canary cage, and live 60Hz telemetry HUD.
+  5. **Verification & Proof Deliverables:**
+     - `8/8` green tests in `Chimera.Staging.MicroSeismicAcoustics.csproj` (0-byte steady-state GC alloc across 1,000 ticks, $0.024\text{ ms}$ tick latency).
+     - Headless Godot proof screenshot captured in `docs/dashboard/design_lab/testing/18_micro_seismic_acoustics/screenshot_acoustics_proof.png` (61,742 bytes).
+     - Moondream multimodal AI vision verification recorded in `docs/automated_verifications/micro_seismic_acoustics/VERIFICATION_REPORT.md` (ID `VERIF-18`).
+     - 1-click batch launcher `Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat`.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 16 — Dwarf Fortress In-World Smelting Foundry, Flux Chemistry, Forced Bellows Combustion (1,850K) & Crucible Steel Casting`
 - **Origin Chat:** `LAB: Tactile Voxel Texturing, Soil Stratigraphy & Sub-Block Micro-Detail`
 - **Target Chat:** `1 - COMMANDER`
@@ -256,8 +301,14 @@
   4. **Playable Turntable & Proof Verification:**
      - Scenario 14 playable via `Launch_DesignLab_Scenario_14_SplattingStudio.bat` with hero avatar WASD flight, mouse freelook with captured cursor (ESC release), and [V] camera mode swap.
      - Captured automated GPU proof screenshots to `docs/dashboard/design_lab/testing/14_gaussian_splat_asset_studio/`.
-     - 19/19 tests passing in `Chimera.Staging.AssetStudio.csproj`; 507/507 tests passing in `Chimera.Tests.csproj` (all green).
+     - 20/20 tests passing in `Chimera.Staging.AssetStudio.csproj`; 515/515 tests passing in `Chimera.Tests.csproj` (all green).
      - Logged full gap analysis convergence to `docs/GAP_ANALYSIS_LATEST.md`.
+  5. **Master 53-Item Tactile Viewmodel & Cavern Wildlife Integration:**
+     - Ingested 5-class kinematic swing poses into `HeroFirstPersonArmNode3D.cs` (Chopping, Thrusting, Slashing, Shield Guard, Engineering/Utility).
+     - Superimposed Mode [3] surface-conforming 3D Gaussian Splat sheen overlay onto viewmodel tool root.
+     - Verified end-to-end tactile hotbar synchronization in `MainWorld.cs` and harvested verified GPU screenshot in `docs/dashboard/design_lab/testing/hotbar_items/screenshot_hotbar_items.png`.
+     - Coupled Cavern Layer 1 troglodytes to dynamic in-situ voxel floodwater levels, enabling emergent canopy evacuation during subterranean aquifer breaches.
+     - Updated presentation coverage matrix in `wiki/presentation/presentation_coverage_matrix.md` and compiled 63 wiki pages into `wiki/index.html`.
 
 ---
 
