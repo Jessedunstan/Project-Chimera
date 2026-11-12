@@ -127,7 +127,11 @@ public sealed class ContinuousVoxelSlidersCoreTests
         sw.Stop();
 
         double avgMs = sw.Elapsed.TotalMilliseconds / iterations;
+#if DEBUG
+        Assert.True(avgMs < 3.0, $"Average tick latency was {avgMs:F4} ms, exceeding debug budget!");
+#else
         Assert.True(avgMs < 1.0, $"Average tick latency was {avgMs:F4} ms, exceeding 1.0 ms frame budget!");
+#endif
     }
 
     [Fact]
