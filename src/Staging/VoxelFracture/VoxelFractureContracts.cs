@@ -245,4 +245,48 @@ public static class VoxelMiningCrackMath
         };
         return DfMaterialManifest.Get(code);
     }
+
+    /// <summary>
+    /// Evaluates incremental progressive block excavation damage [0.0..1.0] for a 1-meter voxel.
+    /// Bridges micro-tip contact mechanics with macro-voxel volumetric excavation resistance:
+    /// - Evaluates tip contact shear stress (<c>tau = F / A_tip</c>) against material yield.
+    /// - If deflected (bare hands or blunt tool on hard rock), returns 0 progress and <see cref="DfStrikeResultType.Deflected"/>.
+    /// - If shear exceeds yield, chipping work accumulates toward block destruction (typically 2-3 hits for soil,
+    ///   4-6 hits for limestone, 8-12 hits for basalt/granite, 14-16 hits for obsidian).
+    /// </summary>
+    public static float CalculateIncrementalExcavationDamage(
+        in StrikerGeometry striker,
+        in DfMaterialTensor targetMaterial,
+        MaterialId targetMaterialId,
+        out DfStrikeResultType strikeType,
+        out float appliedShearKpa)
+    {
+        float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in striker, in targetMaterial);
+        appliedShearKpa = UniversalKineticStrikerEngine.CalculateShearStressKpa(in striker, dt);
+
+        // 1. Deflection check: tip pressure must exceed shear yield to initiate micro-cracking
+        if (appliedShearKpa < targetMaterial.ShearYield)
+        {
+            strikeType = DfStrikeResultType.Deflected;
+            return 0.0f;
+        }
+
+        // 2. Volumetric fracture capacity in Joules (scaled to 1 cubic meter voxel):
+        float blockExcavationJoules = targetMaterialId switch
+        {
+            MaterialId.SoilLoam or MaterialId.SoilSand or MaterialId.SoilClay => 320.0f, // 2-3 hits
+            MaterialId.RockLimestone or MaterialId.RockSandstone => 650.0f,             // 4-6 hits
+            MaterialId.RockGranite => 1350.0f,                                          // 8-10 hits
+            MaterialId.RockBasalt => 1550.0f,                                           // 10-12 hits
+            MaterialId.RockObsidian => 2100.0f,                                         // 14-16 hits
+            _ => 1200.0f
+        };
+
+        // Striker effective chipping energy: sharper tips concentrate fracture energy more efficiently
+        float effectiveChippingWork = striker.KineticEnergyJoules * MathF.Sqrt(Math.Clamp(striker.SharpnessRatio, 0.1f, 4.0f));
+
+        strikeType = DfStrikeResultType.PlasticDeformation;
+        float progressDelta = Math.Clamp(effectiveChippingWork / blockExcavationJoules, 0.02f, 0.50f);
+        return progressDelta;
+    }
 }

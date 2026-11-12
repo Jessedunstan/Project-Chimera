@@ -44,3 +44,22 @@ dotnet run --project tools/ChimeraCartographer/ChimeraCartographer.csproj -- --s
 ## 3. PowerShell & Desktop 1-Click Launchers
 - Root batch launcher: `run_cartographer.bat`
 - PowerShell wrapper: `.\scripts\scan_chimera_seed.ps1 -Seed 1337 -Radius 16 -Find all -Gui`
+- **Agent Testbed Finder (`scripts/find_formation.ps1`)**:
+  - Used by swarm chats (`COMMANDER`, `DESIGN LAB`, `SKILL UP`) to instantly locate test coordinates in any seed:
+  ```powershell
+  # Find 10 nearest canyons near (0, 0)
+  powershell -File scripts/find_formation.ps1 -Type Canyon -Near "0,0" -Seed 1337
+
+  # Find deep lakes with minimum relief
+  powershell -File scripts/find_formation.ps1 -Type Lake -MinRelief 8 -Seed 1337
+
+  # Find adamantine spires or mountain peaks
+  powershell -File scripts/find_formation.ps1 -Type Spire -Seed 1337
+  ```
+  - Outputs ready-to-paste Godot spawn vectors: `new Vector3(x, y, z)` for test scenarios.
+
+## 4. Interactive Web UI (`docs/dashboard/cartographer.html`)
+- **Dynamic Seed Testing**: Type any seed in the top input and press Enter or click **"🔍 Scan"**. Click **"🎲"** for random seeds.
+- **Scroll & Pan Controls**: Use WASD, Arrow keys, the on-screen Pan Pad (◀, ▶, ▲, ▼), or mouse drag to pan smoothly across the map. Mouse wheel zooms anchored to cursor.
+- **Lake Clustering**: Multiple water chunks belonging to the same contiguous lake are automatically clustered into a single, prominent lake badge at the deepest basin.
+- **1-Click Copy**: Click "📋 Copy Vector3" on any card to copy `new Vector3(X, Y, Z)` to clipboard. Click "🎯 Focus Map" to center the viewport on that formation.

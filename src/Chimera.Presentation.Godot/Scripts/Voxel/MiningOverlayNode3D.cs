@@ -8,19 +8,19 @@ using Chimera.Staging.VoxelFracture;
 namespace Chimera.Presentation.Godot.Voxel;
 
 /// <summary>
-/// Active Godot 4 3D presentation controller for Minecraft-style progressive voxel cracking overlays
+/// Active Godot 4 3D presentation controller for progressive voxel cracking overlays
 /// with optical sub-surface parallax, acoustic-impedance strike sound synthesis (<c>c = sqrt(E / rho)</c>),
+/// anti-bleed face isolation (u_exposed_faces_mask), targeted block wireframe outline,
 /// and authentic directional rock spall particles.
-/// Consumes <see cref="VoxelMiningOverlayState"/> from <see cref="WorldRenderSnapshot"/> with zero Godot references in Core.
 /// </summary>
 public partial class MiningOverlayNode3D : Node3D
 {
-    private const float OverlayBoxScale = 1.006f; // Slightly larger than 1.0m voxel to prevent Z-fighting on greedy quads
     private const float InactiveFadeOutSeconds = 2.5f;
     private const float AudioMixRate = 22050.0f;
 
     private MeshInstance3D _crackOverlayMesh = null!;
     private ShaderMaterial _crackMaterial = null!;
+    private MeshInstance3D _selectionBoxMesh = null!;
 
     private GpuParticles3D? _rockChipParticles;
     private ParticleProcessMaterial? _rockChipProcessMat;
@@ -38,7 +38,7 @@ public partial class MiningOverlayNode3D : Node3D
     private float _decayRate = 26.0f;
     private readonly Random _rng = new(1337);
 
-    // Tracking state from 60Hz snapshot
+    // Tracking state
     private uint _lastProcessedStrikeSeq;
     private double _timeSinceLastStrikeSeconds;
     private int _currentDamageStage = -1;
@@ -47,16 +47,71 @@ public partial class MiningOverlayNode3D : Node3D
 
     public override void _Ready()
     {
+        SetupSelectionBoxMesh();
         SetupCrackOverlayMesh();
         SetupRockChipParticles();
         SetupStrikeAudioSynthesizer();
     }
 
+    private void SetupSelectionBoxMesh()
+    {
+        var im = new ImmediateMesh();
+        im.SurfaceBegin(Mesh.PrimitiveType.Lines);
+
+        Vector3[] corners = new Vector3[]
+        {
+            new(-0.501f, -0.501f, -0.501f), // 0
+            new( 0.501f, -0.501f, -0.501f), // 1
+            new( 0.501f, -0.501f,  0.501f), // 2
+            new(-0.501f, -0.501f,  0.501f), // 3
+            new(-0.501f,  0.501f, -0.501f), // 4
+            new( 0.501f,  0.501f, -0.501f), // 5
+            new( 0.501f,  0.501f,  0.501f), // 6
+            new(-0.501f,  0.501f,  0.501f), // 7
+        };
+
+        int[] edges = new int[]
+        {
+            0,1, 1,2, 2,3, 3,0, // Bottom loop
+            4,5, 5,6, 6,7, 7,4, // Top loop
+            0,4, 1,5, 2,6, 3,7  // Vertical pillars
+        };
+
+        for (int i = 0; i < edges.Length; i += 2)
+        {
+            im.SurfaceAddVertex(corners[edges[i]]);
+            im.SurfaceAddVertex(corners[edges[i + 1]]);
+        }
+
+        im.SurfaceEnd();
+
+        var lineMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.08f, 0.08f, 0.12f, 0.85f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            NoDepthTest = false,
+            RenderPriority = 6
+        };
+
+        _selectionBoxMesh = new MeshInstance3D
+        {
+            Name = "VoxelSelectionBoxMesh",
+            Mesh = im,
+            MaterialOverride = lineMat,
+            Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+
+        AddChild(_selectionBoxMesh);
+    }
+
     private void SetupCrackOverlayMesh()
     {
+        // Exact 1.0m box; micro-bias is handled by shader vertex normal offset
         var boxMesh = new BoxMesh
         {
-            Size = new Vector3(OverlayBoxScale, OverlayBoxScale, OverlayBoxScale)
+            Size = new Vector3(1.0f, 1.0f, 1.0f)
         };
 
         var shader = ResourceLoader.Exists("res://Shaders/voxel_damage_crack.gdshader")
@@ -67,7 +122,8 @@ public partial class MiningOverlayNode3D : Node3D
         {
             Shader = shader
         };
-        _crackMaterial.SetShaderParameter("u_parallax_depth", 0.055f);
+        _crackMaterial.SetShaderParameter("u_parallax_depth", 0.040f);
+        _crackMaterial.SetShaderParameter("u_exposed_faces_mask", 63);
 
         _crackOverlayMesh = new MeshInstance3D
         {
@@ -88,14 +144,14 @@ public partial class MiningOverlayNode3D : Node3D
             _rockChipProcessMat = new ParticleProcessMaterial
             {
                 EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
-                EmissionBoxExtents = new Vector3(0.28f, 0.28f, 0.28f),
+                EmissionBoxExtents = new Vector3(0.25f, 0.25f, 0.25f),
                 Direction = new Vector3(0.0f, 1.0f, 0.0f),
                 Spread = 45.0f, // Directional spall cone along surface normal
-                InitialVelocityMin = 2.8f,
-                InitialVelocityMax = 6.4f,
-                Gravity = new Vector3(0.0f, -18.0f, 0.0f),
-                ScaleMin = 0.05f,
-                ScaleMax = 0.16f,
+                InitialVelocityMin = 2.5f,
+                InitialVelocityMax = 5.5f,
+                Gravity = new Vector3(0.0f, -16.0f, 0.0f),
+                ScaleMin = 0.04f,
+                ScaleMax = 0.12f,
                 Color = new Color(0.7f, 0.58f, 0.55f, 1.0f)
             };
 
@@ -115,9 +171,9 @@ public partial class MiningOverlayNode3D : Node3D
             {
                 Name = "MiningRockChipParticles",
                 Amount = 64,
-                Lifetime = 0.65,
+                Lifetime = 0.55,
                 OneShot = true,
-                Explosiveness = 0.94f,
+                Explosiveness = 0.95f,
                 ProcessMaterial = _rockChipProcessMat,
                 DrawPass1 = chipBox,
                 Emitting = false
@@ -160,6 +216,23 @@ public partial class MiningOverlayNode3D : Node3D
     }
 
     /// <summary>
+    /// Synchronizes the targeted block wireframe selection outline position and visibility.
+    /// </summary>
+    public void SetSelectedBlock(int x, int y, int z, bool hasTarget)
+    {
+        if (_selectionBoxMesh == null) return;
+
+        if (!hasTarget)
+        {
+            _selectionBoxMesh.Visible = false;
+            return;
+        }
+
+        _selectionBoxMesh.GlobalPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+        _selectionBoxMesh.Visible = true;
+    }
+
+    /// <summary>
     /// Synchronizes the Z-slice plane height with <see cref="VoxelWorldPresentation"/>.
     /// </summary>
     public void SetSliceY(float sliceY)
@@ -168,15 +241,84 @@ public partial class MiningOverlayNode3D : Node3D
     }
 
     /// <summary>
+    /// Directly triggers a kinetic strike visual burst and updates damage overlay.
+    /// </summary>
+    public void TriggerStrike(
+        int targetX, int targetY, int targetZ,
+        Vector3 hitNormal,
+        MaterialId material,
+        float progress,
+        int exposedFacesMask,
+        DfStrikeResultType result = DfStrikeResultType.PlasticDeformation)
+    {
+        _timeSinceLastStrikeSeconds = 0.0;
+
+        // Audio
+        float c = VoxelMiningCrackMath.CalculateAcousticSpeedMs(material);
+        _strikeFundamentalHz = VoxelMiningCrackMath.CalculateStrikeFundamentalHz(c, result);
+        _strikeIsDeflected = result == DfStrikeResultType.Deflected;
+        _strikeEnvAmplitude = result == DfStrikeResultType.Shattered ? 0.95f : 0.80f;
+
+        float q = VoxelMiningCrackMath.GetMaterialAcousticQFactor(material);
+        _decayRate = Math.Clamp(180.0f / q, 12.0f, 52.0f);
+        _strikePhase1 = 0.0f;
+        _strikePhase2 = 0.0f;
+
+        // Rock spall particles
+        if (_rockChipParticles != null && _rockChipProcessMat != null)
+        {
+            var baseRgb = VoxelColorPalette.GetBaseColor(material);
+            _rockChipProcessMat.Color = new Color(baseRgb.X, baseRgb.Y, baseRgb.Z, 1.0f);
+
+            var normal = hitNormal.LengthSquared() > 0.01f ? hitNormal : Vector3.Up;
+            _rockChipProcessMat.Direction = normal;
+            _rockChipParticles.GlobalPosition = new Vector3(
+                targetX + 0.5f + normal.X * 0.52f,
+                targetY + 0.5f + normal.Y * 0.52f,
+                targetZ + 0.5f + normal.Z * 0.52f);
+
+            int count = VoxelMiningCrackMath.CalculateRockChipParticleCount(result, progress);
+            if (count > 0)
+            {
+                _rockChipParticles.Amount = Math.Max(6, count);
+                _rockChipParticles.Restart();
+                _rockChipParticles.Emitting = true;
+            }
+        }
+
+        // Cracks
+        UpdateOverlay(targetX, targetY, targetZ, progress, exposedFacesMask, result);
+    }
+
+    /// <summary>
+    /// Updates crack overlay state with anti-bleed face masking.
+    /// </summary>
+    public void UpdateOverlay(int targetX, int targetY, int targetZ, float progress, int exposedFacesMask, DfStrikeResultType result)
+    {
+        if (progress <= 0.0f || result == DfStrikeResultType.Shattered)
+        {
+            _crackOverlayMesh.Visible = false;
+            _currentDamageStage = -1;
+            return;
+        }
+
+        int stage = VoxelMiningCrackMath.CalculateDamageStage(progress);
+        _currentDamageStage = stage;
+
+        _crackOverlayMesh.GlobalPosition = new Vector3(targetX + 0.5f, targetY + 0.5f, targetZ + 0.5f);
+        _crackMaterial.SetShaderParameter("u_damage_stage", stage);
+        _crackMaterial.SetShaderParameter("u_excavation_progress", progress);
+        _crackMaterial.SetShaderParameter("u_exposed_faces_mask", exposedFacesMask != 0 ? exposedFacesMask : 63);
+        _crackOverlayMesh.Visible = true;
+    }
+
+    /// <summary>
     /// Consumes the latest <see cref="VoxelMiningOverlayState"/> from <see cref="WorldRenderSnapshot"/>
-    /// and updates the 3D cracking overlay uniform <c>u_damage_stage = clamp(int(progress * 10.0), 0, 9)</c>,
-    /// triggers acoustic-impedance strike sound synthesis, and emits paletted directional rock spall particles.
     /// </summary>
     public void UpdateFromSnapshot(in VoxelMiningOverlayState state, double deltaSeconds)
     {
         _timeSinceLastStrikeSeconds += deltaSeconds;
 
-        // 1. Check if a new kinetic strike occurred on the simulation worker thread
         if (state.StrikeSequenceNumber != _lastProcessedStrikeSeq && state.StrikeSequenceNumber > 0)
         {
             _lastProcessedStrikeSeq = state.StrikeSequenceNumber;
@@ -186,7 +328,6 @@ public partial class MiningOverlayNode3D : Node3D
             TriggerRockChipParticles(in state);
         }
 
-        // 2. Update 3D Crack Overlay visibility & shader stage uniform
         if (!state.HasActiveTarget || state.ExcavationProgress <= 0.0f || state.StrikeResult == DfStrikeResultType.Shattered)
         {
             _crackOverlayMesh.Visible = false;
@@ -194,7 +335,6 @@ public partial class MiningOverlayNode3D : Node3D
         }
         else if (_timeSinceLastStrikeSeconds > InactiveFadeOutSeconds && state.ResidualStrain6Bit == 0)
         {
-            // Decay overlay if mining stops and no persistent plastic strain remains
             _crackOverlayMesh.Visible = false;
             _currentDamageStage = -1;
         }
@@ -210,10 +350,10 @@ public partial class MiningOverlayNode3D : Node3D
 
             _crackMaterial.SetShaderParameter("u_damage_stage", stage);
             _crackMaterial.SetShaderParameter("u_excavation_progress", state.ExcavationProgress);
+            _crackMaterial.SetShaderParameter("u_exposed_faces_mask", 63);
             _crackOverlayMesh.Visible = true;
         }
 
-        // 3. Push audio frames every _Process tick (including zero-starvation silence when idle)
         PumpStrikeAudioBuffer();
     }
 
@@ -227,7 +367,6 @@ public partial class MiningOverlayNode3D : Node3D
         _strikeIsDeflected = state.StrikeResult == DfStrikeResultType.Deflected;
         _strikeEnvAmplitude = state.StrikeResult == DfStrikeResultType.Shattered ? 0.95f : 0.80f;
 
-        // Acoustic Q factor damping: soft soil decays very fast (decayRate ~ 48), adamantine/granite rings (decayRate ~ 16)
         float q = VoxelMiningCrackMath.GetMaterialAcousticQFactor(state.TargetMaterial);
         _decayRate = Math.Clamp(180.0f / q, 12.0f, 52.0f);
 
@@ -237,10 +376,7 @@ public partial class MiningOverlayNode3D : Node3D
 
     private void TriggerRockChipParticles(in VoxelMiningOverlayState state)
     {
-        if (_rockChipParticles == null || _rockChipProcessMat == null)
-        {
-            return;
-        }
+        if (_rockChipParticles == null || _rockChipProcessMat == null) return;
 
         var baseRgb = VoxelColorPalette.GetBaseColor(state.TargetMaterial);
         _rockChipProcessMat.Color = new Color(baseRgb.X, baseRgb.Y, baseRgb.Z, 1.0f);
@@ -249,7 +385,6 @@ public partial class MiningOverlayNode3D : Node3D
             ? new Vector3(state.HitNormal.X, state.HitNormal.Y, state.HitNormal.Z)
             : Vector3.Up;
 
-        // Directional spall cone ejected along impact normal
         _rockChipProcessMat.Direction = normal;
         _rockChipParticles.GlobalPosition = new Vector3(
             state.TargetX + 0.5f + normal.X * 0.52f,
@@ -259,7 +394,7 @@ public partial class MiningOverlayNode3D : Node3D
         int count = VoxelMiningCrackMath.CalculateRockChipParticleCount(state.StrikeResult, state.ExcavationProgress);
         if (count > 0)
         {
-            _rockChipParticles.Amount = Math.Max(4, count);
+            _rockChipParticles.Amount = Math.Max(6, count);
             _rockChipParticles.Restart();
             _rockChipParticles.Emitting = true;
         }
@@ -267,10 +402,7 @@ public partial class MiningOverlayNode3D : Node3D
 
     private void PumpStrikeAudioBuffer()
     {
-        if (_strikeAudioPlayback == null)
-        {
-            return;
-        }
+        if (_strikeAudioPlayback == null) return;
 
         int frames = _strikeAudioPlayback.GetFramesAvailable();
         for (int i = 0; i < frames; i++)
@@ -279,13 +411,10 @@ public partial class MiningOverlayNode3D : Node3D
             {
                 float dt = 1.0f / AudioMixRate;
                 _strikePhase1 += 2.0f * MathF.PI * _strikeFundamentalHz * dt;
-                // Inharmonic modal overtone (2.76x for rigid bar/rock impact resonance)
                 _strikePhase2 += 2.0f * MathF.PI * (_strikeFundamentalHz * 2.756f) * dt;
 
                 float modal = MathF.Sin(_strikePhase1) * 0.65f + MathF.Sin(_strikePhase2) * 0.35f;
                 float burstNoise = (float)(_rng.NextDouble() * 2.0 - 1.0);
-
-                // Deflected strikes ring longer with less broadband crunch; shattering strikes have heavy rock crunch
                 float noiseWeight = _strikeIsDeflected ? 0.12f : 0.42f;
 
                 float sample = (modal * (1.0f - noiseWeight) + burstNoise * noiseWeight) * _strikeEnvAmplitude * 0.45f;
@@ -296,9 +425,14 @@ public partial class MiningOverlayNode3D : Node3D
             else
             {
                 _strikeEnvAmplitude = 0.0f;
-                // Zero-starvation watchdog: push silent frames so WASAPI never underruns
                 _strikeAudioPlayback.PushFrame(Vector2.Zero);
             }
         }
+    }
+
+    public override void _Process(double delta)
+    {
+        _timeSinceLastStrikeSeconds += delta;
+        PumpStrikeAudioBuffer();
     }
 }

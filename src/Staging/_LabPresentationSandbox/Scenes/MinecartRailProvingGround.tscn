@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://bchimeraminecart_rail_network"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/MinecartRailProvingGround.cs" id="1_minecart_rail"]
+
+[node name="MinecartRailProvingGround" type="Node3D"]
+script = ExtResource("1_minecart_rail")

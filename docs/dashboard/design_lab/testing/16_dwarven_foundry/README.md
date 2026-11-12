@@ -36,6 +36,11 @@ Forced bellows aeration burns off excess dissolved carbon:
 $$\text{C}_{\text{dissolved}} + \text{O}_2 \longrightarrow \text{CO}_2$$
 Dropping carbon from $4.0\%$ down to $0.4\% - 1.4\%$, transitioning the charge into authentic high-carbon Crucible Steel.
 
+### 1.4 Anvil Plastic Deformation & Martensite Quenching
+- **Austenitic Plastic State ($1,150\text{ K} - 1,450\text{ K}$):** Hammer kinetic work deforms hot steel blanks without brittle fracturing.
+- **Water Quench Martensite Hardening:** Plunging $1,250\text{ K}$ steel into water flashes $1,600\times$ steam volume, transforming austenite into needle-like Martensite ($25\text{ HRC} \to 62\text{ HRC}$).
+- **Law X Grindstone Sharpening:** Grinds away tip micro-voxels, reducing contact area ($50\text{ mm}^2 \to 12\text{ mm}^2$) to concentrate kinetic shear stress in `UniversalKineticStrikerEngine`.
+
 ---
 
 ## 2. Interactive 3D Proving Ground Controls

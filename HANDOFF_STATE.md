@@ -10,6 +10,52 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 17 — Dwarven Minecart Kinematics, Rail Trajectory & Kinetic Derailment Physics (DO ALL Milestone 1)`
+- **Origin Chat:** `LAB: Autonomous Multi-Sprint Relay (DO ALL)`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Pure C# 60Hz Discrete Momentum Solver (Law I & Law XI Primacy):**
+     - Authored `MinecartRailPhysicsEngine.cs` and unmanaged structs `RailTrackPiece` and `MinecartState` in `src/Staging/MinecartRail/` (0-byte steady-state GC allocation across 1,000 ticks).
+     - 45° sloped tracks evaluate slope gravity $a = g \cdot \sin(45^\circ) = 6.94\text{ m/s}^2$ dynamically accelerating and decelerating carts without speed clamps.
+     - Kinetic energy conservation $E_k = \frac{1}{2} m v^2$ scaling with loaded basalt/ore cargo up to 2,500 kg.
+  2. **Centrifugal Curve Derailment & 3D Ballistic Projectiles (Law XI Primacy):**
+     - Sharp 90° curves evaluate turn speed against critical derailment speed ($v_{\text{crit}} = 16.5\text{ m/s}$).
+     - Breaching the wheel flange triggers instantaneous derailment: cart transforms into an unconstrained 3D ballistic projectile with gravity $g = 9.81\text{ m/s}^2$ and air drag until terrain impact.
+  3. **Powered Dwarven Rollers & Bumper Rebound:**
+     - Gold/bronze powered rollers deliver continuous forward acceleration impulse ($\Delta v = a_{\text{roller}} \cdot \Delta t$) up to configured speed ceilings (14.0 m/s).
+     - Spring-loaded bumper stops reflect cart velocity with coefficient of restitution $e = 0.55$.
+  4. **Interactive 3D Proving Ground & In-Engine Headless Proof:**
+     - 3D testbed scene `MinecartRailProvingGround.cs` in `src/Staging/_LabPresentationSandbox/Scenes/MinecartRailProvingGround.tscn`.
+     - Live telemetry HUD displaying Speed ($m/s$, $km/h$), Kinetic Energy ($J$), Derailment Risk Slider ($0..100\%$), Elevation, and Cargo Mass.
+     - 6/6 xUnit tests passing green in `Chimera.Staging.MinecartRail.dll` (4ms).
+     - In-engine headless GPU proof screenshot captured to `docs/dashboard/design_lab/testing/17_minecart_rail_network/screenshot_minecart_proof.png` (84.8 KB).
+     - 1-click batch launcher `Launch_DesignLab_Scenario_17_Minecart.bat` verified.
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 19 — In-World Physical Workstations & Dwarven Tool Forging (Anvil, Forge Hearth, Quench Trough & Grindstone)`
+- **Origin Chat:** `LAB: Physical Workstations & Living Survival Relay`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **In-World Physical Workstations (Anti-Fake-Menu Mandate):**
+     - Replaces abstract 2D crafting popups with in-world physical workstations in 3D voxel space.
+     - Pure C# `DwarvenAnvilForgingEngine.cs` in `src/Chimera.Core/Macro/Materials/` with 0-byte steady-state GC allocation across 1,000 ticks.
+  2. **Authentic Phase Transformations & Thermodynamics:**
+     - **Forge Hearth:** Convective/radiative heating transforms BCC ferrite iron to FCC austenite lattice at $1,150\text{ K}$ ($877^\circ\text{C}$).
+     - **Heavy Cast Bronze/Iron Anvil:** Austenitic hot workpiece undergoes plastic deformation under striker blows ($W = F \cdot \Delta x$), shaping raw ingots into tool blanks.
+     - **Water Quench Trough:** Rapid martensitic phase transformation locks crystalline dislocation lattices at $62\text{ HRC}$, vaporizing steam ($L_v = 2.26\text{ MJ/kg}$).
+     - **Rotating Sandstone Grindstone:** Micro-voxel abrasive honing grinds tip voxels inward, narrowing contact area $A_{\text{tip}}$ ($45\text{mm}^2 \rightarrow 12\text{mm}^2$) and raising sharpness ratio ($0.20 \rightarrow 1.85$).
+  3. **Interactive 3D Proving Ground & Tooling:**
+     - `DwarvenForgeProvingGround.cs` and `DwarvenForgeProvingGround.tscn` in `src/Chimera.Presentation.Godot/`.
+     - `Launch_DesignLab_Scenario_14_DwarvenForge.bat` batch launcher.
+     - Registered as Scenario 19 in `docs/dashboard/design_lab.html`.
+  4. **Unit Tests:**
+     - `AnvilForgingAndSharpeningTests.cs` (`5/5` tests passing green, 0-byte GC alloc).
+
+---
+
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `MINI DESIGN LAB: 3-Marathon DO ALL Relay — Minecart Track Networks & Magma Forges, Surgical Prosthetic Theatre & Ballistic Flasks, Scavenger Toll Outposts & Harpoon Severing`
 - **Origin Chat:** `LAB: Chimera Seed Cartographer & Horizon Relay`
 - **Target Chat:** `1 - COMMANDER`

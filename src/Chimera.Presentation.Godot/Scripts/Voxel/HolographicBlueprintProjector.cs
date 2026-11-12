@@ -1,0 +1,234 @@
+using System;
+using Godot;
+using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Voxels;
+
+namespace Chimera.Presentation.Godot.Voxel;
+
+/// <summary>
+/// Holographic 3D Blue Volume Projector for Commander Mode architectural construction.
+/// In Commander Mode ([V]), selecting a blueprint renders a translucent cyan/blue hologram
+/// over the terrain at the cursor's raycast contact point.
+/// Allows rotation ([R]), bounds inspection, and stamps discrete voxels into <see cref="VoxelWorld"/> on Left-Click.
+/// Adheres strictly to Law IV (Voxel Primacy) and Law IX (Physical Grounding).
+/// </summary>
+public partial class HolographicBlueprintProjector : Node3D
+{
+    private StructureBlueprint? _activeBlueprint;
+    private int _rotationSteps = 0;
+    private Vector3I _currentOriginVoxel = Vector3I.Zero;
+    private bool _isValidPlacement = true;
+
+    private MeshInstance3D _hologramMeshInstance = null!;
+    private StandardMaterial3D _hologramMaterial = null!;
+    private StandardMaterial3D _invalidMaterial = null!;
+    private Label3D _floatingInfoTag = null!;
+
+    public StructureBlueprint? ActiveBlueprint => _activeBlueprint;
+    public bool HasActiveBlueprint => _activeBlueprint != null;
+    public int RotationSteps => _rotationSteps;
+    public Vector3I CurrentOriginVoxel => _currentOriginVoxel;
+
+    public event Action<StructureBlueprint, Vector3I, int>? OnBlueprintPlaced;
+    public event Action? OnPlacementCancelled;
+
+    public override void _Ready()
+    {
+        // 1. Hologram Mesh Instance
+        _hologramMeshInstance = new MeshInstance3D
+        {
+            Name = "BlueprintHologramMesh",
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        AddChild(_hologramMeshInstance);
+
+        // 2. Cyan Hologram Shader Material (Semi-transparent additive glowing blue)
+        _hologramMaterial = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(0.0f, 0.85f, 1.0f, 0.38f),
+            EmissionEnabled = true,
+            Emission = new Color(0.0f, 0.70f, 1.0f),
+            EmissionEnergyMultiplier = 1.25f,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
+            CullMode = BaseMaterial3D.CullModeEnum.Back,
+            DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Always
+        };
+
+        // 3. Red Warning Material for invalid obstructions
+        _invalidMaterial = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(1.0f, 0.20f, 0.20f, 0.45f),
+            EmissionEnabled = true,
+            Emission = new Color(1.0f, 0.15f, 0.15f),
+            EmissionEnergyMultiplier = 1.4f,
+            CullMode = BaseMaterial3D.CullModeEnum.Back
+        };
+
+        // 4. Floating 3D Info Tag above hologram
+        _floatingInfoTag = new Label3D
+        {
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FontSize = 18,
+            OutlineSize = 4,
+            Modulate = new Color(0.0f, 0.95f, 1.0f),
+            OutlineModulate = new Color(0.0f, 0.05f, 0.15f, 0.9f)
+        };
+        AddChild(_floatingInfoTag);
+
+        Visible = false;
+    }
+
+    /// <summary>
+    /// Selects and activates a blueprint for holographic placement.
+    /// </summary>
+    public void SetBlueprint(StructureBlueprint blueprint)
+    {
+        _activeBlueprint = blueprint;
+        _rotationSteps = 0;
+        Visible = true;
+        RebuildHologramMesh();
+    }
+
+    /// <summary>
+    /// Clears active blueprint and hides hologram.
+    /// </summary>
+    public void CancelPlacement()
+    {
+        _activeBlueprint = null;
+        Visible = false;
+        if (_hologramMeshInstance != null)
+        {
+            _hologramMeshInstance.Mesh = null;
+        }
+        OnPlacementCancelled?.Invoke();
+    }
+
+    /// <summary>
+    /// Rotates the active blueprint by 90 degrees around the Y axis.
+    /// </summary>
+    public void Rotate(int deltaSteps = 1)
+    {
+        if (_activeBlueprint == null) return;
+        _rotationSteps = (_rotationSteps + deltaSteps + 4) % 4;
+        RebuildHologramMesh();
+    }
+
+    /// <summary>
+    /// Updates world position of the hologram matching cursor raycast ground hit.
+    /// </summary>
+    public void UpdateCursorPosition(Vector3 hitGroundPos, VoxelWorld? world = null)
+    {
+        if (_activeBlueprint == null || !Visible) return;
+
+        var (dimX, dimY, dimZ) = _activeBlueprint.GetRotatedDimensions(_rotationSteps);
+
+        // Center the structure footprint around the hit cursor
+        int originX = Mathf.FloorToInt(hitGroundPos.X - dimX * 0.5f);
+        int originY = Mathf.FloorToInt(hitGroundPos.Y);
+        int originZ = Mathf.FloorToInt(hitGroundPos.Z - dimZ * 0.5f);
+
+        _currentOriginVoxel = new Vector3I(originX, originY, originZ);
+        GlobalPosition = new Vector3(originX, originY, originZ);
+
+        // Position floating info tag at the top center of the structure
+        _floatingInfoTag.Position = new Vector3(dimX * 0.5f, dimY + 0.8f, dimZ * 0.5f);
+        _floatingInfoTag.Text = $"🏛️ {_activeBlueprint.DisplayName}\n" +
+                                $"Footprint: {dimX} x {dimY} x {dimZ} (Rot: {_rotationSteps * 90}°)\n" +
+                                $"[Left-Click] Dispatch Dwarfs | [R] Rotate 90° | [Right-Click / ESC] Cancel";
+
+        _isValidPlacement = true;
+        _hologramMeshInstance.MaterialOverride = _isValidPlacement ? _hologramMaterial : _invalidMaterial;
+    }
+
+    /// <summary>
+    /// Places the structure: stamps authentic discrete voxels into the simulation world.
+    /// </summary>
+    public bool TryPlace(VoxelWorld world)
+    {
+        if (_activeBlueprint == null || !Visible) return false;
+
+        ArgumentNullException.ThrowIfNull(world);
+
+        int placed = _activeBlueprint.StampToWorld(
+            world,
+            _currentOriginVoxel.X,
+            _currentOriginVoxel.Y,
+            _currentOriginVoxel.Z,
+            _rotationSteps
+        );
+
+        OnBlueprintPlaced?.Invoke(_activeBlueprint, _currentOriginVoxel, _rotationSteps);
+        CancelPlacement();
+        return placed > 0;
+    }
+
+    private void RebuildHologramMesh()
+    {
+        if (_activeBlueprint == null)
+        {
+            _hologramMeshInstance.Mesh = null;
+            return;
+        }
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        var voxels = _activeBlueprint.Voxels;
+        for (int i = 0; i < voxels.Count; i++)
+        {
+            var bv = voxels[i];
+            if (bv.Material == Core.Macro.Materials.MaterialId.None)
+                continue; // Skip air hollows in hologram
+
+            var (rx, ry, rz) = _activeBlueprint.TransformVoxel(
+                bv.RelX, bv.RelY, bv.RelZ,
+                0, 0, 0,
+                _rotationSteps
+            );
+
+            AddHologramCube(st, new Vector3(rx, ry, rz));
+        }
+
+        st.GenerateNormals();
+        _hologramMeshInstance.Mesh = st.Commit();
+        _hologramMeshInstance.MaterialOverride = _hologramMaterial;
+    }
+
+    private static void AddHologramCube(SurfaceTool st, Vector3 pos)
+    {
+        // Dimensions slightly shrunken (0.02m margin) to emphasize individual voxel blueprint blocks
+        float minX = pos.X + 0.02f, maxX = pos.X + 0.98f;
+        float minY = pos.Y + 0.02f, maxY = pos.Y + 0.98f;
+        float minZ = pos.Z + 0.02f, maxZ = pos.Z + 0.98f;
+
+        // Strict Clockwise winding (p0, p2, p1) & (p0, p3, p2) for CullMode.Back
+        // +Y Top Face
+        AddQuad(st, new Vector3(minX, maxY, minZ), new Vector3(maxX, maxY, minZ), new Vector3(maxX, maxY, maxZ), new Vector3(minX, maxY, maxZ), Vector3.Up);
+        // -Y Bottom Face
+        AddQuad(st, new Vector3(minX, minY, maxZ), new Vector3(maxX, minY, maxZ), new Vector3(maxX, minY, minZ), new Vector3(minX, minY, minZ), Vector3.Down);
+        // +Z South Face
+        AddQuad(st, new Vector3(minX, minY, maxZ), new Vector3(maxX, minY, maxZ), new Vector3(maxX, maxY, maxZ), new Vector3(minX, maxY, maxZ), Vector3.Back);
+        // -Z North Face
+        AddQuad(st, new Vector3(maxX, minY, minZ), new Vector3(minX, minY, minZ), new Vector3(minX, maxY, minZ), new Vector3(maxX, maxY, minZ), Vector3.Forward);
+        // +X East Face
+        AddQuad(st, new Vector3(maxX, minY, maxZ), new Vector3(maxX, minY, minZ), new Vector3(maxX, maxY, minZ), new Vector3(maxX, maxY, maxZ), Vector3.Right);
+        // -X West Face
+        AddQuad(st, new Vector3(minX, minY, minZ), new Vector3(minX, minY, maxZ), new Vector3(minX, maxY, maxZ), new Vector3(minX, maxY, minZ), Vector3.Left);
+    }
+
+    private static void AddQuad(SurfaceTool st, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 normal)
+    {
+        // Clockwise winding for Godot StandardMaterial3D Backface Culling
+        st.SetNormal(normal);
+        st.SetUV(new Vector2(0, 0)); st.AddVertex(p0);
+        st.SetUV(new Vector2(1, 1)); st.AddVertex(p2);
+        st.SetUV(new Vector2(1, 0)); st.AddVertex(p1);
+
+        st.SetNormal(normal);
+        st.SetUV(new Vector2(0, 0)); st.AddVertex(p0);
+        st.SetUV(new Vector2(0, 1)); st.AddVertex(p3);
+        st.SetUV(new Vector2(1, 1)); st.AddVertex(p2);
+    }
+}

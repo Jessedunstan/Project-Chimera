@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Numerics;
 
 namespace Chimera.Core.Voxels;
@@ -15,12 +15,14 @@ public sealed class ChunkMeshData
     private Vector3[] _normals;
     private Vector4[] _colors;
     private Vector2[] _uvs;
+    private Vector2[] _uv2s;
     private int[] _indices;
 
     public Vector3[] Vertices => _vertices;
     public Vector3[] Normals => _normals;
     public Vector4[] Colors => _colors;
     public Vector2[] UVs => _uvs;
+    public Vector2[] UV2s => _uv2s;
     public int[] Indices => _indices;
 
     public int VertexCount { get; private set; }
@@ -53,6 +55,7 @@ public sealed class ChunkMeshData
         _normals = new Vector3[initialVertexCapacity];
         _colors = new Vector4[initialVertexCapacity];
         _uvs = new Vector2[initialVertexCapacity];
+        _uv2s = new Vector2[initialVertexCapacity];
         _indices = new int[initialIndexCapacity];
         VertexCount = 0;
         IndexCount = 0;
@@ -85,6 +88,7 @@ public sealed class ChunkMeshData
             Array.Resize(ref _normals, newCap);
             Array.Resize(ref _colors, newCap);
             Array.Resize(ref _uvs, newCap);
+            Array.Resize(ref _uv2s, newCap);
         }
 
         int requiredIndices = IndexCount + additionalIndices;
@@ -106,7 +110,8 @@ public sealed class ChunkMeshData
         in Vector3 normal,
         in Vector4 color,
         float uvWidth,
-        float uvHeight)
+        float uvHeight,
+        in Vector2 uv2 = default)
     {
         EnsureCapacity(4, 6);
 
@@ -118,24 +123,28 @@ public sealed class ChunkMeshData
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
         _uvs[VertexCount] = new Vector2(u0, 0f);
+        _uv2s[VertexCount] = uv2;
         VertexCount++;
 
         _vertices[VertexCount] = v1;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
         _uvs[VertexCount] = new Vector2(u1, 0f);
+        _uv2s[VertexCount] = uv2;
         VertexCount++;
 
         _vertices[VertexCount] = v2;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
         _uvs[VertexCount] = new Vector2(u1, uvHeight);
+        _uv2s[VertexCount] = uv2;
         VertexCount++;
 
         _vertices[VertexCount] = v3;
         _normals[VertexCount] = normal;
         _colors[VertexCount] = color;
         _uvs[VertexCount] = new Vector2(u0, uvHeight);
+        _uv2s[VertexCount] = uv2;
         VertexCount++;
 
         // Two triangles matching Godot ArrayMesh CW front-facing winding: (0, 2, 1) and (0, 3, 2)
@@ -153,6 +162,7 @@ public sealed class ChunkMeshData
     public ReadOnlySpan<Vector3> NormalsSpan => _normals.AsSpan(0, VertexCount);
     public ReadOnlySpan<Vector4> ColorsSpan => _colors.AsSpan(0, VertexCount);
     public ReadOnlySpan<Vector2> UVsSpan => _uvs.AsSpan(0, VertexCount);
+    public ReadOnlySpan<Vector2> UV2sSpan => _uv2s.AsSpan(0, VertexCount);
     public ReadOnlySpan<int> IndicesSpan => _indices.AsSpan(0, IndexCount);
 
     public void EnsureFluidCapacity(int additionalVertices, int additionalIndices)

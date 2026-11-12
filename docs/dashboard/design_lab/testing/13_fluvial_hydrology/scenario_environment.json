@@ -1,0 +1,35 @@
+﻿{
+    "scenarioId":  "scenario_13_fluvial_hydrology",
+    "name":  "Fluvial Drainage Basins, Sediment Transport \u0026 Mechanical Waterwheels",
+    "feature":  "FluvialHydrology",
+    "dimensions":  {
+                       "x":  16,
+                       "y":  16,
+                       "z":  16
+                   },
+    "initialState":  {
+                         "groundFloor":  {
+                                             "material":  "MatGranite",
+                                             "elevationY":  0
+                                         },
+                         "testChamber":  {
+                                             "min":  [
+                                                         4,
+                                                         1,
+                                                         4
+                                                     ],
+                                             "max":  [
+                                                         12,
+                                                         8,
+                                                         12
+                                                     ],
+                                             "wallMaterial":  "MatLimestone",
+                                             "roofMaterial":  "MatBasalt"
+                                         }
+                     },
+    "expectedOutcomes":  {
+                             "zeroSteadyStateAllocations":  true,
+                             "maxTickLatencyMs":  1,
+                             "deterministicVerification":  true
+                         }
+}

@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Project Chimera — Bridge Sentinel Presentation Coverage Auditor
 # ==============================================================================
 # Usage:
@@ -77,8 +77,10 @@ $coreCapabilities = @(
     @{ Name = "DfMinecartKinematicsEngine Rail Physics"; KeyType = "DfMinecartKinematicsEngine"; Domain = "2.2 DF Macro-Physics" },
     @{ Name = "PawnNeedTracker & ContinuousMoodModel"; KeyType = "PawnNeedTracker"; Domain = "2.3 RimWorld Micro" },
     @{ Name = "PawnJobDriver3D & HumanoidVoxelRigNode"; KeyType = "PawnJobDriver3D"; Domain = "2.3 RimWorld Micro" },
+    @{ Name = "RunicAugmentationRegistry & FantasyAlchemy"; KeyType = "RunicAugmentationRegistry"; Domain = "2.3 RimWorld Micro" },
     @{ Name = "Creative/Hero/Architect Hybrid UI"; KeyType = "CreativeInventoryMenu"; Domain = "2.3 RimWorld Micro" },
     @{ Name = "EcologyRealizer & ShelterEvacuationController"; KeyType = "EcologyRealizer"; Domain = "2.4 Rain World Ecology" },
+    @{ Name = "Dropbug, Centipede, Vulture & Scavenger Rigs"; KeyType = "DropbugAmbushEngine"; Domain = "2.4 Rain World Ecology" },
     @{ Name = "DiluvianRainHazardEngine & Tremor Audio"; KeyType = "DiluvianRainHazardEngine"; Domain = "2.4 Rain World Ecology" },
     @{ Name = "VoxelPathfinder & ZeroAllocPathfinderSteering"; KeyType = "VoxelPathfinder"; Domain = "2.4 Rain World Ecology" }
 )

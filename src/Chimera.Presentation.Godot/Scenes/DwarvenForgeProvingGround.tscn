@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cchimeradwarvenforge01"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/DwarvenForgeProvingGround.cs" id="1_dwarvenforge"]
+
+[node name="DwarvenForgeProvingGround" type="Node3D"]
+script = ExtResource("1_dwarvenforge")

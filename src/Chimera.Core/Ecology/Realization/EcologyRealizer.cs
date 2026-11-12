@@ -195,6 +195,7 @@ public sealed class EcologyRealizer
                         if (vel != Vector3.Zero)
                         {
                             agent.HeadingRadians = MathF.Atan2(vel.X, vel.Z);
+                            if (vel.Y > 0.0f) vel.Y = 0.0f;
                             agent.Position += vel * dt;
                             steered = true;
                         }
@@ -203,15 +204,17 @@ public sealed class EcologyRealizer
                     if (!steered)
                     {
                         Vector3 diff = den.Position - agent.Position;
+                        diff.Y = 0.0f;
                         float distSq = diff.LengthSquared();
                         if (distSq > 0.0001f)
                         {
                             agent.HeadingRadians = MathF.Atan2(diff.X, diff.Z);
                             float invLen = 1.0f / MathF.Sqrt(distSq);
-                            Vector3 step = new Vector3(diff.X * invLen, diff.Y * invLen, diff.Z * invLen) * moveDist;
+                            Vector3 step = new Vector3(diff.X * invLen, 0.0f, diff.Z * invLen) * moveDist;
                             if (distSq <= moveDist * moveDist)
                             {
-                                agent.Position = den.Position;
+                                agent.Position.X = den.Position.X;
+                                agent.Position.Z = den.Position.Z;
                             }
                             else
                             {
@@ -335,6 +338,7 @@ public sealed class EcologyRealizer
                     if (vel != Vector3.Zero)
                     {
                         agent.HeadingRadians = MathF.Atan2(vel.X, vel.Z);
+                        if (vel.Y > 0.0f) vel.Y = 0.0f;
                         agent.Position += vel * dt;
                         steered = true;
                     }
@@ -343,12 +347,13 @@ public sealed class EcologyRealizer
                 if (!steered)
                 {
                     Vector3 away = agent.Position - threat.Position;
+                    away.Y = 0.0f;
                     float distSq = away.LengthSquared();
                     if (distSq > 0.0001f)
                     {
                         agent.HeadingRadians = MathF.Atan2(away.X, away.Z);
                         float invLen = 1.0f / MathF.Sqrt(distSq);
-                        agent.Position += new Vector3(away.X * invLen, away.Y * invLen, away.Z * invLen) * moveDist;
+                        agent.Position += new Vector3(away.X * invLen, 0.0f, away.Z * invLen) * moveDist;
                     }
                 }
             }
@@ -375,6 +380,7 @@ public sealed class EcologyRealizer
                     if (vel != Vector3.Zero)
                     {
                         agent.HeadingRadians = MathF.Atan2(vel.X, vel.Z);
+                        if (vel.Y > 0.0f) vel.Y = 0.0f;
                         agent.Position += vel * dt;
                         steered = true;
                     }
@@ -383,18 +389,20 @@ public sealed class EcologyRealizer
                 if (!steered)
                 {
                     Vector3 towards = prey.Position - agent.Position;
+                    towards.Y = 0.0f;
                     float distSq = towards.LengthSquared();
                     if (distSq > 0.0001f)
                     {
                         agent.HeadingRadians = MathF.Atan2(towards.X, towards.Z);
                         if (distSq <= moveDist * moveDist)
                         {
-                            agent.Position = prey.Position;
+                            agent.Position.X = prey.Position.X;
+                            agent.Position.Z = prey.Position.Z;
                         }
                         else
                         {
                             float invLen = 1.0f / MathF.Sqrt(distSq);
-                            agent.Position += new Vector3(towards.X * invLen, towards.Y * invLen, towards.Z * invLen) * moveDist;
+                            agent.Position += new Vector3(towards.X * invLen, 0.0f, towards.Z * invLen) * moveDist;
                         }
                     }
                 }
@@ -406,9 +414,21 @@ public sealed class EcologyRealizer
                 if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Idle;
                 _steerings[i].CancelPath();
             }
+
+        }
+
+        // Tier 4: Discrete 60Hz gravitational grounding for every live agent, regardless of behavior branch
+        // (agents fall when the ground is mined out from under them and can never float into the sky).
+        if (voxelVolume != null)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                ref var agent = ref agents[i];
+                if (!agent.IsAlive) continue;
+                Chimera.Core.Physics.AgentGravityGrounding.Step(voxelVolume, ref agent.Position, ref agent.VerticalVelocity);
+            }
         }
     }
-
     public void StepMicroTick(
         Span<CreatureAgent> agents,
         in EnvironmentalHazardCycle hazardCycle,

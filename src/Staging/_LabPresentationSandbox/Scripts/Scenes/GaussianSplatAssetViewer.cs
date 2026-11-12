@@ -425,13 +425,19 @@ public partial class GaussianSplatAssetViewer : Node3D
                 1.0f
             );
 
-            // 6 Quads with strict Counter-Clockwise (CCW) front-facing winding
-            AddQuadFace(st, center + new Vector3(hs.X, 0, 0), Vector3.Right, hs.Z, hs.Y, col);   // +X
-            AddQuadFace(st, center + new Vector3(-hs.X, 0, 0), Vector3.Left, hs.Z, hs.Y, col);   // -X
-            AddQuadFace(st, center + new Vector3(0, hs.Y, 0), Vector3.Up, hs.X, hs.Z, col);      // +Y
-            AddQuadFace(st, center + new Vector3(0, -hs.Y, 0), Vector3.Down, hs.X, hs.Z, col);   // -Y
-            AddQuadFace(st, center + new Vector3(0, 0, hs.Z), Vector3.Back, hs.X, hs.Y, col);    // +Z
-            AddQuadFace(st, center + new Vector3(0, 0, -hs.Z), Vector3.Forward, hs.X, hs.Y, col); // -Z
+            // 6 Quads with True Full-Face Coverage occlusion culling and strict Godot 4 Clockwise (CW) front-facing winding
+            if (!IsFaceOccluded(voxels, i, center + new Vector3(hs.X + 0.0005f, 0, 0), 0, hs.Y, hs.Z))
+                AddQuadFace(st, center + new Vector3(hs.X, 0, 0), Vector3.Right, hs.Z, hs.Y, ClampColor(col * 0.90f));   // +X
+            if (!IsFaceOccluded(voxels, i, center + new Vector3(-hs.X - 0.0005f, 0, 0), 0, hs.Y, hs.Z))
+                AddQuadFace(st, center + new Vector3(-hs.X, 0, 0), Vector3.Left, hs.Z, hs.Y, ClampColor(col * 0.88f));   // -X
+            if (!IsFaceOccluded(voxels, i, center + new Vector3(0, hs.Y + 0.0005f, 0), 1, hs.X, hs.Z))
+                AddQuadFace(st, center + new Vector3(0, hs.Y, 0), Vector3.Up, hs.X, hs.Z, ClampColor(col * 1.14f));      // +Y
+            if (!IsFaceOccluded(voxels, i, center + new Vector3(0, -hs.Y - 0.0005f, 0), 1, hs.X, hs.Z))
+                AddQuadFace(st, center + new Vector3(0, -hs.Y, 0), Vector3.Down, hs.X, hs.Z, ClampColor(col * 0.68f));   // -Y
+            if (!IsFaceOccluded(voxels, i, center + new Vector3(0, 0, hs.Z + 0.0005f), 2, hs.X, hs.Y))
+                AddQuadFace(st, center + new Vector3(0, 0, hs.Z), Vector3.Back, hs.X, hs.Y, ClampColor(col * 1.00f));    // +Z
+            if (!IsFaceOccluded(voxels, i, center + new Vector3(0, 0, -hs.Z - 0.0005f), 2, hs.X, hs.Y))
+                AddQuadFace(st, center + new Vector3(0, 0, -hs.Z), Vector3.Forward, hs.X, hs.Y, ClampColor(col * 0.85f)); // -Z
         }
 
         var mat = new StandardMaterial3D
@@ -443,9 +449,56 @@ public partial class GaussianSplatAssetViewer : Node3D
         };
 
         var mesh = st.Commit();
-        mesh.SurfaceSetMaterial(0, mat);
+        if (mesh.GetSurfaceCount() > 0)
+        {
+            mesh.SurfaceSetMaterial(0, mat);
+        }
         _voxelMeshInstance.Mesh = mesh;
     }
+
+    private static bool IsFaceOccluded(ToolMicroVoxel[] voxels, int selfIdx, Vector3 probe, int axis, float halfU, float halfV)
+    {
+        const float eps = 0.0002f;
+        for (int j = 0; j < voxels.Length; j++)
+        {
+            if (j == selfIdx) continue;
+            ref readonly var other = ref voxels[j];
+            float hx = other.Size.X * 0.5f + eps;
+            float hy = other.Size.Y * 0.5f + eps;
+            float hz = other.Size.Z * 0.5f + eps;
+
+            if (probe.X < other.LocalPosition.X - hx || probe.X > other.LocalPosition.X + hx ||
+                probe.Y < other.LocalPosition.Y - hy || probe.Y > other.LocalPosition.Y + hy ||
+                probe.Z < other.LocalPosition.Z - hz || probe.Z > other.LocalPosition.Z + hz)
+            {
+                continue;
+            }
+
+            // Neighbor must cover the full 2D extent of this face to occlude it completely
+            if (axis == 0) // ±X face: check Y (U) and Z (V)
+            {
+                if (other.LocalPosition.Y - hy <= probe.Y - halfU && other.LocalPosition.Y + hy >= probe.Y + halfU &&
+                    other.LocalPosition.Z - hz <= probe.Z - halfV && other.LocalPosition.Z + hz >= probe.Z + halfV)
+                    return true;
+            }
+            else if (axis == 1) // ±Y face: check X (U) and Z (V)
+            {
+                if (other.LocalPosition.X - hx <= probe.X - halfU && other.LocalPosition.X + hx >= probe.X + halfU &&
+                    other.LocalPosition.Z - hz <= probe.Z - halfV && other.LocalPosition.Z + hz >= probe.Z + halfV)
+                    return true;
+            }
+            else // ±Z face: check X (U) and Y (V)
+            {
+                if (other.LocalPosition.X - hx <= probe.X - halfU && other.LocalPosition.X + hx >= probe.X + halfU &&
+                    other.LocalPosition.Y - hy <= probe.Y - halfV && other.LocalPosition.Y + hy >= probe.Y + halfV)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static Color ClampColor(Color c) =>
+        new Color(Mathf.Clamp(c.R, 0f, 1f), Mathf.Clamp(c.G, 0f, 1f), Mathf.Clamp(c.B, 0f, 1f), 1.0f);
 
     private static void AddQuadFace(SurfaceTool st, Vector3 center, Vector3 normal, float halfExt1, float halfExt2, Color col)
     {
@@ -457,7 +510,7 @@ public partial class GaussianSplatAssetViewer : Node3D
         }
         else
         {
-            tangent = normal.Cross(Vector3.Up).Normalized();
+            tangent = Vector3.Up.Cross(normal).Normalized();
             bitangent = normal.Cross(tangent).Normalized();
         }
 
@@ -469,15 +522,14 @@ public partial class GaussianSplatAssetViewer : Node3D
         st.SetNormal(normal);
         st.SetColor(col);
 
-        // Tri 1: p0 -> p1 -> p2
+        // Strict Godot 4 Clockwise (CW) front-facing winding: (p0, p2, p1) and (p0, p3, p2)
         st.AddVertex(p0);
+        st.AddVertex(p2);
         st.AddVertex(p1);
-        st.AddVertex(p2);
 
-        // Tri 2: p0 -> p2 -> p3
         st.AddVertex(p0);
-        st.AddVertex(p2);
         st.AddVertex(p3);
+        st.AddVertex(p2);
     }
 
     private void BuildSplatCloud(GaussianSplatAnchorTable table)
@@ -505,11 +557,11 @@ public partial class GaussianSplatAssetViewer : Node3D
             Vector3 bitangent = new Vector3(pt.Bitangent.X, pt.Bitangent.Y, pt.Bitangent.Z);
             Vector3 normal = new Vector3(pt.Normal.X, pt.Normal.Y, pt.Normal.Z);
 
-            // Covariance ellipsoid orientation tightly scaled to surface quad extents
+            // Covariance ellipsoid orientation scaled for smooth 1.12x overlapping Gaussian bell kernels
             Basis basis = new Basis(
-                tangent * (pt.CovarianceScale.X * 1.55f),
-                bitangent * (pt.CovarianceScale.Y * 1.55f),
-                normal * (pt.CovarianceScale.Z * 1.20f)
+                tangent * (pt.CovarianceScale.X * 3.45f),
+                bitangent * (pt.CovarianceScale.Y * 3.45f),
+                normal * (pt.CovarianceScale.Z * 1.25f)
             );
             Vector3 origin = new Vector3(pt.Position.X, pt.Position.Y, pt.Position.Z);
 
@@ -570,15 +622,15 @@ public partial class GaussianSplatAssetViewer : Node3D
                 _voxelMeshInstance.Visible = false;
                 _splatMultiMeshInstance.Visible = true;
                 _splatShaderMat.SetShaderParameter("u_billboard", true);
-                _splatShaderMat.SetShaderParameter("u_splat_size_mult", 1.85f);
-                _splatShaderMat.SetShaderParameter("u_falloff_sharpness", 2.2f);
+                _splatShaderMat.SetShaderParameter("u_splat_size_mult", 1.45f);
+                _splatShaderMat.SetShaderParameter("u_falloff_sharpness", 1.65f);
                 break;
             case ViewMode.HybridSplatOnVoxel:
                 _voxelMeshInstance.Visible = true;
                 _splatMultiMeshInstance.Visible = true;
                 _splatShaderMat.SetShaderParameter("u_billboard", false);
-                _splatShaderMat.SetShaderParameter("u_splat_size_mult", 1.06f);
-                _splatShaderMat.SetShaderParameter("u_falloff_sharpness", 3.2f);
+                _splatShaderMat.SetShaderParameter("u_splat_size_mult", 1.35f);
+                _splatShaderMat.SetShaderParameter("u_falloff_sharpness", 1.75f);
                 break;
         }
 
@@ -833,24 +885,43 @@ public partial class GaussianSplatAssetViewer : Node3D
         _orbitPitch = -18.0f;
         UpdateCameraTransform();
 
-        // 1. Capture Mode 1: Pure Micro-Voxel Mesh
+        // 1. Capture Mode 1: Pure Micro-Voxel Mesh (Pickaxe)
+        LoadItemByIndex(0);
         SetViewMode(ViewMode.MicroVoxelMesh);
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 15; i++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         SaveScreenshot(Path.Combine(targetDir, "screenshot_01_micro_voxel_mesh.png"));
 
-        // 2. Capture Mode 2: Pure 3D Gaussian Splats Cloud
+        // 2. Capture Mode 2: Pure 3D Gaussian Splats Cloud (Pickaxe)
         SetViewMode(ViewMode.GaussianSplatCloud);
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 15; i++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         SaveScreenshot(Path.Combine(targetDir, "screenshot_02_gaussian_splats_cloud.png"));
 
-        // 3. Capture Mode 3: Hybrid Splat-On-Voxel
+        // 3. Capture Mode 3: Hybrid Splat-On-Voxel (Pickaxe)
         SetViewMode(ViewMode.HybridSplatOnVoxel);
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 15; i++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         SaveScreenshot(Path.Combine(targetDir, "screenshot_03_hybrid_photoreal_splats.png"));
         SaveScreenshot(Path.Combine(targetDir, "screenshot_exit_proof.png"));
+
+        // 4. Capture Multi-Category Showcase Proofs (Battleaxe, Adamantine Blade, Clockwork Core, Dragon Eye, Plump Helmet)
+        string[] showcaseKeys = { "steel_battleaxe", "adamantine_blade", "clockwork_core", "dragon_eye_jewel", "plump_helmet", "soul_lantern" };
+        for (int k = 0; k < showcaseKeys.Length; k++)
+        {
+            for (int idx = 0; idx < MasterCatalogSplatGenerator.ItemCount; idx++)
+            {
+                if (MasterCatalogSplatGenerator.GetItemByIndex(idx).Key.Equals(showcaseKeys[k], StringComparison.OrdinalIgnoreCase))
+                {
+                    LoadItemByIndex(idx);
+                    SetViewMode(ViewMode.HybridSplatOnVoxel);
+                    for (int f = 0; f < 10; f++)
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    SaveScreenshot(Path.Combine(targetDir, $"screenshot_showcase_{showcaseKeys[k]}.png"));
+                    break;
+                }
+            }
+        }
 
         GD.Print($"[DesignLab] Proof screenshots harvest complete in: {targetDir}");
         GetTree().Quit(0);

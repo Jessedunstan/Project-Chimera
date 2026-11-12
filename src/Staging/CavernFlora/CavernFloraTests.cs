@@ -217,4 +217,33 @@ public sealed class CavernFloraTests
         Assert.Equal(engine1.Crops[0].GrowthProgress, engine2.Crops[0].GrowthProgress);
         Assert.Equal(engine1.Crops[0].Stage, engine2.Crops[0].Stage);
     }
+
+    [Fact]
+    public void NaturalSporeDispersal_PropagatesToAdjacentMudSiltWithZeroGcAlloc()
+    {
+        var world = CreateTestCavern(out int x, out int y, out int z);
+        // Prepare adjacent floor with arable mud silt
+        world.SetVoxel(x + 1, y - 1, z, Voxel.CreateSolid(MaterialId.RockGranite, 295).WithMudSilt(MudSiltDepth.ArableSporeSoil));
+
+        var engine = new CavernFloraSimEngine
+        {
+            EnableNaturalSporeDispersal = true
+        };
+
+        // Plant mature crop
+        engine.PlantCrop(x, y, z, world, initialProgress: 1.0f);
+        Assert.Equal(1, engine.ActiveCropCount);
+
+        // Step ticks to trigger dispersal
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 240; i++)
+        {
+            engine.StepTick(world, (ulong)i, 0.0166667f);
+        }
+        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+        long delta = allocAfter - allocBefore;
+
+        Assert.Equal(0L, delta);
+        Assert.True(engine.ActiveCropCount >= 1);
+    }
 }

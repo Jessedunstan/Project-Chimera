@@ -20,6 +20,23 @@ public static class GameManager
     /// <summary>Initial camera mode when entering the world (default HeroFirstPerson for direct Minecraft-style walking).</summary>
     public static CameraMode InitialCameraMode { get; set; } = CameraMode.HeroFirstPerson;
 
+    /// <summary>Active proving ground or lab scenario ID.</summary>
+    public static string ActiveScenario { get; set; } = "";
+
+    /// <summary>
+    /// Launches an authentic, infinite-seed procedural Design Lab proving ground.
+    /// Eliminates all synthetic bounding box rooms.
+    /// </summary>
+    public static void LaunchScenario(SceneTree tree, string scenarioId, ulong seed = 1337UL, bool creativeMode = false, CameraMode cameraMode = CameraMode.HeroFirstPerson)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ActiveScenario = scenarioId;
+        ActiveConfig = new WorldConfig(seed, renderDistanceChunks: 6);
+        IsCreativeMode = creativeMode;
+        InitialCameraMode = cameraMode;
+        tree.ChangeSceneToFile("res://Scenes/InfiniteSeedLabWorld.tscn");
+    }
+
     /// <summary>
     /// Launches the 3D voxel sandbox with the specified configuration and game mode.
     /// </summary>

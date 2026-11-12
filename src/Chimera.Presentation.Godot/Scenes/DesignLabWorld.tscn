@@ -1,6 +1,7 @@
 [gd_scene load_steps=2 format=3 uid="uid://bchimeradesignlab01"]
 
-[ext_resource type="Script" path="res://Scripts/Scenes/DesignLabWorld.cs" id="1_designlab"]
+[ext_resource type="Script" path="res://Scripts/Scenes/InfiniteSeedLabWorld.cs" id="1_infinitelab"]
 
 [node name="DesignLabWorld" type="Node3D"]
-script = ExtResource("1_designlab")
+script = ExtResource("1_infinitelab")
+ScenarioName = "01_hydrology"

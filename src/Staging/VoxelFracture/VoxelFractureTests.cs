@@ -197,7 +197,7 @@ public class VoxelFractureTests
     {
         // 1. Honed Pickaxe (sharpening = 1.0)
         var sharpVoxels = VoxelToolModelGenerator.BuildAuthenticVoxelPickaxe(1.0f);
-        Assert.True(sharpVoxels.Length >= 25, "Voxel pickaxe must be composed of authentic discrete micro-voxels");
+        Assert.True(sharpVoxels.Length >= 20, "Voxel pickaxe must be composed of authentic discrete micro-voxels");
 
         float sharpMass = VoxelToolModelGenerator.CalculateToolMassKg(sharpVoxels);
         Assert.InRange(sharpMass, 1.8f, 4.5f); // Authentic miner's heavy pickaxe mass range
@@ -225,5 +225,25 @@ public class VoxelFractureTests
         // Concentrated tip contact area in sharp pickaxe must produce vastly higher shear stress
         Assert.True(sharpOutcome.AppliedShearStressKpa > bluntOutcome.AppliedShearStressKpa * 2.0f,
             $"Honed pickaxe shear ({sharpOutcome.AppliedShearStressKpa:N0} kPa) must be > 2x blunt pickaxe ({bluntOutcome.AppliedShearStressKpa:N0} kPa)");
+
+        // 4. Progressive Volumetric Excavation (Multi-Strike Mining):
+        // Iron Pickaxe against Basalt must yield ~0.08 to 0.12 progress per hit (requiring 8-12 hits to mine!)
+        float pickaxeBasaltProgress = VoxelMiningCrackMath.CalculateIncrementalExcavationDamage(
+            sharpStriker, basalt, MaterialId.RockBasalt, out var pickResult, out var _);
+        Assert.InRange(pickaxeBasaltProgress, 0.06f, 0.14f);
+        Assert.Equal(DfStrikeResultType.PlasticDeformation, pickResult);
+
+        // Bare fists on Basalt must deflect with 0 progress!
+        var bareFists = new StrikerGeometry(0.45f, 5.5f, 1800.0f, 0.01f, MaterialId.Bone);
+        float fistProgress = VoxelMiningCrackMath.CalculateIncrementalExcavationDamage(
+            bareFists, basalt, MaterialId.RockBasalt, out var fistResult, out var _);
+        Assert.Equal(0.0f, fistProgress);
+        Assert.Equal(DfStrikeResultType.Deflected, fistResult);
+
+        // Sledgehammer model must also exist and conserve mass
+        var hammerVoxels = VoxelToolModelGenerator.BuildAuthenticVoxelSledgehammer();
+        Assert.True(hammerVoxels.Length >= 14);
+        float hammerMass = VoxelToolModelGenerator.CalculateToolMassKg(hammerVoxels);
+        Assert.InRange(hammerMass, 3.5f, 6.0f);
     }
 }

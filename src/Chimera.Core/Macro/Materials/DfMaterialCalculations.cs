@@ -5,9 +5,11 @@ namespace Chimera.Core.Macro.Materials;
 
 public enum DfStrikeResultType : byte
 {
+    None = 0,
     Glanced = 0,
     Deflected = 1,
     PlasticDeformation = 2,
+    Chipped = 2,
     PartialCut = 3,
     SeveringCut = 4,
     Shattered = 5

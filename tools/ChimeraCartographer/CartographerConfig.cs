@@ -1,4 +1,5 @@
 using System;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Cartographer;

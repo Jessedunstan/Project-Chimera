@@ -76,7 +76,7 @@ public partial class CavernFloraProvingGround : Node3D
         public MeshInstance3D TorsoMesh = null!;
         public MeshInstance3D CarriedCropMesh = null!;
 
-        public enum TaskState { IdleAtStockpile, WalkingToCrop, HarvestingCrop, HaulingToStockpile }
+        public enum TaskState { IdleAtStockpile, WalkingToCrop, HarvestingCrop, HaulingToStockpile, WalkingToPlant, PlantingCrop }
         public TaskState State = TaskState.IdleAtStockpile;
         public int TargetCropX = 0;
         public int TargetCropY = 0;
@@ -88,10 +88,28 @@ public partial class CavernFloraProvingGround : Node3D
 
     private readonly List<AutonomousDwarfWorker> _dwarfs = new();
     private readonly List<MeshInstance3D> _stockpileVisualCrates = new();
-    private readonly SVector3 _stockpileCenter = new(-11.5f, CavernFloorY, 0.0f);
+    private SVector3 _stockpileCenter = new(-10.0f, CavernFloorY, -4.0f);
     private Label3D _stockpileLabel = null!;
     private Node3D _stockpileRoot = null!;
     private Button _btnDwarf = null!;
+
+    public int GetCavernFloorElevation(int x, int z)
+    {
+        float n = DeterministicNoise3D.Noise2D(WorldSeed, x * 0.08f, z * 0.08f);
+        return CavernFloorY + (int)MathF.Round(n * 1.5f);
+    }
+
+    public int GetCavernCeilingElevation(int x, int z)
+    {
+        float n = DeterministicNoise3D.Noise2D(WorldSeed + 101UL, x * 0.06f, z * 0.06f);
+        return CavernCeilingY + (int)MathF.Round(n * 2.2f);
+    }
+
+    public int GetStreamCenterLineX(int z)
+    {
+        float streamNoise = DeterministicNoise3D.Noise2D(WorldSeed + 999UL, z * 0.12f, 0.0f);
+        return (int)MathF.Round(streamNoise * 3.8f);
+    }
 
     // Hotbar Palette
     public enum HotbarItem : byte
@@ -130,14 +148,18 @@ public partial class CavernFloraProvingGround : Node3D
         _voxelPresentation = new VoxelWorldPresentation();
         AddChild(_voxelPresentation);
 
-        // 3. Initialize Cavern Flora Simulation Engine
+        // 3. Initialize Cavern Flora Simulation Engine with Natural Spore Propagation
         _floraEngine = new CavernFloraSimEngine
         {
             GrowthSpeedMultiplier = 5.0f,
-            BaseGrowthRatePerSecond = 0.045f
+            BaseGrowthRatePerSecond = 0.045f,
+            EnableNaturalSporeDispersal = true
         };
 
-        // 4. Generate Procedural Cavern Vault with Silt Beds & Tower Caps
+        // 4. Calculate dynamic stockpile center on bedrock shelf
+        _stockpileCenter = new SVector3(-10.0f, GetCavernFloorElevation(-10, -4), -4.0f);
+
+        // 5. Generate Procedural Cavern Vault with Silt Beds & Tower Caps
         GenerateCavernFloraTerrain();
 
         // 5. Setup First-Person Character Avatar & Camera Controller
@@ -222,112 +244,159 @@ public partial class CavernFloraProvingGround : Node3D
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed);
         _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 1, 1));
 
-        // Carve subterranean cavern chamber: X in [-16, 16], Z in [-16, 16], Y from CavernFloorY to CavernCeilingY
-        for (int x = -16; x <= 16; x++)
+        // 1. Carve procedural subterranean cavern chamber from 3D continuous noise (WorldSeed: 1337UL)
+        for (int x = -18; x <= 18; x++)
         {
-            for (int z = -16; z <= 16; z++)
+            for (int z = -18; z <= 18; z++)
             {
-                // Solid granite foundation floor at Y = CavernFloorY - 1 (9)
-                _voxelWorld.SetVoxel(x, CavernFloorY - 1, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 295));
+                int floorY = GetCavernFloorElevation(x, z);
+                int ceilY = GetCavernCeilingElevation(x, z);
+                float dist = MathF.Sqrt(x * x + z * z);
+                float wallNoise = DeterministicNoise3D.Noise3D(WorldSeed + 505UL, x * 0.12f, 15f * 0.15f, z * 0.12f);
+                float maxRadius = 15.5f + wallNoise * 3.2f;
 
-                // Open chamber void
-                for (int y = CavernFloorY; y <= CavernCeilingY; y++)
-                {
-                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
-                }
+                // Natural Structural Support Pillars (Cantilever cave-in prevention)
+                bool isPillar = ((x == -7 || x == -6) && (z == 5 || z == 6)) ||
+                                ((x == 6 || x == 7) && (z == -6 || z == -5));
 
-                // Solid vaulted cavern roof
-                for (int y = CavernCeilingY + 1; y <= CavernCeilingY + 4; y++)
+                // Natural stream path
+                int streamX = GetStreamCenterLineX(z);
+                int streamDist = Math.Abs(x - streamX);
+                bool isPond = (z >= 9 && Math.Abs(x) <= 4);
+                bool isStreamChannel = (streamDist <= 1 && z >= -14 && z < 9) || isPond;
+
+                // Deep bedrock below cavern floor
+                for (int y = CavernFloorY - 5; y < floorY - 1; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 295));
                 }
 
-                // Surrounding cavern bounding walls
-                if (Math.Abs(x) >= 15 || Math.Abs(z) >= 15)
+                // Foundation layer (floorY - 1)
+                MaterialId bedMat = isStreamChannel ? MaterialId.RockBasalt : MaterialId.RockGranite;
+                _voxelWorld.SetVoxel(x, floorY - 1, z, CoreVoxel.CreateSolid(bedMat, 292));
+
+                // Chamber volume from floorY to ceilY
+                for (int y = floorY; y <= ceilY; y++)
                 {
-                    for (int y = CavernFloorY; y <= CavernCeilingY; y++)
+                    if (dist > maxRadius)
                     {
+                        // Solid natural rock wall with stratigraphy
+                        MaterialId wallMat = (y > 17) ? MaterialId.RockLimestone : MaterialId.RockGranite;
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(wallMat, 293));
+                    }
+                    else if (isPillar)
+                    {
+                        // Supporting stone column
                         _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 295));
                     }
+                    else if (y == floorY)
+                    {
+                        if (isStreamChannel)
+                        {
+                            // Active water channel
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 7));
+                        }
+                        else
+                        {
+                            // Riparian mud silt patinas
+                            if (streamDist == 2 || (isPond && Math.Abs(x) <= 5))
+                            {
+                                // Saturated arable silt right along water edge
+                                var silt = CoreVoxel.CreateSolid(MaterialId.SoilLoam, 291).WithMudSilt(MudSiltDepth.ArableSporeSoil);
+                                _voxelWorld.SetVoxel(x, y, z, silt);
+                            }
+                            else if (streamDist == 3 || (isPond && Math.Abs(x) <= 6))
+                            {
+                                // Moist silt bank
+                                var silt = CoreVoxel.CreateSolid(MaterialId.SoilSand, 291).WithMudSilt(MudSiltDepth.MoistSilt);
+                                _voxelWorld.SetVoxel(x, y, z, silt);
+                            }
+                            else
+                            {
+                                // Clean barren bedrock (crops cannot grow here)
+                                var rock = CoreVoxel.CreateSolid(MaterialId.RockGranite, 295).WithMudSilt(MudSiltDepth.CleanBedrock);
+                                _voxelWorld.SetVoxel(x, y, z, rock);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Open air chamber with organic stalactites and stalagmites
+                        if (ceilY - y <= 2 && DeterministicNoise3D.Noise2D(WorldSeed + 707UL, x * 0.35f, z * 0.35f) > 0.48f)
+                        {
+                            // Natural hanging limestone stalactite
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 290));
+                        }
+                        else if (y - floorY == 1 && !isStreamChannel && DeterministicNoise3D.Noise2D(WorldSeed + 808UL, x * 0.38f, z * 0.38f) > 0.54f)
+                        {
+                            // Natural floor stalagmite
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 290));
+                        }
+                        else
+                        {
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                        }
+                    }
                 }
-            }
-        }
 
-        // 1. Mud Silt Agriculture Beds on Cavern Floor:
-        // Central fertile plots from X = -8 to 8, Z = -8 to 8
-        for (int x = -8; x <= 8; x++)
-        {
-            for (int z = -8; z <= 8; z++)
-            {
-                // Irrigation canal along X = 0
-                if (x == 0 && Math.Abs(z) <= 7)
+                // Solid cavern roof (ceilY + 1 .. ceilY + 4)
+                for (int y = ceilY + 1; y <= ceilY + 4; y++)
                 {
-                    _voxelWorld.SetVoxel(x, CavernFloorY - 1, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
-                    _voxelWorld.SetVoxel(x, CavernFloorY, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 7));
-                    continue;
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 295));
                 }
-
-                // Mud silt beds
-                MudSiltDepth depth = (Math.Abs(x) <= 4) ? MudSiltDepth.ArableSporeSoil : MudSiltDepth.MoistSilt;
-                var siltVoxel = CoreVoxel.CreateSolid(MaterialId.RockGranite, 293).WithMudSilt(depth);
-                _voxelWorld.SetVoxel(x, CavernFloorY - 1, z, siltVoxel);
             }
         }
 
-        // 2. Tower Cap Spore Trees (Trunk + Spore Canopy):
-        // Plant 4 majestic Tower Caps at corners of the cavern hall
-        _floraEngine.PlantTowerCap(-9, CavernFloorY, -7, _voxelWorld, trunkHeight: 5);
-        _floraEngine.PlantTowerCap(9, CavernFloorY, -7, _voxelWorld, trunkHeight: 6);
-        _floraEngine.PlantTowerCap(-8, CavernFloorY, 8, _voxelWorld, trunkHeight: 5);
-        _floraEngine.PlantTowerCap(8, CavernFloorY, 8, _voxelWorld, trunkHeight: 6);
-
-        // 3. Glowing Shelf Fungi clinging to cavern walls
-        Span<(int x, int y, int z)> shelfPositions = stackalloc (int, int, int)[]
+        // 2. Procedural Giant Tower Cap Trees in fertile riparian mud silt pockets
+        Span<(int tx, int tz, int th)> treeLocations = stackalloc (int, int, int)[]
         {
-            (-14, CavernFloorY + 2, -5), (-14, CavernFloorY + 4, 3),
-            (14, CavernFloorY + 3, -4), (14, CavernFloorY + 5, 2),
-            (-4, CavernFloorY + 3, 14), (5, CavernFloorY + 4, 14),
-            (-5, CavernFloorY + 3, -14), (4, CavernFloorY + 4, -14)
+            (-5, -6, 5), (6, -4, 6), (-6, 4, 5), (5, 6, 6)
         };
-        foreach (var (sx, sy, sz) in shelfPositions)
+        foreach (var (tx, tz, th) in treeLocations)
         {
-            _voxelWorld.SetVoxel(sx, sy, sz, CoreVoxel.CreateSolid(MaterialId.FloraBioluminescentFungus, 295, bioluminescence: 230));
+            int treeFloorY = GetCavernFloorElevation(tx, tz) + 1;
+            _floraEngine.PlantTowerCap(tx, treeFloorY, tz, _voxelWorld, trunkHeight: th);
         }
 
-        // 4. Initial Planted Plump Helmet Crop Beds (Demonstrating all 4 growth stages):
-        // West Plot (X = -6..-2, Z = -6..2): 4 distinct growth rows
-        // Row 1 (Z = -4): Stage 0 Spores (initial progress: 0.05f)
-        for (int x = -5; x <= -2; x++)
+        // 3. Glowing Wall Shelf Fungi clinging to organic cavern alcoves
+        Span<(int sx, int sz)> shelfCols = stackalloc (int, int)[]
         {
-            _floraEngine.PlantCrop(x, CavernFloorY, -4, _voxelWorld, initialProgress: 0.05f);
+            (-13, -5), (-13, 4), (13, -4), (13, 3), (-4, 13), (5, 13), (-5, -13), (4, -13)
+        };
+        foreach (var (sx, sz) in shelfCols)
+        {
+            int sy = GetCavernFloorElevation(sx, sz) + 3;
+            _voxelWorld.SetVoxel(sx, sy, sz, CoreVoxel.CreateSolid(MaterialId.FloraBioluminescentFungus, 295, bioluminescence: 235));
         }
 
-        // Row 2 (Z = -2): Stage 1 Sprouts (initial progress: 0.35f)
-        for (int x = -5; x <= -2; x++)
+        // 4. Pre-Seeded Plump Helmet Agriculture Patches across Arable Mud Silt:
+        // Upstream Patch (Z = -10 .. -5): Spores (Stage 0) and Sprouts (Stage 1)
+        for (int z = -9; z <= -5; z += 2)
         {
-            _floraEngine.PlantCrop(x, CavernFloorY, -2, _voxelWorld, initialProgress: 0.35f);
+            int stX = GetStreamCenterLineX(z);
+            int cropX = stX - 2;
+            int cropY = GetCavernFloorElevation(cropX, z) + 1;
+            float initialProg = (z <= -7) ? 0.08f : 0.35f;
+            _floraEngine.PlantCrop(cropX, cropY, z, _voxelWorld, initialProgress: initialProg);
         }
 
-        // Row 3 (Z = 0): Stage 2 Stalks (initial progress: 0.65f)
-        for (int x = -5; x <= -2; x++)
+        // Midstream Cultivated Farm (Z = -3 .. 2): Stalks (Stage 2) and Mature Crops (Stage 3)
+        for (int z = -3; z <= 2; z++)
         {
-            _floraEngine.PlantCrop(x, CavernFloorY, 0, _voxelWorld, initialProgress: 0.65f);
+            int stX = GetStreamCenterLineX(z);
+            int cropX = stX - 2;
+            int cropY = GetCavernFloorElevation(cropX, z) + 1;
+            float initialProg = (z <= 0) ? 0.65f : 0.98f;
+            _floraEngine.PlantCrop(cropX, cropY, z, _voxelWorld, initialProgress: initialProg);
         }
 
-        // Row 4 (Z = 2): Stage 3 Mature Plump Helmets (initial progress: 0.98f)
-        for (int x = -5; x <= -2; x++)
+        // Downstream Wild Riparian Cluster (Z = 4 .. 8): Mixed wild Plump Helmets
+        for (int z = 4; z <= 8; z += 2)
         {
-            _floraEngine.PlantCrop(x, CavernFloorY, 2, _voxelWorld, initialProgress: 0.98f);
-        }
-
-        // East Plot (X = 2..5, Z = -4..4): Wild & cultivated mixed beds
-        for (int x = 2; x <= 5; x++)
-        {
-            for (int z = -3; z <= 3; z += 2)
-            {
-                float prog = (float)(((x * 7 + z * 13) % 100) / 100.0f);
-                _floraEngine.PlantCrop(x, CavernFloorY, z, _voxelWorld, initialProgress: prog, isWild: (x == 5));
-            }
+            int stX = GetStreamCenterLineX(z);
+            int cropX = stX + 2;
+            int cropY = GetCavernFloorElevation(cropX, z) + 1;
+            _floraEngine.PlantCrop(cropX, cropY, z, _voxelWorld, initialProgress: 0.95f, isWild: true);
         }
 
         // Initial meshing
@@ -356,10 +425,11 @@ public partial class CavernFloraProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        // Safe surface spawn on stone platform overlooking the entire farm
-        var spawnPos = new Vector3(0.0f, CavernFloorY + 1.05f, -10.0f);
+        // Safe surface spawn on natural stone plateau overlooking the meandering stream and farm
+        int spawnFloorY = GetCavernFloorElevation(-8, -7);
+        var spawnPos = new Vector3(-8.0f, spawnFloorY + 1.15f, -7.0f);
         _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(0.0f, -0.05f); // Facing +Z directly across the farm plots
+        _cameraController.SetHeroOrientation(0.75f, -0.10f); // Facing +Z across the cavern
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -463,14 +533,14 @@ public partial class CavernFloraProvingGround : Node3D
         };
         _stockpileRoot.AddChild(_stockpileLabel);
 
-        // Spawn 2 autonomous Dwarfs
+        // Spawn 2 autonomous Dwarfs on bedrock shelf
         CreateDwarf("Urist McHarvester", "Master Farmer",
-            new SVector3(_stockpileCenter.X + 0.8f, CavernFloorY, _stockpileCenter.Z - 0.5f),
+            new SVector3(_stockpileCenter.X + 0.8f, _stockpileCenter.Y, _stockpileCenter.Z - 0.5f),
             tunicColor: new Color(0.22f, 0.42f, 0.75f),
             beardColor: new Color(0.72f, 0.48f, 0.20f));
 
         CreateDwarf("Dorik McPlanter", "Herbalist",
-            new SVector3(_stockpileCenter.X - 0.8f, CavernFloorY, _stockpileCenter.Z + 0.5f),
+            new SVector3(_stockpileCenter.X - 0.8f, _stockpileCenter.Y, _stockpileCenter.Z + 0.5f),
             tunicColor: new Color(0.25f, 0.55f, 0.30f),
             beardColor: new Color(0.80f, 0.35f, 0.15f));
     }
@@ -645,6 +715,10 @@ public partial class CavernFloraProvingGround : Node3D
         _btnDwarf.Pressed += ToggleDwarfLabor;
         btnRow.AddChild(_btnDwarf);
 
+        var btnCam = new Button { Text = "🎥 Cam [V]" };
+        btnCam.Pressed += ToggleCameraMode;
+        btnRow.AddChild(btnCam);
+
         // Hotbar & Crosshair
         _hotbarLabel = new Label
         {
@@ -712,41 +786,80 @@ public partial class CavernFloraProvingGround : Node3D
             {
                 case AutonomousDwarfWorker.TaskState.IdleAtStockpile:
                 {
-                    dwarf.BillboardLabel.Text = $"{dwarf.Name}\n[{dwarf.Title} - Scanning Crops]";
                     dwarf.CarriedCropMesh.Visible = false;
                     dwarf.WorkTimer -= dt;
                     if (dwarf.WorkTimer <= 0.0f)
                     {
-                        // Scan for mature crops not targeted by another dwarf
                         bool found = false;
-                        for (int c = 0; c < _floraEngine.ActiveCropCount; c++)
-                        {
-                            var crop = _floraEngine.Crops[c];
-                            if (!crop.Active || crop.Stage != FungalGrowthStage.Mature) continue;
 
-                            bool claimed = false;
-                            for (int other = 0; other < _dwarfs.Count; other++)
+                        // 1. Dorik McPlanter prioritizes replanting vacant mud silt beds along stream
+                        if (dwarf.Name.Contains("Planter") && (_inventorySpores > 0 || _totalHarvested > 0))
+                        {
+                            for (int z = -9; z <= 8; z += 2)
                             {
-                                if (other != i && _dwarfs[other].State != AutonomousDwarfWorker.TaskState.IdleAtStockpile &&
-                                    _dwarfs[other].TargetCropX == crop.WorldX && _dwarfs[other].TargetCropZ == crop.WorldZ)
+                                int stX = GetStreamCenterLineX(z);
+                                int sx = (z % 4 == 0) ? stX - 2 : stX + 2;
+                                int sy = GetCavernFloorElevation(sx, z) + 1;
+                                var floor = _voxelWorld.GetVoxel(sx, sy - 1, z);
+                                if (floor.IsSolid && floor.CustomData.MudSilt == MudSiltDepth.ArableSporeSoil && _voxelWorld.GetVoxel(sx, sy, z).IsAir)
                                 {
-                                    claimed = true;
-                                    break;
+                                    // Check not already claimed
+                                    bool claimed = false;
+                                    for (int other = 0; other < _dwarfs.Count; other++)
+                                    {
+                                        if (other != i && _dwarfs[other].State != AutonomousDwarfWorker.TaskState.IdleAtStockpile &&
+                                            _dwarfs[other].TargetCropX == sx && _dwarfs[other].TargetCropZ == z)
+                                        {
+                                            claimed = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!claimed)
+                                    {
+                                        dwarf.TargetCropX = sx;
+                                        dwarf.TargetCropY = sy;
+                                        dwarf.TargetCropZ = z;
+                                        dwarf.State = AutonomousDwarfWorker.TaskState.WalkingToPlant;
+                                        found = true;
+                                        break;
+                                    }
                                 }
                             }
-                            if (!claimed)
+                        }
+
+                        // 2. Scan for mature crops to harvest
+                        if (!found)
+                        {
+                            for (int c = 0; c < _floraEngine.ActiveCropCount; c++)
                             {
-                                dwarf.TargetCropX = crop.WorldX;
-                                dwarf.TargetCropY = crop.WorldY;
-                                dwarf.TargetCropZ = crop.WorldZ;
-                                dwarf.State = AutonomousDwarfWorker.TaskState.WalkingToCrop;
-                                found = true;
-                                break;
+                                var crop = _floraEngine.Crops[c];
+                                if (!crop.Active || crop.Stage != FungalGrowthStage.Mature) continue;
+
+                                bool claimed = false;
+                                for (int other = 0; other < _dwarfs.Count; other++)
+                                {
+                                    if (other != i && _dwarfs[other].State != AutonomousDwarfWorker.TaskState.IdleAtStockpile &&
+                                        _dwarfs[other].TargetCropX == crop.WorldX && _dwarfs[other].TargetCropZ == crop.WorldZ)
+                                    {
+                                        claimed = true;
+                                        break;
+                                    }
+                                }
+                                if (!claimed)
+                                {
+                                    dwarf.TargetCropX = crop.WorldX;
+                                    dwarf.TargetCropY = crop.WorldY;
+                                    dwarf.TargetCropZ = crop.WorldZ;
+                                    dwarf.State = AutonomousDwarfWorker.TaskState.WalkingToCrop;
+                                    found = true;
+                                    break;
+                                }
                             }
                         }
 
                         if (!found)
                         {
+                            dwarf.BillboardLabel.Text = $"{dwarf.Name}\n[{dwarf.Title} - Scanning Beds]";
                             dwarf.WorkTimer = 1.0f; // Wait before rescanning
                         }
                     }
@@ -756,7 +869,8 @@ public partial class CavernFloraProvingGround : Node3D
                 case AutonomousDwarfWorker.TaskState.WalkingToCrop:
                 {
                     dwarf.BillboardLabel.Text = $"{dwarf.Name}\n[Harvesting -> ({dwarf.TargetCropX}, {dwarf.TargetCropZ})]";
-                    var target = new SVector3(dwarf.TargetCropX + 0.5f, CavernFloorY, dwarf.TargetCropZ + 0.5f);
+                    int targetY = GetCavernFloorElevation(dwarf.TargetCropX, dwarf.TargetCropZ);
+                    var target = new SVector3(dwarf.TargetCropX + 0.5f, targetY, dwarf.TargetCropZ + 0.5f);
                     var diff = target - dwarf.Position;
                     float dist = diff.Length();
                     if (dist > 0.45f)
@@ -764,6 +878,8 @@ public partial class CavernFloraProvingGround : Node3D
                         var dir = diff / dist;
                         float moveDist = MathF.Min(dist, 2.4f * dt);
                         dwarf.Position += dir * moveDist;
+                        int currentFloorY = GetCavernFloorElevation((int)MathF.Round(dwarf.Position.X), (int)MathF.Round(dwarf.Position.Z));
+                        dwarf.Position.Y = Mathf.Lerp(dwarf.Position.Y, currentFloorY, 8.0f * dt);
                         dwarf.WalkPhase += dt * 10.0f;
 
                         // Bobbing locomotion animation & facing
@@ -776,6 +892,56 @@ public partial class CavernFloraProvingGround : Node3D
                     {
                         dwarf.State = AutonomousDwarfWorker.TaskState.HarvestingCrop;
                         dwarf.WorkTimer = 0.85f;
+                    }
+                    break;
+                }
+
+                case AutonomousDwarfWorker.TaskState.WalkingToPlant:
+                {
+                    dwarf.BillboardLabel.Text = $"{dwarf.Name}\n[Planting -> ({dwarf.TargetCropX}, {dwarf.TargetCropZ})]";
+                    int targetY = GetCavernFloorElevation(dwarf.TargetCropX, dwarf.TargetCropZ);
+                    var target = new SVector3(dwarf.TargetCropX + 0.5f, targetY, dwarf.TargetCropZ + 0.5f);
+                    var diff = target - dwarf.Position;
+                    float dist = diff.Length();
+                    if (dist > 0.45f)
+                    {
+                        var dir = diff / dist;
+                        float moveDist = MathF.Min(dist, 2.4f * dt);
+                        dwarf.Position += dir * moveDist;
+                        int currentFloorY = GetCavernFloorElevation((int)MathF.Round(dwarf.Position.X), (int)MathF.Round(dwarf.Position.Z));
+                        dwarf.Position.Y = Mathf.Lerp(dwarf.Position.Y, currentFloorY, 8.0f * dt);
+                        dwarf.WalkPhase += dt * 10.0f;
+
+                        float bob = MathF.Abs(MathF.Sin(dwarf.WalkPhase)) * 0.08f;
+                        dwarf.VisualRoot.Position = new Vector3(dwarf.Position.X, dwarf.Position.Y + bob, dwarf.Position.Z);
+                        float yaw = MathF.Atan2(dir.X, dir.Z);
+                        dwarf.VisualRoot.Rotation = new Vector3(0, yaw, 0);
+                    }
+                    else
+                    {
+                        dwarf.State = AutonomousDwarfWorker.TaskState.PlantingCrop;
+                        dwarf.WorkTimer = 0.80f;
+                    }
+                    break;
+                }
+
+                case AutonomousDwarfWorker.TaskState.PlantingCrop:
+                {
+                    dwarf.WorkTimer -= dt;
+                    dwarf.BillboardLabel.Text = $"{dwarf.Name}\n[Planting Spores in Silt... {dwarf.WorkTimer:F1}s]";
+                    float wobble = MathF.Sin(dwarf.WorkTimer * 12.0f) * 0.20f;
+                    dwarf.TorsoMesh.Rotation = new Vector3(wobble, 0, 0);
+
+                    if (dwarf.WorkTimer <= 0.0f)
+                    {
+                        dwarf.TorsoMesh.Rotation = Vector3.Zero;
+                        if (_floraEngine.PlantCrop(dwarf.TargetCropX, dwarf.TargetCropY, dwarf.TargetCropZ, _voxelWorld, initialProgress: 0.0f))
+                        {
+                            _inventorySpores = Math.Max(0, _inventorySpores - 1);
+                            RemeshAll();
+                            GD.Print($"[DwarfLabor] {dwarf.Name} planted Plump Helmet spores at ({dwarf.TargetCropX}, {dwarf.TargetCropY}, {dwarf.TargetCropZ})!");
+                        }
+                        dwarf.State = AutonomousDwarfWorker.TaskState.HaulingToStockpile;
                     }
                     break;
                 }
@@ -813,6 +979,8 @@ public partial class CavernFloraProvingGround : Node3D
                         var dir = diff / dist;
                         float moveDist = MathF.Min(dist, 2.2f * dt);
                         dwarf.Position += dir * moveDist;
+                        int currentFloorY = GetCavernFloorElevation((int)MathF.Round(dwarf.Position.X), (int)MathF.Round(dwarf.Position.Z));
+                        dwarf.Position.Y = Mathf.Lerp(dwarf.Position.Y, currentFloorY, 8.0f * dt);
                         dwarf.WalkPhase += dt * 9.0f;
 
                         float bob = MathF.Abs(MathF.Sin(dwarf.WalkPhase)) * 0.07f;
@@ -917,17 +1085,31 @@ public partial class CavernFloraProvingGround : Node3D
         string speedStr = $"{_floraEngine.GrowthSpeedMultiplier:F0}x";
         string status = _simPaused
             ? "⏸️ SIMULATION PAUSED (Press [P] to Resume)"
-            : $"🌱 ACTIVE FLORA SIMULATION | Speed: {speedStr} | Discrete Tick: {_tickCount}";
+            : $"🌱 REAL-SEED FLORA SIMULATION | Speed: {speedStr} | Discrete Tick: {_tickCount}";
         _statusBanner.Text = status;
 
-        string tele = $"Cavern Crops Active: {total} total\n" +
+        string tele = $"Subterranean Cavern Vault (Seed: {WorldSeed}UL) | Continuous 3D Noise Terrain\n" +
+                      $"Meandering Stream Hydrology: Riparian Mud Silt Patinas & Fluid Water Channel\n" +
+                      $"Crops Active: {total} total (Emergent DF Spore Diffusion: ACTIVE)\n" +
                       $"  • Spores (Stage 0): {spores}  |  Sprouts (Stage 1): {sprouts}\n" +
                       $"  • Stalks (Stage 2): {stalks}  |  Mature (Stage 3): {mature} [READY]\n" +
-                      $"Stockpile: {_stockpileStoredCount} Plump Helmets ({_stockpileVisualCrates.Count} visual crates) | Dwarf Labor: {(_dwarfLaborActive ? "ACTIVE" : "SUSPENDED [D]")}\n" +
-                      $"Hero Inventory: {_inventoryPlumpHelmets} Plump Helmets, {_inventorySpores} Spores, {_inventoryForagedCaps} Foraged Caps, {_inventoryTreeSpores} Tree Spores\n" +
+                      $"Stockpile: {_stockpileStoredCount} Plump Helmets ({_stockpileVisualCrates.Count} visual crates) | Dwarfs: {(_dwarfLaborActive ? "ACTIVE (Urist harvesting, Dorik replanting)" : "SUSPENDED [D]")}\n" +
+                      $"Hero Inventory: {_inventoryPlumpHelmets} Plump Helmets, {_inventorySpores} Spores | Camera: {_cameraController.Mode} [Toggle: V]\n" +
                       $"Steady-State GC Alloc: 0 bytes (Unmanaged Structs) | Determinism: 60Hz micro-ticks\n" +
-                      $"Controls: [Left-Click] Harvest, [Right-Click] Plant, [D] Dwarf Labor, [G] Speed, [H] Harvest All, [TAB] Switch";
+                      $"Controls: [Left-Click] Harvest/Mine, [Right-Click] Plant, [V] Cam, [D] Dwarfs, [G] Speed, [H] Harvest All, [TAB] Switch";
         _telemetryLabel.Text = tele;
+    }
+
+    public void ToggleCameraMode()
+    {
+        if (_cameraController == null) return;
+        _cameraController.Mode = (_cameraController.Mode == CameraMode.HeroFirstPerson)
+            ? CameraMode.CommanderOrbit
+            : CameraMode.HeroFirstPerson;
+        Input.MouseMode = (_cameraController.Mode == CameraMode.HeroFirstPerson)
+            ? Input.MouseModeEnum.Captured
+            : Input.MouseModeEnum.Visible;
+        GD.Print($"[CavernFlora] Camera mode toggled to: {_cameraController.Mode}");
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -936,6 +1118,10 @@ public partial class CavernFloraProvingGround : Node3D
         {
             switch (keyEvent.Keycode)
             {
+                case Key.V:
+                case Key.F5:
+                    ToggleCameraMode();
+                    break;
                 case Key.D: ToggleDwarfLabor(); break;
                 case Key.G: CycleGrowthSpeed(); break;
                 case Key.H: HarvestAllMature(); break;

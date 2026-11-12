@@ -446,23 +446,23 @@ public partial class VoxelTexturingProvingGround : Node3D
         _telemetryLabel = new Label
         {
             Position = new Vector2(16, 16),
-            Size = new Vector2(580, 140),
+            Size = new Vector2(600, 100),
             Text = "Project Chimera — Scenario 10: Tactile Voxel Texturing & Continuous Sliders\nEngine: 60Hz Discrete Deterministic | Zero-Alloc DoD\n[F1] Cycle Viewpoints (Overview / Diamonds / Ripples / Hero) | [F2] Orbit Showcase\nCamera: Hero Mode [V toggle] | Wetness: 1.0x [M toggle] | [T / /] Commands"
         };
         hudCanvas.AddChild(_telemetryLabel);
 
         _stratigraphyLabel = new Label
         {
-            Position = new Vector2(16, 160),
-            Size = new Vector2(520, 120),
+            Position = new Vector2(16, 125),
+            Size = new Vector2(600, 140),
             Text = "Active Stratigraphy Cross-Section:\n• Topsoil: Grass Turf (HasGrassTurf == true, Y=18)\n• Subsoil: SoilPeat, SoilClay, SoilLoam (Micro-clods, Y=16-17)\n• Sedimentary: Sandstone, Limestone, Shale (Bedding Bands, Y=12-15)\n• Deep Bedrock: Granite, Basalt, Obsidian (Phaneritic/Vitreous, Y=9-11)\n• Ores: Native Gold, Malachite, Hematite, Diamond (Embedded Flecks)"
         };
         hudCanvas.AddChild(_stratigraphyLabel);
 
         _slidersLabel = new Label
         {
-            Position = new Vector2(16, 290),
-            Size = new Vector2(520, 100),
+            Position = new Vector2(16, 275),
+            Size = new Vector2(600, 100),
             Text = "Scenario 11 Physical Sliders Live:\n• MoistureSlider: Dynamic darkening & specular wet sheen\n• FloraTurfGrowthSlider: Continuous footstep turf wear (emergent dirt paths)\n• AggregateGravelSlider: Fluvial water scour & coarse gravel bed"
         };
         hudCanvas.AddChild(_slidersLabel);

@@ -25,6 +25,11 @@ public sealed class CavernFloraSimEngine
     /// </summary>
     public float BaseGrowthRatePerSecond { get; set; } = 0.035f;
 
+    /// <summary>
+    /// When enabled, mature Plump Helmets and Tower Caps broadcast fungal spores to adjacent fertile silt.
+    /// </summary>
+    public bool EnableNaturalSporeDispersal { get; set; } = false;
+
     public int ActiveCropCount => _cropCount;
 
     public ReadOnlySpan<PlumpHelmetCrop> Crops => _crops.AsSpan(0, _cropCount);
@@ -242,6 +247,43 @@ public sealed class CavernFloraSimEngine
             {
                 UpdateVoxelPresentation(crop.WorldX, crop.WorldY, crop.WorldZ, ref crop, world);
             }
+        }
+
+        // Natural Spore Diffusion across adjacent arable mud silt
+        if (EnableNaturalSporeDispersal && (microTickIndex % 120 == 0) && _cropCount < MaxCapacity)
+        {
+            PerformSporeDispersal(world, microTickIndex);
+        }
+    }
+
+    private void PerformSporeDispersal(VoxelWorld world, ulong microTickIndex)
+    {
+        int initialCount = _cropCount;
+        for (int i = 0; i < initialCount && _cropCount < MaxCapacity; i++)
+        {
+            ref readonly var crop = ref _crops[i];
+            if (!crop.Active || crop.Stage != FungalGrowthStage.Mature) continue;
+
+            // Deterministic candidate offset (-1, 0, 1) based on tick and coordinates
+            int ox = ((int)((microTickIndex >> 2) ^ (ulong)(crop.WorldX * 17)) % 3) - 1;
+            int oz = ((int)((microTickIndex >> 4) ^ (ulong)(crop.WorldZ * 31)) % 3) - 1;
+            if (ox == 0 && oz == 0) continue;
+
+            int tx = crop.WorldX + ox;
+            int ty = crop.WorldY;
+            int tz = crop.WorldZ + oz;
+
+            // Underlying floor must have viable mud silt
+            Voxel floor = world.GetVoxel(tx, ty - 1, tz);
+            if (!floor.IsSolid) continue;
+            MudSiltDepth silt = floor.CustomData.MudSilt;
+            if (silt != MudSiltDepth.ArableSporeSoil && silt != MudSiltDepth.MoistSilt) continue;
+
+            // Target space must be air
+            Voxel target = world.GetVoxel(tx, ty, tz);
+            if (!target.IsAir) continue;
+
+            PlantCrop(tx, ty, tz, world, initialProgress: 0.0f, isWild: true);
         }
     }
 

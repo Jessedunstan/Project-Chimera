@@ -233,13 +233,15 @@ void fragment() {
     vec2 edge_dist = min(block_uv, 1.0 - block_uv);
     float min_edge = min(edge_dist.x, edge_dist.y);
 
-    // 1. Crisp Outer Grout Seam (Delineates every individual 1x1 block)
+    // 1. Crisp Outer Grout Seam (Delineates crafted masonry/timber bricks; subtle/absent on natural soil & rock)
     float grout = smoothstep(0.0, 0.045, min_edge);
-    base_color *= mix(0.68, 1.0, grout);
+    float grout_strength = (is_wood || is_adamantine) ? 0.68 : (is_soil ? 0.95 : mix(0.88, 1.0, 1.0 - grid_line_intensity));
+    base_color *= mix(grout_strength, 1.0, grout);
 
     // 2. Tactile Chamfer Bevel: Directional edge shading gives 3D depth to flat block faces
     float bevel_shade = smoothstep(0.045, 0.16, min_edge);
-    float bevel = mix(0.82, 1.0, bevel_shade);
+    float bevel_strength = (is_soil) ? 0.95 : 0.88;
+    float bevel = mix(bevel_strength, 1.0, bevel_shade);
     base_color *= bevel;
 
     // 3. Natural Geological Rock Joint Striations on Cliff Faces

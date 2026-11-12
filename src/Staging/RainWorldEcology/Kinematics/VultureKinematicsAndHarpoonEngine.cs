@@ -176,6 +176,15 @@ public sealed class VultureKinematicsAndHarpoonEngine
     }
 
     /// <summary>
+    /// Fires harpoons toward target position (convenience method).
+    /// </summary>
+    public void FireHarpoons(Vector3 targetPos, ulong targetEntityId)
+    {
+        TryFireHarpoon(targetPos, targetEntityId, useLeftPylon: true);
+        TryFireHarpoon(targetPos, targetEntityId, useLeftPylon: false);
+    }
+
+    /// <summary>
     /// Evaluates impact against the vulture's head/mask.
     /// Deflects strikes unless shear stress exceeds MaskFractureShearMpa.
     /// </summary>

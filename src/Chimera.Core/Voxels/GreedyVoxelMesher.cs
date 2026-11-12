@@ -26,6 +26,9 @@ public sealed class GreedyVoxelMesher
         public readonly bool IsFractional;
         public readonly byte FluidDepth;
         public readonly bool HasGrassTurf;
+        public readonly byte Moisture;
+        public readonly byte FloraGrowth;
+        public readonly byte AggregateGravel;
 
         public FaceMask(
             bool exists,
@@ -37,7 +40,10 @@ public sealed class GreedyVoxelMesher
             bool isFluid = false,
             bool isFractional = false,
             byte fluidDepth = 7,
-            bool hasGrassTurf = false)
+            bool hasGrassTurf = false,
+            byte moisture = 0,
+            byte floraGrowth = 0,
+            byte aggregateGravel = 0)
         {
             Exists = exists;
             FacingPositive = facingPositive;
@@ -49,6 +55,9 @@ public sealed class GreedyVoxelMesher
             IsFractional = isFractional;
             FluidDepth = fluidDepth;
             HasGrassTurf = hasGrassTurf;
+            Moisture = moisture;
+            FloraGrowth = floraGrowth;
+            AggregateGravel = aggregateGravel;
         }
 
         public bool Equals(FaceMask other)
@@ -62,7 +71,10 @@ public sealed class GreedyVoxelMesher
                    Bioluminescence == other.Bioluminescence &&
                    MudSilt == other.MudSilt &&
                    FluidDepth == other.FluidDepth &&
-                   HasGrassTurf == other.HasGrassTurf;
+                   HasGrassTurf == other.HasGrassTurf &&
+                   Moisture == other.Moisture &&
+                   FloraGrowth == other.FloraGrowth &&
+                   AggregateGravel == other.AggregateGravel;
         }
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
@@ -90,6 +102,10 @@ public sealed class GreedyVoxelMesher
         }
 
         IVoxelVolume queryVolume = volume ?? chunk;
+        bool isWorldVolume = volume is VoxelWorld;
+        int offsetX = isWorldVolume ? chunk.Coord.X * VoxelChunk.SizeX : 0;
+        int offsetY = isWorldVolume ? chunk.Coord.Y * VoxelChunk.SizeY : 0;
+        int offsetZ = isWorldVolume ? chunk.Coord.Z * VoxelChunk.SizeZ : 0;
 
         // Iterate through all 3 primary axes: 0 = X, 1 = Y, 2 = Z
         for (int d = 0; d < 3; d++)
@@ -114,8 +130,8 @@ public sealed class GreedyVoxelMesher
                         (int ax, int ay, int az) = MapAxes(d, u, v, q, i, j);
                         (int bx, int by, int bz) = MapAxes(d, u, v, q + 1, i, j);
 
-                        Voxel voxelA = queryVolume.GetVoxel(ax, ay, az);
-                        Voxel voxelB = queryVolume.GetVoxel(bx, by, bz);
+                        Voxel voxelA = queryVolume.GetVoxel(ax + offsetX, ay + offsetY, az + offsetZ);
+                        Voxel voxelB = queryVolume.GetVoxel(bx + offsetX, by + offsetY, bz + offsetZ);
 
                         bool solidA = voxelA.IsSolid;
                         bool solidB = voxelB.IsSolid;
@@ -140,7 +156,7 @@ public sealed class GreedyVoxelMesher
                                 byte raw = voxelA.CustomData.RawValue;
                                 byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
-                                bool isFrac = depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx, vy, vz, depth);
+                                bool isFrac = depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth);
 
                                 _mask[maskIndex++] = new FaceMask(
                                     exists: true,
@@ -169,7 +185,7 @@ public sealed class GreedyVoxelMesher
                                 byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q + 1, i, j);
                                 // Bottom face (d == 1) of fluid B is always flat floor at q+1
-                                bool isFrac = d != 1 && (depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx, vy, vz, depth));
+                                bool isFrac = d != 1 && (depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth));
 
                                 _mask[maskIndex++] = new FaceMask(
                                     exists: true,
@@ -201,7 +217,8 @@ public sealed class GreedyVoxelMesher
                             {
                                 byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
                                 bool hasGrassA = IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
-                                                 (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax, ay + 1, az).IsSolid && !queryVolume.GetVoxel(ax, ay + 1, az).IsFluid));
+                                                 (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsSolid && !queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsFluid));
+                                byte turfA = hasGrassA ? (voxelA.Sliders.FloraTurfGrowthByte > 0 ? voxelA.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
                                 _mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: true,
@@ -210,7 +227,10 @@ public sealed class GreedyVoxelMesher
                                     bioluminescence: voxelA.Bioluminescence,
                                     mudSilt: silt,
                                     isFluid: false,
-                                    hasGrassTurf: hasGrassA
+                                    hasGrassTurf: hasGrassA,
+                                    moisture: voxelA.Sliders.MoistureByte,
+                                    floraGrowth: turfA,
+                                    aggregateGravel: voxelA.Sliders.AggregateGravelByte
                                 );
                             }
                         }
@@ -226,8 +246,9 @@ public sealed class GreedyVoxelMesher
                             {
                                 bool hasGrassB = d != 1 &&
                                                  IsGrassEligibleSoil(voxelB.Material, chunk.Coord.Y * VoxelChunk.SizeY + by) &&
-                                                 !queryVolume.GetVoxel(bx, by + 1, bz).IsSolid &&
-                                                 !queryVolume.GetVoxel(bx, by + 1, bz).IsFluid;
+                                                 !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsSolid &&
+                                                 !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsFluid;
+                                byte turfB = hasGrassB ? (voxelB.Sliders.FloraTurfGrowthByte > 0 ? voxelB.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
                                 _mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: false,
@@ -236,7 +257,10 @@ public sealed class GreedyVoxelMesher
                                     bioluminescence: voxelB.Bioluminescence,
                                     mudSilt: 0,
                                     isFluid: false,
-                                    hasGrassTurf: hasGrassB
+                                    hasGrassTurf: hasGrassB,
+                                    moisture: voxelB.Sliders.MoistureByte,
+                                    floraGrowth: turfB,
+                                    aggregateGravel: voxelB.Sliders.AggregateGravelByte
                                 );
                             }
                         }
@@ -321,10 +345,10 @@ public sealed class GreedyVoxelMesher
                             {
                                 // Top sloped fluid quad (X=j, Y=q, Z=i)
                                 (int cellX, int cellY, int cellZ) = MapAxes(1, 2, 0, q, i, j);
-                                float y00 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ);
-                                float y10 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ);
-                                float y11 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ + 1);
-                                float y01 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ + 1);
+                                float y00 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
+                                float y10 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
+                                float y11 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
+                                float y01 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
 
                                 Vector3 fv0 = new(cellX, y00, cellZ);
                                 Vector3 fv1 = new(cellX, y01, cellZ + 1);
@@ -343,8 +367,8 @@ public sealed class GreedyVoxelMesher
                                 {
                                     // East face (+X)
                                     (int cellX, int cellY, int cellZ) = MapAxes(0, 1, 2, q, i, j);
-                                    float y10 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ);
-                                    float y11 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ + 1);
+                                    float y10 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
+                                    float y11 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
 
                                     Vector3 fv0 = new(cellX + 1, cellY, cellZ);
                                     Vector3 fv1 = new(cellX + 1, y10, cellZ);
@@ -357,8 +381,8 @@ public sealed class GreedyVoxelMesher
                                 {
                                     // West face (-X)
                                     (int cellX, int cellY, int cellZ) = MapAxes(0, 1, 2, q + 1, i, j);
-                                    float y00 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ);
-                                    float y01 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ + 1);
+                                    float y00 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
+                                    float y01 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
 
                                     Vector3 fv0 = new(cellX, cellY, cellZ);
                                     Vector3 fv1 = new(cellX, cellY, cellZ + 1);
@@ -374,8 +398,8 @@ public sealed class GreedyVoxelMesher
                                 {
                                     // South face (+Z)
                                     (int cellX, int cellY, int cellZ) = MapAxes(2, 0, 1, q, i, j);
-                                    float y01 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ + 1);
-                                    float y11 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ + 1);
+                                    float y01 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
+                                    float y11 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
 
                                     Vector3 fv0 = new(cellX, cellY, cellZ + 1);
                                     Vector3 fv1 = new(cellX + 1, cellY, cellZ + 1);
@@ -388,8 +412,8 @@ public sealed class GreedyVoxelMesher
                                 {
                                     // North face (-Z)
                                     (int cellX, int cellY, int cellZ) = MapAxes(2, 0, 1, q + 1, i, j);
-                                    float y00 = GetFluidCornerElevation(queryVolume, cellX, cellY, cellZ);
-                                    float y10 = GetFluidCornerElevation(queryVolume, cellX + 1, cellY, cellZ);
+                                    float y00 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
+                                    float y10 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
 
                                     Vector3 fv0 = new(cellX, cellY, cellZ);
                                     Vector3 fv1 = new(cellX, y00, cellZ);
@@ -410,6 +434,11 @@ public sealed class GreedyVoxelMesher
 
                             // Adjust winding order for facing direction so normal faces outwards
                             float uvWidth = currentFace.HasGrassTurf ? -width : width;
+                            float moisture01 = currentFace.Moisture / 255.0f;
+                            float gravel01 = currentFace.AggregateGravel / 255.0f;
+                            float packedY = currentFace.FloraGrowth + Math.Clamp(gravel01, 0.0f, 0.999f);
+                            Vector2 uv2 = new Vector2(moisture01, packedY);
+
                             if (currentFace.IsFluid)
                             {
                                 if (currentFace.FacingPositive)
@@ -425,11 +454,11 @@ public sealed class GreedyVoxelMesher
                             {
                                 if (currentFace.FacingPositive)
                                 {
-                                    outputMesh.AddQuad(v0, v1, v2, v3, normal, color, uvWidth, height);
+                                    outputMesh.AddQuad(v0, v1, v2, v3, normal, color, uvWidth, height, uv2);
                                 }
                                 else
                                 {
-                                    outputMesh.AddQuad(v0, v3, v2, v1, normal, color, uvWidth, height);
+                                    outputMesh.AddQuad(v0, v3, v2, v1, normal, color, uvWidth, height, uv2);
                                 }
                             }
                         }
@@ -468,8 +497,19 @@ public sealed class GreedyVoxelMesher
                 Voxel cur = volume.GetVoxel(nx, cellY, nz);
                 if (cur.IsFluid)
                 {
-                    byte raw = cur.CustomData.RawValue;
-                    float fraction = (raw > 0 ? Math.Min((int)raw, 7) : 7) / 7.0f;
+                    float fraction;
+                    if (cur.CustomData.RawValue > 0 && cur.CustomData.RawValue <= 7)
+                    {
+                        fraction = cur.CustomData.RawValue / 7.0f;
+                    }
+                    else if (cur.FluidVolume > 0)
+                    {
+                        fraction = cur.FluidVolume / 255.0f;
+                    }
+                    else
+                    {
+                        fraction = 1.0f;
+                    }
                     depthSum += fraction;
                     fluidCount++;
                 }
@@ -502,8 +542,9 @@ public sealed class GreedyVoxelMesher
         Voxel nb = volume.GetVoxel(nx, y, nz);
         if (nb.IsFluid)
         {
-            byte raw = nb.CustomData.RawValue;
-            byte nDepth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
+            byte nDepth = nb.CustomData.RawValue > 0 && nb.CustomData.RawValue <= 7
+                ? nb.CustomData.RawValue
+                : (nb.FluidVolume > 0 ? nb.FluidDepth1To7 : (byte)7);
             if (nDepth != myDepth) return true;
         }
         return false;

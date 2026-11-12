@@ -1,4 +1,5 @@
 using System;
+using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Macro.Geology;
@@ -13,6 +14,8 @@ public sealed class GeologicalStratigraphyGenerator
 {
     private readonly ulong _worldSeed;
 
+    public ulong WorldSeed => _worldSeed;
+
     public GeologicalStratigraphyGenerator(ulong worldSeed)
     {
         _worldSeed = worldSeed;
@@ -20,15 +23,11 @@ public sealed class GeologicalStratigraphyGenerator
 
     /// <summary>
     /// Computes the surface terrain elevation in voxel units (meters) at the given (worldX, worldZ) coordinates.
+    /// Evaluates continuous multi-octave continentalness, erosion, and biome relief.
     /// </summary>
     public int GetSurfaceElevation(int worldX, int worldZ)
     {
-        float continental = DeterministicNoise3D.OctaveNoise2D(_worldSeed + 101UL, worldX * 0.002f, worldZ * 0.002f, 3, 0.5f);
-        float mountains = DeterministicNoise3D.OctaveNoise2D(_worldSeed + 202UL, worldX * 0.01f, worldZ * 0.01f, 4, 0.45f);
-
-        // Elevation baseline 64m, ranging between 16m (ocean/basin) to 180m (mountain peaks)
-        float elevation = 64.0f + (continental * 40.0f) + (mountains * 40.0f);
-        return Math.Clamp((int)elevation, 16, 220);
+        return ContinuousBiomeBlender.CalculateSurfaceElevation(_worldSeed, worldX, worldZ);
     }
 
     /// <summary>
@@ -36,28 +35,79 @@ public sealed class GeologicalStratigraphyGenerator
     /// </summary>
     public int GetSoilThickness(int worldX, int worldZ, int surfaceElevation)
     {
-        // High steep mountain peaks have zero or eroded soil; valleys have deep soil
+        // High steep mountain peaks have zero or eroded soil; valleys and plains have deep rich soil
         if (surfaceElevation > 130)
         {
             return 0;
         }
 
         float noise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
-        int thickness = (int)((noise + 1.0f) * 2.5f); // 0 to 5 meters
+        int thickness = surfaceElevation > 100
+            ? (int)((noise + 1.0f) * 1.5f) // High slopes: 0 to 3 meters
+            : 3 + (int)((noise + 1.0f) * 1.0f); // Plains, forests & valleys: 3 to 5 meters of deep soil
         return Math.Clamp(thickness, 0, 5);
     }
 
     /// <summary>
     /// Samples a single voxel at (worldX, worldY, worldZ) with zero heap allocations.
     /// Returns the exact stratum type, primary host rock, mineral vein intrusion (if any), and physical strength.
+    /// Supports atmospheric floating islands (Pandora) and subterranean cavern chambers.
     /// </summary>
     public StratumSample SampleVoxel(int worldX, int worldY, int worldZ)
     {
         int surfaceY = GetSurfaceElevation(worldX, worldZ);
 
-        // Above surface -> Air
+        // Above surface -> Check for Pandora Floating Islands or Air
         if (worldY > surfaceY)
         {
+            if (worldY >= 125 && worldY <= 215 && ContinuousBiomeBlender.IsFloatingIslandCell(_worldSeed, worldX, worldY, worldZ, out bool isBottomVines, out bool isWaterfallSpring))
+            {
+                if (isWaterfallSpring)
+                {
+                    var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                    return new StratumSample(
+                        StratigraphicLayerType.Air,
+                        MaterialId.LiquidWater,
+                        MaterialId.None,
+                        oreGrade: 0.0f,
+                        isVein: false,
+                        density: waterProps.SolidDensity,
+                        compressiveYieldKpa: waterProps.CompressiveYield,
+                        tensileYieldKpa: waterProps.TensileYield
+                    );
+                }
+                if (isBottomVines)
+                {
+                    var vineProps = MaterialRegistry.GetProperties(MaterialId.FloraVine);
+                    return new StratumSample(
+                        StratigraphicLayerType.Soil,
+                        MaterialId.FloraVine,
+                        MaterialId.None,
+                        oreGrade: 0.0f,
+                        isVein: false,
+                        density: vineProps.SolidDensity,
+                        compressiveYieldKpa: vineProps.CompressiveYield,
+                        tensileYieldKpa: vineProps.TensileYield
+                    );
+                }
+
+                // Check if top surface of floating island
+                bool hasSolidAbove = ContinuousBiomeBlender.IsFloatingIslandCell(_worldSeed, worldX, worldY + 1, worldZ, out _, out _);
+                MaterialId mat = !hasSolidAbove ? MaterialId.SoilLoam : MaterialId.RockQuartzite;
+                var props = MaterialRegistry.GetProperties(mat);
+
+                return new StratumSample(
+                    !hasSolidAbove ? StratigraphicLayerType.Soil : StratigraphicLayerType.Metamorphic,
+                    mat,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: props.SolidDensity,
+                    compressiveYieldKpa: props.CompressiveYield,
+                    tensileYieldKpa: props.TensileYield
+                );
+            }
+
             return new StratumSample(
                 StratigraphicLayerType.Air,
                 MaterialId.None,
@@ -231,6 +281,13 @@ public sealed class GeologicalStratigraphyGenerator
 
     private MaterialId PickSoilMaterial(int worldX, int worldZ)
     {
+        BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(_worldSeed, worldX, worldZ);
+        ref readonly var def = ref BiomeRegistry.Get(biome);
+        if (def.SurfaceSoilMaterial != MaterialId.None)
+        {
+            return def.SurfaceSoilMaterial;
+        }
+
         float moisture = DeterministicNoise3D.Noise2D(_worldSeed + 505UL, worldX * 0.015f, worldZ * 0.015f);
         if (moisture > 0.4f) return MaterialId.SoilPeat;
         if (moisture > 0.1f) return MaterialId.SoilClay;

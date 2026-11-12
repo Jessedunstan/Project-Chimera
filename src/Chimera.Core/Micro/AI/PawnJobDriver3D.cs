@@ -23,7 +23,9 @@ public enum PawnJobKind : byte
     ClearSilt = 7,
     FellFlora = 8,
     SmoothRock = 9,
-    ConstructStructure = 10
+    ConstructStructure = 10,
+    HarvestCrop = 11,
+    HaulToStockpile = 12
 }
 
 /// <summary>
@@ -82,7 +84,9 @@ public sealed class PawnJobDriver3D
             or PawnJobKind.ClearSilt
             or PawnJobKind.FellFlora
             or PawnJobKind.SmoothRock
-            or PawnJobKind.ConstructStructure;
+            or PawnJobKind.ConstructStructure
+            or PawnJobKind.HarvestCrop
+            or PawnJobKind.HaulToStockpile;
 
     /// <summary>
     /// Enqueues a 3D Architect designation order into the zero-allocation ring buffer.

@@ -31,12 +31,17 @@ public sealed class VoxelChunkStreamer
     private readonly HashSet<ChunkCoord> _loadedChunks;
     private readonly Queue<ChunkCoord> _unloadQueue;
     private readonly List<ChunkCoord> _pendingLoadList;
+    private readonly Dictionary<ChunkCoord, LandmarkChunkEntry> _landmarkLookup;
+    private readonly List<ChunkCoord> _prewarmList;
     private int _pendingLoadIndex;
+    private int _prewarmIndex;
 
     public ChunkCoord CurrentCenter { get; private set; }
     public int LoadedCount => _loadedChunks.Count;
     public int PendingLoadCount => Math.Max(0, _pendingLoadList.Count - _pendingLoadIndex);
     public int PendingUnloadCount => _unloadQueue.Count;
+    public int LandmarkCount => _landmarkLookup.Count;
+    public int PendingPrewarmCount => Math.Max(0, _prewarmList.Count - _prewarmIndex);
 
     public VoxelChunkStreamer(WorldConfig config)
     {
@@ -75,6 +80,8 @@ public sealed class VoxelChunkStreamer
         _loadedChunks = new HashSet<ChunkCoord>(maxEstimate);
         _unloadQueue = new Queue<ChunkCoord>(maxEstimate);
         _pendingLoadList = new List<ChunkCoord>(_sortedOffsets.Length);
+        _landmarkLookup = new Dictionary<ChunkCoord, LandmarkChunkEntry>(64);
+        _prewarmList = new List<ChunkCoord>(64);
     }
 
     /// <summary>
@@ -132,6 +139,57 @@ public sealed class VoxelChunkStreamer
                 _pendingLoadList.Add(coord);
             }
         }
+
+        // 3. Populate predictive pre-warm list for high-relief landmarks within anticipatory distance
+        _prewarmList.Clear();
+        _prewarmIndex = 0;
+
+        if (_landmarkLookup.Count > 0)
+        {
+            int prewarmR = _config.RenderDistanceChunks + 4;
+            int prewarmRSq = prewarmR * prewarmR;
+
+            foreach (var pair in _landmarkLookup)
+            {
+                var coord = pair.Key;
+                if (_loadedChunks.Contains(coord))
+                {
+                    continue;
+                }
+
+                int dx = coord.X - CurrentCenter.X;
+                int dz = coord.Z - CurrentCenter.Z;
+                int distSq = (dx * dx) + (dz * dz);
+
+                if (distSq <= prewarmRSq)
+                {
+                    _prewarmList.Add(coord);
+                }
+            }
+
+            // Zero-allocation insertion sort by distance to CurrentCenter (nearest first)
+            for (int i = 1; i < _prewarmList.Count; i++)
+            {
+                var cur = _prewarmList[i];
+                int curDist = ((cur.X - CurrentCenter.X) * (cur.X - CurrentCenter.X)) + ((cur.Z - CurrentCenter.Z) * (cur.Z - CurrentCenter.Z));
+                int j = i - 1;
+                while (j >= 0)
+                {
+                    var prev = _prewarmList[j];
+                    int prevDist = ((prev.X - CurrentCenter.X) * (prev.X - CurrentCenter.X)) + ((prev.Z - CurrentCenter.Z) * (prev.Z - CurrentCenter.Z));
+                    if (prevDist > curDist)
+                    {
+                        _prewarmList[j + 1] = prev;
+                        j--;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+                _prewarmList[j + 1] = cur;
+            }
+        }
     }
 
     /// <summary>
@@ -187,4 +245,65 @@ public sealed class VoxelChunkStreamer
     /// Checks whether a given chunk coordinate is currently loaded.
     /// </summary>
     public bool IsChunkLoaded(ChunkCoord coord) => _loadedChunks.Contains(coord);
+
+    /// <summary>
+    /// Gets the next predictive landmark chunk to pre-warm in background threads.
+    /// Returns false if no un-loaded landmarks are within pre-warm distance.
+    /// </summary>
+    public bool TryGetNextPrewarmChunkToLoad(out ChunkCoord prewarmChunk)
+    {
+        while (_prewarmIndex < _prewarmList.Count)
+        {
+            prewarmChunk = _prewarmList[_prewarmIndex++];
+            if (!_loadedChunks.Contains(prewarmChunk))
+            {
+                return true;
+            }
+        }
+
+        prewarmChunk = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Registers a batch of pre-scanned landmark chunks (e.g. from Chimera Seed Cartographer manifest).
+    /// Enables predictive pre-caching and Far-LOD horizon silhouette construction.
+    /// </summary>
+    public void RegisterLandmarks(ReadOnlySpan<LandmarkChunkEntry> landmarks)
+    {
+        for (int i = 0; i < landmarks.Length; i++)
+        {
+            RegisterLandmark(in landmarks[i]);
+        }
+    }
+
+    /// <summary>
+    /// Registers a single landmark chunk into the predictive pre-cache index.
+    /// </summary>
+    public void RegisterLandmark(in LandmarkChunkEntry landmark)
+    {
+        var coord = landmark.ToChunkCoord();
+        _landmarkLookup[coord] = landmark;
+    }
+
+    /// <summary>
+    /// Attempts to retrieve registered landmark metadata for a given chunk coordinate.
+    /// </summary>
+    public bool TryGetLandmark(ChunkCoord coord, out LandmarkChunkEntry landmark) =>
+        _landmarkLookup.TryGetValue(coord, out landmark);
+
+    /// <summary>
+    /// Checks whether a given chunk coordinate contains a registered geological landmark formation.
+    /// </summary>
+    public bool IsLandmarkChunk(ChunkCoord coord) => _landmarkLookup.ContainsKey(coord);
+
+    /// <summary>
+    /// Clears all registered landmarks from the streamer.
+    /// </summary>
+    public void ClearLandmarks()
+    {
+        _landmarkLookup.Clear();
+        _prewarmList.Clear();
+        _prewarmIndex = 0;
+    }
 }

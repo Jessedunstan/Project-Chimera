@@ -2,84 +2,67 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-11 00:30, verified by dotnet test and godot --headless)
-- Tests: 655/655 PASSING (100% green across Chimera.Tests [449 tests], Chimera.Staging.DwarfFortress.Tests [65], Chimera.Staging.VoxelTexturing [35], Chimera.Staging.VoxelFracture [21], RimWorldPsychology [18], Chimera.Staging.UnifiedPhysics [17], Chimera.Staging.AssetStudio [14], RainWorldEcology [11], Chimera.Staging.ContinuousVoxelSliders [11], Chimera.Staging.CavernFlora [8], Chimera.Staging.FogOfWar [5], Chimera.Staging.SubterraneanFauna [4]).
-- Headless Godot boot: exit code 0 (clean startup and quit with MainMenu scene, MainWorld scene, and all 11 Design Lab Proving Ground scenes).
-- Non-incremental build: 0 Warnings, 0 Errors across all 16 projects + Isolated Lab Sandbox (`src/Staging/_LabPresentationSandbox/`).
+## Status (as of 2026-11-12 05:43, verified by dotnet test and godot --headless)
+- Tests: 789/789 PASSING (100% green across Chimera.Tests [523 tests], Chimera.Staging.DwarfFortress.Tests [72], Chimera.Staging.VoxelTexturing [42], Chimera.Staging.VoxelFracture [21], Chimera.Staging.AssetStudio [20], RimWorldPsychology [18], Chimera.Staging.UnifiedPhysics [17], RainWorldEcology [14], Chimera.Staging.ContinuousVoxelSliders [13], Chimera.Staging.MacroGeometry [11], Chimera.Staging.CavernFlora [9], Chimera.Staging.ThermalThermodynamics [8], Chimera.Staging.FluvialHydrology [8], Chimera.Staging.SubterraneanFauna [5], Chimera.Staging.FogOfWar [5], Chimera.Staging.GeothermalGeyser [3]).
+- Headless Godot boot: exit code 0 (clean startup and quit with MainMenu scene, MainWorld scene, MasterSpecimenHub, and all Design Lab Proving Ground scenes with zero LookAt or tree errors).
+- Non-incremental build: 0 Errors across all projects.
 - Landed:
-  - Ingested & Verified Scenarios 04, 05, 06, 08, 09, 10, and 11 (`HANDOFF_STATE.md`, `MainWorld.cs`, `voxel_terrain.gdshader`, `ContractsAndArchitectureTests.cs`):
-    - Scenario 11 (`src/Staging/ContinuousVoxelSliders/` + `src/Staging/_LabPresentationSandbox/`): 12-byte `ContinuousVoxel` with 4 packed continuous physical sliders (`MoistureSlider`, `FloraTurfGrowthSlider`, `AggregateGravelSlider`, `StructuralStrainAndSiltByte`), `0..255` (3.9mm precision) continuous fluid depth slider (`FluidDepth1To7` compatibility), and fully isolated Lab Godot Presentation Sandbox (`scripts/sync_lab_sandbox.ps1`).
-    - Scenario 10 (`src/Staging/VoxelTexturing/` + `voxel_terrain.gdshader`): True topsoil vs. buried dirt `HasGrassTurf` stratigraphy (`GreedyVoxelMesher.cs`, `ChunkMeshData.cs`, `voxel_terrain.gdshader`), Law X hue-shifted ramps, slickenside clay, fibrous peat, and crystalline ore flecks (`OreNativeGold`, `OreMalachite`, `OreHematite`, `OreCassiterite`, `GemDiamond`).
-    - Scenario 09 (`src/Staging/AssetStudio/`): 51-part Master Anatomical Registry, 4-phenotype continuous facial morph sliders, 5-digit articulated hands with Two-Bone analytical IK, and wearable pocket containers.
-    - Repo-wide `MaterialId` AST Scanner (`Architecture_AllSourceFiles_MustOnlyReferenceDefinedMaterialIds`) & Buried Soil Turf Guard (`Architecture_GreedyVoxelMesher_BuriedSoilMustNotHaveGrassTurfFlag`) in `ContractsAndArchitectureTests.cs`.
-  - Priority A: 3D Subterranean Fog of War, Anti-Cheat Z-Slice Occlusion & Multi-Benefit Meshing Cull (`SubterraneanFogOfWarEngine.cs`, `VoxelWorld.cs`, `VoxelSliceCapRenderer.cs`, `MainWorld.cs`, `subterranean_fog_of_war.gdshader`):
-    - Graduated `SubterraneanFogOfWarEngine` into `Chimera.Core.Voxels` and wired into `MainWorld.cs` and `VoxelWorld.RemeshDirty`: 100% undiscovered subterranean chunks skip greedy mesh generation (reducing active chunk meshing from 2,679 to 1,004 discovered chunks and slashing quad count from ~216,800 to ~50,280).
-    - Wired `VoxelSliceCapRenderer` with `SubterraneanFogOfWarEngine` so Z-slicing into unmined mountains seals undiscovered rock and hidden caverns with `#08080A` pitch-black anti-cheat cutaway stone.
-    - Fixed Godot 4 shader compiler error (`return;` inside `fragment()` in `subterranean_fog_of_war.gdshader`) and added AST guard in `ContractsAndArchitectureTests.cs`.
-  - Fixed In-Game `[Esc]` Simulation Pause & Removed `[M]` Hotkey (`MainWorld.cs`, `ContractsAndArchitectureTests.cs`):
-    - Made `_isPaused` `volatile` and added `if (_isPaused) continue;` at the top of `StartSimulationWorker()` so pressing `[Esc]` immediately halts the 60 Hz simulation loop and removed the unnecessary `[M]` hotkey.
-  - Chimera Seed Cartographer & Geological Formation Finder CLI/GUI (Chunkbase / Amidst Parity) (`tools/ChimeraCartographer/`, `ChimeraCartographerTests.cs`, `run_cartographer.bat`, `scan_chimera_seed.ps1`):
-    - Pure C# tool in `tools/ChimeraCartographer/` consuming `Chimera.Core.dll` with 0 Godot references.
-    - Evaluates continuous procedural terrain directly via `GeologicalStratigraphyGenerator` and `CavernRegionCarver`.
-    - CLI Flags: `--seed <ulong>` `--radius <chunks>` `--find <lakes|canyons|spires|aquifers|caves>` `--json <output.json>` `--html <output.html>` `--gui`.
-    - Blazing multithreaded scanning: scans a 32x32 chunk region (512m x 512m, 1,024 chunks) in 41.5 ms (< 500ms requirement PASS, throughput 24,600+ chunks/sec) using stack-allocated `ReadOnlySpan<int>` and coordinate hashing.
-    - Outputs exact world coordinates (X, Y, Z), vertical relief drop, water volumes, and structural cantilever overhang ratios.
-    - Amidst/Chunkbase terminal ASCII/ANSI topographical map + zero-dependency interactive HTML5 Canvas visualizer with layer controls, pan/zoom, and formation inspector.
-    - 7/7 passing xUnit tests in `Chimera.Tests`.
-  - Fixed In-Game "Return to Main Menu" & GUI Click Hijack (`CameraController.cs`, `MainWorld.cs`, `GameManager.cs`, `MainMenu.cs`, `ContractsAndArchitectureTests.cs`):
-    - Moved mouse re-capture logic in `CameraController` from `_Input` (which intercepted mouse clicks before Godot GUI `Button._GuiInput`) to `_UnhandledInput`, and added `IsUiModalOpen` guard.
-    - Wrapped Pause Menu in dedicated `CanvasLayer` (`PauseCanvas`, `Layer = 100`) above HUD/inventory layers, set `MouseFilterEnum.Stop` on buttons, added `[M]` hotkey while paused, and enforced `Input.MouseMode = Input.MouseModeEnum.Visible` on scene transition.
-  - Live Pressurized Hydrology Mining Breaches Across Infinite Chunks (`SubterraneanHydrologyCoupler.cs`, `MainWorld.cs`, `PressurizedHydrologyCoreTests.cs`):
-    - Added 0-alloc `SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach` evaluating 32m vertical fluid head height ($\Delta h$), hydrostatic pressure ($P = \rho g \Delta h$), gravity cascades, and weak earthen retaining wall blowouts (`EvaluateHydrostaticBreach`) at any mined coordinate in `VoxelWorld`.
-    - Replaced hardcoded `HydrologyOffsetX = -32` / `FloraOffsetX = -64` constants in `MainWorld.cs` with procedural offsets anchored to `(playerBaseX, groundY, playerBaseZ)`.
-  - Incident #029 Presentation Build Blindspot & Hardened Non-Incremental Test (`ContractsAndArchitectureTests.cs`, `AGENTS.md`):
-    - Replaced incremental `--no-restore` in `PresentationLayer_BuildsCleanlyWithZeroErrors()` with `--no-incremental -c Debug /p:UseSharedCompilation=false /nr:false`.
-    - Added automated AST test `GodotScripts_NotificationHandlers_UseCanonicalGodotConstants()` preventing obsolete/unqualified notification constants.
-    - Updated `AGENTS.md §2` mandating `dotnet build Chimera.sln; dotnet test Chimera.sln`.
-  - Ingested Scenario 07: 3D Subterranean Fog of War & Anti-Cheat Occlusion (`SubterraneanFogOfWarEngine.cs`, `subterranean_fog_of_war.gdshader`, `FogOfWarProvingGround.tscn`):
-    - 5/5 passing xUnit tests in `Chimera.Staging.FogOfWar.dll` (0-byte steady-state GC alloc).
-    - Pitch-black cutaway stone (`#08080A`) preventing Z-slice cheating into subterranean mountains.
-    - 3 in-game GPU proof screenshots harvested into testing dossier.
-  - Game Mash Multi-Block Drag Designations & Autonomous Dwarf Scaffolding (`PawnJobDriver3D.cs`, `MainWorld.cs`):
-    - Added `CancelDesignationsInBox` in `PawnJobDriver3D` with zero-allocation stackalloc buffer compaction, enabling Right-Click Drag box cancellation in Commander Orbit.
-    - Added `TryResolveScaffoldPlacement` in `PawnJobDriver3D` enabling dwarfs to autonomously place temporary wooden scaffolding blocks or climb adjacent blocks to construct elevated walls.
-    - Added Game Mash box-drag designations in `MainWorld.cs`: Left-Click Drag draws a 3D bounding box on the active Z-slice plane and mass-enqueues jobs on release; Right-Click Drag draws and cancels all designations within the box; single-click fallback for creative instant mining / inspection.
-  - Minecraft F3 Targeted Block & Entity HUD (`MainWorld.cs`):
-    - Cursor raycast inspection updates live in `_Process`: displays `Targeted Block: (X, Y, Z) | Material: [Name] (ID: #) | Solid: [True/False] | Light: [0-15] | Elevation: [Y]m`.
-    - Live entity raycast inspection: displays `Targeted Entity: [Creature / Colonist Pawn] (ID #) | Dist: [Meters] | State: [Hunting/Fleeing/Idle] | Mood: [%]`.
-  - Fix Commander Orbit Pan-Out Edge Artifacts & Dynamic Horizon Fog (`CameraController.cs`, `MainWorld.cs`):
-    - Exposed `CommanderDistance` on `CameraController`.
-    - Centered dynamic chunk streaming between `_commanderTarget` (65%) and camera position (35%), keeping the entire visible frustum populated with chunks.
-    - Dynamically scales Godot `Environment.FogDensity` ($0.0022f \dots 0.0065f$) based on zoom distance, softly blending the perimeter chunk boundary into the sky horizon.
-  - 3D Subterranean Fog of War Core Contract (`ChunkDiscoveryMask.cs`, `ChunkDiscoveryMaskTests.cs`):
-    - Added 1 KB unmanaged blittable struct (`BufferSizeBytes = 1024`, 2 bits per voxel, 4,096 voxels per chunk) with zero GC allocations and 5/5 passing xUnit tests.
-  - 4 Completed Staging Sprints Swept & Archived in `HANDOFF_STATE.md` and `docs/MASTER_PLAN_SYNC.json` (Troglodytes, Voxel Fracture, Geothermal Magma, Cavern Flora).
-  - Hero Diving & Submersion Kinematics (`KinematicBodyState.cs`, `AabbVoxelCollider.cs`, `CameraController.cs`, `FluidKinematicsTests.cs`):
-    - Added `Dive` to `KinematicInput` (`Ctrl`/`C` keys) and wired into `AabbVoxelCollider.Step` (`-SwimUpSpeed / (1f + viscosity)`).
-  - Colonist & Creature Buoyant Swimming Navigation (`VoxelPathfinder.cs`, `VoxelPathfindingTests.cs`):
-    - Updated `VoxelPathfinder` to support buoyant fluid support, horizontal swimming, and 1-block bank stepping.
-  - Dwarf Fortress Pressurized Hydrology Core Integration (`DfPressurizedFluidCell.cs`, `DfPressurizedHydrologyEngine.cs`, `VoxelWorld.cs`, `PressurizedHydrologyCoreTests.cs`):
-    - Migrated pressurized hydrology into `Chimera.Core.Physics.Hydrology` (0-byte steady-state GC) and wired `CalculateHydrostaticHeadPressureKPa` / `EvaluateHydrostaticBreach` into `VoxelWorld.cs`.
-  - Z-Level Slicing Solid Cap Invariant & Optical Integrity Fix (`VoxelSliceCapRenderer.cs`, `voxel_terrain.gdshader`, `CameraController.cs`, `MainWorld.cs`):
-    - Fixed triangle winding in `VoxelSliceCapRenderer`, shader clipping (`u_slice_y + 0.02`), integer Z-level snapping, and 128x128 cap anchor centering on `CommanderTarget`.
-  - Subterranean Cavern Flora & Spore Tree Generation (`MaterialId.cs`, `MaterialRegistry.cs`, `VoxelColorPalette.cs`, `CavernRegionCarver.cs`, `voxel_terrain.gdshader`, `CavernCarveIntegrationTests.cs`):
-    - Added `WoodTowerCap` (406), `FloraSporeCap` (407), and `FloraBioluminescentFungus` (408) with authentic 3D voxel Spore Trees, Plump Helmet patches, and ceiling shelf fungi in Cavern Layer 1.
-  - Whole-Engine Third-Person Camera Purge (`CameraController.cs`, `MainMenu.cs`, `MainWorld.cs`): Eradicated `HeroThirdPerson` across all presentation files (guarded by AST test).
-  - Earlier Landed Foundation: Infinite chunk streaming + Main Menu (`VoxelChunkStreamer.cs`), Architect designations (`PawnJobDriver3D.cs`), translucent water/magma shaders (`voxel_fluid.gdshader`), fluid immersion & breath HUD (`FluidImmersionPresenter.cs`), and 3-layer Dwarf Fortress cavern streaming down to -96m.
+  - Master Biome Taxonomy & Continuous Climate Blender (`BiomeId.cs`, `BiomeRegistry.cs`, `ContinuousBiomeBlender.cs`, `BiomeSuperSuiteAndStructureTests.cs`):
+    - 24 authentic biomes: Minecraft suite (Plains, Forest, Birch, Dark Forest, Taiga, Snowy Tundra, Desert, Savanna, Jungle, Badlands Mesa, Swamp, Mangrove, Mushroom Fields, Deep Dark), Dwarf Fortress suite (Glacial Wasteland, Peat Bog, Volcanic Caldera, Silt Basin, Tower Cap Forest, Sunken Sea, Magma Sea), and Novel biomes (Pandora Floating Islands, Giant Redwood Canopy Grove, Subterranean Crystal Grotto).
+    - 5D continuous climate noise $(T, M, C, E, W)$, zero-allocation deterministic Euclidean biome classification.
+  - Pandora Floating Islands Atmosphere Engine (`ContinuousBiomeBlender.cs`, `GeologicalStratigraphyGenerator.cs`):
+    - Floating sky islands forming between $Y = 130$ and $210$ under high Weirdness ($\ge 0.70$) using inverted parabolic 3D density noise.
+    - Generates hanging `FloraVine` roots, cascading edge waterfalls, and lush top turf.
+  - Procedural Structure Engine (`StructureType.cs`, `ProceduralStructurePlacer.cs`, `VoxelWorld.cs`):
+    - Law IV & Law XI compliant discrete micro-voxel structures:
+      - Colossal Mountain-Height Redwood Tree ($70\text{--}110\text{m}$ tall, $8\text{--}12\text{m}$ diameter, hollow heartwood with climbing spiral vines, multi-tier horizontal branches with volumetric canopy leaf clouds).
+      - Pandora Sky Altar (quartzite pillars, azure glowing crystal crown, waterfall font).
+      - Dwarven Mining Fortress (solid granite battlements, obsidian/magma forge hearth, iron anvil).
+      - Ancient Overgrown Mossy Shrine (sandstone/marble pillars, crypt stairs descending into deep crust).
+      - Desert Sun Pyramid (sandstone terraced steps with golden capstone sanctum).
+      - Troglodyte Siphon Burrow (authentic inverted U-bend siphon air trap keeping troglodyte quarters dry under flooded caverns).
+  - Agent Gravitational Grounding (`AgentGravityGrounding.cs`, `EcologyRealizer.cs`, `UnifiedHumanoidLocomotionEngine.cs`, `AgentGroundingAndMacroMiningTests.cs`):
+    - Pure C# 60Hz gravitational grounding solver (`g = 9.81 m/s^2`) shared by colonists and creatures; eliminated upward open-air levitation; falls to floor when mined under.
+  - Macroscopic Voxel Fracture & Progressive Crack Sync (`UniversalKineticStrikerEngine.cs`, `VoxelWorld.cs`, `MainWorld.cs`):
+    - Added `CalculateMacroVoxelStrikeCount` and `CalculateMacroVoxelFractureModifier` for $1\text{ m}^3$ voxel work budget without inflating yield threshold. Progressive 10-stage crack decals with spall particles.
+  - Scenario 15b Ingested (`InfiniteSeedLabWorld.cs`, `HANDOFF_STATE.md`):
+    - Radial 5x5 chunk pre-warming, 60Hz dynamic horizon streaming, and `/seed <val>` hotswapping archived into `HANDOFF_STATE.md`.
+  - Tactile Mining & Embodied Striker Feedback:
+    - 60Hz continuous hold-to-mine, physical strike cadence, embodied tool swing, 10-stage tactile crack overlay with acoustic transients and rock spall.
+  - GPU Chunk Upload Throttler:
+    - Asynchronous mesh upload queue in `VoxelWorldPresentation.cs` limiting uploads to $\le 3$ chunks/frame, eliminating 50ms hitches during infinite world streaming.
+  - Cavern Layer 1 Spore Forest Ecosystem in MainWorld.cs:
+    - 5 wild Tower Cap groves with bioluminescent fungus and Plump Helmet beds; expanded creature array to 8 agents with active Troglodytes.
+  - Master Specimen Hub & Living Menagerie (`MasterSpecimenHub.cs/.tscn`, `Launch_Master_Specimen_Hub.bat`):
+    - 4-terrarium facility excavated in Cavern Layer 1 ($Y = 12..25$) under seed `1337UL`: live Troglodytes, 4 Humanoid phenotypes, Plump Helmet vivarium, and Geothermal caldera.
+  - Scenario 10 Thermal Stack Chimney (`ThermalStackAirwaySolver.cs`, `ThermalChimneyProvingGround.cs/.tscn`):
+    - 10Hz atmosphere solver, stack effect draft $\Delta P = 395.5\text{ Pa}$, 3.28 m/s airflow flushing Choke Damp, Miner's Safety Torch and Caged Canary.
+  - High-Refresh Sub-Tick Visual Interpolator (`CameraController.cs`, `MainWorld.cs`):
+    - Solved avatar walking/jumping micro-stutter by moving presentation camera and avatar positioning to `_Process` with continuous sub-tick Lerp interpolation.
+  - Continuous Voxel Sliders Graduated (`Chimera.Core.Voxels` & `MainWorld.cs`):
+    - 12-byte unmanaged `Voxel` struct, `VoxelSliderVector` (Moisture, Turf, Gravel, Silt), UV2 shader channel, 60Hz footstep wear, mud drag, and 3.9mm fluid volume.
+  - 3D Subterranean Fog of War & Anti-Cheat Z-Slice Occlusion (`SubterraneanFogOfWarEngine.cs`, `VoxelSliceCapRenderer.cs`, `MainWorld.cs`):
+    - 100% undiscovered subterranean chunks skip greedy mesh generation (quad count slashed from ~216k to ~50k). Z-slicing unmined mountains seals rock with pitch-black cutaway stone.
+  - Chimera Seed Cartographer & Geological Formation Finder (`tools/ChimeraCartographer/`, `ChimeraCartographerTests.cs`):
+    - Multithreaded 32x32 chunk scanner (41.5ms, 24,600+ chunks/s) with terminal ASCII map and interactive HTML5 visualizer; 7/7 passing xUnit tests.
+  - Live Pressurized Hydrology Mining Breaches Across Infinite Chunks (`SubterraneanHydrologyCoupler.cs`, `MainWorld.cs`):
+    - 0-alloc `PropagateLocalVoxelBreach` evaluating 32m head, gravity cascades, and blowout checks.
+  - Historical Landed Foundation: Scenarios 01-07 archived in `HANDOFF_STATE.md`.
 
 ## Hook Requests (for MainWorld.cs & MainMenu.cs)
 - **[Completed] Design Lab Proving Ground Scene Hook:** Integrated `DesignLabWorld.cs/.tscn` and wired into `MainMenu.cs`.
 
 ## Prioritized Backlog
-- **[S = 4.20] Colonist & Creature Buoyant Swimming Navigation:** Extend `PawnJobDriver3D` and `EcologyRealizer` to navigate submerged passages and evaluate breath/drowning safety.
-- **[S = 4.15] Subterranean Ecology & Troglodyte Creature Spawning:** Populate Cavern 1 Spore Forest with autonomous Rain World-style troglodyte creatures climbing Tower Cap stems.
-- **[S = 3.80] 3D Subterranean Fog of War Live GPU Integration:** Wire `ChunkDiscoveryMask` + `SubterraneanFogOfWarEngine` into `MainWorld.cs` chunk remeshing to skip 100% undiscovered chunks and render `#08080A` blackout stone on Z-slice cutaways.
-- **[S = 2.85] Mainline Visual Progress Gallery:** Add screenshot pipeline in `docs/dashboard/` with thumbnail grids for visual multi-turn progress tracking.
+- **[S = 4.40] Priority B — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs:** Wire `MiningOverlayNode3D`, `HeroFirstPersonArmNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs` for kinetic impact audio, sub-voxel chipping particles, and cracking overlay.
+- **[S = 4.25] Priority C — Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld:** Step camera across Surface, Soil Cut, Cavern, and Z-Slice, capturing GPU frames and passing to local Ollama `moondream:latest`.
+- **[S = 4.15] Priority D — Subterranean Troglodyte Wildlife Spawning in MainWorld.cs:** Populate Cavern 1 Spore Forest with autonomous Rain World-style climbing/swimming troglodytes (`TroglodyteKinematics`, `TroglodyteState`).
+- **[S = 4.05] Priority E — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).
 
 ## Inbox
+- [Processed] Scenario 09 (Subterranean Troglodytes) swept & archived into HANDOFF_STATE.md section 0b.
+- [Processed] Scenario 11 (Continuous Voxel Sliders & 3.9mm Hydrology) graduated to Chimera.Core & MainWorld.cs.
+- [Processed] Incident #038 (High-refresh sub-tick visual render interpolator) landed in CameraController.cs.
 - [Processed] Scenarios 01-07 ingested & archived in HANDOFF_STATE.md.
-- [Processed] Incident #029 non-incremental test & notification guard landed.
-- [Processed] F3 inspection, box designations & dynamic fog landed.
 
 ## Standing Refresh & Multi-Sprint Ingest Protocol (§1, §17)
 - **When user inputs `refresh` or `R`:** Sweep `HANDOFF_STATE.md` (`## 0. Active Sprint Hand-Back Queue`) and `docs/handoffs/`.

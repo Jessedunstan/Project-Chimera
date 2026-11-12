@@ -341,7 +341,7 @@ $htmlTemplate = @'
     }
     .mc-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 0.4rem;
       margin-bottom: 0.5rem;
     }
@@ -417,13 +417,10 @@ $htmlTemplate = @'
           <button class="mc-btn mc-btn-play" onclick="triggerRunGame()">
             <span>&#x1F680; Run Game</span>
           </button>
-          <a class="mc-btn mc-btn-plan" href="../docs/dashboard/index.html" target="_blank">
-            <span>&#x1F5FA;&#xFE0F; Master Plan</span>
-          </a>
         </div>
         <div class="mc-links">
+          <a href="../docs/dashboard/design_lab.html" target="_blank" class="mc-pill">&#x1F9EA; Design Lab</a>
           <a href="../docs/dashboard/index.html#zoomflow" target="_blank" class="mc-pill">&#x1F50D; Zoom Flow</a>
-          <a href="../docs/dashboard/index.html#roadmap" target="_blank" class="mc-pill">&#x1F5FA;&#xFE0F; Waterfall</a>
           <a href="../docs/dashboard/index.html#pillars" target="_blank" class="mc-pill">&#x1F3DB;&#xFE0F; 4 Pillars</a>
           <button onclick="triggerOpenEditor()" class="mc-pill">&#x1F6E0;&#xFE0F; Godot Editor</button>
         </div>
@@ -438,9 +435,9 @@ $htmlTemplate = @'
         <span>Wiki</span> &gt; <span id="current-page-title">README</span>
       </div>
       <div class="actions">
-        <a href="../docs/dashboard/index.html" target="_blank" class="btn" style="color:var(--accent); border-color:rgba(56,189,248,0.4); text-decoration:none;">&#x1F5FA;&#xFE0F; Master Plan Dashboard</a>
+        <a href="../docs/dashboard/design_lab.html" target="_blank" class="btn" style="color:var(--accent); border-color:rgba(56,189,248,0.4); text-decoration:none;">&#x1F9EA; Design Lab</a>
         <button class="btn" onclick="triggerRunGame()" style="color:#4ade80; border-color:rgba(74,222,128,0.4);">&#x1F680; Run Game</button>
-        <span class="badge-tests">202/202 Tests Passing (100%)</span>
+        <span class="badge-tests">753/753 Tests Passing (100%)</span>
         <button class="btn" id="btn-copy-link">Copy Relative Path</button>
       </div>
     </div>

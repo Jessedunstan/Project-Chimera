@@ -140,13 +140,34 @@ classDiagram
     }
 
     class Voxel {
-        <<struct>>
+        <<struct, 12 bytes>>
         +MaterialId Material
-        +byte Shape
-        +byte Flags
-        +byte LightEmission
+        +ushort TemperatureK
+        +byte Bioluminescence
+        +VoxelFlags Flags
+        +byte LightLevel
+        +byte FluidVolume
+        +VoxelSliderVector Sliders
+        +float FluidSlider
+        +byte FluidDepth1To7
+        +VoxelCustomData CustomData
         +bool IsSolid
         +bool IsAir
+        +bool IsFluid
+    }
+
+    class VoxelSliderVector {
+        <<struct, 4 bytes>>
+        +byte MoistureByte
+        +byte FloraTurfGrowthByte
+        +byte AggregateGravelByte
+        +byte StructuralStrainAndSiltByte
+        +float MoistureSlider
+        +float FloraTurfGrowthSlider
+        +float AggregateGravelSlider
+        +byte StrainQuantum
+        +float StrainNormalized
+        +byte MudSiltLevel
     }
 
     %% Navigation & Physics Subsystem

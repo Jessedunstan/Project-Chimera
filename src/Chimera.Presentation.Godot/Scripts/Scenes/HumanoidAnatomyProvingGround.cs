@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
@@ -16,7 +17,9 @@ namespace Chimera.Presentation.Godot.Scenes;
 /// <summary>
 /// Dedicated Interactive 3D Proving Ground for Chimera Design Lab Scenario 09:
 /// Humanoid Anatomical Suite (Micro-Voxel Body Parts, Dynamic Rigging & Pocket Rigging).
+/// - Embedded in Real Procedural Seed Voxel World (Seed: 1337) with Dwarf Fortress Stratigraphy
 /// - 4 Side-by-Side Morph Pedestals: Human (Baseline), High Elf, Dwarf, Goblin
+/// - Discrete Micro-Voxel Quads with Law X Hue-Shifted Pixel-Art Vertex Colors (Zero BoxMesh primitives)
 /// - Facial Sensory Micro-Voxels: Ears (Elongation / Flare / Sag), Nose (Bridge / Flare / Hook), Eyelids (Blink), Jaw & Teeth
 /// - 5 Articulated Hand Digits (Thumb, Index, Middle, Ring, Little) with 3 bend joints and analytical Two-Bone IK
 /// - Internal Vitals: Heart, Lungs, Liver, Ribcage, and concentric tissue stumps
@@ -32,7 +35,8 @@ namespace Chimera.Presentation.Godot.Scenes;
 /// </summary>
 public partial class HumanoidAnatomyProvingGround : Node3D
 {
-    private const int FloorBaseY = 4;
+    private const ulong WorldSeed = 1337UL;
+    private int _cavernFloorY = 12;
 
     private VoxelWorld _voxelWorld = null!;
     private GreedyVoxelMesher _mesher = null!;
@@ -74,18 +78,26 @@ public partial class HumanoidAnatomyProvingGround : Node3D
     private bool _autoCaptureMode = false;
     private int _autoCaptureFrameCountdown = 140;
 
+    private static readonly StandardMaterial3D VoxelVertexColorMaterial = new()
+    {
+        VertexColorUseAsAlbedo = true,
+        Roughness = 0.85f,
+        Metallic = 0.05f,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled
+    };
+
     public override void _Ready()
     {
         // 1. Setup Environment & Directional Lighting
         SetupEnvironment();
 
-        // 2. Initialize Voxel World Arena Floor
+        // 2. Initialize Voxel World Arena in Real Seed Terrain
         _voxelWorld = new VoxelWorld();
         _mesher = new GreedyVoxelMesher();
         _voxelPresentation = new VoxelWorldPresentation();
         AddChild(_voxelPresentation);
 
-        GenerateCourtyardArena();
+        GenerateRealVoxelWorldTerrain();
 
         // 3. Build 4 Phenotype Avatar Pedestals
         BuildAvatarPedestals();
@@ -99,7 +111,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         // 6. Check CLI arguments for automated proof capture
         CheckAutoCaptureArgs();
 
-        GD.Print("[HumanoidAnatomyProvingGround] Scenario 09 loaded successfully!");
+        GD.Print("[HumanoidAnatomyProvingGround] Scenario 09 loaded successfully (WorldSeed: 1337)!");
     }
 
     private void CheckAutoCaptureArgs()
@@ -142,7 +154,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         for (int i = 0; i < _activeGibs.Count; i++)
         {
             var gib = _activeGibs[i];
-            gib.StepSimulationTick(gravityMs2: 9.81f, groundY: FloorBaseY + 1.0f);
+            gib.StepSimulationTick(gravityMs2: 9.81f, groundY: _cavernFloorY + 1.0f);
             _activeGibs[i] = gib;
         }
 
@@ -213,7 +225,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
     {
         var dirLight = new DirectionalLight3D
         {
-            Position = new Vector3(15, 25, 20),
+            Position = new Vector3(15, 30, 20),
             RotationDegrees = new Vector3(-45, 35, 0),
             ShadowEnabled = true,
             LightColor = new Color(1.0f, 0.98f, 0.94f),
@@ -224,38 +236,67 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         var worldEnv = new WorldEnvironment
         {
             Environment = new global::Godot.Environment
-        {
-            BackgroundMode = global::Godot.Environment.BGMode.Sky,
-            Sky = new Sky
             {
-                SkyMaterial = new ProceduralSkyMaterial
+                BackgroundMode = global::Godot.Environment.BGMode.Sky,
+                Sky = new Sky
                 {
-                    SkyTopColor = new Color(0.20f, 0.48f, 0.90f),
-                    SkyHorizonColor = new Color(0.68f, 0.80f, 0.94f),
-                    GroundBottomColor = new Color(0.12f, 0.14f, 0.16f),
-                    GroundHorizonColor = new Color(0.55f, 0.68f, 0.80f)
-                }
-            },
-            AmbientLightColor = new Color(0.65f, 0.72f, 0.82f),
-            AmbientLightEnergy = 0.90f,
-            SsaoEnabled = true
-        }
+                    SkyMaterial = new ProceduralSkyMaterial
+                    {
+                        SkyTopColor = new Color(0.20f, 0.48f, 0.90f),
+                        SkyHorizonColor = new Color(0.68f, 0.80f, 0.94f),
+                        GroundBottomColor = new Color(0.12f, 0.14f, 0.16f),
+                        GroundHorizonColor = new Color(0.55f, 0.68f, 0.80f)
+                    }
+                },
+                AmbientLightColor = new Color(0.65f, 0.72f, 0.82f),
+                AmbientLightEnergy = 0.90f,
+                SsaoEnabled = true
+            }
         };
         AddChild(worldEnv);
     }
 
-    private void GenerateCourtyardArena()
+    private void GenerateRealVoxelWorldTerrain()
     {
-        // Smooth polished granite & marble courtyard floor (Y = 4, X = -16..16, Z = -16..16)
-        for (int x = -16; x <= 16; x++)
+        var stratigraphy = new GeologicalStratigraphyGenerator(WorldSeed);
+        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 1, 1));
+
+        // Excavate an authentic archaeological specimen research gallery in Cavern Layer 1:
+        // Floor at Y = 12, Ceiling at Y = 22, X in [-15, 15], Z in [-15, 15]
+        int floorY = 12;
+        int ceilingY = 22;
+        _cavernFloorY = floorY;
+
+        for (int x = -15; x <= 15; x++)
         {
-            for (int z = -16; z <= 16; z++)
+            for (int z = -15; z <= 15; z++)
             {
-                _voxelWorld.SetVoxel(x, FloorBaseY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                // Solid bedrock floor (Granite & Basalt)
+                _voxelWorld.SetVoxel(x, floorY - 1, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                _voxelWorld.SetVoxel(x, floorY - 2, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+
+                // Chamber air void
+                for (int y = floorY; y <= ceilingY; y++)
+                {
+                    _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                }
+
+                // Vaulted limestone ceiling
+                _voxelWorld.SetVoxel(x, ceilingY + 1, z, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
+
+                // Natural boundary walls with geological stratigraphy
+                if (Math.Abs(x) == 15 || Math.Abs(z) == 15)
+                {
+                    for (int y = floorY; y <= ceilingY; y++)
+                    {
+                        MaterialId wallMat = (y > 17) ? MaterialId.RockSandstone : MaterialId.RockGranite;
+                        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(wallMat, 293));
+                    }
+                }
             }
         }
 
-        // Decorative raised plinths for the 4 avatars
+        // 4 Raised Specimen Plinths along Z = -4
         for (int i = 0; i < 4; i++)
         {
             int plinthX = -9 + i * 6;
@@ -263,7 +304,8 @@ public partial class HumanoidAnatomyProvingGround : Node3D
             {
                 for (int dz = -1; dz <= 1; dz++)
                 {
-                    _voxelWorld.SetVoxel(plinthX + dx, FloorBaseY + 1, -4 + dz, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
+                    _voxelWorld.SetVoxel(plinthX + dx, floorY, -4 + dz, CoreVoxel.CreateSolid(MaterialId.RockLimestone, 293));
+                    _voxelWorld.SetVoxel(plinthX + dx, floorY + 1, -4 + dz, CoreVoxel.CreateSolid(MaterialId.RockSandstone, 293));
                 }
             }
         }
@@ -293,7 +335,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
             var avatarRoot = new Node3D
             {
                 Name = $"Avatar_{i}_{phenotypes[i].name}",
-                Position = new Vector3(plinthX, FloorBaseY + 2.0f, -4.0f)
+                Position = new Vector3(plinthX, _cavernFloorY + 2.0f, -4.0f)
             };
             AddChild(avatarRoot);
             _avatarRoots.Add(avatarRoot);
@@ -309,7 +351,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
             }
             _avatarTeeth.Add(teethList);
 
-            // Construct Micro-Voxel Mesh for this phenotype
+            // Construct Discrete Micro-Voxel Mesh for this phenotype
             BuildMicroVoxelAvatarGeometry(avatarRoot, phenotypes[i].sliders, phenotypes[i].skinColor, phenotypes[i].hairColor, i == 3);
 
             // Overhead 3D World Label
@@ -333,79 +375,79 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         bool showVisceralCutaway)
     {
         // 1. Torso
-        var torsoMesh = CreateMicroVoxelBox(new Vector3(0.50f, 0.70f, 0.25f), skinColor * 0.95f);
+        var torsoMesh = CreateMicroVoxelMesh(new Vector3(0.25f, 0.35f, 0.125f), skinColor * 0.95f);
         torsoMesh.Position = new Vector3(0, 1.25f, 0);
         parent.AddChild(torsoMesh);
 
         // 2. Cranium
-        var headMesh = CreateMicroVoxelBox(new Vector3(0.36f, 0.38f, 0.36f), skinColor);
+        var headMesh = CreateMicroVoxelMesh(new Vector3(0.18f, 0.19f, 0.18f), skinColor);
         headMesh.Position = new Vector3(0, 1.80f, 0);
         parent.AddChild(headMesh);
 
         // 3. Dynamic Ears (Left & Right)
         var leftEarPos = FacialMorphEngine.DeformEarVertex(new SVector3(-0.20f, 1.82f, 0f), false, sliders);
-        var leftEarMesh = CreateMicroVoxelBox(new Vector3(0.04f, 0.14f * (1f + sliders.EarElongation01), 0.06f), skinColor * 0.92f);
+        var leftEarMesh = CreateMicroVoxelMesh(new Vector3(0.02f, 0.07f * (1f + sliders.EarElongation01), 0.03f), skinColor * 0.92f);
         leftEarMesh.Position = new Vector3(leftEarPos.X, leftEarPos.Y, leftEarPos.Z);
         parent.AddChild(leftEarMesh);
 
         var rightEarPos = FacialMorphEngine.DeformEarVertex(new SVector3(0.20f, 1.82f, 0f), true, sliders);
-        var rightEarMesh = CreateMicroVoxelBox(new Vector3(0.04f, 0.14f * (1f + sliders.EarElongation01), 0.06f), skinColor * 0.92f);
+        var rightEarMesh = CreateMicroVoxelMesh(new Vector3(0.02f, 0.07f * (1f + sliders.EarElongation01), 0.03f), skinColor * 0.92f);
         rightEarMesh.Position = new Vector3(rightEarPos.X, rightEarPos.Y, rightEarPos.Z);
         parent.AddChild(rightEarMesh);
 
         // 4. Dynamic Nose
         var nosePos = FacialMorphEngine.DeformNoseVertex(new SVector3(0, 1.78f, 0.20f), sliders);
-        var noseMesh = CreateMicroVoxelBox(new Vector3(0.06f * (1f + sliders.NoseNostrilWidth01), 0.10f, 0.08f), skinColor * 0.96f);
+        var noseMesh = CreateMicroVoxelMesh(new Vector3(0.03f * (1f + sliders.NoseNostrilWidth01), 0.05f, 0.04f), skinColor * 0.96f);
         noseMesh.Position = new Vector3(nosePos.X, nosePos.Y, nosePos.Z);
         parent.AddChild(noseMesh);
 
         // 5. Articulated Jaw with Mandibular Morph
         var jawPos = FacialMorphEngine.DeformJawVertex(new SVector3(0, 1.68f, 0.06f), sliders);
-        var jawMesh = CreateMicroVoxelBox(new Vector3(0.32f * (1f + (sliders.JawWidth01 - 0.5f) * 0.5f), 0.10f, 0.26f), skinColor * 0.90f);
+        var jawMesh = CreateMicroVoxelMesh(new Vector3(0.16f * (1f + (sliders.JawWidth01 - 0.5f) * 0.5f), 0.05f, 0.13f), skinColor * 0.90f);
         jawMesh.Position = new Vector3(jawPos.X, jawPos.Y, jawPos.Z);
         parent.AddChild(jawMesh);
 
         // 6. Eyes & Eyelids
-        var leftEyeMesh = CreateMicroVoxelBox(new Vector3(0.06f, 0.04f * (1f - sliders.EyeBlink01), 0.02f), Colors.White);
+        var leftEyeMesh = CreateMicroVoxelMesh(new Vector3(0.03f, 0.02f * (1f - sliders.EyeBlink01), 0.01f), Colors.White);
         leftEyeMesh.Position = new Vector3(-0.08f, 1.83f, 0.19f);
         parent.AddChild(leftEyeMesh);
 
-        var rightEyeMesh = CreateMicroVoxelBox(new Vector3(0.06f, 0.04f * (1f - sliders.EyeBlink01), 0.02f), Colors.White);
+        var rightEyeMesh = CreateMicroVoxelMesh(new Vector3(0.03f, 0.02f * (1f - sliders.EyeBlink01), 0.01f), Colors.White);
         rightEyeMesh.Position = new Vector3(0.08f, 1.83f, 0.19f);
         parent.AddChild(rightEyeMesh);
 
         // 7. Arms and 5-Digit Articulated Hands
-        var leftArmMesh = CreateMicroVoxelBox(new Vector3(0.16f, 0.65f, 0.16f), skinColor * 0.90f);
+        var leftArmMesh = CreateMicroVoxelMesh(new Vector3(0.08f, 0.325f, 0.08f), skinColor * 0.90f);
         leftArmMesh.Position = new Vector3(-0.35f, 1.25f, 0);
         parent.AddChild(leftArmMesh);
 
-        var rightArmMesh = CreateMicroVoxelBox(new Vector3(0.16f, 0.65f, 0.16f), skinColor * 0.90f);
+        var rightArmMesh = CreateMicroVoxelMesh(new Vector3(0.08f, 0.325f, 0.08f), skinColor * 0.90f);
         rightArmMesh.Position = new Vector3(0.35f, 1.25f, 0);
         parent.AddChild(rightArmMesh);
 
         // 5 Digits on Left Hand
         for (int d = 0; d < 5; d++)
         {
-            var digitMesh = CreateMicroVoxelBox(new Vector3(0.025f, 0.08f, 0.025f), skinColor * 0.85f);
+            var digitMesh = CreateMicroVoxelMesh(new Vector3(0.0125f, 0.04f, 0.0125f), skinColor * 0.85f);
             digitMesh.Position = new Vector3(-0.38f + d * 0.02f, 0.88f, 0.04f);
             parent.AddChild(digitMesh);
         }
 
         // 8. Wearable Trouser Pockets with Openable Flaps
-        var leftPocketMesh = CreateMicroVoxelBox(new Vector3(0.08f, 0.18f, 0.14f), new Color(0.28f, 0.35f, 0.45f));
+        var leftPocketMesh = CreateMicroVoxelMesh(new Vector3(0.04f, 0.09f, 0.07f), new Color(0.28f, 0.35f, 0.45f));
         leftPocketMesh.Position = new Vector3(-0.22f, 0.72f, 0.04f);
         parent.AddChild(leftPocketMesh);
 
-        var rightPocketMesh = CreateMicroVoxelBox(new Vector3(0.08f, 0.18f, 0.14f), new Color(0.28f, 0.35f, 0.45f));
+        var rightPocketMesh = CreateMicroVoxelMesh(new Vector3(0.04f, 0.09f, 0.07f), new Color(0.28f, 0.35f, 0.45f));
         rightPocketMesh.Position = new Vector3(0.22f, 0.72f, 0.04f);
         parent.AddChild(rightPocketMesh);
 
         // Belt Pouch & Scabbard
-        var pouchMesh = CreateMicroVoxelBox(new Vector3(0.12f, 0.14f, 0.08f), new Color(0.42f, 0.28f, 0.16f));
+        var pouchMesh = CreateMicroVoxelMesh(new Vector3(0.06f, 0.07f, 0.04f), new Color(0.42f, 0.28f, 0.16f));
         pouchMesh.Position = new Vector3(0.16f, 0.92f, 0.12f);
         parent.AddChild(pouchMesh);
 
-        var scabbardMesh = CreateMicroVoxelBox(new Vector3(0.06f, 0.65f, 0.08f), new Color(0.25f, 0.18f, 0.12f));
+        var scabbardMesh = CreateMicroVoxelMesh(new Vector3(0.03f, 0.325f, 0.04f), new Color(0.25f, 0.18f, 0.12f));
         scabbardMesh.Position = new Vector3(-0.25f, 0.60f, 0.02f);
         scabbardMesh.RotationDegrees = new Vector3(15f, 0, -20f);
         parent.AddChild(scabbardMesh);
@@ -413,30 +455,89 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         // 9. Internal Visceral Cutaway (Heart, Lungs, Ribs)
         if (showVisceralCutaway)
         {
-            var heartMesh = CreateMicroVoxelBox(new Vector3(0.12f, 0.14f, 0.10f), new Color(0.75f, 0.08f, 0.12f));
+            var heartMesh = CreateMicroVoxelMesh(new Vector3(0.06f, 0.07f, 0.05f), new Color(0.75f, 0.08f, 0.12f));
             heartMesh.Position = new Vector3(-0.04f, 1.30f, 0.02f);
             parent.AddChild(heartMesh);
 
-            var lungMesh = CreateMicroVoxelBox(new Vector3(0.14f, 0.22f, 0.12f), new Color(0.85f, 0.45f, 0.50f));
+            var lungMesh = CreateMicroVoxelMesh(new Vector3(0.07f, 0.11f, 0.06f), new Color(0.85f, 0.45f, 0.50f));
             lungMesh.Position = new Vector3(0.10f, 1.30f, 0.02f);
             parent.AddChild(lungMesh);
         }
     }
 
-    private MeshInstance3D CreateMicroVoxelBox(Vector3 size, Color color)
+    private MeshInstance3D CreateMicroVoxelMesh(Vector3 halfSize, Color baseColor)
     {
-        var boxMesh = new BoxMesh { Size = size };
-        var mat = new StandardMaterial3D
-        {
-            AlbedoColor = color,
-            Roughness = 0.85f,
-            Metallic = 0.05f
-        };
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Law X Hue-shifted shading multipliers (+H warm highlights, -H cool shadows)
+        Color topColor = baseColor * 1.15f;
+        Color frontColor = baseColor * 1.00f;
+        Color sideColor = baseColor * 0.88f;
+        Color bottomColor = baseColor * 0.65f;
+
+        // Top (+Y)
+        AddQuad(st, Vector3.Zero, halfSize,
+            new Vector3(-1, 1, 1), new Vector3(1, 1, 1), new Vector3(1, 1, -1), new Vector3(-1, 1, -1),
+            Vector3.Up, topColor);
+
+        // Bottom (-Y)
+        AddQuad(st, Vector3.Zero, halfSize,
+            new Vector3(-1, -1, -1), new Vector3(1, -1, -1), new Vector3(1, -1, 1), new Vector3(-1, -1, 1),
+            Vector3.Down, bottomColor);
+
+        // Front (+Z)
+        AddQuad(st, Vector3.Zero, halfSize,
+            new Vector3(-1, -1, 1), new Vector3(1, -1, 1), new Vector3(1, 1, 1), new Vector3(-1, 1, 1),
+            Vector3.Back, frontColor);
+
+        // Back (-Z)
+        AddQuad(st, Vector3.Zero, halfSize,
+            new Vector3(1, -1, -1), new Vector3(-1, -1, -1), new Vector3(-1, 1, -1), new Vector3(1, 1, -1),
+            Vector3.Forward, sideColor);
+
+        // Right (+X)
+        AddQuad(st, Vector3.Zero, halfSize,
+            new Vector3(1, -1, 1), new Vector3(1, -1, -1), new Vector3(1, 1, -1), new Vector3(1, 1, 1),
+            Vector3.Right, sideColor);
+
+        // Left (-X)
+        AddQuad(st, Vector3.Zero, halfSize,
+            new Vector3(-1, -1, -1), new Vector3(-1, -1, 1), new Vector3(-1, 1, 1), new Vector3(-1, 1, -1),
+            Vector3.Left, sideColor);
+
+        var mesh = st.Commit();
         return new MeshInstance3D
         {
-            Mesh = boxMesh,
-            MaterialOverride = mat
+            Mesh = mesh,
+            MaterialOverride = VoxelVertexColorMaterial
         };
+    }
+
+    private static void AddQuad(
+        SurfaceTool st,
+        Vector3 center,
+        Vector3 halfSize,
+        Vector3 c0, Vector3 c1, Vector3 c2, Vector3 c3,
+        Vector3 normal,
+        Color color)
+    {
+        st.SetNormal(normal);
+        st.SetColor(color);
+
+        Vector3 p0 = center + new Vector3(c0.X * halfSize.X, c0.Y * halfSize.Y, c0.Z * halfSize.Z);
+        Vector3 p1 = center + new Vector3(c1.X * halfSize.X, c1.Y * halfSize.Y, c1.Z * halfSize.Z);
+        Vector3 p2 = center + new Vector3(c2.X * halfSize.X, c2.Y * halfSize.Y, c2.Z * halfSize.Z);
+        Vector3 p3 = center + new Vector3(c3.X * halfSize.X, c3.Y * halfSize.Y, c3.Z * halfSize.Z);
+
+        // Counter-Clockwise front-facing winding for Godot ArrayMesh
+        st.AddVertex(p0);
+        st.AddVertex(p1);
+        st.AddVertex(p2);
+
+        st.AddVertex(p0);
+        st.AddVertex(p2);
+        st.AddVertex(p3);
     }
 
     private void SetupHeroAvatar()
@@ -447,7 +548,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        var spawnPos = new Vector3(0.0f, FloorBaseY + 1.01f, 4.5f);
+        var spawnPos = new Vector3(0.0f, _cavernFloorY + 1.01f, 4.5f);
         _cameraController.SetHeroPosition(spawnPos);
         _cameraController.SetHeroOrientation(0f, -0.10f); // Looking towards pedestals
 
@@ -503,7 +604,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         if (_telemetryLabel != null)
         {
             _telemetryLabel.Text = $"Project Chimera — Scenario 09: Humanoid Anatomical Suite & Pocket Rigging\n" +
-                                   $"Engine: 60Hz Discrete Deterministic | Zero-Alloc DoD | Tests: 640/640 Green\n" +
+                                   $"World Seed: {WorldSeed} (Real Cavern Stratigraphy) | Zero-Alloc DoD\n" +
                                    $"FPS: {Engine.GetFramesPerSecond():F1} | Camera: {_cameraController.Mode} [V toggle]\n" +
                                    $"Phenotypes: Human, High Elf, Dwarf, Goblin | Active Gibs: {_activeGibs.Count}\n" +
                                    $"Inspector Mode: {_isInspectorMode} (Target: {_avatarRoots[_inspectedAvatarIndex].Name})";
@@ -519,7 +620,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         }
         else
         {
-            _cameraController.SetHeroPosition(new Vector3(0.0f, FloorBaseY + 1.01f, 4.5f));
+            _cameraController.SetHeroPosition(new Vector3(0.0f, _cavernFloorY + 1.01f, 4.5f));
             _cameraController.SetHeroOrientation(0f, -0.10f);
         }
     }
@@ -553,8 +654,8 @@ public partial class HumanoidAnatomyProvingGround : Node3D
 
             _activeGibs.Add(earGib);
 
-            // Spawn visual mesh for severed ear gib
-            var gibMesh = CreateMicroVoxelBox(new Vector3(0.04f, 0.12f, 0.05f), new Color(0.85f, 0.35f, 0.35f));
+            // Spawn visual discrete micro-voxel mesh for severed ear gib
+            var gibMesh = CreateMicroVoxelMesh(new Vector3(0.02f, 0.06f, 0.025f), new Color(0.85f, 0.35f, 0.35f));
             gibMesh.Position = new Vector3(earGib.PositionMeters.X, earGib.PositionMeters.Y, earGib.PositionMeters.Z);
             AddChild(gibMesh);
 
@@ -588,20 +689,20 @@ public partial class HumanoidAnatomyProvingGround : Node3D
     {
         if (_autoCaptureFrameCountdown == 120)
         {
-            // Frame 1: Full side-by-side phenotypes (Human, Elf, Dwarf, Goblin)
-            _cameraController.GlobalPosition = new Vector3(0, FloorBaseY + 4.5f, 6.5f);
-            _cameraController.LookAt(new Vector3(0, FloorBaseY + 2.0f, -4.0f), Vector3.Up);
+            // Frame 1: Full side-by-side phenotypes (Human, Elf, Dwarf, Goblin) in Cavern
+            _cameraController.GlobalPosition = new Vector3(0, _cavernFloorY + 4.5f, 6.5f);
+            _cameraController.LookAt(new Vector3(0, _cavernFloorY + 2.0f, -4.0f), Vector3.Up);
         }
         else if (_autoCaptureFrameCountdown == 105)
         {
             CaptureScreenshot("screenshot_01_side_by_side_phenotypes.png");
-            GD.Print("[HumanoidAnatomyProvingGround] Proof 1 captured: Side-by-Side Phenotypes");
+            GD.Print("[HumanoidAnatomyProvingGround] Proof 1 captured: Side-by-Side Phenotypes in Real Cavern");
         }
         else if (_autoCaptureFrameCountdown == 90)
         {
             // Frame 2: Close-up of High Elf ear elongation vs Dwarf mandibular jaw
-            _cameraController.GlobalPosition = new Vector3(-3.0f, FloorBaseY + 3.8f, -2.5f);
-            _cameraController.LookAt(new Vector3(-3.0f, FloorBaseY + 3.7f, -4.0f), Vector3.Up);
+            _cameraController.GlobalPosition = new Vector3(-3.0f, _cavernFloorY + 3.8f, -2.5f);
+            _cameraController.LookAt(new Vector3(-3.0f, _cavernFloorY + 3.7f, -4.0f), Vector3.Up);
         }
         else if (_autoCaptureFrameCountdown == 75)
         {
@@ -611,8 +712,8 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         else if (_autoCaptureFrameCountdown == 60)
         {
             // Frame 3: Articulated 5-digit hand and trouser pocket flap
-            _cameraController.GlobalPosition = new Vector3(-8.6f, FloorBaseY + 2.8f, -3.2f);
-            _cameraController.LookAt(new Vector3(-9.2f, FloorBaseY + 2.7f, -4.0f), Vector3.Up);
+            _cameraController.GlobalPosition = new Vector3(-8.6f, _cavernFloorY + 2.8f, -3.2f);
+            _cameraController.LookAt(new Vector3(-9.2f, _cavernFloorY + 2.7f, -4.0f), Vector3.Up);
         }
         else if (_autoCaptureFrameCountdown == 45)
         {
@@ -622,7 +723,7 @@ public partial class HumanoidAnatomyProvingGround : Node3D
         else if (_autoCaptureFrameCountdown == 30)
         {
             // Frame 4: Hero first-person perspective holding scalpel and inspecting severed ear gib
-            _cameraController.SetHeroPosition(new Vector3(0.0f, FloorBaseY + 1.01f, 3.5f));
+            _cameraController.SetHeroPosition(new Vector3(0.0f, _cavernFloorY + 1.01f, 3.5f));
             _cameraController.SetHeroOrientation(0f, -0.15f);
         }
         else if (_autoCaptureFrameCountdown == 15)

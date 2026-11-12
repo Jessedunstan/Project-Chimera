@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Macro.Structures;
 
 namespace Chimera.Core.Voxels;
 
@@ -150,7 +151,8 @@ public sealed class VoxelWorld : IVoxelVolume
         out MaterialId minedMaterial,
         out VoxelExcavationOutcome outcome,
         float priorAccumulatedDamage = 0.0f,
-        float shearThresholdModifier = 1.0f)
+        float shearThresholdModifier = 1.0f,
+        float macroWorkScale = 1.0f)
     {
         Voxel current = GetVoxel(worldX, worldY, worldZ);
         if (current.IsAir)
@@ -170,7 +172,7 @@ public sealed class VoxelWorld : IVoxelVolume
         float effectivePriorDamage = priorAccumulatedDamage;
         if (effectivePriorDamage <= 0.0f && current.CustomData.StrainQuantum > 0)
         {
-            float targetFracture = MathF.Max(1.0f, targetProps.ShearFracture * MathF.Max(0.1f, shearThresholdModifier));
+            float targetFracture = MathF.Max(1.0f, targetProps.ShearFracture * MathF.Max(0.1f, shearThresholdModifier)) * MathF.Max(1.0f, macroWorkScale);
             effectivePriorDamage = current.CustomData.StrainNormalized * targetFracture;
         }
 
@@ -181,7 +183,8 @@ public sealed class VoxelWorld : IVoxelVolume
             effectivePriorDamage,
             shearThresholdModifier,
             dt,
-            current.CustomData.MudSiltLevel
+            current.CustomData.MudSiltLevel,
+            macroWorkScale
         );
 
         if (outcome.IsExcavated)
@@ -230,7 +233,8 @@ public sealed class VoxelWorld : IVoxelVolume
         out StrikerGeometry resultingStriker,
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
-        float dullingCoefficient = UniversalKineticStrikerEngine.DefaultDullingCoefficient)
+        float dullingCoefficient = UniversalKineticStrikerEngine.DefaultDullingCoefficient,
+        float macroWorkScale = 1.0f)
     {
         bool mined = MineVoxelWithStriker(
             worldX,
@@ -240,7 +244,8 @@ public sealed class VoxelWorld : IVoxelVolume
             out minedMaterial,
             out outcome,
             priorAccumulatedDamage,
-            shearThresholdModifier
+            shearThresholdModifier,
+            macroWorkScale
         );
 
         if (minedMaterial != MaterialId.None)
@@ -279,7 +284,8 @@ public sealed class VoxelWorld : IVoxelVolume
         out VoxelExcavationOutcome outcome,
         out int shrapnelCount,
         float priorAccumulatedDamage = 0.0f,
-        float shearThresholdModifier = 1.0f)
+        float shearThresholdModifier = 1.0f,
+        float macroWorkScale = 1.0f)
     {
         Voxel current = GetVoxel(worldX, worldY, worldZ);
         if (current.IsAir)
@@ -473,7 +479,7 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
-    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy and subterranean caverns.
+    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
     /// </summary>
     public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)
     {
@@ -491,6 +497,12 @@ public sealed class VoxelWorld : IVoxelVolume
                 CavernRegionCarver.DefaultDeepCrustMaxWorldY);
         }
 
+        // Procedural structure placement check on surface slice
+        if (coord.Y == 0)
+        {
+            ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
+        }
+
         // Dirty resident neighbors
         MarkDirtyIfPresent(coord.Step(-1, 0, 0));
         MarkDirtyIfPresent(coord.Step(1, 0, 0));
@@ -504,7 +516,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
     /// <summary>
     /// Populates every chunk in the inclusive box [<paramref name="minChunk"/>, <paramref name="maxChunk"/>] from the
-    /// geological stratigraphy generator. Existing resident face-neighbors outside the box are marked dirty because
+    /// geological stratigraphy generator and evaluates procedural structures. Existing resident face-neighbors outside the box are marked dirty because
     /// their boundary faces may change. Returns the number of chunks generated.
     /// </summary>
     public int GenerateRegion(GeologicalStratigraphyGenerator stratigraphy, ChunkCoord minChunk, ChunkCoord maxChunk)
@@ -534,6 +546,15 @@ public sealed class VoxelWorld : IVoxelVolume
                     if (cz == minChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, -1));
                     if (cz == maxChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, 1));
                 }
+            }
+        }
+
+        // Generate procedural structures across the surface footprint
+        for (int cx = minChunk.X; cx <= maxChunk.X; cx++)
+        {
+            for (int cz = minChunk.Z; cz <= maxChunk.Z; cz++)
+            {
+                ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, cx, cz);
             }
         }
 

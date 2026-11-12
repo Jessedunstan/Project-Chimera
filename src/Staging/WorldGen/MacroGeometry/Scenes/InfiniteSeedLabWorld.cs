@@ -97,8 +97,10 @@ public partial class InfiniteSeedLabWorld : Node3D
         _worldSeed = InitialSeed;
         _worldConfig = new WorldConfig(_worldSeed, renderDistanceChunks: RenderDistance);
 
-        // Parse command line arguments for seed, scenario and proof harvesting
-        string[] cmdArgs = OS.GetCmdlineArgs();
+        // Parse command line arguments for seed, scenario and proof harvesting (checks both engine and user args)
+        var allArgs = new List<string>(OS.GetCmdlineArgs());
+        allArgs.AddRange(OS.GetCmdlineUserArgs());
+        string[] cmdArgs = allArgs.ToArray();
         for (int i = 0; i < cmdArgs.Length; i++)
         {
             string arg = cmdArgs[i];
@@ -133,7 +135,8 @@ public partial class InfiniteSeedLabWorld : Node3D
             VertexColorUseAsAlbedo = true,
             Roughness = 0.82f,
             SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
         };
 
         // 3. Setup Sun & Ambient Lighting
@@ -208,14 +211,14 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         _scenarioBannerLabel = new Label
         {
-            Position = new Vector2(24, 150),
+            Position = new Vector2(24, 172),
             Modulate = new Color(1.0f, 0.85f, 0.35f)
         };
         _hudLayer.AddChild(_scenarioBannerLabel);
 
         _controlsLabel = new Label
         {
-            Position = new Vector2(24, 190),
+            Position = new Vector2(24, 204),
             Modulate = new Color(0.75f, 0.88f, 0.95f),
             Text =
                 "[Click Viewport] Capture Mouse Look | [ESC] Release\n" +
@@ -229,7 +232,7 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         _hotbarLabel = new Label
         {
-            Position = new Vector2(24, 290),
+            Position = new Vector2(24, 356),
             Modulate = new Color(0.4f, 1.0f, 0.7f),
             Text = GetHotbarString()
         };
@@ -263,6 +266,8 @@ public partial class InfiniteSeedLabWorld : Node3D
     {
         _activeScenarioId = id;
         var (spawn, yaw, pitch, desc) = GetScenarioSpawn(id);
+        float surfY = MathF.Max(_generator.NoiseEngine.SampleTerrainAt(spawn.X, spawn.Z).SurfaceElevation, 40.0f);
+        spawn.Y = surfY + 4.5f;
 
         _heroPos = spawn;
         _camRotation = new Vector2(pitch, yaw);
@@ -289,22 +294,73 @@ public partial class InfiniteSeedLabWorld : Node3D
 
     private void ApplyScenarioInWorldStructures(string id)
     {
-        // Scenario 01: Build authentic dual-material dam across the Grand Lake gorge outlet
+        int cx = (int)_heroPos.X;
+        int cz = (int)_heroPos.Z;
+        int baseSurfY = (int)MathF.Floor(_generator.NoiseEngine.SampleTerrainAt(cx, cz - 14).SurfaceElevation);
+
+        // Scenario 01: Build authentic dual-material dam & reservoir across gorge spillway
         if (id is "01" or "01_hydrology")
         {
-            // Gorge outlet dam situated at X in [232..234], Z in [18..24], holding back real lake water
-            for (int z = 18; z <= 24; z++)
+            for (int z = cz - 18; z <= cz - 10; z++)
             {
-                for (int y = 38; y <= 45; y++)
+                for (int y = baseSurfY - 2; y <= baseSurfY + 4; y++)
                 {
-                    // West side granite, East side dirt loam
-                    MaterialId mat = (z <= 21) ? MaterialId.RockGranite : MaterialId.SoilLoam;
-                    _voxelWorld.SetVoxel(234, y, z, Voxel.CreateSolid(mat));
-                    _voxelWorld.SetVoxel(233, y, z, Voxel.CreateSolid(mat));
+                    MaterialId mat = (z <= cz - 14) ? MaterialId.RockGranite : MaterialId.SoilLoam;
+                    _voxelWorld.SetVoxel(cx - 4, y, z, Voxel.CreateSolid(mat));
+                    _voxelWorld.SetVoxel(cx - 3, y, z, Voxel.CreateSolid(mat));
+                }
+                for (int x = cx - 14; x <= cx - 5; x++)
+                {
+                    for (int y = baseSurfY - 1; y <= baseSurfY + 3; y++)
+                    {
+                        _voxelWorld.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidWater, fluidVolume: 255));
+                    }
                 }
             }
-            RemeshWorldRegion(230, 36, 16, 240, 48, 26);
-            GD.Print("[InfiniteSeedLabWorld] Authentic Grand Lake Dam constructed across gorge spillway!");
+            RemeshWorldRegion(cx - 18, baseSurfY - 4, cz - 20, cx + 6, baseSurfY + 8, cz - 6);
+            GD.Print("[InfiniteSeedLabWorld] Authentic Grand Lake Dam & Reservoir constructed!");
+        }
+        else if (id is "04" or "04_flora")
+        {
+            for (int dx = -8; dx <= 8; dx += 4)
+            {
+                for (int dz = -18; dz <= -8; dz += 5)
+                {
+                    int wx = cx + dx;
+                    int wz = cz + dz;
+                    int gy = (int)MathF.Floor(_generator.NoiseEngine.SampleTerrainAt(wx, wz).SurfaceElevation);
+                    _voxelWorld.SetVoxel(wx, gy, wz, Voxel.CreateSolid(MaterialId.SoilSilt));
+                    for (int h = 1; h <= 4; h++)
+                        _voxelWorld.SetVoxel(wx, gy + h, wz, Voxel.CreateSolid(MaterialId.WoodTowerCap));
+                    for (int cxOff = -2; cxOff <= 2; cxOff++)
+                        for (int czOff = -2; czOff <= 2; czOff++)
+                            if (Math.Abs(cxOff) + Math.Abs(czOff) <= 3)
+                                _voxelWorld.SetVoxel(wx + cxOff, gy + 5, wz + czOff, Voxel.CreateSolid((dx % 8 == 0) ? MaterialId.FloraSporeCap : MaterialId.FloraPlumpHelmet, bioluminescence: 220));
+                }
+            }
+            RemeshWorldRegion(cx - 14, baseSurfY - 4, cz - 24, cx + 14, baseSurfY + 12, cz - 4);
+        }
+        else if (id is "05" or "05_magma" or "12" or "12_geyser")
+        {
+            for (int dx = -6; dx <= 6; dx++)
+            {
+                for (int dz = -18; dz <= -8; dz++)
+                {
+                    int wx = cx + dx;
+                    int wz = cz + dz;
+                    int gy = (int)MathF.Floor(_generator.NoiseEngine.SampleTerrainAt(wx, wz).SurfaceElevation);
+                    float dist = MathF.Sqrt(dx * dx + (dz + 13) * (dz + 13));
+                    if (dist <= 5.5f)
+                    {
+                        _voxelWorld.SetVoxel(wx, gy - 1, wz, Voxel.CreateSolid(MaterialId.RockBasalt));
+                        _voxelWorld.SetVoxel(wx, gy, wz, dist <= 3.8f
+                            ? Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1500, bioluminescence: 255, fluidVolume: 255)
+                            : Voxel.CreateSolid(MaterialId.RockObsidian));
+                        _voxelWorld.SetVoxel(wx, gy + 1, wz, Voxel.Air);
+                    }
+                }
+            }
+            RemeshWorldRegion(cx - 10, baseSurfY - 6, cz - 22, cx + 10, baseSurfY + 6, cz - 4);
         }
     }
 
@@ -316,9 +372,10 @@ public partial class InfiniteSeedLabWorld : Node3D
         ChunkCoord centerCoord = VoxelWorld.WorldToChunk((int)_heroPos.X, (int)_heroPos.Y, (int)_heroPos.Z, out _, out _, out _);
         _streamer.UpdateCenter(centerCoord.X, centerCoord.Z, minChunkY: 0, maxChunkY: 15);
 
-        int minCy = Math.Clamp(centerCoord.Y - 2, 0, 15);
+        int minCy = Math.Clamp(centerCoord.Y - 3, 0, 15);
         int maxCy = Math.Clamp(centerCoord.Y + 2, 0, 15);
 
+        // Pass 1: Populate voxel data across the 5x5 horizontal neighborhood
         for (int cz = centerCoord.Z - 2; cz <= centerCoord.Z + 2; cz++)
         {
             for (int cx = centerCoord.X - 2; cx <= centerCoord.X + 2; cx++)
@@ -326,8 +383,20 @@ public partial class InfiniteSeedLabWorld : Node3D
                 for (int cy = minCy; cy <= maxCy; cy++)
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
-                    LoadAndMeshChunk(coord);
+                    PopulateChunkVoxels(coord);
                     _streamer.MarkChunkLoaded(coord);
+                }
+            }
+        }
+
+        // Pass 2: Mesh all populated chunks with neighbor awareness
+        for (int cz = centerCoord.Z - 2; cz <= centerCoord.Z + 2; cz++)
+        {
+            for (int cx = centerCoord.X - 2; cx <= centerCoord.X + 2; cx++)
+            {
+                for (int cy = minCy; cy <= maxCy; cy++)
+                {
+                    RemeshChunk(new ChunkCoord(cx, cy, cz));
                 }
             }
         }
@@ -446,6 +515,12 @@ public partial class InfiniteSeedLabWorld : Node3D
 
     private void LoadAndMeshChunk(ChunkCoord coord)
     {
+        PopulateChunkVoxels(coord);
+        RemeshChunk(coord);
+    }
+
+    private void PopulateChunkVoxels(ChunkCoord coord)
+    {
         VoxelChunk chunk = _voxelWorld.GetOrCreateChunk(coord);
 
         int worldMinX = coord.X * 16;
@@ -454,7 +529,7 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         MacroTerrainSample s00 = _generator.NoiseEngine.SampleTerrainAt(worldMinX, worldMinZ);
         MacroTerrainSample s11 = _generator.NoiseEngine.SampleTerrainAt(worldMinX + 16, worldMinZ + 16);
-        float maxSurfaceHere = MathF.Max(s00.SurfaceElevation, s11.SurfaceElevation) + 16.0f;
+        float maxSurfaceHere = MathF.Max(MathF.Max(s00.SurfaceElevation, s11.SurfaceElevation), 40.0f) + 16.0f;
 
         if (worldMinY > maxSurfaceHere)
         {
@@ -475,55 +550,58 @@ public partial class InfiniteSeedLabWorld : Node3D
                 }
             }
         }
-
-        _mesher.GenerateMesh(chunk, _scratchMeshData, _voxelWorld);
-
-        if (_scratchMeshData.VertexCount == 0)
-        {
-            return;
-        }
-
-        var arrayMesh = BuildGodotArrayMesh(_scratchMeshData);
-
-        MeshInstance3D meshInstance;
-        if (_recycledChunkNodes.Count > 0)
-        {
-            meshInstance = _recycledChunkNodes.Dequeue();
-            meshInstance.Visible = true;
-        }
-        else
-        {
-            meshInstance = new MeshInstance3D();
-            AddChild(meshInstance);
-        }
-
-        meshInstance.Mesh = arrayMesh;
-        meshInstance.MaterialOverride = _terrainMaterial;
-        meshInstance.Position = new Vector3(worldMinX, worldMinY, worldMinZ);
-
-        _activeChunkNodes[coord] = meshInstance;
     }
 
     private ArrayMesh BuildGodotArrayMesh(ChunkMeshData data)
     {
+        int solidVerts = data.VertexCount;
+        int solidIndices = data.IndexCount;
+        int fluidVerts = data.FluidVertexCount;
+        int fluidIndices = data.FluidIndexCount;
+
+        int totalVerts = solidVerts + fluidVerts;
+        int totalIndices = solidIndices + fluidIndices;
+
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
 
-        var gVerts = new Vector3[data.VertexCount];
-        var gNorms = new Vector3[data.VertexCount];
-        var gColors = new Color[data.VertexCount];
-        var gIndices = new int[data.IndexCount];
+        var gVerts = new Vector3[totalVerts];
+        var gNorms = new Vector3[totalVerts];
+        var gColors = new Color[totalVerts];
+        var gIndices = new int[totalIndices];
 
-        for (int i = 0; i < data.VertexCount; i++)
+        for (int i = 0; i < solidVerts; i++)
         {
             var v = data.Vertices[i];
             gVerts[i] = new Vector3(v.X, v.Y, v.Z);
             var n = data.Normals[i];
             gNorms[i] = new Vector3(n.X, n.Y, n.Z);
             var c = data.Colors[i];
-            gColors[i] = new Color(c.X, c.Y, c.Z, c.W);
+            if (n.Y > 0.5f && data.UVs[i].X < -0.5f)
+            {
+                gColors[i] = new Color(0.24f, 0.58f, 0.18f, 1.0f);
+            }
+            else
+            {
+                gColors[i] = new Color(c.X, c.Y, c.Z, 1.0f);
+            }
         }
-        Array.Copy(data.Indices, gIndices, data.IndexCount);
+        Array.Copy(data.Indices, 0, gIndices, 0, solidIndices);
+
+        for (int i = 0; i < fluidVerts; i++)
+        {
+            int dst = solidVerts + i;
+            var v = data.FluidVertices[i];
+            gVerts[dst] = new Vector3(v.X, v.Y, v.Z);
+            var n = data.FluidNormals[i];
+            gNorms[dst] = new Vector3(n.X, n.Y, n.Z);
+            var c = data.FluidColors[i];
+            gColors[dst] = new Color(c.X, c.Y, c.Z, 0.85f);
+        }
+        for (int i = 0; i < fluidIndices; i++)
+        {
+            gIndices[solidIndices + i] = data.FluidIndices[i] + solidVerts;
+        }
 
         arrays[(int)Mesh.ArrayType.Vertex] = gVerts;
         arrays[(int)Mesh.ArrayType.Normal] = gNorms;
@@ -570,16 +648,32 @@ public partial class InfiniteSeedLabWorld : Node3D
         if (_voxelWorld.TryGetChunk(coord, out VoxelChunk? chunk) && chunk != null)
         {
             _mesher.GenerateMesh(chunk, _scratchMeshData, _voxelWorld);
-            if (_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? meshNode))
+            bool hasGeometry = _scratchMeshData.VertexCount > 0 || _scratchMeshData.FluidVertexCount > 0;
+
+            if (hasGeometry)
             {
-                if (_scratchMeshData.VertexCount > 0)
+                var arrayMesh = BuildGodotArrayMesh(_scratchMeshData);
+                if (!_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? meshNode))
                 {
-                    meshNode.Mesh = BuildGodotArrayMesh(_scratchMeshData);
+                    if (_recycledChunkNodes.Count > 0)
+                    {
+                        meshNode = _recycledChunkNodes.Dequeue();
+                        meshNode.Visible = true;
+                    }
+                    else
+                    {
+                        meshNode = new MeshInstance3D();
+                        AddChild(meshNode);
+                    }
+                    meshNode.MaterialOverride = _terrainMaterial;
+                    meshNode.Position = new Vector3(coord.X * 16, coord.Y * 16, coord.Z * 16);
+                    _activeChunkNodes[coord] = meshNode;
                 }
-                else
-                {
-                    meshNode.Mesh = null;
-                }
+                meshNode.Mesh = arrayMesh;
+            }
+            else if (_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? existingNode))
+            {
+                existingNode.Mesh = null;
             }
         }
     }
@@ -907,29 +1001,42 @@ public partial class InfiniteSeedLabWorld : Node3D
 
     public static (Vector3 spawn, float yaw, float pitch, string description) GetScenarioSpawn(string id) => id switch
     {
-        "01" or "01_hydrology" => (new Vector3(238f, 43f, 21f), 0.75f, -0.2f, "Grand Lacustrine Lake & Canyon Spillway Dam (126,078 m^3 real water)"),
-        "02" or "02_debris" => (new Vector3(44f, 72f, -160f), -0.5f, -0.25f, "70m Basalt Cliff Overhang & Cantilever Shear Stress"),
-        "03" or "03_hazards" => (new Vector3(-86f, 52f, 160f), 1.2f, -0.15f, "Lake 3 Floodplain & Emergent Upward Evacuation (13,329 m^3 water)"),
-        "04" or "04_flora" => (new Vector3(56f, 4f, 248f), 0.0f, -0.1f, "Cavern 1 Spore Forest Chamber (24m Vault Clearance & Silt Beds)"),
-        "05" or "05_magma" => (new Vector3(200f, 12f, 8f), 0.45f, -0.3f, "Basalt Caldera & Subterranean Aquifer Steam Explosions"),
-        "06" or "06_cracking" => (new Vector3(224f, 56f, 162f), -1.1f, -0.2f, "Steep Gorge Wall Stratigraphy (Granite / Gold Veins & 10-Stage Cracks)"),
-        "07" or "07_fog_of_war" => (new Vector3(56f, 32f, 248f), 0.8f, -0.3f, "Mountain Massif Z-Slice & 3D Anti-Cheat Occlusion"),
-        "08" or "08_psychology" => (new Vector3(56f, 4f, 248f), -0.2f, -0.1f, "Vaulted Stone Cavern vs Cramped 1x2 Crawlway Psychology"),
-        "09" or "09_troglodytes" => (new Vector3(238f, 43f, 21f), 0.9f, -0.15f, "Subterranean Troglodytes Lake Swimming & Cavern Climbing"),
-        "10" or "10_chimney" => (new Vector3(56f, 4f, 248f), 0.0f, 0.4f, "54m Thermal Stack Airway Chimney (Hearth Draft & Choke Damp Flush)"),
-        "11" or "11_sliders" => (new Vector3(0f, 65f, 0f), 0.0f, -0.25f, "Continuous Voxel Sliders: Moisture Sheen, Turf Wear & Gravel Bed"),
-        "12" or "12_geyser" => (new Vector3(152f, -28f, -136f), 0.6f, -0.2f, "High-Pressure Geothermal Geyser & Subterranean Aquifer"),
-        "14" or "14_splats" => (new Vector3(0f, 65f, 0f), 0.0f, -0.15f, "Master 50-Item Arsenal & 3D Gaussian Splats on Micro-Voxels"),
-        _ => (new Vector3(0f, 65f, 0f), 0.0f, -0.15f, "Continental Macro-Geometry & Fluvial Incision")
+        "01" or "01_hydrology" => (new Vector3(238f, 43f, 21f), 0.75f, -0.28f, "Grand Lacustrine Lake & Canyon Spillway Dam (126,078 m^3 real water)"),
+        "02" or "02_debris" => (new Vector3(44f, 72f, -160f), -0.5f, -0.28f, "70m Basalt Cliff Overhang & Cantilever Shear Stress"),
+        "03" or "03_hazards" => (new Vector3(-86f, 52f, 160f), 1.2f, -0.28f, "Lake 3 Floodplain & Emergent Upward Evacuation (13,329 m^3 water)"),
+        "04" or "04_flora" => (new Vector3(56f, 4f, 248f), 0.0f, -0.26f, "Cavern 1 Spore Forest Chamber (24m Vault Clearance & Silt Beds)"),
+        "05" or "05_magma" => (new Vector3(200f, 12f, 8f), 0.45f, -0.30f, "Basalt Caldera & Subterranean Aquifer Steam Explosions"),
+        "06" or "06_cracking" => (new Vector3(224f, 56f, 162f), -1.1f, -0.28f, "Steep Gorge Wall Stratigraphy (Granite / Gold Veins & 10-Stage Cracks)"),
+        "07" or "07_fog_of_war" => (new Vector3(56f, 32f, 248f), 0.8f, -0.30f, "Mountain Massif Z-Slice & 3D Anti-Cheat Occlusion"),
+        "08" or "08_psychology" => (new Vector3(56f, 4f, 248f), -0.2f, -0.26f, "Vaulted Stone Cavern vs Cramped 1x2 Crawlway Psychology"),
+        "09" or "09_troglodytes" => (new Vector3(238f, 43f, 21f), 0.9f, -0.26f, "Subterranean Troglodytes Lake Swimming & Cavern Climbing"),
+        "10" or "10_chimney" => (new Vector3(56f, 4f, 248f), 0.0f, -0.24f, "54m Thermal Stack Airway Chimney (Hearth Draft & Choke Damp Flush)"),
+        "11" or "11_sliders" => (new Vector3(0f, 65f, 0f), 0.0f, -0.28f, "Continuous Voxel Sliders: Moisture Sheen, Turf Wear & Gravel Bed"),
+        "12" or "12_geyser" => (new Vector3(152f, -28f, -136f), 0.6f, -0.28f, "High-Pressure Geothermal Geyser & Subterranean Aquifer"),
+        "14" or "14_splats" => (new Vector3(0f, 65f, 0f), 0.0f, -0.26f, "Master 50-Item Arsenal & 3D Gaussian Splats on Micro-Voxels"),
+        _ => (new Vector3(0f, 65f, 0f), 0.0f, -0.28f, "Continental Macro-Geometry & Fluvial Incision")
     };
+
+    private static string ResolveTestingFolder(string folder)
+    {
+        string baseDir = ProjectSettings.GlobalizePath("res://");
+        var dir = new System.IO.DirectoryInfo(baseDir);
+        while (dir != null)
+        {
+            string candidate = System.IO.Path.Combine(dir.FullName, "docs", "dashboard", "design_lab", "testing", folder);
+            if (System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "docs", "dashboard")))
+            {
+                return candidate;
+            }
+            dir = dir.Parent;
+        }
+        return System.IO.Path.Combine(baseDir, $"../../docs/dashboard/design_lab/testing/{folder}");
+    }
 
     protected void CaptureSingleProof(string fileName)
     {
         string folder = GetScenarioFolder(_activeScenarioId);
-        string targetDir = System.IO.Path.Combine(
-            ProjectSettings.GlobalizePath("res://"),
-            $"../../../docs/dashboard/design_lab/testing/{folder}"
-        );
+        string targetDir = ResolveTestingFolder(folder);
         CaptureViewportToFile(System.IO.Path.Combine(targetDir, fileName));
     }
 
@@ -958,10 +1065,7 @@ public partial class InfiniteSeedLabWorld : Node3D
         if (_stageTimer > 0) return;
 
         string folder = GetScenarioFolder(_activeScenarioId);
-        string targetDir = System.IO.Path.Combine(
-            ProjectSettings.GlobalizePath("res://"),
-            $"../../../docs/dashboard/design_lab/testing/{folder}"
-        );
+        string targetDir = ResolveTestingFolder(folder);
 
         switch (_captureStage)
         {

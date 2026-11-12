@@ -50,6 +50,12 @@ public readonly struct ArchitectDesignationOrder : IEquatable<ArchitectDesignati
     public static ArchitectDesignationOrder CreateConstructStructure(int x, int y, int z, MaterialId material) =>
         new(PawnJobKind.ConstructStructure, x, y, z, material);
 
+    public static ArchitectDesignationOrder CreateHarvestCrop(int x, int y, int z) =>
+        new(PawnJobKind.HarvestCrop, x, y, z, MaterialId.None);
+
+    public static ArchitectDesignationOrder CreateHaulToStockpile(int x, int y, int z, MaterialId itemMat = MaterialId.None) =>
+        new(PawnJobKind.HaulToStockpile, x, y, z, itemMat);
+
     public bool Equals(ArchitectDesignationOrder other) =>
         JobKind == other.JobKind &&
         TargetX == other.TargetX &&

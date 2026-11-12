@@ -15,8 +15,11 @@
     <ProjectReference Include="..\CavernFlora\Chimera.Staging.CavernFlora.csproj" />
     <ProjectReference Include="..\ContinuousVoxelSliders\Chimera.Staging.ContinuousVoxelSliders.csproj" />
     <ProjectReference Include="..\DwarfFortress\Chimera.Staging.DwarfFortress.Tests.csproj" />
+    <ProjectReference Include="..\FluvialHydrology\Chimera.Staging.FluvialHydrology.csproj" />
     <ProjectReference Include="..\FogOfWar\Chimera.Staging.FogOfWar.csproj" />
     <ProjectReference Include="..\GeothermalGeyser\Chimera.Staging.GeothermalGeyser.csproj" />
+    <ProjectReference Include="..\MicroSeismicAcoustics\Chimera.Staging.MicroSeismicAcoustics.csproj" />
+    <ProjectReference Include="..\MinecartRail\Chimera.Staging.MinecartRail.csproj" />
     <ProjectReference Include="..\RainWorldEcology\RainWorldEcology.csproj" />
     <ProjectReference Include="..\RimWorldPsychology\RimWorldPsychology.csproj" />
     <ProjectReference Include="..\SubterraneanFauna\Chimera.Staging.SubterraneanFauna.csproj" />

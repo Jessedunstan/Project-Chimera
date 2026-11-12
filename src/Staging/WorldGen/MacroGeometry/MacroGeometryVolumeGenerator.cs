@@ -16,6 +16,8 @@ namespace Chimera.Staging.WorldGen.MacroGeometry;
 /// </summary>
 public sealed class MacroGeometryVolumeGenerator
 {
+    public const float SeaLevelElevation = 40.0f;
+
     private readonly ulong _seed;
     private readonly ContinentalNoiseEngine _noiseEngine;
     private readonly LithologyTalusSolver _talusSolver;
@@ -156,12 +158,11 @@ public sealed class MacroGeometryVolumeGenerator
         else
         {
             // Above bedrock / cavity: Check for standing/flowing water
-            const float GlobalSeaLevel = 40.0f;
             if ((worldY <= MathF.Floor(waterSurfaceY) && (isLake || isRiver)) ||
-                (worldY <= (int)GlobalSeaLevel && finalSurfaceY < GlobalSeaLevel))
+                (worldY <= (int)SeaLevelElevation && finalSurfaceY < SeaLevelElevation))
             {
                 // Authentic Liquid Water voxel (DF Fluvial simulation & Sea Level Basins)
-                float targetWaterY = (isLake || isRiver) ? waterSurfaceY : GlobalSeaLevel;
+                float targetWaterY = (isLake || isRiver) ? waterSurfaceY : SeaLevelElevation;
                 byte fluidVolume = (byte)Math.Clamp((int)((targetWaterY - worldY) * 255.0f), 64, 255);
                 return Voxel.CreateFluid(MaterialId.LiquidWater, fluidVolume: fluidVolume);
             }

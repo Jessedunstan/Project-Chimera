@@ -48,6 +48,9 @@ public partial class MainWorld : Node3D
     private CameraController _cameraController = null!;
     private HeroFirstPersonArmNode3D _heroArm = null!;
     private MiningOverlayNode3D _miningOverlay = null!;
+    private VolumeSelectionMarqueeNode3D _selectionMarquee = null!;
+    private DesignationOverlayRenderer _designationOverlay = null!;
+    private readonly ColonyDesignationRegistry _colonyRegistry = new();
     private Label _hudLabel = null!;
     private Label _alertBanner = null!;
     private Label _crosshairLabel = null!;
@@ -671,6 +674,17 @@ public partial class MainWorld : Node3D
         // Mining & Progressive Crack Overlay with Anti-Bleed & Wireframe Outline
         _miningOverlay = new MiningOverlayNode3D { Name = "MiningOverlay" };
         AddChild(_miningOverlay);
+
+        // 3D Volume Marquee & Colony Designation Overlays
+        _selectionMarquee = new VolumeSelectionMarqueeNode3D { Name = "VolumeSelectionMarquee" };
+        AddChild(_selectionMarquee);
+
+        _designationOverlay = new DesignationOverlayRenderer
+        {
+            Name = "DesignationOverlay",
+            Registry = _colonyRegistry
+        };
+        AddChild(_designationOverlay);
 
         // Initialize Z-slice to full sky ceiling (256.0f) so 100% of surface hills, grass, and mountains are solid on boot;
         // pressing Q / PageDown in Commander Mode automatically snaps to local surface elevation and slices into subterranean rock
@@ -1435,6 +1449,11 @@ public partial class MainWorld : Node3D
                 float cx = (minX + maxX + 1) * 0.5f;
                 float cz = (minZ + maxZ + 1) * 0.5f;
 
+                if (_selectionMarquee != null && _selectionMarquee.IsDragging)
+                {
+                    _selectionMarquee.UpdateDrag(new Vector3I(curX, drag.Y, curZ));
+                }
+
                 if (_placementPreviewBox != null)
                 {
                     _placementPreviewBox.GlobalPosition = new Vector3(cx, drag.Y + 0.5f, cz);
@@ -1492,6 +1511,13 @@ public partial class MainWorld : Node3D
                                 PlaneY = planeY,
                                 Button = mb.ButtonIndex
                             };
+
+                            if (_selectionMarquee != null && _architectMenu != null && _architectMenu.CurrentSelection.Category != ArchitectCategory.None)
+                            {
+                                _selectionMarquee.ActiveDesignationMode = _architectMenu.CurrentSelection.JobKind;
+                                _selectionMarquee.IsCancelMode = (mb.ButtonIndex == MouseButton.Right);
+                                _selectionMarquee.StartDrag(new Vector3I(sx, sy, sz));
+                            }
                             return;
                         }
                     }
@@ -1501,6 +1527,10 @@ public partial class MainWorld : Node3D
                         {
                             var drag = _dragStartVoxel.Value;
                             _dragStartVoxel = null;
+                            if (_selectionMarquee != null && _selectionMarquee.IsDragging)
+                            {
+                                _selectionMarquee.EndDrag(out _, out _);
+                            }
                             if (_placementPreviewBox != null)
                             {
                                 _placementPreviewBox.Scale = Vector3.One;
@@ -1526,6 +1556,8 @@ public partial class MainWorld : Node3D
                             if (drag.Button == MouseButton.Right)
                             {
                                 int cancelled = _colonistJobDriver?.CancelDesignationsInBox(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ) ?? 0;
+                                _colonyRegistry.CancelVolume(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ);
+                                _designationOverlay?.Redraw();
                                 _lastMiningFeedback = cancelled > 0
                                     ? $"Cancelled {cancelled} designation(s) in box [{minX}..{maxX}, {minZ}..{maxZ}]"
                                     : "No designations to cancel in box.";
@@ -1548,15 +1580,18 @@ public partial class MainWorld : Node3D
                                             {
                                                 var order = ArchitectDesignationOrder.CreateConstructStructure(x, drag.Y, z, sel.Material);
                                                 _pendingArchitectOrders.Enqueue(order);
+                                                _colonyRegistry.AddDesignation(in order);
                                             }
                                             else
                                             {
                                                 var order = new ArchitectDesignationOrder(sel.JobKind, x, drag.Y, z);
                                                 _pendingArchitectOrders.Enqueue(order);
+                                                _colonyRegistry.AddDesignation(in order);
                                             }
                                             count++;
                                         }
                                     }
+                                    _designationOverlay?.Redraw();
                                     _lastMiningFeedback = $"Box Designated: [{sel.Name}] ({count} blocks across [{minX},{drag.Y},{minZ} to {maxX},{drag.Y},{maxZ}])";
                                     return;
                                 }
@@ -2373,10 +2408,12 @@ public partial class MainWorld : Node3D
                 }
                 _lastMiningFeedback = $"Colonist constructed [{priorOrder.BuildMaterial}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
-            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock)
+            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock or PawnJobKind.HarvestCrop)
             {
                 _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
+            _colonyRegistry.RemoveDesignation(priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, out _);
+            _designationOverlay?.Redraw();
         }
 
         _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;

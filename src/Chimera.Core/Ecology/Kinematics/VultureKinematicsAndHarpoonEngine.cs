@@ -176,6 +176,14 @@ public sealed class VultureKinematicsAndHarpoonEngine
     }
 
     /// <summary>
+    /// Convenience alias for firing King Vulture harpoons.
+    /// </summary>
+    public bool FireHarpoons(Vector3 targetPos, ulong targetEntityId)
+    {
+        return TryFireHarpoon(targetPos, targetEntityId, useLeftPylon: true);
+    }
+
+    /// <summary>
     /// Evaluates impact against the vulture's head/mask.
     /// Deflects strikes unless shear stress exceeds MaskFractureShearMpa.
     /// </summary>

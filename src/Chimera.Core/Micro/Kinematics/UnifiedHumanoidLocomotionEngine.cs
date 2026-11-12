@@ -83,8 +83,13 @@ public sealed class UnifiedHumanoidLocomotionEngine
             return false;
         }
 
-        // 4. Kinematic step & 1-block auto-step-up check
-        Vector3 nextPos = position + (desiredVelocity * dt);
+        // 4. Kinematic step & 1-block auto-step-up check (never levitate upward in open air; step-up requires solid block contact)
+        Vector3 stepVel = desiredVelocity;
+        if (stepVel.Y > 0.0f)
+        {
+            stepVel.Y = 0.0f;
+        }
+        Vector3 nextPos = position + (stepVel * dt);
 
         // Check if foot level is blocked by a 1-block obstacle
         int footX = (int)MathF.Floor(nextPos.X);

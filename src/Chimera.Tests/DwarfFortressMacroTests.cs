@@ -388,4 +388,71 @@ public sealed class DwarfFortressMacroTests
         Assert.Equal(MaterialId.MetalSteel, metal);
         Assert.True(mass >= 14.0f);
     }
+
+    [Fact]
+    public void Forging_ColdStriking_FailsPlasticDeformation_DueToHighYield()
+    {
+        var ingot = DwarvenAnvilForgingEngine.CreateCastIngot(MaterialId.MetalSteel, massKg: 3.5f, initialTempK: 293.15f);
+        var hammer = new StrikerGeometry(massKg: 2.0f, velocityMs: 12.0f, contactAreaMm2: 400.0f, sharpnessRatio: 0.05f, strikerMaterial: MaterialId.MetalSteel);
+
+        bool deformed = DwarvenAnvilForgingEngine.StrikeHammer(ref ingot, in hammer, WorkpieceShape.PickaxeHeadBlank);
+        Assert.False(deformed, "Cold steel must resist plastic deformation on the anvil");
+        Assert.Equal(0.0f, ingot.PlasticDeformationProgress);
+        Assert.Equal(WorkpieceShape.RawIngot, ingot.Shape);
+    }
+
+    [Fact]
+    public void Forging_AusteniticHotStriking_PlasticallyShapesIntoPickaxeBlank()
+    {
+        var ingot = DwarvenAnvilForgingEngine.CreateCastIngot(MaterialId.MetalSteel, massKg: 3.5f, initialTempK: 1350.0f);
+        var hammer = new StrikerGeometry(massKg: 2.0f, velocityMs: 12.0f, contactAreaMm2: 400.0f, sharpnessRatio: 0.05f, strikerMaterial: MaterialId.MetalSteel);
+
+        Assert.True(ingot.IsMalleable, "Hot steel above 1,150K must be in austenitic plastic state");
+
+        // Strike 8 times with smith hammer
+        for (int i = 0; i < 8; i++)
+        {
+            bool struck = DwarvenAnvilForgingEngine.StrikeHammer(ref ingot, in hammer, WorkpieceShape.PickaxeHeadBlank);
+            Assert.True(struck);
+        }
+
+        Assert.True(ingot.PlasticDeformationProgress >= 1.0f);
+        Assert.Equal(WorkpieceShape.PickaxeHeadBlank, ingot.Shape);
+    }
+
+    [Fact]
+    public void Forging_WaterQuenching_TransformsMartensite_IncreasesHardnessAndYield()
+    {
+        var blank = DwarvenAnvilForgingEngine.CreateCastIngot(MaterialId.MetalSteel, massKg: 3.5f, initialTempK: 1250.0f);
+        blank.Shape = WorkpieceShape.PickaxeHeadBlank;
+
+        float steamKg = DwarvenAnvilForgingEngine.QuenchInWater(ref blank, 293.15f);
+
+        Assert.True(steamKg > 0.0f, "Hot metal entering water must flash vaporize steam");
+        Assert.Equal(1, blank.IsQuenched);
+        Assert.True(blank.HardnessRockwellC >= 60.0f, "High-carbon steel must convert to hard martensite (>= 60 HRC)");
+        Assert.Equal(293.15f, blank.TemperatureKelvin);
+    }
+
+    [Fact]
+    public void Forging_GrindstoneSharpening_ConservesMass_ReducesContactArea_IncreasesSharpness()
+    {
+        var blank = DwarvenAnvilForgingEngine.CreateCastIngot(MaterialId.MetalSteel, massKg: 3.5f, initialTempK: 293.15f);
+        blank.Shape = WorkpieceShape.PickaxeHeadBlank;
+        blank.ContactAreaMm2 = 50.0f;
+        blank.SharpnessRatio = 0.20f;
+
+        float initialMass = blank.MassKg;
+
+        // Sharpen for 300 ticks (5 seconds on grindstone)
+        for (int i = 0; i < 300; i++)
+        {
+            DwarvenAnvilForgingEngine.SharpenOnGrindstone(ref blank, 1.0f / 60.0f);
+        }
+
+        Assert.True(blank.ContactAreaMm2 <= 14.0f, "Contact area must reduce to sharp chisel profile");
+        Assert.True(blank.SharpnessRatio >= 1.80f, "Pickaxe sharpness ratio must increase");
+        Assert.Equal(WorkpieceShape.FinishedDwarvenPickaxe, blank.Shape);
+        Assert.True(blank.MassKg < initialMass && blank.MassKg > initialMass - 0.1f, "Micro mass loss conserved");
+    }
 }

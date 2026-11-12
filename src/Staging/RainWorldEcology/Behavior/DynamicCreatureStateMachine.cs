@@ -204,7 +204,9 @@ public sealed class DynamicCreatureStateMachine
                 {
                     ActiveBurrow = InvertedUBendBurrow.CreatePlan(Position, new Vector3(1, 0, 0));
                 }
-                ActiveBurrow.StepExcavation(vWorld);
+                var burrow = ActiveBurrow;
+                burrow.StepExcavation(vWorld);
+                ActiveBurrow = burrow;
                 if (ActiveBurrow.Phase == UBendBurrowPhase.OccupyingAirPocket)
                 {
                     Position = ActiveBurrow.AirPocketDomePos;
@@ -212,6 +214,11 @@ public sealed class DynamicCreatureStateMachine
                     State = RealizedBehaviorState.Idle;
                     return;
                 }
+
+                // While actively excavating subterranean burrow, creature works at dig site
+                Velocity = Vector3.Zero;
+                State = RealizedBehaviorState.ShelterSeeking;
+                return;
             }
 
             if (!sensorState.IsInSafeZone && sensorState.HazardUrgency > 0.05f)

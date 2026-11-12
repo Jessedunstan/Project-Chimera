@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Chimera.Core.Macro.Geology;
 
 namespace Chimera.Cartographer;
 

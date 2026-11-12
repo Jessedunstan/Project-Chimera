@@ -187,4 +187,71 @@ public sealed class VoxelChunkStreamerTests
         Assert.Equal(1.8f, config.CavernScale);
         Assert.Equal(1.8f, config.CavernDensity);
     }
+
+    [Fact]
+    public void VoxelChunkStreamer_RegisterLandmarks_EnqueuesAnticipatoryPrewarmInDistanceOrder()
+    {
+        var config = new WorldConfig(1337UL, "Test", renderDistanceChunks: 4); // Prewarm ring: 4 + 4 = 8 chunks
+        var streamer = new VoxelChunkStreamer(config);
+
+        var spire = new LandmarkChunkEntry(chunkX: 6, chunkZ: 0, centerY: 2, verticalRelief: 85.0f, formationType: 3); // In prewarm ring (dist 6)
+        var canyon = new LandmarkChunkEntry(chunkX: 5, chunkZ: 0, centerY: 0, verticalRelief: 45.0f, formationType: 2); // In prewarm ring closer (dist 5)
+        var farLandmark = new LandmarkChunkEntry(chunkX: 25, chunkZ: 25, centerY: 0, verticalRelief: 30.0f, formationType: 1); // Far outside (dist ~35)
+
+        streamer.RegisterLandmark(in spire);
+        streamer.RegisterLandmark(in canyon);
+        streamer.RegisterLandmark(in farLandmark);
+
+        Assert.Equal(3, streamer.LandmarkCount);
+        Assert.True(streamer.IsLandmarkChunk(spire.ToChunkCoord()));
+        Assert.True(streamer.TryGetLandmark(canyon.ToChunkCoord(), out var fetchedCanyon));
+        Assert.Equal(45.0f, fetchedCanyon.VerticalRelief);
+
+        // Player starts at origin (0, 0)
+        streamer.UpdateCenter(playerChunkX: 0, playerChunkZ: 0, minChunkY: 0, maxChunkY: 2);
+
+        // Canyon (dist 5) and Spire (dist 6) are in pre-warm ring (dist <= 8), farLandmark is not
+        Assert.Equal(2, streamer.PendingPrewarmCount);
+
+        // First prewarm must be nearest landmark (canyon at dist 5)
+        bool gotFirst = streamer.TryGetNextPrewarmChunkToLoad(out var prewarm1);
+        Assert.True(gotFirst);
+        Assert.Equal(canyon.ToChunkCoord(), prewarm1);
+
+        // Second prewarm must be spire (dist 6)
+        bool gotSecond = streamer.TryGetNextPrewarmChunkToLoad(out var prewarm2);
+        Assert.True(gotSecond);
+        Assert.Equal(spire.ToChunkCoord(), prewarm2);
+
+        // No more pending prewarms
+        Assert.False(streamer.TryGetNextPrewarmChunkToLoad(out _));
+    }
+
+    [Fact]
+    public void VoxelChunkStreamer_LandmarkPrewarm_ZeroGCAllocationsInSteadyState()
+    {
+        var config = new WorldConfig(1337UL, "Test", renderDistanceChunks: 4);
+        var streamer = new VoxelChunkStreamer(config);
+
+        for (int i = 0; i < 16; i++)
+        {
+            var lm = new LandmarkChunkEntry(chunkX: i + 3, chunkZ: i + 3, centerY: 1, verticalRelief: 50.0f, formationType: 3);
+            streamer.RegisterLandmark(in lm);
+        }
+
+        // Warm up queues, prewarm list, and collections
+        streamer.UpdateCenter(0, 0, -2, 2);
+        while (streamer.TryGetNextChunkToLoad(out var c)) streamer.MarkChunkLoaded(c);
+        while (streamer.TryGetNextPrewarmChunkToLoad(out var p)) streamer.MarkChunkLoaded(p);
+
+        // Shift center once
+        streamer.UpdateCenter(1, 0, -2, 2);
+
+        // Verify 0-byte steady-state GC allocation on subsequent center transitions with active landmarks
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        streamer.UpdateCenter(2, 0, -2, 2);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+    }
 }

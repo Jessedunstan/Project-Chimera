@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Fantasy;
 using GColor = Godot.Color;
 
 namespace Chimera.Presentation.Godot.Voxel;
@@ -16,6 +18,8 @@ public partial class VoxelWorldPresentation : Node3D
 {
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
     private readonly Queue<VoxelChunkNode> _recycledNodes = new();
+    private readonly Queue<ChunkMeshData> _pendingMeshUploadQueue = new();
+    private readonly HashSet<ChunkCoord> _enqueuedCoords = new();
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
@@ -25,6 +29,12 @@ public partial class VoxelWorldPresentation : Node3D
     private VoxelSliceCapRenderer? _sliceCapRenderer;
     private bool _hasRenderedAtLeastOnce;
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
+
+    /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
+    public int MaxGpuUploadsPerFrame { get; set; } = 3;
+
+    /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
+    public int PendingMeshUploadCount => _pendingMeshUploadQueue.Count;
 
     /// <summary>Underlying voxel volume used for dynamic slice cap generation.</summary>
     public IVoxelVolume? VoxelWorldVolume { get; set; }
@@ -148,6 +158,9 @@ public partial class VoxelWorldPresentation : Node3D
 
     public override void _Process(double delta)
     {
+        // 1. Process queued throttled GPU mesh uploads (MaxGpuUploadsPerFrame)
+        ProcessQueuedMeshUploads();
+
         if (SnapshotBuffer == null)
         {
             return;
@@ -160,18 +173,18 @@ public partial class VoxelWorldPresentation : Node3D
         }
 
         _hasRenderedAtLeastOnce = true;
+        _lastRenderedMicroTick = snapshot.MicroTickIndex;
 
-        // Apply dirty chunk mesh updates
+        // Apply dirty chunk mesh updates via frame-budgeted upload queue
         IReadOnlyList<ChunkMeshData> dirtyMeshes = snapshot.DirtyMeshes;
         if (dirtyMeshes != null && dirtyMeshes.Count > 0)
         {
             for (int i = 0; i < dirtyMeshes.Count; i++)
             {
-                ChunkMeshData meshData = dirtyMeshes[i];
-                var chunkNode = GetOrCreateChunkNode(meshData.Coord);
-                chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+                EnqueueMeshUpload(dirtyMeshes[i]);
             }
-            InvalidateSliceCap();
+            // Trigger uploads for this frame within budget
+            ProcessQueuedMeshUploads();
         }
 
         // Render active creatures and pawns
@@ -198,6 +211,10 @@ public partial class VoxelWorldPresentation : Node3D
                             Name = $"Humanoid_{p.EntityId}"
                         };
                         AddChild(humanoidRig);
+                        humanoidRig.ApplyRunicGraftAndAlchemy(
+                            RunicAugmentationKind.DwarvenClockworkArm,
+                            FantasySubstanceKind.CinderTincture,
+                            0.82f);
                         _pawnNodes[p.EntityId] = humanoidRig;
                     }
 
@@ -371,14 +388,52 @@ public partial class VoxelWorldPresentation : Node3D
     }
 
     /// <summary>
+    /// Enqueues a chunk mesh into the throttled upload queue, avoiding duplicate uploads for the same chunk.
+    /// </summary>
+    public void EnqueueMeshUpload(ChunkMeshData meshData)
+    {
+        if (_enqueuedCoords.Add(meshData.Coord))
+        {
+            _pendingMeshUploadQueue.Enqueue(meshData);
+        }
+    }
+
+    /// <summary>
+    /// Processes up to <see cref="MaxGpuUploadsPerFrame"/> chunk mesh uploads to the GPU scene graph.
+    /// Prevents GPU upload bottlenecks and frame hitching when streaming large volumes of terrain.
+    /// </summary>
+    public void ProcessQueuedMeshUploads()
+    {
+        if (_pendingMeshUploadQueue.Count == 0) return;
+
+        EnsureMaterialLoaded();
+        int uploadsThisFrame = 0;
+        while (_pendingMeshUploadQueue.Count > 0 && uploadsThisFrame < MaxGpuUploadsPerFrame)
+        {
+            ChunkMeshData meshData = _pendingMeshUploadQueue.Dequeue();
+            _enqueuedCoords.Remove(meshData.Coord);
+            var chunkNode = GetOrCreateChunkNode(meshData.Coord);
+            chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+            uploadsThisFrame++;
+        }
+
+        if (uploadsThisFrame > 0)
+        {
+            InvalidateSliceCap();
+        }
+    }
+
+    /// <summary>
     /// Explicitly updates or adds a mesh directly from the main thread (e.g. at startup),
     /// optionally overriding the terrain shader material (e.g. for custom Fog of War 3D texture shaders).
     /// </summary>
     public void ApplyChunkMesh(ChunkMeshData meshData, Material? customTerrainMaterial = null)
     {
         EnsureMaterialLoaded();
+        _enqueuedCoords.Remove(meshData.Coord);
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);
         chunkNode.UpdateMesh(meshData, customTerrainMaterial ?? _terrainMaterial, _fluidMaterial);
+        InvalidateSliceCap();
     }
 
     /// <summary>
@@ -386,6 +441,7 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void UnloadChunkMesh(ChunkCoord coord)
     {
+        _enqueuedCoords.Remove(coord);
         if (_chunkNodes.TryGetValue(coord, out VoxelChunkNode? node))
         {
             _chunkNodes.Remove(coord);
@@ -396,12 +452,15 @@ public partial class VoxelWorldPresentation : Node3D
                 node.FluidMeshInstance.Mesh = null;
                 node.CollisionShape.Shape = null;
                 _recycledNodes.Enqueue(node);
+                InvalidateSliceCap();
             }
         }
     }
 
     public override void _ExitTree()
     {
+        _pendingMeshUploadQueue.Clear();
+        _enqueuedCoords.Clear();
         while (_recycledNodes.Count > 0)
         {
             var node = _recycledNodes.Dequeue();

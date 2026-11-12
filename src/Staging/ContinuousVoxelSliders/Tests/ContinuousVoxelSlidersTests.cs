@@ -336,4 +336,74 @@ public sealed class ContinuousVoxelSlidersTests
         // Corner elevation should be smoothly interpolated between 1.196 and 1.784
         Assert.True(cornerElev > 1.10f && cornerElev < 1.90f, $"Corner elevation was {cornerElev:F3}");
     }
+
+    [Fact]
+    public void ContinuousGreedyMesher_MergesCoplanarFaces_WithZeroSteadyStateGC()
+    {
+        var volume = new ContinuousVoxelVolume(16, 8, 16);
+        var mesher = new ContinuousGreedyMesher();
+        var meshData = new ContinuousMeshData();
+
+        // Fill an 8x1x8 solid slab of loam with identical continuous sliders
+        var loamVoxel = ContinuousVoxel.CreateSolid(
+            MaterialId.SoilLoam,
+            sliders: new VoxelSliderVector(moisture01: 0.5f, floraGrowth01: 0.8f, aggregateGravel01: 0.1f));
+
+        for (int x = 2; x < 10; x++)
+        {
+            for (int z = 2; z < 10; z++)
+            {
+                volume.SetContinuousVoxel(x, 0, z, loamVoxel);
+            }
+        }
+
+        // Warmup
+        mesher.GenerateMesh(volume, meshData);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long bytesBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 500; i++)
+        {
+            mesher.GenerateMesh(volume, meshData);
+        }
+
+        long bytesAfter = GC.GetAllocatedBytesForCurrentThread();
+        long delta = bytesAfter - bytesBefore;
+
+        Assert.Equal(0, delta);
+        Assert.True(meshData.VertexCount > 0, "Mesher must generate vertices");
+    }
+
+    [Fact]
+    public void ContinuousGreedyMesher_QuadCountReduction_AchievesSubstantialCompression()
+    {
+        var volume = new ContinuousVoxelVolume(16, 4, 16);
+        var mesher = new ContinuousGreedyMesher();
+        var meshData = new ContinuousMeshData();
+
+        // Fill an 8x1x8 flat surface (64 top quads naively)
+        var loamVoxel = ContinuousVoxel.CreateSolid(
+            MaterialId.SoilLoam,
+            sliders: new VoxelSliderVector(moisture01: 0.2f, floraGrowth01: 0.5f, aggregateGravel01: 0.0f));
+
+        for (int x = 0; x < 8; x++)
+        {
+            for (int z = 0; z < 8; z++)
+            {
+                volume.SetContinuousVoxel(x, 0, z, loamVoxel);
+            }
+        }
+
+        mesher.GenerateMesh(volume, meshData);
+
+        // 8x8 flat slab should merge the top face into a single 8x8 quad (4 vertices, 6 indices)!
+        // Naive unmerged top face would be 64 quads * 6 indices = 384 indices!
+        // Plus 4 side boundary faces (8x1 = 1 quad each = 4 side quads).
+        // Total merged quads should be <= 5 quads (30 indices) vs 64+32 = 96 naive quads (576 indices)!
+        Assert.True(meshData.IndexCount <= 60, $"Expected greedy reduction, got {meshData.IndexCount} indices");
+    }
 }

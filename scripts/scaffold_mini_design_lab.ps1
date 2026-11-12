@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Mini Design Lab Scaffolder for Project Chimera.
 .DESCRIPTION
@@ -684,7 +684,7 @@ public partial class __PASCAL__ProvingGround : Node3D
                                        -replace '__DIR__', $scenarioDirName
 
     [System.IO.File]::WriteAllText($scriptPath, $csSceneContent.Trim() + "`r`n", $utf8Bom)
-    Write-Host "  [OK] Created Script:  src/Chimera.Presentation.Godot/Scripts/Scenes/${pascalName}ProvingGround.cs" -ForegroundColor Green
+    Write-Host "  [OK] Created Script:  src/Staging/$pascalName/Scenes/${pascalName}ProvingGround.cs" -ForegroundColor Green
 }
 
 # 6. Create Automated Proof Harvester Script

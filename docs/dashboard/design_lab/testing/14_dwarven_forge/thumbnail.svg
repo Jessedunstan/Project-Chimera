@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" width="400" height="225">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0a192f"/>
+      <stop offset="100%" stop-color="#172a45"/>
+    </linearGradient>
+    <linearGradient id="splatGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00e5ff"/>
+      <stop offset="50%" stop-color="#e040fb"/>
+      <stop offset="100%" stop-color="#ffd600"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="225" fill="url(#bgGrad)"/>
+  <rect x="20" y="20" width="360" height="185" rx="8" fill="#0f172a" stroke="#00e5ff" stroke-width="2"/>
+  <text x="40" y="60" fill="#00e5ff" font-family="Consolas, monospace" font-size="18" font-weight="bold">SCENARIO 14: Gaussian Splat Studio</text>
+  <text x="40" y="85" fill="#94a3b8" font-family="sans-serif" font-size="12">3D Gaussian Splatting &amp; Micro-Voxel Asset Studio</text>
+  
+  <!-- Splat radiance visual rings -->
+  <circle cx="200" cy="140" r="38" fill="url(#splatGrad)" opacity="0.35"/>
+  <circle cx="200" cy="140" r="24" fill="url(#splatGrad)" opacity="0.6"/>
+  <circle cx="200" cy="140" r="12" fill="#ffffff" opacity="0.9"/>
+
+  <rect x="40" y="170" width="320" height="25" rx="4" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="55" y="187" fill="#10b981" font-family="Consolas, monospace" font-size="12">[300+ FPS Point Radiance] 53 Items - 0 GC Alloc</text>
+</svg>

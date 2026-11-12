@@ -1,6 +1,7 @@
 [gd_scene load_steps=2 format=3 uid="uid://bchimeraflora01"]
 
-[ext_resource type="Script" path="res://Scripts/Scenes/CavernFloraProvingGround.cs" id="1_flora"]
+[ext_resource type="Script" path="res://Scripts/Scenes/InfiniteSeedLabWorld.cs" id="1_infinitelab"]
 
 [node name="CavernFloraProvingGround" type="Node3D"]
-script = ExtResource("1_flora")
+script = ExtResource("1_infinitelab")
+ScenarioName = "04_flora"

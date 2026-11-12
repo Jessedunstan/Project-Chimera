@@ -208,6 +208,14 @@ public readonly struct StrikerGeometry : IEquatable<StrikerGeometry>
         float sharpnessRatio = 0.75f) =>
         new(massKg, velocityMs, contactAreaMm2, sharpnessRatio, MaterialId.Bone);
 
+    /// <summary>Bare humanoid fist profile: blunt flesh and knuckle impact.</summary>
+    public static StrikerGeometry CreateBareFists(
+        float massKg = 0.50f,
+        float velocityMs = 6.0f,
+        float contactAreaMm2 = 150.0f,
+        float sharpnessRatio = 0.05f) =>
+        new(massKg, velocityMs, contactAreaMm2, sharpnessRatio, MaterialId.Bone);
+
     /// <summary>Falling boulder / cave-in rock profile: massive blunt kinetic impact.</summary>
     public static StrikerGeometry CreateFallingBoulder(
         float massKg = 85.0f,

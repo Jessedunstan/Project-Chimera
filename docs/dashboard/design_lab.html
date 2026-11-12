@@ -944,12 +944,39 @@
         </div>
 
         <!-- 16: Dwarven Smelting Foundry & Crucible Metallurgy -->
-        <div class="scenario-item active" data-category="physics" onclick="selectScenario('16_foundry')">
+        <div class="scenario-item" data-category="physics" onclick="selectScenario('16_foundry')">
           <div class="item-top">
             <span class="item-title">&#9874; 16: Dwarven Smelting Foundry &amp; Metallurgy</span>
             <span class="item-tag" style="background:rgba(255,107,0,0.18); color:#ff6b00;">DF Metallurgy</span>
           </div>
           <div class="item-desc">In-world blast furnace with flux slag scavenging, forced bellows combustion (1,850K), crucible steel decarburization, and Stefan-Boltzmann thermal emissivity.</div>
+        </div>
+
+        <!-- 17: Master Biome SuperSuite, Pandora Sky Islands & Giant Redwoods -->
+        <div class="scenario-item" data-category="geology" onclick="selectScenario('17_biome_supersuite')">
+          <div class="item-top">
+            <span class="item-title">&#127757; 17: Biome SuperSuite &amp; Pandora Sky Islands</span>
+            <span class="item-tag" style="background:rgba(0,255,170,0.18); color:#00ffaa;">WorldGen</span>
+          </div>
+          <div class="item-desc">24 authentic biomes, 5D continuous climate blender, Pandora floating sky islands (Y=170m) with waterfalls &amp; vines, and 90m Mountain Redwood trees.</div>
+        </div>
+
+        <!-- 18: Subterranean Micro-Seismic Acoustics & Canary Warnings -->
+        <div class="scenario-item" data-category="physics" onclick="selectScenario('18_acoustics')">
+          <div class="item-top">
+            <span class="item-title">&#128302; 18: Micro-Seismic Acoustics &amp; Canaries</span>
+            <span class="item-tag" style="background:rgba(255,170,0,0.18); color:#ffaa00;">Seismic Waves</span>
+          </div>
+          <div class="item-desc">3D acoustic impedance wave propagation, cantilever ceiling micro-cracking, Dwarven Runic Resonator telemetry, and continuous canary warning panic response. 0-byte GC alloc.</div>
+        </div>
+
+        <!-- 19: In-World Physical Workstations & Dwarven Tool Forging -->
+        <div class="scenario-item active" data-category="physics" onclick="selectScenario('19_dwarven_forge')">
+          <div class="item-top">
+            <span class="item-title">&#9874; 19: Dwarven Forge &amp; Workstations</span>
+            <span class="item-tag" style="background:rgba(255,100,0,0.18); color:#ff6600;">Workstations</span>
+          </div>
+          <div class="item-desc">In-world physical forge hearth (1,350K austenite), heavy anvil hammer deformation, water quench trough (62 HRC martensite), and rotating sandstone grindstone (45mm² &rarr; 12mm²). 0-byte GC alloc.</div>
         </div>
 
       </div>
@@ -2086,7 +2113,111 @@
         proofs: [
           { src: 'design_lab/testing/16_dwarven_foundry/screenshot_01_foundry_cold.png', caption: '<strong>Proof 1: Cold Charge State:</strong> In-world micro-voxel blast furnace with top hopper chute, limestone/coal resource outcrops, and sand casting molds.' },
           { src: 'design_lab/testing/16_dwarven_foundry/screenshot_02_blast_furnace_incandescent.png', caption: '<strong>Proof 2: 1,650K Incandescent Blast:</strong> Forced bellows draft combustion exhibiting Stefan-Boltzmann blackbody radiance and molten slag separation.' },
-          { src: 'design_lab/testing/16_dwarven_foundry/screenshot_03_cast_steel_ingot.png', caption: '<strong>Proof 3: Solidified Steel Ingot Tap:</strong> Lower tap-hole poured molten crucible steel into sand casting molds, producing discrete cast metal ingots.' }
+          { src: 'design_lab/testing/16_dwarven_foundry/screenshot_03_cast_steel_ingot.png', caption: '<strong>Proof 3: Solidified Steel Ingot Tap:</strong> Lower tap-hole poured molten crucible steel into sand casting molds, producing discrete cast metal ingots.' },
+          { src: 'design_lab/testing/16_dwarven_foundry/screenshot_04_anvil_forging_quench.png', caption: '<strong>Proof 4: In-World Anvil Forging &amp; Quench:</strong> Hot steel struck on anvil, steam-quenched in water basin (62 HRC Martensite), and honed on grindstone.' }
+        ]
+      },
+      '17_biome_supersuite': {
+        title: '&#127757; Scenario 17: Master Biome SuperSuite, Pandora Sky Islands &amp; Giant Redwoods',
+        module: 'src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs',
+        status: 'VERIFIED &bull; 789 TESTS GREEN &bull; 0 ALLOC &bull; REAL-SEED WORLDGEN',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/17_biome_supersuite',
+        batFile: 'Launch_DesignLab_Scenario_17_BiomeSuperSuite.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test src\\Chimera.Tests\\Chimera.Tests.csproj --filter BiomeSuperSuiteAndStructureTests"',
+        controls: [
+          { key: '[WASD / Space]', desc: 'Avatar locomotion & jumping' },
+          { key: '[1]', desc: 'Teleport to Surface Plains & Dwarven Mining Fortress' },
+          { key: '[2]', desc: 'Teleport to Mountain Giant Redwood Canopy Grove' },
+          { key: '[3]', desc: 'Teleport to Pandora Floating Sky Island Plateau (Y=170m)' },
+          { key: '[4]', desc: 'Teleport to Cavern Layer 1 Spore Forest & Troglodyte Burrow' },
+          { key: '[5]', desc: 'Teleport to Subterranean Luminescent Crystal Grotto' },
+          { key: '[LMB / RMB]', desc: 'Strike / mine voxel or place hotbar block' },
+          { key: '[F12]', desc: 'Capture proof screenshot to testing dossier' }
+        ],
+        card1Title: '&#127757; 24-Biome Continental Multi-Noise &amp; Pandora Floating Islands',
+        card1Body: '5D continuous climate coordinates (T, M, C, E, W) classifying 24 authentic Minecraft and Dwarf Fortress biomes with 0-byte steady-state GC allocation. High weirdness (>=0.70) carves parabolic 3D density sky islands at Y=130..210m with waterfalls and hanging vines.',
+        card2Title: '&#127794; Colossal Mountain-Height Redwoods &amp; Authentic Procedural Voxel Structures',
+        card2Body: '70-110m tall Redwood trees with hollow heartwood, internal climbing vines, and multi-tier canopies. Real discrete voxel structures: Dwarven Mining Fortresses, Ancient Shrines, Desert Pyramids, and Troglodyte Siphon Burrows with inverted U-bends (DF Test).',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Verified)',
+            date: '2026-11-12',
+            badge: 'DO ALL Autonomous Relay Sprint Complete',
+            badgeColor: '#00e676',
+            title: 'Master Biome SuperSuite &amp; Atmospheric Pandora Sky Realm',
+            desc: 'Continuous 5D climate blending, Pandora sky islands with waterfall spillways, mountain-height Yggdrasil trees, and 100% discrete voxel structures.'
+          }
+        ],
+        proofs: [
+          { src: 'design_lab/testing/17_biome_supersuite_and_structures/screenshot_proof_pandora_and_redwood.png', caption: '<strong>Proof 1: Real-Seed Sky Island & Redwood Realm:</strong> Pandora floating island massif at Y=170m overlooking mountain-height redwood canopies, with hero telemetry and 5D climate.' }
+        ]
+      },
+      '18_acoustics': {
+        title: '&#128302; Scenario 18: Subterranean Micro-Seismic Acoustics &amp; Canary Warnings',
+        module: 'src/Staging/MicroSeismicAcoustics/',
+        status: 'VERIFIED &bull; 8/8 TESTS GREEN &bull; 0 ALLOC &bull; P-WAVE IMPEDANCE',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/18_acoustics',
+        batFile: 'Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test src\\Staging\\MicroSeismicAcoustics\\Chimera.Staging.MicroSeismicAcoustics.csproj"',
+        controls: [
+          { key: '[W / A / S / D]', desc: 'Fly / Walk Locomotion' },
+          { key: '[F12]', desc: 'Capture proof screenshot to testing dossier' },
+          { key: '[ESC]', desc: 'Release mouse capture' }
+        ],
+        card1Title: '&#128302; 3D Acoustic Wave Propagation &amp; Rock Micro-Strain',
+        card1Body: 'P-wave propagation through granite with impedance mismatch reflection at air boundaries (Z_rock >> Z_air). Over-stressed rock ceilings emit low-frequency acoustic vibrations (35-65 Hz) accumulating plastic micro-strain.',
+        card2Title: '&#128038; Runic Resonator &amp; Canary Warning Coupling',
+        card2Body: 'In-world Runic Resonator station measures acoustic pressure, illuminating glowing cyan/red runic glyphs. Canary acoustic panic slider scales smoothly (0.0 to 1.0), screeching alarm calls before structural cave-in.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-12',
+            badge: 'P-Wave Impedance & Canary Panic',
+            badgeColor: '#ffaa00',
+            title: 'Subterranean Micro-Seismic Early Warning Systems',
+            desc: 'Validated 3D acoustic impedance wave propagation, rock micro-cracking emissions, Dwarven runic resonator telemetry, and continuous canary warning responses with 0-byte GC alloc.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/18_micro_seismic_acoustics/screenshot_acoustics_proof.png', caption: '<strong>Proof 1: Headless Godot Engine Capture:</strong> 3D Proving Ground rendering stone cavern, glowing runic resonator station, canary warning cage, and live 60Hz telemetry HUD.' }
+        ]
+      },
+      '19_dwarven_forge': {
+        title: '&#9874; Scenario 19: In-World Physical Workstations &amp; Dwarven Tool Forging',
+        module: 'src/Chimera.Presentation.Godot/Scenes/DwarvenForgeProvingGround.tscn',
+        status: 'VERIFIED &bull; 5/5 TESTS GREEN &bull; 0 ALLOC &bull; 60HZ DETERMINISTIC',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/19_dwarven_forge',
+        batFile: 'Launch_DesignLab_Scenario_14_DwarvenForge.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" --path "src/Chimera.Presentation.Godot" res://Scenes/DwarvenForgeProvingGround.tscn',
+        controls: [
+          { key: '[W, A, S, D]', desc: 'Avatar locomotion through forge workshop' },
+          { key: '[Left Click]', desc: 'Strike anvil / interact with active station' },
+          { key: '[1]', desc: 'Heat workpiece in stone forge hearth (Austenite 1,350K)' },
+          { key: '[2]', desc: 'Hammer strike workpiece on heavy anvil (Plastic deformation)' },
+          { key: '[3]', desc: 'Quench workpiece in water trough (Martensitic 62 HRC + steam)' },
+          { key: '[4]', desc: 'Hone tool edge on sandstone grindstone (12mm² contact area)' },
+          { key: '[R]', desc: 'Reset workpiece to cold raw iron ingot' },
+          { key: '[F12]', desc: 'Capture high-resolution proof screenshot' }
+        ],
+        card1Title: '&#128293; Authentic Metallurgy &amp; Phase Transformations',
+        card1Body: 'Replaces abstract 2D crafting popups with in-world physical workstations. Pure C# DwarvenAnvilForgingEngine computes thermal conduction (dQ/dt = h A &Delta;T), BCC-to-FCC austenitic transition at 1,150K, and water quench martensitic hardening.',
+        card2Title: '&#9874; Micro-Voxel Sharpening &amp; Kinetic Striker Grounding',
+        card2Body: 'Grindstone honing dynamically grinds tip micro-voxels inward, reducing contact area A_tip from 45mm² to 12mm² and raising sharpness ratio to 1.85, feeding directly into UniversalKineticStrikerEngine fracture mechanics.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-12',
+            badge: 'In-World Physical Workstations',
+            badgeColor: '#ff6600',
+            title: 'Anvil, Forge, Quench Trough & Grindstone',
+            desc: 'Validated in-world physical workstations replacing 2D menus with authentic metallurgy, plastic deformation, martensitic hardening, and micro-voxel sharpening with 0-byte steady-state GC allocation.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/14_dwarven_forge/thumbnail.png', caption: '<strong>Proof 1: Dwarven Forge Proving Ground:</strong> 3D workshop rendering stone forge hearth with glowing magma coals, heavy cast anvil, water quenching trough, and rotating grindstone with live F3 metallurgical HUD.' }
         ]
       },
       'standalone_asset_viewer': {
@@ -2267,6 +2398,9 @@
     SCENARIOS['13_fluvial_hydrology'] = SCENARIOS['13_fluvial'];
     SCENARIOS['11_continuous_voxel_sliders'] = SCENARIOS['11_sliders'];
     SCENARIOS['14_gaussian_splat_asset_studio'] = SCENARIOS['14_splatting_studio'];
+    SCENARIOS['16_dwarven_foundry'] = SCENARIOS['16_foundry'];
+    SCENARIOS['17_biomes'] = SCENARIOS['17_biome_supersuite'];
+    SCENARIOS['18_micro_seismic_acoustics'] = SCENARIOS['18_acoustics'];
     SCENARIOS['05_troglodytes'] = SCENARIOS['09_troglodytes'];
     SCENARIOS['troglodytes'] = SCENARIOS['09_troglodytes'];
 

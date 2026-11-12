@@ -1,6 +1,7 @@
 [gd_scene load_steps=2 format=3 uid="uid://bchimeradebris01"]
 
-[ext_resource type="Script" path="res://Scripts/Scenes/DebrisProvingGround.cs" id="1_debris"]
+[ext_resource type="Script" path="res://Scripts/Scenes/InfiniteSeedLabWorld.cs" id="1_infinitelab"]
 
 [node name="DebrisProvingGround" type="Node3D"]
-script = ExtResource("1_debris")
+script = ExtResource("1_infinitelab")
+ScenarioName = "02_debris"

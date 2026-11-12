@@ -13,9 +13,9 @@ public class VoxelCustomDataTests
     [Fact]
     public void VoxelCustomData_DoD_MemoryLayout_GuaranteesStrictSizes()
     {
-        // Zero-allocation DoD requirement: 1 byte for VoxelCustomData, 8 bytes for Voxel
+        // Zero-allocation DoD requirement: 1 byte for VoxelCustomData, 12 bytes for 12-Byte Continuous Voxel
         Assert.Equal(1, Unsafe.SizeOf<VoxelCustomData>());
-        Assert.Equal(8, Unsafe.SizeOf<Voxel>());
+        Assert.Equal(12, Unsafe.SizeOf<Voxel>());
     }
 
     [Fact]

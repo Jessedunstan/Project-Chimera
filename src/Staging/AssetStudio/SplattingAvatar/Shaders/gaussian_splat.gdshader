@@ -1,9 +1,9 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled;
 
 uniform bool u_billboard = false;
-uniform float u_splat_size_mult = 1.08;
-uniform float u_falloff_sharpness = 3.2;
+uniform float u_splat_size_mult = 1.35;
+uniform float u_falloff_sharpness = 1.75;
 
 varying vec4 v_color;
 varying vec3 v_sheen;
@@ -36,16 +36,19 @@ void fragment() {
         discard;
     }
 
-    // Authentic 3D Gaussian exponential falloff: exp(-k * r^2)
-    float gaussianFalloff = exp(-u_falloff_sharpness * r2);
+    // Smooth overlapping 3D Gaussian kernel with Hann window taper at r=1
+    float window = clamp(1.0 - r2, 0.0, 1.0);
+    float gaussianFalloff = exp(-u_falloff_sharpness * r2) * window;
+    float centerBoost = clamp(1.0 - r2 * 0.65, 0.0, 1.0);
     
-    // Core diffuse + anisotropic specular sheen radiance
+    // Core diffuse + anisotropic specular sheen radiance (HLD + BG2 vibrancy)
     vec3 baseCol = v_color.rgb;
-    vec3 finalAlbedo = mix(baseCol, baseCol + v_sheen * 0.85, clamp(1.0 - r2 * 0.6, 0.0, 1.0));
+    vec3 finalAlbedo = mix(baseCol, baseCol + v_sheen * 0.28, centerBoost * v_metallic);
     
-    ALBEDO = finalAlbedo;
-    ALPHA = clamp(gaussianFalloff * 1.15, 0.0, 1.0) * v_color.a;
-    METALLIC = clamp(v_metallic, 0.0, 1.0);
-    ROUGHNESS = mix(0.18, 0.55, 1.0 - v_metallic);
-    SPECULAR = 0.5;
+    ALBEDO = clamp(finalAlbedo, vec3(0.0), vec3(1.0));
+    EMISSION = finalAlbedo * (0.18 + 0.14 * v_metallic * centerBoost);
+    ALPHA = clamp(gaussianFalloff * 0.82, 0.0, 0.92) * v_color.a;
+    METALLIC = clamp(v_metallic * 0.20, 0.0, 0.25);
+    ROUGHNESS = mix(0.28, 0.62, 1.0 - v_metallic);
+    SPECULAR = 0.60;
 }

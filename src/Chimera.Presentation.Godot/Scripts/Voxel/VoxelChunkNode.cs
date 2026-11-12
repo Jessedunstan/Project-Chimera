@@ -78,11 +78,13 @@ public partial class VoxelChunkNode : StaticBody3D
             var normals = new GVector3[vertCount];
             var colors = new GColor[vertCount];
             var uvs = new GVector2[vertCount];
+            var uv2s = new GVector2[vertCount];
 
             var rawVerts = data.VerticesSpan;
             var rawNormals = data.NormalsSpan;
             var rawColors = data.ColorsSpan;
             var rawUVs = data.UVsSpan;
+            var rawUV2s = data.UV2sSpan;
 
             for (int i = 0; i < vertCount; i++)
             {
@@ -90,6 +92,7 @@ public partial class VoxelChunkNode : StaticBody3D
                 normals[i] = new GVector3(rawNormals[i].X, rawNormals[i].Y, rawNormals[i].Z);
                 colors[i] = new GColor(rawColors[i].X, rawColors[i].Y, rawColors[i].Z, rawColors[i].W);
                 uvs[i] = new GVector2(rawUVs[i].X, rawUVs[i].Y);
+                uv2s[i] = new GVector2(rawUV2s[i].X, rawUV2s[i].Y);
             }
 
             var indices = new int[indexCount];
@@ -101,6 +104,7 @@ public partial class VoxelChunkNode : StaticBody3D
             arrays[(int)Mesh.ArrayType.Normal] = normals;
             arrays[(int)Mesh.ArrayType.Color] = colors;
             arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+            arrays[(int)Mesh.ArrayType.TexUV2] = uv2s;
             arrays[(int)Mesh.ArrayType.Index] = indices;
 
             var arrayMesh = new ArrayMesh();

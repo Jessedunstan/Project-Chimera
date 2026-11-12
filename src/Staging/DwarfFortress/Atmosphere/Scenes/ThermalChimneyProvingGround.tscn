@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://bchimerathermal_chimney"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/ThermalChimneyProvingGround.cs" id="1_thermal_chimney"]
+
+[node name="ThermalChimneyProvingGround" type="Node3D"]
+script = ExtResource("1_thermal_chimney")

@@ -1,57 +1,57 @@
 ﻿[
     {
         "checks":  [
-                       "Physical file size valid (95.3 KB \u003e= 1 KB).",
+                       "Physical file size valid (681.1 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T05:11:55.0612407+13:00",
-        "relativePath":  "15_procedural_macro_geometry\\thumbnail.png",
-        "fileName":  "thumbnail.png",
-        "fileSizeBytes":  97547
+        "timestamp":  "2026-11-12T16:39:51.2867977+13:00",
+        "relativePath":  "16_dwarven_foundry\\screenshot_04_anvil_forging_quench.png",
+        "fileName":  "screenshot_04_anvil_forging_quench.png",
+        "fileSizeBytes":  697418
     },
     {
         "checks":  [
-                       "Physical file size valid (95.3 KB \u003e= 1 KB).",
+                       "Physical file size valid (681.1 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T05:11:55.0684593+13:00",
-        "relativePath":  "15_procedural_macro_geometry\\screenshot_exit_proof.png",
-        "fileName":  "screenshot_exit_proof.png",
-        "fileSizeBytes":  97547
+        "timestamp":  "2026-11-12T16:39:51.3128571+13:00",
+        "relativePath":  "16_dwarven_foundry\\screenshot_03_cast_steel_ingot.png",
+        "fileName":  "screenshot_03_cast_steel_ingot.png",
+        "fileSizeBytes":  697466
     },
     {
         "checks":  [
-                       "Physical file size valid (95.3 KB \u003e= 1 KB).",
+                       "Physical file size valid (679.5 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T05:11:55.0700115+13:00",
-        "relativePath":  "15_procedural_macro_geometry\\screenshot_03_depression_lake.png",
-        "fileName":  "screenshot_03_depression_lake.png",
-        "fileSizeBytes":  97547
+        "timestamp":  "2026-11-12T16:39:51.3165432+13:00",
+        "relativePath":  "16_dwarven_foundry\\screenshot_02_blast_furnace_incandescent.png",
+        "fileName":  "screenshot_02_blast_furnace_incandescent.png",
+        "fileSizeBytes":  695799
     },
     {
         "checks":  [
-                       "Physical file size valid (94.5 KB \u003e= 1 KB).",
+                       "Physical file size valid (679.3 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T05:11:55.0720642+13:00",
-        "relativePath":  "15_procedural_macro_geometry\\screenshot_02_river_gorge_incision.png",
-        "fileName":  "screenshot_02_river_gorge_incision.png",
-        "fileSizeBytes":  96741
+        "timestamp":  "2026-11-12T16:39:51.3186870+13:00",
+        "relativePath":  "16_dwarven_foundry\\screenshot_01_foundry_cold.png",
+        "fileName":  "screenshot_01_foundry_cold.png",
+        "fileSizeBytes":  695648
     },
     {
         "checks":  [
-                       "Physical file size valid (93.8 KB \u003e= 1 KB).",
+                       "Physical file size valid (596 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T05:11:55.0730810+13:00",
-        "relativePath":  "15_procedural_macro_geometry\\screenshot_01_macro_mountains.png",
-        "fileName":  "screenshot_01_macro_mountains.png",
-        "fileSizeBytes":  96037
+        "timestamp":  "2026-11-12T16:39:51.3227961+13:00",
+        "relativePath":  "hotbar_items\\screenshot_hotbar_items.png",
+        "fileName":  "screenshot_hotbar_items.png",
+        "fileSizeBytes":  610304
     }
 ]

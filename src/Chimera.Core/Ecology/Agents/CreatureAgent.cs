@@ -30,6 +30,9 @@ public struct CreatureAgent
     /// <summary>World-space position in meters.</summary>
     public Vector3 Position;
 
+    /// <summary>Vertical velocity (m/s) integrated by <c>AgentGravityGrounding</c>; negative = falling.</summary>
+    public float VerticalVelocity;
+
     /// <summary>Yaw heading in radians around the world up (Y) axis.</summary>
     public float HeadingRadians;
 

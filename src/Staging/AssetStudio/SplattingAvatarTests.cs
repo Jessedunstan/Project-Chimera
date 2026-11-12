@@ -161,4 +161,51 @@ public class SplattingAvatarTests
         Assert.Equal("SheathSocket", socket1);
         Assert.Equal("PocketSocket", socket2);
     }
+
+    [Fact]
+    public void PixelArtRasterizer_All53CatalogItems_HaveDenseShadedSpritesAndContouredExtrusion()
+    {
+        PixelArtRasterizer.ClearCache();
+
+        foreach (var item in MasterCatalogSplatGenerator.AllItems)
+        {
+            uint[,] grid = PixelArtRasterizer.GetPixelGrid(item.Key);
+            int opaquePixels = PixelArtRasterizer.CountOpaquePixels(grid);
+            Assert.True(opaquePixels >= 100, $"Item '{item.Key}' has only {opaquePixels} opaque pixels (< 100 minimum density)");
+
+            // Verify volumetric distance-field extrusion produces multi-layer 3D contour
+            var extruded = MicroVoxelExtruder.ExtrudePixelGrid(grid, item.Material, depthLayers: 2);
+            Assert.True(extruded.Length >= opaquePixels, $"Extruded voxel count {extruded.Length} < opaque pixel count {opaquePixels} for '{item.Key}'");
+
+            float minZ = float.MaxValue;
+            float maxZ = float.MinValue;
+            for (int i = 0; i < extruded.Length; i++)
+            {
+                if (extruded[i].LocalPosition.Z < minZ) minZ = extruded[i].LocalPosition.Z;
+                if (extruded[i].LocalPosition.Z > maxZ) maxZ = extruded[i].LocalPosition.Z;
+            }
+            Assert.True(maxZ > minZ, $"Item '{item.Key}' failed volumetric Z-relief extrusion (minZ={minZ}, maxZ={maxZ})");
+        }
+    }
+
+    [Fact]
+    public void CreatureMicroVoxelSculptor_AllPhenotypesAndFauna_HaveDenseLawXMicroVoxels()
+    {
+        foreach (CreatureMicroVoxelSculptor.HumanoidSpecies species in Enum.GetValues<CreatureMicroVoxelSculptor.HumanoidSpecies>())
+        {
+            var humVoxels = CreatureMicroVoxelSculptor.BuildHumanoidPhenotype(species, 0.5f, 0.5f);
+            Assert.True(humVoxels.Length >= 300, $"Humanoid {species} has only {humVoxels.Length} micro-voxels (< 300 expected)");
+        }
+
+        var trogVoxels = CreatureMicroVoxelSculptor.BuildSubterraneanTroglodyte();
+        Assert.True(trogVoxels.Length >= 250, $"Troglodyte has only {trogVoxels.Length} micro-voxels (< 250 expected)");
+
+        var predatorQuad = CreatureMicroVoxelSculptor.BuildCavernQuadruped(isPredator: true);
+        var herbivoreQuad = CreatureMicroVoxelSculptor.BuildCavernQuadruped(isPredator: false);
+        Assert.True(predatorQuad.Length >= 200);
+        Assert.True(herbivoreQuad.Length >= 200);
+
+        var limbVoxels = CreatureMicroVoxelSculptor.BuildArticulatedLimb(0.22f, 0.35f, 0.22f, 80, 140, 110, hasClawTip: true);
+        Assert.True(limbVoxels.Length >= 30);
+    }
 }

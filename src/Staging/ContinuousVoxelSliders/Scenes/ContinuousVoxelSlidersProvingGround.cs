@@ -1,10 +1,12 @@
-﻿using System;
+using System;
 using System.IO;
 using Godot;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Chimera.Staging.ContinuousVoxelSliders;
+using ContinuousVoxel = Chimera.Core.Voxels.Voxel;
+using ContinuousVoxelVolume = Chimera.Staging.ContinuousVoxelSliders.ContinuousVoxelVolume;
 
 namespace Chimera.LabSandbox.Scenes;
 

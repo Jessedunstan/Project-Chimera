@@ -64,6 +64,26 @@ public static class AabbVoxelCollider
         v.X = dir.X * input.MoveSpeed;
         v.Z = dir.Y * input.MoveSpeed;
 
+        // Continuous Mud Movement Drag (Scenario 11 Law of Continuous Sliders)
+        if (wasGrounded)
+        {
+            int gx = (int)MathF.Floor(body.Position.X);
+            int gy = (int)MathF.Floor(body.Position.Y - 0.1f);
+            int gz = (int)MathF.Floor(body.Position.Z);
+            Voxel groundVoxel = world.GetVoxel(gx, gy, gz);
+            if (groundVoxel.IsSolid)
+            {
+                float moisture = groundVoxel.Sliders.MoistureSlider;
+                if (moisture > 0.01f)
+                {
+                    float drag = Math.Clamp(moisture * 0.35f, 0f, 0.35f);
+                    float multiplier = 1.0f - drag;
+                    v.X *= multiplier;
+                    v.Z *= multiplier;
+                }
+            }
+        }
+
         // --- Fluid immersion (Archimedes buoyancy + viscous drag) ---
         SampleFluid(world, body.Position, body.HalfExtents, out float submerged, out bool headUnder, out float fluidDensity, out float viscosity);
         bool inFluid = submerged > 0f;

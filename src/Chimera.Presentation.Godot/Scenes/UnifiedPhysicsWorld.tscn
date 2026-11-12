@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://bchimeraunifiedphysics02"]
+[gd_scene load_steps=2 format=3 uid="uid://bchimeraunifiedphys01"]
 
-[ext_resource type="Script" path="res://Scripts/Scenes/UnifiedPhysicsWorld.cs" id="1_unifiedphysics"]
+[ext_resource type="Script" path="res://Scripts/Scenes/InfiniteSeedLabWorld.cs" id="1_infinitelab"]
 
 [node name="UnifiedPhysicsWorld" type="Node3D"]
-script = ExtResource("1_unifiedphysics")
+script = ExtResource("1_infinitelab")
+ScenarioName = "02_debris"

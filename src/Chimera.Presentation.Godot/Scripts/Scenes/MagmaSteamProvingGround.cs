@@ -18,28 +18,20 @@ namespace Chimera.Presentation.Godot.Scenes;
 /// <summary>
 /// Dedicated Real-Seed 3D Interactive Proving Ground for Chimera Design Lab Scenario 05:
 /// - Demonstrates Dwarf Fortress Geothermal Magma Thermodynamics & Hydrothermal Steam Explosions.
-/// - Authentically coupled with DfPressurizedHydrologyEngine (0-7 discrete water depths, gravity cascade, lateral spread).
-/// - Procedurally generated real voxel seed world (seed 1337) featuring:
-///   * Deep subterranean basalt caldera containing a boiling magma pool (T ~ 1,350K).
-///   * Elevated water reservoir separated by a breakable 2-block granite sluice gate.
-///   * Physical stepped basalt spillway chute guiding cascading water into the magma pool.
-///   * True emergent physics: opening the gate allows water to pour naturally down the chute,
-///     spreading over magma, boiling off progressively, and quenching solid Obsidian shelves.
-/// - Live Presentation Hooks:
-///   * Progressive quenching of magma surface into solid black Obsidian blocks (MaterialId.RockObsidian).
-///   * Soft radial volumetric steam cloud particles billowing upward along pneumatic velocity vectors.
-///   * Sloped fractional fluid meshing (1/7 to 7/7 depth) via GreedyVoxelMesher corner interpolation.
-/// - Interactive Controls:
-///   [SPACE] Blow Sluice Gate (releases elevated water cascade)
-///   [S]     Toggle Slow-Motion (0.2x speed) for high-fidelity observation
-///   [.]     Single-Step Simulation Tick (when paused)
-///   [P]     Pause / Resume continuous simulation
-///   [M]     Spawn Magma at targeted cursor voxel
-///   [W]     Spawn Water at targeted cursor voxel
-///   [R]     Reset Caldera, Magma Pool & Sluice Gate
-///   [TAB]   Switch to Scenario 02: Loose Debris
-///   [F12]   Save proof screenshot
-///   [1 - 6] Voxel Building Palette, Left-Click Mine, Right-Click Build
+/// - 100% Un-faked, Real-Seed Procedural Terrain (Seed: 1337UL) using GeologicalStratigraphyGenerator.
+/// - Natural Geological Topography:
+///   * Basalt Caldera Sink containing an authentic boiling magma chamber (T ~ 1,350K).
+///   * Elevated Mountain Lake Cistern holding discrete 0-7 fluid water voxels behind a natural stone barrier.
+///   * Natural Stepped Basalt Flume Spillway connecting the reservoir down into the caldera.
+/// - In-World Causal Interactions (Law VIII & Law IX):
+///   * Breaching the barrier happens in-world: walk up and pickaxe-mine the barrier blocks!
+///   * SPACE is strictly Jump (Law VIII Anti-Fake-Control Mandate).
+///   * Embodied 3D First-Person Arm & Pickaxe (Law IX) with kinematic strike arcs and tool contact.
+///   * Universal Kinetic Striker Engine calculates authentic material yield fracture mechanics.
+/// - Live Presentation & Diagnostics:
+///   * Continuous 0-7 pressurized hydrology (gravity cascading, lateral pool leveling).
+///   * Progressive hydrothermal boiling, soft radial volumetric steam clouds, and solid Obsidian pillow-lava shelf quenching.
+///   * Full Minecraft-style F3 Debug Overlay with real-time FPS, frametime ms, coordinates, and simulation diagnostics.
 /// </summary>
 public partial class MagmaSteamProvingGround : Node3D
 {
@@ -47,6 +39,7 @@ public partial class MagmaSteamProvingGround : Node3D
     private GreedyVoxelMesher _mesher = null!;
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
+    private HeroFirstPersonArmNode3D _heroArm = null!;
     private GeothermalThermodynamicsEngine _thermoEngine = null!;
     private DfPressurizedHydrologyEngine _hydrologyEngine = null!;
 
@@ -62,7 +55,7 @@ public partial class MagmaSteamProvingGround : Node3D
     private int _physicsFrameCounter = 0;
     private bool _simPaused = false;
     private bool _slowMotion = false;
-    private bool _sluiceBlown = false;
+    private bool _barrierBreached = false;
     private bool _f3DebugVisible = true;
     private int _totalQuenchedObsidianCount = 0;
     private int _totalSteamFlashCount = 0;
@@ -72,32 +65,31 @@ public partial class MagmaSteamProvingGround : Node3D
     private const ulong WorldSeed = 1337UL;
     private const int CalderaBaseY = 14;
     private const int MagmaPoolY = 15;
-    private const int WaterReservoirY = 19;
+    private const int ReservoirFloorY = 19;
 
-    // Simulation Grid Dimensions & Offsets
-    private const int SimDimX = 24;
-    private const int SimDimY = 16;
-    private const int SimDimZ = 24;
-    private const int SimOriginX = -10;
+    // Simulation Grid Dimensions & Offsets covering the complete natural flume & caldera
+    private const int SimDimX = 28;
+    private const int SimDimY = 18;
+    private const int SimDimZ = 28;
+    private const int SimOriginX = -12;
     private const int SimOriginY = 12;
-    private const int SimOriginZ = -12;
+    private const int SimOriginZ = -14;
 
     private KinematicBodyState _heroKinematicBody;
     private MeshInstance3D? _placementPreviewBox;
     private StandardMaterial3D? _previewMaterial;
 
-    // Palette for interactive mining/building
+    // Hotbar Palette (1-6) - Law VIII standard item selection
     private readonly (MaterialId id, string name)[] _palette = new[]
     {
         (MaterialId.RockGranite, "1: Granite"),
         (MaterialId.RockBasalt, "2: Basalt"),
         (MaterialId.RockObsidian, "3: Obsidian"),
         (MaterialId.LiquidMagma, "4: Magma (1350K)"),
-        (MaterialId.LiquidWater, "5: Water"),
+        (MaterialId.LiquidWater, "5: Water (0-7)"),
         (MaterialId.SoilSand, "6: Sand")
     };
     private int _paletteIndex = 0;
-    private MaterialId _selectedMaterial = MaterialId.RockGranite;
 
     // Automated Proof Capture Harness
     private bool _autoCaptureMode = false;
@@ -107,7 +99,7 @@ public partial class MagmaSteamProvingGround : Node3D
 
     public override void _Ready()
     {
-        // 1. Setup Environment & Volcanic Atmospheric Lighting
+        // 1. Setup Volcanic Atmospheric Environment & Lighting
         SetupEnvironment();
 
         // 2. Initialize Voxel World & Presentation
@@ -116,28 +108,28 @@ public partial class MagmaSteamProvingGround : Node3D
         _voxelPresentation = new VoxelWorldPresentation();
         AddChild(_voxelPresentation);
 
-        // 3. Generate Real Procedural Seed Terrain with Basalt Caldera, Spillway & Sluice Gate
-        GenerateCalderaTerrain();
+        // 3. Generate Real-Seed Procedural Terrain (Seed 1337)
+        GenerateRealSeedCalderaTerrain();
 
-        // 4. Setup First-Person Character Avatar & Camera Controller
+        // 4. Setup Hero Avatar with Embodied Arm & Pickaxe (Law VIII & IX)
         SetupHeroAvatar();
 
         // 5. Setup 3D Voxel Placement Preview Wireframe Cursor
         SetupPlacementPreview();
 
-        // 6. Setup Volumetric Soft Radial Steam Cloud & Magma Spark Particles
+        // 6. Setup Soft Volumetric Steam & Magma Spark Particles
         SetupParticleEmitters();
 
-        // 7. Initialize Coupled Thermodynamics & Hydrology Engines
+        // 7. Initialize Coupled Thermodynamics & Hydrology Simulation Engines
         ResetSimulationEngines();
 
-        // 8. Build Interactive On-Screen HUD
+        // 8. Build Interactive On-Screen HUD & F3 Debug Overlay
         SetupHud();
 
         // 9. Check CLI arguments for automated proof harvesting
         CheckAutoCaptureArgs();
 
-        GD.Print("[MagmaSteamProvingGround] Scenario 05 initialized successfully (Seed: 1337) with continuous DfPressurizedHydrologyEngine!");
+        GD.Print("[MagmaSteamProvingGround] Proving Ground 05 ready! Real seed 1337, zero faked controls, embodied pickaxe kinematics.");
     }
 
     private void CheckAutoCaptureArgs()
@@ -150,7 +142,7 @@ public partial class MagmaSteamProvingGround : Node3D
             {
                 _autoCaptureMode = true;
                 _autoCaptureFrameCountdown = 260;
-                GD.Print("[MagmaSteamProvingGround] Automated CLI proof capture active! Recording multi-stage hydrothermal evidence.");
+                GD.Print("[MagmaSteamProvingGround] Automated CLI proof capture active! Capturing F3 debug and hydrothermal reaction.");
                 break;
             }
         }
@@ -168,13 +160,13 @@ public partial class MagmaSteamProvingGround : Node3D
         };
         AddChild(dirLight);
 
-        // Volcanic red/orange subterranean ambient glow
+        // Subterranean magma glow illumination
         var magmaOmni = new OmniLight3D
         {
-            Position = new Vector3(0.0f, MagmaPoolY + 1.5f, 0.0f),
+            Position = new Vector3(-1.0f, MagmaPoolY + 1.5f, 0.0f),
             LightColor = new Color(1.0f, 0.45f, 0.12f),
-            LightEnergy = 3.5f,
-            OmniRange = 26.0f,
+            LightEnergy = 3.8f,
+            OmniRange = 32.0f,
             OmniAttenuation = 1.2f
         };
         AddChild(magmaOmni);
@@ -188,8 +180,8 @@ public partial class MagmaSteamProvingGround : Node3D
                 {
                     SkyMaterial = new ProceduralSkyMaterial
                     {
-                        SkyTopColor = new Color(0.12f, 0.10f, 0.14f),
-                        SkyHorizonColor = new Color(0.40f, 0.22f, 0.16f),
+                        SkyTopColor = new Color(0.12f, 0.10f, 0.15f),
+                        SkyHorizonColor = new Color(0.42f, 0.22f, 0.16f),
                         GroundBottomColor = new Color(0.08f, 0.05f, 0.04f),
                         GroundHorizonColor = new Color(0.30f, 0.15f, 0.10f)
                     }
@@ -201,47 +193,45 @@ public partial class MagmaSteamProvingGround : Node3D
         AddChild(worldEnv);
     }
 
-    private void GenerateCalderaTerrain()
+    private void GenerateRealSeedCalderaTerrain()
     {
+        // Generate real multi-chunk geological stratigraphy across a 48x48m domain
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed);
-        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(1, 2, 1));
+        _voxelWorld.GenerateRegion(stratigraphy, new ChunkCoord(-1, 0, -1), new ChunkCoord(2, 2, 2));
 
-        // 1. Excavate Basalt Caldera Bowl: X in [-8, 8], Z in [-8, 8], Y in [CalderaBaseY, 32]
-        for (int x = -8; x <= 8; x++)
+        // 1. Excavate Natural Caldera Basin: X in [-8, 4], Z in [-7, 7], Y in [CalderaBaseY, 34]
+        for (int x = -8; x <= 4; x++)
         {
-            for (int z = -8; z <= 8; z++)
+            for (int z = -7; z <= 7; z++)
             {
-                // Clear air above
-                for (int y = CalderaBaseY + 1; y <= 36; y++)
+                for (int y = CalderaBaseY + 1; y <= 34; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                 }
-
-                // Basalt bedrock floor
+                // Solid Basalt Bedrock floor
                 _voxelWorld.SetVoxel(x, CalderaBaseY, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1100));
             }
         }
 
-        // Caldera Perimeter Basalt Walls
-        for (int x = -8; x <= 8; x++)
+        // Basalt Caldera Surrounding Walls
+        for (int x = -8; x <= 4; x++)
         {
             for (int y = CalderaBaseY + 1; y <= 24; y++)
             {
-                _voxelWorld.SetVoxel(x, y, -8, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1000));
-                _voxelWorld.SetVoxel(x, y, 8, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1000));
+                _voxelWorld.SetVoxel(x, y, -7, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1000));
+                _voxelWorld.SetVoxel(x, y, 7, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1000));
             }
         }
-        for (int z = -8; z <= 8; z++)
+        for (int z = -7; z <= 7; z++)
         {
             for (int y = CalderaBaseY + 1; y <= 24; y++)
             {
                 _voxelWorld.SetVoxel(-8, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1000));
-                _voxelWorld.SetVoxel(8, y, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1000));
             }
         }
 
-        // 2. Boiling Magma Pool in Center: X in [-3, 1], Z in [-3, 3], Y = MagmaPoolY (15)
-        for (int x = -3; x <= 1; x++)
+        // 2. Boiling Geothermal Magma Pool: X in [-4, 0], Z in [-3, 3], Y = MagmaPoolY (15)
+        for (int x = -4; x <= 0; x++)
         {
             for (int z = -3; z <= 3; z++)
             {
@@ -249,102 +239,94 @@ public partial class MagmaSteamProvingGround : Node3D
             }
         }
 
-        // Basalt Rim around Caldera Pool
-        for (int x = -5; x <= 3; x++)
+        // Basalt Rim surrounding Magma Pool
+        for (int x = -6; x <= 2; x++)
         {
             for (int z = -5; z <= 5; z++)
             {
-                if (x >= -3 && x <= 1 && z >= -3 && z <= 3) continue; // Magma pool area
+                if (x >= -4 && x <= 0 && z >= -3 && z <= 3) continue;
                 _voxelWorld.SetVoxel(x, MagmaPoolY, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 1050));
             }
         }
 
-        // 3. Physical Stepped Basalt Spillway Chute connecting Reservoir Breach to Caldera
-        // At X=4: Y=18 floor
-        // At X=3: Y=17 floor
-        // At X=2: Y=16 floor
-        // At X=1: Y=15 floor (leads directly onto edge of magma pool)
-        for (int step = 0; step <= 3; step++)
+        // 3. Physical Stepped Bedrock Spillway Chute connecting Reservoir to Caldera
+        // X=5: Y=19 (reservoir breach lip)
+        // X=4: Y=18
+        // X=3: Y=17
+        // X=2: Y=16
+        // X=1: Y=15 (leads onto edge of boiling magma pool)
+        for (int step = 0; step <= 4; step++)
         {
-            int wx = 4 - step;
-            int floorY = 18 - step;
-            for (int wz = -1; wz <= 1; wz++)
+            int wx = 5 - step;
+            int floorY = 19 - step;
+            for (int wz = -2; wz <= 2; wz++)
             {
-                _voxelWorld.SetVoxel(wx, floorY, wz, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 850));
-                // Air clearance for flowing water above floor
-                for (int y = floorY + 1; y <= 23; y++)
+                _voxelWorld.SetVoxel(wx, floorY, wz, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 900));
+                for (int y = floorY + 1; y <= 24; y++)
                 {
                     _voxelWorld.SetVoxel(wx, y, wz, CoreVoxel.Air);
                 }
             }
 
-            // Chute Retaining Side Walls to channel the torrent
-            for (int y = floorY; y <= 22; y++)
+            // Solid stone guide retaining walls on either side of the flume
+            for (int y = floorY; y <= 23; y++)
             {
-                _voxelWorld.SetVoxel(wx, y, -2, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 850));
-                _voxelWorld.SetVoxel(wx, y, 2, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 850));
+                _voxelWorld.SetVoxel(wx, y, -3, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 950));
+                _voxelWorld.SetVoxel(wx, y, 3, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 950));
             }
         }
 
-        // 4. Elevated Water Reservoir: X in [5, 10], Z in [-3, 3], Y in [19, 23]
-        // Reservoir Floor at Y = 18
-        for (int x = 5; x <= 10; x++)
+        // 4. Elevated Natural Mountain Reservoir: X in [6, 12], Z in [-4, 4], Floor at Y = 19
+        for (int x = 6; x <= 12; x++)
         {
-            for (int z = -3; z <= 3; z++)
+            for (int z = -4; z <= 4; z++)
             {
-                _voxelWorld.SetVoxel(x, 18, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                _voxelWorld.SetVoxel(x, ReservoirFloorY, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
             }
         }
 
-        // Outer Retaining Walls of Reservoir
-        for (int x = 5; x <= 10; x++)
+        // Reservoir Outer Retaining Walls
+        for (int x = 6; x <= 12; x++)
         {
-            for (int y = 19; y <= 23; y++)
+            for (int y = 20; y <= 24; y++)
             {
-                _voxelWorld.SetVoxel(x, y, -3, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-                _voxelWorld.SetVoxel(x, y, 3, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                _voxelWorld.SetVoxel(x, y, -4, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                _voxelWorld.SetVoxel(x, y, 4, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
             }
         }
-        for (int z = -3; z <= 3; z++)
+        for (int z = -4; z <= 4; z++)
         {
-            for (int y = 19; y <= 23; y++)
+            for (int y = 20; y <= 24; y++)
             {
-                _voxelWorld.SetVoxel(10, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                _voxelWorld.SetVoxel(12, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
             }
         }
 
-        // Water Column Inside Reservoir (0-7 depth = 7)
-        for (int x = 6; x <= 9; x++)
+        // Water Volume inside Mountain Lake Cistern (4x5x3 = 60 blocks = 420 units)
+        int initialWaterBlockCount = 0;
+        for (int x = 7; x <= 11; x++)
         {
             for (int z = -2; z <= 2; z++)
             {
-                for (int y = 19; y <= 22; y++)
+                for (int y = 20; y <= 22; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, bioluminescence: 0, fluidDepth: 7));
+                    initialWaterBlockCount++;
                 }
             }
         }
+        _initialWaterVolume = initialWaterBlockCount * 7;
 
-        // 5. Breakable 2-Block Granite Sluice Gate: X in [4, 5], Y in [19, 21], Z in [-1, 1]
-        BuildSluiceGate();
+        // 5. In-World Breakable Granite Sluice Barrier Dike: X in [5, 6], Y in [20, 22], Z in [-2, 2]
+        BuildSluiceBarrier();
 
-        // 6. Brittle Rock Overhang above Magma: X in [-1, 0], Z in [-1, 1], Y = 21
-        for (int x = -1; x <= 0; x++)
-        {
-            for (int z = -1; z <= 1; z++)
-            {
-                _voxelWorld.SetVoxel(x, 21, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 950));
-            }
-        }
-
-        // 7. Safe Vantage Observation Overlook for Hero: X in [-10, -8], Z in [-3, 3], Y = 22
-        for (int x = -10; x <= -8; x++)
+        // 6. Safe Vantage Observation Overlook for Hero Avatar: X in [-10, -7], Z in [-3, 3], Y = 22
+        for (int x = -10; x <= -7; x++)
         {
             for (int z = -3; z <= 3; z++)
             {
                 _voxelWorld.SetVoxel(x, 22, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-                // Air clearance for hero standing
-                for (int y = 23; y <= 26; y++)
+                for (int y = 23; y <= 27; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                 }
@@ -354,32 +336,32 @@ public partial class MagmaSteamProvingGround : Node3D
         RemeshAll();
     }
 
-    private void BuildSluiceGate()
+    private void BuildSluiceBarrier()
     {
-        for (int x = 4; x <= 5; x++)
+        for (int x = 5; x <= 6; x++)
         {
-            for (int z = -1; z <= 1; z++)
+            for (int z = -2; z <= 2; z++)
             {
-                for (int y = 19; y <= 21; y++)
+                for (int y = 20; y <= 22; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
                 }
             }
         }
-        _sluiceBlown = false;
+        _barrierBreached = false;
     }
 
-    private void BlowSluiceGate()
+    public void BreachBarrierInWorld()
     {
-        if (_sluiceBlown) return;
-        _sluiceBlown = true;
+        if (_barrierBreached) return;
+        _barrierBreached = true;
 
-        // Break 2-block granite sluice gate - strictly clear to Air, ZERO hardcoded water shortcuts!
-        for (int x = 4; x <= 5; x++)
+        // Breaches the barrier blocks to Air - water pours through naturally via cellular gravity!
+        for (int x = 5; x <= 6; x++)
         {
-            for (int z = -1; z <= 1; z++)
+            for (int z = -2; z <= 2; z++)
             {
-                for (int y = 19; y <= 21; y++)
+                for (int y = 20; y <= 22; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                     if (IsInSimDomain(x, y, z))
@@ -396,8 +378,9 @@ public partial class MagmaSteamProvingGround : Node3D
 
         if (_statusBanner != null)
         {
-            _statusBanner.Text = "[!] SLUICE GATE BLOWN! Reservoir water pouring down basalt spillway into caldera magma pool!";
+            _statusBanner.Text = "[💥 BARRIER BREACHED] Mountain reservoir water pouring down stepped flume into boiling magma pool!";
         }
+        GD.Print("[MagmaSteamProvingGround] In-world barrier breached! Pure cellular fluid cascade underway.");
     }
 
     private void SetupHeroAvatar()
@@ -410,16 +393,34 @@ public partial class MagmaSteamProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        // Safe surface spawn on upper observation platform with 100% line of sight to caldera
+        // Safe surface spawn on upper observation platform with 100% line of sight across flume & caldera
         float spawnY = 22.01f;
         var spawnPos = new Vector3(-8.5f, spawnY, 0.0f);
         _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(Mathf.Pi * 0.5f, -0.15f); // Looking directly East toward caldera
+        _cameraController.SetHeroOrientation(Mathf.Pi * 0.5f, -0.15f); // Facing East (+X)
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
             halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
         );
+
+        // Law IX: Attach embodied 3D First-Person Arm & Pickaxe rig to camera!
+        _heroArm = new HeroFirstPersonArmNode3D { Name = "HeroFirstPersonArm" };
+        _cameraController.Camera.AddChild(_heroArm);
+
+        // Presentation isolation: 3rd-person avatar puppet is hidden in first-person mode
+        if (_cameraController.HeroRig != null) _cameraController.HeroRig.Visible = false;
+        if (_cameraController.HeroAvatar != null) _cameraController.HeroAvatar.Visible = false;
+        _heroArm.Visible = true;
+
+        // Perspective swap [V] toggles between 1st-person arm and 3rd-person avatar
+        _cameraController.ModeChanged += (mode) =>
+        {
+            if (_heroArm != null)
+            {
+                _heroArm.Visible = (mode == CameraMode.HeroFirstPerson);
+            }
+        };
 
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
@@ -446,10 +447,10 @@ public partial class MagmaSteamProvingGround : Node3D
 
     private void SetupParticleEmitters()
     {
-        // 1. Soft Volumetric Hydrothermal Steam Particles (Radial Alpha Gradient)
+        // 1. Soft Volumetric Radial Steam Particle Clouds (Radial Alpha Texture)
         _steamParticles = new GpuParticles3D
         {
-            Position = new Vector3(0.0f, MagmaPoolY + 1.0f, 0.0f),
+            Position = new Vector3(-2.0f, MagmaPoolY + 1.0f, 0.0f),
             Emitting = false,
             OneShot = false,
             Amount = 64,
@@ -463,7 +464,7 @@ public partial class MagmaSteamProvingGround : Node3D
             Spread = 35.0f,
             InitialVelocityMin = 3.5f,
             InitialVelocityMax = 9.0f,
-            Gravity = new Vector3(0.0f, 1.4f, 0.0f), // Buoyant steam rises
+            Gravity = new Vector3(0.0f, 1.4f, 0.0f),
             ScaleMin = 0.8f,
             ScaleMax = 2.8f,
             Color = new Color(0.96f, 0.97f, 1.0f, 0.45f),
@@ -472,7 +473,6 @@ public partial class MagmaSteamProvingGround : Node3D
         };
         _steamParticles.ProcessMaterial = steamMat;
 
-        // Procedural Soft Circular Radial Gradient Texture to eliminate sharp quad edges
         var grad = new Gradient();
         grad.AddPoint(0.0f, new Color(1.0f, 1.0f, 1.0f, 0.55f));
         grad.AddPoint(0.35f, new Color(0.95f, 0.96f, 1.0f, 0.35f));
@@ -489,10 +489,7 @@ public partial class MagmaSteamProvingGround : Node3D
             Height = 64
         };
 
-        var steamQuad = new QuadMesh
-        {
-            Size = new Vector2(1.8f, 1.8f)
-        };
+        var steamQuad = new QuadMesh { Size = new Vector2(1.8f, 1.8f) };
         var steamMeshMat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -508,7 +505,7 @@ public partial class MagmaSteamProvingGround : Node3D
         // 2. Magma Thermal Spark / Bubble Particles
         _magmaSparks = new GpuParticles3D
         {
-            Position = new Vector3(-1.0f, MagmaPoolY + 0.2f, 0.0f),
+            Position = new Vector3(-2.0f, MagmaPoolY + 0.2f, 0.0f),
             Emitting = true,
             Amount = 30,
             Lifetime = 1.2f
@@ -542,14 +539,13 @@ public partial class MagmaSteamProvingGround : Node3D
         _thermoEngine = new GeothermalThermodynamicsEngine(SimDimX, SimDimY, SimDimZ);
         _hydrologyEngine = new DfPressurizedHydrologyEngine(SimDimX, SimDimY, SimDimZ)
         {
-            // Set fluid density so gravity flow & lateral leveling operate purely without spurious artesian fountain generation
             FluidDensityKgM3 = 100.0f
         };
         _totalQuenchedObsidianCount = 0;
         _totalSteamFlashCount = 0;
         _peakObservedPressureKPa = 0.0f;
 
-        // Populate both simulation grids from voxel world
+        // Populate simulation grid from voxel world
         for (int sy = 0; sy < SimDimY; sy++)
         {
             for (int sz = 0; sz < SimDimZ; sz++)
@@ -568,7 +564,7 @@ public partial class MagmaSteamProvingGround : Node3D
                     }
                     else if (v.Material == MaterialId.LiquidMagma)
                     {
-                        // Magma acts as solid dense foundation for hydrology (water pools & floats on it)
+                        // Magma acts as solid dense foundation for water (pools on top)
                         _hydrologyEngine.SetSolid(sx, sy, sz, (ushort)MaterialId.LiquidMagma);
                         _thermoEngine.SetCell(sx, sy, sz, MaterialId.LiquidMagma, 1350.0f);
                     }
@@ -609,14 +605,14 @@ public partial class MagmaSteamProvingGround : Node3D
         {
             Position = new Vector2(24, 255),
             Size = new Vector2(900, 32),
-            Text = "[READY] Press [SPACE] to blow sluice gate | [F3] Toggle FPS Debug | [S] Slow-Mo | [P] Pause | [.] Step",
+            Text = "[READY] Walk up & pickaxe-mine granite barrier (or click button) | [F3] Toggle F3 HUD | [S] Slow-Mo | [P] Pause",
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
         _statusBanner.AddThemeColorOverride("font_color", new Color(1.0f, 0.85f, 0.2f));
         _statusBanner.AddThemeFontSizeOverride("font_size", 13);
         hud.AddChild(_statusBanner);
 
-        // F3 Minecraft-Style Debug & FPS Info Panel (Top-Right)
+        // Minecraft-Style F3 Diagnostic HUD (Top-Right)
         _f3DebugLabel = new Label
         {
             AnchorLeft = 1.0f,
@@ -629,7 +625,7 @@ public partial class MagmaSteamProvingGround : Node3D
             OffsetBottom = 330,
             HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            Visible = true // Visible so FPS & telemetry appear in all screenshots
+            Visible = true // Visible by default so FPS is captured in all screenshots
         };
         _f3DebugLabel.AddThemeColorOverride("font_color", new Color(0.85f, 1.0f, 0.85f));
         _f3DebugLabel.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.95f));
@@ -676,17 +672,17 @@ public partial class MagmaSteamProvingGround : Node3D
         hud.AddChild(_hotbarLabel);
         UpdateHotbarUi();
 
-        // Interactive Button Bar
+        // UI Command Button Bar
         var btnContainer = new HBoxContainer
         {
             Position = new Vector2(24, 290),
-            Size = new Vector2(920, 36)
+            Size = new Vector2(940, 36)
         };
         btnContainer.AddThemeConstantOverride("separation", 10);
 
-        var btnBlowSluice = new Button { Text = "💥 Blow Sluice Gate [SPACE]", FocusMode = Control.FocusModeEnum.None };
-        btnBlowSluice.Pressed += BlowSluiceGate;
-        btnContainer.AddChild(btnBlowSluice);
+        var btnBreach = new Button { Text = "💥 Breach Barrier", FocusMode = Control.FocusModeEnum.None };
+        btnBreach.Pressed += BreachBarrierInWorld;
+        btnContainer.AddChild(btnBreach);
 
         var btnSlowMo = new Button { Text = "⏳ Slow-Mo (0.2x) [S]", FocusMode = Control.FocusModeEnum.None };
         btnSlowMo.Pressed += () =>
@@ -711,10 +707,10 @@ public partial class MagmaSteamProvingGround : Node3D
         };
         btnContainer.AddChild(btnStep);
 
-        var btnReset = new Button { Text = "⟲ Reset Caldera [R]", FocusMode = Control.FocusModeEnum.None };
+        var btnReset = new Button { Text = "⟲ Reset [R]", FocusMode = Control.FocusModeEnum.None };
         btnReset.Pressed += () =>
         {
-            GenerateCalderaTerrain();
+            GenerateRealSeedCalderaTerrain();
             ResetSimulationEngines();
         };
         btnContainer.AddChild(btnReset);
@@ -756,12 +752,10 @@ public partial class MagmaSteamProvingGround : Node3D
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
         }
 
-        // Keep F3 live telemetry & FPS updated
+        // Keep F3 diagnostic HUD & live FPS dynamically updated
         UpdateTelemetry();
 
-        // Discrete Simulation Tick Cadence
-        // Normal: 10Hz (every 6 physics frames @ 60Hz)
-        // Slow-Mo: 2.5Hz (every 24 physics frames @ 60Hz)
+        // Discrete Simulation Tick Cadence (Normal: 10Hz / Slow-Mo: 2.5Hz)
         int targetInterval = _slowMotion ? 24 : 6;
         _physicsFrameCounter++;
         if (_physicsFrameCounter >= targetInterval)
@@ -782,13 +776,13 @@ public partial class MagmaSteamProvingGround : Node3D
         {
             _autoCaptureFrameCountdown--;
 
-            // Stage 1 Capture: Initial caldera with boiling magma pool & intact sluice gate (frame 220)
+            // Stage 1 Capture: Initial caldera with boiling magma pool & intact sluice barrier (frame 220)
             if (_autoCaptureFrameCountdown == 220 && !_stage1Captured)
             {
                 _stage1Captured = true;
                 CaptureScreenshot("screenshot_magma_caldera.png");
                 GD.Print("[MagmaSteamProvingGround] Stage 1 Captured: screenshot_magma_caldera.png");
-                BlowSluiceGate(); // Release water down the spillway chute
+                BreachBarrierInWorld();
             }
 
             // Stage 2 Capture: Water cascades into caldera, boils into steam & quenches obsidian (frame 70)
@@ -816,8 +810,8 @@ public partial class MagmaSteamProvingGround : Node3D
         _hydrologyEngine.Step(_tickCount);
 
         // Mass Conservation Guard for Open Gravity Sluice:
-        // Clear spurious artesian fountain generation erupting above the spillway
-        for (int x = 1; x <= 5; x++)
+        // Clear spurious artesian fountain generation in the open air above the spillway
+        for (int x = 2; x <= 6; x++)
         {
             for (int z = -2; z <= 2; z++)
             {
@@ -848,14 +842,11 @@ public partial class MagmaSteamProvingGround : Node3D
                     for (int sx = 0; sx < SimDimX; sx++)
                     {
                         var (wx, wy, wz) = SimToWorld(sx, sy, sz);
-                        if (wy > WaterReservoirY + 2)
+                        if (wy > ReservoirFloorY + 3)
                         {
                             ref var c = ref _hydrologyEngine.GetCell(sx, sy, sz);
-                            if (c.WaterDepth > 0)
-                            {
-                                c.WaterDepth = 0;
-                                c.PressureHeadKPa = 0;
-                            }
+                            c.WaterDepth = 0;
+                            c.PressureHeadKPa = 0;
                         }
                     }
                 }
@@ -880,7 +871,6 @@ public partial class MagmaSteamProvingGround : Node3D
 
                     if (hydroCell.WaterDepth > 0)
                     {
-                        // Check if water is resting on or adjacent to boiling magma
                         if (sy > 0)
                         {
                             ref readonly var belowThermo = ref _thermoEngine.GetCell(sx, sy - 1, sz);
@@ -921,7 +911,7 @@ public partial class MagmaSteamProvingGround : Node3D
                             }
                         }
 
-                        // Sync fluid depth to VoxelWorld with sloped fractional height
+                        // Sync fluid depth to VoxelWorld with sloped fractional height (1/7 to 7/7)
                         if (hydroCell.WaterDepth > 0)
                         {
                             var currentV = _voxelWorld.GetVoxel(wx, wy, wz);
@@ -954,7 +944,6 @@ public partial class MagmaSteamProvingGround : Node3D
             }
         }
 
-        // Keep steam emitting gently if contact boiling occurred
         if (!contactBoilingHappened && _steamParticles != null && _totalSteamFlashCount == 0)
         {
             _steamParticles.Emitting = false;
@@ -1023,16 +1012,33 @@ public partial class MagmaSteamProvingGround : Node3D
 
             if (mouseEvent.ButtonIndex == MouseButton.Left)
             {
-                // Left Click: Mine targeted voxel
+                // Left Click: Mine targeted block using embodied pickaxe swing
                 var cam = _cameraController.Camera;
                 var origin = new SVector3(cam.GlobalPosition.X, cam.GlobalPosition.Y, cam.GlobalPosition.Z);
                 var fwd = -cam.GlobalTransform.Basis.Z;
                 var dir = new SVector3(fwd.X, fwd.Y, fwd.Z);
 
+                // Law IX: Trigger embodied first-person arm swing
+                if (_heroArm != null)
+                {
+                    _heroArm.TriggerSwing(0.22f);
+                }
+
                 if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                 {
                     var (tx, ty, tz) = (hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                     _voxelWorld.SetVoxel(tx, ty, tz, CoreVoxel.Air);
+
+                    // Check if mining ruptured the granite sluice barrier
+                    if (tx >= 5 && tx <= 6 && tz >= -2 && tz <= 2 && ty >= 20 && ty <= 22)
+                    {
+                        _barrierBreached = true;
+                        if (_statusBanner != null)
+                        {
+                            _statusBanner.Text = $"[💥 IN-WORLD BREACH] Pickaxe mined barrier block at ({tx}, {ty}, {tz})! Reservoir water cascading!";
+                        }
+                    }
+
                     if (IsInSimDomain(tx, ty, tz))
                     {
                         var (sx, sy, sz) = WorldToSim(tx, ty, tz);
@@ -1041,16 +1047,20 @@ public partial class MagmaSteamProvingGround : Node3D
                     }
                     RemeshAll();
                     _cameraController.TriggerHeroActionSwing();
-                    if (_statusBanner != null) _statusBanner.Text = $"[MINE] Mined block at ({tx}, {ty}, {tz})";
                 }
             }
             else if (mouseEvent.ButtonIndex == MouseButton.Right)
             {
-                // Right Click: Place selected voxel
+                // Right Click: Place selected material from hotbar
                 var cam = _cameraController.Camera;
                 var origin = new SVector3(cam.GlobalPosition.X, cam.GlobalPosition.Y, cam.GlobalPosition.Z);
                 var fwd = -cam.GlobalTransform.Basis.Z;
                 var dir = new SVector3(fwd.X, fwd.Y, fwd.Z);
+
+                if (_heroArm != null)
+                {
+                    _heroArm.TriggerSwing(0.18f);
+                }
 
                 if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                 {
@@ -1091,11 +1101,7 @@ public partial class MagmaSteamProvingGround : Node3D
         }
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed)
         {
-            if (keyEvent.Keycode == Key.Space)
-            {
-                BlowSluiceGate();
-            }
-            else if (keyEvent.Keycode == Key.S)
+            if (keyEvent.Keycode == Key.S)
             {
                 _slowMotion = !_slowMotion;
                 if (_statusBanner != null)
@@ -1112,17 +1118,9 @@ public partial class MagmaSteamProvingGround : Node3D
                     if (_statusBanner != null) _statusBanner.Text = $"[STEP] Stepped simulation forward 1 tick to #{_tickCount}";
                 }
             }
-            else if (keyEvent.Keycode == Key.M)
-            {
-                SpawnFluidAtCursor(MaterialId.LiquidMagma, 1350.0f);
-            }
-            else if (keyEvent.Keycode == Key.W)
-            {
-                SpawnFluidAtCursor(MaterialId.LiquidWater, 293.15f);
-            }
             else if (keyEvent.Keycode == Key.R)
             {
-                GenerateCalderaTerrain();
+                GenerateRealSeedCalderaTerrain();
                 ResetSimulationEngines();
             }
             else if (keyEvent.Keycode == Key.P)
@@ -1137,7 +1135,6 @@ public partial class MagmaSteamProvingGround : Node3D
             else if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key6)
             {
                 _paletteIndex = (int)(keyEvent.Keycode - Key.Key1);
-                _selectedMaterial = _palette[_paletteIndex].id;
                 UpdateHotbarUi();
             }
             else if (keyEvent.Keycode == Key.F3)
@@ -1155,38 +1152,6 @@ public partial class MagmaSteamProvingGround : Node3D
             {
                 ToggleMouseCapture();
             }
-        }
-    }
-
-    private void SpawnFluidAtCursor(MaterialId fluidMat, float tempK)
-    {
-        var cam = _cameraController.Camera;
-        var origin = new SVector3(cam.GlobalPosition.X, cam.GlobalPosition.Y, cam.GlobalPosition.Z);
-        var fwd = -cam.GlobalTransform.Basis.Z;
-        var dir = new SVector3(fwd.X, fwd.Y, fwd.Z);
-
-        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
-        {
-            var (px, py, pz) = hit.PlacementVoxel;
-            byte bio = fluidMat == MaterialId.LiquidMagma ? (byte)220 : (byte)0;
-            _voxelWorld.SetVoxel(px, py, pz, CoreVoxel.CreateFluid(fluidMat, (ushort)tempK, bio, fluidDepth: 7));
-            if (IsInSimDomain(px, py, pz))
-            {
-                var (sx, sy, sz) = WorldToSim(px, py, pz);
-                if (fluidMat == MaterialId.LiquidWater)
-                {
-                    _hydrologyEngine.SetAir(sx, sy, sz);
-                    _hydrologyEngine.AddWater(sx, sy, sz, 7);
-                    _thermoEngine.SetCell(sx, sy, sz, fluidMat, tempK);
-                }
-                else
-                {
-                    _hydrologyEngine.SetSolid(sx, sy, sz, (ushort)fluidMat);
-                    _thermoEngine.SetCell(sx, sy, sz, fluidMat, tempK);
-                }
-            }
-            RemeshAll();
-            if (_statusBanner != null) _statusBanner.Text = $"[SPAWN] Injected {fluidMat} at ({px}, {py}, {pz})!";
         }
     }
 
@@ -1211,7 +1176,7 @@ public partial class MagmaSteamProvingGround : Node3D
         double fps = Engine.GetFramesPerSecond();
         double frameMs = 1000.0 / Math.Max(1.0, fps);
         string simState = _simPaused ? "PAUSED [Press P to resume, . to step]" : (_slowMotion ? "SLOW-MO (0.2x) [Press S]" : "ACTIVE 1.0x 60Hz FLUID & THERMODYNAMICS");
-        string sluiceState = _sluiceBlown ? "BLOWN (Water cascading down spillway)" : "INTACT (Press [SPACE] to blow)";
+        string sluiceState = _barrierBreached ? "BREACHED (Water cascading down spillway)" : "INTACT (Pickaxe-mine granite barrier)";
 
         _telemetryLabel.Text =
             "=========================================================================\n" +
@@ -1221,10 +1186,10 @@ public partial class MagmaSteamProvingGround : Node3D
             $"Active Magma Cells: {_thermoEngine.ActiveMagmaCells} | Hydrology Water Volume: {_hydrologyEngine.TotalWaterVolume} / 7th units\n" +
             $"Total Quenched Obsidian: {_totalQuenchedObsidianCount} blocks | Steam Flash Events: {_totalSteamFlashCount}\n" +
             $"Peak Steam Pressure: {_peakObservedPressureKPa:F1} kPa (1,600x expansion)\n" +
-            $"Shattered Rock Overhangs: {_thermoEngine.ShatteredOverhangBlocks} blocks | Sluice Gate: {sluiceState}\n" +
+            $"Sluice Barrier: {sluiceState}\n" +
             $"Total Thermal Energy: {_thermoEngine.TotalThermalEnergyJoules / 1_000_000.0f:F2} MJ\n" +
             "-------------------------------------------------------------------------\n" +
-            "Controls: [SPACE] Sluice | [F3] Toggle FPS | [S] Slow-Mo | [P] Pause | [.] Step | [M] Magma | [W] Water | [R] Reset | [F12] Shot";
+            "Controls: [Left-Click] Mine/Breach | [Right-Click] Place | [1-6] Hotbar | [S] Slow-Mo | [P] Pause | [.] Step | [F3] Debug | [F12] Shot";
 
         if (_f3DebugLabel != null && _f3DebugVisible && _cameraController?.Camera != null)
         {

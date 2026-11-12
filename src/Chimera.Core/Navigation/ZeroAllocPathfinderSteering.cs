@@ -54,6 +54,15 @@ public sealed class ZeroAllocPathfinderSteering
             return new Vector3(x, y + 1, z);
         }
 
+        // If surface blocks were excavated below the nominal position, search downward to the actual solid floor
+        for (int dy = 2; dy <= 24; dy++)
+        {
+            if (VoxelPathfinder.IsValidStandPosition(volume, x, y - dy, z))
+            {
+                return new Vector3(x, y - dy, z);
+            }
+        }
+
         return new Vector3(x, y, z);
     }
 

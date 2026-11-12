@@ -26,6 +26,7 @@ varying vec3 v_world_position;
 varying vec4 v_vertex_color;
 varying vec3 v_normal;
 varying vec2 v_uv;
+varying vec2 v_uv2;
 
 // 4x4 Ordered Bayer Matrix for screen-door transparency without depth sorting artifacts
 float bayer4x4(vec2 screen_pos) {
@@ -46,6 +47,7 @@ void vertex() {
     v_vertex_color = COLOR;
     v_normal = NORMAL;
     v_uv = UV;
+    v_uv2 = UV2;
 }
 
 void fragment() {
@@ -88,7 +90,8 @@ void fragment() {
     // Identify non-structural natural rock/soil materials vs construction timber/metals
     bool is_wood = (v_vertex_color.r > 0.50 && v_vertex_color.g > 0.35 && v_vertex_color.b > 0.20 && v_vertex_color.b < 0.35 && v_vertex_color.r > v_vertex_color.g * 1.25);
     bool is_adamantine = (v_vertex_color.b > 0.85 && v_vertex_color.g > 0.80 && v_vertex_color.r < 0.25);
-    bool is_soil = (v_vertex_color.r > 0.035 && v_vertex_color.r > v_vertex_color.b * 1.22 && v_vertex_color.b < 0.45);
+    // Robust soil recognition for Loam, Sand, Clay, Silt, Peat, Humus (warm brownish/earth tones)
+    bool is_soil = (v_vertex_color.r > 0.15 && v_vertex_color.r > v_vertex_color.b * 1.05 && v_vertex_color.g > v_vertex_color.b * 0.95);
     bool is_peat = (is_soil && v_vertex_color.r < 0.35 && v_vertex_color.g < 0.26);
     bool is_clay = (is_soil && v_vertex_color.r > 0.60 && v_vertex_color.g < 0.45);
     bool is_bioluminescent = (v_vertex_color.a > 0.02);
@@ -99,7 +102,7 @@ void fragment() {
     bool is_malachite = (v_vertex_color.g > 0.60 && v_vertex_color.r < 0.30 && v_vertex_color.b > 0.30 && v_vertex_color.b < 0.55);
     bool is_hematite = (v_vertex_color.r > 0.48 && v_vertex_color.g < 0.26 && v_vertex_color.b < 0.25);
     bool is_cassiterite = (!is_soil && v_vertex_color.r > 0.30 && v_vertex_color.r < 0.40 && v_vertex_color.g > 0.25 && v_vertex_color.g < 0.35 && v_vertex_color.b < 0.30);
-    bool is_diamond = (v_vertex_color.r > 0.75 && v_vertex_color.g > 0.88 && v_vertex_color.b > 0.90);
+    bool is_diamond = (v_vertex_color.b > 0.92 && v_vertex_color.g > 0.90 && v_vertex_color.r < 0.82 && (v_vertex_color.b - v_vertex_color.r) > 0.15);
 
     float mat_roughness = 0.85;
     float mat_metallic = 0.04;
@@ -112,21 +115,59 @@ void fragment() {
     vec2 clean_uv = vec2(has_grass_turf ? (v_uv.x + 1000.0) : v_uv.x, v_uv.y);
     vec2 block_uv = fract(clean_uv);
 
-    // 1. Lush Emerald Meadow Grass on Upward-Facing Natural Topsoil (Strictly requires has_grass_turf!)
+    // Continuous Physical Sliders decoded from UV2:
+    // v_uv2.x: MoistureSlider [0.0 Bone Dry <-> 1.0 Saturated Mud]
+    // v_uv2.y: Packed Flora Turf Growth (floor) and Aggregate Gravel (fract)
+    float moisture = clamp(v_uv2.x, 0.0, 1.0);
+    float flora_growth_raw = floor(v_uv2.y) / 255.0;
+    float gravel = clamp(fract(v_uv2.y), 0.0, 1.0);
+    float flora_growth = has_grass_turf ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
+
+    // Coarse Aggregate Gravel blending on soil (Fluvial wash and eroded pathways)
+    if (is_soil && gravel > 0.01) {
+        base_color = mix(base_color, vec3(0.50, 0.48, 0.45), gravel * 0.75);
+        mat_roughness = mix(mat_roughness, 0.95, gravel);
+    }
+
+    // Wet Soil Moisture Light Absorption (Soil absorbs light, darkening by up to 42%)
+    if (is_soil) {
+        base_color *= (1.0 - (0.42 * moisture));
+        mat_roughness = mix(mat_roughness, 0.16, moisture * moisture);
+    }
+    float surface_specular = mix(0.12, 0.78, moisture);
+
+    // 1. Lush Emerald Meadow Grass on Upward-Facing Natural Topsoil (Continuous Flora Turf Slider)
     if (v_normal.y > 0.7 && has_grass_turf && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         vec3 grass_warm_high = vec3(0.28, 0.62, 0.15); // Law X Warm +H highlight
         vec3 grass_cool_mid  = vec3(0.18, 0.50, 0.12);
         vec3 grass_cool_shad = vec3(0.10, 0.34, 0.08); // Law X Cool -H shadow
         float grass_noise = fract(sin(dot(floor(v_world_position.xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
-        base_color = mix(grass_cool_mid, (grass_noise > 0.5 ? grass_warm_high : grass_cool_shad), abs(grass_noise - 0.5) * 1.4);
+        vec3 lush_grass = mix(grass_cool_mid, (grass_noise > 0.5 ? grass_warm_high : grass_cool_shad), abs(grass_noise - 0.5) * 1.4);
+        
+        // Continuous S-curve blend: bare soil (0.0) -> sprouts (0.3) -> lush turf (1.0)
+        float turf_weight = smoothstep(0.08, 0.65, flora_growth);
+        base_color = mix(base_color, lush_grass, turf_weight);
     }
-    // 2. Minecraft-Style Grass Side Fringe ONLY on the topmost exposed soil block (has_grass_turf == true);
-    //    buried dirt blocks underneath other blocks render as pure earthy brown soil!
+    // 1b. Non-Turf Top Soil (Uncovered buried dirt, excavated trenches, mud silt paths)
+    else if (v_normal.y > 0.7 && is_soil && !is_wood && !is_adamantine && !is_bioluminescent) {
+        float dirt_clod = fract(sin(dot(floor(v_world_position * 4.0), vec3(19.1, 47.3, 83.7))) * 43758.5453);
+        if (is_clay) {
+            base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.82, 0.52, 0.36), dirt_clod);
+            mat_roughness = 0.65;
+        } else if (is_peat) {
+            base_color = mix(vec3(0.24, 0.18, 0.12), vec3(0.38, 0.30, 0.20), dirt_clod);
+            mat_roughness = 0.92;
+        } else {
+            base_color *= (0.88 + dirt_clod * 0.22);
+        }
+    }
+    // 2. Minecraft-Style Grass Side Fringe ONLY on the topmost exposed soil block when top turf is active
     else if (abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean) {
         float local_y = fract(v_world_position.y);
-        if (has_grass_turf && local_y > 0.80 && v_world_position.y <= u_slice_y - 0.05) {
+        if (has_grass_turf && flora_growth > 0.20 && local_y > 0.80 && v_world_position.y <= u_slice_y - 0.05) {
             vec3 fringe_grass = vec3(0.18, 0.48, 0.12);
-            base_color = mix(base_color, fringe_grass, 0.88);
+            float fringe_weight = smoothstep(0.20, 0.70, flora_growth);
+            base_color = mix(base_color, fringe_grass, 0.88 * fringe_weight);
         } else if (is_soil) {
             // Pure buried dirt / loam / clay / peat micro-clod texture (NO rock strata or grass fringe on buried dirt!)
             float dirt_clod = fract(sin(dot(floor(v_world_position * 4.0), vec3(19.1, 47.3, 83.7))) * 43758.5453);
@@ -135,7 +176,7 @@ void fragment() {
                 base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.82, 0.52, 0.36), shear * 0.6 + dirt_clod * 0.4);
                 mat_roughness = 0.65;
             } else if (is_peat) {
-                base_color = mix(vec3(0.16, 0.12, 0.10), vec3(0.38, 0.30, 0.20), dirt_clod);
+                base_color = mix(vec3(0.24, 0.18, 0.12), vec3(0.38, 0.30, 0.20), dirt_clod);
                 mat_roughness = 0.92;
             } else {
                 base_color *= (0.88 + dirt_clod * 0.22);
@@ -192,13 +233,15 @@ void fragment() {
     vec2 edge_dist = min(block_uv, 1.0 - block_uv);
     float min_edge = min(edge_dist.x, edge_dist.y);
 
-    // 1. Crisp Outer Grout Seam (Delineates every individual 1x1 block)
+    // 1. Crisp Outer Grout Seam (Delineates crafted masonry/timber bricks; subtle/absent on natural soil & rock)
     float grout = smoothstep(0.0, 0.045, min_edge);
-    base_color *= mix(0.68, 1.0, grout);
+    float grout_strength = (is_wood || is_adamantine) ? 0.68 : (is_soil ? 0.95 : mix(0.88, 1.0, 1.0 - grid_line_intensity));
+    base_color *= mix(grout_strength, 1.0, grout);
 
     // 2. Tactile Chamfer Bevel: Directional edge shading gives 3D depth to flat block faces
     float bevel_shade = smoothstep(0.045, 0.16, min_edge);
-    float bevel = mix(0.82, 1.0, bevel_shade);
+    float bevel_strength = (is_soil) ? 0.95 : 0.88;
+    float bevel = mix(bevel_strength, 1.0, bevel_shade);
     base_color *= bevel;
 
     // 3. Natural Geological Rock Joint Striations on Cliff Faces
@@ -229,4 +272,5 @@ void fragment() {
     // Physical material surface response
     ROUGHNESS = mat_roughness;
     METALLIC = mat_metallic;
+    SPECULAR = surface_specular;
 }

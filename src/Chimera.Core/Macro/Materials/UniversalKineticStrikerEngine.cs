@@ -223,6 +223,34 @@ public static class UniversalKineticStrikerEngine
     }
 
     /// <summary>
+    /// Number of tool strikes required to excavate a full 1 m^3 voxel, derived continuously from the target
+    /// shear fracture strength: N = 1 + log2(1 + tau_fracture / 100 kPa). Soil ~2.6, granite ~6.6, iron ~13.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float CalculateMacroVoxelStrikeCount(in RawMaterialProperties target)
+    {
+        float fracture = MathF.Max(1.0f, target.ShearFracture);
+        return 1.0f + MathF.Log2(1.0f + fracture / 100.0f);
+    }
+
+    /// <summary>
+    /// Shear-threshold modifier that scales a material's point-contact fracture tensor up to the macroscopic
+    /// 1 m^3 block scale, so that a striker tip shattering a few mm^2 of rock only removes the full voxel after
+    /// <see cref="CalculateMacroVoxelStrikeCount"/> plastic strikes (each dealing 0.5 * tau_applied).
+    /// Feed the result into <c>VoxelWorld.MineVoxelWithStriker(..., shearThresholdModifier)</c>.
+    /// </summary>
+    public static float CalculateMacroVoxelFractureModifier(in StrikerGeometry striker, in RawMaterialProperties target)
+    {
+        var referencePickaxe = StrikerGeometry.CreatePickaxe();
+        float dt = CalculateContactDurationSeconds(in referencePickaxe, in target);
+        float refApplied = CalculateShearStressKpa(in referencePickaxe, dt);
+        float strikes = CalculateMacroVoxelStrikeCount(in target);
+        float fracture = MathF.Max(1.0f, target.ShearFracture);
+        // effectiveFracture = strikes * perStrikeDamage of reference pickaxe, so sharper/faster tools mine faster
+        return MathF.Max(1.0f, (strikes * 0.5f * refApplied) / fracture);
+    }
+
+    /// <summary>
     /// Evaluates mining voxel excavation against a target material using the universal shear stress equation:
     /// tau = (momentum * sharpness) / (area * dt).
     /// If tau >= ShearFracture, the voxel fractures and is cleanly excavated.
@@ -236,7 +264,8 @@ public static class UniversalKineticStrikerEngine
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
         float dt = 0.0f,
-        byte mudSiltLevel = 0)
+        byte mudSiltLevel = 0,
+        float macroWorkScale = 1.0f)
     {
         float effectiveDt = dt > 0.0f ? dt : CalculateContactDurationSeconds(in striker, in targetMaterial);
         float appliedShearKpa = CalculateShearStressKpa(in striker, effectiveDt);
@@ -260,7 +289,8 @@ public static class UniversalKineticStrikerEngine
             ? targetMaterial.ShearYield
             : targetMaterial.ShearFracture * 0.5f;
         float maxYieldBound = MathF.Max(1.0f, effectiveFracture - 0.1f);
-        float effectiveYield = Math.Clamp(rawYield * fractureMod, 1.0f, maxYieldBound);
+        float yieldScale = MathF.Min(1.0f, fractureMod);
+        float effectiveYield = Math.Clamp(rawYield * yieldScale, 1.0f, maxYieldBound);
 
         if (appliedShearKpa < effectiveYield)
         {
@@ -270,20 +300,22 @@ public static class UniversalKineticStrikerEngine
                 strikeType: DfStrikeResultType.Deflected,
                 appliedShearStressKpa: appliedShearKpa,
                 effectiveShearFractureKpa: effectiveFracture,
-                excavationProgress: Math.Clamp(priorAccumulatedDamage / effectiveFracture, 0.0f, 0.99f),
+                excavationProgress: Math.Clamp(priorAccumulatedDamage / (effectiveFracture * MathF.Max(1.0f, macroWorkScale)), 0.0f, 0.99f),
                 damageDealt: kineticEnergy * 0.05f,
                 transferredMomentum: momentum * 0.15f,
                 kineticEnergyJoules: kineticEnergy
             );
         }
 
-        if (appliedShearKpa < effectiveFracture)
+        if (appliedShearKpa < effectiveFracture || macroWorkScale > 1.0f)
         {
-            // Plastic deformation: chisel/pick chipped rock surface; progress accumulates
-            float stressDelta = effectiveFracture - effectiveYield;
+            // Plastic deformation: chisel/pick chipped rock surface; progress accumulates.
+            // macroWorkScale > 1 enlarges the fracture work budget to the full 1 m^3 voxel (yield is NOT scaled),
+            // so even a point-contact shatter only removes a chip per strike.
+            float workBudget = effectiveFracture * MathF.Max(1.0f, macroWorkScale);
             float strikeDamage = appliedShearKpa * 0.5f;
             float totalDamage = priorAccumulatedDamage + strikeDamage;
-            float overallProgress = totalDamage / effectiveFracture;
+            float overallProgress = totalDamage / workBudget;
 
             bool reachedFracture = overallProgress >= 1.0f;
             return new VoxelExcavationOutcome(
@@ -320,10 +352,11 @@ public static class UniversalKineticStrikerEngine
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
         float dt = 0.0f,
-        byte mudSiltLevel = 0)
+        byte mudSiltLevel = 0,
+        float macroWorkScale = 1.0f)
     {
         var tensor = targetMaterial.ToDfMaterialTensor();
-        return EvaluateVoxelExcavation(in striker, in tensor, priorAccumulatedDamage, shearThresholdModifier, dt, mudSiltLevel);
+        return EvaluateVoxelExcavation(in striker, in tensor, priorAccumulatedDamage, shearThresholdModifier, dt, mudSiltLevel, macroWorkScale);
     }
 
     /// <summary>
@@ -335,7 +368,8 @@ public static class UniversalKineticStrikerEngine
         float priorAccumulatedDamage = 0.0f,
         float shearThresholdModifier = 1.0f,
         float dt = 0.0f,
-        byte mudSiltLevel = 0)
+        byte mudSiltLevel = 0,
+        float macroWorkScale = 1.0f)
     {
         if (materialId == MaterialId.None)
         {
@@ -343,7 +377,7 @@ public static class UniversalKineticStrikerEngine
         }
 
         var props = MaterialRegistry.GetProperties(materialId);
-        return EvaluateVoxelExcavation(in striker, in props, priorAccumulatedDamage, shearThresholdModifier, dt, mudSiltLevel);
+        return EvaluateVoxelExcavation(in striker, in props, priorAccumulatedDamage, shearThresholdModifier, dt, mudSiltLevel, macroWorkScale);
     }
 
     /// <summary>

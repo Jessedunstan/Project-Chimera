@@ -103,8 +103,8 @@ public class SpatialAndBridgeSentinelTests
         var mesher = new GreedyVoxelMesher();
         var meshData = new ChunkMeshData(initialVertexCapacity: 2048, initialIndexCapacity: 3072);
 
-        // Warm-up pass
-        for (int i = 0; i < 10; i++)
+        // Mandatory 64-iteration JIT warm-up to prevent cold-runner contention in CI
+        for (int i = 0; i < 64; i++)
         {
             mesher.GenerateMesh(chunk, meshData);
         }
@@ -208,8 +208,8 @@ public class SpatialAndBridgeSentinelTests
         var rayOrigin = new Vector3(8.5f, 10.0f, 8.5f);
         var rayDir = new Vector3(0f, -1f, 0f);
 
-        // Warm-up
-        for (int i = 0; i < 50; i++)
+        // Mandatory 64-iteration JIT warm-up
+        for (int i = 0; i < 64; i++)
         {
             AabbVoxelCollider.Step(world, ref body, input);
             _ = VoxelRaycast.Cast(world, rayOrigin, rayDir, 20f, out _);

@@ -195,6 +195,21 @@ if /i "%KEY%"=="18_micro_seismic_acoustics" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat"
     exit /b 0
 )
+if /i "%KEY%"=="19_dwarven_forge" (
+    echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="dwarven_forge" (
+    echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="14_dwarven_forge" (
+    echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="foundry" (
     echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"

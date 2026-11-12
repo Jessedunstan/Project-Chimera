@@ -56,11 +56,17 @@ public partial class MinecraftCommandChat : Control
     private static readonly List<CommandDescriptor> MasterCommands = new()
     {
         // 🌍 World & Geology
-        new("/seed", "/seed", "Inspect procedural world seed and stratigraphy", "🌍 World & Geology"),
+        new("/seed", "/seed [number|text]", "Inspect or switch procedural world seed across 64-bit space", "🌍 World & Geology", "/seed 1337"),
+        new("/formation", "/formation <lake|canyon|cavern|aquifer|caldera|spire>", "Teleport to authentic geological formation in Seed 1337UL", "🌍 World & Geology", "/formation lake"),
         new("/macro", "/macro", "Inspect Continentalness, Erosion, and Relief noise", "🌍 World & Geology"),
         new("/slice", "/slice <height>", "Set Dwarf Fortress Z-level slicing cutaway plane", "🌍 World & Geology", "/slice 64"),
         new("/spillway", "/spillway", "Highlight depression lake saddle pass spillway breach", "🌍 World & Geology"),
         new("/time", "/time <day|noon|sunset|night>", "Advance world sun angle and day/night cycle", "🌍 World & Geology", "/time noon"),
+
+        // 🧪 Proving Ground Scenarios (Design Lab)
+        new("/scenario", "/scenario <01..15>", "Switch active 3D Proving Ground in infinite real-seed world", "🧪 Proving Grounds", "/scenario 01_hydrology"),
+        new("/dam", "/dam", "Spawn/reset authentic dual-material dam across gorge lake outflow", "🧪 Proving Grounds"),
+        new("/breach", "/breach", "Mine breach channel through dam to trigger continuous lake flood", "🧪 Proving Grounds"),
 
         // 🌊 Hydrology & Fluids
         new("/surge", "/surge", "Trigger pressurized aquifer reservoir breach surge", "🌊 Hydrology & Fluids"),

@@ -7,10 +7,11 @@ using Chimera.Core.Presentation;
 namespace Chimera.Staging.AssetStudio.SplattingAvatar;
 
 /// <summary>
-/// 2D-to-3D Micro-Voxel Extruder & Pixel Art Sculptor.
+/// 2D-to-3D Volumetric Distance-Field Micro-Voxel Extruder & Pixel Art Sculptor.
 /// Strictly enforces Law X (Pixel-Theory, Hue-Shifted Color Ramps, and 3:1 Edge-to-Plane Contrast).
-/// Ingests 32x32 pixel art textures and extrudes them into discrete 3D micro-voxel volumes.
-/// Applies edge beveling with warm (+H) highlights on upper-left edges and cool (-H) shadows on lower-right edges.
+/// Ingests 32x32 pixel art textures (0xAARRGGBB) and sculpts them into contoured 3D micro-voxel volumes:
+/// - Computes Euclidean/Chamfer distance-from-silhouette-edge to taper cutting edges and swell interior cores.
+/// - Applies warm (+H) highlights on upper-left bevels and cool (-H) shadows on lower-right bevels.
 /// </summary>
 public static class MicroVoxelExtruder
 {
@@ -18,14 +19,35 @@ public static class MicroVoxelExtruder
     public const float MinContrastRatio = 3.0f;          // WCAG 3:1 minimum edge-to-plane luminance contrast
 
     /// <summary>
+    /// Unpacks 0xAARRGGBB into normalized [0..1] components.
+    /// </summary>
+    public static void UnpackRgba(uint rgba, out float r, out float g, out float b, out float a)
+    {
+        a = ((rgba >> 24) & 0xFF) / 255f;
+        r = ((rgba >> 16) & 0xFF) / 255f;
+        g = ((rgba >> 8) & 0xFF) / 255f;
+        b = (rgba & 0xFF) / 255f;
+    }
+
+    /// <summary>
+    /// Packs normalized [0..1] components into Chimera standard 0xAARRGGBB.
+    /// </summary>
+    public static uint PackRgba(float r, float g, float b, float a = 1.0f)
+    {
+        byte ba = (byte)Math.Clamp((int)(a * 255f + 0.5f), 0, 255);
+        byte br = (byte)Math.Clamp((int)(r * 255f + 0.5f), 0, 255);
+        byte bg = (byte)Math.Clamp((int)(g * 255f + 0.5f), 0, 255);
+        byte bb = (byte)Math.Clamp((int)(b * 255f + 0.5f), 0, 255);
+        return ((uint)ba << 24) | ((uint)br << 16) | ((uint)bg << 8) | bb;
+    }
+
+    /// <summary>
     /// Calculates relative luminance according to sRGB WCAG 2.1 standard:
     /// Y = 0.2126 * R + 0.7152 * G + 0.0722 * B
     /// </summary>
     public static float CalculateRelativeLuminance(uint rgba)
     {
-        float r = ((rgba >> 24) & 0xFF) / 255f;
-        float g = ((rgba >> 16) & 0xFF) / 255f;
-        float b = ((rgba >> 8) & 0xFF) / 255f;
+        UnpackRgba(rgba, out float r, out float g, out float b, out _);
 
         r = r <= 0.03928f ? r / 12.92f : MathF.Pow((r + 0.055f) / 1.055f, 2.4f);
         g = g <= 0.03928f ? g / 12.92f : MathF.Pow((g + 0.055f) / 1.055f, 2.4f);
@@ -55,24 +77,24 @@ public static class MicroVoxelExtruder
     /// </summary>
     public static uint ComputeWarmHighlight(uint baseRgba)
     {
-        float r = ((baseRgba >> 24) & 0xFF) / 255f;
-        float g = ((baseRgba >> 16) & 0xFF) / 255f;
-        float b = ((baseRgba >> 8) & 0xFF) / 255f;
-        float a = ((baseRgba & 0xFF)) / 255f;
+        UnpackRgba(baseRgba, out float r, out float g, out float b, out float a);
 
         // Shift toward warm golden/sky (increase R and G faster than B)
         float boost = 1.85f;
-        float hr = MathF.Min(1.0f, r * boost + 0.25f);
-        float hg = MathF.Min(1.0f, g * boost + 0.22f);
-        float hb = MathF.Min(1.0f, b * (boost * 0.85f) + 0.15f);
+        float hr = MathF.Min(1.0f, r * boost + 0.28f);
+        float hg = MathF.Min(1.0f, g * boost + 0.25f);
+        float hb = MathF.Min(1.0f, b * (boost * 0.85f) + 0.18f);
 
         uint highlight = PackRgba(hr, hg, hb, a);
 
-        // Verify contrast ratio
         if (CalculateContrastRatio(highlight, baseRgba) < MinContrastRatio)
         {
-            // Push to maximum high-contrast specular edge
-            highlight = PackRgba(MathF.Min(1.0f, hr + 0.3f), MathF.Min(1.0f, hg + 0.3f), MathF.Min(1.0f, hb + 0.3f), a);
+            highlight = PackRgba(MathF.Min(1.0f, hr + 0.35f), MathF.Min(1.0f, hg + 0.35f), MathF.Min(1.0f, hb + 0.35f), a);
+        }
+
+        if (CalculateContrastRatio(highlight, baseRgba) < MinContrastRatio)
+        {
+            highlight = PackRgba(1.0f, 0.99f, 0.96f, a);
         }
 
         return highlight;
@@ -84,39 +106,35 @@ public static class MicroVoxelExtruder
     /// </summary>
     public static uint ComputeCoolShadow(uint baseRgba)
     {
-        float r = ((baseRgba >> 24) & 0xFF) / 255f;
-        float g = ((baseRgba >> 16) & 0xFF) / 255f;
-        float b = ((baseRgba >> 8) & 0xFF) / 255f;
-        float a = ((baseRgba & 0xFF)) / 255f;
+        UnpackRgba(baseRgba, out float r, out float g, out float b, out float a);
 
         // Shift toward cool slate/blue-violet (attenuate R and G faster, retain ambient blue)
-        float factor = 0.30f;
+        float factor = 0.26f;
         float sr = r * factor;
         float sg = g * factor;
-        float sb = MathF.Min(1.0f, b * (factor * 1.35f) + 0.05f);
+        float sb = MathF.Min(1.0f, b * (factor * 1.25f) + 0.02f);
 
         uint shadow = PackRgba(sr, sg, sb, a);
 
-        // Verify contrast ratio
         if (CalculateContrastRatio(baseRgba, shadow) < MinContrastRatio)
         {
-            shadow = PackRgba(sr * 0.5f, sg * 0.5f, sb * 0.6f, a);
+            shadow = PackRgba(sr * 0.35f, sg * 0.35f, sb * 0.45f, a);
+        }
+
+        if (CalculateContrastRatio(baseRgba, shadow) < MinContrastRatio)
+        {
+            shadow = PackRgba(0.02f, 0.02f, 0.04f, a);
         }
 
         return shadow;
     }
 
-    public static uint PackRgba(float r, float g, float b, float a)
-    {
-        byte br = (byte)Math.Clamp((int)(r * 255f), 0, 255);
-        byte bg = (byte)Math.Clamp((int)(g * 255f), 0, 255);
-        byte bb = (byte)Math.Clamp((int)(b * 255f), 0, 255);
-        byte ba = (byte)Math.Clamp((int)(a * 255f), 0, 255);
-        return ((uint)br << 24) | ((uint)bg << 16) | ((uint)bb << 8) | ba;
-    }
+    private static bool IsOpaque(uint pixel) =>
+        ((pixel >> 24) & 0xFF) >= 32;
 
     /// <summary>
-    /// Extrudes a 32x32 RGBA pixel grid into a 3D micro-voxel geometry array with depth layers and edge beveling.
+    /// Extrudes a 32x32 RGBA pixel grid into a contoured 3D micro-voxel geometry array
+    /// using distance-field edge tapering and luminance relief.
     /// </summary>
     public static ToolMicroVoxel[] ExtrudePixelGrid(
         uint[,] pixels32x32,
@@ -126,57 +144,104 @@ public static class MicroVoxelExtruder
     {
         int width = pixels32x32.GetLength(0);
         int height = pixels32x32.GetLength(1);
+        int baseDepth = Math.Max(1, depthLayers);
 
-        var voxels = new List<ToolMicroVoxel>(width * height * depthLayers);
+        // 1. Compute 2D Manhattan Distance Transform from silhouette boundary
+        int[,] distField = new int[width, height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                distField[x, y] = IsOpaque(pixels32x32[x, y]) ? 99 : 0;
+            }
+        }
+
+        // Forward pass
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (distField[x, y] == 0) continue;
+                int d = 1;
+                int top = y > 0 ? distField[x, y - 1] : 0;
+                int left = x > 0 ? distField[x - 1, y] : 0;
+                d = Math.Min(top, left) + 1;
+                distField[x, y] = d;
+            }
+        }
+
+        // Backward pass
+        for (int y = height - 1; y >= 0; y--)
+        {
+            for (int x = width - 1; x >= 0; x--)
+            {
+                if (distField[x, y] == 0) continue;
+                int bottom = y < height - 1 ? distField[x, y + 1] : 0;
+                int right = x < width - 1 ? distField[x + 1, y] : 0;
+                int d = Math.Min(bottom, right) + 1;
+                if (d < distField[x, y])
+                    distField[x, y] = d;
+            }
+        }
+
+        var voxels = new List<ToolMicroVoxel>(width * height * (baseDepth + 2));
         float halfW = (width * voxelSize) * 0.5f;
         float halfH = (height * voxelSize) * 0.5f;
-        float halfD = (depthLayers * voxelSize) * 0.5f;
 
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
             {
-                uint pixel = pixels32x32[x, y];
-                byte alpha = (byte)(pixel & 0xFF);
-                if (alpha < 32)
+                int dist = distField[x, y];
+                if (dist == 0)
                     continue; // Skip transparent background
 
-                // Check 4-neighbor connectivity to detect edges
-                bool hasTop = y > 0 && ((pixels32x32[x, y - 1] & 0xFF) >= 32);
-                bool hasBottom = y < height - 1 && ((pixels32x32[x, y + 1] & 0xFF) >= 32);
-                bool hasLeft = x > 0 && ((pixels32x32[x - 1, y] & 0xFF) >= 32);
-                bool hasRight = x < width - 1 && ((pixels32x32[x + 1, y] & 0xFF) >= 32);
+                uint pixel = pixels32x32[x, y];
+
+                // Check 4-neighbor connectivity to detect silhouette edges
+                bool hasTop = y > 0 && distField[x, y - 1] > 0;
+                bool hasBottom = y < height - 1 && distField[x, y + 1] > 0;
+                bool hasLeft = x > 0 && distField[x - 1, y] > 0;
+                bool hasRight = x < width - 1 && distField[x + 1, y] > 0;
 
                 bool isTopLeftEdge = (!hasTop || !hasLeft);
                 bool isBottomRightEdge = (!hasBottom || !hasRight);
 
-                uint baseColor = pixel;
-
-                // Extrude across depth Z
-                for (int z = 0; z < depthLayers; z++)
+                // Determine volumetric layer count at (x, y) via Distance-Field + Luminance relief
+                float lum = CalculateRelativeLuminance(pixel);
+                int localLayers = baseDepth;
+                if (baseDepth >= 2)
                 {
-                    uint voxelColor = baseColor;
+                    if (dist == 1)
+                    {
+                        // Razor tapered bevel along exterior silhouette
+                        localLayers = Math.Max(1, baseDepth - 1);
+                    }
+                    else if (dist >= 3 && lum > 0.35f)
+                    {
+                        // Swell interior central spine/fuller/dome
+                        localLayers = baseDepth + 1;
+                    }
+                }
+
+                float localHalfD = (localLayers * voxelSize) * 0.5f;
+                float posX = (x * voxelSize) - halfW + (voxelSize * 0.5f);
+                float posY = ((height - 1 - y) * voxelSize) - halfH + (voxelSize * 0.5f);
+
+                for (int z = 0; z < localLayers; z++)
+                {
+                    uint voxelColor = pixel;
                     byte flags = 0;
 
-                    // Apply edge beveling on exterior faces
-                    if (z == 0 || z == depthLayers - 1)
+                    if (dist == 1)
                     {
                         if (isTopLeftEdge)
                         {
-                            voxelColor = ComputeWarmHighlight(baseColor);
                             flags |= 0x02; // IsSharpenedFacet
-                        }
-                        else if (isBottomRightEdge)
-                        {
-                            voxelColor = ComputeCoolShadow(baseColor);
                         }
                     }
 
-                    // Position centered around origin
-                    float posX = (x * voxelSize) - halfW + (voxelSize * 0.5f);
-                    // Y axis is inverted in 2D image coordinates (0 at top) -> 3D Y up
-                    float posY = ((height - 1 - y) * voxelSize) - halfH + (voxelSize * 0.5f);
-                    float posZ = (z * voxelSize) - halfD + (voxelSize * 0.5f);
+                    float posZ = (z * voxelSize) - localHalfD + (voxelSize * 0.5f);
 
                     voxels.Add(new ToolMicroVoxel(
                         new Vector3(posX, posY, posZ),

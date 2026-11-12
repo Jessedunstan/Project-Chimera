@@ -396,12 +396,12 @@ public class NaturalHazardSensingTests
     public void BurrowingSpecies_InFlood_ExcavatesInvertedUBend_CreatesSafeAirPocket()
     {
         var world = new VoxelWorld();
-        // Create solid loam ground at Y=0..14, air above
+        // Create deep alluvial soil hill at Y=0..18, giving solid airtight ceiling above the elevated chamber
         for (int x = -10; x <= 10; x++)
         {
             for (int z = -10; z <= 10; z++)
             {
-                for (int y = 0; y <= 14; y++)
+                for (int y = 0; y <= 18; y++)
                 {
                     world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam, 293));
                 }
@@ -426,8 +426,9 @@ public class NaturalHazardSensingTests
         var relationship = new StagingRelationship();
         var territory = new TerritoryGrid(16, 16);
 
-        // Step simulation ticks to advance emergency burrow excavation
-        for (ulong tick = 1; tick <= 30; tick++)
+        // Step simulation ticks to advance emergency multi-tick kinetic burrow excavation
+        // DF TEST: Realistic claw work requires ~250-350 ticks to carve inverted U-bend tunnel & vaulted chamber
+        for (ulong tick = 1; tick <= 350; tick++)
         {
             badger.StepMicroTickWithDisasters(
                 tick,
@@ -443,7 +444,7 @@ public class NaturalHazardSensingTests
 
         // Burrow must have transitioned to OccupyingAirPocket
         Assert.Equal(UBendBurrowPhase.OccupyingAirPocket, badger.ActiveBurrow.Phase);
-        Assert.True(badger.ActiveBurrow.IsAirPocketSealed, "Dome ceiling must be sealed by unbroken solid bedrock");
+        Assert.True(badger.ActiveBurrow.IsAirPocketSealed, "Dome ceiling must be sealed by unbroken solid soil/bedrock");
 
         // External water rises to Y=14 (completely submerging the entrance at Y=10)
         float floodWaterY = 14.0f;
@@ -505,5 +506,68 @@ public class NaturalHazardSensingTests
 
         // Dam is breached
         Assert.True(world.GetVoxel(0, 21, -10).IsAir);
+    }
+
+    [Fact]
+    public void DfTest_AnimalClaws_DeflectOffSolidGranite_CannotExcavateRock()
+    {
+        var world = new VoxelWorld();
+        // Solid granite substrate at target
+        world.SetVoxel(0, 9, 0, Voxel.CreateSolid(MaterialId.RockGranite, 293));
+
+        var burrow = InvertedUBendBurrow.CreatePlan(new Vector3(0, 10, 0), new Vector3(1, 0, 0));
+        var claw = StrikerGeometry.CreateNaturalClaw(massKg: 0.45f, velocityMs: 14.0f, tipAreaMm2: 2.0f, sharpnessRatio: 0.90f);
+
+        // Claws strike solid granite
+        bool excavated = burrow.StepExcavation(world, new Vector3(1, 0, 0), in claw, out bool fractured, out _);
+
+        Assert.False(excavated, "DF TEST: Animals cannot dig through solid stone");
+        Assert.False(fractured, "Stone must not fracture from natural claws");
+        Assert.Equal(UBendBurrowPhase.DeflectedByStone, burrow.Phase);
+        Assert.True(world.GetVoxel(0, 9, 0).IsSolid, "Granite must remain unbroken solid block");
+    }
+
+    [Fact]
+    public void DfTest_AnimalClaws_DigSoilLoam_OverMultiTickKineticProgress()
+    {
+        var world = new VoxelWorld();
+        // Diggable soil loam at target
+        world.SetVoxel(0, 9, 0, Voxel.CreateSolid(MaterialId.SoilLoam, 293));
+
+        var burrow = InvertedUBendBurrow.CreatePlan(new Vector3(0, 10, 0), new Vector3(1, 0, 0));
+        var claw = StrikerGeometry.CreateNaturalClaw(massKg: 0.45f, velocityMs: 14.0f, tipAreaMm2: 2.0f, sharpnessRatio: 0.90f);
+
+        int ticksToFracture = 0;
+        bool fractured = false;
+
+        // DF TEST: Must take multiple sustained ticks of physical claw work, not instant deletion!
+        for (int t = 1; t <= 60; t++)
+        {
+            burrow.StepExcavation(world, new Vector3(1, 0, 0), in claw, out fractured, out _);
+            if (fractured)
+            {
+                ticksToFracture = t;
+                break;
+            }
+        }
+
+        Assert.True(fractured, "Soil loam must eventually fracture under sustained claw scratching");
+        Assert.True(ticksToFracture >= 10, $"DF TEST: Excavation must require sustained work (took {ticksToFracture} ticks)");
+        Assert.True(world.GetVoxel(0, 9, 0).IsAir, "Excavated block must become Air");
+    }
+
+    [Fact]
+    public void DfTest_InvertedUBend_ChamberFloorElevatedAboveSiphon_WithAirtightRoof()
+    {
+        var entrance = new Vector3(4, 11, 4);
+        var dir = new Vector3(1, 0, 0);
+        var burrow = InvertedUBendBurrow.CreatePlan(entrance, dir);
+
+        // Siphon low must be lower than entrance (drops down)
+        Assert.True(burrow.SiphonLowPos.Y < burrow.EntrancePos.Y, "Siphon low must be lower than entrance");
+
+        // Chamber floor must be elevated above siphon low (Pascal diving bell principle)
+        Assert.True(burrow.AirPocketDomePos.Y > burrow.SiphonLowPos.Y, "Chamber must be elevated above siphon low");
+        Assert.Equal(burrow.EntrancePos.Y, burrow.AirPocketDomePos.Y);
     }
 }

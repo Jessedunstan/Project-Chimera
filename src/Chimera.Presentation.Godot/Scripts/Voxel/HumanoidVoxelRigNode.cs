@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Chimera.Core.Presentation;
+using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Fantasy;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
 using GBasis = Godot.Basis;
@@ -541,5 +543,147 @@ public partial class HumanoidVoxelRigNode : Node3D
                 _headMaterial.EmissionEnabled = false;
             }
         }
+    }
+
+    private Node3D? _runicGraftAttachmentRoot;
+    private Label3D? _runicAlchemyBanner;
+
+    /// <summary>
+    /// Equips a visible Runic Prosthetic Graft (<see cref="RunicAugmentationRegistry"/>) and
+    /// active Alchemical Draught (<see cref="FantasyAlchemicalRegistry"/>) onto the 3D humanoid rig.
+    /// </summary>
+    public void ApplyRunicGraftAndAlchemy(
+        RunicAugmentationKind graftKind,
+        FantasySubstanceKind substanceKind,
+        float plasmaConcentration = 0.75f)
+    {
+        var graftDef = RunicAugmentationRegistry.GetDef(graftKind);
+        var alchDef = FantasyAlchemicalRegistry.GetDef(substanceKind);
+
+        _runicGraftAttachmentRoot?.QueueFree();
+        _runicGraftAttachmentRoot = new Node3D { Name = "RunicGraftAttachments" };
+        AddChild(_runicGraftAttachmentRoot);
+
+        var brassMat = new StandardMaterial3D
+        {
+            AlbedoColor = new GColor(0.88f, 0.68f, 0.22f),
+            Metallic = 0.85f,
+            Roughness = 0.25f
+        };
+        var mythrilRuneMat = new StandardMaterial3D
+        {
+            AlbedoColor = new GColor(0.35f, 0.88f, 1.0f),
+            Metallic = 0.90f,
+            Roughness = 0.15f,
+            EmissionEnabled = true,
+            Emission = new GColor(0.20f, 0.75f, 1.0f),
+            EmissionEnergyMultiplier = 1.8f
+        };
+        var dragonJewelMat = new StandardMaterial3D
+        {
+            AlbedoColor = new GColor(1.0f, 0.28f, 0.12f),
+            EmissionEnabled = true,
+            Emission = new GColor(1.0f, 0.35f, 0.08f),
+            EmissionEnergyMultiplier = 2.6f
+        };
+
+        // 1. Dwarven Clockwork Arm / Arcane Golem Arm on RightArm
+        if (_rightArmMesh != null && (graftKind == RunicAugmentationKind.DwarvenClockworkArm || graftKind == RunicAugmentationKind.ArcaneGolemArm))
+        {
+            _rightArmMesh.MaterialOverride = brassMat;
+            var cuff = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new GVector3(0.26f, 0.18f, 0.30f) },
+                Position = new GVector3(0.35f, 1.15f, 0.0f),
+                MaterialOverride = mythrilRuneMat
+            };
+            _runicGraftAttachmentRoot.AddChild(cuff);
+        }
+
+        // 2. Mythril Runic Spine dorsal vertebral brace on Torso
+        if (_torsoMesh != null)
+        {
+            for (int v = 0; v < 4; v++)
+            {
+                var vertebra = new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new GVector3(0.14f, 0.10f, 0.12f) },
+                    Position = new GVector3(0.0f, 0.75f + v * 0.15f, -0.18f),
+                    MaterialOverride = mythrilRuneMat
+                };
+                _runicGraftAttachmentRoot.AddChild(vertebra);
+            }
+        }
+
+        // 3. Faceted Dragon-Eye Jewel socketed in Left Eye
+        if (_headMesh != null)
+        {
+            var jewel = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new GVector3(0.10f, 0.08f, 0.08f) },
+                Position = new GVector3(-0.11f, 1.62f, 0.25f),
+                MaterialOverride = dragonJewelMat
+            };
+            _runicGraftAttachmentRoot.AddChild(jewel);
+        }
+
+        // 4. Surgical Operating Table, Apothecary Flask Bench & Ballistic Cinder Flask Arc
+        var surgeryEngine = new AlchemicalFlaskAndSurgeryEngine();
+        surgeryEngine.BeginSurgicalGraft(201UL, 202UL, graftKind, substanceKind);
+        for (int s = 0; s < 180; s++) surgeryEngine.StepSurgery(1.5f);
+        surgeryEngine.ThrowFlask(AlchemicalFlaskKind.CinderFlask, new System.Numerics.Vector3(0, 1.5f, 0), new System.Numerics.Vector3(3.5f, 2.0f, 0));
+
+        var stoneSlabMat = new StandardMaterial3D { AlbedoColor = new GColor(0.42f, 0.44f, 0.48f), Roughness = 0.8f };
+        var firefoamMat = new StandardMaterial3D
+        {
+            AlbedoColor = new GColor(0.25f, 0.95f, 0.88f),
+            EmissionEnabled = true,
+            Emission = new GColor(0.18f, 0.85f, 0.78f),
+            EmissionEnergyMultiplier = 2.2f
+        };
+
+        var surgeryTable = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new GVector3(0.85f, 0.55f, 1.45f) },
+            Position = new GVector3(-0.95f, 0.28f, 0.0f),
+            MaterialOverride = stoneSlabMat
+        };
+        _runicGraftAttachmentRoot.AddChild(surgeryTable);
+
+        // Glowing Cinder & Firefoam Flasks on the Apothecary tray
+        var cinderFlask = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new GVector3(0.18f, 0.26f, 0.18f) },
+            Position = new GVector3(-0.80f, 0.68f, -0.35f),
+            MaterialOverride = dragonJewelMat
+        };
+        _runicGraftAttachmentRoot.AddChild(cinderFlask);
+
+        var foamFlask = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new GVector3(0.18f, 0.26f, 0.18f) },
+            Position = new GVector3(-1.08f, 0.68f, -0.10f),
+            MaterialOverride = firefoamMat
+        };
+        _runicGraftAttachmentRoot.AddChild(foamFlask);
+
+        // 5. Floating Runic, Surgical Theatre & Pharmacokinetic HUD Banner
+        if (_runicAlchemyBanner == null)
+        {
+            _runicAlchemyBanner = new Label3D
+            {
+                Position = new GVector3(0.0f, 2.25f, 0.0f),
+                PixelSize = 0.0072f,
+                FontSize = 26,
+                OutlineSize = 6,
+                Modulate = new GColor(0.45f, 0.92f, 1.0f),
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled
+            };
+            AddChild(_runicAlchemyBanner);
+        }
+
+        _runicAlchemyBanner.Text =
+            $"[SURGICAL THEATRE: {graftDef.Name} ({surgeryEngine.ActiveSurgery.ResultingPartEfficiency * 100f:F0}% Eff)]\n" +
+            $"Alchemy: {alchDef.Name} (C_p: {plasmaConcentration:F2} mg/L) | Flasks: Cinder (+680°C) & Firefoam Ready";
     }
 }

@@ -150,7 +150,25 @@ public sealed class VoxelChunk : IVoxelVolume
                             }
                         }
 
-                        _voxels[index] = Voxel.CreateSolid(sample.EffectiveMaterial, tempK, bioluminescence);
+                        if (sample.EffectiveMaterial == MaterialId.LiquidWater)
+                        {
+                            _voxels[index] = Voxel.CreateFluid(MaterialId.LiquidWater);
+                            _nonAirCount++;
+                            continue;
+                        }
+
+                        VoxelSliderVector sliders = default;
+                        if (sample.LayerType == StratigraphicLayerType.Soil)
+                        {
+                            int surfaceY = stratigraphy.GetSurfaceElevation(worldX, worldZ);
+                            bool isTop = (worldY == surfaceY - 1) || (sample.EffectiveMaterial == MaterialId.SoilLoam && stratigraphy.SampleVoxel(worldX, worldY + 1, worldZ).IsAir);
+                            float turf = isTop ? 0.85f : 0.0f;
+                            float moisture = 0.35f;
+                            float gravel = sample.EffectiveMaterial == MaterialId.SoilSand ? 0.35f : 0.05f;
+                            sliders = new VoxelSliderVector(moisture, turf, gravel);
+                        }
+
+                        _voxels[index] = Voxel.CreateSolid(sample.EffectiveMaterial, tempK, bioluminescence, sliders);
                         _nonAirCount++;
                     }
                 }

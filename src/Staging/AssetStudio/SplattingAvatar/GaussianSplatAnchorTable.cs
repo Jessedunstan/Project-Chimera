@@ -194,10 +194,50 @@ public sealed class GaussianSplatAnchorTable
         _count = 0;
 
         // 1. Generate structural 3D voxel splats (side bevels, perimeter contours, depth)
-        GenerateFromVoxels(voxels, normalOffsetMm);
+        int primaryCount = GenerateFromVoxels(voxels, normalOffsetMm);
 
-        // 2. If pixel art grid is available, overlay front and back surface radiance splats
-        if (pixelGrid32x32 != null)
+        // 2. For contoured 3D voxel volumes, synthesize overlapping anisotropic micro-splat lobes
+        //    directly on the contoured 3D surface faces (+Z/-Z and bevel facets) for seamless hybrid radiance.
+        if (primaryCount > 0)
+        {
+            ushort quadIdx = (ushort)(_points[primaryCount - 1].QuadIndex + 1);
+            for (int i = 0; i < primaryCount; i++)
+            {
+                if (_count + 2 >= _points.Length)
+                    break;
+
+                GaussianSplatPoint basePt = _points[i];
+                // Subdivide front/back/bevel faces with warm highlight and cool rim micro-lobes
+                if (basePt.FaceDirection >= 4 || (i % 2 == 0))
+                {
+                    Vector3 offsetDiag = (basePt.Bitangent - basePt.Tangent) * 0.28f * basePt.CovarianceScale.X;
+                    Vector3 subScale = new Vector3(
+                        basePt.CovarianceScale.X * 0.78f,
+                        basePt.CovarianceScale.Y * 0.78f,
+                        basePt.CovarianceScale.Z
+                    );
+
+                    // Warm specular micro-lobe
+                    var warmPt = basePt;
+                    warmPt.Position = basePt.Position + offsetDiag + basePt.Normal * 0.00015f;
+                    warmPt.CovarianceScale = subScale;
+                    warmPt.ShDcRgb = Vector3.Min(new Vector3(SphericalHarmonicsY00), basePt.ShDcRgb * 1.18f);
+                    warmPt.Opacity = MathF.Min(1.0f, basePt.Opacity * 0.92f);
+                    warmPt.QuadIndex = quadIdx++;
+                    _points[_count++] = warmPt;
+
+                    // Cool ambient micro-lobe
+                    var coolPt = basePt;
+                    coolPt.Position = basePt.Position - offsetDiag + basePt.Normal * 0.00010f;
+                    coolPt.CovarianceScale = subScale;
+                    coolPt.ShDcRgb = basePt.ShDcRgb * 0.88f;
+                    coolPt.Opacity = MathF.Min(1.0f, basePt.Opacity * 0.88f);
+                    coolPt.QuadIndex = quadIdx++;
+                    _points[_count++] = coolPt;
+                }
+            }
+        }
+        else if (pixelGrid32x32 != null)
         {
             AppendPixelGridSplats(voxels, pixelGrid32x32, material, voxelSize, normalOffsetMm);
         }

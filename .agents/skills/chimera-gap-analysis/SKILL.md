@@ -1,48 +1,59 @@
 ---
 name: chimera-gap-analysis
 description: >-
-  Audits the delta between what existed and what has been created across Chimera.Core, Chimera.Presentation.Godot,
-  and documentation. Produces structured gap analysis reports comparing implementation against docs/PRD_MASTER.md.
+  Autonomous Iterative Gap Analysis, Visual Synthesis & Refinement Engine for Project Chimera.
+  Triggered whenever the user says "GAP ANALYSIS", "/gap-analysis", or requests iterative refinement.
+  Operates as an autonomous multi-sprint relay (mirroring chimera-do-all) comparing visual/simulated implementations
+  against reference specs/images, calculating deltas, and running automated refinement sprints until parity is achieved.
 ---
 
-# Chimera Gap Analysis Skill (`chimera-gap-analysis`)
+# Chimera Autonomous Gap Analysis & Iterative Refinement Engine ("GAP ANALYSIS")
 
-The **Gap Analysis** skill systematically evaluates progress across Project Chimera by comparing the existing baseline against newly implemented subsystems, catching regressions, missing architectural bridges, or deviations from the Master PRD.
+When the user says **"GAP ANALYSIS"** or invokes `/gap-analysis`, Antigravity initiates an autonomous multi-sprint convergence loop. Rather than stopping after a single pass, it inspects the reference vision (e.g. 2D pixel art, DF mechanics, or PRD spec), audits the current visual or simulation state, measures the delta ("the gap"), and executes sequential refinement sprints until 100% convergence is achieved.
 
 ```mermaid
-flowchart LR
-    Baseline["Previous State\n(HANDOFF_STATE.md & Git HEAD)"] --> DeltaEngine["Gap Analysis Engine"]
-    Current["Current State\n(src/ & wiki/)"] --> DeltaEngine
-    PRD["Master PRD & Dictionary\n(docs/PRD_MASTER.md)"] --> DeltaEngine
-    DeltaEngine --> Report["Gap Analysis Report\n(docs/GAP_ANALYSIS_LATEST.md)"]
-    Report --> ActionItems["Actionable Backlog & Integration Roadmap"]
+flowchart TD
+    Trigger["User: 'GAP ANALYSIS' / '/gap-analysis'"] --> Ingest["1. Reference Vision Ingestion\n(2D Pixel Art / PRD Spec / DF Mechanics)"]
+    Ingest --> Inspect["2. Headless Proof Render & State Inspection\n(docs/dashboard/design_lab/testing/<feature>/)"]
+    Inspect --> Measure["3. Gap Delta Calculation\n(Orientation, Scale, Mesh Alignment, Shading, Mechanics)"]
+    Measure --> Decision{"Delta == 0% Parity?"}
+    Decision -- No --> Sprint["4. Formulate & Execute Scoped Refinement Sprint\n(Adjust Geometry, Winding, Splat Coordinates, Materials)"]
+    Sprint --> Rebuild["5. Rebuild & Re-Harvest Headless Proof Capture"]
+    Rebuild --> Measure
+    Decision -- Yes --> Log["6. Log Final Verified Dossier to docs/GAP_ANALYSIS_LATEST.md\n& Update design_lab.html"]
 ```
 
 ---
 
-## 1. Analysis Dimensions
+## The GAP ANALYSIS Operational Protocol
 
-Every gap audit examines four distinct axes:
-1. **PRD Functional Coverage:**
-   - Which specific requirements from `docs/PRD_MASTER.md` are:
-     - 🟢 **Fully Implemented & Verified**
-     - 🟡 **Partially Implemented / In Staging**
-     - 🔴 **Unimplemented / Backlog**
-2. **Simulation-to-Presentation Gap:**
-   - Are simulation models in `Chimera.Core` exposed via `DoubleBufferedSnapshot<T>`?
-   - Is Godot actively rendering all published simulation states (e.g., predator vision cones, hazard barometers, stress levels)?
-3. **Architectural Purity & Invariants Gap:**
-   - Have any rogue dependencies, float deltaTimes, or heap allocations slipped in?
-   - Are all new structs registered in the Living Wiki (`wiki/architecture/application_block_diagram.md`)?
-4. **Subsystem Interoperability Gap:**
-   - Do the three core game simulations properly cross-feed? (e.g., Does Dwarf Fortress geology dictate Rain World biome flora? Does Rain World hazard stress trigger RimWorld mental breaks?)
+1. **Reference Vision Ingestion:**
+   - Ingest the authoritative source: hand-crafted 32x32 pixel art (`PixelArtToolIconGenerator`), PRD specifications (`docs/PRD_MASTER.md`), or Dwarf Fortress / RimWorld reference tables.
+
+2. **Current State Audit & Headless Capture:**
+   - Execute Godot headless `--capture-proof-and-exit` on the target scenario.
+   - Read the output proof PNGs directly using `read_file`.
+
+3. **Visual & Architectural Gap Identification:**
+   - Quantify differences in:
+     - **Spatial Alignment & Orientation:** e.g., 45° diagonal icon projection vs vertical 3D weapon haft.
+     - **Scale & Density:** Micro-step resolution ($4.2\text{mm}$) vs default voxel size ($12.5\text{mm}$).
+     - **Optical Radiance:** Covariance ellipsoid scales, spherical harmonics albedo, specular sheen.
+     - **Solid Mass Integrity:** Face culling (`CullMode = Disabled` vs `Back`), winding order.
+
+4. **Iterative Refinement Sprints (Autonomous Relay):**
+   - Apply targeted code transformations to close the identified gap.
+   - Re-sync sandboxes via `scripts/sync_lab_sandbox.ps1 -Build`.
+   - Re-run automated screenshot captures and inspect results.
+   - Continue autonomously across sprints until visual and functional parity is complete.
+
+5. **Permanent Artifact Archival:**
+   - Record final findings, metrics, and before/after comparisons into `docs/GAP_ANALYSIS_LATEST.md`.
+   - Update `design_lab.html` visual feeds and thumbnail links.
 
 ---
 
-## 2. Standard Output Format (`docs/GAP_ANALYSIS_LATEST.md`)
-
-When triggered, generate or update `docs/GAP_ANALYSIS_LATEST.md` with:
-- **Baseline Commit / Date vs Current State**
-- **Newly Implemented Capabilities (The "Created" Delta)**
-- **Surfaced Incompatibilities or Unwired Bridges**
-- **Immediate Recommended Remediation Steps**
+## Identity Resolution Rule
+- Specialized sprint and tool chats must declare their real identity:
+  `**Chat Identity:** LAB: <Feature Name>` (e.g. `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`).
+- Only the root mainline chat pinned as `1 - COMMANDER` possesses Commander status.

@@ -1,0 +1,930 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Chimera Seed Cartographer & Geological Formation Finder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { display: flex; height: 100vh; background: #0b0f17; color: #e2e8f0; overflow: hidden; }
+    #sidebar { width: 420px; background: #131b27; border-right: 1px solid #1e293b; display: flex; flex-direction: column; z-index: 10; box-shadow: 2px 0 12px rgba(0,0,0,0.5); }
+    .panel-header { padding: 14px 16px; background: #17202e; border-bottom: 1px solid #1e293b; }
+    .panel-header h1 { font-size: 17px; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
+    .seed-bar { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; background: #0f172a; padding: 10px; border-radius: 8px; border: 1px solid #334155; }
+    .seed-input-row { display: flex; gap: 6px; }
+    .seed-input-row input { flex: 1; background: #1e293b; border: 1px solid #475569; color: #38bdf8; font-weight: 600; font-family: monospace; font-size: 13px; padding: 6px 10px; border-radius: 6px; }
+    .seed-input-row input:focus { outline: none; border-color: #38bdf8; }
+    .seed-btn { background: #0284c7; color: #fff; font-weight: 600; font-size: 12px; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: 0.15s; }
+    .seed-btn:hover { background: #0369a1; }
+    .rand-btn { background: #334155; color: #e2e8f0; font-size: 12px; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s; }
+    .rand-btn:hover { background: #475569; color: #fff; }
+    .seed-meta { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; }
+    .search-row { padding: 10px 16px; border-bottom: 1px solid #1e293b; background: #0f172a; }
+    .search-row input { width: 100%; background: #1e293b; border: 1px solid #334155; color: #f8fafc; font-size: 12px; padding: 6px 10px; border-radius: 6px; }
+    .search-row input:focus { outline: none; border-color: #38bdf8; }
+    .filters { padding: 10px 16px; border-bottom: 1px solid #1e293b; display: flex; flex-wrap: wrap; gap: 6px; background: #131b27; }
+    .filter-btn { font-size: 11px; padding: 4px 8px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; cursor: pointer; user-select: none; transition: 0.15s; }
+    .filter-btn.active { border-color: #38bdf8; background: #0369a1; color: #fff; font-weight: 600; }
+    #list-container { flex: 1; overflow-y: auto; padding: 12px 16px; }
+    .formation-card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: 0.15s; position: relative; }
+    .formation-card:hover { border-color: #38bdf8; background: #243247; transform: translateY(-1px); }
+    .formation-card .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .formation-card .type-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; }
+    .badge-lake { background: #0369a1; color: #bae6fd; }
+    .badge-canyon { background: #991b1b; color: #fecaca; }
+    .badge-spire { background: #6b21a8; color: #f3e8ff; }
+    .badge-aquifer { background: #0f766e; color: #ccfbf1; }
+    .badge-cave { background: #854d0e; color: #fef08a; }
+    .coords { font-size: 12px; font-family: monospace; color: #94a3b8; }
+    .card-actions { display: flex; gap: 6px; margin-top: 8px; }
+    .card-btn { background: #0f172a; border: 1px solid #334155; color: #94a3b8; font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+    .card-btn:hover { background: #1e293b; color: #38bdf8; border-color: #38bdf8; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 11px; color: #cbd5e1; margin-top: 6px; }
+    .stats span { color: #38bdf8; font-weight: 600; }
+    #main { flex: 1; display: flex; flex-direction: column; position: relative; }
+    #canvas-container { flex: 1; position: relative; background: #070a0f; cursor: grab; overflow: hidden; }
+    #canvas-container:active { cursor: grabbing; }
+    canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    #tooltip { position: fixed; display: none; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); border: 1px solid #38bdf8; border-radius: 8px; padding: 10px 14px; color: #f8fafc; font-size: 12px; pointer-events: none; z-index: 50; box-shadow: 0 4px 16px rgba(0,0,0,0.6); max-width: 320px; }
+    #hud { position: absolute; bottom: 16px; left: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid #334155; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-family: monospace; color: #38bdf8; pointer-events: none; z-index: 5; }
+    #controls { position: absolute; top: 16px; right: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid #334155; padding: 8px; border-radius: 8px; display: flex; gap: 6px; z-index: 5; }
+    .ctrl-btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: 0.15s; }
+    .ctrl-btn:hover { background: #334155; }
+    #pan-pad { position: absolute; bottom: 16px; right: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid #334155; padding: 8px; border-radius: 8px; display: grid; grid-template-columns: 32px 32px 32px; gap: 4px; z-index: 5; }
+    .pad-btn { width: 32px; height: 32px; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; user-select: none; }
+    .pad-btn:hover { background: #38bdf8; color: #0f172a; font-weight: bold; }
+    #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #0284c7; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: 0.25s; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(10px); }
+  </style>
+</head>
+<body>
+  <div id="toast">Coordinates Copied!</div>
+  <div id="tooltip"></div>
+  <div id="sidebar">
+    <div class="panel-header">
+      <h1>🧭 Chimera Cartographer</h1>
+      <div class="seed-bar">
+        <div class="seed-input-row">
+          <input id="seedInput" type="text" value="1337" placeholder="Enter Seed Number / Name...">
+          <button class="seed-btn" onclick="applyCustomSeed()">🔍 Scan</button>
+          <button class="rand-btn" onclick="randomizeSeed()" title="Pick random seed">🎲</button>
+        </div>
+        <div class="seed-meta">
+          <span id="seedMetaText">Seed: <strong>1337</strong></span>
+          <span id="scanTimeText">Scan: <strong>40.9ms</strong></span>
+        </div>
+      </div>
+    </div>
+    <div class="search-row">
+      <input id="searchBox" type="text" placeholder="Filter formations (e.g. Lake, Canyon, Spire, 240)..." oninput="filterList()">
+    </div>
+    <div class="filters">
+      <div class="filter-btn active" data-type="All">All Formations</div>
+      <div class="filter-btn active" data-type="Lake">🌊 Lakes</div>
+      <div class="filter-btn active" data-type="Canyon">⚡ Canyons</div>
+      <div class="filter-btn active" data-type="Spire">🏔️ Spires</div>
+      <div class="filter-btn active" data-type="Aquifer">💧 Aquifers</div>
+      <div class="filter-btn active" data-type="Cave">🕳️ Caves</div>
+    </div>
+    <div id="waypoint-panel" style="padding:8px 16px; background:#0f172a; border-bottom:1px solid #1e293b;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span style="font-size:11px; font-weight:700; color:#facc15; letter-spacing:0.5px;">🔮 RUNIC WAYPOINT BEACONS (SHIFT+CLICK MAP)</span>
+        <button class="card-btn" style="padding:2px 6px; font-size:10px;" onclick="exportWaypointsJson()">💾 Export</button>
+      </div>
+      <div id="waypoint-list" style="display:flex; flex-direction:column; gap:4px; max-height:110px; overflow-y:auto;"></div>
+    </div>
+    <div id="list-container"></div>
+  </div>
+  <div id="main">
+    <div id="controls">
+      <select class="ctrl-btn" id="layerSelect" onchange="changeLayer(this.value)" title="Switch map visualization layer">
+        <option value="topo">🌍 Surface Topography</option>
+        <option value="hydro">💧 Lake Depth & Water Table</option>
+        <option value="cantilever">⚠️ Cantilever Overhang Risk</option>
+        <option value="cavern1">🕳️ Cavern 1: Spore Forest (Y = 0m)</option>
+        <option value="cavern2">🌊 Cavern 2: Sunken Sea (Y = -25m)</option>
+        <option value="cavern3">💎 Cavern 3: Adamantine Abyss (Y = -55m)</option>
+        <option value="cavern_xray">🔬 Subterranean X-Ray Composite</option>
+        <option value="z_slice">📐 Interactive Z-Level Slice</option>
+      </select>
+      <div id="zSliceControl" style="display:none; align-items:center; gap:6px; background:#1e293b; padding:4px 8px; border-radius:6px; border:1px solid #475569; font-size:12px;">
+        <span style="color:#94a3b8;">Z-Cut:</span>
+        <input type="range" id="zSliceInput" min="-64" max="120" value="0" style="width:80px;" oninput="updateZSlice(this.value)">
+        <span id="zSliceDisplay" style="color:#38bdf8; font-weight:bold; min-width:32px;">0m</span>
+      </div>
+      <button class="ctrl-btn" onclick="resetView()">⟲ Fit Edge-to-Edge</button>
+      <button class="ctrl-btn" onclick="toggleLayerLabels()" id="labelToggleBtn">Labels: OFF</button>
+      <button class="ctrl-btn" onclick="exportMapImage()">📷 Export PNG</button>
+      <button class="ctrl-btn" onclick="downloadJson()">Export JSON</button>
+    </div>
+    <div id="canvas-container">
+      <canvas id="mapCanvas"></canvas>
+      <div id="hud">X: 0, Z: 0 | Elevation: 64m | Chunk: [0, 0]<br><span style="font-size:11px;color:#94a3b8;">🖱️ Pan: Hold Middle Mouse (or Left Drag) | Zoom: Mouse Wheel</span></div>
+    </div>
+    <div id="pan-pad">
+      <div class="pad-btn" onclick="zoomIn()">+</div>
+      <div class="pad-btn" onclick="pan(0, -60)">▲</div>
+      <div class="pad-btn" onclick="zoomOut()">-</div>
+      <div class="pad-btn" onclick="pan(-60, 0)">◀</div>
+      <div class="pad-btn" onclick="resetView()">⟲</div>
+      <div class="pad-btn" onclick="pan(60, 0)">▶</div>
+      <div></div>
+      <div class="pad-btn" onclick="pan(0, 60)">▼</div>
+      <div></div>
+    </div>
+  </div>
+  <script>
+    let currentSeed = BigInt('1337');
+    let minCx = -16;
+    let maxCx = 15;
+    let minCz = -16;
+    let maxCz = 15;
+    let widthChunks = 32;
+    let heightChunks = 32;
+    let formations = [{"id":1,"type":"Lake","subType":"Grand Lacustrine Basin","worldX":238,"worldY":41,"worldZ":21,"chunkX":14,"chunkZ":1,"verticalReliefDrop":15,"waterVolume":126078,"cantileverOverhangRatio":0,"description":"Contiguous lake spanning 180 chunks (46080m\u00B2 surface). Max depth: 15m below water table. Total volume: 126078 m\u00B3."},{"id":2,"type":"Lake","subType":"Deep Lacustrine Basin","worldX":240,"worldY":48,"worldZ":-256,"chunkX":15,"chunkZ":-16,"verticalReliefDrop":8,"waterVolume":4070,"cantileverOverhangRatio":0,"description":"Contiguous lake spanning 6 chunks (1536m\u00B2 surface). Max depth: 8m below water table. Total volume: 4070 m\u00B3."},{"id":3,"type":"Lake","subType":"Grand Lacustrine Basin","worldX":-86,"worldY":50,"worldZ":160,"chunkX":-6,"chunkZ":10,"verticalReliefDrop":6,"waterVolume":13329,"cantileverOverhangRatio":0,"description":"Contiguous lake spanning 32 chunks (8192m\u00B2 surface). Max depth: 6m below water table. Total volume: 13329 m\u00B3."},{"id":4,"type":"Lake","subType":"Deep Lacustrine Basin","worldX":144,"worldY":53,"worldZ":-241,"chunkX":9,"chunkZ":-16,"verticalReliefDrop":3,"waterVolume":1042,"cantileverOverhangRatio":0,"description":"Contiguous lake spanning 6 chunks (1536m\u00B2 surface). Max depth: 3m below water table. Total volume: 1042 m\u00B3."},{"id":5,"type":"Lake","subType":"Surface Mountain Tarn","worldX":-256,"worldY":53,"worldZ":252,"chunkX":-16,"chunkZ":15,"verticalReliefDrop":3,"waterVolume":132,"cantileverOverhangRatio":0,"description":"Contiguous lake spanning 1 chunk (256m\u00B2 surface). Max depth: 3m below water table. Total volume: 132 m\u00B3."},{"id":6,"type":"Canyon","subType":"Steep Gorge Wall","worldX":224,"worldY":54,"worldZ":162,"chunkX":14,"chunkZ":10,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.36256588,"description":"Steep vertical relief gorge dropping 12.0m (Local shear slope: 4m/4m, Overhang ratio: 0.36)"},{"id":7,"type":"Canyon","subType":"Steep Gorge Wall","worldX":44,"worldY":70,"worldZ":-160,"chunkX":2,"chunkZ":-10,"verticalReliefDrop":11,"waterVolume":0,"cantileverOverhangRatio":0.36256588,"description":"Steep vertical relief gorge dropping 11.0m (Local shear slope: 4m/4m, Overhang ratio: 0.36)"},{"id":8,"type":"Canyon","subType":"Steep Gorge Wall","worldX":-70,"worldY":54,"worldZ":166,"chunkX":-5,"chunkZ":10,"verticalReliefDrop":11,"waterVolume":0,"cantileverOverhangRatio":0.36256588,"description":"Steep vertical relief gorge dropping 11.0m (Local shear slope: 4m/4m, Overhang ratio: 0.36)"},{"id":9,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":-68,"chunkX":12,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":10,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":60,"chunkX":4,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":11,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":60,"chunkX":11,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":12,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":60,"chunkX":12,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":13,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":64,"chunkX":-12,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":14,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":188,"chunkX":-13,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":15,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":188,"chunkX":-12,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":16,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":188,"chunkX":-5,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":17,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":188,"chunkX":-4,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":18,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":188,"chunkX":3,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":19,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":188,"chunkX":4,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":20,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":188,"chunkX":11,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":21,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":188,"chunkX":12,"chunkZ":11,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":22,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":-192,"chunkX":-13,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":23,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":-192,"chunkX":-12,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":24,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":-192,"chunkX":-5,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":25,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":-192,"chunkX":-4,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":26,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":-192,"chunkX":3,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":27,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":-192,"chunkX":4,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":28,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":-192,"chunkX":11,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":29,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":60,"chunkX":3,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":30,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":60,"chunkX":-4,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":31,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":192,"chunkX":12,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":32,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":60,"chunkX":-12,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":33,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":64,"chunkX":-5,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":34,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":64,"chunkX":-4,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":35,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":64,"chunkX":3,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":36,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":64,"chunkX":4,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":37,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":64,"chunkX":11,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":38,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":64,"chunkX":12,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":39,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":-64,"chunkX":-13,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":40,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":-64,"chunkX":-12,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":41,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":-64,"chunkX":-5,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":42,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":-64,"chunkX":-4,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":43,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":60,"chunkX":-5,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":44,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":-64,"chunkX":3,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":45,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":-64,"chunkX":11,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":46,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":-64,"chunkX":12,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":47,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":192,"chunkX":-13,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":48,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":192,"chunkX":-12,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":49,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":192,"chunkX":-5,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":50,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":192,"chunkX":-4,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":51,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":192,"chunkX":3,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":52,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":192,"chunkX":4,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":53,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":192,"chunkX":11,"chunkZ":12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":54,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":60,"chunkX":-13,"chunkZ":3,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":55,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":-64,"chunkX":4,"chunkZ":-4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":56,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":-192,"chunkX":12,"chunkZ":-12,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":57,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":64,"chunkX":-13,"chunkZ":4,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":58,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":-196,"chunkX":3,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":59,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":-68,"chunkX":11,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":60,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":-68,"chunkX":4,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":61,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":60,"worldY":-55,"worldZ":-68,"chunkX":3,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":62,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":-68,"chunkX":-4,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":63,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":-68,"chunkX":-5,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":64,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":-68,"chunkX":-12,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":65,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":192,"worldY":-55,"worldZ":-196,"chunkX":12,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":66,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":-68,"chunkX":-13,"chunkZ":-5,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":67,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":188,"worldY":-55,"worldZ":-196,"chunkX":11,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":68,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":64,"worldY":-55,"worldZ":-196,"chunkX":4,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":69,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-64,"worldY":-55,"worldZ":-196,"chunkX":-4,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":70,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-68,"worldY":-55,"worldZ":-196,"chunkX":-5,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":71,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-196,"worldY":-55,"worldZ":-196,"chunkX":-13,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":72,"type":"Spire","subType":"Mythic Adamantine Underworld Spire","worldX":-192,"worldY":-55,"worldZ":-196,"chunkX":-12,"chunkZ":-13,"verticalReliefDrop":35,"waterVolume":0,"cantileverOverhangRatio":0.12,"description":"Mythic hollow adamantine conduit piercing upwards from the Underworld through Cavern 3"},{"id":73,"type":"Spire","subType":"Volcanic Kimberlite Diamond Pipe","worldX":128,"worldY":8,"worldZ":128,"chunkX":8,"chunkZ":8,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.28,"description":"Vertical cylindrical kimberlite pipe carrying deep diamond intrusions"},{"id":74,"type":"Spire","subType":"Volcanic Kimberlite Diamond Pipe","worldX":126,"worldY":8,"worldZ":128,"chunkX":7,"chunkZ":8,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.28,"description":"Vertical cylindrical kimberlite pipe carrying deep diamond intrusions"},{"id":75,"type":"Spire","subType":"Volcanic Kimberlite Diamond Pipe","worldX":126,"worldY":8,"worldZ":126,"chunkX":7,"chunkZ":7,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.28,"description":"Vertical cylindrical kimberlite pipe carrying deep diamond intrusions"},{"id":76,"type":"Spire","subType":"Volcanic Kimberlite Diamond Pipe","worldX":128,"worldY":8,"worldZ":126,"chunkX":8,"chunkZ":7,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.28,"description":"Vertical cylindrical kimberlite pipe carrying deep diamond intrusions"},{"id":77,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":200,"worldY":-31,"worldZ":-40,"chunkX":12,"chunkZ":-3,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":78,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-88,"worldY":-31,"worldZ":56,"chunkX":-6,"chunkZ":3,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":79,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-184,"worldY":-31,"worldZ":56,"chunkX":-12,"chunkZ":3,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":80,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":200,"worldY":-31,"worldZ":8,"chunkX":12,"chunkZ":0,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":81,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":8,"worldY":-31,"worldZ":8,"chunkX":0,"chunkZ":0,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":82,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":152,"worldY":-31,"worldZ":248,"chunkX":9,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":83,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":104,"worldY":-31,"worldZ":248,"chunkX":6,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":84,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":8,"worldY":-31,"worldZ":248,"chunkX":0,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":85,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-40,"worldY":-31,"worldZ":248,"chunkX":-3,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":86,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-184,"worldY":-31,"worldZ":248,"chunkX":-12,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":87,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":152,"worldY":-31,"worldZ":-136,"chunkX":9,"chunkZ":-9,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":88,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":248,"worldY":-31,"worldZ":-136,"chunkX":15,"chunkZ":-9,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":89,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":56,"worldY":-31,"worldZ":200,"chunkX":3,"chunkZ":12,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":90,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-88,"worldY":-31,"worldZ":-88,"chunkX":-6,"chunkZ":-6,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":91,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":104,"worldY":-31,"worldZ":-88,"chunkX":6,"chunkZ":-6,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":92,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":56,"worldY":-31,"worldZ":-88,"chunkX":3,"chunkZ":-6,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":93,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":56,"worldY":-31,"worldZ":-136,"chunkX":3,"chunkZ":-9,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":94,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":248,"worldY":-31,"worldZ":-40,"chunkX":15,"chunkZ":-3,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":95,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-40,"worldY":-31,"worldZ":56,"chunkX":-3,"chunkZ":3,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":96,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-184,"worldY":-31,"worldZ":8,"chunkX":-12,"chunkZ":0,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":97,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":200,"worldY":-31,"worldZ":152,"chunkX":12,"chunkZ":9,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":98,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":200,"worldY":-31,"worldZ":-232,"chunkX":12,"chunkZ":-15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":99,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-136,"worldY":-31,"worldZ":-184,"chunkX":-9,"chunkZ":-12,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":100,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-232,"worldY":-31,"worldZ":-136,"chunkX":-15,"chunkZ":-9,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":101,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":-136,"worldY":-31,"worldZ":152,"chunkX":-9,"chunkZ":9,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":102,"type":"Aquifer","subType":"Cavern 2 Sunken Sea Aquifer","worldX":248,"worldY":-31,"worldZ":-232,"chunkX":15,"chunkZ":-15,"verticalReliefDrop":20,"waterVolume":2048,"cantileverOverhangRatio":0.35,"description":"Subterranean pressurized fluid reservoir in Cavern Layer 2 at Y=-31m"},{"id":103,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":152,"worldY":-55,"worldZ":-136,"chunkX":9,"chunkZ":-9,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.0851684,"description":"Cavern 3 Adamantine Abyss Hall with 24.0m vertical vault clearance (Ceiling thickness: 111m, Cantilever ratio: 0.09)"},{"id":104,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":8,"worldY":0,"worldZ":248,"chunkX":0,"chunkZ":15,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 24.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":105,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":56,"worldY":0,"worldZ":248,"chunkX":3,"chunkZ":15,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.12818639,"description":"Cavern 1 Spore Forest Chamber with 24.0m vertical vault clearance (Ceiling thickness: 49m, Cantilever ratio: 0.13)"},{"id":106,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":248,"worldY":-55,"worldZ":-184,"chunkX":15,"chunkZ":-12,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.08715394,"description":"Cavern 3 Adamantine Abyss Hall with 24.0m vertical vault clearance (Ceiling thickness: 106m, Cantilever ratio: 0.09)"},{"id":107,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":-40,"worldY":-55,"worldZ":-88,"chunkX":-3,"chunkZ":-6,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.082603596,"description":"Cavern 3 Adamantine Abyss Hall with 24.0m vertical vault clearance (Ceiling thickness: 118m, Cantilever ratio: 0.08)"},{"id":108,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":248,"worldY":-55,"worldZ":200,"chunkX":15,"chunkZ":12,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.0851684,"description":"Cavern 3 Adamantine Abyss Hall with 24.0m vertical vault clearance (Ceiling thickness: 111m, Cantilever ratio: 0.09)"},{"id":109,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":-88,"worldY":-55,"worldZ":-232,"chunkX":-6,"chunkZ":-15,"verticalReliefDrop":24,"waterVolume":0,"cantileverOverhangRatio":0.082603596,"description":"Cavern 3 Adamantine Abyss Hall with 24.0m vertical vault clearance (Ceiling thickness: 118m, Cantilever ratio: 0.08)"},{"id":110,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":152,"worldY":-55,"worldZ":248,"chunkX":9,"chunkZ":15,"verticalReliefDrop":22,"waterVolume":0,"cantileverOverhangRatio":0.087987974,"description":"Cavern 3 Adamantine Abyss Hall with 22.0m vertical vault clearance (Ceiling thickness: 104m, Cantilever ratio: 0.09)"},{"id":111,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":-88,"worldY":-55,"worldZ":-88,"chunkX":-6,"chunkZ":-6,"verticalReliefDrop":21,"waterVolume":0,"cantileverOverhangRatio":0.08404029,"description":"Cavern 3 Adamantine Abyss Hall with 21.0m vertical vault clearance (Ceiling thickness: 114m, Cantilever ratio: 0.08)"},{"id":112,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":-88,"chunkX":12,"chunkZ":-6,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.13527378,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 44m, Cantilever ratio: 0.14)"},{"id":113,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":8,"worldY":0,"worldZ":-232,"chunkX":0,"chunkZ":-15,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.1121631,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 64m, Cantilever ratio: 0.11)"},{"id":114,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":104,"worldY":0,"worldZ":-232,"chunkX":6,"chunkZ":-15,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.1256478,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 51m, Cantilever ratio: 0.13)"},{"id":115,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":104,"worldY":0,"worldZ":248,"chunkX":6,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.13527378,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 44m, Cantilever ratio: 0.14)"},{"id":116,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":152,"chunkX":12,"chunkZ":9,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.14187634,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 40m, Cantilever ratio: 0.14)"},{"id":117,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":248,"chunkX":12,"chunkZ":15,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.11584155,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 60m, Cantilever ratio: 0.12)"},{"id":118,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":8,"worldY":0,"worldZ":200,"chunkX":0,"chunkZ":12,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.1256478,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 51m, Cantilever ratio: 0.13)"},{"id":119,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":56,"chunkX":12,"chunkZ":3,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.1337623,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 45m, Cantilever ratio: 0.13)"},{"id":120,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-88,"worldY":0,"worldZ":8,"chunkX":-6,"chunkZ":0,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.113049775,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 63m, Cantilever ratio: 0.11)"},{"id":121,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-232,"worldY":0,"worldZ":-136,"chunkX":-15,"chunkZ":-9,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":122,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-136,"worldY":0,"worldZ":200,"chunkX":-9,"chunkZ":12,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.13230036,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 46m, Cantilever ratio: 0.13)"},{"id":123,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-232,"worldY":0,"worldZ":-40,"chunkX":-15,"chunkZ":-3,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.11885092,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 57m, Cantilever ratio: 0.12)"},{"id":124,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":200,"chunkX":12,"chunkZ":12,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.1256478,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 51m, Cantilever ratio: 0.13)"},{"id":125,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":8,"chunkX":12,"chunkZ":0,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.13683769,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 43m, Cantilever ratio: 0.14)"},{"id":126,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":248,"worldY":0,"worldZ":8,"chunkX":15,"chunkZ":0,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.15167218,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 35m, Cantilever ratio: 0.15)"},{"id":127,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-232,"worldY":0,"worldZ":56,"chunkX":-15,"chunkZ":3,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.124433786,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 52m, Cantilever ratio: 0.12)"},{"id":128,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":8,"worldY":0,"worldZ":-88,"chunkX":0,"chunkZ":-6,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.12325429,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 53m, Cantilever ratio: 0.12)"},{"id":129,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":8,"worldY":0,"worldZ":-40,"chunkX":0,"chunkZ":-3,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.13683769,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 43m, Cantilever ratio: 0.14)"},{"id":130,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":152,"worldY":0,"worldZ":152,"chunkX":9,"chunkZ":9,"verticalReliefDrop":20,"waterVolume":0,"cantileverOverhangRatio":0.13230036,"description":"Cavern 1 Spore Forest Chamber with 20.0m vertical vault clearance (Ceiling thickness: 46m, Cantilever ratio: 0.13)"},{"id":131,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":152,"worldY":-55,"worldZ":-40,"chunkX":9,"chunkZ":-3,"verticalReliefDrop":19,"waterVolume":0,"cantileverOverhangRatio":0.08756798,"description":"Cavern 3 Adamantine Abyss Hall with 19.0m vertical vault clearance (Ceiling thickness: 105m, Cantilever ratio: 0.09)"},{"id":132,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":-184,"worldY":-55,"worldZ":152,"chunkX":-12,"chunkZ":9,"verticalReliefDrop":19,"waterVolume":0,"cantileverOverhangRatio":0.082603596,"description":"Cavern 3 Adamantine Abyss Hall with 19.0m vertical vault clearance (Ceiling thickness: 118m, Cantilever ratio: 0.08)"},{"id":133,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-184,"worldY":0,"worldZ":-232,"chunkX":-12,"chunkZ":-15,"verticalReliefDrop":18,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 18.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":134,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-88,"worldY":0,"worldZ":152,"chunkX":-6,"chunkZ":9,"verticalReliefDrop":18,"waterVolume":0,"cantileverOverhangRatio":0.13527378,"description":"Cavern 1 Spore Forest Chamber with 18.0m vertical vault clearance (Ceiling thickness: 44m, Cantilever ratio: 0.14)"},{"id":135,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":8,"worldY":0,"worldZ":-136,"chunkX":0,"chunkZ":-9,"verticalReliefDrop":18,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 18.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":136,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":248,"worldY":0,"worldZ":248,"chunkX":15,"chunkZ":15,"verticalReliefDrop":17,"waterVolume":0,"cantileverOverhangRatio":0.11885092,"description":"Cavern 1 Spore Forest Chamber with 17.0m vertical vault clearance (Ceiling thickness: 57m, Cantilever ratio: 0.12)"},{"id":137,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":104,"worldY":0,"worldZ":-40,"chunkX":6,"chunkZ":-3,"verticalReliefDrop":16,"waterVolume":0,"cantileverOverhangRatio":0.12689805,"description":"Cavern 1 Spore Forest Chamber with 16.0m vertical vault clearance (Ceiling thickness: 50m, Cantilever ratio: 0.13)"},{"id":138,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-40,"worldY":0,"worldZ":104,"chunkX":-3,"chunkZ":6,"verticalReliefDrop":16,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 16.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":139,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":104,"worldY":0,"worldZ":-136,"chunkX":6,"chunkZ":-9,"verticalReliefDrop":16,"waterVolume":0,"cantileverOverhangRatio":0.11885092,"description":"Cavern 1 Spore Forest Chamber with 16.0m vertical vault clearance (Ceiling thickness: 57m, Cantilever ratio: 0.12)"},{"id":140,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-40,"worldY":0,"worldZ":-136,"chunkX":-3,"chunkZ":-9,"verticalReliefDrop":16,"waterVolume":0,"cantileverOverhangRatio":0.11129696,"description":"Cavern 1 Spore Forest Chamber with 16.0m vertical vault clearance (Ceiling thickness: 65m, Cantilever ratio: 0.11)"},{"id":141,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-136,"worldY":0,"worldZ":-136,"chunkX":-9,"chunkZ":-9,"verticalReliefDrop":15,"waterVolume":0,"cantileverOverhangRatio":0.1121631,"description":"Cavern 1 Spore Forest Chamber with 15.0m vertical vault clearance (Ceiling thickness: 64m, Cantilever ratio: 0.11)"},{"id":142,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-88,"worldY":0,"worldZ":-184,"chunkX":-6,"chunkZ":-12,"verticalReliefDrop":15,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 15.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":143,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-40,"worldY":0,"worldZ":200,"chunkX":-3,"chunkZ":12,"verticalReliefDrop":15,"waterVolume":0,"cantileverOverhangRatio":0.113049775,"description":"Cavern 1 Spore Forest Chamber with 15.0m vertical vault clearance (Ceiling thickness: 63m, Cantilever ratio: 0.11)"},{"id":144,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":56,"worldY":0,"worldZ":-136,"chunkX":3,"chunkZ":-9,"verticalReliefDrop":15,"waterVolume":0,"cantileverOverhangRatio":0.13088535,"description":"Cavern 1 Spore Forest Chamber with 15.0m vertical vault clearance (Ceiling thickness: 47m, Cantilever ratio: 0.13)"},{"id":145,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":152,"worldY":0,"worldZ":-184,"chunkX":9,"chunkZ":-12,"verticalReliefDrop":14,"waterVolume":0,"cantileverOverhangRatio":0.122107714,"description":"Cavern 1 Spore Forest Chamber with 14.0m vertical vault clearance (Ceiling thickness: 54m, Cantilever ratio: 0.12)"},{"id":146,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-184,"worldY":0,"worldZ":248,"chunkX":-12,"chunkZ":15,"verticalReliefDrop":14,"waterVolume":0,"cantileverOverhangRatio":0.13088535,"description":"Cavern 1 Spore Forest Chamber with 14.0m vertical vault clearance (Ceiling thickness: 47m, Cantilever ratio: 0.13)"},{"id":147,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-184,"worldY":-25,"worldZ":104,"chunkX":-12,"chunkZ":6,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.09970053,"description":"Cavern 2 Sunken Sea Grotto with 13.0m vertical vault clearance (Ceiling thickness: 81m, Cantilever ratio: 0.10)"},{"id":148,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":8,"worldY":-25,"worldZ":56,"chunkX":0,"chunkZ":3,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.10225736,"description":"Cavern 2 Sunken Sea Grotto with 13.0m vertical vault clearance (Ceiling thickness: 77m, Cantilever ratio: 0.10)"},{"id":149,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":56,"worldY":0,"worldZ":104,"chunkX":3,"chunkZ":6,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.11885092,"description":"Cavern 1 Spore Forest Chamber with 13.0m vertical vault clearance (Ceiling thickness: 57m, Cantilever ratio: 0.12)"},{"id":150,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":248,"worldY":0,"worldZ":-88,"chunkX":15,"chunkZ":-6,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.113957815,"description":"Cavern 1 Spore Forest Chamber with 13.0m vertical vault clearance (Ceiling thickness: 62m, Cantilever ratio: 0.11)"},{"id":151,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-88,"worldY":-25,"worldZ":56,"chunkX":-6,"chunkZ":3,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.09304617,"description":"Cavern 2 Sunken Sea Grotto with 13.0m vertical vault clearance (Ceiling thickness: 93m, Cantilever ratio: 0.09)"},{"id":152,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":104,"worldY":-25,"worldZ":-88,"chunkX":6,"chunkZ":-6,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.10292791,"description":"Cavern 2 Sunken Sea Grotto with 13.0m vertical vault clearance (Ceiling thickness: 76m, Cantilever ratio: 0.10)"},{"id":153,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-184,"worldY":0,"worldZ":-136,"chunkX":-12,"chunkZ":-9,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.1080228,"description":"Cavern 1 Spore Forest Chamber with 13.0m vertical vault clearance (Ceiling thickness: 69m, Cantilever ratio: 0.11)"},{"id":154,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":-88,"worldY":-55,"worldZ":-136,"chunkX":-6,"chunkZ":-9,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.078698836,"description":"Cavern 3 Adamantine Abyss Hall with 13.0m vertical vault clearance (Ceiling thickness: 130m, Cantilever ratio: 0.08)"},{"id":155,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":152,"worldY":-25,"worldZ":8,"chunkX":9,"chunkZ":0,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.10881418,"description":"Cavern 2 Sunken Sea Grotto with 13.0m vertical vault clearance (Ceiling thickness: 68m, Cantilever ratio: 0.11)"},{"id":156,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":8,"worldY":-25,"worldZ":8,"chunkX":0,"chunkZ":0,"verticalReliefDrop":13,"waterVolume":0,"cantileverOverhangRatio":0.10159975,"description":"Cavern 2 Sunken Sea Grotto with 13.0m vertical vault clearance (Ceiling thickness: 78m, Cantilever ratio: 0.10)"},{"id":157,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":248,"worldY":-25,"worldZ":-40,"chunkX":15,"chunkZ":-3,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.11045058,"description":"Cavern 2 Sunken Sea Grotto with 12.0m vertical vault clearance (Ceiling thickness: 66m, Cantilever ratio: 0.11)"},{"id":158,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-232,"worldY":-25,"worldZ":248,"chunkX":-15,"chunkZ":15,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.10430957,"description":"Cavern 2 Sunken Sea Grotto with 12.0m vertical vault clearance (Ceiling thickness: 74m, Cantilever ratio: 0.10)"},{"id":159,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":104,"worldY":-25,"worldZ":104,"chunkX":6,"chunkZ":6,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.10574838,"description":"Cavern 2 Sunken Sea Grotto with 12.0m vertical vault clearance (Ceiling thickness: 72m, Cantilever ratio: 0.11)"},{"id":160,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":152,"worldY":0,"worldZ":-88,"chunkX":9,"chunkZ":-6,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.12325429,"description":"Cavern 1 Spore Forest Chamber with 12.0m vertical vault clearance (Ceiling thickness: 53m, Cantilever ratio: 0.12)"},{"id":161,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-232,"worldY":-25,"worldZ":152,"chunkX":-15,"chunkZ":9,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.09620117,"description":"Cavern 2 Sunken Sea Grotto with 12.0m vertical vault clearance (Ceiling thickness: 87m, Cantilever ratio: 0.10)"},{"id":162,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":200,"worldY":0,"worldZ":-232,"chunkX":12,"chunkZ":-15,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.11681913,"description":"Cavern 1 Spore Forest Chamber with 12.0m vertical vault clearance (Ceiling thickness: 59m, Cantilever ratio: 0.12)"},{"id":163,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-136,"worldY":0,"worldZ":56,"chunkX":-9,"chunkZ":3,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.10962322,"description":"Cavern 1 Spore Forest Chamber with 12.0m vertical vault clearance (Ceiling thickness: 67m, Cantilever ratio: 0.11)"},{"id":164,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":56,"worldY":-25,"worldZ":-88,"chunkX":3,"chunkZ":-6,"verticalReliefDrop":12,"waterVolume":0,"cantileverOverhangRatio":0.10724843,"description":"Cavern 2 Sunken Sea Grotto with 12.0m vertical vault clearance (Ceiling thickness: 70m, Cantilever ratio: 0.11)"},{"id":165,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":248,"worldY":-25,"worldZ":-136,"chunkX":15,"chunkZ":-9,"verticalReliefDrop":11,"waterVolume":0,"cantileverOverhangRatio":0.09458423,"description":"Cavern 2 Sunken Sea Grotto with 11.0m vertical vault clearance (Ceiling thickness: 90m, Cantilever ratio: 0.09)"},{"id":166,"type":"Cave","subType":"Cavern 3 Adamantine Abyss Hall","worldX":-88,"worldY":-55,"worldZ":248,"chunkX":-6,"chunkZ":15,"verticalReliefDrop":11,"waterVolume":0,"cantileverOverhangRatio":0.0851684,"description":"Cavern 3 Adamantine Abyss Hall with 11.0m vertical vault clearance (Ceiling thickness: 111m, Cantilever ratio: 0.09)"},{"id":167,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-232,"worldY":-25,"worldZ":-184,"chunkX":-15,"chunkZ":-12,"verticalReliefDrop":11,"waterVolume":0,"cantileverOverhangRatio":0.09254992,"description":"Cavern 2 Sunken Sea Grotto with 11.0m vertical vault clearance (Ceiling thickness: 94m, Cantilever ratio: 0.09)"},{"id":168,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-88,"worldY":-25,"worldZ":200,"chunkX":-6,"chunkZ":12,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10032172,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 80m, Cantilever ratio: 0.10)"},{"id":169,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":248,"worldY":-25,"worldZ":-232,"chunkX":15,"chunkZ":-15,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10361183,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 75m, Cantilever ratio: 0.10)"},{"id":170,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":8,"worldY":-25,"worldZ":152,"chunkX":0,"chunkZ":9,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10095467,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 79m, Cantilever ratio: 0.10)"},{"id":171,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-40,"worldY":-25,"worldZ":248,"chunkX":-3,"chunkZ":15,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.09304617,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 93m, Cantilever ratio: 0.09)"},{"id":172,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-184,"worldY":-25,"worldZ":56,"chunkX":-12,"chunkZ":3,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10225736,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 77m, Cantilever ratio: 0.10)"},{"id":173,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":56,"worldY":-25,"worldZ":200,"chunkX":3,"chunkZ":12,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10032172,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 80m, Cantilever ratio: 0.10)"},{"id":174,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-136,"worldY":-25,"worldZ":248,"chunkX":-9,"chunkZ":15,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10430957,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 74m, Cantilever ratio: 0.10)"},{"id":175,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-136,"worldY":-25,"worldZ":152,"chunkX":-9,"chunkZ":9,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.10292791,"description":"Cavern 2 Sunken Sea Grotto with 10.0m vertical vault clearance (Ceiling thickness: 76m, Cantilever ratio: 0.10)"},{"id":176,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":104,"worldY":0,"worldZ":8,"chunkX":6,"chunkZ":0,"verticalReliefDrop":10,"waterVolume":0,"cantileverOverhangRatio":0.12099255,"description":"Cavern 1 Spore Forest Chamber with 10.0m vertical vault clearance (Ceiling thickness: 55m, Cantilever ratio: 0.12)"},{"id":177,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-40,"worldY":0,"worldZ":-184,"chunkX":-3,"chunkZ":-12,"verticalReliefDrop":9,"waterVolume":0,"cantileverOverhangRatio":0.11129696,"description":"Cavern 1 Spore Forest Chamber with 9.0m vertical vault clearance (Ceiling thickness: 65m, Cantilever ratio: 0.11)"},{"id":178,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":56,"worldY":-25,"worldZ":152,"chunkX":3,"chunkZ":9,"verticalReliefDrop":9,"waterVolume":0,"cantileverOverhangRatio":0.09732636,"description":"Cavern 2 Sunken Sea Grotto with 9.0m vertical vault clearance (Ceiling thickness: 85m, Cantilever ratio: 0.10)"},{"id":179,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":200,"worldY":-25,"worldZ":-40,"chunkX":12,"chunkZ":-3,"verticalReliefDrop":9,"waterVolume":0,"cantileverOverhangRatio":0.10292791,"description":"Cavern 2 Sunken Sea Grotto with 9.0m vertical vault clearance (Ceiling thickness: 76m, Cantilever ratio: 0.10)"},{"id":180,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-136,"worldY":0,"worldZ":104,"chunkX":-9,"chunkZ":6,"verticalReliefDrop":8,"waterVolume":0,"cantileverOverhangRatio":0.10962322,"description":"Cavern 1 Spore Forest Chamber with 8.0m vertical vault clearance (Ceiling thickness: 67m, Cantilever ratio: 0.11)"},{"id":181,"type":"Cave","subType":"Cavern 1 Spore Forest Chamber","worldX":-40,"worldY":0,"worldZ":152,"chunkX":-3,"chunkZ":9,"verticalReliefDrop":8,"waterVolume":0,"cantileverOverhangRatio":0.113049775,"description":"Cavern 1 Spore Forest Chamber with 8.0m vertical vault clearance (Ceiling thickness: 63m, Cantilever ratio: 0.11)"},{"id":182,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-136,"worldY":-25,"worldZ":-184,"chunkX":-9,"chunkZ":-12,"verticalReliefDrop":8,"waterVolume":0,"cantileverOverhangRatio":0.091580786,"description":"Cavern 2 Sunken Sea Grotto with 8.0m vertical vault clearance (Ceiling thickness: 96m, Cantilever ratio: 0.09)"},{"id":183,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-40,"worldY":-25,"worldZ":56,"chunkX":-3,"chunkZ":3,"verticalReliefDrop":8,"waterVolume":0,"cantileverOverhangRatio":0.09355049,"description":"Cavern 2 Sunken Sea Grotto with 8.0m vertical vault clearance (Ceiling thickness: 92m, Cantilever ratio: 0.09)"},{"id":184,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":-184,"worldY":-25,"worldZ":8,"chunkX":-12,"chunkZ":0,"verticalReliefDrop":8,"waterVolume":0,"cantileverOverhangRatio":0.09620117,"description":"Cavern 2 Sunken Sea Grotto with 8.0m vertical vault clearance (Ceiling thickness: 87m, Cantilever ratio: 0.10)"},{"id":185,"type":"Cave","subType":"Cavern 2 Sunken Sea Grotto","worldX":152,"worldY":-25,"worldZ":200,"chunkX":9,"chunkZ":12,"verticalReliefDrop":8,"waterVolume":0,"cantileverOverhangRatio":0.10361183,"description":"Cavern 2 Sunken Sea Grotto with 8.0m vertical vault clearance (Ceiling thickness: 75m, Cantilever ratio: 0.10)"}];
+    let elevations = [80,78,74,73,71,68,71,72,74,73,76,73,70,70,69,70,73,79,77,72,68,67,61,54,54,57,60,62,57,53,50,51,81,75,72,72,68,69,72,79,78,77,74,72,69,72,72,70,75,79,82,75,70,68,62,56,55,56,61,65,62,60,55,58,81,79,75,73,72,72,73,79,79,79,74,66,66,69,71,72,74,79,84,79,72,68,65,63,58,57,62,66,67,65,61,59,82,78,75,75,72,73,74,77,81,74,69,64,64,66,69,68,69,73,78,74,70,68,68,66,58,60,64,68,66,64,62,61,83,78,76,75,71,72,74,77,77,70,65,63,63,65,66,66,67,68,72,69,66,66,69,65,59,59,63,64,65,67,63,62,79,79,76,72,71,72,73,73,74,67,64,63,62,62,61,62,64,67,73,69,65,63,65,65,63,62,64,64,69,70,68,64,77,76,77,73,72,70,72,73,75,72,68,70,70,64,66,65,65,64,63,64,60,61,65,67,68,64,64,68,71,75,76,71,73,70,74,74,73,72,76,75,76,77,75,77,76,72,71,69,68,63,57,53,55,58,64,68,68,67,65,70,72,76,75,74,73,68,68,69,70,72,72,71,77,79,78,78,79,78,70,66,65,59,53,49,49,51,59,66,66,64,64,67,69,70,71,72,70,68,69,69,74,75,74,70,71,74,74,75,77,76,68,63,63,57,52,51,53,52,59,65,63,59,57,61,62,64,65,66,65,67,70,73,75,77,73,71,71,69,70,78,75,74,68,66,64,56,55,55,57,56,62,64,60,56,50,52,55,60,65,66,62,67,68,72,72,73,70,67,67,67,70,74,75,75,68,63,58,57,56,55,55,54,60,63,55,51,48,50,52,55,60,59,61,68,70,69,67,66,65,62,63,66,70,69,66,68,63,59,53,54,54,54,53,55,55,59,58,52,52,51,55,55,57,52,63,68,68,67,66,66,65,63,63,63,66,63,64,65,61,57,54,54,57,54,53,56,57,55,56,56,57,56,58,60,56,51,61,65,68,66,62,63,63,65,65,65,72,70,68,62,61,57,59,58,61,58,54,54,54,53,54,54,56,58,60,62,55,51,62,68,66,66,64,58,60,65,65,70,75,75,69,64,64,64,61,63,66,63,56,55,55,51,51,54,59,55,56,56,50,49,67,71,68,68,68,62,60,65,66,67,74,78,71,67,63,66,64,68,72,69,64,59,56,56,53,54,56,52,54,53,47,46,66,68,74,72,67,64,63,65,68,70,72,75,70,68,65,67,66,69,70,69,64,62,61,58,52,53,55,51,49,47,43,45,61,65,72,70,65,63,66,70,72,74,78,74,70,70,67,67,69,69,67,66,58,58,56,55,53,52,55,56,50,47,45,49,64,63,67,64,60,59,67,70,75,78,79,74,72,73,64,61,63,65,62,61,57,55,53,49,50,53,60,62,56,52,49,53,61,62,63,62,60,58,63,67,74,77,77,74,70,73,67,62,58,58,58,58,56,54,51,48,50,55,62,63,61,55,53,55,59,61,62,66,65,62,64,67,71,72,70,67,67,70,67,65,59,54,55,56,61,58,54,49,49,53,61,62,59,55,53,55,63,64,62,63,67,65,67,67,64,66,63,62,61,66,68,65,57,55,60,61,65,60,57,53,54,59,63,60,55,51,50,58,68,67,64,63,67,67,69,66,64,62,60,58,61,65,66,64,57,59,63,69,68,62,57,58,58,62,62,56,51,48,50,59,70,70,68,68,68,66,63,62,61,59,57,57,59,64,65,60,58,59,64,72,74,68,61,58,61,61,59,55,49,46,49,58,72,72,69,72,69,64,59,59,58,55,53,53,62,63,64,64,62,60,62,67,73,72,67,64,62,57,52,54,51,48,55,63,74,69,69,72,67,62,56,57,55,54,52,54,61,63,63,61,60,59,59,66,71,71,67,65,60,56,56,56,58,57,61,66,72,72,69,63,61,58,53,58,58,55,55,63,65,62,62,62,61,59,60,64,66,67,65,62,59,56,59,61,60,63,65,69,69,68,65,62,59,55,54,57,63,61,63,69,69,69,67,65,62,61,62,63,62,63,64,60,58,56,62,63,62,63,66,67,64,64,65,63,59,54,51,57,63,65,68,73,76,76,74,70,69,65,62,62,61,63,63,58,55,55,59,64,63,62,65,63,57,59,62,59,53,51,52,53,56,64,70,72,76,80,76,71,72,73,67,65,64,62,58,57,57,59,64,70,71,72,71,63,57,59,55,54,52,55,55,57,57,65,67,72,76,76,76,71,74,73,66,64,60,59,55,51,58,60,64,68,71,72,71,65];
+    let cavernMasks = "AwAAAQUEBAQBBAYGAQEBAQMDAwcEBAACAgICAgICAgIBAAAAAQcAAAAABAQAAAABAQMBAAEHAwICAAUFAQcHBgEAAAEBBAAAAAAFAAAAAAABAwMAAAcCAgICBAQAAwMCBAICAwAEBgYFBwMDAAAAAgYDAgACAgICAwMGBAAAAwICBgIDAAACAgABBwMDAQAAAAICAAAAAAIBAQAAAAICBAMGAgEBAAICAAEFAwMBAAAAAgIAAAAAAAEBAAACAgIEAAcHAwEAAAAABAQCAwEBAQEBAQcBAQEEBAQEAAICAgIABQMDAQABAQYGBAICAQEBAQEBAwMBBQUEBAQEAAAAAgABAQICAgAABgYAAAIHBwEAAAACAwcFBQEBAQUHAgIHAAEAAgAAAAAHBgAABwcFAQAAAAICBwUFAQEBAQcDAwMEAAAAAAQAAAcGBgQFBAQBAQEAAgICAgYDAwAAAwMBAQAAAAIAAAAEBgYCBAUEBAAAAQEGBgAEAAICAAACAAAAAwMCAgAAAAQGBgIAAAAEAAABAQcFBQUAAAIAAAIAAAAAAQAAAAABAAICAgICAAQBAQAAAAEBAQEEBAUAAgAABgABAAAAAQEBAgIAAgIABAEBAAAAAQMBAQQEBQEDAgQGAAAAAAACAAACAgEAAAAEAwMCAAAEBgEBAgIDAwMHBwcEAAAAAgIEAAICAwAAAAACAgIAAAQGAwECAgMDAwcHAQcBAQIGBgQEAAADBQUAAAIGBAEBAAQAAAEBAAAAAAQABQEBAwYGBAQAAgMHBQICAgIBAQEABAAAAQEAAAAABAAEAQEDAgABAQMCAgIHBgICAgEBAAQEAAEBAAAAAQYGAAAAAQMCAgMDAgICAgUAAAICAAAAAAQAAQAAAgAAAAQAAQQAAwICAwMCAgIAAAEBAgIEAAAABgMDAAAGAgAAAAQAAAACBgcBAQAAAAABAQEAAAIFBQAAAgcAAAMCAAABAAAAAAYGBwAABQAAAAEBAQAAAwcFBAAABwAAAQEEAQEAAgYCAAcHBwQAAAEBAQEBAgIBAQQEAAQBAQECAwMDBQACBgYABAcGBgAAAQEAAQECAgEAAgAAAAEBAQADAwEFAAAABAUEAAACBwMBAAAAAAAAAAIDAQABAQUFAAABAAAEAAAABAAAAgMDAQEAAAAAAAAAAgMDAQEABQQAAAMAAAQAAAAAAAADAwAAAgEFBQcFBQEAAgMDAAAGBgACAwEEBAQCAAAAAAMDAQEBAQUHBgcHBAQEAQEAAAICAgIDAAAABAcAAAABAQMHAQEBBQYGBwcEBAUEBAACAgIDAwIAAAACAgICAQECAgAEBAQFAgIDAwEBAQIGBwcEBgMBAQEBAQ==";
+    let zSliceLevel = 0;
+    const activeFilters = new Set(['All', 'Lake', 'Canyon', 'Spire', 'Aquifer', 'Cave']);
+    let showLabels = false;
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+    const hud = document.getElementById('hud');
+    const toast = document.getElementById('toast');
+    let zoom = 2.0;
+    let panX = 0, panY = 0;
+    let isDragging = false, lastMouseX = 0, lastMouseY = 0;
+    let hoveredFormation = null;
+
+    // ----------------------------------------------------
+    // Fast Client-Side Coherent Noise for Dynamic Seed Generation
+    // ----------------------------------------------------
+    function fade(t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+    function lerp(a, b, t) { return a + t * (b - a); }
+    function hashCoords2D(seedLow, seedHigh, x, y) {
+      let h = (seedLow ^ seedHigh) >>> 0;
+      h = (h ^ Math.imul(x, 374761393)) >>> 0;
+      h = ((h << 13) | (h >>> 19)) >>> 0;
+      h = (h ^ Math.imul(y, 668265263)) >>> 0;
+      h = (Math.imul(h, 1274126177) ^ 0x85ebca6b) >>> 0;
+      return (h ^ (h >>> 16)) >>> 0;
+    }
+    function grad2D(hash, x, y) {
+      const h = hash & 7;
+      const u = h < 4 ? x : y;
+      const v = h < 4 ? y : x;
+      return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+    }
+    function noise2D(seedLow, seedHigh, x, y) {
+      const x0 = Math.floor(x); const y0 = Math.floor(y);
+      const x1 = x0 + 1; const y1 = y0 + 1;
+      const dx = x - x0; const dy = y - y0;
+      const u = fade(dx); const v = fade(dy);
+      const n00 = grad2D(hashCoords2D(seedLow, seedHigh, x0, y0), dx, dy);
+      const n10 = grad2D(hashCoords2D(seedLow, seedHigh, x1, y0), dx - 1.0, dy);
+      const n01 = grad2D(hashCoords2D(seedLow, seedHigh, x0, y1), dx, dy - 1.0);
+      const n11 = grad2D(hashCoords2D(seedLow, seedHigh, x1, y1), dx - 1.0, dy - 1.0);
+      const nx0 = lerp(n00, n10, u);
+      const nx1 = lerp(n01, n11, u);
+      return Math.max(-1.0, Math.min(1.0, lerp(nx0, nx1, v) * 0.7071));
+    }
+    function octaveNoise2D(seedLow, seedHigh, x, y, octaves, persistence) {
+      let total = 0, frequency = 1.0, amplitude = 1.0, maxValue = 0;
+      for (let i = 0; i < octaves; i++) {
+        total += noise2D(seedLow + (i * 31), seedHigh, x * frequency, y * frequency) * amplitude;
+        maxValue += amplitude; amplitude *= persistence; frequency *= 2.0;
+      }
+      return total / maxValue;
+    }
+    function getSurfaceElevation(seed, x, z) {
+      const sLow = Number(BigInt(seed) & 0xffffffffn) >>> 0;
+      const sHigh = Number((BigInt(seed) >> 32n) & 0xffffffffn) >>> 0;
+      const continental = octaveNoise2D((sLow + 101) >>> 0, sHigh, x * 0.002, z * 0.002, 3, 0.5);
+      const mountains = octaveNoise2D((sLow + 202) >>> 0, sHigh, x * 0.01, z * 0.01, 4, 0.45);
+      const elev = 64.0 + (continental * 40.0) + (mountains * 40.0);
+      return Math.max(16, Math.min(220, Math.floor(elev)));
+    }
+    function hash3D(sL, sH, xi, yi, zi) {
+      let h = BigInt(sL) ^ (BigInt(sH) << 32n) ^ (BigInt(xi) * 73856093n) ^ (BigInt(yi) * 19349663n) ^ (BigInt(zi) * 83492791n);
+      h = (h ^ (h >> 13n)) * 0x5bd1e9955bd1e995n;
+      h = h ^ (h >> 15n);
+      return (Number(h & 0xffffn) / 32768.0) - 1.0;
+    }
+    function noise3D(sL, sH, x, y, z) {
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+      const xf = x - xi, yf = y - yi, zf = z - zi;
+      const fx = xf * xf * (3 - 2 * xf);
+      const fy = yf * yf * (3 - 2 * yf);
+      const fz = zf * zf * (3 - 2 * zf);
+      const c000 = hash3D(sL, sH, xi, yi, zi);
+      const c100 = hash3D(sL, sH, xi + 1, yi, zi);
+      const c010 = hash3D(sL, sH, xi, yi + 1, zi);
+      const c110 = hash3D(sL, sH, xi + 1, yi + 1, zi);
+      const c001 = hash3D(sL, sH, xi, yi, zi + 1);
+      const c101 = hash3D(sL, sH, xi + 1, yi, zi + 1);
+      const c011 = hash3D(sL, sH, xi, yi + 1, zi + 1);
+      const c111 = hash3D(sL, sH, xi + 1, yi + 1, zi + 1);
+      const x00 = c000 + fx * (c100 - c000);
+      const x10 = c010 + fx * (c110 - c010);
+      const x01 = c001 + fx * (c101 - c001);
+      const x11 = c011 + fx * (c111 - c011);
+      const y0 = x00 + fy * (x10 - x00);
+      const y1 = x01 + fy * (x11 - x01);
+      return y0 + fz * (y1 - y0);
+    }
+    function getCavernVoidNoise(seed, x, y, z) {
+      const sLow = Number(BigInt(seed) & 0xffffffffn) >>> 0;
+      const sHigh = Number((BigInt(seed) >> 32n) & 0xffffffffn) >>> 0;
+      return noise3D((sLow + 888) >>> 0, sHigh, x * 0.035, y * 0.05, z * 0.035);
+    }
+
+    // ----------------------------------------------------
+    // Client-Side Regional Scanner & Lake Clustering
+    // ----------------------------------------------------
+    function scanRegionClient(seed, radius) {
+      const t0 = performance.now();
+      currentSeed = BigInt(seed);
+      minCx = -radius; maxCx = radius - 1;
+      minCz = -radius; maxCz = radius - 1;
+      widthChunks = maxCx - minCx + 1;
+      heightChunks = maxCz - minCz + 1;
+      elevations = new Int32Array(widthChunks * heightChunks);
+      cavernMasks = new Uint8Array(widthChunks * heightChunks);
+      const waterChunks = [];
+      const detectedFormations = [];
+
+      for (let cz = 0; cz < heightChunks; cz++) {
+        const wz = (minCz + cz) * 16 + 8;
+        for (let cx = 0; cx < widthChunks; cx++) {
+          const wx = (minCx + cx) * 16 + 8;
+          const elev = getSurfaceElevation(seed, wx, wz);
+          elevations[cz * widthChunks + cx] = elev;
+          let mask = 0;
+          if (getCavernVoidNoise(seed, wx, 84, wz) > 0.15) mask |= 0x01;
+          if (getCavernVoidNoise(seed, wx, 59, wz) > 0.15) { mask |= 0x02; if (59 <= 56) mask |= 0x08; }
+          if (getCavernVoidNoise(seed, wx, 29, wz) > 0.15) mask |= 0x04;
+          cavernMasks[cz * widthChunks + cx] = mask;
+          const chunkCoordX = minCx + cx;
+          const chunkCoordZ = minCz + cz;
+
+          // Lake candidate chunk (< 56m)
+          if (elev < 56) {
+            const depth = 56 - elev;
+            waterChunks.push({ cx: chunkCoordX, cz: chunkCoordZ, wx, wy: elev, wz, vol: depth * 256, depth });
+          } else if (elev >= 115) {
+            // High Spire Peak
+            detectedFormations.push({
+              type: 'Spire',
+              subType: elev >= 135 ? 'Plutonic Monolith Peak' : 'Alpine Rock Spire',
+              worldX: wx, worldY: elev, worldZ: wz,
+              chunkX: chunkCoordX, chunkZ: chunkCoordZ,
+              verticalReliefDrop: elev - 64, waterVolume: 0, cantileverOverhangRatio: (elev - 64) / 24,
+              description: `Towering needle summit reaching ${elev}m elevation with ${(elev - 64).toFixed(1)}m vertical relief`
+            });
+          }
+        }
+      }
+
+      // Cluster contiguous water chunks into unified lake bodies
+      const waterMap = new Map();
+      for (const w of waterChunks) waterMap.set(`${w.cx},${w.cz}`, w);
+      const visited = new Set();
+      for (const [key, w] of waterMap) {
+        if (visited.has(key)) continue;
+        visited.add(key);
+        const queue = [w];
+        let chunkCount = 0, totalVol = 0, maxDepth = 0, deepestW = w;
+        while (queue.length > 0) {
+          const cur = queue.pop();
+          chunkCount++;
+          totalVol += cur.vol;
+          if (cur.depth > maxDepth) { maxDepth = cur.depth; deepestW = cur; }
+          for (let dz = -1; dz <= 1; dz++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dz === 0) continue;
+              const nKey = `${cur.cx + dx},${cur.cz + dz}`;
+              if (waterMap.has(nKey) && !visited.has(nKey)) {
+                visited.add(nKey);
+                queue.push(waterMap.get(nKey));
+              }
+            }
+          }
+        }
+        const subType = chunkCount >= 12 ? 'Grand Lacustrine Basin' : (chunkCount >= 4 ? 'Deep Lacustrine Basin' : (chunkCount >= 2 ? 'Highland Lake' : 'Surface Mountain Tarn'));
+        detectedFormations.push({
+          type: 'Lake',
+          subType: subType,
+          worldX: deepestW.wx, worldY: deepestW.wy, worldZ: deepestW.wz,
+          chunkX: deepestW.cx, chunkZ: deepestW.cz,
+          verticalReliefDrop: maxDepth, waterVolume: totalVol, cantileverOverhangRatio: 0,
+          description: `Contiguous lake spanning ${chunkCount} chunk${chunkCount>1?'s':''} (${chunkCount*256}m² surface). Max depth: ${maxDepth}m. Total volume: ${totalVol.toFixed(0)} m³.`
+        });
+      }
+
+      // Sort formations
+      detectedFormations.sort((a, b) => b.verticalReliefDrop - a.verticalReliefDrop);
+      formations = detectedFormations;
+      const t1 = performance.now();
+      document.getElementById('seedMetaText').innerHTML = `Seed: <strong>${seed}</strong>`;
+      document.getElementById('scanTimeText').innerHTML = `Scan: <strong>${(t1 - t0).toFixed(1)}ms</strong>`;
+      currentSeed = seed;
+      loadWaypoints();
+      populateList();
+      draw();
+    }
+
+    function applyCustomSeed() {
+      const val = document.getElementById('seedInput').value.trim();
+      if (!val) return;
+      let numSeed;
+      try { numSeed = BigInt(val); } catch(e) {
+        // Hash string input
+        let h = 0n; for (let i = 0; i < val.length; i++) h = (h * 31n + BigInt(val.charCodeAt(i))) & 0xffffffffffffffffn;
+        numSeed = h;
+      }
+      scanRegionClient(numSeed, 16);
+    }
+
+    function randomizeSeed() {
+      const randSeed = BigInt(Math.floor(Math.random() * 1000000000));
+      document.getElementById('seedInput').value = randSeed.toString();
+      scanRegionClient(randSeed, 16);
+    }
+
+    document.getElementById('seedInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyCustomSeed(); });
+
+    // ----------------------------------------------------
+    // Viewport Panning & Zoom Controls (Clamped Edge-to-Edge)
+    // ----------------------------------------------------
+    let currentLayer = 'topo';
+
+    function changeLayer(val) {
+      currentLayer = val;
+      const zCtrl = document.getElementById('zSliceControl');
+      if (zCtrl) {
+        zCtrl.style.display = (val === 'z_slice' || val.startsWith('cavern')) ? 'flex' : 'none';
+      }
+      draw();
+    }
+
+    function updateZSlice(val) {
+      zSliceLevel = parseInt(val, 10);
+      const disp = document.getElementById('zSliceDisplay');
+      if (disp) disp.innerText = `${zSliceLevel}m`;
+      draw();
+    }
+
+    function clampView() {
+      const mapWorldWidth = widthChunks * 16;
+      const mapWorldHeight = heightChunks * 16;
+      const worldMinX = minCx * 16;
+      const worldMaxX = (maxCx + 1) * 16;
+      const worldMinZ = minCz * 16;
+      const worldMaxZ = (maxCz + 1) * 16;
+
+      // Ensure zoom is at least large enough that map completely covers the canvas edge-to-edge
+      const minZoom = Math.max(canvas.width / mapWorldWidth, canvas.height / mapWorldHeight);
+      if (zoom < minZoom) zoom = minZoom;
+
+      // Clamp panX and panY so edges of the map never pull inward from canvas edges (zero black background)
+      const minPanX = canvas.width - (worldMaxX * zoom);
+      const maxPanX = -(worldMinX * zoom);
+      const minPanY = canvas.height - (worldMaxZ * zoom);
+      const maxPanY = -(worldMinZ * zoom);
+
+      panX = Math.max(minPanX, Math.min(maxPanX, panX));
+      panY = Math.max(minPanY, Math.min(maxPanY, panY));
+    }
+
+    function pan(dx, dy) {
+      panX -= dx;
+      panY -= dy;
+      clampView();
+      draw();
+    }
+    function zoomIn() {
+      const factor = 1.25;
+      const mx = canvas.width / 2;
+      const my = canvas.height / 2;
+      const newZoom = Math.min(25, zoom * factor);
+      panX = mx - (mx - panX) * (newZoom / zoom);
+      panY = my - (my - panY) * (newZoom / zoom);
+      zoom = newZoom;
+      clampView();
+      draw();
+    }
+    function zoomOut() {
+      const factor = 0.8;
+      const mx = canvas.width / 2;
+      const my = canvas.height / 2;
+      const mapWorldWidth = widthChunks * 16;
+      const mapWorldHeight = heightChunks * 16;
+      const minZoom = Math.max(canvas.width / mapWorldWidth, canvas.height / mapWorldHeight);
+      const newZoom = Math.max(minZoom, zoom * factor);
+      panX = mx - (mx - panX) * (newZoom / zoom);
+      panY = my - (my - panY) * (newZoom / zoom);
+      zoom = newZoom;
+      clampView();
+      draw();
+    }
+    function toggleLayerLabels() {
+      showLabels = !showLabels;
+      document.getElementById('labelToggleBtn').innerText = `Labels: ${showLabels ? 'ON' : 'OFF'}`;
+      draw();
+    }
+
+    function resize() {
+      canvas.width = container.clientWidth;
+      canvas.height = container.clientHeight;
+      clampView();
+      draw();
+    }
+    window.addEventListener('resize', resize);
+
+    function resetView() {
+      const mapWorldWidth = widthChunks * 16;
+      const mapWorldHeight = heightChunks * 16;
+      zoom = Math.max(canvas.width / mapWorldWidth, canvas.height / mapWorldHeight);
+      const worldCenterX = ((minCx + maxCx + 1) * 16) / 2;
+      const worldCenterZ = ((minCz + maxCz + 1) * 16) / 2;
+      panX = canvas.width / 2 - (worldCenterX * zoom);
+      panY = canvas.height / 2 - (worldCenterZ * zoom);
+      clampView();
+      draw();
+    }
+
+    function getColorForElevation(elev, cx, cz) {
+      const idx = cz * widthChunks + cx;
+      const mask = (cavernMasks && idx < cavernMasks.length) ? cavernMasks[idx] : 0;
+      if (currentLayer === 'cavern1') {
+        if (mask & 0x01) return '#0d9488'; // Phosphorescent teal open fungal chamber
+        return '#090d16'; // Solid subterranean bedrock
+      }
+      if (currentLayer === 'cavern2') {
+        if (mask & 0x08) return '#0284c7'; // Sunken Sea deep water basin
+        if (mask & 0x02) return '#06b6d4'; // Open sunken sea air cavern
+        return '#0b0f19'; // Solid metamorphic rock
+      }
+      if (currentLayer === 'cavern3') {
+        if (mask & 0x04) return '#7c3aed'; // Glowing obsidian & adamantine violet chamber
+        return '#05070e'; // Solid plutonic crust
+      }
+      if (currentLayer === 'cavern_xray') {
+        const c1 = (mask & 0x01) !== 0, c2 = (mask & 0x02) !== 0, c3 = (mask & 0x04) !== 0;
+        if (c1 && c2 && c3) return '#38bdf8'; // Massive vertical chasm connecting all 3 caverns
+        if (c1 && c2) return '#2dd4bf';
+        if (c2 && c3) return '#a855f7';
+        if (c1) return '#0d9488';
+        if (c2) return '#0284c7';
+        if (c3) return '#7c3aed';
+        return '#080c14'; // Solid unbroken crust
+      }
+      if (currentLayer === 'z_slice') {
+        if (zSliceLevel > elev) return '#020617'; // Open air above terrain
+        const cavernGenY = zSliceLevel + 84;
+        if (cavernGenY >= 75 && cavernGenY <= 95 && (mask & 0x01)) return '#0d9488';
+        if (cavernGenY >= 45 && cavernGenY <= 70 && ((mask & 0x02) || (mask & 0x08))) return (mask & 0x08) ? '#0284c7' : '#06b6d4';
+        if (cavernGenY >= 16 && cavernGenY <= 40 && (mask & 0x04)) return '#7c3aed';
+        if (zSliceLevel < 56) return '#1e293b';
+        return '#334155';
+      }
+      if (currentLayer === 'hydro') {
+        if (elev < 56) {
+          const depth = 56 - elev;
+          if (depth >= 12) return '#082f49'; // Abyssal trench
+          if (depth >= 8) return '#0369a1';  // Deep lake basin
+          if (depth >= 4) return '#0284c7';  // Mid lake
+          return '#38bdf8';                 // Shallow lake shoreline
+        }
+        return '#0f172a'; // Dry topography bedrock
+      }
+      if (currentLayer === 'cantilever') {
+        if (elev < 56) return '#1e293b';
+        if (elev >= 120) return '#ef4444'; // Extreme cantilever slope
+        if (elev >= 95) return '#f97316';  // High cliff
+        if (elev >= 75) return '#eab308';  // Moderate slope
+        return '#22c55e';                  // Stable flat ground
+      }
+      if (elev < 56) return '#1d4ed8'; // Water
+      if (elev < 80) return '#15803d'; // Lowland
+      if (elev < 110) return '#ca8a04'; // Hills
+      if (elev < 140) return '#64748b'; // Mountain
+      return '#e2e8f0'; // Alpine summit
+    }
+
+    function draw() {
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(panX, panY);
+      ctx.scale(zoom, zoom);
+
+      // Draw terrain chunks
+      for (let cz = 0; cz < heightChunks; cz++) {
+        for (let cx = 0; cx < widthChunks; cx++) {
+          const elev = elevations[cz * widthChunks + cx];
+          ctx.fillStyle = getColorForElevation(elev, cx, cz);
+          const wx = (minCx + cx) * 16;
+          const wz = (minCz + cz) * 16;
+          ctx.fillRect(wx, wz, 16, 16);
+          ctx.strokeStyle = '#111827';
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(wx, wz, 16, 16);
+        }
+      }
+
+      // Draw Clustered Formations
+      for (const f of formations) {
+        if (!activeFilters.has(f.type)) continue;
+        ctx.save();
+        ctx.translate(f.worldX, f.worldZ);
+        let color = '#38bdf8';
+        let icon = '•';
+        if (f.type === 'Lake') { color = '#38bdf8'; icon = '🌊'; }
+        else if (f.type === 'Canyon') { color = '#ef4444'; icon = '⚡'; }
+        else if (f.type === 'Spire') { color = '#a855f7'; icon = '🏔️'; }
+        else if (f.type === 'Aquifer') { color = '#14b8a6'; icon = '💧'; }
+        else if (f.type === 'Cave') { color = '#eab308'; icon = '🕳️'; }
+
+        // Formation marker badge
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(3, 7 / zoom), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, 1.5 / zoom);
+        ctx.stroke();
+
+        // Highlight ring on hovered formation
+        if (hoveredFormation === f) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = Math.max(2, 3 / zoom);
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(7, 13 / zoom), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Only draw text labels if explicitly enabled AND zoomed in sufficiently close
+        if (showLabels && zoom >= 4.0) {
+          ctx.font = `${Math.max(10, 11 / zoom)}px monospace`;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`${f.type} (${f.worldX},${f.worldZ})`, 8 / zoom, 4 / zoom);
+        }
+        ctx.restore();
+      }
+
+      // Draw Dwarven Runic Waypoint Beacons
+      if (typeof waypoints !== 'undefined') {
+        for (let i = 0; i < waypoints.length; i++) {
+          const wp = waypoints[i];
+          ctx.save();
+          ctx.translate(wp.x, wp.z);
+          const rSize = Math.max(5, 9 / zoom);
+          // Outer Runic Halo
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+          ctx.lineWidth = Math.max(1.5, 2.5 / zoom);
+          ctx.beginPath();
+          ctx.arc(0, 0, rSize * 1.45, 0, Math.PI * 2);
+          ctx.stroke();
+          // Diamond Rune Core
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = Math.max(1, 1.5 / zoom);
+          ctx.beginPath();
+          ctx.moveTo(0, -rSize);
+          ctx.lineTo(rSize, 0);
+          ctx.lineTo(0, rSize);
+          ctx.lineTo(-rSize, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Beacon Tag
+          ctx.font = `bold ${Math.max(9, 11 / zoom)}px monospace`;
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(`◆ ${wp.name} (${wp.x},${wp.y},${wp.z})`, rSize * 1.6, 3 / zoom);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Mouse Panning (Middle Mouse Button e.button === 1 or Left Click Drag)
+    canvas.addEventListener('mousedown', e => {
+      if (e.button === 1 || e.button === 0) {
+        isDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        container.style.cursor = 'grabbing';
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+      container.style.cursor = 'grab';
+    });
+    canvas.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+    window.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+
+    canvas.addEventListener('mousemove', e => {
+      if (isDragging) {
+        panX += e.clientX - lastMouseX;
+        panY += e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        clampView();
+        draw();
+      }
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const worldX = Math.round((mx - panX) / zoom);
+      const worldZ = Math.round((my - panY) / zoom);
+      const chunkX = Math.floor(worldX / 16);
+      const chunkZ = Math.floor(worldZ / 16);
+      const cx = chunkX - minCx;
+      const cz = chunkZ - minCz;
+      let elevText = '';
+      let subDesc = '';
+      if (cx >= 0 && cx < widthChunks && cz >= 0 && cz < heightChunks) {
+        const elev = elevations[cz * widthChunks + cx];
+        elevText = ` | Surface: ${elev}m`;
+        const mask = (cavernMasks && (cz * widthChunks + cx) < cavernMasks.length) ? cavernMasks[cz * widthChunks + cx] : 0;
+        if ((mask & 0x01) && (mask & 0x02) && (mask & 0x04)) subDesc = ' | Subterranean: ⚡ Triple-Tier Chasm';
+        else if ((mask & 0x01) && (mask & 0x02)) subDesc = ' | Subterranean: Cavern 1 & 2 Overlap';
+        else if (mask & 0x01) subDesc = ' | Subterranean: Cavern 1 Spore Forest';
+        else if (mask & 0x08) subDesc = ' | Subterranean: Cavern 2 Sunken Sea (Water Basin)';
+        else if (mask & 0x02) subDesc = ' | Subterranean: Cavern 2 Sunken Sea (Open Chamber)';
+        else if (mask & 0x04) subDesc = ' | Subterranean: Cavern 3 Adamantine Abyss';
+        else subDesc = ' | Subterranean: Solid Bedrock';
+      }
+      hud.innerHTML = `X: ${worldX}, Z: ${worldZ}${elevText}${subDesc} | Chunk: [${chunkX}, ${chunkZ}]<br><span style="font-size:11px;color:#94a3b8;">🖱️ Pan: Hold Middle Mouse (or Left Drag) | Zoom: Mouse Wheel | Layer: ${currentLayer.toUpperCase()}</span>`;
+
+      if (!isDragging) {
+        let found = null;
+        const hitDist = Math.max(8, 12 / zoom);
+        for (const f of formations) {
+          if (!activeFilters.has(f.type)) continue;
+          const dx = f.worldX - worldX;
+          const dz = f.worldZ - worldZ;
+          if (dx * dx + dz * dz <= hitDist * hitDist) {
+            found = f;
+            break;
+          }
+        }
+        const tooltip = document.getElementById('tooltip');
+        if (found !== hoveredFormation) {
+          hoveredFormation = found;
+          if (hoveredFormation) {
+            tooltip.style.display = 'block';
+            tooltip.innerHTML = `<div style="font-weight:700;color:#38bdf8;font-size:13px;margin-bottom:3px;">${hoveredFormation.subType || hoveredFormation.type}</div>` +
+              `<div style="font-size:11px;color:#94a3b8;font-family:monospace;margin-bottom:4px;">Coords: (${hoveredFormation.worldX}, ${hoveredFormation.worldY}, ${hoveredFormation.worldZ}) | Chunk: [${hoveredFormation.chunkX}, ${hoveredFormation.chunkZ}]</div>` +
+              `<div style="font-size:11px;color:#cbd5e1;line-height:1.3;">${hoveredFormation.description}</div>`;
+          } else {
+            tooltip.style.display = 'none';
+          }
+          draw();
+        }
+        if (hoveredFormation) {
+          tooltip.style.left = Math.min(window.innerWidth - 340, e.clientX + 16) + 'px';
+          tooltip.style.top = Math.min(window.innerHeight - 120, e.clientY + 16) + 'px';
+        }
+      }
+    });
+
+    canvas.addEventListener('click', e => {
+      if (e.shiftKey) {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const wx = Math.round((mx - panX) / zoom);
+        const wz = Math.round((my - panY) / zoom);
+        const wy = getSurfaceElevation(currentSeed, wx, wz);
+        addWaypointBeacon(`Runic Beacon #${waypoints.length + 1}`, wx, wy, wz);
+        return;
+      }
+      if (hoveredFormation) {
+        copyVector3(hoveredFormation.worldX, hoveredFormation.worldY, hoveredFormation.worldZ);
+      }
+    });
+
+    // Mouse Wheel Zoom (Clamped Edge-to-Edge)
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.15 : 0.85;
+      const mapWorldWidth = widthChunks * 16;
+      const mapWorldHeight = heightChunks * 16;
+      const minZoom = Math.max(canvas.width / mapWorldWidth, canvas.height / mapWorldHeight);
+      const newZoom = Math.max(minZoom, Math.min(25, zoom * factor));
+      panX = mx - (mx - panX) * (newZoom / zoom);
+      panY = my - (my - panY) * (newZoom / zoom);
+      zoom = newZoom;
+      clampView();
+      draw();
+    });
+
+    // Keyboard WASD & Arrow Key Panning
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return;
+      const step = 40;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') pan(-step, 0);
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') pan(step, 0);
+      else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') pan(0, -step);
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') pan(0, step);
+    });
+
+    function showToast(msg) {
+      toast.innerText = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    function copyVector3(x, y, z) {
+      navigator.clipboard.writeText(`new Vector3(${x}, ${y}, ${z})`);
+      showToast(`Copied Vector3(${x}, ${y}, ${z}) to clipboard!`);
+    }
+
+    function copyTeleport(x, y, z) {
+      navigator.clipboard.writeText(`/tp ${x} ${y} ${z}`);
+      showToast(`Copied /tp ${x} ${y} ${z} to clipboard!`);
+    }
+
+    function copyCliArgs(seed, x, z) {
+      navigator.clipboard.writeText(`--seed ${seed} --x ${x} --z ${z}`);
+      showToast(`Copied CLI args: --seed ${seed} --x ${x} --z ${z}!`);
+    }
+
+    function exportMapImage() {
+      const link = document.createElement('a');
+      link.download = `chimera_map_seed_${currentSeed}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('Exported Map as PNG!');
+    }
+
+    function filterList() {
+      const query = document.getElementById('searchBox').value.toLowerCase().trim();
+      populateList(query);
+    }
+
+    function populateList(query = '') {
+      const container = document.getElementById('list-container');
+      container.innerHTML = '';
+      for (const f of formations) {
+        if (!activeFilters.has(f.type)) continue;
+        if (query) {
+          const matchText = `${f.type} ${f.subType} ${f.worldX} ${f.worldZ} ${f.description}`.toLowerCase();
+          if (!matchText.includes(query)) continue;
+        }
+        const card = document.createElement('div');
+        card.className = 'formation-card';
+        card.innerHTML = `
+          <div class='header'>
+            <span class='type-badge badge-${f.type.toLowerCase()}'>${f.type}</span>
+            <span class='coords'>(${f.worldX}, ${f.worldY}, ${f.worldZ})</span>
+          </div>
+          <div style='font-size:12px;font-weight:600;margin-bottom:4px;color:#f1f5f9;'>${f.subType || f.type}</div>
+          <div style='font-size:11px;color:#94a3b8;line-height:1.3;'>${f.description}</div>
+          <div class='stats'>
+            <div>Relief Drop: <span>${f.verticalReliefDrop.toFixed(1)}m</span></div>
+            <div>Water Vol: <span>${f.waterVolume.toFixed(0)}m³</span></div>
+            <div>Cantilever: <span>${f.cantileverOverhangRatio.toFixed(2)}</span></div>
+            <div>Chunk: <span>[${f.chunkX}, ${f.chunkZ}]</span></div>
+          </div>
+          <div class='card-actions'>
+            <button class='card-btn' onclick='event.stopPropagation(); copyVector3(${f.worldX}, ${f.worldY}, ${f.worldZ})'>📋 Vector3</button>
+            <button class='card-btn' onclick='event.stopPropagation(); copyTeleport(${f.worldX}, ${f.worldY}, ${f.worldZ})'>🚀 /tp</button>
+            <button class='card-btn' onclick='event.stopPropagation(); addWaypointBeacon("${(f.subType || f.type).replace(/"/g, "")}", ${f.worldX}, ${f.worldY}, ${f.worldZ})'>📍 Beacon</button>
+            <button class='card-btn' onclick='event.stopPropagation(); focusFormation(${JSON.stringify(f).replace(/'/g, "\\'")})'>🎯 Focus</button>
+          </div>`;
+        card.onclick = () => focusFormation(f);
+        container.appendChild(card);
+      }
+    }
+
+    function focusFormation(f) {
+      zoom = Math.max(4.0, zoom);
+      panX = canvas.width / 2 - (f.worldX * zoom);
+      panY = canvas.height / 2 - (f.worldZ * zoom);
+      clampView();
+      draw();
+    }
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const type = btn.getAttribute('data-type');
+        if (type === 'All') {
+          const makeActive = !btn.classList.contains('active');
+          document.querySelectorAll('.filter-btn').forEach(b => {
+            b.classList.toggle('active', makeActive);
+            const t = b.getAttribute('data-type');
+            if (makeActive) activeFilters.add(t); else activeFilters.delete(t);
+          });
+        } else {
+          btn.classList.toggle('active');
+          if (btn.classList.contains('active')) activeFilters.add(type);
+          else activeFilters.delete(type);
+        }
+        populateList();
+        draw();
+      });
+    });
+
+    function downloadJson() {
+      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(formations, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute('href', dataStr);
+      a.setAttribute('download', `chimera_formations_seed_${currentSeed}.json`);
+      a.click();
+    }
+
+    // ----------------------------------------------------
+    // Dwarven Runic Waypoint Beacons (Team Testing & Teleport Bookmarks)
+    // ----------------------------------------------------
+    let waypoints = [];
+    function loadWaypoints() {
+      try {
+        const raw = localStorage.getItem(`chimera_waypoints_${currentSeed}`);
+        if (raw) { waypoints = JSON.parse(raw); renderWaypoints(); return; }
+      } catch(e) {}
+      waypoints = [];
+      if (formations.length > 0) {
+        const f0 = formations[0];
+        waypoints.push({ name: `Alpha: ${f0.subType || f0.type}`, x: f0.worldX, y: f0.worldY, z: f0.worldZ });
+      }
+      if (formations.length > 5) {
+        const f1 = formations[5];
+        waypoints.push({ name: `Beta: ${f1.subType || f1.type}`, x: f1.worldX, y: f1.worldY, z: f1.worldZ });
+      }
+      renderWaypoints();
+    }
+    function saveWaypoints() {
+      try { localStorage.setItem(`chimera_waypoints_${currentSeed}`, JSON.stringify(waypoints)); } catch(e) {}
+    }
+    function addWaypointBeacon(name, x, y, z) {
+      waypoints.push({ name, x, y, z });
+      saveWaypoints();
+      renderWaypoints();
+      draw();
+      showToast(`Pinned Runic Beacon: ${name} (${x}, ${y}, ${z})`);
+    }
+    function removeWaypointBeacon(idx) {
+      waypoints.splice(idx, 1);
+      saveWaypoints();
+      renderWaypoints();
+      draw();
+    }
+    function renderWaypoints() {
+      const el = document.getElementById('waypoint-list');
+      if (!el) return;
+      el.innerHTML = '';
+      waypoints.forEach((wp, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:4px 8px; border-radius:4px; border:1px solid #334155; font-size:11px; cursor:pointer;';
+        row.innerHTML = `<span style="color:#fde047; font-weight:600;">◆ ${wp.name} <span style="color:#94a3b8; font-family:monospace;">(${wp.x},${wp.y},${wp.z})</span></span>` +
+          `<div style="display:flex; gap:4px;">` +
+          `<button class="card-btn" style="padding:1px 5px; font-size:10px;" onclick="event.stopPropagation(); copyTeleport(${wp.x}, ${wp.y}, ${wp.z})">/tp</button>` +
+          `<button class="card-btn" style="padding:1px 5px; font-size:10px; color:#f87171;" onclick="event.stopPropagation(); removeWaypointBeacon(${idx})">✕</button>` +
+          `</div>`;
+        row.onclick = () => focusFormation({ worldX: wp.x, worldZ: wp.z });
+        el.appendChild(row);
+      });
+    }
+    function exportWaypointsJson() {
+      const payload = { seed: currentSeed.toString(), waypoints };
+      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute('href', dataStr);
+      a.setAttribute('download', `chimera_runic_beacons_seed_${currentSeed}.json`);
+      a.click();
+      showToast('Exported Runic Waypoint Beacons JSON!');
+    }
+
+    loadWaypoints();
+    resize();
+    resetView();
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.has('layer')) {
+      const l = urlParams.get('layer');
+      const ls = document.getElementById('layerSelect');
+      if (ls) ls.value = l;
+      changeLayer(l);
+    }
+    const hash = window.location.hash ? window.location.hash.substring(1) : '';
+    if (hash) {
+      const ls = document.getElementById('layerSelect');
+      if (ls) ls.value = hash;
+      changeLayer(hash);
+    }
+    if (urlParams.has('z')) {
+      const zVal = urlParams.get('z');
+      const zIn = document.getElementById('zSliceInput');
+      if (zIn) zIn.value = zVal;
+      updateZSlice(zVal);
+    }
+    populateList();
+  </script>
+</body>
+</html>

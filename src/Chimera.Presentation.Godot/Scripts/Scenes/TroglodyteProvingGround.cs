@@ -9,6 +9,7 @@ using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
+using Chimera.Staging.AssetStudio.SplattingAvatar;
 using Chimera.Staging.SubterraneanFauna;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
 using SVector3 = System.Numerics.Vector3;
@@ -32,6 +33,8 @@ public partial class TroglodyteProvingGround : Node3D
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
 
+    private Control? _debugOverlay;
+    private bool _f3DebugVisible = true;
     private Label _telemetryLabel = null!;
     private Label _statusBanner = null!;
     private Label _hotbarLabel = null!;
@@ -79,6 +82,17 @@ public partial class TroglodyteProvingGround : Node3D
         MaterialId.OreHematite => DfMaterialManifest.MatGranite,
         _ => DfMaterialManifest.MatGranite
     };
+
+    public enum LabTestMode
+    {
+        Test1_HydroDamStressChamber = 1,
+        Test2_RealWorldCavernBiosphere = 2
+    }
+
+    private LabTestMode _activeTestMode = LabTestMode.Test2_RealWorldCavernBiosphere;
+    private readonly List<Node3D> _proceduralSpawnedNodes = new();
+    private GeologicalStratigraphyGenerator? _stratigraphy;
+    private DfCavernStratigraphyGenerator? _cavernGen;
 
     // Physical Dam & TNT Fuse Parameters
     private const int DamZ = 10;
@@ -143,29 +157,32 @@ public partial class TroglodyteProvingGround : Node3D
         _voxelPresentation = new VoxelWorldPresentation();
         AddChild(_voxelPresentation);
 
-        // 3. Generate Cavern Layer 1 with Tower Caps & Flooded Channel
-        GenerateTroglodyteCavernTerrain();
-
-        // 3b. Initialize Continuous Dwarf Fortress Pressurized Hydrology Engine
-        _hydrologyEngine = new DfPressurizedHydrologyEngine(SimDimX, SimDimY, SimDimZ);
-        SyncSimFromVoxelWorld();
-
-        // 4. Setup First-Person Character Avatar & Camera Controller
+        // 3. Setup First-Person Character Avatar & Camera Controller
         SetupHeroAvatar();
 
-        // 5. Setup 3D Placement Preview Cursor
+        // 4. Setup 3D Placement Preview Cursor
         SetupPlacementPreview();
 
-        // 6. Setup Bioluminescent Spore Particle Emitter
+        // 5. Setup Bioluminescent Spore Particle Emitter
         SetupSporeParticles();
 
-        // 7. Spawn Autonomous Troglodyte Wildlife Agents
-        SpawnTroglodyteWildlife();
+        // 6. Setup Physical TNT Dam Breaker Billboard Label
+        SetupTntBillboard();
+
+        // 7. Check CLI arguments for mode & proof harvesting
+        CheckCommandLineArgs();
 
         // 8. Build Interactive On-Screen Telemetry HUD
         SetupHud();
 
-        // 8b. Setup Physical TNT Dam Breaker Billboard Label
+        // 9. Load chosen test mode (defaults to Test 2: Real-World Cavern Biosphere)
+        LoadTestMode(_activeTestMode);
+
+        GD.Print($"[TroglodyteProvingGround] Scenario 09 initialized in {_activeTestMode} (Seed: {WorldSeed})!");
+    }
+
+    private void SetupTntBillboard()
+    {
         _tntBillboardLabel = new Label3D
         {
             Position = new Vector3(TntVoxelX + 0.5f, TntVoxelY + 1.25f, TntVoxelZ + 0.5f),
@@ -177,27 +194,111 @@ public partial class TroglodyteProvingGround : Node3D
             OutlineModulate = Colors.Black
         };
         AddChild(_tntBillboardLabel);
-
-        // 9. Check CLI arguments for automated proof harvesting
-        CheckAutoCaptureArgs();
-
-        GD.Print("[TroglodyteProvingGround] Scenario 09 initialized successfully (Seed: 1337)!");
     }
 
-    private void CheckAutoCaptureArgs()
+    private void CheckCommandLineArgs()
     {
         var allArgs = new List<string>(OS.GetCmdlineArgs());
         allArgs.AddRange(OS.GetCmdlineUserArgs());
-        foreach (var arg in allArgs)
+        for (int i = 0; i < allArgs.Count; i++)
         {
+            var arg = allArgs[i].ToLowerInvariant();
+            if (arg == "--test" && i + 1 < allArgs.Count)
+            {
+                var val = allArgs[i + 1].ToLowerInvariant();
+                if (val == "1" || val == "dam") _activeTestMode = LabTestMode.Test1_HydroDamStressChamber;
+                else if (val == "2" || val == "real" || val == "cavern") _activeTestMode = LabTestMode.Test2_RealWorldCavernBiosphere;
+            }
+            else if (arg == "--test-1" || arg == "--dam" || arg == "--test-dam")
+            {
+                _activeTestMode = LabTestMode.Test1_HydroDamStressChamber;
+            }
+            else if (arg == "--test-2" || arg == "--real-world" || arg == "--cavern")
+            {
+                _activeTestMode = LabTestMode.Test2_RealWorldCavernBiosphere;
+            }
+
             if (arg == "--capture-proof-and-exit" || arg == "--auto-capture" || arg == "--test-troglodytes")
             {
                 _autoCaptureMode = true;
-                _autoCaptureFrameCountdown = 160;
-                GD.Print("[TroglodyteProvingGround] Automated CLI proof capture active! Harvesting evidence.");
-                break;
+                _autoCaptureFrameCountdown = 220;
+                GD.Print("[TroglodyteProvingGround] Automated CLI proof capture active! Harvesting multi-test evidence.");
             }
         }
+    }
+
+    public void LoadTestMode(LabTestMode mode)
+    {
+        _activeTestMode = mode;
+        GD.Print($"[TroglodyteProvingGround] Loading {mode}...");
+
+        // 1. Clear existing troglodyte visual instances
+        foreach (var trog in _troglodytes)
+        {
+            if (trog.VisualRoot != null && IsInstanceValid(trog.VisualRoot))
+            {
+                trog.VisualRoot.QueueFree();
+            }
+        }
+        _troglodytes.Clear();
+
+        // 2. Clear procedural spawned nodes (tree lights, etc.)
+        foreach (var node in _proceduralSpawnedNodes)
+        {
+            if (node != null && IsInstanceValid(node))
+            {
+                node.QueueFree();
+            }
+        }
+        _proceduralSpawnedNodes.Clear();
+
+        // 3. Re-instantiate presentation and voxel world for pristine state
+        if (_voxelPresentation != null && IsInstanceValid(_voxelPresentation))
+        {
+            RemoveChild(_voxelPresentation);
+            _voxelPresentation.QueueFree();
+        }
+        _voxelWorld = new VoxelWorld();
+        _voxelPresentation = new VoxelWorldPresentation();
+        AddChild(_voxelPresentation);
+
+        if (_cameraController != null)
+        {
+            _cameraController.VoxelWorld = _voxelWorld;
+        }
+
+        // 4. Generate terrain and spawn entities
+        if (_activeTestMode == LabTestMode.Test1_HydroDamStressChamber)
+        {
+            if (_tntBillboardLabel != null) _tntBillboardLabel.Visible = true;
+            GenerateTroglodyteCavernTerrain();
+            _hydrologyEngine = new DfPressurizedHydrologyEngine(SimDimX, SimDimY, SimDimZ);
+            SyncSimFromVoxelWorld();
+            SpawnTroglodyteWildlife();
+            RepositionHeroAvatar(new Vector3(-11.0f, CavernFloorY + 1.01f, 0.0f), -Mathf.Pi * 0.5f, -0.06f);
+
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = ">> TEST 1 ACTIVE << Hydro-Dam Stress Chamber & Breaker [Press F2 for Real World]";
+                _statusBanner.Modulate = new Color(0.4f, 0.9f, 1.0f);
+            }
+        }
+        else
+        {
+            if (_tntBillboardLabel != null) _tntBillboardLabel.Visible = false;
+            GenerateRealWorldCavernBiosphere();
+            _hydrologyEngine = null!;
+            SpawnTroglodyteWildlifeTest2();
+            RepositionHeroAvatar(new Vector3(-8.0f, -1.95f, -5.0f), -Mathf.Pi * 0.35f, -0.05f);
+
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = ">> TEST 2 ACTIVE << Real-World Cavern Biosphere (Seed 1337UL) [Press F2 for Dam Box]";
+                _statusBanner.Modulate = new Color(0.3f, 1.0f, 0.6f);
+            }
+        }
+
+        RemeshAll();
     }
 
     private void SetupCavernEnvironment()
@@ -392,17 +493,115 @@ public partial class TroglodyteProvingGround : Node3D
         }
     }
 
-    private void BuildTowerCapTree(int stemX, int stemZ, int trunkHeight)
+    private void GenerateRealWorldCavernBiosphere()
+    {
+        var minRegion = new ChunkCoord(-2, -1, -2);
+        var maxRegion = new ChunkCoord(2, 1, 2);
+
+        _stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: WorldSeed);
+        _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: WorldSeed, cavernScale: 1.0f);
+
+        // 1. Solid surface geological stratigraphy across multi-chunk volume
+        _voxelWorld.GenerateRegion(_stratigraphy, minRegion, maxRegion);
+
+        // 2. Carve authentic Dwarf Fortress 3-tier subterranean caverns beneath surface
+        CavernRegionCarver.CarveRegion(_voxelWorld, _cavernGen, minRegion, maxRegion);
+
+        // 3. Populate genuine Cavern Layer 1 features (groundwater aquifer lake, wild Tower Cap groves, bioluminescent flora)
+        PopulateRealWorldCavernGrovesAndLakes();
+    }
+
+    private void PopulateRealWorldCavernGrovesAndLakes()
+    {
+        // 1. Natural Groundwater Aquifer Lake in an organic depression around X in [-8..4], Z in [-6..6]
+        for (int x = -8; x <= 4; x++)
+        {
+            for (int z = -6; z <= 6; z++)
+            {
+                float distSq = (x * x * 0.75f) + (z * z * 1.0f);
+                if (distSq < 26.0f)
+                {
+                    // Basin floor
+                    _voxelWorld.SetVoxel(x, -5, z, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 288));
+                    // Water volume at Y = -4 and Y = -3
+                    _voxelWorld.SetVoxel(x, -4, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 285, 0, fluidDepth: 7));
+                    _voxelWorld.SetVoxel(x, -3, z, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 285, 0, fluidDepth: 7));
+                    // Ensure cavern open air headroom above water
+                    for (int y = -2; y <= 5; y++)
+                    {
+                        if (!_voxelWorld.GetVoxel(x, y, z).IsAir)
+                        {
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
+                        }
+                    }
+                }
+                else if (distSq < 38.0f)
+                {
+                    // Moist silt shoreline
+                    for (int y = -4; y <= -2; y++)
+                    {
+                        if (_voxelWorld.GetVoxel(x, y, z).IsSolid)
+                        {
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.SoilLoam, 289).WithMudSilt(MudSiltDepth.ArableSporeSoil));
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Wild Tower Cap Groves growing out of natural cavern floor soil
+        BuildTowerCapTree(stemX: -12, stemZ: -10, trunkHeight: 6, floorY: -4);
+        BuildTowerCapTree(stemX: 10, stemZ: 8, trunkHeight: 7, floorY: -3);
+        BuildTowerCapTree(stemX: -10, stemZ: 12, trunkHeight: 6, floorY: -4);
+        BuildTowerCapTree(stemX: 12, stemZ: -12, trunkHeight: 7, floorY: -3);
+
+        // 3. Hanging ceiling shelf fungi & wild Plump Helmet colonies
+        for (int x = -20; x <= 20; x += 3)
+        {
+            for (int z = -20; z <= 20; z += 3)
+            {
+                // Ceiling shelf fungi
+                for (int y = 5; y <= 11; y++)
+                {
+                    if (_voxelWorld.GetVoxel(x, y, z).IsAir && _voxelWorld.GetVoxel(x, y + 1, z).IsSolid)
+                    {
+                        uint h = (uint)((x * 83719) ^ (z * 19283) ^ (y * 57203));
+                        if ((h % 5) == 0)
+                        {
+                            _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateSolid(MaterialId.FloraBioluminescentFungus, 293, bioluminescence: 220));
+                        }
+                        break;
+                    }
+                }
+
+                // Shore Plump Helmets
+                for (int y = -5; y <= 2; y++)
+                {
+                    if (_voxelWorld.GetVoxel(x, y, z).IsSolid && _voxelWorld.GetVoxel(x, y + 1, z).IsAir)
+                    {
+                        uint h = (uint)((x * 12345) ^ (z * 67891) ^ (y * 99991));
+                        if ((h % 7) == 0)
+                        {
+                            _voxelWorld.SetVoxel(x, y + 1, z, CoreVoxel.CreateSolid(MaterialId.FloraPlumpHelmet, 291, bioluminescence: 70));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private void BuildTowerCapTree(int stemX, int stemZ, int trunkHeight, int floorY = CavernFloorY)
     {
         // Woody trunk stem
         for (int dy = 1; dy <= trunkHeight; dy++)
         {
-            _voxelWorld.SetVoxel(stemX, CavernFloorY + dy, stemZ,
+            _voxelWorld.SetVoxel(stemX, floorY + dy, stemZ,
                 CoreVoxel.CreateSolid(MaterialId.WoodTowerCap, 293, bioluminescence: 40));
         }
 
         // Umbrella Spore Cap Canopy (3x3 wide glowing shelf)
-        int capY = CavernFloorY + trunkHeight;
+        int capY = floorY + trunkHeight;
         for (int dx = -2; dx <= 2; dx++)
         {
             for (int dz = -2; dz <= 2; dz++)
@@ -431,10 +630,11 @@ public partial class TroglodyteProvingGround : Node3D
             Position = new Vector3(stemX, capY - 0.5f, stemZ),
             LightColor = new Color(0.15f, 0.95f, 0.75f),
             LightEnergy = 1.9f,
-            OmniRange = 14.0f,
+            OmniRange = 16.0f,
             ShadowEnabled = false
         };
         AddChild(canopyLight);
+        _proceduralSpawnedNodes.Add(canopyLight);
     }
 
     private void RemeshAll()
@@ -457,18 +657,22 @@ public partial class TroglodyteProvingGround : Node3D
         };
         AddChild(_cameraController);
 
-        // Spawn hero safely on West bank overlooking water channel and Tower Caps
-        float spawnY = CavernFloorY + 1.01f;
-        var spawnPos = new Vector3(-11.0f, spawnY, 0.0f);
-        _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(-Mathf.Pi * 0.5f, -0.06f);
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+    }
+
+    private void RepositionHeroAvatar(Vector3 spawnPos, float yaw, float pitch)
+    {
+        if (_cameraController != null)
+        {
+            _cameraController.VoxelWorld = _voxelWorld;
+            _cameraController.SetHeroPosition(spawnPos);
+            _cameraController.SetHeroOrientation(yaw, pitch);
+        }
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
             halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
         );
-
-        Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
     private void SetupSporeParticles()
@@ -510,73 +714,73 @@ public partial class TroglodyteProvingGround : Node3D
 
     private void SpawnTroglodyteWildlife()
     {
-        // 1. Grok (Floor Alpha) - roaming west bank near Plump Helmet farm
+        // Test 1 Wildlife Spawn: In 33x33 Controlled Hydro-Dam Basin
         CreateTroglodyte("Grok", "Alpha Stalker", new SVector3(-6.0f, CavernFloorY + 1.0f, -3.0f),
             new Color(0.35f, 0.45f, 0.38f), TroglodyteBehavior.Stalking);
 
-        // 2. Skar (Trunk Climber) - climbing Tower Cap #1 woody stem
         CreateTroglodyte("Skar", "Trunk Climber", new SVector3(-7.5f, CavernFloorY + 3.0f, -6.0f),
             new Color(0.42f, 0.38f, 0.35f), TroglodyteBehavior.ClimbingStem);
 
-        // 3. Vex (Water Swimmer) - swimming across flooded subterranean channel
         CreateTroglodyte("Vex", "Channel Swimmer", new SVector3(0.0f, CavernFloorY + 0.2f, 2.0f),
             new Color(0.30f, 0.40f, 0.48f), TroglodyteBehavior.SwimmingChannel);
 
-        // 4. Snag (Canopy Nester) - perched high in glowing Tower Cap canopy
         CreateTroglodyte("Snag", "Canopy Nester", new SVector3(8.5f, CavernFloorY + 7.5f, -5.0f),
             new Color(0.48f, 0.42f, 0.30f), TroglodyteBehavior.NestingInCanopy);
     }
 
-    private void CreateTroglodyte(string name, string role, SVector3 startPos, Color skinColor, TroglodyteBehavior initialBehavior)
+    private void SpawnTroglodyteWildlifeTest2()
+    {
+        // Test 2 Wildlife Spawn: In Authentic Continuous Cavern 1 Spore Forest
+        // 1. Grok (Floor Alpha) - stalking across natural cavern rock floor
+        CreateTroglodyte("Grok", "Cavern Alpha", new SVector3(-4.0f, -2.0f, -7.0f),
+            new Color(0.35f, 0.45f, 0.38f), TroglodyteBehavior.Stalking);
+
+        // 2. Skar (Trunk Climber) - climbing wild Tower Cap trunk
+        CreateTroglodyte("Skar", "Trunk Climber", new SVector3(-11.5f, -1.0f, -10.0f),
+            new Color(0.42f, 0.38f, 0.35f), TroglodyteBehavior.ClimbingStem,
+            customTrunk: new SVector3(-12.0f, -3.0f, -10.0f), customCanopyTop: 3.5f);
+
+        // 3. Vex (Aquifer Lake Swimmer) - swimming across natural subterranean lake
+        CreateTroglodyte("Vex", "Lake Swimmer", new SVector3(-2.0f, -2.8f, 0.0f),
+            new Color(0.30f, 0.40f, 0.48f), TroglodyteBehavior.SwimmingChannel);
+
+        // 4. Snag (Canopy Nester) - perched high in glowing Tower Cap canopy shelf
+        CreateTroglodyte("Snag", "Canopy Nester", new SVector3(10.5f, 4.5f, 8.0f),
+            new Color(0.48f, 0.42f, 0.30f), TroglodyteBehavior.NestingInCanopy,
+            customTrunk: new SVector3(10.0f, -2.0f, 8.0f), customCanopyTop: 5.0f);
+    }
+
+    private void CreateTroglodyte(string name, string role, SVector3 startPos, Color skinColor, TroglodyteBehavior initialBehavior, SVector3? customTrunk = null, float? customCanopyTop = null)
     {
         var root = new Node3D { Position = new Vector3(startPos.X, startPos.Y, startPos.Z) };
+        var sharedVoxelMat = VoxelToolMeshBuilder.CreateMaterial();
+        byte r = (byte)Mathf.Clamp((int)(skinColor.R * 255f), 20, 220);
+        byte g = (byte)Mathf.Clamp((int)(skinColor.G * 255f), 20, 220);
+        byte b = (byte)Mathf.Clamp((int)(skinColor.B * 255f), 20, 220);
 
-        // Torso
+        // Full Law X Micro-Voxel Troglodyte Body & Head
         var torso = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.7f, 0.8f, 0.5f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = skinColor, Roughness = 0.7f }
+            Mesh = VoxelToolMeshBuilder.BuildMesh(CreatureMicroVoxelSculptor.BuildSubterraneanTroglodyte()),
+            MaterialOverride = sharedVoxelMat
         };
-        torso.Position = new Vector3(0, 0.45f, 0);
+        torso.Position = Vector3.Zero;
         root.AddChild(torso);
 
-        // Head
         var head = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.45f, 0.45f, 0.45f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = skinColor.Lightened(0.15f) }
+            Mesh = VoxelToolMeshBuilder.BuildMesh(CreatureMicroVoxelSculptor.BuildArticulatedLimb(0.24f, 0.24f, 0.24f, r, g, b)),
+            MaterialOverride = sharedVoxelMat,
+            Visible = false // Sculpted head with bioluminescent eyes and fangs is integrated into torso micro-voxel rig
         };
         head.Position = new Vector3(0, 0.95f, 0.12f);
         root.AddChild(head);
 
-        // Bioluminescent Amber Eyes
-        var eyeLeft = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.08f, 0.08f) },
-            MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(1.0f, 0.85f, 0.1f),
-                EmissionEnabled = true,
-                Emission = new Color(1.0f, 0.85f, 0.1f),
-                EmissionEnergyMultiplier = 2.0f
-            }
-        };
-        eyeLeft.Position = new Vector3(-0.12f, 0.98f, 0.36f);
-        root.AddChild(eyeLeft);
-
-        var eyeRight = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.08f, 0.08f) },
-            MaterialOverride = eyeLeft.MaterialOverride
-        };
-        eyeRight.Position = new Vector3(0.12f, 0.98f, 0.36f);
-        root.AddChild(eyeRight);
-
-        // Climbing Claw Arms
+        // Articulated Climbing Claw Arms (Discrete Micro-Voxels)
         var armLeft = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.18f, 0.65f, 0.18f) },
-            MaterialOverride = torso.MaterialOverride
+            Mesh = VoxelToolMeshBuilder.BuildMesh(CreatureMicroVoxelSculptor.BuildArticulatedLimb(0.18f, 0.65f, 0.18f, r, g, b, hasClawTip: true)),
+            MaterialOverride = sharedVoxelMat
         };
         armLeft.Position = new Vector3(-0.45f, 0.5f, 0.15f);
         armLeft.RotationDegrees = new Vector3(-25, 0, 15);
@@ -584,8 +788,8 @@ public partial class TroglodyteProvingGround : Node3D
 
         var armRight = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.18f, 0.65f, 0.18f) },
-            MaterialOverride = torso.MaterialOverride
+            Mesh = VoxelToolMeshBuilder.BuildMesh(CreatureMicroVoxelSculptor.BuildArticulatedLimb(0.18f, 0.65f, 0.18f, r, g, b, hasClawTip: true)),
+            MaterialOverride = sharedVoxelMat
         };
         armRight.Position = new Vector3(0.45f, 0.5f, 0.15f);
         armRight.RotationDegrees = new Vector3(-25, 0, -15);
@@ -610,14 +814,14 @@ public partial class TroglodyteProvingGround : Node3D
         // Initialize specific behavior targets
         if (initialBehavior == TroglodyteBehavior.ClimbingStem)
         {
-            state.TrunkBase = new SVector3(-8.0f, CavernFloorY + 1.0f, -6.0f);
-            state.CanopyTopY = CavernFloorY + 7.5f;
+            state.TrunkBase = customTrunk ?? new SVector3(-8.0f, CavernFloorY + 1.0f, -6.0f);
+            state.CanopyTopY = customCanopyTop ?? (CavernFloorY + 7.5f);
             state.IsGrippingStem = true;
             state.IsOnGround = false;
         }
         else if (initialBehavior == TroglodyteBehavior.NestingInCanopy)
         {
-            state.CanopyTopY = CavernFloorY + 7.5f;
+            state.CanopyTopY = customCanopyTop ?? (CavernFloorY + 7.5f);
             state.IsInCanopy = true;
             state.IsOnGround = false;
         }
@@ -668,81 +872,29 @@ public partial class TroglodyteProvingGround : Node3D
         var canvas = new CanvasLayer { Layer = 10 };
         AddChild(canvas);
 
+        // F3 Debug Overlay (toggleable with [F3])
+        _debugOverlay = new Control { Visible = true };
+        canvas.AddChild(_debugOverlay);
+
         var headerLabel = new Label
         {
             Position = new Vector2(16, 12),
-            Text = "PROJECT CHIMERA: DESIGN LAB PROVING GROUND SCENARIO 09\nSubterranean Troglodytes — Tower Cap Climbing & Buoyant Water Swimming",
+            Text = "PROJECT CHIMERA: SCENARIO 09 [F3 Debug Telemetry | T Command Chat]",
             Modulate = new Color(0.3f, 1.0f, 0.8f)
         };
-        headerLabel.AddThemeFontSizeOverride("font_size", 14);
-        canvas.AddChild(headerLabel);
+        headerLabel.AddThemeFontSizeOverride("font_size", 13);
+        _debugOverlay.AddChild(headerLabel);
 
         _telemetryLabel = new Label
         {
-            Position = new Vector2(16, 52),
+            Position = new Vector2(16, 36),
             Text = "Telemetry initializing...",
             Modulate = Colors.White
         };
         _telemetryLabel.AddThemeFontSizeOverride("font_size", 12);
-        canvas.AddChild(_telemetryLabel);
+        _debugOverlay.AddChild(_telemetryLabel);
 
-        _statusBanner = new Label
-        {
-            Position = new Vector2(16, 175),
-            Text = ">> ENVIRONMENT STABLE << Cavern Layer 1 Flooded Channel & Tower Cap Forest",
-            Modulate = new Color(0.4f, 1.0f, 0.6f)
-        };
-        _statusBanner.AddThemeFontSizeOverride("font_size", 13);
-        canvas.AddChild(_statusBanner);
-
-        // Standard Gameplay Controls Help Banner
-        var controlsHint = new Label
-        {
-            Position = new Vector2(16, 205),
-            Text = "🎮 CONTROLS: WASD Move | Space Jump | V Toggle Hero/Commander View | P Pause | T Open Command Chat | Left-Click Mine/Ignite TNT",
-            Modulate = new Color(0.85f, 0.95f, 1.0f)
-        };
-        controlsHint.AddThemeFontSizeOverride("font_size", 12);
-        canvas.AddChild(controlsHint);
-
-        // Control Buttons (UI helpers that do not hijack raw movement keys)
-        var btnRow = new HBoxContainer
-        {
-            Position = new Vector2(16, 228),
-            CustomMinimumSize = new Vector2(600, 32)
-        };
-        btnRow.AddThemeConstantOverride("separation", 8);
-        canvas.AddChild(btnRow);
-
-        var btnChat = new Button { Text = "💬 Command Chat [T]" };
-        btnChat.Pressed += ToggleCommandChat;
-        btnRow.AddChild(btnChat);
-
-        var btnPause = new Button { Text = "⏸️ Pause/Play [P]" };
-        btnPause.Pressed += TogglePause;
-        btnRow.AddChild(btnPause);
-
-        var btnCamera = new Button { Text = "🎥 Hero/Commander [V]" };
-        btnCamera.Pressed += () => _cameraController?.CycleMode();
-        btnRow.AddChild(btnCamera);
-
-        var btnTnt = new Button { Text = "🧨 Ignite TNT Dam Breaker" };
-        btnTnt.Pressed += IgniteTnt;
-        btnRow.AddChild(btnTnt);
-
-        var btnReset = new Button { Text = "🔄 Reset Scenario" };
-        btnReset.Pressed += ResetScenario;
-        btnRow.AddChild(btnReset);
-
-        var btnSwitch = new Button { Text = "🔬 Switch Scene [TAB]" };
-        btnSwitch.Pressed += SwitchToNextScenario;
-        btnRow.AddChild(btnSwitch);
-
-        var btnProof = new Button { Text = "📸 Proof Shot [F12]" };
-        btnProof.Pressed += () => CaptureScreenshot("screenshot_troglodytes_manual.png");
-        btnRow.AddChild(btnProof);
-
-        // Setup Minecraft-Style Command Chat Overlay
+        // Setup Minecraft-Style Command Chat Overlay (All controls & status cleanly enclosed in [T])
         SetupCommandChat(canvas);
 
         // Hotbar & Crosshair
@@ -769,8 +921,8 @@ public partial class TroglodyteProvingGround : Node3D
         _commandChatPanel = new PanelContainer
         {
             Visible = false,
-            Position = new Vector2(16, GetViewport().GetVisibleRect().Size.Y - 145),
-            CustomMinimumSize = new Vector2(760, 96)
+            Position = new Vector2(16, GetViewport().GetVisibleRect().Size.Y - 175),
+            CustomMinimumSize = new Vector2(760, 125)
         };
         var style = new StyleBoxFlat
         {
@@ -799,11 +951,22 @@ public partial class TroglodyteProvingGround : Node3D
         titleLabel.AddThemeFontSizeOverride("font_size", 12);
         vbox.AddChild(titleLabel);
 
+        // Status Banner line moved cleanly inside command chat panel
+        _statusBanner = new Label
+        {
+            Text = ">> ENVIRONMENT STABLE << Cavern Layer 1 Flooded Channel & Tower Cap Forest",
+            Modulate = new Color(0.4f, 1.0f, 0.6f)
+        };
+        _statusBanner.AddThemeFontSizeOverride("font_size", 12);
+        vbox.AddChild(_statusBanner);
+
         // Quick Clickable Pills
         var pillsRow = new HBoxContainer();
         pillsRow.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(pillsRow);
 
+        AddCommandPill(pillsRow, "🌍 /test 2 (Real Cavern)", () => ExecuteCommand("/test 2"));
+        AddCommandPill(pillsRow, "🏔️ /test 1 (Dam Box)", () => ExecuteCommand("/test 1"));
         AddCommandPill(pillsRow, "🌊 /flood", () => ExecuteCommand("/flood"));
         AddCommandPill(pillsRow, "🧨 /tnt", () => ExecuteCommand("/tnt"));
         AddCommandPill(pillsRow, "🧗 /climb", () => ExecuteCommand("/climb"));
@@ -811,11 +974,13 @@ public partial class TroglodyteProvingGround : Node3D
         AddCommandPill(pillsRow, "⏸️ /pause", () => ExecuteCommand("/pause"));
         AddCommandPill(pillsRow, "🎥 /camera", () => ExecuteCommand("/camera"));
         AddCommandPill(pillsRow, "🔄 /reset", () => ExecuteCommand("/reset"));
+        AddCommandPill(pillsRow, "🔬 /switch", () => ExecuteCommand("/switch"));
+        AddCommandPill(pillsRow, "📸 /proof", () => ExecuteCommand("/proof"));
 
         // Text Input LineEdit
         _commandChatInput = new LineEdit
         {
-            PlaceholderText = "Enter command (/help, /flood, /tnt, /climb, /swim, /pause, /camera, /reset)...",
+            PlaceholderText = "Enter command (/test 1, /test 2, /flood, /tnt, /climb, /swim, /pause, /camera, /reset)...",
             CustomMinimumSize = new Vector2(740, 32)
         };
         _commandChatInput.TextSubmitted += (cmd) => ExecuteCommand(cmd);
@@ -869,6 +1034,18 @@ public partial class TroglodyteProvingGround : Node3D
 
         switch (cmd)
         {
+            case "test 1":
+            case "test1":
+            case "dam":
+                LoadTestMode(LabTestMode.Test1_HydroDamStressChamber);
+                break;
+            case "test 2":
+            case "test2":
+            case "cavern":
+            case "real":
+            case "realworld":
+                LoadTestMode(LabTestMode.Test2_RealWorldCavernBiosphere);
+                break;
             case "flood":
                 TriggerFloodSurge();
                 break;
@@ -895,9 +1072,12 @@ public partial class TroglodyteProvingGround : Node3D
             case "switch":
                 SwitchToNextScenario();
                 break;
+            case "proof":
+                CaptureScreenshot("screenshot_troglodytes_manual.png");
+                break;
             case "help":
             default:
-                _statusBanner.Text = "Commands: /flood, /tnt, /climb, /swim, /pause, /camera, /reset, /switch";
+                _statusBanner.Text = "Commands: /test 1, /test 2, /flood, /tnt, /climb, /swim, /pause, /camera, /reset, /switch";
                 _statusBanner.Modulate = Colors.Yellow;
                 break;
         }
@@ -985,6 +1165,20 @@ public partial class TroglodyteProvingGround : Node3D
             // Step continuous Dwarf Fortress 0-7 pressurized hydrology every 3 frames (~20Hz)
             if ((_tickCount % 3) == 0 && _hydrologyEngine != null)
             {
+                // Continuous downstream drainage at south boundary of channel (Z = -15)
+                for (int x = -3; x <= 3; x++)
+                {
+                    if (IsInSim(x, CavernFloorY, -15))
+                    {
+                        var (sx, sy, sz) = WorldToSim(x, CavernFloorY, -15);
+                        ref var drainCell = ref _hydrologyEngine.GetCell(sx, sy, sz);
+                        if (drainCell.WaterDepth > 2)
+                        {
+                            drainCell.WaterDepth = 2; // Natural drainage into lower subterranean cavern strata
+                        }
+                    }
+                }
+
                 _hydrologyEngine.Step(_tickCount);
 
                 bool worldDirty = false;
@@ -1129,27 +1323,39 @@ public partial class TroglodyteProvingGround : Node3D
 
     private void ExecuteAutoCaptureStep()
     {
-        if (_autoCaptureFrameCountdown == 130)
+        if (_autoCaptureFrameCountdown == 190)
         {
-            // Frame 1: Initial cavern overview
+            // Frame 1: Test 2 Real-World Cavern Overview
+            CaptureScreenshot("screenshot_troglodytes_04_realworld_cavern.png");
+        }
+        else if (_autoCaptureFrameCountdown == 150)
+        {
+            // Frame 2: Test 2 Groundwater Lake & Wildlife
+            CaptureScreenshot("screenshot_troglodytes_05_procedural_lake.png");
+            // Switch to Test 1 to capture regression proof
+            LoadTestMode(LabTestMode.Test1_HydroDamStressChamber);
+        }
+        else if (_autoCaptureFrameCountdown == 100)
+        {
+            // Frame 3: Test 1 Initial Cavern Overview
             CaptureScreenshot("screenshot_troglodytes_01_initial.png");
             TriggerFloodSurge();
         }
-        else if (_autoCaptureFrameCountdown == 85)
+        else if (_autoCaptureFrameCountdown == 60)
         {
-            // Frame 2: Troglodytes climbing Tower Cap woody stems
+            // Frame 4: Test 1 Climbing
             CaptureScreenshot("screenshot_troglodytes_02_climbing.png");
             ForceChannelSwim();
         }
-        else if (_autoCaptureFrameCountdown == 30)
+        else if (_autoCaptureFrameCountdown == 20)
         {
-            // Frame 3: Buoyant water swimming and bank climbing
+            // Frame 5: Test 1 Swimming
             CaptureScreenshot("screenshot_troglodytes_03_swimming.png");
             CaptureScreenshot("screenshot_troglodyte_proof.png");
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[TroglodyteProvingGround] Automated proof harvesting complete. Exiting cleanly.");
+            GD.Print("[TroglodyteProvingGround] Automated multi-test proof harvesting complete. Exiting cleanly.");
             GetTree().Quit(0);
         }
     }
@@ -1158,8 +1364,20 @@ public partial class TroglodyteProvingGround : Node3D
     {
         if (_telemetryLabel == null) return;
 
-        string tele = $"Sim Tick: {_tickCount} (60Hz Discrete) | FPS: {Engine.GetFramesPerSecond()} | GC Alloc: 0 B Steady-State\n";
-        tele += $"Channel Water Level: {(_activeFloodLevelY > 0f ? $"{_activeFloodLevelY:F2}m [SURGE ACTIVE]" : "10.0m [STABLE]")}\n";
+        string modeName = _activeTestMode == LabTestMode.Test2_RealWorldCavernBiosphere
+            ? "TEST 2: Real-World Cavern Biosphere (Seed 1337UL)"
+            : "TEST 1: Hydro-Dam Kinetic Stress Chamber";
+
+        string tele = $"[MODE]: {modeName} | Toggle: [F2] or /test 1, /test 2\n";
+        tele += $"Sim Tick: {_tickCount} (60Hz Discrete) | FPS: {Engine.GetFramesPerSecond()} | GC Alloc: 0 B Steady-State\n";
+        if (_activeTestMode == LabTestMode.Test1_HydroDamStressChamber)
+        {
+            tele += $"Channel Water Level: {(_activeFloodLevelY > 0f ? $"{_activeFloodLevelY:F2}m [SURGE ACTIVE]" : "10.0m [STABLE]")}\n";
+        }
+        else
+        {
+            tele += "Cavern Hydrology: Natural Groundwater Aquifer (Cavern Layer 1 Spore Forest)\n";
+        }
         tele += "Wildlife Agents:\n";
 
         for (int i = 0; i < _troglodytes.Count; i++)
@@ -1221,6 +1439,16 @@ public partial class TroglodyteProvingGround : Node3D
 
             switch (keyEvent.Keycode)
             {
+                case Key.F2:
+                    var nextMode = (_activeTestMode == LabTestMode.Test2_RealWorldCavernBiosphere)
+                        ? LabTestMode.Test1_HydroDamStressChamber
+                        : LabTestMode.Test2_RealWorldCavernBiosphere;
+                    LoadTestMode(nextMode);
+                    break;
+                case Key.F3:
+                    _f3DebugVisible = !_f3DebugVisible;
+                    if (_debugOverlay != null) _debugOverlay.Visible = _f3DebugVisible;
+                    break;
                 case Key.P:
                     TogglePause();
                     break;

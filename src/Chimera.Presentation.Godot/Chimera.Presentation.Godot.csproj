@@ -4,6 +4,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +18,7 @@
     <ProjectReference Include="..\Staging\FogOfWar\Chimera.Staging.FogOfWar.csproj" />
     <ProjectReference Include="..\Staging\RimWorldPsychology\RimWorldPsychology.csproj" />
     <ProjectReference Include="..\Staging\AssetStudio\Chimera.Staging.AssetStudio.csproj" />
+    <ProjectReference Include="..\Staging\WorldGen\MacroGeometry\Chimera.Staging.MacroGeometry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

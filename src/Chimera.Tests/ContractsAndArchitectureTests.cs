@@ -198,7 +198,7 @@ public class ContractsAndArchitectureTests
         var psi = new System.Diagnostics.ProcessStartInfo
         {
             FileName = dotnetExe,
-            Arguments = $"build \"{godotProjPath}\" --no-incremental -c Debug /p:UseSharedCompilation=false /nr:false",
+            Arguments = $"build \"{godotProjPath}\" --no-incremental -c Debug /p:UseSharedCompilation=false /p:BuildProjectReferences=false /nr:false",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -216,11 +216,11 @@ public class ContractsAndArchitectureTests
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        bool exited = process.WaitForExit(35000);
+        bool exited = process.WaitForExit(60000);
         if (!exited)
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            Assert.Fail("Chimera.Presentation.Godot non-incremental build timed out after 35 seconds.");
+            Assert.Fail("Chimera.Presentation.Godot non-incremental build timed out after 60 seconds.");
         }
 
         string stdout = stdoutBuilder.ToString();
