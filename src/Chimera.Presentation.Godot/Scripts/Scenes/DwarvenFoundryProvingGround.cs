@@ -46,6 +46,8 @@ public partial class DwarvenFoundryProvingGround : Node3D
 
     // Simulation state
     private BlastFurnaceState _furnaceState;
+    private WorkpieceState _activeWorkpiece;
+    private StrikerGeometry _smithHammer;
     private ShaderMaterial _foundryShaderMaterial = null!;
     private int _castIngotCount = 0;
 
@@ -87,6 +89,9 @@ public partial class DwarvenFoundryProvingGround : Node3D
             CarbonPercentage = 0.0f,
             Stage = SmeltingStage.Cold
         };
+
+        _smithHammer = new StrikerGeometry(2.5f, 14.0f, 400.0f, 0.05f, MaterialId.MetalSteel);
+        _activeWorkpiece = DwarvenAnvilForgingEngine.CreateCastIngot(MaterialId.MetalSteel, 3.5f, 293.15f);
 
         InitializeVoxelWorld();
         InitializeShaderMaterial();
@@ -184,6 +189,18 @@ public partial class DwarvenFoundryProvingGround : Node3D
         {
             _voxelWorld.SetVoxel(i, 9, -4, CoreVoxel.CreateSolid(MaterialId.SoilSand, 293));
         }
+
+        // Anvil Station at (4, 9, -6)
+        _voxelWorld.SetVoxel(4, 9, -6, CoreVoxel.CreateSolid(MaterialId.RockBasalt, 293));
+        _voxelWorld.SetVoxel(4, 10, -6, CoreVoxel.CreateSolid(MaterialId.MetalSteel, 293)); // Steel horn anvil top
+
+        // Water Quenching Basin at (6, 9, -6)
+        _voxelWorld.SetVoxel(6, 9, -6, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+        _voxelWorld.SetVoxel(6, 10, -6, CoreVoxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 293, fluidDepth: 255));
+
+        // Abrasive Rotating Grindstone at (4, 9, -3)
+        _voxelWorld.SetVoxel(4, 9, -3, CoreVoxel.CreateSolid(MaterialId.RockSandstone, 293));
+        _voxelWorld.SetVoxel(4, 10, -3, CoreVoxel.CreateSolid(MaterialId.RockQuartzite, 293));
     }
 
     private void RemeshAll()
@@ -234,8 +251,8 @@ public partial class DwarvenFoundryProvingGround : Node3D
 
         _controlsLabel = new Label
         {
-            Position = new Vector2(24, 220),
-            Text = "[E] Pump Bellows | [F] Charge Furnace | [T] Tap Slag Notch | [Y] Tap Molten Metal | [LMB] Mine | [RMB] Place | [V] Camera Swap"
+            Position = new Vector2(24, 240),
+            Text = "[E] Bellows | [F] Charge | [T] Tap Slag | [Y] Pour Ingot | [H] Strike Anvil | [J] Quench Water | [K] Grindstone | [LMB] Mine | [V] Camera"
         };
         _controlsLabel.AddThemeFontSizeOverride("font_size", 13);
         _controlsLabel.AddThemeColorOverride("font_color", new Color(0.85f, 0.82f, 0.40f));
@@ -267,6 +284,7 @@ public partial class DwarvenFoundryProvingGround : Node3D
 
         // Step discrete 60Hz thermodynamics
         SmeltingThermodynamicsEngine.StepTick(ref _furnaceState, dt);
+        DwarvenAnvilForgingEngine.StepThermalCooling(ref _activeWorkpiece, SmeltingThermodynamicsEngine.AmbientTemperatureK, dt);
 
         // Update Shader thermal parameters
         if (_foundryShaderMaterial != null)
@@ -309,7 +327,9 @@ public partial class DwarvenFoundryProvingGround : Node3D
             $"Air Bellows Draft: {_furnaceState.BellowsAirflowM3S:F2} m³/s | Carbon Content: {_furnaceState.CarbonPercentage:F2}%\n" +
             $"Charge Masses: Fuel {_furnaceState.FuelMassKg:F1} kg | Ore {_furnaceState.OreMassKg:F1} kg | Flux {_furnaceState.FluxMassKg:F1} kg\n" +
             $"Molten Crucible: Iron/Steel {_furnaceState.MoltenMetalMassKg:F1} kg | Silicate Slag {_furnaceState.MoltenSlagMassKg:F1} kg\n" +
-            $"Resulting Metal: {metalName} | Cast Ingots Produced: {_castIngotCount}";
+            $"Resulting Metal: {metalName} | Cast Ingots Produced: {_castIngotCount}\n" +
+            $"Anvil Workpiece: {_activeWorkpiece.Shape} ({_activeWorkpiece.MetalType}) | Temp: {_activeWorkpiece.TemperatureKelvin:F0} K (Malleable: {_activeWorkpiece.IsMalleable})\n" +
+            $"Deformation: {_activeWorkpiece.PlasticDeformationProgress * 100:F0}% | Hardness: {_activeWorkpiece.HardnessRockwellC:F0} HRC | Tip Area: {_activeWorkpiece.ContactAreaMm2:F1} mm² | Sharpness: {_activeWorkpiece.SharpnessRatio:F2}x";
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -361,8 +381,36 @@ public partial class DwarvenFoundryProvingGround : Node3D
                     _castIngotCount++;
                     _voxelWorld.SetVoxel((_castIngotCount % 3) - 1, 9, -4, CoreVoxel.CreateSolid(metal, 293));
                     RemeshAll();
-                    GD.Print($"[DwarvenFoundryProvingGround] Poured {mass:F1}kg molten {metal} into sand casting mold! Ingot #{_castIngotCount}");
+
+                    // Active hot workpiece ready for anvil forging
+                    _activeWorkpiece = DwarvenAnvilForgingEngine.CreateCastIngot(metal, mass, 1350.0f);
+                    GD.Print($"[DwarvenFoundryProvingGround] Poured {mass:F1}kg molten {metal} into sand casting mold! Ingot #{_castIngotCount} placed on forge anvil.");
                 }
+            }
+            else if (key.Keycode == Key.H)
+            {
+                // Strike Workpiece on Anvil with Smith's Hammer
+                bool struck = DwarvenAnvilForgingEngine.StrikeHammer(ref _activeWorkpiece, in _smithHammer, WorkpieceShape.PickaxeHeadBlank);
+                if (struck)
+                {
+                    GD.Print($"[DwarvenFoundryProvingGround] *CLANG!* Struck hot {_activeWorkpiece.MetalType} ingot on anvil. Deformation: {_activeWorkpiece.PlasticDeformationProgress * 100:F0}%. Shape: {_activeWorkpiece.Shape}");
+                }
+                else
+                {
+                    GD.Print($"[DwarvenFoundryProvingGround] *CLINK!* Workpiece too cold ({_activeWorkpiece.TemperatureKelvin:F0}K) for plastic deformation! Reheat in forge hearth.");
+                }
+            }
+            else if (key.Keycode == Key.J)
+            {
+                // Quench hot workpiece in water trough
+                float steamKg = DwarvenAnvilForgingEngine.QuenchInWater(ref _activeWorkpiece, 293.15f);
+                GD.Print($"[DwarvenFoundryProvingGround] *TSSSSSSS!* Quenched {_activeWorkpiece.Shape} in water! Flashed {steamKg * 1000:F0}g steam! Martensite Hardness: {_activeWorkpiece.HardnessRockwellC} HRC");
+            }
+            else if (key.Keycode == Key.K)
+            {
+                // Sharpen on grindstone
+                DwarvenAnvilForgingEngine.SharpenOnGrindstone(ref _activeWorkpiece, 1.0f);
+                GD.Print($"[DwarvenFoundryProvingGround] *SKRRRRT!* Honed edge on grindstone. Tip area: {_activeWorkpiece.ContactAreaMm2:F1} mm², Sharpness: {_activeWorkpiece.SharpnessRatio:F2}x, Shape: {_activeWorkpiece.Shape}");
             }
             else if (key.Keycode == Key.F12)
             {
@@ -452,17 +500,17 @@ public partial class DwarvenFoundryProvingGround : Node3D
     public void TriggerAutoCaptureHarness()
     {
         _autoCaptureMode = true;
-        _autoCaptureFrameCountdown = 90;
+        _autoCaptureFrameCountdown = 120;
         GD.Print("[DwarvenFoundryProvingGround] Automated 4K proof capture sequence triggered.");
     }
 
     private void ProcessAutoCapture()
     {
-        if (_autoCaptureFrameCountdown == 75)
+        if (_autoCaptureFrameCountdown == 105)
         {
             CaptureScreenshot("screenshot_01_foundry_cold.png");
         }
-        else if (_autoCaptureFrameCountdown == 45)
+        else if (_autoCaptureFrameCountdown == 75)
         {
             // Boost heat to show incandescence and molten tap
             _furnaceState.TemperatureKelvin = 1650.0f;
@@ -471,13 +519,29 @@ public partial class DwarvenFoundryProvingGround : Node3D
             _furnaceState.ResultingMetalType = MaterialId.MetalSteel;
             CaptureScreenshot("screenshot_02_blast_furnace_incandescent.png");
         }
-        else if (_autoCaptureFrameCountdown == 15)
+        else if (_autoCaptureFrameCountdown == 45)
         {
             // Tap metal into molds
             SmeltingThermodynamicsEngine.TapMetal(ref _furnaceState);
             _voxelWorld.SetVoxel(0, 9, -4, CoreVoxel.CreateSolid(MaterialId.MetalSteel, 293));
             RemeshAll();
             CaptureScreenshot("screenshot_03_cast_steel_ingot.png");
+        }
+        else if (_autoCaptureFrameCountdown == 15)
+        {
+            // Perform anvil forging, steam quench, and grindstone honing
+            _activeWorkpiece = DwarvenAnvilForgingEngine.CreateCastIngot(MaterialId.MetalSteel, 3.5f, 1350.0f);
+            for (int i = 0; i < 8; i++)
+            {
+                DwarvenAnvilForgingEngine.StrikeHammer(ref _activeWorkpiece, in _smithHammer, WorkpieceShape.PickaxeHeadBlank);
+            }
+            DwarvenAnvilForgingEngine.QuenchInWater(ref _activeWorkpiece, 293.15f);
+            DwarvenAnvilForgingEngine.SharpenOnGrindstone(ref _activeWorkpiece, 5.0f);
+
+            // Display forged pickaxe on anvil
+            _voxelWorld.SetVoxel(4, 11, -6, CoreVoxel.CreateSolid(MaterialId.MetalSteel, 293));
+            RemeshAll();
+            CaptureScreenshot("screenshot_04_anvil_forging_quench.png");
         }
 
         _autoCaptureFrameCountdown--;
