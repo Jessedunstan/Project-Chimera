@@ -1,7 +1,6 @@
 # Project Chimera — Always-On Agent Rules
 
 > **Unabridged Reference:** For full historical rationale, whitepapers, and extended definitions, see [docs/RULES_REFERENCE.md](docs/RULES_REFERENCE.md).
-
 ## 0. CRITICAL CORE & 11 UNBREAKABLE LAWS
 - **Law I (Model-View Invariants):**
   - Pure C# Core: ZERO Godot or audio references in `Chimera.Core` (`System.Numerics` only).
@@ -63,7 +62,7 @@ Strict **Maximum 3 Active Chats** topology (§18–19):
 3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`:**
    - Owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
    - Hardens guardrails, ingests foresight ledger, tracks DoD and quality standards.
-- **Mini Design Lab Side-Chats (`LAB: <feature>` / `SPRINT: <feature>`):** Max 2 open concurrently. Dispatched by Commander or Design Lab. Owns: (a) strictly sandboxed `src/Staging/<Feature>/` ONLY (no edits in `src/Chimera.Core/` or `src/Chimera.Presentation.Godot/`), (b) dedicated dossier in `docs/dashboard/design_lab/testing/<feature>/` (README, layout JSON, thumbnail, automated proof screenshots), (c) playable 3D testbed scene with hero kinematics and 1-click batch launcher, (d) passing xUnit tests (0-byte steady-state GC alloc) and entry in `design_lab.html`. Concludes with file-backed hand-back in `HANDOFF_STATE.md` for Commander ingestion.
+- **Mini Design Lab Side-Chats (`LAB: <feature>` / `SPRINT: <feature>`):** Max 2 concurrently. Side-chats must declare `**Chat Identity:** LAB: <Feature Name>` (never `1 - COMMANDER`). Owns: (a) strictly sandboxed `src/Staging/<Feature>/` ONLY, (b) dedicated dossier in `docs/dashboard/design_lab/testing/<feature>/` (README, JSON, thumbnail, screenshots), (c) playable 3D testbed scene with hero kinematics, (d) passing tests (0-byte alloc) & `design_lab.html` entry. Concludes with hand-back in `HANDOFF_STATE.md` for Commander ingestion.
 - **Lane Guard:** If prompted outside your lane, pause, alert user, and provide a ready-to-paste prompt for the owning chat.
 
 ## 2. Session Bootstrap & Environment (Execute in Order)
@@ -107,7 +106,7 @@ Every assistant response across ALL chats MUST follow this exact structure (§7)
 - **Continuous Frame-Budget Regression Mandate:** Code additions must include performance tests verifying: (a) zero steady-state heap allocations, (b) execution within 60Hz discrete frame budget (<16.66ms total, <2.0ms per sub-sim), and (c) absence of catastrophic framerate degradation under load (§4, §15).
 - **Universal Kinematic Embodiment Mandate:** Visual entities and active geometry require mutual swept collision. Every actor must possess authoritative `KinematicBodyState` and evaluate locomotion via `AabbVoxelCollider.Step` (no naive translation). Airborne bodies experience gravitational acceleration ($g \ge 9.81\text{ m/s}^2$) and friction damping (§4, §15).
 - **Autonomous Presentation-Simulation Parity Audit Mandate:** Every Design Lab and sprint must audit whether Presentation (shaders, meshes, cues, viewmodel, HUD) accurately represents ALL simulation aspects. Maintain Presentation Capability Matrix, embed automated tests, and display visual proof in testbeds (§4, §17).
-- **Mandatory Real-Seed Whole-World Testbed Invariant (Law IV & Law V Primacy §4, §17):** Proving grounds and testbeds MUST exist in real procedural seed terrain (`VoxelWorld` via `GeologicalStratigraphyGenerator` & `CavernRegionCarver`), never synthetic boxed rooms (`Math.Abs(x) == 16`). Fluids flow down authentic carved spillways and aquifers to natural sinks, never pooling in artificial coordinate boxes.
+- **Mandatory Real-Seed Whole-World Testbed Invariant & Synthetic Box Ban (Law IV & Law V §4, §17, Incident #054):** Synthetic boxes/boundary walls (`Math.Abs(x) == 16`) are permanently banned across all labs. All proving grounds must run in infinite streaming procedural terrain (`VoxelChunkStreamer` + `VoxelWorld` Seed `1337UL`) where fluids flow down natural spillways to authentic sinks.
 - **Dual-Registry Bidirectional Parity Invariant (Law I, Law III & Law IX §4, §17):** 100% bidirectional parity between Core and Godot. Every `SimItemArchetypeId` in Core must possess discrete micro-voxel topology in `MicroVoxelItemCatalog`, and every visual item maps to an unmanaged `SimItemInstanceRecord` tracking 64-bit `InstanceId`, ownership (`OwnerEntityId`/`HolderEntityId`), and mass wear. Enforced by `Architecture_ItemSimAndPresentation_MustHaveExactBidirectionalParity` on CI.
 - **Multi-Chat Blunder Harvester Invariant:** Chats named `SKILL UP` or `WATCHDOG` sweep conversation transcripts on disk incrementally via watermark tracking, ingesting corrections into ledger & tests (§1, §17).
 - **Strict Anti-Redstone Invariant:** Redstone is permanently banned. Automation operates strictly via Dwarven Runes or mechanical hydraulics (§4, §20). When corrected or finding an error, immediately codify into `AGENTS.md`, `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`, and add automated tests in `ContractsAndArchitectureTests.cs`.
@@ -115,5 +114,5 @@ Every assistant response across ALL chats MUST follow this exact structure (§7)
 ## 5. Progressive Disclosure Skill Directory
 Specialized operational runbooks live in `.agents/skills/<skill>/SKILL.md`:
 - **Architecture & Gates:** `chimera-invariants`, `chimera-bridge-sentinel`, `chimera-benchmark-guard`, `chimera-spatial-profiler`, `chimera-structural-guard`, `chimera-chaos-fuzzer`, `chimera-prioritizer`, `chimera-visual-sentinel`.
-- **Lifecycle & Routing:** `chimera-flow`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`.
+- **Lifecycle & Routing:** `chimera-flow`, `chimera-do-all`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`.
 - **Ideation & Excavation:** `chimera-best-way`, `chimera-assessor`, `chimera-ideator`, `chimera-researcher` (L.E.A.P.), `chimera-core-integrator`, `chimera-tactile-parity`, `chimera-sentinel`, `chimera-toolchain`, `chimera-gap-analysis`.

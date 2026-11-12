@@ -175,6 +175,26 @@ if /i "%KEY%"=="16_dwarven_foundry" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
     exit /b 0
 )
+if /i "%KEY%"=="17_biome_supersuite" (
+    echo [Chimera] Booting Scenario 17: Biome SuperSuite and Pandora Sky Islands
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_17_BiomeSuperSuite.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="17_biomes" (
+    echo [Chimera] Booting Scenario 17: Biome SuperSuite and Pandora Sky Islands
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_17_BiomeSuperSuite.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="18_acoustics" (
+    echo [Chimera] Booting Scenario 18: Micro-Seismic Acoustics and Canary Warnings
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="18_micro_seismic_acoustics" (
+    echo [Chimera] Booting Scenario 18: Micro-Seismic Acoustics and Canary Warnings
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="foundry" (
     echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"

@@ -4,8 +4,8 @@
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
       "status": "Active & Verified",
-      "currentFocus": "753/753 tests green. AgentGravityGrounding (9.81 m/s^2) wired for colonists & creatures (no floating/flying). Macro 1m^3 voxel fracture work budget calibrated for multi-stage crack decals. Scenario 15b ingested.",
-      "activeFiles": ["src/Chimera.Core/Physics/AgentGravityGrounding.cs", "src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs", "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"]
+      "currentFocus": "789/789 tests green (100%). Master Biome Taxonomy (24 biomes), ContinuousBiomeBlender 5D climate, Pandora Floating Islands (Y=130..210), and Procedural Structures (Giant Redwoods, Dwarven Forts, Shrines, Pyramids, Siphon Burrows) landed.",
+      "activeFiles": ["src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs", "src/Chimera.Core/Macro/Structures/ProceduralStructurePlacer.cs", "src/Chimera.Core/Voxels/VoxelWorld.cs"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",
@@ -16,8 +16,8 @@
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
       "status": "Active & Verified",
-      "currentFocus": "766/766 tests green across 15 assemblies, blunder harvest sweep processed 22 transcripts, Pre-Suggestion Deduplication Mandate active, Godot headless boot exit code 0",
-      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/STUDIO_RADAR.json", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md"]
+      "currentFocus": "810/810 tests green across 17 assemblies, blunder harvest sweep processed 15 updated transcripts, Pre-Suggestion Deduplication Mandate active, Scenario dossier linter 100% green across 18 scenarios and 8 canonical showcase facilities, AGENTS.md rules diet verified (118 lines, 19,891 bytes)",
+      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/STUDIO_RADAR.json", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md", "scripts/audit_tactile_and_transcript_skills.ps1"]
     },
     "4 - ASSET STUDIO": {
       "role": "Micro-Voxel Anatomy & Pixel Artistry",
@@ -36,6 +36,12 @@
       "status": "Ready for Commander Ingest",
       "currentFocus": "Scenario 06 verified: GeologicalStratigraphyGenerator real-seed terrain, SpawnPointResolver safe spawn, DfStructuralIntegrityScanner cave-ins, and micro-voxel viewmodel live with proof screenshot",
       "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/Scenes/VoxelFractureProvingGround.cs", "docs/dashboard/design_lab/testing/06_voxel_damage_cracking/proof_hero_cracking_stage.png", "HANDOFF_STATE.md"]
+    },
+    "LAB: Chimera Seed Cartographer & Horizon Relay": {
+      "role": "Cartographer Tooling, Far-LOD Horizons, Sonar Mini-Map & 100% Coverage Matrix Relay",
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "Completed 8-milestone DO ALL relay: Horizon Impostors, Cavern X-Ray & Runic Waypoints in Cartographer, Subterranean Cavern Sonar & FoW Mini-Map, 53-Item Hotbar Viewmodels, Moondream Vision Critic, DF Mechanical Power & Minecarts, Runic Grafts & Alchemy, and Apex Ecology Rigs. Coverage Matrix 28/28 Green (0 Yellow).",
+      "activeFiles": ["tools/ChimeraCartographer/InteractiveGuiGenerator.cs", "src/Chimera.Presentation.Godot/Scripts/Voxel/MechanicalAndMinecartPresenter.cs", "src/Chimera.Presentation.Godot/Scripts/Voxel/ApexCavernEcologyPresenter.cs", "wiki/presentation/presentation_coverage_matrix.md", "HANDOFF_STATE.md"]
     }
   }
 }

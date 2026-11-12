@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "1.7.2",
-    "lastUpdated":  "2026-11-11T19:05:00+13:00",
+    "version":  "1.7.4",
+    "lastUpdated":  "2026-11-12T16:50:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  8,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "690/690",
+                             "verifiedTests":  "810/810",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,8 +29,8 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Integrated Chimera Seed Cartographer formation scanner into Chimera.Core.Macro.Geology, added zero-alloc LandmarkChunkEntry predictive pre-caching to VoxelChunkStreamer, wired asynchronous background landmark registration into MainWorld.cs, archived Scenario 14 (3D Gaussian Splatting & Micro-Voxel Asset Studio), and verified 709/709 passing tests (100% green)",
-                                                        "currentFocus":  "Tactile Block Selection Highlight, Progressive Crack Stages, Hero First-Person Arm Kinematics, and Automated Vision Critic Patrol",
+                                                        "lastActiveTurn":  "Ingested Sprints 09, 14, 15 from HANDOFF_STATE.md, integrated hold-to-mine tool strike cadence and 10-stage cracking into MainWorld.cs, implemented GPU chunk upload throttling (MaxGpuUploadsPerFrame = 3), and verified 727/727 tests green across all 14 assemblies.",
+                                                        "currentFocus":  "Populate Cavern Layer 1 with climbing troglodytes & tower cap groves, then execute automated vision critic patrol.",
                                                         "immediateNextSteps":  [
                                                                                    "Priority B: Wire MiningOverlayNode3D, HeroFirstPersonArmNode3D, and voxel_damage_crack.gdshader into MainWorld.cs for tactile mining feedback and progressive crack stages",
                                                                                    "Priority C: Run Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld",

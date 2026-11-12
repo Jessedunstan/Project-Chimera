@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 53
-- **Processed by SKILL UP OPTIMIZATION:** 53
+- **Total Cataloged Incidents:** 55
+- **Processed by SKILL UP OPTIMIZATION:** 55
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 31 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate)
+- **Active Invariants Enacted:** 33 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban)
 
 ---
 
@@ -1681,6 +1681,78 @@
    - *Does this proposal advance real playable gameplay, simulation depth, or invariant enforcement, or is it cognitive filler?*
 3. **Automated Architecture Test Assertion:**
    - Verified by `Architecture_PreemptiveForesightLedger_MustMaintainSynchronizedMetrics` in `ContractsAndArchitectureTests.cs`.
+
+---
+
+### 🚨 INCIDENT #054: Strict Anti-Redstone Invariant, Commander Blueprint Designation & Universal Tree Growth
+- **Date & Timestamp:** 2026-11-11T20:45:00+13:00
+- **Originating Workstream:** 4 - ASSET STUDIO & 3D DESIGN / MINI DESIGN LAB: Specimen Hub & Blueprint Studio
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #anti-redstone #runic-logic #commander-blueprints #hologram-projection #universal-trees #procedural-growth #voxel-primacy
+- **Triggering Directives:**
+  - *"we will also need a way to sort all of these items in the invintory, it will need to look good and be user freindly so reserach erganomics and design etc etc... for now, we will always spawn, in every test and real game with an unlimited invintory with every item so we will need a good sorting system. when in comander mode, the invintory has a second section, the blueprints section. this section will hold blueprints for entire structures and highlight that structure in blue on the map (this is where it will be placed) the dwarfs will build it... i need all the trees from each game created pls each tree will need its own random generator so they generate diferently over the map... we must never have redstone in the game. we will have runes however i do not yet know how they will function"*
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Risk of Creeping Minecraft Redstone Wire Assumptions:**
+   - While Project Chimera incorporates Minecraft voxel tactile mechanics (mining cracks, hotbar slots, block placement), importing Minecraft "Redstone" wiring, dust, and repeaters directly clashes with the grim-dark, causal dwarven engineering reality of Dwarf Fortress and RimWorld.
+   - Redstone implies electrical logic gates floating through voxel lines. In Project Chimera, power and automation must causally derive from authentic mechanical gearboxes, water wheels, pressure conduits, or mystical Dwarven Runes engraved directly into stone.
+2. **The Commander Architectural Void:**
+   - Previously, building structures required manual block-by-block placement or developer scripts. There was no in-game system for a Commander to review an architectural blueprint catalog, see where it sits on the terrain via a 3D translucent hologram, rotate it to fit natural cavern topography, and designate it for dwarven excavation and masonry.
+3. **Tree Morphology Uniformity:**
+   - Prior flora implementations focused on individual mushroom stalks without systematic coverage of all 19 canonical tree species across Dwarf Fortress (subterranean fungi trees), Minecraft (surface timber), and RimWorld (anima/dryad species), or causal responses to soil silt fertility and groundwater moisture.
+
+#### B. Key Lessons Learned
+1. **Strict Permanent Exclusion of Redstone:** Redstone dust and wiring are permanently banned. All reactive logic and automation must derive from Dwarven Runes or mechanical hydraulics.
+2. **Holographic Blueprint Projection Mandate:** Commander Mode (`[V]`) architectural planning requires 3D translucent glowing blue holograms (`#00e5ff`) conforming to authentic discrete voxels, allowing 90° rotation (`[R]`), footprint inspection, and causal voxel stamping (`StampToWorld`).
+3. **Causal Soil & Water Growth Sensitivity:** Planted saplings must evaluate physical substrate properties (`SoilSilt` = 1.6x fertility, `SoilLoam` = 1.3x, stone = 0.2x stunted) and water proximity to calculate continuous growth ticks deterministically.
+
+#### C. Permanent Prevention System Enacted
+1. **Automated Architecture Test:**
+   - `Architecture_MustNeverContainRedstone_UseRunesOrHydraulics` codified in `ContractsAndArchitectureTests.cs`.
+2. **Core Blueprint Architecture & Catalog:**
+   - Pure C# `StructureBlueprint` and `BlueprintCatalog` in `Chimera.Core.Macro.Architecture`.
+3. **Universal 19-Species Procedural Tree Suite:**
+   - Pure C# `UniversalTreeSpeciesId` and `ProceduralTreeGrowthEngine` in `Chimera.Core.Macro.Flora`.
+4. **Interactive 3D Holographic Projector:**
+   - `HolographicBlueprintProjector` in `Chimera.Presentation.Godot.Voxel` supporting live terrain raycasting, rotation, and discrete voxel construction.
+
+---
+
+### Incident #055: The 'Seed vs. Real World' Confusion & Synthetic Box Regression — The Infinite-Seed Whole-World Standard
+- **Date & Timestamp:** 2026-11-12T16:35:00+13:00
+- **Originating Workstream:** MINI DESIGN LAB: Procedural Macro-Geometry & Real-Seed Lab Unification
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #infinite-seed #open-world #voxel-chunk-streamer #anti-box-rooms #real-world-geology #zero-artificial-boundaries #mainline-presentation-parity
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The 'Proving Ground = Isolated Bounded Room' Cognitive Bias:**
+   - In early prototypes, agents created isolated testing scenes with fixed coordinate loops (e.g., `for (int x = -16; x <= 31; x++)` or `if (Math.Abs(x) == 16 || Math.Abs(z) == 16)`) enclosed by artificial bounding walls.
+   - When users asked for features to be tested "in a seed", agents misunderstood: they thought "seed" simply meant passing `seed: 1337UL` to a noise generator *inside* that same 32x32 bounded room.
+   - This caused severe developer and user friction: the user repeatedly asked for labs and tests to run in the *actual game's open infinite world*, but agents kept providing slightly larger boxed rooms instead of streaming the real continuous game world.
+2. **The Staging Isolation Silo & Mainline Neglect:**
+   - When newer agents built `InfiniteSeedLabWorld.cs`, they placed it in `src/Staging/` and `_LabPresentationSandbox/`, but left all existing scenes in `src/Chimera.Presentation.Godot/Scenes/` (`DesignLabWorld.tscn`, `DebrisProvingGround.tscn`, etc.) and `MainMenu.cs` pointing to the legacy synthetic box scenes.
+   - Consequently, whenever the user booted the actual game or clicked on lab buttons in the main menu, they were still greeted by the old dumb boxes.
+
+#### B. Key Lessons Learned
+1. **The Definitive Meaning of 'Seed' in Project Chimera:**
+   - A "seed" is NEVER a 32x32 array or static coordinate box.
+   - A "seed" in Project Chimera is the **continuous, infinite open-world simulation powered by `VoxelChunkStreamer` streaming terrain across 32-bit chunk coordinates ($\sim 68\text{ million km}$ across)** where the player can walk infinitely in any direction.
+2. **Absolute Ban on Synthetic Boxed Rooms:**
+   - Artificial coordinate bounding loops (`Math.Abs(x) == 16`), static arrays, and synthetic perimeter walls are permanently banned across all testbeds, proving grounds, and presentation scenes.
+3. **Full Mainline Presentation Parity:**
+   - Staging improvements must never remain isolated in staging sandboxes. Every proving ground scene in `src/Chimera.Presentation.Godot/Scenes/` and every button in `MainMenu.cs` must run inside the real infinite streaming world at authentic geological coordinates in Seed `1337UL`.
+
+#### C. Permanent Prevention System Enacted
+1. **`InfiniteSeedLabWorld` Unified into Presentation:**
+   - Brought `InfiniteSeedLabWorld.cs` and `InfiniteSeedLabWorld.tscn` directly into `src/Chimera.Presentation.Godot/`.
+2. **Proving Ground Scene Redirection:**
+   - Recreated and redirected all legacy scenes (`DesignLabWorld.tscn`, `DebrisProvingGround.tscn`, `NaturalHazardProvingGround.tscn`, `CavernFloraProvingGround.tscn`, `MagmaSteamProvingGround.tscn`, `VoxelFractureProvingGround.tscn`, `FogOfWarProvingGround.tscn`, `CavernClaustrophobiaProvingGround.tscn`, `TroglodyteProvingGround.tscn`, `UnifiedPhysicsWorld.tscn`) to run inside `InfiniteSeedLabWorld` anchored at their authentic geological formation coordinates.
+3. **`MainMenu.cs` Universal Integration:**
+   - Wired all menu buttons through `GameManager.LaunchScenario()`, launching the real infinite streaming world.
+4. **Automated Architectural Enforcement:**
+   - Added automated tests in `ContractsAndArchitectureTests.cs` forbidding synthetic bounding box wall checks (`Math.Abs(x) == 16`) in presentation scenes.
+
+
 
 
 

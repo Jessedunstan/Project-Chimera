@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Programmatic verifier for transcript-mined skills:
@@ -199,16 +199,16 @@ if (Test-Path $testingBase) {
             } else {
                 $seenNumbers[$num] = $sc.Name
             }
-        } elseif ($sc.Name -eq "master_specimen_hub") {
-            # Canonical Master Facility (Living Menagerie & Multi-Specimen Observation Hub)
+        } elseif (@("master_specimen_hub", "cartographer", "horizon_impostors", "minimap_hud", "hotbar_items", "apex_ecology", "mechanical_minecarts", "runic_alchemy") -contains $sc.Name) {
+            # Canonical Showcase Facility & Standalone Tool Dossiers
             $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
             $hasJson = (Test-Path (Join-Path $sc.FullName "scenario_environment.json")) -or (Test-Path (Join-Path $sc.FullName "scenario_spec.json"))
             $hasThumb = (Test-Path (Join-Path $sc.FullName "thumbnail.svg")) -or (Test-Path (Join-Path $sc.FullName "thumbnail.png"))
 
             if ($hasReadme -and $hasJson -and $hasThumb) {
-                Write-Host "  [OK] Master Facility $($sc.Name): complete showcase dossier (README, JSON, thumbnail)." -ForegroundColor Green
+                Write-Host "  [OK] Canonical Showcase Facility $($sc.Name): complete showcase dossier (README, JSON, thumbnail)." -ForegroundColor Green
             } else {
-                Write-Host "  [FAIL] Master Facility $($sc.Name) incomplete: Readme=$hasReadme, JSON=$hasJson, Thumb=$hasThumb" -ForegroundColor Red
+                Write-Host "  [FAIL] Canonical Showcase Facility $($sc.Name) incomplete: Readme=$hasReadme, JSON=$hasJson, Thumb=$hasThumb" -ForegroundColor Red
                 $failures++
             }
         } else {
