@@ -1052,6 +1052,34 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_ProfessionalGameStudioStandards_MustExistAndEnforcePillars()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string stdDoc = System.IO.Path.Combine(solutionDir, "docs", "PROFESSIONAL_GAME_STUDIO_STANDARDS.md");
+        Assert.True(System.IO.File.Exists(stdDoc), "PROFESSIONAL_GAME_STUDIO_STANDARDS.md must exist in docs/");
+
+        string content = System.IO.File.ReadAllText(stdDoc);
+        Assert.Contains("Tactile Sandbox Primacy", content);
+        Assert.Contains("Data-Oriented Design", content);
+        Assert.Contains("Discrete 60Hz Determinism", content);
+        Assert.Contains("Causal & Physical Grounding", content);
+        Assert.Contains("Evidence-Before-Claims", content);
+        Assert.Contains("Canonical 3-Chat Studio Topology", content);
+        Assert.Contains("Definition of Done", content);
+
+        string wikiDoc = System.IO.Path.Combine(solutionDir, "wiki", "operations", "professional_game_studio_standards.md");
+        Assert.True(System.IO.File.Exists(wikiDoc), "professional_game_studio_standards.md must exist in wiki/operations/");
+    }
+
+    [Fact]
     public void Architecture_PreemptiveForesightLedger_MustMaintainSynchronizedMetrics()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;

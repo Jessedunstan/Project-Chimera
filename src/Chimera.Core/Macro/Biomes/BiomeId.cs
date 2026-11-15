@@ -1,4 +1,4 @@
-namespace Chimera.Core.Macro.Biomes;
+﻿namespace Chimera.Core.Macro.Biomes;
 
 /// <summary>
 /// Strongly-typed 16-bit identifier for surface, subterranean, and atmospheric biomes.
@@ -37,5 +37,30 @@ public enum BiomeId : ushort
     // --- Novel Requested Biomes ---
     PandoraFloatingIslands = 30, // Avatar-style sky islands, waterfalls, hanging roots (Y = 130..210)
     GiantRedwoodCanopyGrove = 31, // Mountain-height colossal Redwood / Yggdrasil trees
-    SubterraneanCrystalGrotto = 32 // Deep luminous azure crystal caverns & subterranean springs
+    SubterraneanCrystalGrotto = 32, // Deep luminous azure crystal caverns & subterranean springs
+
+    // Sprint 2: Minecraft parity - oceans, shores, alpine, cherry/meadow/flower, bamboo, old growth
+    Ocean = 40,
+    DeepOcean = 41,
+    FrozenOcean = 42,
+    Beach = 43,
+    StonyShore = 44,
+    WindsweptHills = 45,
+    FrozenPeaks = 46,
+    IceSpikes = 47,
+    CherryGrove = 48,
+    Meadow = 49,
+    FlowerForest = 50,
+    BambooJungle = 51,
+    OldGrowthTaiga = 52,
+
+    // Sprint 2: Dwarf Fortress parity surface biomes
+    DfShrubland = 53,
+    DfGrassland = 54,
+    DfRockyWasteland = 55,
+    DfMarsh = 56,
+
+    // Sprint 2: extra subterranean biomes
+    SubterraneanLushCaves = 57,
+    SubterraneanDripstoneCaverns = 58
 }

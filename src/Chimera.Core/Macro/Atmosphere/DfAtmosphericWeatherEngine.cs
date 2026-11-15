@@ -73,7 +73,7 @@ public sealed class DfAtmosphericWeatherEngine
             {
                 float rateMmPerSec = cell.Precipitation switch
                 {
-                    DfPrecipitationType.Rain => 5.0f,
+                    DfPrecipitationType.Rain => 3.2258065f,
                     DfPrecipitationType.Snow => 2.0f,
                     DfPrecipitationType.FreezingRain => 4.0f,
                     DfPrecipitationType.BloodRain => 6.0f,

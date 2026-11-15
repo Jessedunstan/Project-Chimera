@@ -10,7 +10,7 @@ namespace Chimera.Core.Macro.Biomes;
 /// </summary>
 public static class BiomeRegistry
 {
-    private static readonly BiomeDefinition[] Definitions = new BiomeDefinition[64];
+    private static readonly BiomeDefinition[] Definitions = new BiomeDefinition[96];
     private static readonly BiomeDefinition[] SurfaceBiomes;
 
     static BiomeRegistry()
@@ -185,6 +185,109 @@ public static class BiomeRegistry
             MaterialId.RockQuartzite, MaterialId.GemCrystal, MaterialId.RockSlate,
             baseElevationOffset: 0f, roughnessScale: 1.2f, treeDensity: 0.0f,
             MaterialId.None, MaterialId.GemCrystal, hasGrassTurf: false, isSubterranean: true));
+
+        // 4. Minecraft parity: oceans & shores
+        Register(new BiomeDefinition(BiomeId.Ocean, "Temperate Ocean",
+            new BiomeClimateParameters(0.1f, 0.0f, -0.75f, 0.4f, 0.0f),
+            MaterialId.SoilSand, MaterialId.SoilClay, MaterialId.RockLimestone,
+            baseElevationOffset: -22f, roughnessScale: 0.3f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.DeepOcean, "Abyssal Deep Ocean",
+            new BiomeClimateParameters(0.0f, 0.0f, -1.0f, 0.2f, 0.0f),
+            MaterialId.SoilSilt, MaterialId.SoilClay, MaterialId.RockBasalt,
+            baseElevationOffset: -40f, roughnessScale: 0.4f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.FrozenOcean, "Frozen Ocean",
+            new BiomeClimateParameters(-0.85f, 0.0f, -0.8f, 0.3f, 0.0f),
+            MaterialId.SolidIce, MaterialId.SoilSand, MaterialId.RockGranite,
+            baseElevationOffset: -24f, roughnessScale: 0.3f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.Beach, "Sandy Beach",
+            new BiomeClimateParameters(0.4f, 0.1f, -0.25f, 0.8f, -0.3f),
+            MaterialId.SoilSand, MaterialId.SoilSand, MaterialId.RockSandstone,
+            baseElevationOffset: -6f, roughnessScale: 0.2f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.StonyShore, "Stony Shore",
+            new BiomeClimateParameters(-0.2f, 0.0f, -0.3f, -0.4f, -0.2f),
+            MaterialId.RockGranite, MaterialId.RockGranite, MaterialId.RockGranite,
+            baseElevationOffset: 2f, roughnessScale: 1.2f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+
+        // 5. Minecraft parity: alpine & exotic land
+        Register(new BiomeDefinition(BiomeId.WindsweptHills, "Windswept Hills",
+            new BiomeClimateParameters(-0.2f, 0.0f, 0.5f, -0.7f, -0.3f),
+            MaterialId.SoilLoam, MaterialId.RockGranite, MaterialId.RockGranite,
+            baseElevationOffset: 26f, roughnessScale: 1.7f, treeDensity: 0.04f,
+            MaterialId.WoodPine, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.FrozenPeaks, "Frozen Peaks",
+            new BiomeClimateParameters(-0.9f, -0.2f, 0.95f, -0.9f, 0.0f),
+            MaterialId.SolidSnow, MaterialId.SolidIce, MaterialId.RockGranite,
+            baseElevationOffset: 70f, roughnessScale: 2.4f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.IceSpikes, "Ice Spikes Plains",
+            new BiomeClimateParameters(-1.0f, 0.0f, 0.2f, 0.0f, -0.5f),
+            MaterialId.SolidSnow, MaterialId.SolidIce, MaterialId.RockGranite,
+            baseElevationOffset: 6f, roughnessScale: 0.7f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.CherryGrove, "Cherry Grove",
+            new BiomeClimateParameters(0.0f, 0.45f, 0.55f, -0.2f, -0.4f),
+            MaterialId.SoilLoam, MaterialId.SoilHumus, MaterialId.RockLimestone,
+            baseElevationOffset: 18f, roughnessScale: 0.9f, treeDensity: 0.30f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.Meadow, "Alpine Meadow",
+            new BiomeClimateParameters(-0.1f, 0.2f, 0.6f, 0.1f, -0.4f),
+            MaterialId.SoilLoam, MaterialId.SoilHumus, MaterialId.RockLimestone,
+            baseElevationOffset: 20f, roughnessScale: 0.8f, treeDensity: 0.03f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.FlowerForest, "Flower Forest",
+            new BiomeClimateParameters(0.3f, 0.5f, 0.25f, 0.5f, -0.4f),
+            MaterialId.SoilLoam, MaterialId.SoilHumus, MaterialId.RockSandstone,
+            baseElevationOffset: 3f, roughnessScale: 0.7f, treeDensity: 0.22f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.BambooJungle, "Bamboo Jungle",
+            new BiomeClimateParameters(0.85f, 0.7f, 0.4f, 0.0f, -0.3f),
+            MaterialId.SoilClay, MaterialId.SoilHumus, MaterialId.RockGneiss,
+            baseElevationOffset: 10f, roughnessScale: 1.2f, treeDensity: 0.60f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.OldGrowthTaiga, "Old Growth Spruce Taiga",
+            new BiomeClimateParameters(-0.5f, 0.5f, 0.45f, 0.0f, -0.3f),
+            MaterialId.SoilPeat, MaterialId.SoilHumus, MaterialId.RockGranite,
+            baseElevationOffset: 14f, roughnessScale: 1.0f, treeDensity: 0.55f,
+            MaterialId.WoodPine, MaterialId.FloraLeaves, hasGrassTurf: true));
+
+        // 6. Dwarf Fortress parity surface biomes
+        Register(new BiomeDefinition(BiomeId.DfShrubland, "DF Shrubland",
+            new BiomeClimateParameters(0.5f, -0.55f, 0.35f, 0.3f, -0.4f),
+            MaterialId.SoilLoam, MaterialId.SoilSand, MaterialId.RockLimestone,
+            baseElevationOffset: 1f, roughnessScale: 0.6f, treeDensity: 0.04f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.DfGrassland, "DF Grassland",
+            new BiomeClimateParameters(0.0f, -0.1f, 0.0f, 0.7f, -0.5f),
+            MaterialId.SoilLoam, MaterialId.SoilClay, MaterialId.RockLimestone,
+            baseElevationOffset: 0f, roughnessScale: 0.4f, treeDensity: 0.01f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+        Register(new BiomeDefinition(BiomeId.DfRockyWasteland, "DF Rocky Wasteland",
+            new BiomeClimateParameters(0.5f, -0.9f, 0.9f, -0.5f, -0.5f),
+            MaterialId.RockSandstone, MaterialId.RockShale, MaterialId.RockSandstone,
+            baseElevationOffset: 22f, roughnessScale: 1.6f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+        Register(new BiomeDefinition(BiomeId.DfMarsh, "DF Reedy Marsh",
+            new BiomeClimateParameters(0.2f, 1.0f, -0.1f, 0.9f, -0.5f),
+            MaterialId.SoilSilt, MaterialId.SoilPeat, MaterialId.RockMudstone,
+            baseElevationOffset: -9f, roughnessScale: 0.2f, treeDensity: 0.06f,
+            MaterialId.WoodOak, MaterialId.FloraLeaves, hasGrassTurf: true));
+
+        // 7. Extra subterranean biomes
+        Register(new BiomeDefinition(BiomeId.SubterraneanLushCaves, "Subterranean Lush Caves",
+            new BiomeClimateParameters(0.3f, 0.9f, 0.0f, -0.3f, 0.2f),
+            MaterialId.SoilHumus, MaterialId.RockLimestone, MaterialId.RockLimestone,
+            baseElevationOffset: 0f, roughnessScale: 1.1f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.FloraVine, hasGrassTurf: true, isSubterranean: true));
+        Register(new BiomeDefinition(BiomeId.SubterraneanDripstoneCaverns, "Subterranean Dripstone Caverns",
+            new BiomeClimateParameters(0.1f, -0.2f, 0.0f, -0.4f, 0.2f),
+            MaterialId.RockLimestone, MaterialId.RockDolomite, MaterialId.RockLimestone,
+            baseElevationOffset: 0f, roughnessScale: 1.3f, treeDensity: 0.0f,
+            MaterialId.None, MaterialId.None, hasGrassTurf: false, isSubterranean: true));
 
         // Build list of surface-eligible biomes for fast Euclidean matching
         var list = new System.Collections.Generic.List<BiomeDefinition>();

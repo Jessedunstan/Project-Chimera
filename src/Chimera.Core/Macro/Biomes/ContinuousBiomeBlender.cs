@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Chimera.Core.Macro.Geology;
 
 namespace Chimera.Core.Macro.Biomes;
@@ -18,6 +18,9 @@ public static class ContinuousBiomeBlender
     private const ulong WeirdnessSeedOffset = 5005UL;
     private const ulong FloatingIslandSeedOffset = 7007UL;
 
+    /// <summary>Gradient noise rarely reaches +/-1; contrast stretch lets extreme biomes (desert, frozen peaks, marsh) be reachable.</summary>
+    private const float ClimateContrast = 1.6f;
+
     /// <summary>
     /// Samples continuous 5D climate coordinates at the given (worldX, worldZ) location.
     /// Zero heap allocations.
@@ -32,10 +35,10 @@ public static class ContinuousBiomeBlender
         float weird = DeterministicNoise3D.Noise2D(worldSeed + WeirdnessSeedOffset, worldX * 0.0015f, worldZ * 0.0015f);
 
         return new BiomeClimateParameters(
-            Math.Clamp(temp, -1.0f, 1.0f),
-            Math.Clamp(moist, -1.0f, 1.0f),
-            Math.Clamp(cont, -1.0f, 1.0f),
-            Math.Clamp(eros, -1.0f, 1.0f),
+            Math.Clamp(temp * ClimateContrast, -1.0f, 1.0f),
+            Math.Clamp(moist * ClimateContrast, -1.0f, 1.0f),
+            Math.Clamp(cont * ClimateContrast, -1.0f, 1.0f),
+            Math.Clamp(eros * ClimateContrast, -1.0f, 1.0f),
             Math.Clamp(weird, -1.0f, 1.0f)
         );
     }
