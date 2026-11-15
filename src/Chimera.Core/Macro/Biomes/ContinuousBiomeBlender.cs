@@ -58,13 +58,36 @@ public static class ContinuousBiomeBlender
     /// </summary>
     public static int CalculateSurfaceElevation(ulong worldSeed, int worldX, int worldZ)
     {
-        float continental = DeterministicNoise3D.OctaveNoise2D(worldSeed + 101UL, worldX * 0.002f, worldZ * 0.002f, 3, 0.5f);
+        // Elevation is driven by the same continuous climate fields that select biomes, so oceans are
+        // genuinely low, plains sit on gentle lowland, and frozen/jagged peaks rise where erosion is low.
+        var climate = SampleClimate(worldSeed, worldX, worldZ);
         float mountains = DeterministicNoise3D.OctaveNoise2D(worldSeed + 202UL, worldX * 0.01f, worldZ * 0.01f, 4, 0.45f);
 
-        float elevation = 64.0f + (continental * 40.0f) + (mountains * 40.0f);
-        return Math.Clamp((int)elevation, 16, 220);
+        float c = climate.Continentalness;
+        float inland = SmoothStep(-0.45f, 0.15f, c);
+        float oceanDepth = Math.Clamp((-0.45f - c) / 0.55f, 0.0f, 1.0f);
+        float oceanFloor = OceanShelfY - (OceanAbyssDrop * oceanDepth);
+        float landBase = LandBaseY + (LandInlandRise * Math.Clamp(c, 0.0f, 1.0f));
+        float baseY = oceanFloor + ((landBase - oceanFloor) * inland);
+
+        float rugged = Math.Clamp((1.0f - climate.Erosion) * 0.5f, 0.0f, 1.0f);
+        float relief = mountains * (BaseRelief + (PeakRelief * rugged * rugged)) * inland;
+
+        return Math.Clamp((int)(baseY + relief), 16, 220);
     }
 
+    private const float OceanShelfY = 52.0f;
+    private const float OceanAbyssDrop = 34.0f;
+    private const float LandBaseY = 60.0f;
+    private const float LandInlandRise = 26.0f;
+    private const float BaseRelief = 24.0f;
+    private const float PeakRelief = 110.0f;
+
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - (2.0f * t));
+    }
     /// <summary>
     /// Evaluates whether the given coordinate (worldX, worldY, worldZ) resides within a Pandora Floating Sky Island.
     /// Floating islands spawn at altitudes Y = 130..210 when Weirdness >= 0.70.

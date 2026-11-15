@@ -1,4 +1,4 @@
-namespace Chimera.Tests;
+﻿namespace Chimera.Tests;
 
 using System.Numerics;
 using System.Threading.Tasks;
@@ -251,11 +251,12 @@ public class VoxelEngineTests
     public void VoxelChunk_PopulateFromStratigraphy_GeneratesDwarfFortressStrata()
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 42UL);
-        var chunk = new VoxelChunk(new ChunkCoord(0, 4, 0)); // y: 64 to 79m (near surface baseline)
+        int surfaceY = stratigraphy.GetSurfaceElevation(8, 8);
+        var chunk = new VoxelChunk(new ChunkCoord(0, surfaceY >> 4, 0)); // chunk straddling the biome-driven surface at this column
 
         chunk.PopulateFromStratigraphy(stratigraphy);
 
-        // Surface elevation baseline is ~64m, so chunk at y=4 should contain both solid voxels and air voxels
+        // Chunk containing the surface column must hold both solid voxels and air voxels
         Assert.True(chunk.NonAirCount > 0);
         Assert.True(chunk.NonAirCount < VoxelChunk.TotalVoxels);
 

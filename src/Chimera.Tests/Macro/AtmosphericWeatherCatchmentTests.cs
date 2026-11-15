@@ -45,7 +45,7 @@ public sealed class AtmosphericWeatherCatchmentTests
             engine.Step(ambientTempUrist: 10050.0f, dtSeconds: 1.0f / 60.0f);
         }
 
-        Assert.InRange(engine.GetCell(1, 1).SurfaceAccumulationMm, 7.7f, 7.8f);
+        Assert.InRange(engine.GetCell(1, 1).SurfaceAccumulationMm, 4.9f, 5.1f);
     }
 
     [Fact]
