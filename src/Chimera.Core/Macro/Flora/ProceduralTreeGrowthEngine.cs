@@ -1,4 +1,5 @@
 using System;
+using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 
@@ -1003,5 +1004,71 @@ public static class ProceduralTreeGrowthEngine
             h = (h * 397) ^ z;
             return Math.Abs(h);
         }
+    }
+
+    /// <summary>
+    /// Resolves the authentic tree species for a given surface or cavern biome.
+    /// Pure C# lookup with zero heap allocations.
+    /// </summary>
+    public static UniversalTreeSpeciesId GetTreeSpeciesForBiome(BiomeId biome)
+    {
+        return biome switch
+        {
+            BiomeId.Forest or BiomeId.FlowerForest or BiomeId.Meadow or BiomeId.DfGrassland or BiomeId.Plains => UniversalTreeSpeciesId.Oak,
+            BiomeId.BirchForest => UniversalTreeSpeciesId.Birch,
+            BiomeId.DarkForest => UniversalTreeSpeciesId.DarkOak,
+            BiomeId.Taiga or BiomeId.OldGrowthTaiga or BiomeId.DfPeatBog => UniversalTreeSpeciesId.Spruce,
+            BiomeId.Savanna or BiomeId.DfShrubland => UniversalTreeSpeciesId.Acacia,
+            BiomeId.Jungle or BiomeId.GiantRedwoodCanopyGrove => UniversalTreeSpeciesId.Jungle,
+            BiomeId.BambooJungle => UniversalTreeSpeciesId.CavernBamboo,
+            BiomeId.Swamp or BiomeId.MangroveSwamp or BiomeId.DfMarsh => UniversalTreeSpeciesId.Mangrove,
+            BiomeId.Desert or BiomeId.BadlandsMesa or BiomeId.DfRockyWasteland => UniversalTreeSpeciesId.SaguaroCactus,
+            BiomeId.DfTowerCapForest => UniversalTreeSpeciesId.TowerCap,
+            BiomeId.DfSunkenSea or BiomeId.SubterraneanLushCaves => UniversalTreeSpeciesId.Fungiwood,
+            BiomeId.DfMagmaSea or BiomeId.DfVolcanicCaldera => UniversalTreeSpeciesId.BloodThorn,
+            BiomeId.PandoraFloatingIslands => UniversalTreeSpeciesId.AnimaTree,
+            BiomeId.SubterraneanCrystalGrotto => UniversalTreeSpeciesId.GauranlenTree,
+            _ => UniversalTreeSpeciesId.None
+        };
+    }
+
+    /// <summary>
+    /// Evaluates Poisson probability and plants a mature biome-specific tree at (x, surfaceY, z) if terrain conditions are met.
+    /// Returns true if a tree was planted.
+    /// </summary>
+    public static bool TryGenerateBiomeVegetationAt(
+        VoxelWorld world,
+        ulong worldSeed,
+        int worldX,
+        int surfaceY,
+        int worldZ,
+        BiomeId biome)
+    {
+        if (world == null || surfaceY < 56 || surfaceY > 210) return false;
+
+        var species = GetTreeSpeciesForBiome(biome);
+        if (species == UniversalTreeSpeciesId.None) return false;
+
+        // Ground footing must be solid soil or rock
+        var groundVoxel = world.GetVoxel(worldX, surfaceY, worldZ);
+        if (!groundVoxel.IsSolid) return false;
+
+        // Above space must have clear open-air headroom
+        if (!world.GetVoxel(worldX, surfaceY + 1, worldZ).IsAir) return false;
+
+        // Evaluate deterministic Poisson scatter based on local coordinates
+        int coordHash = HashCoordinates(worldX, surfaceY, worldZ, (int)worldSeed);
+        float density = BiomeRegistry.Get(biome).TreeDensity;
+        if (density <= 0.001f) return false;
+
+        // Poisson roll normalized to 0.0 .. 1.0
+        float roll = (coordHash % 1000) / 1000.0f;
+        if (roll > density * 0.12f) // Stamped on ~1-8% of suitable candidate columns
+        {
+            return false;
+        }
+
+        int blocksPlaced = GenerateTree(world, worldX, surfaceY + 1, worldZ, species, TreeGrowthStage.Mature, (int)worldSeed);
+        return blocksPlaced > 0;
     }
 }

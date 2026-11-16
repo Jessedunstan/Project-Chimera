@@ -8,6 +8,7 @@ using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Hydrology;
@@ -1216,7 +1217,7 @@ public partial class MainWorld : Node3D
         // 3. Construct Physical Voxel Shelter (5x5 granite walls, limestone floor, oak roof) directly in VoxelWorld before initial meshing
         VoxelShelterBuilder.ConstructShelter(_voxelWorld, shelterX, shelterY, shelterZ);
 
-        // 3b. Statically evaluate and stamp biomatic procedural structures across the initial region
+        // 3b. Statically evaluate and stamp biomatic procedural structures and flora across the initial region
         for (int cx = minCx; cx <= maxCx; cx++)
         {
             for (int cz = minCz; cz <= maxCz; cz++)
@@ -1224,6 +1225,13 @@ public partial class MainWorld : Node3D
                 // Never stamp over player's immediate shelter chunk
                 if (cx == centerChunkX && cz == centerChunkZ) continue;
                 ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, stratigraphy, _config.Seed, cx, cz);
+
+                // Scatter authentic biome vegetation across surface columns
+                int columnX = (cx * VoxelChunk.SizeX) + 8;
+                int columnZ = (cz * VoxelChunk.SizeZ) + 8;
+                int surfY = stratigraphy.GetSurfaceElevation(columnX, columnZ);
+                var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
+                ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
             }
         }
 
@@ -1995,10 +2003,16 @@ public partial class MainWorld : Node3D
                         _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
                         _streamer.MarkChunkLoaded(loadCoord);
 
-                        // If chunk is at surface elevation level, attempt procedural structure generation
+                        // If chunk is at surface elevation level, attempt procedural structure and flora generation
                         if (loadCoord.Y == 4)
                         {
                             ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
+
+                            int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
+                            int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
+                            int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
+                            var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
+                            ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
                         }
 
                         _needsRemesh = true;
