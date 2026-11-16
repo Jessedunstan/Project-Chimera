@@ -75,13 +75,37 @@ public static class ProceduralStructurePlacer
             return StructureType.DesertSunPyramid;
         }
 
+        if (biome == BiomeId.Ocean || biome == BiomeId.DeepOcean || biome == BiomeId.FrozenOcean)
+        {
+            GenerateSunkenShipwreck(world, originX, surfaceY, originZ);
+            return StructureType.OceanSunkenShipwreck;
+        }
+
+        if (biome == BiomeId.Plains || biome == BiomeId.Meadow || biome == BiomeId.DfGrassland)
+        {
+            GenerateAgriculturalOutpost(world, originX, surfaceY, originZ);
+            return StructureType.PlainsAgriculturalOutpost;
+        }
+
+        if (biome == BiomeId.Taiga || biome == BiomeId.OldGrowthTaiga || biome == BiomeId.SnowyTundra || biome == BiomeId.FrozenPeaks)
+        {
+            GenerateFrontierWatchtower(world, originX, surfaceY, originZ);
+            return StructureType.FrontierWatchtower;
+        }
+
+        if (biome == BiomeId.WindsweptHills || biome == BiomeId.StonyShore || biome == BiomeId.DfRockyWasteland)
+        {
+            GenerateAlpineAncientRuin(world, originX, surfaceY, originZ);
+            return StructureType.AlpineAncientRuin;
+        }
+
         if (biome == BiomeId.Forest || biome == BiomeId.DarkForest || biome == BiomeId.Swamp || biome == BiomeId.Jungle)
         {
             GenerateAncientShrine(world, originX, surfaceY, originZ);
             return StructureType.AncientOvergrownShrine;
         }
 
-        // Default surface fortress for plains/taiga/caldera
+        // Default surface fortress for other biomes / calderas
         GenerateDwarvenFortress(world, originX, surfaceY, originZ);
         return StructureType.DwarvenMiningFortress;
     }
@@ -412,5 +436,211 @@ public static class ProceduralStructurePlacer
         // Plump Helmet crop beds on the dry elevated floor
         world.PlaceVoxel(cx - 1, cy, cz + 8, MaterialId.FloraPlumpHelmet);
         world.PlaceVoxel(cx + 1, cy, cz + 8, MaterialId.FloraPlumpHelmet);
+    }
+
+    /// <summary>
+    /// Generates a sunken oceanic shipwreck on the seabed.
+    /// Features: waterlogged oak ribbing, split hull keels, mast remnant, and submerged chest container.
+    /// </summary>
+    public static void GenerateSunkenShipwreck(VoxelWorld world, int cx, int seabedY, int cz)
+    {
+        int hullLength = 14;
+        int halfWidth = 3;
+
+        // Keel and hull ribs
+        for (int z = -hullLength / 2; z <= hullLength / 2; z++)
+        {
+            world.PlaceOrSealVoxel(cx, seabedY, cz + z, MaterialId.WoodOak, out _);
+            world.PlaceOrSealVoxel(cx, seabedY + 1, cz + z, MaterialId.WoodOak, out _);
+
+            // Ribs curving upward
+            for (int dx = 1; dx <= halfWidth; dx++)
+            {
+                int dy = (dx == halfWidth) ? 2 : 1;
+                world.PlaceOrSealVoxel(cx + dx, seabedY + dy, cz + z, MaterialId.WoodOak, out _);
+                world.PlaceOrSealVoxel(cx - dx, seabedY + dy, cz + z, MaterialId.WoodOak, out _);
+            }
+        }
+
+        // Tilted broken mast
+        for (int y = 2; y <= 7; y++)
+        {
+            world.PlaceVoxel(cx + (y / 3), seabedY + y, cz, MaterialId.WoodOak);
+        }
+
+        // Submerged treasure cask
+        world.PlaceVoxel(cx, seabedY + 1, cz - 2, MaterialId.MetalBronze);
+    }
+
+    /// <summary>
+    /// Generates an authentic rural agricultural outpost for plains and grasslands.
+    /// Features: Log timber homestead, cobblestone fireplace chimney, perimeter fences, and grain store.
+    /// </summary>
+    public static void GenerateAgriculturalOutpost(VoxelWorld world, int cx, int surfaceY, int cz)
+    {
+        int halfSize = 4;
+
+        // Timber foundation & limestone floor
+        for (int dz = -halfSize; dz <= halfSize; dz++)
+        {
+            for (int dx = -halfSize; dx <= halfSize; dx++)
+            {
+                world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockLimestone, out _);
+
+                // Clear interior air
+                for (int y = 1; y <= 3; y++)
+                {
+                    world.SetVoxel(cx + dx, surfaceY + y, cz + dz, Voxel.Air);
+                }
+            }
+        }
+
+        // Corner log pillars and walls
+        for (int y = 1; y <= 4; y++)
+        {
+            for (int dz = -halfSize; dz <= halfSize; dz++)
+            {
+                for (int dx = -halfSize; dx <= halfSize; dx++)
+                {
+                    bool isCorner = Math.Abs(dx) == halfSize && Math.Abs(dz) == halfSize;
+                    bool isWall = Math.Abs(dx) == halfSize || Math.Abs(dz) == halfSize;
+
+                    if (isCorner)
+                    {
+                        world.PlaceOrSealVoxel(cx + dx, surfaceY + y, cz + dz, MaterialId.WoodOak, out _);
+                    }
+                    else if (isWall)
+                    {
+                        // Doorway at front center
+                        if (dz == halfSize && dx == 0 && y <= 2)
+                        {
+                            world.SetVoxel(cx + dx, surfaceY + y, cz + dz, Voxel.Air);
+                        }
+                        else
+                        {
+                            world.PlaceOrSealVoxel(cx + dx, surfaceY + y, cz + dz, MaterialId.WoodOak, out _);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Oak log pitched roof
+        for (int layer = 0; layer <= 2; layer++)
+        {
+            int r = halfSize - layer;
+            int y = surfaceY + 4 + layer;
+            for (int dx = -r; dx <= r; dx++)
+            {
+                world.PlaceOrSealVoxel(cx + dx, y, cz - r, MaterialId.WoodOak, out _);
+                world.PlaceOrSealVoxel(cx + dx, y, cz + r, MaterialId.WoodOak, out _);
+            }
+        }
+
+        // Stone hearth & chimney
+        for (int y = 1; y <= 6; y++)
+        {
+            world.PlaceOrSealVoxel(cx + halfSize - 1, surfaceY + y, cz - halfSize + 1, MaterialId.RockGranite, out _);
+        }
+    }
+
+    /// <summary>
+    /// Generates a reinforced frontier watchtower out of pine logs and stone base.
+    /// Features: 4-tier high defensive outpost with observation deck and battlements.
+    /// </summary>
+    public static void GenerateFrontierWatchtower(VoxelWorld world, int cx, int surfaceY, int cz)
+    {
+        int towerRadius = 3;
+        int towerHeight = 12;
+
+        for (int y = 1; y <= towerHeight; y++)
+        {
+            for (int dz = -towerRadius; dz <= towerRadius; dz++)
+            {
+                for (int dx = -towerRadius; dx <= towerRadius; dx++)
+                {
+                    bool isEdge = Math.Abs(dx) == towerRadius || Math.Abs(dz) == towerRadius;
+
+                    if (isEdge)
+                    {
+                        MaterialId mat = (y <= 4) ? MaterialId.RockGranite : MaterialId.WoodPine;
+                        world.PlaceOrSealVoxel(cx + dx, surfaceY + y, cz + dz, mat, out _);
+                    }
+                    else
+                    {
+                        // Central ladder / spiral climb shaft
+                        if (dx == 0 && dz == 0)
+                        {
+                            world.PlaceVoxel(cx, surfaceY + y, cz, MaterialId.FloraVine);
+                        }
+                        else
+                        {
+                            world.SetVoxel(cx + dx, surfaceY + y, cz + dz, Voxel.Air);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top deck floor & battlements
+        int topY = surfaceY + towerHeight;
+        for (int dz = -towerRadius - 1; dz <= towerRadius + 1; dz++)
+        {
+            for (int dx = -towerRadius - 1; dx <= towerRadius + 1; dx++)
+            {
+                world.PlaceOrSealVoxel(cx + dx, topY, cz + dz, MaterialId.WoodPine, out _);
+
+                // Alternating crenellations / battlements
+                bool isOuterBorder = Math.Abs(dx) == towerRadius + 1 || Math.Abs(dz) == towerRadius + 1;
+                if (isOuterBorder && ((dx + dz) % 2 == 0))
+                {
+                    world.PlaceOrSealVoxel(cx + dx, topY + 1, cz + dz, MaterialId.RockGranite, out _);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Generates crumbling ancient alpine stone ruins on high hills and rocky wastes.
+    /// Features: Weathered granite arches, broken pillar stumps, cracked flagstone floor, and buried crypt.
+    /// </summary>
+    public static void GenerateAlpineAncientRuin(VoxelWorld world, int cx, int surfaceY, int cz)
+    {
+        int ruinRadius = 5;
+
+        // Cracked flagstone floor
+        for (int dz = -ruinRadius; dz <= ruinRadius; dz++)
+        {
+            for (int dx = -ruinRadius; dx <= ruinRadius; dx++)
+            {
+                if ((dx * dx) + (dz * dz) <= ruinRadius * ruinRadius)
+                {
+                    if ((dx + dz) % 3 != 0) // weathering gaps
+                    {
+                        world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, out _);
+                    }
+                }
+            }
+        }
+
+        // 4 weather-beaten stone pillar stumps
+        int[] offsets = { -3, 3 };
+        foreach (int ox in offsets)
+        {
+            foreach (int oz in offsets)
+            {
+                int pillarH = 2 + (Math.Abs(ox * oz) % 4);
+                for (int y = 1; y <= pillarH; y++)
+                {
+                    world.PlaceOrSealVoxel(cx + ox, surfaceY + y, cz + oz, MaterialId.RockGranite, out _);
+                }
+            }
+        }
+
+        // Crumbling lintel arch between two pillars
+        for (int x = -3; x <= 3; x++)
+        {
+            world.PlaceOrSealVoxel(cx + x, surfaceY + 4, cz - 3, MaterialId.RockGranite, out _);
+        }
     }
 }

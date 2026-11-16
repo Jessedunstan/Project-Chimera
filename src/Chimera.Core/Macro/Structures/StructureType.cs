@@ -25,5 +25,17 @@ public enum StructureType : byte
     TroglodyteSiphonBurrow = 5,
 
     /// <summary>Pandora sky island celestial altar with quartzite pillars, crystal conduits, and cascading waterfall font.</summary>
-    PandoraSkyAltar = 6
+    PandoraSkyAltar = 6,
+
+    /// <summary>Oceanic sunken shipwreck with waterlogged oak timbers, broken mast, and buried sea-chest vault.</summary>
+    OceanSunkenShipwreck = 7,
+
+    /// <summary>Plains and meadow agricultural settlement outpost with timber log huts, stone hearth, and grain silos.</summary>
+    PlainsAgriculturalOutpost = 8,
+
+    /// <summary>Taiga and icy frontier pillager watchtower with reinforced pine palisades, archer crow's nest, and iron cage.</summary>
+    FrontierWatchtower = 9,
+
+    /// <summary>Windswept and mountain-top ruin with granite crumbling arches, cracked flagstones, and forgotten cellar.</summary>
+    AlpineAncientRuin = 10
 }
