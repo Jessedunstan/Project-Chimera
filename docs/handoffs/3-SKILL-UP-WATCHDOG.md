@@ -34,6 +34,7 @@ Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPT
 4. [DONE] Living wiki sweep: updated Rain World sub-wiki and recompiled wiki viewer (62 pages).
 5. [ACTIVE] Standing Autonomous Preemption: Proactively benchmark project architecture against external standards without waiting for user prompting.
 6. [ACTIVE] Standing Better-Way Scanning & Friction Elimination: Continuously scan workflows, tooling, and developer ergonomics, maintaining a prioritized list of proactive systemic upgrades (Incident #023).
+7. [QUEUED] Evolutionary Robot Level-Testers & Dwarf Genetics: Implement somatic polar slider pseudo-feelings, decaying carrot (5x to 0), and population flooding for automated level traversal (see `docs/SOMATIC_SLIDER_REWARD_ARCHITECTURE.md` and `docs/DWARF_GENETICS_AND_EMERGENT_PSYCHOLOGY.md`).
 
 ## Automated Blunder & Governance Pipeline
 - All cross-chat blunders, user corrections, and forensic post-mortems are automatically harvested on bootstrap via `scripts/harvest_chat_blunders.ps1` into `docs/PENDING_BLUNDERS_INGEST.md` (tracked via `docs/transcripts_watermark.json`).

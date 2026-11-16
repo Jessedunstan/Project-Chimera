@@ -26,10 +26,10 @@
       "activeFiles": ["HANDOFF_STATE.md"]
     },
     "5 - LAB MACRO GEOMETRY": {
-      "role": "Macro-Geometry & Continental Geomorphology",
+      "role": "Macro-Geometry & Infinite-Seed Proving Grounds",
       "status": "Ready for Commander Ingest",
-      "currentFocus": "DO ALL 15-Scenario Real-Seed Unification Complete. 766/766 tests green. InfiniteSeedLabWorld live across Seed 1337UL. All 27 batch launchers modernized.",
-      "activeFiles": ["src/Staging/WorldGen/MacroGeometry/Scenes/InfiniteSeedLabWorld.cs", "HANDOFF_STATE.md", "Launch_DesignLab_Scenario_01.bat"]
+      "currentFocus": "DO ALL 20-Scenario Real-Seed Unification Complete. 781/781 tests green (100%). Hardware GPU Vulkan Harvester active on RTX 3060 Ti with 0 synthetic boxes across Seed 1337UL.",
+      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/Scenes/InfiniteSeedLabWorld.cs", "scripts/harvest_all_infinite_seed_proofs.ps1", "docs/GAP_ANALYSIS_LATEST.md", "HANDOFF_STATE.md"]
     },
     "LAB: Voxel Fracture & Debris": {
       "role": "Real-Seed Voxel Fracture & DF Cave-In Simulator",
