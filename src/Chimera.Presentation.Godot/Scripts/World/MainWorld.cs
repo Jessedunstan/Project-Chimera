@@ -12,6 +12,7 @@ using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Macro.Structures;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
@@ -1215,6 +1216,17 @@ public partial class MainWorld : Node3D
         // 3. Construct Physical Voxel Shelter (5x5 granite walls, limestone floor, oak roof) directly in VoxelWorld before initial meshing
         VoxelShelterBuilder.ConstructShelter(_voxelWorld, shelterX, shelterY, shelterZ);
 
+        // 3b. Statically evaluate and stamp biomatic procedural structures across the initial region
+        for (int cx = minCx; cx <= maxCx; cx++)
+        {
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                // Never stamp over player's immediate shelter chunk
+                if (cx == centerChunkX && cz == centerChunkZ) continue;
+                ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, stratigraphy, _config.Seed, cx, cz);
+            }
+        }
+
         for (int cx = minCx; cx <= maxCx; cx++)
         {
             for (int cz = minCz; cz <= maxCz; cz++)
@@ -1982,6 +1994,13 @@ public partial class MainWorld : Node3D
                         _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord);
                         _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
                         _streamer.MarkChunkLoaded(loadCoord);
+
+                        // If chunk is at surface elevation level, attempt procedural structure generation
+                        if (loadCoord.Y == 4)
+                        {
+                            ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
+                        }
+
                         _needsRemesh = true;
                         loadsThisTick++;
                     }
