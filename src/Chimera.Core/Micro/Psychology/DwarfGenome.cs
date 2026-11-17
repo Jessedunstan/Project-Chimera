@@ -30,25 +30,35 @@ public struct DwarfGenome : IEquatable<DwarfGenome>
 
     // Evolutionary Mutability & Packed Lineage (16 bytes = 1 float (4B) + 1 uint (4B) + 1 ulong (8B) = 16B)
     public float MutationRate;           // Variance applied during meiosis (e.g. 0.01 to 0.20)
-    public uint PackedLineageData;       // Bits 0..19: GenerationIndex, Bits 20..23: OffspringCount (0..15), Bits 24..31: FemalePropensity (0..255)
+    public uint PackedLineageData;       // Bits 0..15: Generation (65k), Bits 16..19: OffspringCount (15), Bits 20..25: FemalePropensity (64), Bits 26..31: CouplingRigidity (64)
     public ulong LineageHash;            // Immutable ancestry fingerprint hash
 
     public uint GenerationIndex
     {
-        readonly get => PackedLineageData & 0xFFFFF;
-        set => PackedLineageData = (PackedLineageData & ~0xFFFFFu) | (value & 0xFFFFFu);
+        readonly get => PackedLineageData & 0xFFFF;
+        set => PackedLineageData = (PackedLineageData & ~0xFFFFu) | (value & 0xFFFFu);
     }
 
     public uint OffspringCount
     {
-        readonly get => (PackedLineageData >> 20) & 0x0F;
-        set => PackedLineageData = (PackedLineageData & ~(0x0Fu << 20)) | ((value & 0x0Fu) << 20);
+        readonly get => (PackedLineageData >> 16) & 0x0F;
+        set => PackedLineageData = (PackedLineageData & ~(0x0Fu << 16)) | ((value & 0x0Fu) << 16);
     }
 
     public float FemaleOffspringPropensity
     {
-        readonly get => ((PackedLineageData >> 24) & 0xFF) / 255.0f;
-        set => PackedLineageData = (PackedLineageData & ~(0xFFu << 24)) | ((uint)Math.Clamp((int)(value * 255.0f), 0, 255) << 24);
+        readonly get => ((PackedLineageData >> 20) & 0x3F) / 63.0f;
+        set => PackedLineageData = (PackedLineageData & ~(0x3Fu << 20)) | ((uint)Math.Clamp((int)(value * 63.0f), 0, 63) << 20);
+    }
+
+    /// <summary>
+    /// Evolvable slider governing how strongly traits are coupled in the hypergraph manifold.
+    /// At 0.0, traits decouple completely and mutate independently; at 1.0, biological trade-offs are strictly locked.
+    /// </summary>
+    public float PleiotropicCouplingRigidity
+    {
+        readonly get => ((PackedLineageData >> 26) & 0x3F) / 63.0f;
+        set => PackedLineageData = (PackedLineageData & ~(0x3Fu << 26)) | ((uint)Math.Clamp((int)(value * 63.0f), 0, 63) << 26);
     }
 
     public readonly bool CanReproduceSolitary => OffspringCount < MaxSolitaryOffspringCap;
@@ -78,6 +88,7 @@ public struct DwarfGenome : IEquatable<DwarfGenome>
         genome.GenerationIndex = 0;
         genome.OffspringCount = 0;
         genome.FemaleOffspringPropensity = 0.50f;
+        genome.PleiotropicCouplingRigidity = 0.80f;
         return genome;
     }
 
@@ -148,12 +159,13 @@ public struct DwarfGenome : IEquatable<DwarfGenome>
         float teachingWillingness = Blend(parentA.TeachingWillingness, parentB.TeachingWillingness, 0.0f, 1.0f);
         float teachingJoy = Blend(parentA.TeachingJoyBonus, parentB.TeachingJoyBonus, 0.0f, 1.0f);
         float teachingCooldown = Blend(parentA.TeachingCooldownTicks, parentB.TeachingCooldownTicks, 600f, 18000f);
+        float coupling = Blend(parentA.PleiotropicCouplingRigidity, parentB.PleiotropicCouplingRigidity, 0.0f, 1.0f);
 
-        // Pleiotropic Hypergraph Manifold Coupling (Biological Trade-offs)
-        thermal += (metabolic - 1.0f) * 10.0f; // Higher metabolic heat generation expands cold tolerance
-        metabolic -= (efficiency - 1.0f) * 0.15f; // High efficiency dampens metabolic drain requirement
-        teachingJoy += (teachingWillingness - 1.0f) * 0.30f;
-        teachingCooldown = Math.Clamp(teachingCooldown - (teachingWillingness - 1.0f) * 600.0f, 600.0f, 18000.0f);
+        // Pleiotropic Hypergraph Manifold Coupling (Biological Trade-offs, scaled continuously by coupling rigidity)
+        thermal += (metabolic - 1.0f) * 10.0f * coupling; // Higher metabolic heat expands cold tolerance
+        metabolic -= (efficiency - 1.0f) * 0.15f * coupling; // High efficiency dampens metabolic drain requirement
+        teachingJoy += (teachingWillingness - 1.0f) * 0.30f * coupling;
+        teachingCooldown = Math.Clamp(teachingCooldown - (teachingWillingness - 1.0f) * 600.0f * coupling, 600.0f, 18000.0f);
 
         // Epigenetic Environmental Biasing (Deterministic Environment-to-Phenotype Mapping)
         // A. Thrifty Phenotype (Maternal Caloric Deprivation):
@@ -201,6 +213,7 @@ public struct DwarfGenome : IEquatable<DwarfGenome>
         child.GenerationIndex = childGen;
         child.OffspringCount = 0;
         child.FemaleOffspringPropensity = Math.Clamp(femalePropensity, 0.05f, 0.95f);
+        child.PleiotropicCouplingRigidity = Math.Clamp(coupling, 0.0f, 1.0f);
         return child;
     }
 
