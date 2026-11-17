@@ -1455,7 +1455,7 @@ public partial class MainWorld : Node3D
         if (@event is InputEventMouseMotion mm && _dragStartVoxel.HasValue && _cameraController?.Mode == CameraMode.CommanderOrbit && _cameraController?.Camera != null)
         {
             var drag = _dragStartVoxel.Value;
-            var cam = _cameraController.Camera;
+            var cam = _cameraController!.Camera;
             var rayOrigin = cam.ProjectRayOrigin(mm.Position);
             var rayNormal = cam.ProjectRayNormal(mm.Position);
 
@@ -1496,7 +1496,7 @@ public partial class MainWorld : Node3D
         {
             if (_cameraController?.Camera != null)
             {
-                var cam = _cameraController.Camera;
+                var cam = _cameraController!.Camera;
                 if (_cameraController.Mode == CameraMode.CommanderOrbit)
                 {
                     if (mb.Pressed)
@@ -2471,6 +2471,7 @@ public partial class MainWorld : Node3D
 
     private void StepTroglodyteMicroTick(ulong microTick)
     {
+        if (_voxelWorld == null) return;
         for (int i = 0; i < _cavernTroglodytes.Count && (5 + i) < _creatureAgents.Length; i++)
         {
             var trog = _cavernTroglodytes[i];
@@ -2492,7 +2493,7 @@ public partial class MainWorld : Node3D
                 }
             }
 
-            TroglodyteKinematics.StepTick(ref trog, _voxelWorld, localFloodWaterY, microTick);
+            TroglodyteKinematics.StepTick(ref trog, _voxelWorld!, localFloodWaterY, microTick);
             _cavernTroglodytes[i] = trog;
 
             _creatureAgents[5 + i].Position = trog.Position;
@@ -3644,7 +3645,7 @@ public partial class MainWorld : Node3D
             _heroArm.UpdateLocomotion(_cameraController.HeroVelocity, _cameraController.IsGrounded, _cameraController.IsSprinting, (float)GetProcessDeltaTime());
         }
 
-        var cam = _cameraController.Camera;
+        var cam = _cameraController!.Camera;
         SVector3 origin;
         SVector3 dir;
         float maxDist;
@@ -3805,7 +3806,7 @@ public partial class MainWorld : Node3D
     {
         if (_cameraController == null || _cameraController.Camera == null || _voxelWorld == null) return;
 
-        var cam = _cameraController.Camera;
+        var cam = _cameraController!.Camera;
         var camPos = cam.GlobalPosition;
         var camFwd = -cam.GlobalTransform.Basis.Z;
 
