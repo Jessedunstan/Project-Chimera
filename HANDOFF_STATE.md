@@ -9,7 +9,17 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-*No active pending hand-backs in the ingestion queue. All sprints swept, verified, and archived.*
+### [HAND-BACK — READY FOR COMMANDER INGESTION]
+- **Sprint Name:** `MINI DESIGN LAB: Multi-Species Hypergraph Speciation, Affordance Concept Distillation & 917-Test Full Solution Green`
+- **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Verification Evidence:**
+  - 917 / 917 tests passing across all 18 assemblies (`dotnet test Chimera.sln`).
+  - Git commit: `1175499` (0 hardcoding / determinism violations on git hook).
+  - Handoff report saved in `docs/handoffs/LAB_HypergraphGenetics.md`.
+- **Command for Commander to Ingest:**
+  - `powershell -Command "git status; dotnet test Chimera.sln"`
 
 ---
 
