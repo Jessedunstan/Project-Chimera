@@ -406,4 +406,72 @@ public sealed class ContinuousVoxelSlidersTests
         // Total merged quads should be <= 5 quads (30 indices) vs 64+32 = 96 naive quads (576 indices)!
         Assert.True(meshData.IndexCount <= 60, $"Expected greedy reduction, got {meshData.IndexCount} indices");
     }
+
+    [Fact]
+    public void MaterialBlendRatio_StructSize_IsExactly16Bytes()
+    {
+        int sizeUnsafe = Unsafe.SizeOf<MaterialBlendRatio>();
+        int sizeMarshal = Marshal.SizeOf<MaterialBlendRatio>();
+
+        Assert.Equal(16, sizeUnsafe);
+        Assert.Equal(16, sizeMarshal);
+    }
+
+    [Theory]
+    [InlineData(0.0f, 0.0f)] // Pure matrix (gravel = 0) -> weight 0
+    [InlineData(1.0f, 1.0f)] // Pure gravel (gravel = 1) -> weight 1
+    public void ContinuousMaterialBlendEngine_ExtremeTransitions_ProducePureStates(float gravelSlider, float expectedWeight)
+    {
+        float weight = ContinuousMaterialBlendEngine.CalculateHeightBlendWeight(
+            heightA: 0.2f,
+            heightB: 0.8f,
+            transitionAlpha01: gravelSlider);
+
+        Assert.Equal(expectedWeight, weight, precision: 2);
+    }
+
+    [Fact]
+    public void ContinuousMaterialBlendEngine_PhysicalProperties_BlendConservesMass()
+    {
+        var blend = ContinuousMaterialBlendEngine.CreateBlendedMaterial(
+            MaterialId.RockGranite,
+            MaterialId.SoilLoam,
+            transitionAlpha01: 0.5f);
+
+        RawMaterialProperties pGranite = MaterialRegistry.GetProperties(MaterialId.RockGranite);
+        RawMaterialProperties pLoam = MaterialRegistry.GetProperties(MaterialId.SoilLoam);
+
+        float expectedDensity = (pGranite.SolidDensity + pLoam.SolidDensity) * 0.5f;
+        float expectedYield = (pGranite.ImpactYield + pLoam.ImpactYield) * 0.5f;
+
+        Assert.Equal(expectedDensity, blend.EffectiveDensity, precision: 1);
+        Assert.Equal(expectedYield, blend.EffectiveImpactYield, precision: 1);
+        Assert.Equal(0.5f, blend.TransitionAlpha, precision: 2);
+    }
+
+    [Fact]
+    public void ContinuousMaterialBlendEngine_ZeroHeapAllocationsInInnerLoop()
+    {
+        // Warm up JIT
+        for (int i = 0; i < 64; i++)
+        {
+            var b = ContinuousMaterialBlendEngine.CreateBlendedMaterial(MaterialId.RockGranite, MaterialId.SoilLoam, 0.5f);
+            ContinuousMaterialBlendEngine.EvaluateNonOverlappingColor(Vector3.Zero, Vector3.One, 0.3f, 0.7f, 0.5f);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long bytesBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 10000; i++)
+        {
+            var b = ContinuousMaterialBlendEngine.CreateBlendedMaterial(MaterialId.RockGranite, MaterialId.SoilLoam, 0.5f);
+            ContinuousMaterialBlendEngine.EvaluateNonOverlappingColor(Vector3.Zero, Vector3.One, 0.3f, 0.7f, 0.5f);
+        }
+
+        long bytesAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, bytesAfter - bytesBefore);
+    }
 }

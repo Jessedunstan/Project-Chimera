@@ -208,4 +208,66 @@ public class SplattingAvatarTests
         var limbVoxels = CreatureMicroVoxelSculptor.BuildArticulatedLimb(0.22f, 0.35f, 0.22f, 80, 140, 110, hasClawTip: true);
         Assert.True(limbVoxels.Length >= 30);
     }
+
+    [Fact]
+    public void CreatureSpeciesCatalog_All10Species_HaveValidRecordsAndDenseSculpts()
+    {
+        var allSpecies = Enum.GetValues<Chimera.Core.Ecology.CreatureSpeciesId>();
+        Assert.Equal(11, allSpecies.Length); // 0 (None) + 10 species
+
+        foreach (var species in allSpecies)
+        {
+            if (species == Chimera.Core.Ecology.CreatureSpeciesId.None) continue;
+
+            bool found = Chimera.Core.Ecology.CreatureSpeciesCatalog.TryGetRecord(species, out var record);
+            Assert.True(found, $"Species {species} missing from CreatureSpeciesCatalog");
+            Assert.Equal(species, record.SpeciesId);
+            Assert.True(record.BaseMassKg > 0f);
+
+            var voxels = CreatureMicroVoxelSculptor.BuildCreatureModel(species);
+            Assert.NotNull(voxels);
+            int minVoxels = (species == Chimera.Core.Ecology.CreatureSpeciesId.Batfly) ? 80 : 150;
+            Assert.True(voxels.Length >= minVoxels, $"Species {species} has only {voxels.Length} voxels (expected >= {minVoxels})");
+
+            var rig = CreatureMicroVoxelSculptor.BuildArticulatedCreatureRig(species);
+            Assert.NotNull(rig);
+            Assert.True(rig.Count > 0, $"Rig for {species} has no anatomical segments");
+        }
+    }
+
+    [Fact]
+    public void BlockbenchModelExporter_ExportsValidBbmodel_ForAll10Creatures()
+    {
+        string outDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../../../../../docs/dashboard/design_lab/assets/creatures"));
+        if (!Directory.Exists(outDir))
+        {
+            Directory.CreateDirectory(outDir);
+        }
+
+        var allSpecies = Enum.GetValues<Chimera.Core.Ecology.CreatureSpeciesId>();
+        foreach (var species in allSpecies)
+        {
+            if (species == Chimera.Core.Ecology.CreatureSpeciesId.None) continue;
+
+            string key = species.ToString().ToLowerInvariant();
+            var voxels = CreatureMicroVoxelSculptor.BuildCreatureModel(species);
+
+            var grip = new BlockbenchModelExporter.SocketDefinition("GripSocket", new Vector3(0, 0.5f, 0.3f), Vector3.Zero);
+            var sheath = new BlockbenchModelExporter.SocketDefinition("HeadSocket", new Vector3(0, 0.9f, 0.1f), Vector3.Zero);
+            var pocket = new BlockbenchModelExporter.SocketDefinition("PackSocket", new Vector3(0, 0.3f, -0.2f), Vector3.Zero);
+
+            string json = BlockbenchModelExporter.ExportToBbmodelJson(key, species.ToString(), voxels, grip, sheath, pocket);
+            Assert.NotNull(json);
+
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            Assert.Equal("4.8", root.GetProperty("meta").GetProperty("format_version").GetString());
+            Assert.Equal("generic_model", root.GetProperty("meta").GetProperty("model_format").GetString());
+            Assert.True(root.GetProperty("elements").GetArrayLength() > 0);
+
+            string filePath = Path.Combine(outDir, $"{key}.bbmodel");
+            File.WriteAllText(filePath, json);
+            Assert.True(File.Exists(filePath));
+        }
+    }
 }

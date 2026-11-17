@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
 
@@ -550,5 +551,301 @@ public static class CreatureMicroVoxelSculptor
         }
 
         return voxels.ToArray();
+    }
+
+    /// <summary>
+    /// Sculpts a Rain World style predatory cavern lizard (Green, Pink, or Red Apex).
+    /// Features articulated armored head shield, dorsal spine crest, four sprawled clawed legs,
+    /// and a segmented tapering whip-tail.
+    /// </summary>
+    public static ToolMicroVoxel[] BuildCavernLizard(CreatureSpeciesId species)
+    {
+        var voxels = new List<ToolMicroVoxel>(420);
+        const float s = 0.040f; // 40mm micro-voxel unit
+
+        uint headShield, bodyHigh, bodyMid, bodyShadow, throatHigh, eyeGlow, dorsalFrill, clawCol;
+        clawCol = Pack(240, 235, 215);
+
+        if (species == CreatureSpeciesId.RedLizardApex)
+        {
+            headShield  = Pack(220, 20, 30);
+            bodyHigh    = Pack(255, 60, 40);
+            bodyMid     = Pack(180, 25, 20);
+            bodyShadow  = Pack(95, 12, 10);
+            throatHigh  = Pack(255, 140, 50);
+            eyeGlow     = Pack(255, 235, 0);
+            dorsalFrill = Pack(255, 215, 0);
+        }
+        else if (species == CreatureSpeciesId.PinkLizard)
+        {
+            headShield  = Pack(225, 65, 175);
+            bodyHigh    = Pack(245, 115, 205);
+            bodyMid     = Pack(175, 45, 135);
+            bodyShadow  = Pack(95, 20, 75);
+            throatHigh  = Pack(255, 185, 225);
+            eyeGlow     = Pack(0, 255, 240);
+            dorsalFrill = Pack(255, 0, 165);
+        }
+        else // Green Lizard (Default terrestrial heavy)
+        {
+            headShield  = Pack(45, 175, 65);
+            bodyHigh    = Pack(75, 215, 95);
+            bodyMid     = Pack(35, 145, 50);
+            bodyShadow  = Pack(18, 75, 28);
+            throatHigh  = Pack(165, 235, 115);
+            eyeGlow     = Pack(255, 215, 30);
+            dorsalFrill = Pack(0, 255, 128);
+        }
+
+        // 1. Armored Spatulate Head & Frill (+Z)
+        for (int dz = 6; dz <= 11; dz++)
+        {
+            int w = (dz <= 8) ? 3 : (12 - dz);
+            for (int dx = -w; dx <= w; dx++)
+            {
+                for (int dy = 1; dy <= 4; dy++)
+                {
+                    if (Math.Abs(dx) == w && dy == 1) continue;
+                    uint col = (dy >= 3) ? headShield : ((dy == 1) ? throatHigh : bodyMid);
+                    // Glowing lateral eyes
+                    if (dz == 8 && Math.Abs(dx) == 3 && dy == 3)
+                        col = eyeGlow;
+
+                    voxels.Add(new ToolMicroVoxel(
+                        new Vector3(dx * s, (dy + 0.5f) * s, dz * s),
+                        new Vector3(s, s, s),
+                        col,
+                        MaterialId.RockGranite
+                    ));
+                }
+            }
+        }
+
+        // 2. Muscular Low-Slung Torso & Segmented Back (Z: -6..+5)
+        for (int dz = -6; dz <= 5; dz++)
+        {
+            for (int dy = 1; dy <= 5; dy++)
+            {
+                for (int dx = -3; dx <= 3; dx++)
+                {
+                    if (Math.Abs(dx) == 3 && (dy == 1 || dy == 5)) continue;
+                    uint col = (dy == 5) ? bodyHigh : ((dy == 1) ? throatHigh : bodyMid);
+                    voxels.Add(new ToolMicroVoxel(
+                        new Vector3(dx * s, (dy + 0.5f) * s, dz * s),
+                        new Vector3(s, s, s),
+                        col,
+                        MaterialId.WoodOak
+                    ));
+                }
+            }
+            // Dorsal Spines / Frills on top (dy = 6)
+            if (dz % 2 == 0)
+            {
+                voxels.Add(new ToolMicroVoxel(
+                    new Vector3(0, 6.2f * s, dz * s),
+                    new Vector3(s * 0.7f, s * 1.3f, s * 0.8f),
+                    dorsalFrill,
+                    MaterialId.GemEmerald
+                ));
+            }
+        }
+
+        // 3. Sprawled Quadruped Legs & Grasping Talons (Front: Z=3, Rear: Z=-4)
+        int[] legPositionsZ = { 3, -4 };
+        for (int l = 0; l < 2; l++)
+        {
+            int lz = legPositionsZ[l];
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // Thigh / upper joint extending outwards
+                voxels.Add(new ToolMicroVoxel(
+                    new Vector3(side * 3.8f * s, 2.5f * s, lz * s),
+                    new Vector3(s * 1.6f, s * 1.2f, s * 1.4f),
+                    bodyHigh,
+                    MaterialId.WoodOak
+                ));
+                // Knee & lower claw touching ground
+                voxels.Add(new ToolMicroVoxel(
+                    new Vector3(side * 4.6f * s, 1.0f * s, lz * s),
+                    new Vector3(s * 1.2f, s * 1.8f, s * 1.2f),
+                    bodyMid,
+                    MaterialId.WoodOak
+                ));
+                // 3 Sharp Ground Talons per foot
+                for (int t = -1; t <= 1; t++)
+                {
+                    voxels.Add(new ToolMicroVoxel(
+                        new Vector3(side * 4.6f * s + t * s * 0.5f, 0.4f * s, (lz + 1) * s),
+                        new Vector3(s * 0.4f, s * 0.6f, s * 1.1f),
+                        clawCol,
+                        MaterialId.RockGranite
+                    ));
+                }
+            }
+        }
+
+        // 4. Long Tapering Whip-Tail (-Z: -7..-16)
+        for (int tz = -7; tz >= -16; tz--)
+        {
+            float taper = Math.Max(0.35f, 1.0f - (Math.Abs(tz) - 7) * 0.07f);
+            float sW = s * taper;
+            voxels.Add(new ToolMicroVoxel(
+                new Vector3(0, (2.8f + (tz + 7) * 0.05f) * s, tz * s),
+                new Vector3(sW * 2.2f, sW * 2.0f, s),
+                (tz % 2 == 0) ? dorsalFrill : bodyMid,
+                MaterialId.WoodOak
+            ));
+        }
+
+        return voxels.ToArray();
+    }
+
+    /// <summary>
+    /// Sculpts an agile winged cavern micro-organism (Batfly).
+    /// Features central bioluminescent body, compound eyes, and translucent dual micro-voxel wings.
+    /// </summary>
+    public static ToolMicroVoxel[] BuildBatfly()
+    {
+        var voxels = new List<ToolMicroVoxel>(84);
+        const float s = 0.025f; // 25mm miniature micro-voxel
+
+        uint bodyDark   = Pack(28, 22, 35);
+        uint bodyMid    = Pack(52, 44, 65);
+        uint wingGlow   = Pack(80, 225, 245, 180);
+        uint eyeRed     = Pack(255, 30, 45);
+        uint abdomenLum = Pack(0, 255, 200);
+
+        // 1. Central Body & Head
+        for (int z = -2; z <= 2; z++)
+        {
+            for (int y = 0; y <= 2; y++)
+            {
+                for (int x = -1; x <= 1; x++)
+                {
+                    uint col = (z == 2 && y == 1 && Math.Abs(x) == 1) ? eyeRed :
+                               (z == -2 && y == 1) ? abdomenLum :
+                               (y == 2 ? bodyMid : bodyDark);
+                    voxels.Add(new ToolMicroVoxel(
+                        new Vector3(x * s, (y + 1) * s, z * s),
+                        new Vector3(s, s, s),
+                        col,
+                        MaterialId.FloraSporeCap
+                    ));
+                }
+            }
+        }
+
+        // 2. Articulated Thin Wings extending laterally
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int wx = 2; wx <= 5; wx++)
+            {
+                for (int wz = -1; wz <= 2; wz++)
+                {
+                    float wy = 2.4f * s + (wx - 2) * 0.25f * s;
+                    voxels.Add(new ToolMicroVoxel(
+                        new Vector3(side * wx * s, wy, wz * s),
+                        new Vector3(s, s * 0.35f, s),
+                        wingGlow,
+                        MaterialId.GemCrystal
+                    ));
+                }
+            }
+        }
+
+        // 3. Hanging Cling Claws (3 pairs for anchoring to cavern ceilings)
+        uint clawColor = Pack(40, 42, 48);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int pair = -1; pair <= 1; pair++)
+            {
+                voxels.Add(new ToolMicroVoxel(
+                    new Vector3(side * 0.8f * s, 0.4f * s, pair * 0.9f * s),
+                    new Vector3(s * 0.4f, s * 0.6f, s * 0.4f),
+                    clawColor,
+                    MaterialId.Bone
+                ));
+            }
+        }
+
+        // 4. Sensory Antennae (dual curved forward vibrissae)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            voxels.Add(new ToolMicroVoxel(
+                new Vector3(side * 0.6f * s, 2.6f * s, 2.8f * s),
+                new Vector3(s * 0.35f, s * 0.5f, s * 0.8f),
+                wingGlow,
+                MaterialId.GemCrystal
+            ));
+        }
+
+        return voxels.ToArray();
+    }
+
+    /// <summary>
+    /// Master Factory: Resolves and sculpts authentic Law X micro-voxel models for any CreatureSpeciesId.
+    /// </summary>
+    public static ToolMicroVoxel[] BuildCreatureModel(CreatureSpeciesId speciesId)
+    {
+        return speciesId switch
+        {
+            CreatureSpeciesId.HighElf => BuildHumanoidPhenotype(HumanoidSpecies.HighElf, earElongation01: 1.0f, jawWidth01: 0.1f),
+            CreatureSpeciesId.Dwarf   => BuildHumanoidPhenotype(HumanoidSpecies.Dwarf, earElongation01: 0.0f, jawWidth01: 0.9f),
+            CreatureSpeciesId.Human   => BuildHumanoidPhenotype(HumanoidSpecies.Human, earElongation01: 0.0f, jawWidth01: 0.5f),
+            CreatureSpeciesId.Goblin  => BuildHumanoidPhenotype(HumanoidSpecies.Goblin, earElongation01: 0.7f, jawWidth01: 0.8f),
+            CreatureSpeciesId.SubterraneanTroglodyte => BuildSubterraneanTroglodyte(),
+            CreatureSpeciesId.CavernQuadruped       => BuildCavernQuadruped(isPredator: false),
+            CreatureSpeciesId.GreenLizard   => BuildCavernLizard(CreatureSpeciesId.GreenLizard),
+            CreatureSpeciesId.PinkLizard    => BuildCavernLizard(CreatureSpeciesId.PinkLizard),
+            CreatureSpeciesId.RedLizardApex => BuildCavernLizard(CreatureSpeciesId.RedLizardApex),
+            CreatureSpeciesId.Batfly        => BuildBatfly(),
+            _ => BuildHumanoidPhenotype(HumanoidSpecies.Dwarf)
+        };
+    }
+
+    /// <summary>
+    /// Master Articulated Rig Factory: Generates multi-part skeletal segments for presentation animation.
+    /// </summary>
+    public static Dictionary<string, ToolMicroVoxel[]> BuildArticulatedCreatureRig(CreatureSpeciesId speciesId)
+    {
+        var rig = new Dictionary<string, ToolMicroVoxel[]>();
+
+        if (speciesId == CreatureSpeciesId.Batfly)
+        {
+            rig["Body"] = BuildBatfly();
+            return rig;
+        }
+
+        if (speciesId == CreatureSpeciesId.GreenLizard ||
+            speciesId == CreatureSpeciesId.PinkLizard ||
+            speciesId == CreatureSpeciesId.RedLizardApex)
+        {
+            rig["FullBody"] = BuildCavernLizard(speciesId);
+            return rig;
+        }
+
+        if (speciesId == CreatureSpeciesId.CavernQuadruped)
+        {
+            rig["FullBody"] = BuildCavernQuadruped(isPredator: false);
+            return rig;
+        }
+
+        if (speciesId == CreatureSpeciesId.SubterraneanTroglodyte)
+        {
+            rig["FullBody"] = BuildSubterraneanTroglodyte();
+            return rig;
+        }
+
+        // Default Humanoid Phenotypes
+        HumanoidSpecies hs = speciesId switch
+        {
+            CreatureSpeciesId.HighElf => HumanoidSpecies.HighElf,
+            CreatureSpeciesId.Goblin => HumanoidSpecies.Goblin,
+            CreatureSpeciesId.Human => HumanoidSpecies.Human,
+            _ => HumanoidSpecies.Dwarf
+        };
+
+        rig["FullBody"] = BuildHumanoidPhenotype(hs);
+        return rig;
     }
 }
