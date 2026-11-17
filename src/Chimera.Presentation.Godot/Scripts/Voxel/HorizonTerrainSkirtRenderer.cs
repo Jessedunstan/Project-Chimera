@@ -14,7 +14,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private const int GridHalfCells = 40;          // 80x80 cells
     private const int CellSizeMeters = 16;         // one chunk per cell
     private const int SnapMeters = 32;             // recentre granularity (no shimmer)
-    private const float SinkMeters = 2.0f;         // sit below voxel surface to avoid z-fighting
+    private const float SinkMeters = 1.0f;         // sit slightly below voxel surface to avoid z-fighting
 
     private GeologicalStratigraphyGenerator? _strat;
     private MeshInstance3D? _meshInstance;
@@ -29,14 +29,19 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     public void Configure(GeologicalStratigraphyGenerator strat, int renderDistanceChunks, int seaLevelY)
     {
         _strat = strat;
-        _innerCells = Math.Max(1, renderDistanceChunks - 1);
+        _innerCells = Math.Max(1, renderDistanceChunks - 2); // Overlap outer chunk ring to eliminate edge voids
         _waterLevel = seaLevelY;
+        if (_material != null)
+        {
+            _material.SetShaderParameter("sea_level_y", (float)seaLevelY);
+        }
     }
 
     public override void _Ready()
     {
         Name = "HorizonTerrainSkirtRenderer";
         _material = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/horizon_terrain_skirt.gdshader") };
+        _material.SetShaderParameter("sea_level_y", (float)_waterLevel);
         _meshInstance = new MeshInstance3D
         {
             Name = "SkirtMesh",
@@ -148,16 +153,16 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     {
         if (y <= _waterLevel + 0.5f)
         {
-            return new Color(0.20f, 0.40f, 0.62f);          // sea
+            return new Color(0.12f, 0.32f, 0.55f);          // authentic ocean water
         }
         if (y > 130.0f)
         {
-            return new Color(0.88f, 0.92f, 0.96f);          // snow
+            return new Color(0.85f, 0.90f, 0.95f);          // snow mountain peaks
         }
         if (y > 100.0f)
         {
-            return new Color(0.45f, 0.46f, 0.48f);          // bare rock
+            return new Color(0.48f, 0.46f, 0.44f);          // bare rock / cliffs
         }
-        return new Color(0.36f, 0.62f, 0.30f);              // grass
+        return new Color(0.42f, 0.65f, 0.35f);              // vibrant grass matching voxel palette
     }
 }

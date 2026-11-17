@@ -1203,9 +1203,9 @@ public partial class MainWorld : Node3D
         int maxCz = centerChunkZ + r;
 
         // 1. Generate solid surface geological stratigraphy across render distance centered on player spawn
-        // cy spans -6..8 (-96m..143m) so subterranean mantle and mountain peaks are completely generated
+        // cy spans -6..14 (-96m..239m) so subterranean mantle, mountain peaks, and Pandora sky islands are completely generated
         var minRegion = new ChunkCoord(minCx, -6, minCz);
-        var maxRegion = new ChunkCoord(maxCx, 8, maxCz);
+        var maxRegion = new ChunkCoord(maxCx, 14, maxCz);
         _voxelWorld.GenerateRegion(stratigraphy, minRegion, maxRegion);
 
         // 2. Carve subterranean cavern systems beneath the surface
@@ -2675,11 +2675,11 @@ public partial class MainWorld : Node3D
             }
             else
             {
-                // Hero mode: fog must swallow the chunk-radius boundary (~128m) so terrain meets the horizon haze instead of cutting off into sky.
+                // Hero mode: atmospheric mountain haze that preserves sky vibrant clarity
                 _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(0.70f, 0.80f, 0.90f);
-                _worldEnvironment.Environment.FogDensity = 0.0042f;
-                _worldEnvironment.Environment.FogSkyAffect = 0.55f;
+                _worldEnvironment.Environment.FogLightColor = new Color(0.68f, 0.78f, 0.90f);
+                _worldEnvironment.Environment.FogDensity = 0.0016f;
+                _worldEnvironment.Environment.FogSkyAffect = 0.20f;
             }
         }
 
