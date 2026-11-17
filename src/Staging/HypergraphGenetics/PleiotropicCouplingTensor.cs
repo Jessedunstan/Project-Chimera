@@ -118,30 +118,30 @@ public struct PleiotropicCouplingTensor : IEquatable<PleiotropicCouplingTensor>
     public static PleiotropicCouplingTensor Mutate(in PleiotropicCouplingTensor parent, float driftRate, ulong rngSeed)
     {
         var t = parent;
-        var rng = new Random((int)(rngSeed & 0x7FFFFFFF));
+        var rng = new Chimera.Core.MathEngine.DeterministicPrng(rngSeed);
 
         // Jitter coupling matrix elements
-        t.C00 = Math.Clamp(t.C00 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
-        t.C01 = Math.Clamp(t.C01 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.C02 = Math.Clamp(t.C02 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.C03 = Math.Clamp(t.C03 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C00 = Math.Clamp(t.C00 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C01 = Math.Clamp(t.C01 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C02 = Math.Clamp(t.C02 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C03 = Math.Clamp(t.C03 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
 
-        t.C11 = Math.Clamp(t.C11 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
-        t.C12 = Math.Clamp(t.C12 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.C13 = Math.Clamp(t.C13 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C11 = Math.Clamp(t.C11 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C12 = Math.Clamp(t.C12 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C13 = Math.Clamp(t.C13 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
 
-        t.C22 = Math.Clamp(t.C22 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
-        t.C23 = Math.Clamp(t.C23 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C22 = Math.Clamp(t.C22 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C23 = Math.Clamp(t.C23 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
 
-        t.C33 = Math.Clamp(t.C33 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C33 = Math.Clamp(t.C33 + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
 
         // Jitter secondary cross-system couplings
-        t.GripToBoneDensity = Math.Clamp(t.GripToBoneDensity + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.BoneDensityToLungVolume = Math.Clamp(t.BoneDensityToLungVolume + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.KeratinArmorToAgility = Math.Clamp(t.KeratinArmorToAgility + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.OcularToEcholocation = Math.Clamp(t.OcularToEcholocation + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.StatureToMetabolism = Math.Clamp(t.StatureToMetabolism + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
-        t.NervousSpeedToEndurance = Math.Clamp(t.NervousSpeedToEndurance + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.GripToBoneDensity = Math.Clamp(t.GripToBoneDensity + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.BoneDensityToLungVolume = Math.Clamp(t.BoneDensityToLungVolume + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.KeratinArmorToAgility = Math.Clamp(t.KeratinArmorToAgility + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.OcularToEcholocation = Math.Clamp(t.OcularToEcholocation + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.StatureToMetabolism = Math.Clamp(t.StatureToMetabolism + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.NervousSpeedToEndurance = Math.Clamp(t.NervousSpeedToEndurance + (rng.NextFloat01() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
 
         return t;
     }
