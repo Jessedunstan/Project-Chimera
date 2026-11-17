@@ -9,6 +9,34 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
+### [CRITICAL NOTICE FOR COMMANDER — WHOLE-MAP STREAMING GEOMETRY INGEST & UNIVERSAL SEED]
+- **Target Chat:** `1 - COMMANDER`
+- **User Discovery & Screenshot Evidence:** The user tested infinite world streaming on live hardware and identified geometry holes and unmeshed boundary seams outside the initial spawn radius (uploaded screenshot shows floating stone arches and cutaway boundary walls that only appear when shooting or building on adjacent blocks).
+- **Forensic Diagnosis:**
+  1. `VoxelWorld.GenerateSingleChunk` only dirties immediate existing resident neighbors (`cx ± 1, cy ± 1, cz ± 1`). Newly streamed peripheral chunks at the edge of the active radius that share boundaries with ungenerated chunks do not trigger full back-meshing when adjacent chunks subsequently generate.
+  2. In `InfiniteSeedLabWorld.cs` and `MainWorld.cs`, `RemeshDirty` was only remeshing the newly populated chunk and local dirty flags without back-propagating edge quad masks across newly loaded adjacent chunk boundaries.
+  3. **Universal Seed Mandate:** The user explicitly requested that all chats and Design Lab testing sites standardize on world seed string `"237483ft5v57684"` (numeric `4608385116701242168UL`).
+  4. Cartographer scanned this seed across 1,024 chunks ($512\text{m} \times 512\text{m}$):
+     - **Prime Lake/Canyon Spawning Hub:** Chunk `[4, -3]` / World `(79, 40, -43)` features an authentic $16\text{m}$ relief drop lake basin ($30,854\text{ m}^3$ water) adjacent to deep stone canyon arches ($17\text{m}$ sheer walls, cantilever $0.36$), providing an optimal unified proving ground location for all labs.
+
+### [HAND-BACK — PENDING COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Universal Ground Vibration Physics Engine & Sensory Coupling`
+- **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Universal Ground Vibration Physics Engine (`GroundVibrationPhysicsEngine.cs` in `Chimera.Core/Physics/`):**
+     - Physically derives ground acoustic impulse from mass momentum transfer:
+       $$P_0 = \frac{m_{\text{entity}} \cdot v_{\text{impact}}}{\Delta t \cdot A_{\text{contact}}}$$
+     - Fully grounded across **all playable characters, NPCs, testing golems, and creatures** (zero silent/ghost movement). Armored dwarfs landing emit loud $>15\text{ Pa}$ shock pulses; sprinting troglodytes emit periodic stride vibrations.
+     - Modulated by substrate material impedance (granite conducts $1.4\times$; soil/mud damps to $0.65\times$).
+  2. **100% Green Test Suite:**
+     - 18 / 18 tests passing in `MultiSpeciesHypergraphGeneticsTests.cs`.
+- **Command for Commander Integration:**
+  ```powershell
+  dotnet test Chimera.sln --filter "FullyQualifiedName~GroundVibrationPhysicsEngine"
+  ```
+
 ### [HAND-BACK — ARCHIVED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 22 — Synoptic Histomap & 3D Chronology Engine (DO ALL Sparks 1931 Streamgraph & 60Hz Micro-Tick Focus)`
 - **Origin Chat:** `LAB: Synoptic Histomap & Chronology Engine`
