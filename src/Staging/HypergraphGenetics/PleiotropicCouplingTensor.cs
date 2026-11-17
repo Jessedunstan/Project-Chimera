@@ -115,6 +115,64 @@ public struct PleiotropicCouplingTensor : IEquatable<PleiotropicCouplingTensor>
         return t;
     }
 
+    public static PleiotropicCouplingTensor Mutate(in PleiotropicCouplingTensor parent, float driftRate, ulong rngSeed)
+    {
+        var t = parent;
+        var rng = new Random((int)(rngSeed & 0x7FFFFFFF));
+
+        // Jitter coupling matrix elements
+        t.C00 = Math.Clamp(t.C00 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C01 = Math.Clamp(t.C01 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C02 = Math.Clamp(t.C02 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C03 = Math.Clamp(t.C03 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+
+        t.C11 = Math.Clamp(t.C11 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C12 = Math.Clamp(t.C12 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.C13 = Math.Clamp(t.C13 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+
+        t.C22 = Math.Clamp(t.C22 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+        t.C23 = Math.Clamp(t.C23 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+
+        t.C33 = Math.Clamp(t.C33 + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, 0.1f, 2.5f);
+
+        // Jitter secondary cross-system couplings
+        t.GripToBoneDensity = Math.Clamp(t.GripToBoneDensity + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.BoneDensityToLungVolume = Math.Clamp(t.BoneDensityToLungVolume + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.KeratinArmorToAgility = Math.Clamp(t.KeratinArmorToAgility + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.OcularToEcholocation = Math.Clamp(t.OcularToEcholocation + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.StatureToMetabolism = Math.Clamp(t.StatureToMetabolism + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+        t.NervousSpeedToEndurance = Math.Clamp(t.NervousSpeedToEndurance + ((float)rng.NextDouble() * 2.0f - 1.0f) * driftRate, -1.5f, 1.5f);
+
+        return t;
+    }
+
+    /// <summary>
+    /// Evaluates dynamic pleiotropic pull forces across 4 trait dimensions given deviations from baseline.
+    /// F_i = sum_j C_ij * delta_j
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void EvaluateCouplingPulls(
+        float d0, float d1, float d2, float d3,
+        out float pull0, out float pull1, out float pull2, out float pull3)
+    {
+        // Matrix multiplication with symmetric 4x4 tensor:
+        pull0 = C00 * d0 + C01 * d1 + C02 * d2 + C03 * d3;
+        pull1 = C01 * d0 + C11 * d1 + C12 * d2 + C13 * d3;
+        pull2 = C02 * d0 + C12 * d1 + C22 * d2 + C23 * d3;
+        pull3 = C03 * d0 + C13 * d1 + C23 * d2 + C33 * d3;
+    }
+
+    /// <summary>
+    /// Returns the normalized overall pleiotropic rigidity metric K in [0.0, 1.0].
+    /// High K signifies rigid morphological canalization; low K signifies plastic phenotypic flexibility.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly float GetRigidityScalar()
+    {
+        float trace = C00 + C11 + C22 + C33;
+        return Math.Clamp(trace / 8.0f, 0.0f, 1.0f);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly bool Equals(PleiotropicCouplingTensor other)
     {

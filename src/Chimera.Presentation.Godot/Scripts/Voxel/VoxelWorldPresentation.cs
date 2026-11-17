@@ -18,8 +18,8 @@ public partial class VoxelWorldPresentation : Node3D
 {
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
     private readonly Queue<VoxelChunkNode> _recycledNodes = new();
-    private readonly Queue<ChunkMeshData> _pendingMeshUploadQueue = new();
-    private readonly HashSet<ChunkCoord> _enqueuedCoords = new();
+    private readonly Dictionary<ChunkCoord, ChunkMeshData> _pendingMeshUploads = new();
+    private readonly List<ChunkCoord> _uploadOrder = new();
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
@@ -31,10 +31,10 @@ public partial class VoxelWorldPresentation : Node3D
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
 
     /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
-    public int MaxGpuUploadsPerFrame { get; set; } = 6;
+    public int MaxGpuUploadsPerFrame { get; set; } = 12;
 
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
-    public int PendingMeshUploadCount => _pendingMeshUploadQueue.Count;
+    public int PendingMeshUploadCount => _pendingMeshUploads.Count;
 
     /// <summary>Underlying voxel volume used for dynamic slice cap generation.</summary>
     public IVoxelVolume? VoxelWorldVolume { get; set; }
@@ -179,12 +179,23 @@ public partial class VoxelWorldPresentation : Node3D
         IReadOnlyList<ChunkMeshData> dirtyMeshes = snapshot.DirtyMeshes;
         if (dirtyMeshes != null && dirtyMeshes.Count > 0)
         {
-            for (int i = 0; i < dirtyMeshes.Count; i++)
+            // If it's a small batch (player block edits, local cave-ins, breach seals), apply immediately!
+            if (dirtyMeshes.Count <= 8)
             {
-                EnqueueMeshUpload(dirtyMeshes[i]);
+                for (int i = 0; i < dirtyMeshes.Count; i++)
+                {
+                    ApplyChunkMesh(dirtyMeshes[i]);
+                }
             }
-            // Trigger uploads for this frame within budget
-            ProcessQueuedMeshUploads();
+            else
+            {
+                for (int i = 0; i < dirtyMeshes.Count; i++)
+                {
+                    EnqueueMeshUpload(dirtyMeshes[i]);
+                }
+                // Trigger uploads for this frame within budget
+                ProcessQueuedMeshUploads();
+            }
         }
 
         // Render active creatures and pawns
@@ -389,13 +400,15 @@ public partial class VoxelWorldPresentation : Node3D
 
     /// <summary>
     /// Enqueues a chunk mesh into the throttled upload queue, avoiding duplicate uploads for the same chunk.
+    /// Always stores the latest remeshed data for the coordinate.
     /// </summary>
     public void EnqueueMeshUpload(ChunkMeshData meshData)
     {
-        if (_enqueuedCoords.Add(meshData.Coord))
+        if (!_pendingMeshUploads.ContainsKey(meshData.Coord))
         {
-            _pendingMeshUploadQueue.Enqueue(meshData);
+            _uploadOrder.Add(meshData.Coord);
         }
+        _pendingMeshUploads[meshData.Coord] = meshData;
     }
 
     /// <summary>
@@ -404,17 +417,21 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void ProcessQueuedMeshUploads()
     {
-        if (_pendingMeshUploadQueue.Count == 0) return;
+        if (_uploadOrder.Count == 0) return;
 
         EnsureMaterialLoaded();
         int uploadsThisFrame = 0;
-        while (_pendingMeshUploadQueue.Count > 0 && uploadsThisFrame < MaxGpuUploadsPerFrame)
+        while (_uploadOrder.Count > 0 && uploadsThisFrame < MaxGpuUploadsPerFrame)
         {
-            ChunkMeshData meshData = _pendingMeshUploadQueue.Dequeue();
-            _enqueuedCoords.Remove(meshData.Coord);
-            var chunkNode = GetOrCreateChunkNode(meshData.Coord);
-            chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
-            uploadsThisFrame++;
+            ChunkCoord coord = _uploadOrder[0];
+            _uploadOrder.RemoveAt(0);
+
+            if (_pendingMeshUploads.Remove(coord, out ChunkMeshData? meshData))
+            {
+                var chunkNode = GetOrCreateChunkNode(coord);
+                chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+                uploadsThisFrame++;
+            }
         }
 
         if (uploadsThisFrame > 0)
@@ -424,13 +441,14 @@ public partial class VoxelWorldPresentation : Node3D
     }
 
     /// <summary>
-    /// Explicitly updates or adds a mesh directly from the main thread (e.g. at startup),
+    /// Explicitly updates or adds a mesh directly from the main thread (e.g. at startup or immediate player edits),
     /// optionally overriding the terrain shader material (e.g. for custom Fog of War 3D texture shaders).
     /// </summary>
     public void ApplyChunkMesh(ChunkMeshData meshData, Material? customTerrainMaterial = null)
     {
         EnsureMaterialLoaded();
-        _enqueuedCoords.Remove(meshData.Coord);
+        _pendingMeshUploads.Remove(meshData.Coord);
+        _uploadOrder.Remove(meshData.Coord);
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);
         chunkNode.UpdateMesh(meshData, customTerrainMaterial ?? _terrainMaterial, _fluidMaterial);
         InvalidateSliceCap();
@@ -441,7 +459,8 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void UnloadChunkMesh(ChunkCoord coord)
     {
-        _enqueuedCoords.Remove(coord);
+        _pendingMeshUploads.Remove(coord);
+        _uploadOrder.Remove(coord);
         if (_chunkNodes.TryGetValue(coord, out VoxelChunkNode? node))
         {
             _chunkNodes.Remove(coord);
@@ -459,11 +478,18 @@ public partial class VoxelWorldPresentation : Node3D
 
     public override void _ExitTree()
     {
-        _pendingMeshUploadQueue.Clear();
-        _enqueuedCoords.Clear();
+        _pendingMeshUploads.Clear();
+        _uploadOrder.Clear();
         while (_recycledNodes.Count > 0)
         {
             var node = _recycledNodes.Dequeue();
+            if (node != null && IsInstanceValid(node))
+            {
+                node.QueueFree();
+            }
+        }
+        foreach (var node in _chunkNodes.Values)
+        {
             if (node != null && IsInstanceValid(node))
             {
                 node.QueueFree();

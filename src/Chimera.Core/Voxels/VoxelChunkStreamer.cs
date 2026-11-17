@@ -69,9 +69,11 @@ public sealed class VoxelChunkStreamer
                 if (horizDistSq <= rSq)
                 {
                     // 1. Surface terrain, water, and mountain hills (elevation 32m..159m)
+                    // Column-first ordering (horizDistSq * 100): Entire vertical columns load together
+                    // from bottom to top, preventing isolated floating chunk pancakes in mid-air.
                     for (int cy = 2; cy <= 9; cy++)
                     {
-                        int metric = horizDistSq + (Math.Abs(cy - 4) * 4);
+                        int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
                         offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
                     }
 
@@ -80,7 +82,7 @@ public sealed class VoxelChunkStreamer
                     {
                         for (int cy = -6; cy <= 1; cy++)
                         {
-                            int metric = horizDistSq + (Math.Abs(cy - 4) * 4);
+                            int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
                             offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
                         }
                     }
@@ -90,7 +92,7 @@ public sealed class VoxelChunkStreamer
                     {
                         for (int cy = 10; cy <= 14; cy++)
                         {
-                            int metric = horizDistSq + (Math.Abs(cy - 4) * 4);
+                            int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
                             offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
                         }
                     }

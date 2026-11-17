@@ -1979,13 +1979,13 @@ public partial class MainWorld : Node3D
                 microTick++;
                 activeCaveIns.Clear();
 
-                // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (10Hz Frequency-Tiered, MED-02 mitigation)
-                if (_streamer != null && microTick % 6 == 0)
+                // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)
+                if (_streamer != null && microTick % 2 == 0)
                 {
                     _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 14);
 
                     int unloadsThisTick = 0;
-                    int maxUnloads = _config.MaxMeshUploadsPerTick * 2;
+                    int maxUnloads = _config.MaxMeshUploadsPerTick * 4;
                     while (unloadsThisTick < maxUnloads && _streamer.TryGetNextChunkToUnload(out var unloadCoord))
                     {
                         _voxelWorld.UnloadChunk(unloadCoord);
@@ -1998,7 +1998,7 @@ public partial class MainWorld : Node3D
                     }
 
                     int loadsThisTick = 0;
-                    int maxLoads = _config.MaxMeshUploadsPerTick * 2;
+                    int maxLoads = _config.MaxMeshUploadsPerTick * 4;
                     while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
                     {
                         _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord);
@@ -3897,11 +3897,12 @@ public partial class MainWorld : Node3D
 
     public override void _ExitTree()
     {
+        _isPaused = true;
         SavePlayerSession();
         _simCts?.Cancel();
         try
         {
-            _simTask?.Wait(500);
+            _simTask?.Wait(1500);
         }
         catch (Exception)
         {

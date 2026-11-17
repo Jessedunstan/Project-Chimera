@@ -7,6 +7,7 @@ using Chimera.Core.Voxels;
 using Chimera.Staging.WorldGen.MacroGeometry;
 using Chimera.Presentation.Godot.Game;
 using Chimera.Presentation.Godot.UI;
+using Chimera.Presentation.Godot.Voxel;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
@@ -41,8 +42,8 @@ public partial class InfiniteSeedLabWorld : Node3D
     private readonly ChunkMeshData _scratchMeshData = new(initialVertexCapacity: 2048, initialIndexCapacity: 3072);
 
     // Active visual chunk nodes and recycled object pool
-    private readonly Dictionary<ChunkCoord, MeshInstance3D> _activeChunkNodes = new();
-    private readonly Queue<MeshInstance3D> _recycledChunkNodes = new();
+    private readonly Dictionary<ChunkCoord, VoxelChunkNode> _activeChunkNodes = new();
+    private readonly Queue<VoxelChunkNode> _recycledChunkNodes = new();
 
     // Presentation Nodes
     protected Camera3D _camera = null!;
@@ -84,8 +85,9 @@ public partial class InfiniteSeedLabWorld : Node3D
     protected Vector3 _orbitTarget = new(0f, 60f, 0f);
     protected float _orbitDistance = 75.0f;
 
-    // Shared Terrain Material
-    private StandardMaterial3D _terrainMaterial = null!;
+    // Shared Terrain & Fluid Shader Materials (Canonical Presentation PBR Shaders)
+    private ShaderMaterial _terrainMaterial = null!;
+    private ShaderMaterial _fluidMaterial = null!;
     protected bool _showWireframe = false;
 
     protected ulong _tickCount = 0;
@@ -140,15 +142,19 @@ public partial class InfiniteSeedLabWorld : Node3D
         _mesher = new GreedyVoxelMesher();
         _generator = new MacroGeometryVolumeGenerator(_worldSeed);
 
-        // 2. Setup Shared Visual Terrain Material
-        _terrainMaterial = new StandardMaterial3D
-        {
-            VertexColorUseAsAlbedo = true,
-            Roughness = 0.82f,
-            SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
+        // 2. Setup Shared Visual Terrain & Fluid Materials (Real Game Shaders)
+        var terrainShader = GD.Load<Shader>("res://Shaders/voxel_stratigraphy.gdshader")
+            ?? GD.Load<Shader>("res://Shaders/voxel_terrain.gdshader");
+        _terrainMaterial = new ShaderMaterial { Shader = terrainShader };
+        _terrainMaterial.SetShaderParameter("chromatic_adaptation", 0.0f);
+        _terrainMaterial.SetShaderParameter("bioluminescence_boost", 2.0f);
+        _terrainMaterial.SetShaderParameter("global_ambient_color", new Color(0.2f, 0.25f, 0.35f, 1.0f));
+        _terrainMaterial.SetShaderParameter("u_slice_y", 256.0f);
+        _terrainMaterial.SetShaderParameter("u_slice_cap_darkness", 0.28f);
+
+        var fluidShader = GD.Load<Shader>("res://Shaders/voxel_fluid.gdshader");
+        _fluidMaterial = new ShaderMaterial { Shader = fluidShader };
+        _fluidMaterial.SetShaderParameter("u_slice_y", 256.0f);
 
         // 3. Setup Sun & Ambient Lighting
         _sunLight = new DirectionalLight3D
@@ -766,75 +772,14 @@ public partial class InfiniteSeedLabWorld : Node3D
         }
     }
 
-    private ArrayMesh BuildGodotArrayMesh(ChunkMeshData data)
-    {
-        int solidVerts = data.VertexCount;
-        int solidIndices = data.IndexCount;
-        int fluidVerts = data.FluidVertexCount;
-        int fluidIndices = data.FluidIndexCount;
-
-        int totalVerts = solidVerts + fluidVerts;
-        int totalIndices = solidIndices + fluidIndices;
-
-        var arrays = new global::Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-
-        var gVerts = new Vector3[totalVerts];
-        var gNorms = new Vector3[totalVerts];
-        var gColors = new Color[totalVerts];
-        var gIndices = new int[totalIndices];
-
-        for (int i = 0; i < solidVerts; i++)
-        {
-            var v = data.Vertices[i];
-            gVerts[i] = new Vector3(v.X, v.Y, v.Z);
-            var n = data.Normals[i];
-            gNorms[i] = new Vector3(n.X, n.Y, n.Z);
-            var c = data.Colors[i];
-            if (n.Y > 0.5f && data.UVs[i].X < -0.5f)
-            {
-                // Law X emerald meadow grass on upward-facing surface soil
-                gColors[i] = new Color(0.24f, 0.58f, 0.18f, 1.0f);
-            }
-            else
-            {
-                gColors[i] = new Color(c.X, c.Y, c.Z, 1.0f);
-            }
-        }
-        Array.Copy(data.Indices, 0, gIndices, 0, solidIndices);
-
-        for (int i = 0; i < fluidVerts; i++)
-        {
-            int dst = solidVerts + i;
-            var v = data.FluidVertices[i];
-            gVerts[dst] = new Vector3(v.X, v.Y, v.Z);
-            var n = data.FluidNormals[i];
-            gNorms[dst] = new Vector3(n.X, n.Y, n.Z);
-            var c = data.FluidColors[i];
-            gColors[dst] = new Color(c.X, c.Y, c.Z, 0.85f);
-        }
-        for (int i = 0; i < fluidIndices; i++)
-        {
-            gIndices[solidIndices + i] = data.FluidIndices[i] + solidVerts;
-        }
-
-        arrays[(int)Mesh.ArrayType.Vertex] = gVerts;
-        arrays[(int)Mesh.ArrayType.Normal] = gNorms;
-        arrays[(int)Mesh.ArrayType.Color] = gColors;
-        arrays[(int)Mesh.ArrayType.Index] = gIndices;
-
-        var arrayMesh = new ArrayMesh();
-        arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return arrayMesh;
-    }
-
     private void UnloadChunk(ChunkCoord coord)
     {
-        if (_activeChunkNodes.Remove(coord, out MeshInstance3D? meshNode))
+        if (_activeChunkNodes.Remove(coord, out VoxelChunkNode? chunkNode))
         {
-            meshNode.Mesh = null;
-            meshNode.Visible = false;
-            _recycledChunkNodes.Enqueue(meshNode);
+            chunkNode.MeshInstance.Mesh = null;
+            chunkNode.FluidMeshInstance.Mesh = null;
+            chunkNode.Visible = false;
+            _recycledChunkNodes.Enqueue(chunkNode);
         }
 
         _voxelWorld.UnloadChunk(coord);
@@ -867,28 +812,26 @@ public partial class InfiniteSeedLabWorld : Node3D
 
             if (hasGeometry)
             {
-                var arrayMesh = BuildGodotArrayMesh(_scratchMeshData);
-                if (!_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? meshNode))
+                if (!_activeChunkNodes.TryGetValue(coord, out VoxelChunkNode? chunkNode))
                 {
                     if (_recycledChunkNodes.Count > 0)
                     {
-                        meshNode = _recycledChunkNodes.Dequeue();
-                        meshNode.Visible = true;
+                        chunkNode = _recycledChunkNodes.Dequeue();
+                        chunkNode.Visible = true;
                     }
                     else
                     {
-                        meshNode = new MeshInstance3D();
-                        AddChild(meshNode);
+                        chunkNode = new VoxelChunkNode();
+                        AddChild(chunkNode);
                     }
-                    meshNode.MaterialOverride = _terrainMaterial;
-                    meshNode.Position = new Vector3(coord.X * 16, coord.Y * 16, coord.Z * 16);
-                    _activeChunkNodes[coord] = meshNode;
+                    _activeChunkNodes[coord] = chunkNode;
                 }
-                meshNode.Mesh = arrayMesh;
+                chunkNode.UpdateMesh(_scratchMeshData, _terrainMaterial, _fluidMaterial);
             }
-            else if (_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? existingNode))
+            else if (_activeChunkNodes.TryGetValue(coord, out VoxelChunkNode? existingNode))
             {
-                existingNode.Mesh = null;
+                existingNode.MeshInstance.Mesh = null;
+                existingNode.FluidMeshInstance.Mesh = null;
             }
         }
     }
@@ -937,9 +880,9 @@ public partial class InfiniteSeedLabWorld : Node3D
             else if (key.Keycode == Key.F1)
             {
                 _showWireframe = !_showWireframe;
-                _terrainMaterial.ShadingMode = _showWireframe
-                    ? BaseMaterial3D.ShadingModeEnum.Unshaded
-                    : BaseMaterial3D.ShadingModeEnum.PerPixel;
+                RenderingServer.ViewportSetDebugDraw(GetViewport().GetViewportRid(), _showWireframe
+                    ? RenderingServer.ViewportDebugDraw.Wireframe
+                    : RenderingServer.ViewportDebugDraw.Disabled);
             }
             else if (key.Keycode == Key.F4)
             {
@@ -1072,9 +1015,9 @@ public partial class InfiniteSeedLabWorld : Node3D
                 break;
             case "/wireframe":
                 _showWireframe = !_showWireframe;
-                _terrainMaterial.ShadingMode = _showWireframe
-                    ? BaseMaterial3D.ShadingModeEnum.Unshaded
-                    : BaseMaterial3D.ShadingModeEnum.PerPixel;
+                RenderingServer.ViewportSetDebugDraw(GetViewport().GetViewportRid(), _showWireframe
+                    ? RenderingServer.ViewportDebugDraw.Wireframe
+                    : RenderingServer.ViewportDebugDraw.Disabled);
                 _commandChat.AddLogMessage($"Wireframe: {_showWireframe}");
                 break;
             case "/camera":
@@ -1165,7 +1108,8 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         foreach (var pair in _activeChunkNodes)
         {
-            pair.Value.Mesh = null;
+            pair.Value.MeshInstance.Mesh = null;
+            pair.Value.FluidMeshInstance.Mesh = null;
             pair.Value.Visible = false;
             _recycledChunkNodes.Enqueue(pair.Value);
         }
