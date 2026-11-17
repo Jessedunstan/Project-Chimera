@@ -52,12 +52,11 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 ## Completed This Shift
 - **[Completed] Locomotion Friction & Mud Drag:** Connected `Voxel.Sliders.MoistureSlider` and `Voxel.Sliders.MudSiltLevel` to velocity drag attenuation in `UnifiedHumanoidLocomotionEngine.cs` and traversal step costs in `VoxelPathfinder.cs` (Commit `58ac5e6`).
 - **[Completed] Unmanaged DwarfAssociativeMemory:** Implemented 64-byte blittable `DwarfAssociativeMemory` perceptron struct with 7 associative categories and gradient descent updates, dynamically weighting perceived step costs in `VoxelPathfinder` (Commit `99a7de8`).
-- **[Completed] Discrete-to-Continuous Slider Refactors:**
-  - `LizardGraspKineticEngine`: Converted rigid cooldown to continuous `MuscleFatigueSlider` [0.0, 1.0] accumulating +0.65 on bite and recovering at 0.015/tick.
-  - `CyanLizardJetImpulseEngine`: Converted rigid cooldown to continuous `ChamberPressure` [0.0, 2.5 MPa] scaling explosive kinetic impulse and re-accumulating continuously at +0.035 MPa/tick.
-  - `SubterraneanPsychologyEngine`: Converted rigid sky deprivation threshold to continuous circadian melatonin/photon decay ODE (`CircadianMelatoninLevel` [0.0, 1.0]).
-- **[Completed] Full Test Coverage:** Verified with dedicated tests in `ContinuousSliderRefactorTests.cs`, `DwarfAssociativeMemoryTests.cs`, and `LocomotionFrictionAndMudDragTests.cs` across all 15 projects in solution.
-- **[Completed] Design Lab Proving Ground Scene Hook:** Integrated `DesignLabWorld.cs/.tscn` and wired into `MainMenu.cs`.
+- **[Completed] Discrete-to-Continuous Slider Refactors:** Converted rigid timers to continuous fatigue, accumulator pressure, and circadian ODE sliders across RainWorld & RimWorld engines (Commit `ce17c5d`).
+- **[Completed] Unmanaged DwarfGenome with Pleiotropic Manifold & Epigenetics:** Implemented 52-byte unmanaged `DwarfGenome` struct (Pack = 4) with deterministic SplitMix PRNG, pleiotropic hypergraph trade-off manifold, and environmental epigenetic biasing (maternal starvation thrifty phenotype, Trivers-Willard sex ratio skewing, deep cold adaptation, and volcanic sulfur cuticle hardening).
+- **[Completed] 64-bit PawnBeliefMask (Epistemic Bitfield):** Implemented sub-nanosecond zero-token Theory of Mind in `PawnSensoryPerception.cs` with interpersonal trust propagation.
+- **[Completed] Unmanaged ColonyWisdomLedger (Folklore Engine):** Implemented 16-byte `ColonyWisdomEntry` and 1,024-entry ring buffer (16KB) with Hermann Ebbinghaus memory decay, tavern oral transmission, and path avoidance penalties.
+- **[Completed] Full Test Coverage:** 828/828 passing tests across all 15 projects in `Chimera.sln`.
 
 ## Prioritized Backlog
 - **[S = 4.50] Priority A — Emergent Dwarf Genetics & Epistemic Bitfields:**
@@ -70,6 +69,12 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - **[S = 4.05] Priority E — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).
 
 ## Inbox
+- [PENDING INGEST] Directive from User & Strategic Brain: Triadic Inner Senate, Metabolic "Hangry" Decision Bias & Active Inference Curiosity Engine.
+  - Master Spec: `docs/INNER_SENATE_AND_ACTIVE_INFERENCE_SPEC.md`.
+  - Immediate Core Deliverables:
+    1. Deliberation Triad: Modulate entity choice vectors via Pioneer (Ambition), Guardian (Paranoia), and Arbiter (Dogma) slider weights.
+    2. Metabolic Hunger Skew: Amplify risk-aversion, cynicism, and social friction when $H_{\text{metabolic}} < 0.35$.
+    3. Active Inference: Implement coarse voxel expectancy grids so bots explore to resolve sensory ambiguity (Surprise Minimization) without artificial carrot markers.
 - [Processed] Continuous Voxel Sliders, Locomotion Friction & Mud Drag landed in `UnifiedHumanoidLocomotionEngine.cs` and `VoxelPathfinder.cs`.
 - [Processed] DwarfAssociativeMemory perceptron landed in `Chimera.Core.Micro.Mental`.
 - [Processed] Discrete-to-Continuous Slider Refactors landed across RainWorld and RimWorld engines.

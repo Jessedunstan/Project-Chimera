@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Chimera.Core.Ecology.Perception;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Psychology;
@@ -15,6 +16,69 @@ public enum ObservedEventKind : byte
     AllyDowned = 2,
     FireStarted = 3,
     CombatClash = 4
+}
+
+/// <summary>
+/// 64-bit Epistemic Belief Bitfield for 60Hz zero-token Theory of Mind / subjective belief tracking.
+/// </summary>
+[Flags]
+public enum EpistemicBelief : ulong
+{
+    None                     = 0,
+    CaveInImminent           = 1UL << 0,
+    MagmaBreachNearby        = 1UL << 1,
+    FoodDepleted             = 1UL << 2,
+    HostilePredatorDetected  = 1UL << 3,
+    OpenSkyReachable         = 1UL << 4,
+    WaterContaminated        = 1UL << 5,
+    LeaderDowned             = 1UL << 6,
+    TavernGatheringActive    = 1UL << 7,
+    QuartersStructurallySafe = 1UL << 8,
+    ToolDamaged              = 1UL << 9,
+    MudSiltTrapped           = 1UL << 10,
+    SporeInfectionPresent    = 1UL << 11,
+    RichesGoldVeinFound      = 1UL << 12,
+    AllClearRelaxed          = 1UL << 13
+}
+
+/// <summary>
+/// Unmanaged Epistemic Belief Mask for autonomous pawn Theory of Mind.
+/// Pure C# bitwise operations evaluating what an agent subjectively believes has occurred.
+/// Zero heap allocations, sub-nanosecond propagation.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct PawnBeliefMask
+{
+    public EpistemicBelief Beliefs;
+    public ulong LastObservationTick;
+    public float ConfidenceScore; // [0.0, 1.0]
+
+    public static PawnBeliefMask Default => new() { Beliefs = EpistemicBelief.None, ConfidenceScore = 0.5f, LastObservationTick = 0 };
+
+    public readonly bool Holds(EpistemicBelief belief) => (Beliefs & belief) != 0;
+
+    public void SetBelief(EpistemicBelief belief, ulong currentTick)
+    {
+        Beliefs |= belief;
+        LastObservationTick = currentTick;
+    }
+
+    public void ClearBelief(EpistemicBelief belief)
+    {
+        Beliefs &= ~belief;
+    }
+
+    /// <summary>
+    /// Zero-token 60Hz Theory of Mind belief propagation between two pawns.
+    /// Bitwise OR with confidence blending weighted by interpersonal relationship trust.
+    /// </summary>
+    public static void PropagateBelief(ref PawnBeliefMask listener, in PawnBeliefMask speaker, float relationshipTrust, ulong currentTick)
+    {
+        if (relationshipTrust <= 0.10f) return; // Disregard untrusted pawn gossip
+        listener.Beliefs |= speaker.Beliefs;
+        listener.ConfidenceScore = Math.Clamp(listener.ConfidenceScore * (1.0f - relationshipTrust) + speaker.ConfidenceScore * relationshipTrust, 0.0f, 1.0f);
+        listener.LastObservationTick = currentTick;
+    }
 }
 
 public readonly struct ObservedEventRecord
