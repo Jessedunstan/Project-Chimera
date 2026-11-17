@@ -971,12 +971,21 @@
         </div>
 
         <!-- 19: In-World Physical Workstations & Dwarven Tool Forging -->
-        <div class="scenario-item active" data-category="physics" onclick="selectScenario('19_dwarven_forge')">
+        <div class="scenario-item" data-category="physics" onclick="selectScenario('19_dwarven_forge')">
           <div class="item-top">
             <span class="item-title">&#9874; 19: Dwarven Forge &amp; Workstations</span>
             <span class="item-tag" style="background:rgba(255,100,0,0.18); color:#ff6600;">Workstations</span>
           </div>
           <div class="item-desc">In-world physical forge hearth (1,350K austenite), heavy anvil hammer deformation, water quench trough (62 HRC martensite), and rotating sandstone grindstone (45mm² &rarr; 12mm²). 0-byte GC alloc.</div>
+        </div>
+
+        <!-- 20: The Autonomous Level-Testing Golem Guild (AI Testing Bot Swarm) -->
+        <div class="scenario-item active" data-category="ai" onclick="selectScenario('20_evolutionary_level_testers')">
+          <div class="item-top">
+            <span class="item-title">&#129302; 20: Level-Testing Golem Guild</span>
+            <span class="item-tag" style="background:rgba(0,229,255,0.18); color:#00e5ff;">AI Play-Testers</span>
+          </div>
+          <div class="item-desc">Autonomous bot swarm navigating 3D levels. Evaluates somatic polar sliders (Flow, Danger, Energy), claims Decaying Carrot rewards, and breeds via unmanaged meiosis (DwarfGenome).</div>
         </div>
 
       </div>
@@ -2218,6 +2227,37 @@
         ],
         gallery: [
           { src: 'design_lab/testing/14_dwarven_forge/thumbnail.png', caption: '<strong>Proof 1: Dwarven Forge Proving Ground:</strong> 3D workshop rendering stone forge hearth with glowing magma coals, heavy cast anvil, water quenching trough, and rotating grindstone with live F3 metallurgical HUD.' }
+        ]
+      },
+      '20_evolutionary_level_testers': {
+        title: '&#129302; Scenario 20: The Autonomous Level-Testing Golem Guild (AI Testing Bot Swarm)',
+        module: 'src/Chimera.Presentation.Godot/Scripts/Scenes/EvolutionaryRobotProvingGround.cs',
+        status: 'VERIFIED &bull; 7/7 TESTS GREEN &bull; 0 ALLOC &bull; DECARYING CARROT &bull; SOMATIC POLAR SLIDERS',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/play_testers',
+        batFile: 'Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test Chimera.sln --filter \\"FullyQualifiedName~EvolutionaryLevelTester|DwarfGenetics\\""',
+        controls: [
+          { key: '[WASD / Mouse]', desc: 'Orbit camera inspection around level-testing swarm' },
+          { key: '[Space]', desc: 'Force-advance generation (obligate mating crossover & population flooding)' },
+          { key: '[ESC]', desc: 'Toggle mouse capture' }
+        ],
+        card1Title: '&#129302; Somatic Polar Sliders &amp; Pseudo-Feelings',
+        card1Body: 'AI testing golems evaluate 3D procedural levels using continuous somatic polar markers (Flow vs Friction, Safety vs Lethality, Novelty vs Stagnation, Energy vs Depletion, Spatial vs Claustrophobia). Pawns minimize homeostatic discomfort derivatives.',
+        card2Title: '&#129365; Decaying Carrot &amp; Obligate Mating Flooding',
+        card2Body: 'Goal targets reward swift traversal (C(t) = C_0 e^(-&lambda;t)), awarding up to 5 offspring. Successful golems recombine genomes via unmanaged meiosis (DwarfGenome.Recombine), flooding feasible paths while weeding out navigation bottlenecks.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-17',
+            badge: 'AI Play-Testers & Genetics',
+            badgeColor: '#00e5ff',
+            title: 'Evolutionary Robot Level-Testers & Somatic Pseudo-Feelings',
+            desc: 'Validated autonomous population testing with unmanaged DwarfGenome, SomaticPolarSliderVector, and EvolutionaryLevelTesterEngine across Seed 1337UL with zero steady-state GC allocations.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/20_evolutionary_level_testers/thumbnail.png', caption: '<strong>Proof 1: Level-Testing Golem Swarm:</strong> Golem population navigating procedural terrain toward golden carrot checkpoint with live HUD telemetry.' }
         ]
       },
       'standalone_asset_viewer': {

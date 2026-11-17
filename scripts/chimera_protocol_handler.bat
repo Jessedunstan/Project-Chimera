@@ -250,6 +250,21 @@ if /i "%KEY%"=="hotbar_items" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Hotbar.bat"
     exit /b 0
 )
+if /i "%KEY%"=="20_evolutionary_robots" (
+    echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="play_testers" (
+    echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="robot_testers" (
+    echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="world" (
     echo [Chimera] Booting Full Infinite Voxel World
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn
