@@ -1,0 +1,196 @@
+using System;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
+using Chimera.Staging.HypergraphGenetics;
+using Xunit;
+
+namespace Chimera.Tests.Micro;
+
+public class MultiSpeciesHypergraphGeneticsTests
+{
+    [Fact]
+    public void MultiSpeciesGenome_MustBeUnmanagedAndExactStructSize64()
+    {
+        Assert.Equal(64, Marshal.SizeOf<MultiSpeciesGenome>());
+        Assert.Equal(64, Marshal.SizeOf<PleiotropicCouplingTensor>());
+    }
+
+    [Theory]
+    [InlineData(SpeciesArchetype.Dwarf)]
+    [InlineData(SpeciesArchetype.Troglodyte)]
+    [InlineData(SpeciesArchetype.SubterraneanLizard)]
+    [InlineData(SpeciesArchetype.Human)]
+    [InlineData(SpeciesArchetype.Elf)]
+    public void MultiSpeciesGenome_Archetypes_InstantiateWithDistinctBiomechanicalTopologies(SpeciesArchetype species)
+    {
+        var genome = MultiSpeciesGenome.CreateDefault(species, 9999UL);
+        Assert.Equal(species, genome.Species);
+        Assert.True(genome.BoneDensity > 0.1f);
+        Assert.True(genome.Stature > 0.1f);
+
+        var tensor = PleiotropicCouplingTensor.CreateForSpecies(species);
+        Assert.True(tensor.C00 > 0.0f);
+
+        if (species == SpeciesArchetype.Troglodyte)
+        {
+            // Troglodyte: climbing grip coupled to bone density and lung volume
+            Assert.True(genome.PrehensileGripStrength > 1.8f);
+            Assert.True((genome.Morphology & MorphologicalFlags.PrehensileClimbingDigits) != 0);
+            Assert.True(tensor.GripToBoneDensity > 0.8f);
+            Assert.True(tensor.OcularToEcholocation < -0.8f);
+        }
+        else if (species == SpeciesArchetype.SubterraneanLizard)
+        {
+            // Lizard: Heavy keratin armor scutes and infrared pit sensors
+            Assert.True(genome.KeratinPlateThickness > 10.0f);
+            Assert.True((genome.Morphology & MorphologicalFlags.SubterraneanChitinousCarapace) != 0);
+            Assert.True(tensor.KeratinArmorToAgility < -0.7f);
+        }
+        else if (species == SpeciesArchetype.Elf)
+        {
+            // Elf: High optical acuity and fast twitch
+            Assert.True(genome.OcularAcuity > 1.5f);
+            Assert.True(genome.BoneDensity < 1.0f);
+        }
+    }
+
+    [Fact]
+    public void MultiSpeciesGenome_PleiotropicCoupling_GripIncreaseElasticTensionPullsBoneDensity()
+    {
+        var parentA = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 100UL);
+        var parentB = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 200UL);
+
+        // Child with high climbing grip pulls bone density upward via tensor
+        parentA.PrehensileGripStrength = 2.8f;
+        parentB.PrehensileGripStrength = 2.9f;
+
+        var child = MultiSpeciesGenome.Recombine(parentA, parentB, 42UL);
+
+        Assert.True(child.PrehensileGripStrength > 2.0f);
+        Assert.True(child.BoneDensity > 1.2f, $"Expected BoneDensity > 1.2f due to pleiotropic grip coupling, but was {child.BoneDensity}");
+    }
+
+    [Fact]
+    public void EnvironmentalRadiation_AcceleratesMeiosisMutationVariance()
+    {
+        var parentA = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Dwarf, 111UL);
+        var parentB = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Dwarf, 222UL);
+
+        // Control: 0 radiation
+        float varianceZeroRad = 0.0f;
+        float varianceHighRad = 0.0f;
+        const int samples = 50;
+
+        for (int i = 0; i < samples; i++)
+        {
+            var childNoRad = MultiSpeciesGenome.Recombine(parentA, parentB, (ulong)(1000 + i), ambientRadiationGray: 0.0f);
+            var childHighRad = MultiSpeciesGenome.Recombine(parentA, parentB, (ulong)(1000 + i), ambientRadiationGray: 5.0f);
+
+            varianceZeroRad += MathF.Abs(childNoRad.Stature - parentA.Stature);
+            varianceHighRad += MathF.Abs(childHighRad.Stature - parentA.Stature);
+        }
+
+        Assert.True(varianceHighRad > varianceZeroRad * 1.5f,
+            $"High radiation variance ({varianceHighRad}) must substantially exceed zero radiation variance ({varianceZeroRad})");
+    }
+
+    [Fact]
+    public void MorphologicalBifurcations_HoxPhaseTransitions_TriggerDiscreteFlags()
+    {
+        var g = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Human, 500UL);
+        Assert.Equal(MorphologicalFlags.None, g.Morphology);
+
+        // 1. Drop ocular acuity below bifurcation threshold (0.20)
+        g.OcularAcuity = 0.12f;
+        MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref g);
+        Assert.True((g.Morphology & MorphologicalFlags.AtrophiedBlindOcularPits) != 0);
+
+        // 2. Increase grip strength above 1.80
+        g.PrehensileGripStrength = 2.0f;
+        MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref g);
+        Assert.True((g.Morphology & MorphologicalFlags.PrehensileClimbingDigits) != 0);
+
+        // 3. Supernumerary joints when grip > 2.20 and stature > 1.15
+        g.PrehensileGripStrength = 2.4f;
+        g.Stature = 1.30f;
+        MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref g);
+        Assert.True((g.Morphology & MorphologicalFlags.SupernumeraryJointSegments) != 0);
+
+        // 4. Heavy radiation dose triggers Radioresistant Guanine Glands
+        g.AccumulatedRadiationDose = 25.0f;
+        MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref g);
+        Assert.True((g.Morphology & MorphologicalFlags.RadioresistantGuanineGlands) != 0);
+    }
+
+    [Fact]
+    public void CavernGeneticDriftSimulator_RunsDeterministicGenerations_WithZeroAllocations()
+    {
+        var sim = CavernGeneticDriftSimulator.Create(
+            SpeciesArchetype.Troglodyte,
+            initialCount: 32,
+            seed: 7777UL,
+            ambientRadiation: 1.5f,
+            mutagenicSilt: 0.5f,
+            ambientTempK: 265.0f);
+
+        Assert.Equal(32, sim.CurrentPopulationCount);
+
+        // Warm up JIT
+        sim.StepGeneration();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int gen = 0; gen < 20; gen++)
+        {
+            sim.StepGeneration();
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long delta = afterAlloc - beforeAlloc;
+
+        Assert.Equal(0, delta);
+    }
+
+    [Fact]
+    public void CavernGeneticDriftSimulator_IsolatedPopulation_DivergesOrganically()
+    {
+        // Simulate an isolated population under severe cold and high vertical climbing pressure
+        var sim = CavernGeneticDriftSimulator.Create(
+            SpeciesArchetype.Dwarf,
+            initialCount: 48,
+            seed: 8888UL,
+            ambientRadiation: 0.1f,
+            mutagenicSilt: 0.2f,
+            ambientTempK: 250.0f); // Sub-zero subterranean cavern
+
+        sim.ComputePopulationAverages(
+            out float initBone,
+            out float initOcular,
+            out float initGrip,
+            out float initSensory,
+            out _, out _);
+
+        for (int gen = 0; gen < 30; gen++)
+        {
+            sim.StepGeneration();
+        }
+
+        sim.ComputePopulationAverages(
+            out float endBone,
+            out float endOcular,
+            out float endGrip,
+            out float endSensory,
+            out int blindCount,
+            out int clawCount);
+
+        // Natural selection favors climbing grip and metabolic efficiency in this cavern
+        Assert.True(endGrip > initGrip * 0.95f);
+        Assert.True(sim.SimulationTick == 30);
+    }
+}

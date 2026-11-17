@@ -265,6 +265,26 @@ if /i "%KEY%"=="robot_testers" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
     exit /b 0
 )
+if /i "%KEY%"=="21_hypergraph_genetics" (
+    echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="hypergraph_genetics" (
+    echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="hypergraph_genetics" (
+    echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="21_hypergraph_genetics_and_speciation" (
+    echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="world" (
     echo [Chimera] Booting Full Infinite Voxel World
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn

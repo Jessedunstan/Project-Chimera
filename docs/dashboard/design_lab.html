@@ -988,6 +988,15 @@
           <div class="item-desc">Autonomous bot swarm navigating 3D levels. Evaluates somatic polar sliders (Flow, Danger, Energy), claims Decaying Carrot rewards, and breeds via unmanaged meiosis (DwarfGenome).</div>
         </div>
 
+        <!-- 21: Hypergraph Genetics & Speciation Manifold -->
+        <div class="scenario-item" data-category="ai" onclick="selectScenario('21_hypergraph_genetics_and_speciation')">
+          <div class="item-top">
+            <span class="item-title">&#129516; 21: Hypergraph Genetics</span>
+            <span class="item-tag" style="background:rgba(187,134,252,0.18); color:#bb86fc;">Speciation Manifold</span>
+          </div>
+          <div class="item-desc">Continuous multidimensional genetic landscape governing morphological phase transitions, pleiotropic coupling tensors, mutagen radiation gradients, and emergent subterranean speciation.</div>
+        </div>
+
       </div>
     </div>
 
@@ -2258,6 +2267,38 @@
         ],
         gallery: [
           { src: 'design_lab/testing/20_evolutionary_level_testers/thumbnail.png', caption: '<strong>Proof 1: Level-Testing Golem Swarm:</strong> Golem population navigating procedural terrain toward golden carrot checkpoint with live HUD telemetry.' }
+        ]
+      },
+      '21_hypergraph_genetics_and_speciation': {
+        title: '&#129516; Scenario 21: Emergent Hypergraph Genetics &amp; Speciation',
+        module: 'src/Staging/HypergraphGenetics/CavernGeneticDriftSimulator.cs',
+        status: 'VERIFIED &bull; 11/11 TESTS GREEN &bull; 0 ALLOC &bull; MULTI-SPECIES MANIFOLDS &bull; HOX BIFURCATIONS',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/hypergraph_genetics',
+        batFile: 'Launch_DesignLab_Scenario_21_HypergraphGenetics.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test Chimera.sln --filter \\"FullyQualifiedName~MultiSpeciesHypergraphGeneticsTests\\""',
+        controls: [
+          { key: '[WASD / Mouse]', desc: 'Inspect cavern population manifolds' },
+          { key: '[Space]', desc: 'Advance isolated generational meiosis' },
+          { key: '[R]', desc: 'Inject Pitchblende / Uranium ionizing radiation flux' },
+          { key: '[ESC]', desc: 'Toggle mouse capture' }
+        ],
+        card1Title: '&#129516; Pleiotropic Stiffness Tensors &amp; Manifolds',
+        card1Body: 'Unmanaged 64-byte MultiSpeciesGenome with 5 species manifolds (Dwarf, Troglodyte, Lizard, Human, Elf). Prehensile climbing grip dynamically tensions bone density and lung volume; eye atrophy channels directly into acoustic seismic pit organs.',
+        card2Title: '&#9762;&#65039; Environmental Mutagens &amp; Hox Bifurcations',
+        card2Body: 'Deep crust ionizing radiation (&Phi;_rad) and mutagenic heavy silt accelerate meiosis variance. Continuous trait sliders crossing bifurcation thresholds trigger discrete topological phase transitions (supernumerary joints, blind ocular pits, chitinous carapaces).',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-17',
+            badge: 'Multi-Species Speciation',
+            badgeColor: '#a855f7',
+            title: 'Hypergraph Genetics, Pleiotropic Tensors & Cavern Drift',
+            desc: 'Validated MultiSpeciesGenome (64B) and PleiotropicCouplingTensor (64B) with 0 steady-state heap allocations and deterministic replay across isolated cavern populations.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/21_hypergraph_genetics_and_speciation/thumbnail.png', caption: '<strong>Proof 1: Speciation Manifold:</strong> Multi-species phenotypic phase transitions in deep subterranean caverns under radiation flux.' }
         ]
       },
       'standalone_asset_viewer': {

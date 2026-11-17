@@ -27,6 +27,7 @@
     <ProjectReference Include="..\Staging\RimWorldPsychology\RimWorldPsychology.csproj" />
     <ProjectReference Include="..\Chimera.Voice\Chimera.Voice.csproj" />
     <ProjectReference Include="..\..\tools\ChimeraCartographer\ChimeraCartographer.csproj" />
+    <ProjectReference Include="..\Staging\HypergraphGenetics\Chimera.Staging.HypergraphGenetics.csproj" />
   </ItemGroup>
 
 </Project>
