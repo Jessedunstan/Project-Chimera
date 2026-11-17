@@ -10,6 +10,36 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [HAND-BACK — PENDING COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 22 — Synoptic Histomap & 3D Chronology Engine (DO ALL Sparks 1931 Streamgraph & 60Hz Micro-Tick Focus)`
+- **Origin Chat:** `LAB: Synoptic Histomap & Chronology Engine`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Summary of Verification & Breakthroughs:**
+  1. **Sparks (1931) Streamgraph Simultaneity (Law I & Law XI Primacy):**
+     - Authored unmanaged 20-byte `SynopticStreamSample` and high-performance `SynopticStreamgraphSampler.cs` in `src/Chimera.Core/Macro/History/`.
+     - Exact partition-of-unity conservation ($\sum \text{share} \equiv 1.0$) across Dwarven, Elven, Goblin, and Human civilizational ribbons with centered baseline offset ($g(t) = -0.5$).
+     - Evaluates continuous Hermite cubic spline interpolation with 0-byte steady-state GC allocation across 10,000 queries.
+  2. **4-Tier Semantic LOD Temporal Hierarchy:**
+     - LOD 0 (Millennium View: $1.81 \times 10^{11}$ microTicks) -> LOD 1 (Century / Wars) -> LOD 2 (Annual / NPC Lifelines) -> LOD 3 (Single-Day 60Hz microTicks / Physics Duel).
+     - Seamless horizontal click-and-drag scrubbing and mouse-wheel semantic LOD scaling.
+  3. **Dual-Modifier Dynamic Opacity Faders:**
+     - `Ctrl + Wheel` smoothly modulates the NPC biographical lifeline layer ($\alpha_{\text{lifeline}} \in [0.0, 1.0]$).
+     - `Alt + Wheel` smoothly modulates the Sparks civilizational stream ribbon layer ($\alpha_{\text{civ}} \in [0.0, 1.0]$).
+  4. **3D Spatial Spotlight Focus ("The Ear Bite"):**
+     - Selecting an event pin (e.g. Year 142 "Battle of Granite Gate: Snaga bites off Urist's Ear") dims the timeline HUD to 65% alpha and smoothly glides the 3D camera to `(142, 24, -58)`.
+     - In-world volumetric spotlight illuminates the duel arena, combatant models, and pink severed voxel ear item on the cobblestones.
+     - 60Hz microTick scrub bar (ticks 48,120 .. 48,200) allows step-by-step kinetic duel replay with severed ear physics jitter.
+  5. **100% Green Test Suite & Presentation Proving Ground:**
+     - 4 unit tests in `src/Chimera.Tests/Macro/SynopticHistomapTests.cs` passing in 2ms.
+     - Full solution test suite: **785 / 785 tests green** across all 15 test projects.
+     - Interactive Godot scene `Scenes/HistomapProvingGround.tscn`, batch launcher `Launch_DesignLab_Scenario_Histomap.bat`, and dashboard integration in `docs/dashboard/design_lab.html`.
+     - Hardware GPU proof harvested: `docs/dashboard/design_lab/testing/histomap/proof_histomap_initial.png`.
+- **Command for Commander Integration:**
+  ```powershell
+  dotnet test Chimera.sln --filter "FullyQualifiedName~SynopticHistomapTests"
+  ```
+
+### [HAND-BACK — PENDING COMMANDER ARCHIVE]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 21 — Emergent Hypergraph Genetics & Speciation Manifold`
 - **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
 - **Target Chat:** `1 - COMMANDER`

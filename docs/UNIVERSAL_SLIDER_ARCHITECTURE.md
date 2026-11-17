@@ -48,3 +48,23 @@ $$\text{Affinity}(A, B) = \sum_{i} w_i \cdot \text{Factor}_i$$
 * **Clan / Family Feud:** Inherited negative bias spanning generations.
 * **Cultural / Sports Alignment:** $+0.2$ to $-0.2$ casual bonding or rivalry.
 * **Stress & Neuroticism Multiplier:** High neuroticism scales negative opinion shifts, lowering mental break thresholds.
+
+---
+
+## 5. Neuro-Cognitive, Willpower & Inner Senate Sliders
+Entities navigate complex psychological, traumatic, and deliberate states via continuous neuro-cognitive sliders:
+* **`Willpower` ($S_{\text{will}} \in [0.0, 1.0]$):**
+  - Represents autonomous attentional steering and mental endurance.
+  - High Willpower allows an agent to deliberately shift focus away from traumatic threat percepts toward calming stimuli.
+  - **Strengthening Mechanism:** Repeated practice of focus steering (e.g., rhythmic breathing, meditation, mindful observation) progressively increases the baseline Willpower slider.
+  - **Atrophy & Addiction:** Compulsive substance use, intoxication, or severe chronic stress depletes Willpower, locking attention onto addictive cravings or traumatic loops.
+* **`AttentionFocusLOD` ($S_{\text{focus}} \in [0.0, 1.0]$):**
+  - Controls cognitive fractional precision (Lazy Multiresolution Zoom). At $0.0$, background sliders remain coarse; at $1.0$, the agent evaluates micro-fractional subdivisions of local stimuli.
+* **`MetabolicHungerSkew` ($S_{\text{hunger\_skew}} \in [0.0, 1.0]$):**
+  - The pre-lunch cynicism bias: when calories drop below $35\%$, cynicism, irritability, and risk-aversion scale up by $+150\%$.
+* **Inner Senate Personality Weights:**
+  - **`AmbitionWeight` ($S_{\text{ambition}} \in [0.0, 1.0]$):** Drives the Pioneer’s bold exploration and risk appetite.
+  - **`ParanoiaWeight` ($S_{\text{paranoia}} \in [0.0, 1.0]$):** Drives the Guardian’s threat scrutiny and caution.
+  - **`DogmaticWeight` ($S_{\text{dogma}} \in [0.0, 1.0]$):** Drives the Arbiter’s adherence to ancestral taboo and colony wisdom.
+* **`MeditationSolaceAssociativeWeight` ($S_{\text{meditation}} \in [-1.0, 1.0]$):**
+  - Unmanaged Hebbian associative link between rhythmic stillness/deep breathing and homeostatic relief ($\Delta \text{Discomfort} < 0$).

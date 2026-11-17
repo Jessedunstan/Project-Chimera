@@ -285,6 +285,16 @@ if /i "%KEY%"=="21_hypergraph_genetics_and_speciation" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
     exit /b 0
 )
+if /i "%KEY%"=="synoptic_histomap" (
+    echo [Chimera] Booting Scenario 22: Synoptic Histomap and 3D Chronology Engine
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Histomap.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="histomap" (
+    echo [Chimera] Booting Scenario 22: Synoptic Histomap and 3D Chronology Engine
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Histomap.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="world" (
     echo [Chimera] Booting Full Infinite Voxel World
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn

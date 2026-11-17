@@ -997,6 +997,15 @@
           <div class="item-desc">Continuous multidimensional genetic landscape governing morphological phase transitions, pleiotropic coupling tensors, mutagen radiation gradients, and emergent subterranean speciation.</div>
         </div>
 
+        <!-- 22: Synoptic Histomap & 3D Chronology Engine -->
+        <div class="scenario-item" data-category="macro" onclick="selectScenario('22_synoptic_histomap')">
+          <div class="item-top">
+            <span class="item-title">&#128220; 22: Synoptic Histomap &amp; 3D Legends</span>
+            <span class="item-tag" style="background:rgba(255,215,0,0.18); color:#ffd700;">Sparks 1931 Streamgraph</span>
+          </div>
+          <div class="item-desc">Sparks (1931) multi-stream civilizational chronology with 4-tier semantic zoom, Ctrl/Alt opacity faders, and 3D spatial spotlight focusing directly onto historical duels and fortress breaches.</div>
+        </div>
+
       </div>
     </div>
 
@@ -2299,6 +2308,42 @@
         ],
         gallery: [
           { src: 'design_lab/testing/21_hypergraph_genetics_and_speciation/thumbnail.png', caption: '<strong>Proof 1: Speciation Manifold:</strong> Multi-species phenotypic phase transitions in deep subterranean caverns under radiation flux.' }
+        ]
+      },
+      '22_synoptic_histomap': {
+        title: '&#128220; Scenario 22: Synoptic Histomap &amp; 3D Chronology Engine',
+        module: 'src/Chimera.Core/Macro/History/SynopticStreamgraphSampler.cs',
+        status: 'VERIFIED &bull; 4/4 TESTS GREEN &bull; 0 ALLOC &bull; SPARKS 1931 STREAMGRAPH &bull; 3D SPOTLIGHT FOCUS',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/synoptic_histomap',
+        batFile: 'Launch_DesignLab_Scenario_Histomap.bat',
+        psCmd: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "dotnet test Chimera.sln --filter \\"FullyQualifiedName~SynopticHistomapTests\\""',
+        controls: [
+          { key: '[Left Drag]', desc: 'Pan timeline horizontally across 500 years of history' },
+          { key: '[Wheel]', desc: 'Semantic zoom across 4 LODs (Millennium -> Century -> Year -> 60Hz microTicks)' },
+          { key: '[Ctrl + Wheel]', desc: 'Modulate NPC biographical lifelines opacity fader' },
+          { key: '[Alt + Wheel]', desc: 'Modulate Sparks civilizational streamgraph opacity fader' },
+          { key: '[Click Pin / 1-7]', desc: 'Engage 3D spatial spotlight focus onto historical event coordinate' },
+          { key: '[Space]', desc: 'Play / Pause 60Hz discrete microTick battle physics duel' },
+          { key: '[V]', desc: 'Toggle free avatar flycam look' },
+          { key: '[F12]', desc: 'Capture high-resolution verification screenshot' }
+        ],
+        card1Title: '&#128220; Sparks (1931) Streamgraph Simultaneity',
+        card1Body: 'Unmanaged continuous partition-of-unity streamgraph ribbons. Smooth Hermite cubic interpolation evaluates relative civilizational territory and military weight with 0-byte steady-state GC allocation.',
+        card2Title: '&#128269; 3D Spatial Spotlight &amp; 60Hz Micro-Tick Focus',
+        card2Body: 'Selecting any historical event dims the HUD and glides the 3D camera to the exact voxel coordinate (e.g. Year 142 duel at Granite Gate). Allows microTick step-by-step physical duel playback with severed voxel ear debris.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-17',
+            badge: 'Sparks Streamgraph & 3D Focus',
+            badgeColor: '#ffd700',
+            title: 'Synoptic Histomap, Semantic LODs & 3D Spatial Spotlight',
+            desc: 'Validated SynopticStreamSample and SynopticStreamgraphSampler with 4 green tests, 0-byte heap allocation, interactive Godot streamgraph with Ctrl/Alt opacity faders, and 3D camera spotlight focus onto Year 142 ear severing battle duel.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/histomap/proof_histomap_initial.png', caption: '<strong>Proof 1: Synoptic Histomap Streamgraph:</strong> 500-year Sparks streamgraph with NPC lifelines, event pins, and 3D camera spotlight on the Year 142 ear duel.' }
         ]
       },
       'standalone_asset_viewer': {

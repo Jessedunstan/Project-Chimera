@@ -47,6 +47,25 @@ Staging modules that exist: src/Staging/DwarfFortress (+ tests), src/Staging/Rai
   - *Presentation Hook:* Splashing volumetric fluid impact spray shader, wall cracking decal/stress visualization, dam blowout particulate burst.
 
 ## Inbox
+- **[PENDING INGEST - HYPERGRAPH GENETICS] Genetic Temperament & Psychological Genome Extension:**
+  - **Module:** `src/Staging/HypergraphGenetics/` (`MultiSpeciesGenome.cs`, `CavernGeneticDriftSimulator.cs`).
+  - **Directive:** Integrate psychological and neuro-cognitive traits into the multi-species hypergraph genome:
+    - `WillpowerBaseline` (governs attentional autonomy and resistance to trauma/fixation).
+    - `AddictionSusceptibility` (controls rate of willpower degradation from compulsive triggers).
+    - `AttentionSteeringCapacity` (rate of intentional focus shift during high distress).
+    - `SocialMimicryDrive` & `TeachingWillingness` + `TeachingJoyBonus`.
+    - `DogmaticWeight`, `AmbitionWeight`, and `ParanoiaWeight` (Inner Senate genetic baselines).
+  - **References:** `docs/DWARF_GENETICS_AND_EMERGENT_PSYCHOLOGY.md`, `docs/INNER_SENATE_AND_ACTIVE_INFERENCE_SPEC.md`.
+
+- **[PENDING INGEST - CONTINUOUS SLIDERS] Neuro-Cognitive, Willpower & Meditation Architecture:**
+  - **Module:** `src/Staging/ContinuousVoxelSliders/` & `docs/UNIVERSAL_SLIDER_ARCHITECTURE.md §5`.
+  - **Directive:** Codify continuous psychological sliders:
+    - `Willpower` ($S_{\text{will}} \in [0.0, 1.0]$): Dynamic focus resilience; strengthened by intentional focus practice (meditation/deep breathing), depleted by addiction and chronic stress.
+    - `AttentionFocusLOD` ($S_{\text{focus}}$): Fractional precision allocation (Lazy Multiresolution Zoom).
+    - `MetabolicHungerSkew`: Amplifies cynicism, irritability, and risk aversion by $+150\%$ when calories $< 35\%$.
+    - `MeditationSolaceAssociativeWeight`: Hebbian association connecting rhythmic stillness/deep breathing with homeostatic discomfort relief ($\Delta \text{Discomfort} < 0$).
+  - **Reference:** `docs/UNIVERSAL_SLIDER_ARCHITECTURE.md §5`.
+
 - **[CRITICAL / USER MANDATE] Frontier A Re-Architecture (Anti-Den & Natural Disaster Sensing Mandate):**
   - **Directive:** The user explicitly commanded: *"were not going to be using the den mechanic in this game, as there wont be the constant rain things hapening that happen in the rainworld game. we could have natureal disaters from time to time, and the animals could all flee to safe places however this is probably not very similar to program into the game. giving animals a natural disater sense. flooding = go to high ground etc"*.
   - **Action Required:** DO NOT build artificial hibernation dens or cyclic rain timers. Re-architect Frontier A to model occasional natural disasters and dynamic creature hazard sensing (flooding $\to$ flee to high ground; seismic rumbles $\to$ evacuate overhangs).
