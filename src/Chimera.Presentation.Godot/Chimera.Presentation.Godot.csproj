@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Staging\RimWorldPsychology\RimWorldPsychology.csproj" />
     <ProjectReference Include="..\Staging\AssetStudio\Chimera.Staging.AssetStudio.csproj" />
     <ProjectReference Include="..\Staging\WorldGen\MacroGeometry\Chimera.Staging.MacroGeometry.csproj" />
+    <ProjectReference Include="..\Staging\HypergraphGenetics\Chimera.Staging.HypergraphGenetics.csproj" />
   </ItemGroup>
 
   <ItemGroup>

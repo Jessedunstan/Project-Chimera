@@ -21,5 +21,5 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo Launching Evolutionary Robot Proving Ground with Hypergraph Genetics Manifold...
-"%GODOT_BIN%" --path "%~dp0src\Chimera.Presentation.Godot" "res://Scripts/Scenes/EvolutionaryRobotProvingGround.cs" %*
+echo Launching Hypergraph Genetics & Multi-Modal Sensory Visualizer (Seed 1337UL)...
+"%GODOT_BIN%" --path "%~dp0src\Chimera.Presentation.Godot" "res://Scripts/Scenes/HypergraphGeneticsVisualizer.cs" %*
