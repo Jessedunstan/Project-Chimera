@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 using Chimera.Staging.HypergraphGenetics;
 using Xunit;
@@ -347,5 +348,61 @@ public class MultiSpeciesHypergraphGeneticsTests
         Assert.Equal(RealizedBehaviorState.Hunting, lizard.State);
         Assert.Equal(4002UL, lizard.CurrentTargetEntityId);
         Assert.Equal(3, lizard.LatestSensoryReading.DominantModality); // Infrared Thermal
+    }
+
+    [Fact]
+    public void GroundVibrationPhysicsEngine_EmitsAcousticImpulse_FromBothAvatarsAndCreatures()
+    {
+        var world = new VoxelWorld();
+
+        // 1. Heavy armored Dwarf avatar landing on solid granite
+        Vector3 dwarfFoot = new Vector3(0, 10, 0);
+        Vector3 dwarfVel = new Vector3(0, -6.5f, 0); // Landing impact
+        bool didEmitDwarf = GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
+            world,
+            dwarfFoot,
+            dwarfVel,
+            entityMassKg: 85.0f,
+            wasGrounded: false,
+            isGrounded: true,
+            entityId: 1UL,
+            tickIndex: 60UL,
+            out var dwarfPulse);
+
+        Assert.True(didEmitDwarf);
+        Assert.True(dwarfPulse.AmplitudePa > 15.0f, $"Dwarf landing impact must be loud, was {dwarfPulse.AmplitudePa} Pa");
+        Assert.Equal(1UL, dwarfPulse.EmittingEntityId);
+
+        // 2. Sprinting Troglodyte NPC taking stride on soil
+        Vector3 trogFoot = new Vector3(5, 10, 5);
+        Vector3 trogVel = new Vector3(3.2f, 0, 0); // Sprinting
+        bool didEmitTrog = GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
+            world,
+            trogFoot,
+            trogVel,
+            entityMassKg: 55.0f,
+            wasGrounded: true,
+            isGrounded: true,
+            entityId: 99UL,
+            tickIndex: 72UL, // tick % 18 == 0
+            out var trogPulse);
+
+        Assert.True(didEmitTrog);
+        Assert.True(trogPulse.AmplitudePa > 1.0f);
+        Assert.Equal(99UL, trogPulse.EmittingEntityId);
+
+        // 3. In-air airborne creature emits 0 ground vibrations
+        bool inAir = GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
+            world,
+            trogFoot,
+            trogVel,
+            entityMassKg: 55.0f,
+            wasGrounded: false,
+            isGrounded: false,
+            entityId: 99UL,
+            tickIndex: 72UL,
+            out _);
+
+        Assert.False(inAir);
     }
 }
