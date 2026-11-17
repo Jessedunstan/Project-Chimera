@@ -3,7 +3,7 @@ Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), s
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
 ## Status (as of 2026-11-17, verified by dotnet test and godot --headless)
-- Tests: 848/848 PASSING (100% green across all 24 projects in Chimera.sln, including Chimera.Tests [596 tests], DwarfFortress.Tests [72], VoxelTexturing [42], VoxelFracture [21], AssetStudio [21], RimWorldPsychology [18], UnifiedPhysics [17], RainWorldEcology [14], ContinuousVoxelSliders [13], MacroGeometry [11], CavernFlora [9], FluvialHydrology [8], ThermalThermodynamics [8], MicroSeismicAcoustics [8], MinecartRail [6], SubterraneanFauna [5], FogOfWar [5], GeothermalGeyser [3]).
+- Tests: 865/865 PASSING (100% green across all 24 projects in Chimera.sln, including Chimera.Tests [613 tests], DwarfFortress.Tests [72], VoxelTexturing [42], VoxelFracture [21], AssetStudio [21], RimWorldPsychology [18], UnifiedPhysics [17], RainWorldEcology [14], ContinuousVoxelSliders [13], MacroGeometry [11], CavernFlora [9], FluvialHydrology [8], ThermalThermodynamics [8], MicroSeismicAcoustics [8], MinecartRail [6], SubterraneanFauna [5], FogOfWar [5], GeothermalGeyser [3]).
 - Headless Godot boot: exit code 0 (clean startup and quit with MainMenu, MainWorld, MasterSpecimenHub, and Design Lab Proving Grounds with zero LookAt or tree errors).
 - Non-incremental build: 0 Errors across all 24 projects.
 - Landed Foundation:
@@ -15,6 +15,7 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
   - Master Specimen Hub & Living Menagerie (`MasterSpecimenHub.cs`): 4-terrarium facility in Cavern 1 ($Y = 12..25$).
   - High-Refresh Sub-Tick Visual Interpolator (`CameraController.cs`): Smooth avatar motion in `_Process` via continuous Lerp.
   - Presentation Polish & Horizon Optics: Eliminated skirt seams via inner chunk overlap, added realistic lighting and specular lake reflections to `horizon_terrain_skirt.gdshader`, and tuned atmospheric fog (`0.0016f`, `FogSkyAffect = 0.20f`).
+  - Scenario 22 Synoptic Histomap & 3D Chronology Engine (`HistomapProvingGround.cs`): 4-tier semantic LOD zooming, Sparks streamgraph simultaneity, dual-modifier opacity faders, and spatial 3D event spotlight navigation.
 
 ## Completed This Shift
 - **[Completed] Locomotion Friction & Mud Drag:** Connected `Voxel.Sliders.MoistureSlider` and `Voxel.Sliders.MudSiltLevel` to velocity drag in `UnifiedHumanoidLocomotionEngine.cs` and step cost in `VoxelPathfinder.cs` (Commit `58ac5e6`).
@@ -26,18 +27,15 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - **[Completed] Automated Hardcoding & Randomness Auditor:** Created `scripts/audit_hardcoding_and_randomness.ps1` and active `.git/hooks/post-commit` running after every git commit.
 - **[Completed] Cumulative Plant Pharmacokinetics & Toxicokinetics:** 32-byte unmanaged `PawnToxicoKineticProfile` tracking caffeine clearance, adrenal burnout, acute withdrawal lethargy, and teratogenic mutagen transmission to offspring (Commit `07b2251`).
 - **[Completed] Atavistic "Junk DNA" Throwback Engine:** 32-byte `AtavisticGenomeState` storing latent non-coding ancestral loci un-silenced by chronic water submersion (gills), deep darkness (tapetum lucidum/echolocation), or cave spore mutagens (Commit `07b2251`).
-- **[Completed] Replay Determinism Fix:** Eliminated `Random.Shared` from `SeveredVoxelGibEntity.cs` using deterministic SplitMix64 hash PRNG (Commit `364dde3`).
+- **[Completed] Triadic Inner Senate & Hangry Decision Skew:** 32-byte `TriadicInnerSenateState` and 12-byte `SenateDeliberationResult` evaluating high-stakes dilemmas across Pioneer, Guardian, and Arbiter voices, amplifying risk-aversion and social friction when $H_{\text{metabolic}} < 0.35$ (Commit `48961bb`).
+- **[Completed] Active Inference Curiosity Engine:** 32-byte `ActiveInferenceCuriosityEngine` modeling Karl Friston's Free Energy Principle and Surprise Minimization, driving organic level exploration towards high-entropy unmapped voxels without artificial waypoints (Commit `48961bb`).
+- **[Completed] Ingested Scenario 22 Synoptic Histomap:** Swept and verified `HistomapProvingGround.cs`, `SynopticStreamgraphSampler.cs`, protocol routing, and testing dossier into mainline (Commit `48961bb`).
 
 ## Prioritized Backlog
-- **[S = 4.50] Priority A — Triadic Inner Senate, Metabolic "Hangry" Decision Skew & Active Inference Curiosity Engine:**
-  - Ingest `docs/INNER_SENATE_AND_ACTIVE_INFERENCE_SPEC.md`:
-    1. Deliberation Triad: Modulate entity choice vectors via Pioneer (Ambition), Guardian (Paranoia), and Arbiter (Dogma) slider weights.
-    2. Metabolic Hunger Skew: Amplify risk-aversion, cynicism, and social friction when $H_{\text{metabolic}} < 0.35$.
-    3. Active Inference: Implement coarse voxel expectancy grids so bots explore to resolve sensory ambiguity (Surprise Minimization) without artificial carrot markers.
-- **[S = 4.40] Priority B — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs:** Wire `MiningOverlayNode3D`, `HeroFirstPersonArmNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs` for kinetic impact audio, sub-voxel chipping particles, and cracking overlay.
-- **[S = 4.25] Priority C — Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld:** Step camera across Surface, Soil Cut, Cavern, and Z-Slice, capturing GPU frames and passing to local Ollama `moondream:latest`.
-- **[S = 4.15] Priority D — Subterranean Troglodyte Wildlife Spawning in MainWorld.cs:** Populate Cavern 1 Spore Forest with autonomous Rain World-style climbing/swimming troglodytes (`TroglodyteKinematics`, `TroglodyteState`).
-- **[S = 4.05] Priority E — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).
+- **[S = 4.40] Priority A — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs:** Wire `MiningOverlayNode3D`, `HeroFirstPersonArmNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs` for kinetic impact audio, sub-voxel chipping particles, and cracking overlay.
+- **[S = 4.25] Priority B — Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld:** Step camera across Surface, Soil Cut, Cavern, and Z-Slice, capturing GPU frames and passing to local Ollama `moondream:latest`.
+- **[S = 4.15] Priority C — Subterranean Troglodyte Wildlife Spawning in MainWorld.cs:** Populate Cavern 1 Spore Forest with autonomous Rain World-style climbing/swimming troglodytes (`TroglodyteKinematics`, `TroglodyteState`).
+- **[S = 4.05] Priority D — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).
 
 ## Inbox
 - [Processed] Continuous Voxel Sliders, Locomotion Friction & Mud Drag landed in `UnifiedHumanoidLocomotionEngine.cs` and `VoxelPathfinder.cs`.
