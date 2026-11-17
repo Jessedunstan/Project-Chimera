@@ -33,6 +33,12 @@ public sealed class LizardGraspKineticEngine
     public float TensileStrength { get; set; } = DefaultTensileStrength;
     public float BiteDamageMultiplier { get; set; } = 1.0f;
 
+    /// <summary>
+    /// Continuous jaw muscle fatigue slider [0.0, 1.0].
+    /// Dynamic energy/fatigue curve recovering continuously at 0.015/tick (0.90/s @ 60Hz).
+    /// </summary>
+    public float MuscleFatigueSlider { get; set; } = 0.0f;
+
     private Vector3 _shootDirection;
     private float _currentLength;
     private ulong _cooldownEndTick;
@@ -42,7 +48,7 @@ public sealed class LizardGraspKineticEngine
     /// </summary>
     public bool TryShootTongue(Vector3 mouthPosition, Vector3 targetPosition, ulong targetEntityId, ulong currentTick)
     {
-        if (State != TongueState.Idle || currentTick < _cooldownEndTick) return false;
+        if (State != TongueState.Idle || (currentTick < _cooldownEndTick && MuscleFatigueSlider > 0.85f)) return false;
 
         Vector3 diff = targetPosition - mouthPosition;
         float dist = diff.Length();
@@ -73,6 +79,9 @@ public sealed class LizardGraspKineticEngine
         outBiteContact = false;
         outBiteDamage = 0.0f;
         float dt = 1.0f / 60.0f;
+
+        // Continuous muscle fatigue recovery
+        MuscleFatigueSlider = MathF.Max(0.0f, MuscleFatigueSlider - 0.015f);
 
         switch (State)
         {
@@ -117,11 +126,13 @@ public sealed class LizardGraspKineticEngine
 
                 if (distToMouth <= JawContactRadius)
                 {
-                    // Target reeled into jaws -> Apply lethal bite
+                    // Target reeled into jaws -> Apply lethal bite attenuated by muscle fatigue
                     outBiteContact = true;
-                    outBiteDamage = 0.40f * BiteDamageMultiplier;
+                    MuscleFatigueSlider = Math.Clamp(MuscleFatigueSlider + 0.65f, 0.0f, 1.0f);
+                    float fatigueAtten = MathF.Max(0.15f, 1.0f - MuscleFatigueSlider);
+                    outBiteDamage = 0.40f * BiteDamageMultiplier * fatigueAtten;
                     State = TongueState.Cooldown;
-                    _cooldownEndTick = currentTick + 120; // 2 second cooldown
+                    _cooldownEndTick = currentTick + 120; // 2 second window
                     break;
                 }
 
@@ -154,7 +165,7 @@ public sealed class LizardGraspKineticEngine
 
             case TongueState.Cooldown:
             {
-                if (currentTick >= _cooldownEndTick)
+                if (currentTick >= _cooldownEndTick || MuscleFatigueSlider <= 0.05f)
                 {
                     State = TongueState.Idle;
                     LatchedEntityId = 0;
@@ -166,6 +177,7 @@ public sealed class LizardGraspKineticEngine
 
     public void ReleaseGrasp(ulong currentTick)
     {
+        MuscleFatigueSlider = Math.Clamp(MuscleFatigueSlider + 0.35f, 0.0f, 1.0f);
         State = TongueState.Cooldown;
         LatchedEntityId = 0;
         _cooldownEndTick = currentTick + 60;

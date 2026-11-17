@@ -22,10 +22,17 @@ public sealed class CyanLizardJetImpulseEngine
     public const float DefaultLeapSpeed = 14.0f; // m/s
     public const ulong ChargeDurationTicks = 15; // 0.25 seconds @ 60Hz
     public const ulong CooldownDurationTicks = 90; // 1.5 seconds @ 60Hz
+    public const float MaxChamberPressure = 2.5f; // MPa
 
     public JetLeapState State { get; private set; } = JetLeapState.Ready;
     public float LeapSpeed { get; set; } = DefaultLeapSpeed;
     public float ChargeProgress => State == JetLeapState.Charging ? (float)_chargeTimer / ChargeDurationTicks : 0.0f;
+
+    /// <summary>
+    /// Continuous pneumatic accumulator chamber pressure in [0.0, 2.5 MPa].
+    /// Scales kinetic launch impulse continuously and re-accumulates at +0.035 MPa/tick.
+    /// </summary>
+    public float ChamberPressure { get; set; } = MaxChamberPressure;
 
     private Vector3 _leapDirection;
     private ulong _chargeTimer;
@@ -38,7 +45,7 @@ public sealed class CyanLizardJetImpulseEngine
     /// </summary>
     public bool TryInitiateLeap(Vector3 currentPos, Vector3 targetPosition, ulong currentTick)
     {
-        if (State != JetLeapState.Ready || currentTick < _cooldownEndTick) return false;
+        if (State != JetLeapState.Ready || (currentTick < _cooldownEndTick && ChamberPressure < 1.0f)) return false;
 
         Vector3 diff = targetPosition - currentPos;
         float dist = diff.Length();
@@ -67,17 +74,21 @@ public sealed class CyanLizardJetImpulseEngine
             case JetLeapState.Charging:
             {
                 _chargeTimer++;
-                // Damps velocity while crouching/charging
+                // Damps velocity while crouching/charging; accumulates continuous pressure
                 currentVelocity *= 0.5f;
+                ChamberPressure = MathF.Min(MaxChamberPressure, ChamberPressure + (MaxChamberPressure / (float)ChargeDurationTicks));
 
                 if (_chargeTimer >= ChargeDurationTicks)
                 {
-                    // Unleash explosive kinetic propulsion!
+                    // Unleash explosive kinetic propulsion scaled continuously by chamber pressure!
                     State = JetLeapState.Leaping;
                     _leapStartTick = currentTick;
                     _flightTimer = 0;
-                    outImpulse = _leapDirection * LeapSpeed;
+                    float pressureRatio = Math.Clamp(ChamberPressure / MaxChamberPressure, 0.2f, 1.0f);
+                    outImpulse = _leapDirection * (LeapSpeed * pressureRatio);
                     currentVelocity = outImpulse;
+                    // Expends pneumatic pressure
+                    ChamberPressure = MathF.Max(0.0f, ChamberPressure - 2.0f);
                     return true;
                 }
                 break;
@@ -97,7 +108,9 @@ public sealed class CyanLizardJetImpulseEngine
 
             case JetLeapState.Cooldown:
             {
-                if (currentTick >= _cooldownEndTick)
+                // Continuous pressure re-accumulation: +0.035 MPa per tick
+                ChamberPressure = MathF.Min(MaxChamberPressure, ChamberPressure + 0.035f);
+                if (currentTick >= _cooldownEndTick || ChamberPressure >= MaxChamberPressure)
                 {
                     State = JetLeapState.Ready;
                 }

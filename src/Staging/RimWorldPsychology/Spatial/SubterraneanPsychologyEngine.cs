@@ -41,6 +41,7 @@ public struct SpatialComfortProfile
     public bool IsConfined;
     public bool IsDeprivedOfSky;
     public float AcuteClaustrophobiaSeverity; // [0.0, 1.0]
+    public float CircadianMelatoninLevel;     // [0.0, 1.0] continuous photon/circadian deprivation ODE slider
 
     public static SpatialComfortProfile Create(SubterraneanSpeciesKind species)
     {
@@ -53,7 +54,8 @@ public struct SpatialComfortProfile
             State = SpatialPsychologyState.Content,
             IsConfined = false,
             IsDeprivedOfSky = false,
-            AcuteClaustrophobiaSeverity = 0.0f
+            AcuteClaustrophobiaSeverity = 0.0f,
+            CircadianMelatoninLevel = 0.0f
         };
     }
 }
@@ -85,7 +87,7 @@ public static class SubterraneanPsychologyEngine
         ref SpatialComfortProfile profile,
         ulong tickDelta = 1)
     {
-        // 1. Update Sky Deprivation Tracker
+        // 1. Update Sky Deprivation Tracker & Continuous Circadian Photon Decay
         if (scan.HasSkyAccess)
         {
             profile.IsDeprivedOfSky = false;
@@ -98,11 +100,13 @@ public static class SubterraneanPsychologyEngine
             {
                 profile.UndergroundTicks = 0;
             }
+            profile.CircadianMelatoninLevel = MathF.Max(0.0f, profile.CircadianMelatoninLevel - (0.003f * (float)tickDelta));
         }
         else
         {
             profile.IsDeprivedOfSky = true;
             profile.UndergroundTicks += (long)tickDelta;
+            profile.CircadianMelatoninLevel = MathF.Min(1.0f, profile.CircadianMelatoninLevel + (0.0008f * (float)tickDelta));
         }
 
         // 2. Evaluate Species-Specific Spatial Invariants
@@ -218,14 +222,15 @@ public static class SubterraneanPsychologyEngine
             {
                 long excessTicks = profile.UndergroundTicks - SkyDeprivationThresholdTicks;
                 float overtimeRatio = Math.Clamp((float)excessTicks / 1200.0f, 0.0f, 3.0f);
+                float melatoninFactor = MathF.Max(overtimeRatio, profile.CircadianMelatoninLevel * 0.9f);
 
                 // Continuous gloom mood penalty: -4.0 base progressing down to -12.0
-                float gloomPenalty = (-4.0f - (overtimeRatio * 2.5f)) * speciesMultiplier;
+                float gloomPenalty = (-4.0f - (melatoninFactor * 2.5f)) * speciesMultiplier;
                 profile.ContinuousMoodOffset = gloomPenalty;
 
                 // Continuous Poisson hazard rate
-                profile.PoissonBreakHazardRate = (0.02f + (overtimeRatio * 0.035f)) * speciesMultiplier;
-                profile.AcuteClaustrophobiaSeverity = Math.Clamp(0.2f + (overtimeRatio * 0.25f), 0.0f, 1.0f);
+                profile.PoissonBreakHazardRate = (0.02f + (melatoninFactor * 0.035f)) * speciesMultiplier;
+                profile.AcuteClaustrophobiaSeverity = Math.Clamp(0.2f + (melatoninFactor * 0.25f), 0.0f, 1.0f);
 
                 if (profile.PoissonBreakHazardRate >= 0.08f)
                 {

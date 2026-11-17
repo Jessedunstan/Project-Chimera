@@ -49,16 +49,30 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
     - 0-alloc `PropagateLocalVoxelBreach` evaluating 32m head, gravity cascades, and blowout checks.
   - Historical Landed Foundation: Scenarios 01-07 archived in `HANDOFF_STATE.md`.
 
-## Hook Requests (for MainWorld.cs & MainMenu.cs)
+## Completed This Shift
+- **[Completed] Locomotion Friction & Mud Drag:** Connected `Voxel.Sliders.MoistureSlider` and `Voxel.Sliders.MudSiltLevel` to velocity drag attenuation in `UnifiedHumanoidLocomotionEngine.cs` and traversal step costs in `VoxelPathfinder.cs` (Commit `58ac5e6`).
+- **[Completed] Unmanaged DwarfAssociativeMemory:** Implemented 64-byte blittable `DwarfAssociativeMemory` perceptron struct with 7 associative categories and gradient descent updates, dynamically weighting perceived step costs in `VoxelPathfinder` (Commit `99a7de8`).
+- **[Completed] Discrete-to-Continuous Slider Refactors:**
+  - `LizardGraspKineticEngine`: Converted rigid cooldown to continuous `MuscleFatigueSlider` [0.0, 1.0] accumulating +0.65 on bite and recovering at 0.015/tick.
+  - `CyanLizardJetImpulseEngine`: Converted rigid cooldown to continuous `ChamberPressure` [0.0, 2.5 MPa] scaling explosive kinetic impulse and re-accumulating continuously at +0.035 MPa/tick.
+  - `SubterraneanPsychologyEngine`: Converted rigid sky deprivation threshold to continuous circadian melatonin/photon decay ODE (`CircadianMelatoninLevel` [0.0, 1.0]).
+- **[Completed] Full Test Coverage:** Verified with dedicated tests in `ContinuousSliderRefactorTests.cs`, `DwarfAssociativeMemoryTests.cs`, and `LocomotionFrictionAndMudDragTests.cs` across all 15 projects in solution.
 - **[Completed] Design Lab Proving Ground Scene Hook:** Integrated `DesignLabWorld.cs/.tscn` and wired into `MainMenu.cs`.
 
 ## Prioritized Backlog
+- **[S = 4.50] Priority A — Emergent Dwarf Genetics & Epistemic Bitfields:**
+  - Implement unmanaged `DwarfGenome` (32 bytes, Pack = 4) in `Chimera.Core.Micro.Genetics` with meiosis crossover, Gaussian mutation, 5-offspring cap, and obligate peer cross-mating (`docs/DWARF_GENETICS_AND_EMERGENT_PSYCHOLOGY.md`).
+  - Add `PawnBeliefMask` (Epistemic Bitfield) into `PawnSensoryPerception.cs` for 60Hz zero-token Theory of Mind / subjective belief tracking.
+  - Implement `ColonyWisdomEntry` struct (16 bytes) with Ebbinghaus memory decay and tavern oral transmission.
 - **[S = 4.40] Priority B — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs:** Wire `MiningOverlayNode3D`, `HeroFirstPersonArmNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs` for kinetic impact audio, sub-voxel chipping particles, and cracking overlay.
 - **[S = 4.25] Priority C — Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld:** Step camera across Surface, Soil Cut, Cavern, and Z-Slice, capturing GPU frames and passing to local Ollama `moondream:latest`.
 - **[S = 4.15] Priority D — Subterranean Troglodyte Wildlife Spawning in MainWorld.cs:** Populate Cavern 1 Spore Forest with autonomous Rain World-style climbing/swimming troglodytes (`TroglodyteKinematics`, `TroglodyteState`).
 - **[S = 4.05] Priority E — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).
 
 ## Inbox
+- [Processed] Continuous Voxel Sliders, Locomotion Friction & Mud Drag landed in `UnifiedHumanoidLocomotionEngine.cs` and `VoxelPathfinder.cs`.
+- [Processed] DwarfAssociativeMemory perceptron landed in `Chimera.Core.Micro.Mental`.
+- [Processed] Discrete-to-Continuous Slider Refactors landed across RainWorld and RimWorld engines.
 - [Processed] Scenario 09 (Subterranean Troglodytes) swept & archived into HANDOFF_STATE.md section 0b.
 - [Processed] Scenario 11 (Continuous Voxel Sliders & 3.9mm Hydrology) graduated to Chimera.Core & MainWorld.cs.
 - [Processed] Incident #038 (High-refresh sub-tick visual render interpolator) landed in CameraController.cs.
