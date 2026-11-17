@@ -27,12 +27,20 @@ public static class ContinuousBiomeBlender
     /// </summary>
     public static BiomeClimateParameters SampleClimate(ulong worldSeed, int worldX, int worldZ)
     {
+        // High-frequency domain warping on coordinate sampling produces natural wandering biome borders,
+        // eliminating laser-straight artificial step transitions across integer coordinates.
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+
+        float wx = worldX + warpX;
+        float wz = worldZ + warpZ;
+
         // Low spatial frequencies (~0.0006f to 0.0015f) for realistic biome scale spanning 600-1500 meters
-        float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, worldX * 0.0008f, worldZ * 0.0008f);
-        float moist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, worldX * 0.0010f, worldZ * 0.0010f);
-        float cont = DeterministicNoise3D.OctaveNoise2D(worldSeed + ContinentalnessSeedOffset, worldX * 0.0006f, worldZ * 0.0006f, 2, 0.5f);
-        float eros = DeterministicNoise3D.Noise2D(worldSeed + ErosionSeedOffset, worldX * 0.0012f, worldZ * 0.0012f);
-        float weird = DeterministicNoise3D.Noise2D(worldSeed + WeirdnessSeedOffset, worldX * 0.0015f, worldZ * 0.0015f);
+        float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, wx * 0.0008f, wz * 0.0008f);
+        float moist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, wx * 0.0010f, wz * 0.0010f);
+        float cont = DeterministicNoise3D.OctaveNoise2D(worldSeed + ContinentalnessSeedOffset, wx * 0.0006f, wz * 0.0006f, 2, 0.5f);
+        float eros = DeterministicNoise3D.Noise2D(worldSeed + ErosionSeedOffset, wx * 0.0012f, wz * 0.0012f);
+        float weird = DeterministicNoise3D.Noise2D(worldSeed + WeirdnessSeedOffset, wx * 0.0015f, wz * 0.0015f);
 
         return new BiomeClimateParameters(
             Math.Clamp(temp * ClimateContrast, -1.0f, 1.0f),

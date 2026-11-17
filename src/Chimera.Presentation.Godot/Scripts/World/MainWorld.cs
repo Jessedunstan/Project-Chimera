@@ -887,8 +887,10 @@ public partial class MainWorld : Node3D
             LightColor = new Color(1.0f, 0.96f, 0.90f),
             LightEnergy = 0.95f,
             ShadowEnabled = true,
-            ShadowBias = 0.04f,
-            ShadowNormalBias = 1.2f,
+            ShadowBias = 0.08f,
+            ShadowNormalBias = 2.0f,
+            DirectionalShadowMaxDistance = 160.0f,
+            DirectionalShadowBlendSplits = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
         };
         AddChild(sun);
@@ -1252,7 +1254,7 @@ public partial class MainWorld : Node3D
         _fogOfWar.DrainNewlyDiscoveredChunks(_newlyDiscoveredChunksScratch);
         _newlyDiscoveredChunksScratch.Clear();
 
-        _streamer.UpdateCenter(centerChunkX, centerChunkZ, minChunkY: -6, maxChunkY: 8);
+        _streamer.UpdateCenter(centerChunkX, centerChunkZ, minChunkY: -6, maxChunkY: 14);
         _loadedChunkCount = _streamer.LoadedCount;
 
         var meshList = new List<ChunkMeshData>();
@@ -1980,7 +1982,7 @@ public partial class MainWorld : Node3D
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (10Hz Frequency-Tiered, MED-02 mitigation)
                 if (_streamer != null && microTick % 6 == 0)
                 {
-                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 8);
+                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 14);
 
                     int unloadsThisTick = 0;
                     int maxUnloads = _config.MaxMeshUploadsPerTick * 2;
