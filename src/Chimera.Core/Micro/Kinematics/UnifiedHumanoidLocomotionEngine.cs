@@ -89,6 +89,25 @@ public sealed class UnifiedHumanoidLocomotionEngine
         {
             stepVel.Y = 0.0f;
         }
+
+        // Substrate friction, mud silt, and fluid drag attenuation (Law V & Law IX Primacy)
+        int currentFootX = (int)MathF.Floor(position.X);
+        int currentFootY = (int)MathF.Floor(position.Y);
+        int currentFootZ = (int)MathF.Floor(position.Z);
+
+        Voxel groundVoxel = volume.GetVoxel(currentFootX, currentFootY - 1, currentFootZ);
+        Voxel immersionVoxel = volume.GetVoxel(currentFootX, currentFootY, currentFootZ);
+
+        float moistureDrag = 1.0f - (groundVoxel.Sliders.MoistureSlider * 0.35f);
+        float siltDrag = 1.0f - (groundVoxel.Sliders.MudSiltLevel / 3.0f * 0.40f);
+        float fluidDrag = 1.0f - (immersionVoxel.FluidSlider * 0.70f);
+
+        float terrainDragMultiplier = Math.Clamp(moistureDrag * siltDrag * fluidDrag, 0.20f, 1.0f);
+        desiredVelocity.X *= terrainDragMultiplier;
+        desiredVelocity.Z *= terrainDragMultiplier;
+        stepVel.X *= terrainDragMultiplier;
+        stepVel.Z *= terrainDragMultiplier;
+
         Vector3 nextPos = position + (stepVel * dt);
 
         // Check if foot level is blocked by a 1-block obstacle

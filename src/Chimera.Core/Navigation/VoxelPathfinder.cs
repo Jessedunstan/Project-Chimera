@@ -403,12 +403,24 @@ public sealed class VoxelPathfinder
         float dy = ny - y;
         float dz = nz - z;
         float cost = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-        var neighbor = world.GetVoxel(nx, ny, nz);
-        if (neighbor.IsFluid)
+
+        // Ground substrate and fluid drag cost scaling (Law V & Law IX)
+        // In VoxelPathfinder, (nx, ny, nz) is the solid/fluid foot block supporting the pawn.
+        var footVoxel = world.GetVoxel(nx, ny, nz);
+        var subVoxel = world.GetVoxel(nx, ny - 1, nz);
+
+        float moistureCost = Math.Max(footVoxel.Sliders.MoistureSlider, subVoxel.Sliders.MoistureSlider) * 2.0f;
+        float siltCost = Math.Max(footVoxel.Sliders.MudSiltLevel, subVoxel.Sliders.MudSiltLevel) * 3.5f;
+        float fluidCost = footVoxel.FluidSlider * 4.0f;
+
+        float terrainMultiplier = 1.0f + moistureCost + siltCost + fluidCost;
+
+        if (footVoxel.IsFluid && footVoxel.Material == MaterialId.LiquidMagma)
         {
-            cost *= neighbor.Material == MaterialId.LiquidMagma ? 50.0f : 1.5f;
+            terrainMultiplier += 50.0f;
         }
-        return cost;
+
+        return cost * terrainMultiplier;
     }
 
     private PathResult BuildPath(int targetNodeIdx)
