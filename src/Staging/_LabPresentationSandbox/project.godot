@@ -5,7 +5,7 @@ config_version=5
 [application]
 
 config/name="Project Chimera - Lab Presentation Sandbox"
-run/main_scene="res://Scenes/InfiniteSeedLabWorld.tscn"
+run/main_scene="res://Scenes/MicroSeismicAcousticsProvingGround.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [dotnet]

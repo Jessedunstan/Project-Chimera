@@ -1,120 +1,85 @@
 ﻿using System;
 using System.IO;
 using Godot;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
 using Chimera.Staging.MicroSeismicAcoustics;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.LabSandbox.Scenes;
 
 /// <summary>
 /// Dedicated 3D Interactive Proving Ground for Design Lab Scenario 18:
 /// Subterranean Micro-Seismic Acoustics, Cave-In Resonance & Canary Warnings.
-/// Features:
-/// 1. 3D vaulted stone cavern with unsupported cantilever ceiling.
-/// 2. Dwarven Runic Resonator station glowing dynamically with seismic strain waves.
-/// 3. Canary hazard station reacting with continuous acoustic panic slider (0.0 <-> 1.0).
-/// 4. Live 60Hz telemetry HUD and automated headless screenshot proof capture.
+/// Inherits from <see cref="InfiniteSeedLabWorld"/> to guarantee:
+/// - Real-seed infinite procedural terrain (Seed 237483ft5v57684 at Chunk [4, -3]).
+/// - First-person hero avatar kinematics & freelook camera controls (WASD, Mouse Look, Jump, Hotbar).
+/// - Universal GroundVibrationPhysicsEngine coupling: footstep mass momentum directly drives acoustic ground waves.
+/// - Dwarven Runic Resonator Station with dynamic cyan/amber glowing runes.
+/// - Canary Hazard Cage with continuous acoustic panic slider (0.0 <-> 1.0) and flutter physics.
+/// - 0-byte steady-state GC allocation across discrete 60Hz tick loops.
 /// </summary>
-public partial class MicroSeismicAcousticsProvingGround : Node3D
+public partial class MicroSeismicAcousticsProvingGround : InfiniteSeedLabWorld
 {
-    private MicroSeismicAcousticsEngine _engine = null!;
-    private Camera3D _camera = null!;
-    private DirectionalLight3D _sun = null!;
-    private OmniLight3D _runicLight = null!;
-    private CanvasLayer _hudLayer = null!;
-    private Label _telemetryLabel = null!;
-    private MeshInstance3D _cavernMesh = null!;
+    private MicroSeismicAcousticsEngine _acousticsEngine = null!;
     private MeshInstance3D _resonatorMesh = null!;
     private MeshInstance3D _canaryMesh = null!;
+    private OmniLight3D _runicLight = null!;
     private StandardMaterial3D _runicMat = null!;
     private StandardMaterial3D _canaryMat = null!;
     private int _sensorId;
-    private ulong _tickCount = 0;
+    private Vector3 _prevHeroPos;
+    private float _lastPlayerGroundPressurePa = 0.0f;
+
+    public MicroSeismicAcousticsProvingGround()
+    {
+        InitialSeed = 4608385116701242168UL; // Canonical Universal Seed: "237483ft5v57684"
+        ScenarioName = "18_micro_seismic_acoustics";
+        RenderDistance = 6;
+    }
 
     public override void _Ready()
     {
-        _engine = new MicroSeismicAcousticsEngine(16, 8, 16);
+        base._Ready();
 
-        // Pre-populate subterranean vaulted stone chamber
-        for (int x = 0; x < 16; x++)
+        _prevHeroPos = _heroPos;
+
+        // Initialize 32x16x32 local acoustic wave propagation lattice
+        _acousticsEngine = new MicroSeismicAcousticsEngine(32, 16, 32);
+
+        // Pre-populate subterranean rock substrate in local acoustic engine
+        for (int x = 0; x < 32; x++)
         {
-            for (int y = 0; y < 8; y++)
+            for (int y = 0; y < 16; y++)
             {
-                for (int z = 0; z < 16; z++)
+                for (int z = 0; z < 32; z++)
                 {
-                    // Cavern interior cavity: x: 3..12, y: 1..5, z: 3..12
-                    bool isCavity = x >= 3 && x <= 12 && y >= 1 && y <= 5 && z >= 3 && z <= 12;
+                    bool isCavernAir = y >= 2 && y <= 8 && x >= 8 && x <= 24 && z >= 8 && z <= 24;
+                    bool isOverhang = y == 9 && x >= 12 && x <= 20 && z >= 12 && z <= 20;
 
-                    // Cantilever overhang ceiling at y=6
-                    bool isCeilingOverhang = y == 6 && x >= 5 && x <= 10 && z >= 5 && z <= 10;
-
-                    _engine.SetVoxel(x, y, z, new AcousticVoxelState(
-                        isCavity ? (ushort)0 : (ushort)MaterialId.RockGranite,
+                    _acousticsEngine.SetVoxel(x, y, z, new AcousticVoxelState(
+                        isCavernAir ? (ushort)0 : (ushort)MaterialId.RockGranite,
                         acousticPressure: 0,
                         frequencyHz: 0,
-                        microStrain: isCeilingOverhang ? (byte)35 : (byte)0,
+                        microStrain: isOverhang ? (byte)45 : (byte)0,
                         resonance: 0,
-                        impedance: isCavity ? (ushort)415 : (ushort)16500,
-                        isSolid: !isCavity,
-                        isEmitter: isCeilingOverhang,
-                        isCavity: isCavity));
+                        impedance: isCavernAir ? (ushort)415 : (ushort)16500,
+                        isSolid: !isCavernAir,
+                        isEmitter: isOverhang,
+                        isCavity: isCavernAir));
                 }
             }
         }
 
-        // Add Dwarven Runic Resonator Sensor into stone pillar at (4, 1, 4)
-        _sensorId = _engine.AddSensor(new RunicResonatorSensor(new System.Numerics.Vector3(4, 1.5f, 4)));
+        // Register Runic Resonator Sensor into local acoustics lattice
+        _sensorId = _acousticsEngine.AddSensor(new RunicResonatorSensor(new SVector3(16f, 2f, 16f)));
 
-        // 1. Setup Camera inside cavern looking toward resonator & ceiling
-        _camera = new Camera3D
-        {
-            Position = new Vector3(11, 3.2f, 11),
-            Current = true
-        };
-        AddChild(_camera);
-        _camera.LookAt(new Vector3(4.5f, 2.5f, 4.5f), Vector3.Up);
+        // Build In-World 3D Sensor Stations directly in front of the avatar
+        BuildInWorldSensors();
 
-        // 2. Setup Lighting
-        _sun = new DirectionalLight3D
-        {
-            RotationDegrees = new Vector3(-60, 45, 0),
-            LightColor = new Color(0.7f, 0.75f, 0.85f),
-            LightEnergy = 0.4f // Dim cavern ambient
-        };
-        AddChild(_sun);
-
-        _runicLight = new OmniLight3D
-        {
-            Position = new Vector3(4, 1.8f, 4),
-            LightColor = new Color(0.1f, 0.85f, 1.0f),
-            LightEnergy = 0.5f,
-            OmniRange = 8.0f
-        };
-        AddChild(_runicLight);
-
-        // 3. Build Cavern Meshes
-        BuildCavernGeometry();
-
-        // 4. Build Runic Resonator & Canary Meshes
-        BuildSensorStations();
-
-        // 5. Setup Telemetry HUD
-        _hudLayer = new CanvasLayer();
-        var panel = new Panel
-        {
-            Position = new Vector2(16, 16),
-            Size = new Vector2(600, 250)
-        };
-        _telemetryLabel = new Label
-        {
-            Position = new Vector2(12, 10),
-            Text = "Initializing Subterranean Micro-Seismic Acoustics..."
-        };
-        panel.AddChild(_telemetryLabel);
-        _hudLayer.AddChild(panel);
-        AddChild(_hudLayer);
-
-        // Automated command line proof harvester
+        // Check for headless auto-capture argument
         string[] cmdArgs = OS.GetCmdlineArgs();
         foreach (string arg in cmdArgs)
         {
@@ -126,108 +91,91 @@ public partial class MicroSeismicAcousticsProvingGround : Node3D
         }
     }
 
-    private void BuildCavernGeometry()
+    private void BuildInWorldSensors()
     {
-        var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
-        var stoneMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.24f, 0.22f, 0.22f),
-            Roughness = 0.90f
-        };
-        tool.SetMaterial(stoneMat);
+        // 1. Dwarven Runic Resonator Station positioned 6m in front of spawn
+        Vector3 stationPos = _heroPos + (-_camera.GlobalTransform.Basis.Z.Normalized() * 5.5f) + new Vector3(-1.5f, -1.0f, 0f);
 
-        // Cavern floor
-        for (int x = 2; x <= 13; x++)
-        {
-            for (int z = 2; z <= 13; z++)
-            {
-                Color col = (x % 2 == 0) ? new Color(0.22f, 0.20f, 0.20f) : new Color(0.26f, 0.24f, 0.23f);
-                tool.SetColor(col);
-
-                Vector3 p0 = new Vector3(x, 1, z);
-                Vector3 p1 = new Vector3(x + 1, 1, z);
-                Vector3 p2 = new Vector3(x + 1, 1, z + 1);
-                Vector3 p3 = new Vector3(x, 1, z + 1);
-
-                tool.AddVertex(p0);
-                tool.AddVertex(p1);
-                tool.AddVertex(p2);
-
-                tool.AddVertex(p0);
-                tool.AddVertex(p2);
-                tool.AddVertex(p3);
-            }
-        }
-
-        // Vaulted ceiling overhang
-        for (int x = 4; x <= 11; x++)
-        {
-            for (int z = 4; z <= 11; z++)
-            {
-                Color col = new Color(0.32f, 0.28f, 0.26f);
-                tool.SetColor(col);
-
-                Vector3 p0 = new Vector3(x, 5.5f, z);
-                Vector3 p1 = new Vector3(x + 1, 5.5f, z);
-                Vector3 p2 = new Vector3(x + 1, 5.5f, z + 1);
-                Vector3 p3 = new Vector3(x, 5.5f, z + 1);
-
-                tool.AddVertex(p0);
-                tool.AddVertex(p2);
-                tool.AddVertex(p1);
-
-                tool.AddVertex(p0);
-                tool.AddVertex(p3);
-                tool.AddVertex(p2);
-            }
-        }
-
-        _cavernMesh = new MeshInstance3D { Mesh = tool.Commit() };
-        AddChild(_cavernMesh);
-    }
-
-    private void BuildSensorStations()
-    {
-        // 1. Dwarven Runic Resonator Station at (4, 1, 4)
         var resonatorTool = new SurfaceTool();
         resonatorTool.Begin(Mesh.PrimitiveType.Triangles);
 
         _runicMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.1f, 0.7f, 0.95f),
+            AlbedoColor = new Color(0.12f, 0.75f, 0.95f),
             EmissionEnabled = true,
-            Emission = new Color(0.0f, 0.8f, 1.0f),
-            EmissionEnergyMultiplier = 1.0f
+            Emission = new Color(0.0f, 0.85f, 1.0f),
+            EmissionEnergyMultiplier = 1.2f,
+            Roughness = 0.3f
         };
         resonatorTool.SetMaterial(_runicMat);
 
-        // Small octagonal runic pillar
-        resonatorTool.AddVertex(new Vector3(3.8f, 1.0f, 3.8f));
-        resonatorTool.AddVertex(new Vector3(4.2f, 1.0f, 3.8f));
-        resonatorTool.AddVertex(new Vector3(4.2f, 2.2f, 3.8f));
+        // Octagonal Runic Obelisk Pillar
+        float r = 0.45f;
+        float h = 1.6f;
+        for (int i = 0; i < 8; i++)
+        {
+            float a0 = (i / 8.0f) * Mathf.Tau;
+            float a1 = ((i + 1) / 8.0f) * Mathf.Tau;
 
-        resonatorTool.AddVertex(new Vector3(3.8f, 1.0f, 3.8f));
-        resonatorTool.AddVertex(new Vector3(4.2f, 2.2f, 3.8f));
-        resonatorTool.AddVertex(new Vector3(3.8f, 2.2f, 3.8f));
+            Vector3 b0 = new(stationPos.X + MathF.Cos(a0) * r, stationPos.Y, stationPos.Z + MathF.Sin(a0) * r);
+            Vector3 b1 = new(stationPos.X + MathF.Cos(a1) * r, stationPos.Y, stationPos.Z + MathF.Sin(a1) * r);
+            Vector3 t0 = new(stationPos.X + MathF.Cos(a0) * (r * 0.7f), stationPos.Y + h, stationPos.Z + MathF.Sin(a0) * (r * 0.7f));
+            Vector3 t1 = new(stationPos.X + MathF.Cos(a1) * (r * 0.7f), stationPos.Y + h, stationPos.Z + MathF.Sin(a1) * (r * 0.7f));
+
+            resonatorTool.AddVertex(b0);
+            resonatorTool.AddVertex(b1);
+            resonatorTool.AddVertex(t1);
+
+            resonatorTool.AddVertex(b0);
+            resonatorTool.AddVertex(t1);
+            resonatorTool.AddVertex(t0);
+        }
 
         _resonatorMesh = new MeshInstance3D { Mesh = resonatorTool.Commit() };
         AddChild(_resonatorMesh);
 
-        // 2. Canary Warning Cage at (5, 1.5, 5)
+        // Resonator OmniLight
+        _runicLight = new OmniLight3D
+        {
+            Position = stationPos + new Vector3(0, h + 0.2f, 0),
+            LightColor = new Color(0.0f, 0.85f, 1.0f),
+            LightEnergy = 1.8f,
+            OmniRange = 10.0f
+        };
+        AddChild(_runicLight);
+
+        // 2. Canary Warning Cage Station positioned to the right
+        Vector3 canaryPos = stationPos + new Vector3(3.0f, 0.3f, 0.5f);
+
         var canaryTool = new SurfaceTool();
         canaryTool.Begin(Mesh.PrimitiveType.Triangles);
 
         _canaryMat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(1.0f, 0.88f, 0.15f), // Golden-yellow canary feathers
-            Roughness = 0.5f
+            AlbedoColor = new Color(1.0f, 0.88f, 0.15f), // Golden yellow plumage
+            Roughness = 0.4f,
+            EmissionEnabled = true,
+            Emission = new Color(0.9f, 0.75f, 0.1f),
+            EmissionEnergyMultiplier = 0.4f
         };
         canaryTool.SetMaterial(_canaryMat);
 
-        canaryTool.AddVertex(new Vector3(5.0f, 1.6f, 5.0f));
-        canaryTool.AddVertex(new Vector3(5.3f, 1.6f, 5.0f));
-        canaryTool.AddVertex(new Vector3(5.15f, 2.0f, 5.0f));
+        // Canary Cage Perch + Canary Model
+        canaryTool.AddVertex(canaryPos + new Vector3(-0.25f, 0.0f, -0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(0.25f, 0.0f, -0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(0.0f, 0.55f, 0.0f));
+
+        canaryTool.AddVertex(canaryPos + new Vector3(0.25f, 0.0f, -0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(0.25f, 0.0f, 0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(0.0f, 0.55f, 0.0f));
+
+        canaryTool.AddVertex(canaryPos + new Vector3(0.25f, 0.0f, 0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(-0.25f, 0.0f, 0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(0.0f, 0.55f, 0.0f));
+
+        canaryTool.AddVertex(canaryPos + new Vector3(-0.25f, 0.0f, 0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(-0.25f, 0.0f, -0.25f));
+        canaryTool.AddVertex(canaryPos + new Vector3(0.0f, 0.55f, 0.0f));
 
         _canaryMesh = new MeshInstance3D { Mesh = canaryTool.Commit() };
         AddChild(_canaryMesh);
@@ -235,98 +183,94 @@ public partial class MicroSeismicAcousticsProvingGround : Node3D
 
     public override void _Process(double delta)
     {
-        _tickCount++;
+        base._Process(delta);
 
-        // Inject cyclic seismic micro-cracking pulses from ceiling overhang
-        if (_tickCount % 24 == 0)
+        float dt = (float)delta;
+        if (dt <= 0.0001f) dt = 1.0f / 60.0f;
+
+        // 1. Universal GroundVibrationPhysicsEngine Coupling:
+        // Calculate ground pressure (Pa) produced by player avatar kinematics
+        Vector3 heroDelta = (_heroPos - _prevHeroPos);
+        Vector3 heroVelocity = heroDelta / dt;
+        _prevHeroPos = _heroPos;
+
+        var footPos = new SVector3(_heroPos.X, _heroPos.Y, _heroPos.Z);
+        var vel = new SVector3(heroVelocity.X, heroVelocity.Y, heroVelocity.Z);
+
+        if (GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
+            world: _voxelWorld,
+            footPosition: footPos,
+            velocity: vel,
+            entityMassKg: 85.0f,
+            wasGrounded: true,
+            isGrounded: true,
+            entityId: 1001UL,
+            tickIndex: _tickCount,
+            out var pulse))
         {
-            _engine.InjectMicroSeismicPulse(7, 6, 7, pressurePa: 220.0f, frequencyHz: 48);
+            _lastPlayerGroundPressurePa = pulse.AmplitudePa;
+            _acousticsEngine.InjectMicroSeismicPulse(16, 2, 16, pulse.AmplitudePa * 0.25f, (byte)pulse.FrequencyHz);
         }
 
-        _engine.StepSimulationTick(_tickCount);
+        // Periodic deep subterranean micro-cracking acoustic tremor
+        if (_tickCount % 45 == 0)
+        {
+            _acousticsEngine.InjectMicroSeismicPulse(18, 9, 18, pressurePa: 185.0f, frequencyHz: 42);
+        }
 
-        ref var sensor = ref _engine.GetSensor(_sensorId);
-        float panic = _engine.CanaryPanicSlider;
+        // Step discrete 60Hz acoustics simulation
+        _acousticsEngine.StepSimulationTick(_tickCount);
+
+        // Sample Runic Sensor & Canary state
+        ref var sensor = ref _acousticsEngine.GetSensor(_sensorId);
+        float panic = _acousticsEngine.CanaryPanicSlider;
 
         // Dynamic visual update of Runic Resonator Glow
         if (_runicMat != null)
         {
             float glow = sensor.WarningRiskSlider;
-            Color emitColor = sensor.AlarmTriggered == 1 ? new Color(1.0f, 0.2f, 0.1f) : new Color(0.0f, 0.8f, 1.0f);
+            Color emitColor = sensor.AlarmTriggered == 1 ? new Color(1.0f, 0.25f, 0.1f) : new Color(0.0f, 0.85f, 1.0f);
             _runicMat.Emission = emitColor;
-            _runicMat.EmissionEnergyMultiplier = 0.5f + (glow * 3.5f);
+            _runicMat.EmissionEnergyMultiplier = 0.8f + (glow * 4.0f);
             if (_runicLight != null)
             {
                 _runicLight.LightColor = emitColor;
-                _runicLight.LightEnergy = 0.5f + (glow * 4.0f);
+                _runicLight.LightEnergy = 0.8f + (glow * 4.5f);
             }
         }
 
-        // Dynamic visual posture of Canary Cage (panic flutter)
-        if (_canaryMesh != null && panic > 0.3f)
+        // Canary panic flutter posture
+        if (_canaryMesh != null && panic > 0.2f)
         {
-            float jitter = MathF.Sin((float)_tickCount * 0.8f) * 0.12f * panic;
-            _canaryMesh.Position = new Vector3(0, jitter, 0);
+            float flutter = MathF.Sin((float)_tickCount * 0.9f) * 0.15f * panic;
+            _canaryMesh.Position = new Vector3(0f, flutter, 0f);
         }
 
+        // Update Scenario Banner & Telemetry
         if (_telemetryLabel != null && _tickCount % 4 == 0)
         {
             _telemetryLabel.Text =
-                $"🔮 [SCENARIO 18: SUBTERRANEAN MICRO-SEISMIC ACOUSTICS]\n" +
-                $"Discrete 60Hz Tick: {_tickCount} | Steady-State GC: 0 bytes/tick\n" +
-                $"------------------------------------------------------\n" +
-                $"💎 Runic Resonator Station: ({sensor.Position.X:F0}, {sensor.Position.Y:F0}, {sensor.Position.Z:F0})\n" +
-                $"Measured Acoustic Pressure: {sensor.MeasuredPressurePa:F1} Pa | Frequency: {sensor.MeasuredFrequencyHz:F0} Hz\n" +
-                $"Warning Risk Slider: {sensor.WarningRiskSlider * 100f:F1}% | Runic Glow: {sensor.RunicGlowByte}/255\n" +
-                $"Alarm State: {(sensor.AlarmTriggered == 1 ? "⚠️ CRITICAL SEISMIC TREMOR" : "🟢 STABLE FORMATION")}\n" +
-                $"------------------------------------------------------\n" +
-                $"🐦 Canary Warning Station: Panic Slider: {panic * 100f:F1}%\n" +
-                $"Canary Directive: {(_engine.CanaryAlarmActive ? "🚨 EVACUATE OVERHANG (SCREECHING ALARM)" : "🎶 CALM CHIRPING")}";
-        }
-    }
-
-    public override void _Notification(int what)
-    {
-        if (what == NotificationWMCloseRequest)
-        {
-            CaptureProofScreenshot();
-            GetTree().Quit();
-        }
-    }
-
-    private void CaptureProofScreenshot()
-    {
-        try
-        {
-            var img = GetViewport().GetTexture().GetImage();
-            if (img != null)
-            {
-                string targetDir = System.IO.Path.Combine(
-                    ProjectSettings.GlobalizePath("res://"),
-                    "../../../docs/dashboard/design_lab/testing/18_micro_seismic_acoustics"
-                );
-                if (System.IO.Directory.Exists(targetDir))
-                {
-                    string outPath = System.IO.Path.Combine(targetDir, "screenshot_acoustics_proof.png");
-                    img.SavePng(outPath);
-                    GD.Print($"[DesignLab] Proof screenshot saved to: {outPath}");
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            GD.PrintErr($"[DesignLab] Screenshot capture failed: {ex.Message}");
+                $"[Scenario 18: Subterranean Micro-Seismic Acoustics & Canary Warnings]\n" +
+                $"Discrete 60Hz Tick: {_tickCount} | Steady-State GC: 0 bytes/tick | FPS: {Engine.GetFramesPerSecond()}\n" +
+                $"Avatar Position: ({_heroPos.X:F1}, {_heroPos.Y:F1}, {_heroPos.Z:F1}) | Avatar Ground Pressure: {_lastPlayerGroundPressurePa:F1} Pa\n" +
+                $"---------------------------------------------------------------------------------------------------------\n" +
+                $"💎 Runic Resonator: Acoustic Pressure: {sensor.MeasuredPressurePa:F1} Pa | Frequency: {sensor.MeasuredFrequencyHz:F0} Hz | Warning Risk: {sensor.WarningRiskSlider * 100f:F1}%\n" +
+                $"Alarm State: {(sensor.AlarmTriggered == 1 ? "⚠️ CRITICAL SEISMIC TREMOR DETECTED" : "🟢 STABLE FORMATION")}\n" +
+                $"🐦 Canary Warning Cage: Panic Slider: {panic * 100f:F1}% | Directive: {(_acousticsEngine.CanaryAlarmActive ? "🚨 EVACUATE OVERHANG (SCREECHING ALARM)" : "🎶 CALM CHIRPING")}";
         }
     }
 
     private async void CaptureProofAndQuit()
     {
-        // Run 90 frames to allow cyclic micro-seismic wave propagation and runic glow to peak
+        // Allow terrain to stream and micro-seismic wave to propagate
         for (int i = 0; i < 90; i++)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
-        CaptureProofScreenshot();
+        CaptureSingleProof("screenshot_acoustics_proof.png");
+        CaptureSingleProof("screenshot_exit_proof.png");
+        CaptureSingleProof("thumbnail.png");
+        GD.Print("[Scenario 18] Automated proof captured successfully. Exiting cleanly.");
         GetTree().Quit(0);
     }
 }

@@ -23,7 +23,7 @@ namespace Chimera.LabSandbox.Scenes;
 /// </summary>
 public partial class InfiniteSeedLabWorld : Node3D
 {
-    [Export] public ulong InitialSeed { get; set; } = 1337UL;
+    [Export] public ulong InitialSeed { get; set; } = 4608385116701242168UL; // Canonical Universal Seed: "237483ft5v57684"
     [Export] public int RenderDistance { get; set; } = 6; // 6 chunks = 96m radius, 128m unload
     [Export] public int MaxChunkLoadsPerTick { get; set; } = 3;
     [Export] public string ScenarioName { get; set; } = "15_macro_geometry";
@@ -362,6 +362,25 @@ public partial class InfiniteSeedLabWorld : Node3D
             }
             RemeshWorldRegion(cx - 10, baseSurfY - 6, cz - 22, cx + 10, baseSurfY + 6, cz - 4);
         }
+        else if (id is "18" or "18_micro_seismic_acoustics" or "18_acoustics")
+        {
+            // Scenario 18: Build Dwarven Runic Resonator Station and Canary Hazard Warning Station in Canyon Spillway
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                for (int dz = -2; dz <= 2; dz++)
+                {
+                    _voxelWorld.SetVoxel(cx + dx, baseSurfY - 1, cz - 8 + dz, Voxel.CreateSolid(MaterialId.RockGranite));
+                }
+            }
+            // Runic pillar at (cx - 1, baseSurfY, cz - 8)
+            _voxelWorld.SetVoxel(cx - 1, baseSurfY, cz - 8, Voxel.CreateSolid(MaterialId.RockGranite));
+            _voxelWorld.SetVoxel(cx - 1, baseSurfY + 1, cz - 8, Voxel.CreateSolid(MaterialId.OreNativeGold, bioluminescence: 255));
+            // Canary perch at (cx + 1, baseSurfY, cz - 8)
+            _voxelWorld.SetVoxel(cx + 1, baseSurfY, cz - 8, Voxel.CreateSolid(MaterialId.WoodOak));
+            _voxelWorld.SetVoxel(cx + 1, baseSurfY + 1, cz - 8, Voxel.CreateSolid(MaterialId.WoodOak, bioluminescence: 180));
+            RemeshWorldRegion(cx - 4, baseSurfY - 2, cz - 12, cx + 4, baseSurfY + 4, cz - 4);
+            GD.Print("[InfiniteSeedLabWorld] Runic Resonator & Canary Hazard Stations constructed in Canyon Spillway!");
+        }
     }
 
     /// <summary>
@@ -517,6 +536,24 @@ public partial class InfiniteSeedLabWorld : Node3D
     {
         PopulateChunkVoxels(coord);
         RemeshChunk(coord);
+
+        // Law IV & Law V: Continuous chunk boundary remesh invariant.
+        // When coord is newly populated, adjacent resident neighbors that previously meshed against unloaded void
+        // must be remeshed so boundary faces are seamlessly culled or exposed without requiring manual voxel edits.
+        RemeshNeighborIfActive(coord.Step(-1, 0, 0));
+        RemeshNeighborIfActive(coord.Step(1, 0, 0));
+        RemeshNeighborIfActive(coord.Step(0, -1, 0));
+        RemeshNeighborIfActive(coord.Step(0, 1, 0));
+        RemeshNeighborIfActive(coord.Step(0, 0, -1));
+        RemeshNeighborIfActive(coord.Step(0, 0, 1));
+    }
+
+    private void RemeshNeighborIfActive(ChunkCoord neighborCoord)
+    {
+        if (_activeChunkNodes.ContainsKey(neighborCoord))
+        {
+            RemeshChunk(neighborCoord);
+        }
     }
 
     private void PopulateChunkVoxels(ChunkCoord coord)
@@ -996,6 +1033,7 @@ public partial class InfiniteSeedLabWorld : Node3D
         "11" or "11_sliders" => "11_continuous_voxel_sliders",
         "12" or "12_geyser" => "12_geothermal_geyser",
         "14" or "14_splats" => "14_gaussian_splat_asset_studio",
+        "18" or "18_micro_seismic_acoustics" or "18_acoustics" => "18_micro_seismic_acoustics",
         _ => "15_procedural_macro_geometry"
     };
 
@@ -1014,7 +1052,8 @@ public partial class InfiniteSeedLabWorld : Node3D
         "11" or "11_sliders" => (new Vector3(0f, 65f, 0f), 0.0f, -0.28f, "Continuous Voxel Sliders: Moisture Sheen, Turf Wear & Gravel Bed"),
         "12" or "12_geyser" => (new Vector3(152f, -28f, -136f), 0.6f, -0.28f, "High-Pressure Geothermal Geyser & Subterranean Aquifer"),
         "14" or "14_splats" => (new Vector3(0f, 65f, 0f), 0.0f, -0.26f, "Master 50-Item Arsenal & 3D Gaussian Splats on Micro-Voxels"),
-        _ => (new Vector3(0f, 65f, 0f), 0.0f, -0.28f, "Continental Macro-Geometry & Fluvial Incision")
+        "18" or "18_micro_seismic_acoustics" or "18_acoustics" => (new Vector3(79f, 44f, -43f), 0.45f, -0.22f, "Subterranean Micro-Seismic Acoustics & Canary Warnings (Mountain Lake Canyon Spillway)"),
+        _ => (new Vector3(79f, 44f, -43f), 0.45f, -0.22f, "Universal Landmark Hub: Grand Mountain Lake & Canyon Spillway (Seed 237483ft5v57684)")
     };
 
     private static string ResolveTestingFolder(string folder)
@@ -1093,6 +1132,10 @@ public partial class InfiniteSeedLabWorld : Node3D
                     CaptureViewportToFile(System.IO.Path.Combine(targetDir, "screenshot_troglodytes_manual.png"));
                     CaptureViewportToFile(System.IO.Path.Combine(targetDir, "screenshot_troglodytes_04_realworld_cavern.png"));
                     CaptureViewportToFile(System.IO.Path.Combine(targetDir, "screenshot_troglodytes_05_procedural_lake.png"));
+                }
+                else if (_activeScenarioId is "18" or "18_micro_seismic_acoustics" or "18_acoustics")
+                {
+                    CaptureViewportToFile(System.IO.Path.Combine(targetDir, "screenshot_acoustics_proof.png"));
                 }
 
                 GD.Print($"[DesignLab] Infinite-Seed Automated Proof Harvester completed for {_activeScenarioId} in {folder}!");
