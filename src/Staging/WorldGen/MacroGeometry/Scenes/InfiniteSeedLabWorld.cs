@@ -139,24 +139,41 @@ public partial class InfiniteSeedLabWorld : Node3D
             CullMode = BaseMaterial3D.CullModeEnum.Disabled
         };
 
-        // 3. Setup Sun & Ambient Lighting
+        // 3. Setup Sun & Ambient Lighting with Atmospheric Procedural Sky
         _sunLight = new DirectionalLight3D
         {
             RotationDegrees = new Vector3(-52, 42, 0),
-            LightColor = new Color(1.0f, 0.96f, 0.90f),
-            LightEnergy = 1.35f,
+            LightColor = new Color(1.0f, 0.97f, 0.92f),
+            LightEnergy = 1.4f,
             ShadowEnabled = true
         };
         AddChild(_sunLight);
 
-        var env = new Godot.Environment
+        var env = new Godot.Environment();
+        var sky = new Sky();
+        var skyMaterial = new ProceduralSkyMaterial
         {
-            BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.12f, 0.16f, 0.24f),
-            AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color(0.40f, 0.44f, 0.52f),
-            AmbientLightEnergy = 0.85f
+            SkyTopColor = new Color(0.32f, 0.52f, 0.82f),
+            SkyHorizonColor = new Color(0.72f, 0.82f, 0.92f),
+            GroundBottomColor = new Color(0.38f, 0.46f, 0.54f),
+            GroundHorizonColor = new Color(0.68f, 0.78f, 0.88f),
+            SunAngleMax = 30.0f
         };
+        sky.SkyMaterial = skyMaterial;
+        env.BackgroundMode = Godot.Environment.BGMode.Sky;
+        env.Sky = sky;
+        env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
+        env.AmbientLightColor = new Color(0.85f, 0.90f, 0.98f);
+        env.AmbientLightEnergy = 0.45f;
+        env.TonemapMode = Godot.Environment.ToneMapper.Aces;
+        env.SsaoEnabled = true;
+
+        // Atmospheric Distance Fog (Natural Mountain Haze replacing the void without washing out terrain albedo)
+        env.FogEnabled = true;
+        env.FogLightColor = new Color(0.68f, 0.78f, 0.88f);
+        env.FogDensity = 0.0012f;
+        env.FogSkyAffect = 0.25f;
+
         AddChild(new WorldEnvironment { Environment = env });
 
         // 4. Setup Camera & Viewport
@@ -204,22 +221,22 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         _telemetryLabel = new Label
         {
-            Position = new Vector2(24, 20),
+            Position = new Vector2(24, 16),
             Modulate = new Color(0.95f, 0.98f, 1.0f)
         };
         _hudLayer.AddChild(_telemetryLabel);
 
         _scenarioBannerLabel = new Label
         {
-            Position = new Vector2(24, 172),
+            Position = new Vector2(24, 215),
             Modulate = new Color(1.0f, 0.85f, 0.35f)
         };
         _hudLayer.AddChild(_scenarioBannerLabel);
 
         _controlsLabel = new Label
         {
-            Position = new Vector2(24, 204),
-            Modulate = new Color(0.75f, 0.88f, 0.95f),
+            Position = new Vector2(24, 460),
+            Modulate = new Color(0.70f, 0.82f, 0.92f, 0.90f),
             Text =
                 "[Click Viewport] Capture Mouse Look | [ESC] Release\n" +
                 "[WASD] Fly/Walk Across Horizon | [Space / Ctrl] Elevate / Descend | [Shift] Sprint Boost\n" +
@@ -232,7 +249,7 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         _hotbarLabel = new Label
         {
-            Position = new Vector2(24, 356),
+            Position = new Vector2(24, 610),
             Modulate = new Color(0.4f, 1.0f, 0.7f),
             Text = GetHotbarString()
         };
@@ -267,7 +284,7 @@ public partial class InfiniteSeedLabWorld : Node3D
         _activeScenarioId = id;
         var (spawn, yaw, pitch, desc) = GetScenarioSpawn(id);
         float surfY = MathF.Max(_generator.NoiseEngine.SampleTerrainAt(spawn.X, spawn.Z).SurfaceElevation, 40.0f);
-        spawn.Y = surfY + 4.5f;
+        spawn.Y = surfY + 2.0f;
 
         _heroPos = spawn;
         _camRotation = new Vector2(pitch, yaw);
@@ -364,22 +381,25 @@ public partial class InfiniteSeedLabWorld : Node3D
         }
         else if (id is "18" or "18_micro_seismic_acoustics" or "18_acoustics")
         {
-            // Scenario 18: Build Dwarven Runic Resonator Station and Canary Hazard Warning Station in Canyon Spillway
-            for (int dx = -2; dx <= 2; dx++)
-            {
-                for (int dz = -2; dz <= 2; dz++)
-                {
-                    _voxelWorld.SetVoxel(cx + dx, baseSurfY - 1, cz - 8 + dz, Voxel.CreateSolid(MaterialId.RockGranite));
-                }
-            }
-            // Runic pillar at (cx - 1, baseSurfY, cz - 8)
-            _voxelWorld.SetVoxel(cx - 1, baseSurfY, cz - 8, Voxel.CreateSolid(MaterialId.RockGranite));
-            _voxelWorld.SetVoxel(cx - 1, baseSurfY + 1, cz - 8, Voxel.CreateSolid(MaterialId.OreNativeGold, bioluminescence: 255));
-            // Canary perch at (cx + 1, baseSurfY, cz - 8)
-            _voxelWorld.SetVoxel(cx + 1, baseSurfY, cz - 8, Voxel.CreateSolid(MaterialId.WoodOak));
-            _voxelWorld.SetVoxel(cx + 1, baseSurfY + 1, cz - 8, Voxel.CreateSolid(MaterialId.WoodOak, bioluminescence: 180));
-            RemeshWorldRegion(cx - 4, baseSurfY - 2, cz - 12, cx + 4, baseSurfY + 4, cz - 4);
-            GD.Print("[InfiniteSeedLabWorld] Runic Resonator & Canary Hazard Stations constructed in Canyon Spillway!");
+            // Scenario 18: Place carved Dwarven Runic Resonator & Canary Perch 7m ahead along canyon vista
+            int rx = cx - 5;
+            int rz = cz - 6;
+            int ry = (int)MathF.Floor(_generator.NoiseEngine.SampleTerrainAt(rx, rz).SurfaceElevation);
+
+            // Carved Runic Obelisk: Granite base, glowing native gold runic core, basalt cap
+            _voxelWorld.SetVoxel(rx, ry, rz, Voxel.CreateSolid(MaterialId.RockGranite));
+            _voxelWorld.SetVoxel(rx, ry + 1, rz, Voxel.CreateSolid(MaterialId.OreNativeGold, bioluminescence: 255));
+            _voxelWorld.SetVoxel(rx, ry + 2, rz, Voxel.CreateSolid(MaterialId.RockBasalt));
+
+            // Canary Warning Perch: Oak timber post with bioluminescent spore cap indicator
+            int kx = rx + 3;
+            int kz = rz;
+            int ky = (int)MathF.Floor(_generator.NoiseEngine.SampleTerrainAt(kx, kz).SurfaceElevation);
+            _voxelWorld.SetVoxel(kx, ky, kz, Voxel.CreateSolid(MaterialId.WoodOak));
+            _voxelWorld.SetVoxel(kx, ky + 1, kz, Voxel.CreateSolid(MaterialId.FloraSporeCap, bioluminescence: 200));
+
+            RemeshWorldRegion(Math.Min(rx, kx) - 2, Math.Min(ry, ky) - 2, Math.Min(rz, kz) - 2, Math.Max(rx, kx) + 2, Math.Max(ry, ky) + 4, Math.Max(rz, kz) + 2);
+            GD.Print("[InfiniteSeedLabWorld] Authentic carved Runic Resonator & Canary Perch integrated into terrain!");
         }
     }
 
@@ -441,6 +461,12 @@ public partial class InfiniteSeedLabWorld : Node3D
     {
         if (_placementPreviewBox == null || _camera == null || _voxelWorld == null)
             return;
+
+        if (_autoCaptureMode && _placementPreviewBox != null)
+        {
+            _placementPreviewBox.Visible = false;
+            return;
+        }
 
         Vector3 camPos = _camera.GlobalPosition;
         Vector3 camDir = -_camera.GlobalTransform.Basis.Z.Normalized();
@@ -1052,7 +1078,7 @@ public partial class InfiniteSeedLabWorld : Node3D
         "11" or "11_sliders" => (new Vector3(0f, 65f, 0f), 0.0f, -0.28f, "Continuous Voxel Sliders: Moisture Sheen, Turf Wear & Gravel Bed"),
         "12" or "12_geyser" => (new Vector3(152f, -28f, -136f), 0.6f, -0.28f, "High-Pressure Geothermal Geyser & Subterranean Aquifer"),
         "14" or "14_splats" => (new Vector3(0f, 65f, 0f), 0.0f, -0.26f, "Master 50-Item Arsenal & 3D Gaussian Splats on Micro-Voxels"),
-        "18" or "18_micro_seismic_acoustics" or "18_acoustics" => (new Vector3(79f, 44f, -43f), 0.45f, -0.22f, "Subterranean Micro-Seismic Acoustics & Canary Warnings (Mountain Lake Canyon Spillway)"),
+        "18" or "18_micro_seismic_acoustics" or "18_acoustics" => (new Vector3(79f, 44f, -43f), -2.1f, -0.06f, "Subterranean Micro-Seismic Acoustics & Canary Warnings (Mountain Lake Canyon Spillway)"),
         _ => (new Vector3(79f, 44f, -43f), 0.45f, -0.22f, "Universal Landmark Hub: Grand Mountain Lake & Canyon Spillway (Seed 237483ft5v57684)")
     };
 
