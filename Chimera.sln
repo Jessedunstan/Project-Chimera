@@ -59,6 +59,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.MinecartRai
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.HypergraphGenetics", "src\Staging\HypergraphGenetics\Chimera.Staging.HypergraphGenetics.csproj", "{40F68463-09C1-4BF4-816C-2A94E169027F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.GranularMechanics", "src\Staging\GranularMechanics\Chimera.Staging.GranularMechanics.csproj", "{86D474A3-4881-4DF6-B23D-F18FC5FC42D7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.DualContouring", "src\Staging\DualContouring\Chimera.Staging.DualContouring.csproj", "{9A47295C-A444-4479-8770-DD9E5681B186}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.ProceduralInteriors", "src\Staging\ProceduralInteriors\Chimera.Staging.ProceduralInteriors.csproj", "{96274161-57B8-47B6-8973-F0924A13D46C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -164,6 +170,18 @@ Global
 		{40F68463-09C1-4BF4-816C-2A94E169027F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{40F68463-09C1-4BF4-816C-2A94E169027F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{40F68463-09C1-4BF4-816C-2A94E169027F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{86D474A3-4881-4DF6-B23D-F18FC5FC42D7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{86D474A3-4881-4DF6-B23D-F18FC5FC42D7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{86D474A3-4881-4DF6-B23D-F18FC5FC42D7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{86D474A3-4881-4DF6-B23D-F18FC5FC42D7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9A47295C-A444-4479-8770-DD9E5681B186}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9A47295C-A444-4479-8770-DD9E5681B186}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9A47295C-A444-4479-8770-DD9E5681B186}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9A47295C-A444-4479-8770-DD9E5681B186}.Release|Any CPU.Build.0 = Release|Any CPU
+		{96274161-57B8-47B6-8973-F0924A13D46C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{96274161-57B8-47B6-8973-F0924A13D46C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{96274161-57B8-47B6-8973-F0924A13D46C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{96274161-57B8-47B6-8973-F0924A13D46C}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F2D182FC-9367-4DD1-936B-9E007D67BE57} = {903728D5-C415-4663-8C57-4A5B73A71836}
@@ -191,5 +209,8 @@ Global
 		{8D1D2C24-88D2-4875-A5ED-8C009D31564E} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{81E07A86-1774-4BDE-A9F0-537C5FAD07D3} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{40F68463-09C1-4BF4-816C-2A94E169027F} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{86D474A3-4881-4DF6-B23D-F18FC5FC42D7} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{9A47295C-A444-4479-8770-DD9E5681B186} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{96274161-57B8-47B6-8973-F0924A13D46C} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 	EndGlobalSection
 EndGlobal
