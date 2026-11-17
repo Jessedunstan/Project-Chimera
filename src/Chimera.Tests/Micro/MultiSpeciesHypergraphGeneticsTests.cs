@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
@@ -192,5 +193,109 @@ public class MultiSpeciesHypergraphGeneticsTests
         // Natural selection favors climbing grip and metabolic efficiency in this cavern
         Assert.True(endGrip > initGrip * 0.95f);
         Assert.True(sim.SimulationTick == 30);
+    }
+
+    [Fact]
+    public void MultiSpeciesSensoryPerceptionEngine_Troglodyte_SensesSeismicVibrationsInTotalDarkness()
+    {
+        var troglodyte = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 101UL);
+        var world = new VoxelWorld();
+
+        Vector3 observerPos = new Vector3(0, 10, 0);
+        Vector3 observerForward = new Vector3(0, 0, 1);
+        Vector3 targetPos = new Vector3(0, 10, 6); // 6m away
+
+        // In pitch black cavern (ambientLight = 0.0f)
+        var reading = MultiSpeciesSensoryPerceptionEngine.EvaluatePerception(
+            world,
+            troglodyte,
+            observerPos,
+            observerForward,
+            targetPos,
+            targetLoudnessPa: 8.0f,
+            targetTemperatureK: 310.0f,
+            ambientLightLevel: 0.0f);
+
+        Assert.Equal(1, reading.TargetDetected);
+        Assert.Equal(2, reading.DominantModality); // 2 = Seismic / Acoustic Vibration
+        Assert.True(reading.SeismicVibrationStrength > 0.4f);
+        Assert.Equal(0.0f, reading.VisualPerceptionStrength);
+    }
+
+    [Fact]
+    public void MultiSpeciesSensoryPerceptionEngine_SubterraneanLizard_SensesInfraredPlumeInPitchBlack()
+    {
+        var lizard = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.SubterraneanLizard, 202UL);
+        var world = new VoxelWorld();
+
+        Vector3 observerPos = new Vector3(0, 5, 0);
+        Vector3 observerForward = new Vector3(1, 0, 0);
+        Vector3 warmPreyPos = new Vector3(5, 5, 0); // 5m away
+
+        var reading = MultiSpeciesSensoryPerceptionEngine.EvaluatePerception(
+            world,
+            lizard,
+            observerPos,
+            observerForward,
+            warmPreyPos,
+            targetLoudnessPa: 0.01f, // Silent target
+            targetTemperatureK: 320.0f, // Warm mammal / dwarf body
+            ambientLightLevel: 0.0f);
+
+        Assert.Equal(1, reading.TargetDetected);
+        Assert.Equal(3, reading.DominantModality); // 3 = Infrared Thermal Pit
+        Assert.True(reading.InfraredThermalStrength > 0.4f);
+    }
+
+    [Fact]
+    public void MultiSpeciesSensoryPerceptionEngine_Elf_SensesViaHypertrophicAuditoryConchs()
+    {
+        var elf = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Elf, 303UL);
+        var world = new VoxelWorld();
+
+        Vector3 observerPos = new Vector3(0, 20, 0);
+        Vector3 observerForward = new Vector3(0, 0, 1);
+        Vector3 targetPos = new Vector3(0, 20, 10);
+
+        var reading = MultiSpeciesSensoryPerceptionEngine.EvaluatePerception(
+            world,
+            elf,
+            observerPos,
+            observerForward,
+            targetPos,
+            targetLoudnessPa: 0.05f,
+            targetTemperatureK: 295.0f,
+            ambientLightLevel: 0.0f);
+
+        Assert.Equal(1, reading.TargetDetected);
+        Assert.Equal(4, reading.DominantModality); // 4 = Echolocation
+        Assert.True(reading.EcholocationClarity > 0.3f);
+    }
+
+    [Fact]
+    public void MultiSpeciesSensoryPerceptionEngine_MustBeZeroGcAlloc()
+    {
+        var troglodyte = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 404UL);
+        var world = new VoxelWorld();
+        Vector3 observerPos = new Vector3(0, 10, 0);
+        Vector3 observerForward = new Vector3(0, 0, 1);
+        Vector3 targetPos = new Vector3(0, 10, 5);
+
+        // Warmup JIT
+        MultiSpeciesSensoryPerceptionEngine.EvaluatePerception(world, troglodyte, observerPos, observerForward, targetPos);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            MultiSpeciesSensoryPerceptionEngine.EvaluatePerception(world, troglodyte, observerPos, observerForward, targetPos, 5.0f, 310.0f, 0.1f);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, afterAlloc - beforeAlloc);
     }
 }
