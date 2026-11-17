@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 55
-- **Processed by SKILL UP OPTIMIZATION:** 55
+- **Total Cataloged Incidents:** 56
+- **Processed by SKILL UP OPTIMIZATION:** 56
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 33 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban)
+- **Active Invariants Enacted:** 34 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII])
 
 ---
 
@@ -1751,6 +1751,38 @@
    - Wired all menu buttons through `GameManager.LaunchScenario()`, launching the real infinite streaming world.
 4. **Automated Architectural Enforcement:**
    - Added automated tests in `ContractsAndArchitectureTests.cs` forbidding synthetic bounding box wall checks (`Math.Abs(x) == 16`) in presentation scenes.
+
+### Incident #056: Presentation Blind Handoff & Lab Testbed Visual Degradation — The Zero-Blind-Handoff Mandate [Law XII]
+- **Date & Timestamp:** 2026-11-18T02:40:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay) / Design Lab Visual Pipeline
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-xii #presentation-eye-verification #zero-blind-handoff #anti-shortcut #infinite-seed-parity #shader-materials #dual-surface-rendering
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The 'Headless / Test-Only Green' Illusion:**
+   - When `InfiniteSeedLabWorld.cs` was introduced as the universal runner for all 20 Design Lab scenarios, developers wrote a temporary local helper `BuildGodotArrayMesh` using a flat `StandardMaterial3D` with vertex colors only.
+   - All unit tests passed (`dotnet test Chimera.sln` was 100% green), so agents assumed the presentation was complete without actually launching the window and checking the rendered output with their own eyes.
+   - Consequently, the terrain rendered as flat, solid, untextured, washed-out lime-green and tan blocks, while fluids rendered as opaque sky-blue boxes, completely stripping away the production shaders, ACES tonemapping, SSAO, procedural sky, and PBR stratigraphy.
+2. **The User's Frustration & Direct Intervention:**
+   - The user repeatedly observed the labs looking flat, primitive, and washed-out, questioning why the game looked like a 1990s CAD blockout despite endless reports of green tests and shader implementations.
+   - The user explicitly mandated: *"Always check with your own eyes anything and everything that has to do with the presentation layer. Take a screenshot before you ask me to look. There are no shortcuts in making this game."*
+
+#### B. Key Lessons Learned
+1. **Presentation Cannot Be Verified by Unit Tests Alone:**
+   - C# compilation and xUnit test suites cannot verify optical aesthetics, tonemapping curve balance, shadow split quality, or shader texture coordinate bindings.
+   - Presentation work MUST be verified visually on actual GPU framebuffers.
+2. **Zero-Blind-Handoff Invariant (Law XII):**
+   - No agent may declare presentation work done, claim a visual bug is fixed, or invite the user to look without FIRST rendering the scene on hardware/console, capturing a fresh proof screenshot, and directly inspecting the visual image via multimodal tools (`read_file`).
+3. **No-Shortcut Testbed Parity:**
+   - Testbeds and proving grounds (`InfiniteSeedLabWorld.cs`) must NEVER invent cut-down or naive mockups. They must replicate production presentation (`MainWorld.cs`) with 100% shader, lighting, tonemapping, and material fidelity.
+
+#### C. Permanent Prevention System Enacted
+1. **Law XII Codified in `AGENTS.md`:**
+   - Formally enacted **Law XII (Zero-Blind-Handoff & Presentation Eye-Verification Mandate)** across all chats.
+2. **InfiniteSeedLabWorld Upgraded to Production Parity:**
+   - Bound `VoxelChunkNode`, `voxel_stratigraphy.gdshader`, `voxel_fluid.gdshader`, `ProceduralSkyMaterial`, ACES tonemapping, SSAO, and 4-split cascaded directional shadows.
+3. **Automated Architectural Enforcement:**
+   - Added architectural regression test in `ContractsAndArchitectureTests.cs` verifying that presentation scenes use production shader materials and dual-surface chunk nodes rather than flat vertex-color fallbacks.
 
 
 

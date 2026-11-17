@@ -405,4 +405,129 @@ public class MultiSpeciesHypergraphGeneticsTests
 
         Assert.False(inAir);
     }
+
+    [Fact]
+    public void EpigeneticState_And_AtavisticGenomeState_MustBeUnmanaged32Bytes()
+    {
+        Assert.Equal(32, Marshal.SizeOf<EpigeneticState>());
+        Assert.Equal(32, Marshal.SizeOf<AtavisticGenomeState>());
+    }
+
+    [Fact]
+    public void PleiotropicCouplingTensor_Mutate_ModulatesStiffnessAndRigidity()
+    {
+        var baseline = PleiotropicCouplingTensor.CreateForSpecies(SpeciesArchetype.Troglodyte);
+        float baselineRigidity = baseline.GetRigidityScalar();
+
+        var mutated = PleiotropicCouplingTensor.Mutate(baseline, driftRate: 0.15f, rngSeed: 7777UL);
+
+        Assert.NotEqual(baseline.C00, mutated.C00);
+        Assert.True(mutated.C00 > 0.0f);
+        Assert.True(mutated.GetRigidityScalar() > 0.0f && mutated.GetRigidityScalar() <= 1.0f);
+
+        // Test coupling pull force evaluation
+        baseline.EvaluateCouplingPulls(1.0f, 0.0f, 0.0f, 0.0f, out float p0, out float p1, out float p2, out float p3);
+        Assert.Equal(baseline.C00, p0);
+        Assert.Equal(baseline.C01, p1);
+    }
+
+    [Fact]
+    public void Epigenetics_StepExposure_AccumulatesStressAndModulatesMasks()
+    {
+        var epi = EpigeneticState.CreateDefault();
+        Assert.Equal(0.0f, epi.RadiationDoseGray);
+        Assert.Equal(0.0f, epi.ChronicStressIndex);
+
+        // Subject organism to high subterranean radiation (5 Gy/s) and spore plume for 10 seconds
+        for (int i = 0; i < 10; i++)
+        {
+            epi.StepExposure(
+                ambientRadiationGrayPerSec: 5.0f,
+                ambientSporeDensity: 0.85f,
+                ambientTempDeltaK: 35.0f,
+                ambientPressureAtm: 12.0f,
+                dtSeconds: 1.0f);
+        }
+
+        Assert.True(epi.RadiationDoseGray >= 50.0f, $"Expected Radiation >= 50 Gy, got {epi.RadiationDoseGray}");
+        Assert.True(epi.ChronicStressIndex > 0.60f, $"Expected ChronicStress > 0.60, got {epi.ChronicStressIndex}");
+
+        // High chronic stress induces histone acetylation of stress pathways (bits 16..31)
+        Assert.True((epi.HistoneAcetylationMask & 0xFFFF0000) == 0xFFFF0000);
+        // And somatic growth methylation silencing (bits 0..7)
+        Assert.True((epi.MethylationMask & 0x000000FF) == 0x000000FF);
+    }
+
+    [Fact]
+    public void AtavisticGenomeState_UnlocksAncestralPhenotypes_UnderSevereChronicStress()
+    {
+        var trog = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 1234UL);
+        var atavism = AtavisticGenomeState.CreateForSpecies(SpeciesArchetype.Troglodyte);
+        var epi = EpigeneticState.CreateDefault();
+
+        // Control: Low stress -> No atavistic resurgence
+        atavism.EvaluateAtavisticResurgence(in epi, ref trog);
+        Assert.Equal(0.0f, atavism.ExpressionIntensity);
+
+        // Chronic severe stress: radiation + environmental hostility
+        epi.RadiationDoseGray = 60.0f;
+        epi.ChronicStressIndex = 0.88f;
+
+        atavism.EvaluateAtavisticResurgence(in epi, ref trog);
+
+        Assert.True(atavism.ExpressionIntensity > 0.0f, "Atavistic penetrance must activate under severe stress");
+        // Ancestral blind ocular pit and chitinous carapace flags should be forced into the genome
+        Assert.True((trog.Morphology & MorphologicalFlags.AtrophiedBlindOcularPits) != 0);
+        Assert.True((trog.Morphology & MorphologicalFlags.SubterraneanChitinousCarapace) != 0);
+        Assert.True(trog.BoneDensity >= 1.5f, "Bone density must pull towards heavy ancestral skeleton");
+    }
+
+    [Fact]
+    public void HillBifurcation_ProducesSharpBistablePhaseSwitch()
+    {
+        float x0 = 2.0f;
+        // Below critical threshold x0
+        Assert.False(MultiSpeciesGenome.EvaluateHillBifurcation(1.7f, x0));
+        Assert.False(MultiSpeciesGenome.EvaluateHillBifurcation(1.9f, x0));
+
+        // Crossing threshold
+        Assert.True(MultiSpeciesGenome.EvaluateHillBifurcation(2.1f, x0));
+        Assert.True(MultiSpeciesGenome.EvaluateHillBifurcation(2.5f, x0));
+    }
+
+    [Fact]
+    public void Meiosis_And_EpigeneticExposure_AllocatesZeroBytesOnHeap_Across10000Iterations()
+    {
+        var parentA = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Dwarf, 111UL);
+        var parentB = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 222UL);
+        var tensor = PleiotropicCouplingTensor.CreateForSpecies(SpeciesArchetype.Dwarf);
+        var epi = EpigeneticState.CreateDefault();
+        var atavism = AtavisticGenomeState.CreateForSpecies(SpeciesArchetype.Dwarf);
+
+        // Warm up JIT
+        for (int i = 0; i < 50; i++)
+        {
+            var child = MultiSpeciesGenome.Recombine(parentA, parentB, (ulong)i);
+            tensor = PleiotropicCouplingTensor.Mutate(tensor, 0.05f, (ulong)i);
+            epi.StepExposure(1.0f, 0.2f, 5.0f, 2.0f, 0.016f);
+            atavism.EvaluateAtavisticResurgence(in epi, ref child);
+            MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref child, in epi);
+        }
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            var child = MultiSpeciesGenome.Recombine(parentA, parentB, (ulong)i);
+            tensor = PleiotropicCouplingTensor.Mutate(tensor, 0.01f, (ulong)i);
+            epi.StepExposure(0.5f, 0.1f, 2.0f, 1.5f, 0.016f);
+            atavism.EvaluateAtavisticResurgence(in epi, ref child);
+            MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref child, in epi);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long deltaAlloc = afterAlloc - beforeAlloc;
+
+        Assert.Equal(0L, deltaAlloc);
+    }
 }

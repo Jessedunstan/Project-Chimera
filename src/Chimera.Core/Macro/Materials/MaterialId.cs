@@ -91,6 +91,8 @@ public enum MaterialId : ushort
     GemEmerald = 353,
     GemAmethyst = 354,
     GemCrystal = 355, // Luminescent subterranean crystal clusters
+    GemOpal = 356, // Photonic thin-film play-of-color silica
+    GemLapisLazuli = 357, // Ultramarine lazurite matrix with brass pyrite & calcite veins
 
     // --- Organics & Fluids (400 - 450) ---
     WoodOak = 400,

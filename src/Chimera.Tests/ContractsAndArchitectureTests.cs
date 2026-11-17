@@ -1141,4 +1141,28 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             );
         }
     }
+
+    [Fact]
+    public void Architecture_PresentationTestbeds_MustUseShaderMaterialsAndDualSurfaceChunks_LawXII()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string labFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes", "InfiniteSeedLabWorld.cs");
+        Assert.True(System.IO.File.Exists(labFile), "InfiniteSeedLabWorld.cs must exist");
+
+        string content = System.IO.File.ReadAllText(labFile);
+
+        // Law XII Invariant: Must use production ShaderMaterial and VoxelChunkNode
+        Assert.Contains("ShaderMaterial _terrainMaterial", content);
+        Assert.Contains("ShaderMaterial _fluidMaterial", content);
+        Assert.Contains("Dictionary<ChunkCoord, VoxelChunkNode>", content);
+        Assert.DoesNotContain("BuildGodotArrayMesh", content);
+    }
 }

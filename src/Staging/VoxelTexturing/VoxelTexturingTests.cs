@@ -286,6 +286,9 @@ public sealed class VoxelTexturingTests
     [InlineData(MaterialId.OreNativeGold, CrystalSystemType.IsometricCubic, 0.850f, 0.0f)]
     [InlineData(MaterialId.OreMalachite, CrystalSystemType.MonoclinicBotryoidal, 0.065f, 15.0f)]
     [InlineData(MaterialId.OreCassiterite, CrystalSystemType.TetragonalPrismatic, 0.111f, 30.0f)]
+    [InlineData(MaterialId.GemOpal, CrystalSystemType.AmorphousPhotonic, 0.034f, 40.0f)]
+    [InlineData(MaterialId.RockObsidian, CrystalSystemType.AmorphousVitreous, 0.040f, 50.0f)]
+    [InlineData(MaterialId.GemLapisLazuli, CrystalSystemType.IsometricLazuritePyrite, 0.045f, 25.0f)]
     public void CrystallineFacet_ConformsToMineralCrystalSystems(
         MaterialId ore,
         CrystalSystemType expectedSystem,

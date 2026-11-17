@@ -1,7 +1,7 @@
 # Project Chimera — Always-On Agent Rules
 
 > **Unabridged Reference:** For full historical rationale, whitepapers, and extended definitions, see [docs/RULES_REFERENCE.md](docs/RULES_REFERENCE.md).
-## 0. CRITICAL CORE & 11 UNBREAKABLE LAWS
+## 0. CRITICAL CORE & 12 UNBREAKABLE LAWS
 - **Law I (Model-View Invariants):**
   - Pure C# Core: ZERO Godot or audio references in `Chimera.Core` (`System.Numerics` only).
   - Discrete 60 Hz ticks (`ulong microTickIndex`); zero variable float `deltaTime`.
@@ -42,14 +42,17 @@
   - Visible Avatar Hands & Tools: Ghost camera actions prohibited. Player/actor arms and equipped tools must be physically modeled and visibly rendered with kinematic swing/contact animation.
   - Zero Floating Damage Constants: Excavation/damage derives from physical striker parameters (mass, velocity, area, sharpness, tool material) evaluated against yield/fracture tensors via `UniversalKineticStrikerEngine`. Bare hands striking granite reflect flesh impact mechanics (high deflection, zero fracture, recoil). No magical block deletion.
 - **Law X (Voxel Asset Artistry, Pixel-Theory & Embodied Mass-Conservation Mandate):**
-  - Discrete Micro-Voxel Topology: Items/tools/entities must be sculpted from authentic discrete micro-voxels (never primitive Godot `BoxMesh`/`CylinderMesh` mockups).
-  - Pixel Art & Color Theory Discipline: Strictly enforce hue-shifted ramps (warm $+H$ highlights, cool $-H$ ambient shadows), 3:1 edge-to-plane contrast, and zero pillow-shading.
-  - Causal Mass Conservation & Sharpening: Physical tool mass derives from micro-voxel count $\times$ material density ($m = \sum V_i \rho_i$). Sharpening grinds tip voxels inward, decreasing mass while concentrating contact area $A_{\text{tip}}$ ($45\text{mm}^2 \rightarrow 12\text{mm}^2$) in `UniversalKineticStrikerEngine`.
-  - Ergonomic Viewmodel Rigging: Natural 35°–45° canted grip perspective with no-clip depth isolation. Audited by local multimodal vision models (`moondream`/`ollama`).
+  - Discrete Micro-Voxel Topology: Items/entities sculpted from discrete micro-voxels (no primitive `BoxMesh`/`CylinderMesh` mockups).
+  - Pixel Art & Color Theory: Enforce hue-shifted ramps (warm $+H$ highlights, cool $-H$ shadows), 3:1 contrast, zero pillow-shading.
+  - Causal Mass Conservation & Sharpening: Tool mass derives from micro-voxel count $\times$ density ($m = \sum V_i \rho_i$). Sharpening grinds tip voxels inward, concentrating contact area $A_{\text{tip}}$ ($45\text{mm}^2 \rightarrow 12\text{mm}^2$) in `UniversalKineticStrikerEngine`.
+  - Ergonomic Viewmodel Rigging: 35°–45° canted grip with no-clip depth isolation. Audited by local vision models (`moondream`/`ollama`).
 - **Law XI (The DF TEST — Authentic Dwarf Fortress Simulation):**
-  - Universal DF Depth: Features and creature abilities must pass the DF TEST (authentic anatomy, claws, muscle work, lung capacity).
-  - Substrate Realism: Animals cannot dig stone (granite/basalt); burrowing strictly restricted to `MaterialCategory.Soil`. Excavation requires multi-tick mechanical work with debris particles.
-  - Siphon Architecture & Zero-Box Fluid Invariant: Burrows feature inverted U-bend siphon air-traps. Hardcoded coordinate exclusion boxes (`IsInsideActiveAirPocket`) are strictly prohibited; air pockets stay dry purely through unvented solid roofs and hydrostatic equilibrium.
+  - Universal DF Depth: Features and abilities must pass the DF TEST (authentic anatomy, claws, muscle work, lung capacity).
+  - Substrate Realism: Animals cannot dig stone; burrowing restricted to `MaterialCategory.Soil`. Excavation requires multi-tick work with debris.
+  - Siphon Architecture & Zero-Box Fluid Invariant: Burrows feature inverted U-bend siphon air-traps. Hardcoded exclusion boxes (`IsInsideActiveAirPocket`) prohibited; air pockets stay dry via unvented solid roofs and hydrostatic equilibrium.
+- **Law XII (Zero-Blind-Handoff & Presentation Eye-Verification Mandate):**
+  - Always check with your own eyes: Modifying shaders, materials, meshing, lighting, or presentation requires immediate hardware execution, capturing a fresh screenshot, and directly evaluating the image with multimodal tools (`read_file`) before asking the user to review.
+  - Anti-Shortcut Invariant: Presentation testbeds (`InfiniteSeedLabWorld.cs`, etc.) must NEVER use stripped-down mockups (no fake StandardMaterial3D, no dropped UVs). They must replicate production presentation (`MainWorld.cs`) with 100% shader, lighting, tonemapping, and material fidelity.
 
 ## 1. The Canonical 3-Chat Studio Topology & Lane Ownership
 Strict **Maximum 3 Active Chats** topology (§18–19):
@@ -70,11 +73,7 @@ Strict **Maximum 3 Active Chats** topology (§18–19):
 2. **Initiate Agent Swarm**: Call `define_subagent` for ALL 9 roles in `docs/SWARM_ROSTER.md` (mandatory every boot). Confirm: "Swarm initiated: 9/9 roles defined" with role names.
 3. Verify build: Run `dotnet build Chimera.sln; dotnet test Chimera.sln` and report test counts.
 4. **Watchdog Blunder Harvest**: In any chat named `SKILL UP` or `WATCHDOG`, execute `powershell -ExecutionPolicy Bypass -File scripts/harvest_chat_blunders.ps1` to incrementally sweep recent transcripts, review `docs/PENDING_BLUNDERS_INGEST.md`, and codify lessons into ledger & tests.
-- **Toolchain:** Prefix EVERY powershell command with:
-```powershell
-$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;
-```
-- Tools live in `C:\Users\para-\chimera_tools\` (.NET 8, Godot 4.7.2 Mono, git, ollama, blockbench); UTF-8 with BOM required for all `.ps1`, `.html`, `.md`, `.json`.
+- **Toolchain:** Prefix powershell with `$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;` Tools live in `C:\Users\para-\chimera_tools\` (.NET 8, Godot 4.7.2 Mono, git, ollama, blockbench); UTF-8 with BOM required for all `.ps1`, `.html`, `.md`, `.json`.
 
 ## 3. Mandatory Reply Structure & Concurrency Protocols
 Every assistant response across ALL chats MUST follow this exact structure (§7):
@@ -112,7 +111,6 @@ Every assistant response across ALL chats MUST follow this exact structure (§7)
 - **Strict Anti-Redstone Invariant:** Redstone is permanently banned. Automation operates strictly via Dwarven Runes or mechanical hydraulics (§4, §20). When corrected or finding an error, immediately codify into `AGENTS.md`, `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`, and add automated tests in `ContractsAndArchitectureTests.cs`.
 
 ## 5. Progressive Disclosure Skill Directory
-Specialized operational runbooks live in `.agents/skills/<skill>/SKILL.md`:
+Specialized runbooks live in `.agents/skills/<skill>/SKILL.md`:
 - **Architecture & Gates:** `chimera-invariants`, `chimera-bridge-sentinel`, `chimera-benchmark-guard`, `chimera-spatial-profiler`, `chimera-structural-guard`, `chimera-chaos-fuzzer`, `chimera-prioritizer`, `chimera-visual-sentinel`.
-- **Lifecycle & Routing:** `chimera-flow`, `chimera-do-all`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`.
-- **Ideation & Excavation:** `chimera-best-way`, `chimera-assessor`, `chimera-ideator`, `chimera-researcher` (L.E.A.P.), `chimera-core-integrator`, `chimera-tactile-parity`, `chimera-sentinel`, `chimera-toolchain`, `chimera-gap-analysis`.
+- **Lifecycle & Routing:** `chimera-flow`, `chimera-do-all`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`, `chimera-best-way`, `chimera-assessor`, `chimera-ideator`, `chimera-researcher`, `chimera-core-integrator`, `chimera-tactile-parity`, `chimera-sentinel`, `chimera-toolchain`, `chimera-gap-analysis`.

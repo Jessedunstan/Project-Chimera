@@ -119,6 +119,9 @@ public enum CrystalSystemType : byte
     TrigonalSpecular = 2,      // OreHematite (tabular basal pinacoid & rhombohedral facets)
     MonoclinicBotryoidal = 3,  // OreMalachite (banded radial fibrous curves & concentric ridges)
     TetragonalPrismatic = 4,   // OreCassiterite (rutile structure, geniculate knee twins, n=2.00)
+    AmorphousPhotonic = 5,     // GemOpal (sub-micron silica spheres, Bragg thin-film diffraction grating)
+    AmorphousVitreous = 6,     // RockObsidian (conchoidal fracture ridges, F0=0.040, high vitreous luster)
+    IsometricLazuritePyrite = 7, // GemLapisLazuli (ultramarine lazurite matrix with brass pyrite micro-crystals)
     None = 255
 }
 
@@ -638,6 +641,69 @@ public static class VoxelStratigraphyEngine
                     sparkle,
                     abbeVd,
                     roughness: 0.20f);
+            }
+
+            case MaterialId.GemOpal:
+            {
+                // Amorphous Photonic System: Sub-micron silica sphere lattice with Bragg thin-film diffraction
+                float diffAngle = (localUv.X * 3.14159f * 6.0f) + (facetVariance * 0.8f);
+                Vector3 facetNormal = Vector3.Normalize(new Vector3(MathF.Sin(diffAngle) * 0.25f, 0.94f, MathF.Cos(diffAngle) * 0.25f));
+                const float f0 = 0.034f; // Hydrated silica n=1.45
+                const float abbeVd = 40.0f;
+
+                Vector3 halfVector = Vector3.Normalize(viewDir + lightDir);
+                float nDotH = Math.Max(0f, Vector3.Dot(facetNormal, halfVector));
+                float sparkle = MathF.Pow(nDotH, 36.0f) * 1.6f;
+
+                return new CrystallineFacetSample(
+                    CrystalSystemType.AmorphousPhotonic,
+                    facetNormal,
+                    f0,
+                    sparkle,
+                    abbeVd,
+                    roughness: 0.08f);
+            }
+
+            case MaterialId.RockObsidian:
+            {
+                // Amorphous Vitreous System: Conchoidal fracture ridges with razor-sharp specular curvature
+                float ring = MathF.Sin(MathF.Sqrt(localUv.X * localUv.X + localUv.Y * localUv.Y) * 32.0f);
+                Vector3 facetNormal = Vector3.Normalize(new Vector3(ring * 0.20f, 0.96f, facetVariance * 0.15f));
+                const float f0 = 0.040f; // Volcanic glass n=1.50
+                const float abbeVd = 50.0f;
+
+                Vector3 halfVector = Vector3.Normalize(viewDir + lightDir);
+                float nDotH = Math.Max(0f, Vector3.Dot(facetNormal, halfVector));
+                float sparkle = MathF.Pow(nDotH, 48.0f) * 1.9f;
+
+                return new CrystallineFacetSample(
+                    CrystalSystemType.AmorphousVitreous,
+                    facetNormal,
+                    f0,
+                    sparkle,
+                    abbeVd,
+                    roughness: 0.05f);
+            }
+
+            case MaterialId.GemLapisLazuli:
+            {
+                // Isometric Lazurite Matrix with Brass Pyrite Micro-Crystals (F0=0.650)
+                bool isPyriteFleck = (facetVariance > 0.45f);
+                Vector3 facetNormal = Vector3.Normalize(new Vector3(facetVariance * 0.35f, 0.92f, (1f - facetVariance) * 0.25f));
+                float f0 = isPyriteFleck ? 0.650f : 0.045f;
+                float abbeVd = isPyriteFleck ? 0.0f : 25.0f;
+
+                Vector3 halfVector = Vector3.Normalize(viewDir + lightDir);
+                float nDotH = Math.Max(0f, Vector3.Dot(facetNormal, halfVector));
+                float sparkle = isPyriteFleck ? (MathF.Pow(nDotH, 32.0f) * 2.5f) : (MathF.Pow(nDotH, 12.0f) * 0.6f);
+
+                return new CrystallineFacetSample(
+                    CrystalSystemType.IsometricLazuritePyrite,
+                    facetNormal,
+                    f0,
+                    sparkle,
+                    abbeVd,
+                    roughness: isPyriteFleck ? 0.12f : 0.22f);
             }
 
             default:

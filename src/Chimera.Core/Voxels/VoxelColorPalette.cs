@@ -78,6 +78,13 @@ public static class VoxelColorPalette
         // Deep Mythic (Adamantine & Crystals)
         Palette[(int)MaterialId.MetalAdamantine] = new Vector3(0.15f, 0.85f, 0.90f);
         Palette[(int)MaterialId.GemCrystal] = new Vector3(0.20f, 0.85f, 0.95f); // Radiant azure-cyan glowing crystal
+        Palette[(int)MaterialId.GemDiamond] = new Vector3(0.92f, 0.95f, 0.98f); // Scintillating diamond white
+        Palette[(int)MaterialId.GemRuby] = new Vector3(0.85f, 0.12f, 0.22f); // Deep pigeon blood corundum ruby
+        Palette[(int)MaterialId.GemSapphire] = new Vector3(0.12f, 0.25f, 0.85f); // Deep royal sapphire blue
+        Palette[(int)MaterialId.GemEmerald] = new Vector3(0.10f, 0.78f, 0.35f); // Chromium beryl emerald green
+        Palette[(int)MaterialId.GemAmethyst] = new Vector3(0.60f, 0.25f, 0.75f); // Deep violet quartz amethyst
+        Palette[(int)MaterialId.GemOpal] = new Vector3(0.92f, 0.92f, 0.94f); // Hydrated silica opal with iridescent play-of-color
+        Palette[(int)MaterialId.GemLapisLazuli] = new Vector3(0.10f, 0.20f, 0.72f); // Ultramarine lazurite matrix with brass pyrite specks
 
         // Organics & Woods (Oak timber, Pine planks, Redwood, Leaves, Vines, Bone)
         Palette[(int)MaterialId.WoodOak] = new Vector3(0.55f, 0.38f, 0.22f); // Warm oak timber

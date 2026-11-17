@@ -159,7 +159,18 @@ public static class BlockbenchModelExporter
             Directory.CreateDirectory(dir);
 
         string json = ExportToBbmodelJson(itemKey, displayName, voxels, gripSocket, sheathSocket, pocketSocket);
-        File.WriteAllText(filePath, json, Encoding.UTF8);
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(filePath, json, Encoding.UTF8);
+                break;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                System.Threading.Thread.Sleep(50);
+            }
+        }
     }
 
     private static string GenerateDeterministicUuid(string key, int index)

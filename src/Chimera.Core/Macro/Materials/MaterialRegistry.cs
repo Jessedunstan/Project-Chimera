@@ -619,6 +619,24 @@ public static class MaterialRegistry
             shearYield: 600000f, shearFracture: 600000f, shearStrainAtYield: 300f,
             maxEdge: 40000f), "Luminescent Crystal");
 
+        Register(new RawMaterialProperties(
+            MaterialId.GemOpal, MaterialCategory.Gem,
+            solidDensity: 2100f, specificHeat: 750f, meltingPointK: 1850f, boilingPointK: 2800f,
+            impactYield: 2800000f, impactFracture: 2800000f, impactStrainAtYield: 320f,
+            compressiveYield: 2800000f, compressiveFracture: 2800000f, compressiveStrainAtYield: 320f,
+            tensileYield: 1200000f, tensileFracture: 1200000f, tensileStrainAtYield: 320f,
+            shearYield: 1200000f, shearFracture: 1200000f, shearStrainAtYield: 320f,
+            maxEdge: 50000f), "Opal");
+
+        Register(new RawMaterialProperties(
+            MaterialId.GemLapisLazuli, MaterialCategory.Gem,
+            solidDensity: 2800f, specificHeat: 760f, meltingPointK: 1600f, boilingPointK: 2600f,
+            impactYield: 3000000f, impactFracture: 3000000f, impactStrainAtYield: 340f,
+            compressiveYield: 3000000f, compressiveFracture: 3000000f, compressiveStrainAtYield: 340f,
+            tensileYield: 1400000f, tensileFracture: 1400000f, tensileStrainAtYield: 340f,
+            shearYield: 1400000f, shearFracture: 1400000f, shearStrainAtYield: 340f,
+            maxEdge: 55000f), "Lapis Lazuli");
+
         // ----------------------------------------------------
         // FLUIDS & ORGANICS
         // ----------------------------------------------------

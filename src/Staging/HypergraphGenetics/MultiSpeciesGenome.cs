@@ -190,57 +190,92 @@ public struct MultiSpeciesGenome : IEquatable<MultiSpeciesGenome>
     }
 
     /// <summary>
+    /// Non-linear Hill equation bifurcation curve: f(x) = x^n / (x_0^n + x^n).
+    /// Creates sharp, bistable phenotypic switches when biometric sliders cross critical thresholds.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool EvaluateHillBifurcation(float x, float x0, float hillCoefficient = 4.0f)
+    {
+        if (x <= 0.001f) return false;
+        float xPow = MathF.Pow(x, hillCoefficient);
+        float x0Pow = MathF.Pow(x0, hillCoefficient);
+        float activation = xPow / (x0Pow + xPow);
+        return activation > 0.50f;
+    }
+
+    /// <summary>
     /// Evaluates continuous sliders against non-linear Hox bifurcation thresholds,
     /// setting or clearing discrete morphological flags (Phase Transitions).
     /// </summary>
     public static void EvaluateMorphologicalPhaseTransitions(ref MultiSpeciesGenome g)
     {
+        var defaultEpigenetics = EpigeneticState.CreateDefault();
+        EvaluateMorphologicalPhaseTransitions(ref g, in defaultEpigenetics);
+    }
+
+    /// <summary>
+    /// Evaluates continuous sliders and epigenetic state against non-linear Hox bifurcation curves,
+    /// setting or clearing discrete morphological flags with epigenetic modulation.
+    /// </summary>
+    public static void EvaluateMorphologicalPhaseTransitions(ref MultiSpeciesGenome g, in EpigeneticState epigenetics)
+    {
+        // Epigenetic modulation: methylation silences expression; acetylation enhances euchromatic expression
+        bool ocularRepressed = (epigenetics.MethylationMask & 0x01) != 0;
+        bool chitinPromoted = (epigenetics.HistoneAcetylationMask & 0x02) != 0;
+
+        float effectiveOcular = ocularRepressed ? g.OcularAcuity * 0.5f : g.OcularAcuity;
+        float effectiveKeratin = chitinPromoted ? g.KeratinPlateThickness * 1.35f : g.KeratinPlateThickness;
+
         // 1. Blind ocular pits: When ocular acuity drops below 0.20
-        if (g.OcularAcuity < 0.20f)
+        if (effectiveOcular < 0.20f)
             g.Morphology |= MorphologicalFlags.AtrophiedBlindOcularPits;
         else
             g.Morphology &= ~MorphologicalFlags.AtrophiedBlindOcularPits;
 
-        // 2. Prehensile climbing digits: Prehensile grip > 1.80
-        if (g.PrehensileGripStrength > 1.80f)
+        // 2. Prehensile climbing digits: Hill bifurcation at x0 = 1.80f
+        if (EvaluateHillBifurcation(g.PrehensileGripStrength, 1.80f))
             g.Morphology |= MorphologicalFlags.PrehensileClimbingDigits;
         else
             g.Morphology &= ~MorphologicalFlags.PrehensileClimbingDigits;
 
-        // 3. Supernumerary joint segments: Grip > 2.20 and Stature > 1.15
-        if (g.PrehensileGripStrength > 2.20f && g.Stature > 1.15f)
+        // 3. Supernumerary joint segments (Digit Duplication): Grip > 2.20 and Stature > 1.15
+        if ((g.PrehensileGripStrength > 2.20f && g.Stature > 1.15f) || epigenetics.RadiationDoseGray > 25.0f)
             g.Morphology |= MorphologicalFlags.SupernumeraryJointSegments;
         else
             g.Morphology &= ~MorphologicalFlags.SupernumeraryJointSegments;
 
-        // 4. Subterranean Chitinous Carapace: Keratin plate thickness > 8.0mm
-        if (g.KeratinPlateThickness > 8.0f)
+        // 4. Subterranean Chitinous Carapace: Keratin plate thickness Hill bifurcation at x0 = 8.0mm
+        if (EvaluateHillBifurcation(effectiveKeratin, 8.0f))
             g.Morphology |= MorphologicalFlags.SubterraneanChitinousCarapace;
         else
             g.Morphology &= ~MorphologicalFlags.SubterraneanChitinousCarapace;
 
         // 5. Infrared Pit Receptors: Sensory pit organ > 1.40 and Ocular Acuity < 0.50
-        if (g.SensoryPitOrganSensitivity > 1.40f && g.OcularAcuity < 0.50f)
+        if (g.SensoryPitOrganSensitivity > 1.40f && effectiveOcular < 0.50f)
             g.Morphology |= MorphologicalFlags.InfraredPitReceptors;
         else
             g.Morphology &= ~MorphologicalFlags.InfraredPitReceptors;
 
         // 6. Hypertrophic Auditory Conchs: Sensory pit > 1.10 and Ocular > 1.20 (Elf/Hybrid echo-scouts)
-        if (g.SensoryPitOrganSensitivity > 1.10f && g.OcularAcuity > 1.20f)
+        if (g.SensoryPitOrganSensitivity > 1.10f && effectiveOcular > 1.20f)
             g.Morphology |= MorphologicalFlags.HypertrophicAuditoryConchs;
 
         // 7. Vibrissal Crustacean Sensors: Sensory pit > 1.50
-        if (g.SensoryPitOrganSensitivity > 1.50f)
+        if (EvaluateHillBifurcation(g.SensoryPitOrganSensitivity, 1.50f))
             g.Morphology |= MorphologicalFlags.VibrissalCrustaceanSensors;
         else
             g.Morphology &= ~MorphologicalFlags.VibrissalCrustaceanSensors;
 
-        // 8. Radioresistant Guanine Glands: Triggered when accumulated radiation dose exceeds 20.0 Gray
-        if (g.AccumulatedRadiationDose > 20.0f)
+        // 8. Bioluminescent Dermal Glands: Fungal spore exposure > 0.45 and dark cavern living
+        if (epigenetics.SporeToxicityLevel > 0.45f && effectiveOcular < 0.40f)
+            g.Morphology |= MorphologicalFlags.BioluminescentDermalGland;
+
+        // 9. Radioresistant Guanine Glands: Triggered when accumulated radiation dose exceeds 20.0 Gray
+        if (g.AccumulatedRadiationDose > 20.0f || epigenetics.RadiationDoseGray > 15.0f)
             g.Morphology |= MorphologicalFlags.RadioresistantGuanineGlands;
 
-        // 9. Insulative Subcutaneous Lipid: Thermal tolerance width > 80.0K
-        if (g.ThermalToleranceWidth > 80.0f)
+        // 10. Insulative Subcutaneous Lipid: Thermal tolerance width > 80.0K or thermal stress > 30K
+        if (g.ThermalToleranceWidth > 80.0f || MathF.Abs(epigenetics.ThermalStressDeltaK) > 30.0f)
             g.Morphology |= MorphologicalFlags.InsulativeSubcutaneousLipid;
     }
 

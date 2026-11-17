@@ -6,6 +6,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Chimera.Staging.WorldGen.MacroGeometry;
 using Chimera.Presentation.Godot.UI;
+using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.LabSandbox.Scenes;
@@ -38,9 +39,9 @@ public partial class InfiniteSeedLabWorld : Node3D
     // Reusable single-chunk mesh buffer for zero GC allocation
     private readonly ChunkMeshData _scratchMeshData = new(initialVertexCapacity: 2048, initialIndexCapacity: 3072);
 
-    // Active visual chunk nodes and recycled object pool
-    private readonly Dictionary<ChunkCoord, MeshInstance3D> _activeChunkNodes = new();
-    private readonly Queue<MeshInstance3D> _recycledChunkNodes = new();
+    // Active visual chunk nodes and recycled object pool (Dual-surface VoxelChunkNode)
+    private readonly Dictionary<ChunkCoord, VoxelChunkNode> _activeChunkNodes = new();
+    private readonly Queue<VoxelChunkNode> _recycledChunkNodes = new();
 
     // Presentation Nodes
     protected Camera3D _camera = null!;
@@ -82,8 +83,9 @@ public partial class InfiniteSeedLabWorld : Node3D
     protected Vector3 _orbitTarget = new(0f, 60f, 0f);
     protected float _orbitDistance = 75.0f;
 
-    // Shared Terrain Material
-    private StandardMaterial3D _terrainMaterial = null!;
+    // Shared Terrain & Fluid Shader Materials (Canonical Presentation PBR Shaders)
+    private ShaderMaterial _terrainMaterial = null!;
+    private ShaderMaterial _fluidMaterial = null!;
     protected bool _showWireframe = false;
 
     protected ulong _tickCount = 0;
@@ -129,15 +131,18 @@ public partial class InfiniteSeedLabWorld : Node3D
         _mesher = new GreedyVoxelMesher();
         _generator = new MacroGeometryVolumeGenerator(_worldSeed);
 
-        // 2. Setup Shared Visual Terrain Material
-        _terrainMaterial = new StandardMaterial3D
-        {
-            VertexColorUseAsAlbedo = true,
-            Roughness = 0.82f,
-            SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
+        // 2. Setup Shared Visual Terrain & Fluid Materials (Real Game Shaders)
+        var terrainShader = GD.Load<Shader>("res://Shaders/voxel_terrain.gdshader");
+        _terrainMaterial = new ShaderMaterial { Shader = terrainShader };
+        _terrainMaterial.SetShaderParameter("chromatic_adaptation", 0.0f);
+        _terrainMaterial.SetShaderParameter("bioluminescence_boost", 2.0f);
+        _terrainMaterial.SetShaderParameter("global_ambient_color", new Color(0.2f, 0.25f, 0.35f, 1.0f));
+        _terrainMaterial.SetShaderParameter("u_slice_y", 256.0f);
+        _terrainMaterial.SetShaderParameter("u_slice_cap_darkness", 0.28f);
+
+        var fluidShader = GD.Load<Shader>("res://Shaders/voxel_fluid.gdshader");
+        _fluidMaterial = new ShaderMaterial { Shader = fluidShader };
+        _fluidMaterial.SetShaderParameter("u_slice_y", 256.0f);
 
         // 3. Setup Sun & Ambient Lighting with Atmospheric Procedural Sky
         _sunLight = new DirectionalLight3D
@@ -379,6 +384,82 @@ public partial class InfiniteSeedLabWorld : Node3D
             }
             RemeshWorldRegion(cx - 10, baseSurfY - 6, cz - 22, cx + 10, baseSurfY + 6, cz - 4);
         }
+        else if (id is "10" or "10_chimney")
+        {
+            // Scenario 10: Build Authentic 54m Thermal Stack Chimney & Subterranean Airway Hearth directly in front of spawn vista
+            int chimneyBaseY = baseSurfY;
+            int chimneyHeight = 42; // Rises 42 meters above ground level
+            int chimneyTopY = chimneyBaseY + chimneyHeight;
+
+            // 1. Forge Hearth Chamber at Base (cz - 16 to cz - 12)
+            for (int dx = -3; dx <= 2; dx++)
+            {
+                for (int dz = -17; dz <= -11; dz++)
+                {
+                    int wx = cx + dx;
+                    int wz = cz + dz;
+                    // Granite floor
+                    _voxelWorld.SetVoxel(wx, chimneyBaseY - 2, wz, Voxel.CreateSolid(MaterialId.RockGranite));
+                    
+                    // Interior hearth chamber
+                    _voxelWorld.SetVoxel(wx, chimneyBaseY - 1, wz, Voxel.Air);
+                    _voxelWorld.SetVoxel(wx, chimneyBaseY, wz, Voxel.Air);
+                    _voxelWorld.SetVoxel(wx, chimneyBaseY + 1, wz, Voxel.Air);
+                }
+            }
+
+            // Central Glowing Coal & Magma Hearth
+            _voxelWorld.SetVoxel(cx - 1, chimneyBaseY - 1, cz - 14, Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 950, bioluminescence: 255, fluidVolume: 255));
+            _voxelWorld.SetVoxel(cx, chimneyBaseY - 1, cz - 14, Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 950, bioluminescence: 255, fluidVolume: 255));
+            _voxelWorld.SetVoxel(cx - 1, chimneyBaseY - 1, cz - 15, Voxel.CreateSolid(MaterialId.RockBituminousCoal, temperatureK: 800, bioluminescence: 180));
+            _voxelWorld.SetVoxel(cx, chimneyBaseY - 1, cz - 15, Voxel.CreateSolid(MaterialId.RockBituminousCoal, temperatureK: 800, bioluminescence: 180));
+
+            // 2. Basalt Brick Chimney Flue rising 42m into the sky
+            for (int y = chimneyBaseY; y <= chimneyTopY; y++)
+            {
+                for (int dx = -2; dx <= 1; dx++)
+                {
+                    for (int dz = -16; dz <= -13; dz++)
+                    {
+                        int wx = cx + dx;
+                        int wz = cz + dz;
+                        bool isInterior = (dx == -1 || dx == 0) && (dz == -15 || dz == -14);
+                        if (isInterior)
+                        {
+                            _voxelWorld.SetVoxel(wx, y, wz, Voxel.Air);
+                        }
+                        else
+                        {
+                            _voxelWorld.SetVoxel(wx, y, wz, Voxel.CreateSolid(MaterialId.RockBasalt));
+                        }
+                    }
+                }
+            }
+
+            // 3. Decorative Flue Cornice at Top
+            for (int dx = -3; dx <= 2; dx++)
+            {
+                for (int dz = -17; dz <= -12; dz++)
+                {
+                    int wx = cx + dx;
+                    int wz = cz + dz;
+                    bool isHole = (dx == -1 || dx == 0) && (dz == -15 || dz == -14);
+                    if (!isHole && (Math.Abs(dx) == 3 || dz == -17 || dz == -12))
+                    {
+                        _voxelWorld.SetVoxel(wx, chimneyTopY, wz, Voxel.CreateSolid(MaterialId.RockBasalt));
+                    }
+                }
+            }
+
+            // 4. Ground-Level Draft Intake Breach Archway facing player
+            _voxelWorld.SetVoxel(cx - 1, chimneyBaseY, cz - 13, Voxel.Air);
+            _voxelWorld.SetVoxel(cx, chimneyBaseY, cz - 13, Voxel.Air);
+            _voxelWorld.SetVoxel(cx - 1, chimneyBaseY + 1, cz - 13, Voxel.Air);
+            _voxelWorld.SetVoxel(cx, chimneyBaseY + 1, cz - 13, Voxel.Air);
+
+            RemeshWorldRegion(cx - 6, chimneyBaseY - 4, cz - 20, cx + 5, chimneyTopY + 4, cz - 10);
+            GD.Print($"[InfiniteSeedLabWorld] Authentic 54m Thermal Stack Chimney constructed at ({cx}, {chimneyBaseY}..{chimneyTopY}, {cz - 14})!");
+        }
         else if (id is "18" or "18_micro_seismic_acoustics" or "18_acoustics")
         {
             // Scenario 18: Place carved Dwarven Runic Resonator & Canary Perch 7m ahead along canyon vista
@@ -615,74 +696,12 @@ public partial class InfiniteSeedLabWorld : Node3D
         }
     }
 
-    private ArrayMesh BuildGodotArrayMesh(ChunkMeshData data)
-    {
-        int solidVerts = data.VertexCount;
-        int solidIndices = data.IndexCount;
-        int fluidVerts = data.FluidVertexCount;
-        int fluidIndices = data.FluidIndexCount;
-
-        int totalVerts = solidVerts + fluidVerts;
-        int totalIndices = solidIndices + fluidIndices;
-
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-
-        var gVerts = new Vector3[totalVerts];
-        var gNorms = new Vector3[totalVerts];
-        var gColors = new Color[totalVerts];
-        var gIndices = new int[totalIndices];
-
-        for (int i = 0; i < solidVerts; i++)
-        {
-            var v = data.Vertices[i];
-            gVerts[i] = new Vector3(v.X, v.Y, v.Z);
-            var n = data.Normals[i];
-            gNorms[i] = new Vector3(n.X, n.Y, n.Z);
-            var c = data.Colors[i];
-            if (n.Y > 0.5f && data.UVs[i].X < -0.5f)
-            {
-                gColors[i] = new Color(0.24f, 0.58f, 0.18f, 1.0f);
-            }
-            else
-            {
-                gColors[i] = new Color(c.X, c.Y, c.Z, 1.0f);
-            }
-        }
-        Array.Copy(data.Indices, 0, gIndices, 0, solidIndices);
-
-        for (int i = 0; i < fluidVerts; i++)
-        {
-            int dst = solidVerts + i;
-            var v = data.FluidVertices[i];
-            gVerts[dst] = new Vector3(v.X, v.Y, v.Z);
-            var n = data.FluidNormals[i];
-            gNorms[dst] = new Vector3(n.X, n.Y, n.Z);
-            var c = data.FluidColors[i];
-            gColors[dst] = new Color(c.X, c.Y, c.Z, 0.85f);
-        }
-        for (int i = 0; i < fluidIndices; i++)
-        {
-            gIndices[solidIndices + i] = data.FluidIndices[i] + solidVerts;
-        }
-
-        arrays[(int)Mesh.ArrayType.Vertex] = gVerts;
-        arrays[(int)Mesh.ArrayType.Normal] = gNorms;
-        arrays[(int)Mesh.ArrayType.Color] = gColors;
-        arrays[(int)Mesh.ArrayType.Index] = gIndices;
-
-        var arrayMesh = new ArrayMesh();
-        arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return arrayMesh;
-    }
-
     private void UnloadChunk(ChunkCoord coord)
     {
-        if (_activeChunkNodes.Remove(coord, out MeshInstance3D? meshNode))
+        if (_activeChunkNodes.Remove(coord, out VoxelChunkNode? chunkNode))
         {
-            meshNode.Mesh = null;
-            meshNode.Visible = false;
-            _recycledChunkNodes.Enqueue(meshNode);
+            chunkNode.Visible = false;
+            _recycledChunkNodes.Enqueue(chunkNode);
         }
 
         _voxelWorld.UnloadChunk(coord);
@@ -715,28 +734,25 @@ public partial class InfiniteSeedLabWorld : Node3D
 
             if (hasGeometry)
             {
-                var arrayMesh = BuildGodotArrayMesh(_scratchMeshData);
-                if (!_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? meshNode))
+                if (!_activeChunkNodes.TryGetValue(coord, out VoxelChunkNode? chunkNode))
                 {
                     if (_recycledChunkNodes.Count > 0)
                     {
-                        meshNode = _recycledChunkNodes.Dequeue();
-                        meshNode.Visible = true;
+                        chunkNode = _recycledChunkNodes.Dequeue();
+                        chunkNode.Visible = true;
                     }
                     else
                     {
-                        meshNode = new MeshInstance3D();
-                        AddChild(meshNode);
+                        chunkNode = new VoxelChunkNode();
+                        AddChild(chunkNode);
                     }
-                    meshNode.MaterialOverride = _terrainMaterial;
-                    meshNode.Position = new Vector3(coord.X * 16, coord.Y * 16, coord.Z * 16);
-                    _activeChunkNodes[coord] = meshNode;
+                    _activeChunkNodes[coord] = chunkNode;
                 }
-                meshNode.Mesh = arrayMesh;
+                chunkNode.UpdateMesh(_scratchMeshData, _terrainMaterial, _fluidMaterial);
             }
-            else if (_activeChunkNodes.TryGetValue(coord, out MeshInstance3D? existingNode))
+            else if (_activeChunkNodes.TryGetValue(coord, out VoxelChunkNode? existingNode))
             {
-                existingNode.Mesh = null;
+                existingNode.Visible = false;
             }
         }
     }
@@ -785,9 +801,9 @@ public partial class InfiniteSeedLabWorld : Node3D
             else if (key.Keycode == Key.F1)
             {
                 _showWireframe = !_showWireframe;
-                _terrainMaterial.ShadingMode = _showWireframe
-                    ? BaseMaterial3D.ShadingModeEnum.Unshaded
-                    : BaseMaterial3D.ShadingModeEnum.PerPixel;
+                RenderingServer.ViewportSetDebugDraw(GetViewport().GetViewportRid(), _showWireframe
+                    ? RenderingServer.ViewportDebugDraw.Wireframe
+                    : RenderingServer.ViewportDebugDraw.Disabled);
             }
             else if (key.Keycode == Key.F4)
             {
@@ -920,9 +936,9 @@ public partial class InfiniteSeedLabWorld : Node3D
                 break;
             case "/wireframe":
                 _showWireframe = !_showWireframe;
-                _terrainMaterial.ShadingMode = _showWireframe
-                    ? BaseMaterial3D.ShadingModeEnum.Unshaded
-                    : BaseMaterial3D.ShadingModeEnum.PerPixel;
+                RenderingServer.ViewportSetDebugDraw(GetViewport().GetViewportRid(), _showWireframe
+                    ? RenderingServer.ViewportDebugDraw.Wireframe
+                    : RenderingServer.ViewportDebugDraw.Disabled);
                 _commandChat.AddLogMessage($"Wireframe: {_showWireframe}");
                 break;
             case "/camera":
@@ -1013,7 +1029,6 @@ public partial class InfiniteSeedLabWorld : Node3D
 
         foreach (var pair in _activeChunkNodes)
         {
-            pair.Value.Mesh = null;
             pair.Value.Visible = false;
             _recycledChunkNodes.Enqueue(pair.Value);
         }

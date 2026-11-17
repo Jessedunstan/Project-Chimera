@@ -106,7 +106,9 @@ void fragment() {
     bool is_malachite = (base_color.g > 0.60 && base_color.r < 0.30 && base_color.b > 0.30 && base_color.b < 0.55);
     bool is_hematite = (base_color.r > 0.48 && base_color.g < 0.26 && base_color.b < 0.25);
     bool is_cassiterite = (!is_soil && base_color.r > 0.30 && base_color.r < 0.40 && base_color.g > 0.25 && base_color.g < 0.35 && base_color.b < 0.30);
-    bool is_diamond = (base_color.r > 0.75 && base_color.g > 0.88 && base_color.b > 0.90);
+    bool is_diamond = (base_color.r > 0.75 && base_color.g > 0.88 && base_color.b > 0.90 && (base_color.b - base_color.r) > 0.10);
+    bool is_opal = (base_color.r > 0.88 && base_color.g > 0.88 && base_color.b > 0.90 && abs(base_color.r - base_color.g) < 0.04);
+    bool is_lapis_lazuli = (base_color.b > 0.65 && base_color.r < 0.25 && base_color.g < 0.35);
 
     float mat_roughness = 0.85;
     float mat_metallic = 0.04;
@@ -210,7 +212,7 @@ void fragment() {
     // 2. MINERAL & ORE VEIN READABILITY (Embedded Crystalline Facets)
     // =========================================================================
     vec3 facet_normal_perturb = vec3(0.0);
-    if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond) {
+    if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond || is_opal || is_obsidian || is_lapis_lazuli) {
         vec2 oreCell = cellular2d(block_uv * 12.0);
         float oreHash = oreCell.y;
         float oreDist = oreCell.x;
@@ -272,6 +274,47 @@ void fragment() {
                 facet_normal_perturb = vec3(sx, 0.0, sz);
             } else {
                 base_color = vec3(0.28, 0.32, 0.34); // Host kimberlite pipe matrix
+            }
+        } else if (is_opal) {
+            // Amorphous Photonic System: Sub-micron silica spheres with Bragg thin-film diffraction
+            if (oreDist < 0.42) {
+                float wave = fract(oreDist * 4.0 + dot(normalize(-v_world_position), v_normal) * 1.5 + oreHash);
+                vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (wave + vec3(0.0, 0.33, 0.67)));
+                base_color = mix(vec3(0.92, 0.92, 0.95), rainbow, 0.68);
+                mat_metallic = 0.04;
+                mat_roughness = 0.08;
+                mat_emission = 0.45;
+                facet_normal_perturb = vec3(sin(wave * 6.28) * 0.22, 0.0, cos(wave * 6.28) * 0.22);
+            } else {
+                base_color = vec3(0.78, 0.75, 0.72); // Host sandstone / ironstone matrix
+            }
+        } else if (is_obsidian) {
+            // Amorphous Vitreous System: Conchoidal fracture ridges with razor-sharp specular curvature
+            float ring = sin(oreDist * 48.0) * 0.5 + 0.5;
+            base_color = mix(vec3(0.03, 0.03, 0.04), vec3(0.12, 0.12, 0.15), ring * 0.35);
+            mat_metallic = 0.08;
+            mat_roughness = 0.05;
+            mat_emission = 0.10;
+            facet_normal_perturb = vec3(cos(oreDist * 48.0) * 0.25, 0.0, sin(oreDist * 48.0) * 0.25);
+        } else if (is_lapis_lazuli) {
+            // Isometric Lazurite Matrix with Brass Pyrite Micro-Crystals and Calcite Veins
+            if (oreDist < 0.22) {
+                // Brass pyrite inclusions: high metallic specular reflectance
+                base_color = mix(vec3(0.85, 0.72, 0.25), vec3(1.0, 0.90, 0.45), oreHash);
+                mat_metallic = 0.85;
+                mat_roughness = 0.12;
+                mat_emission = 0.50;
+                facet_normal_perturb = vec3((oreHash - 0.5) * 0.4, 0.0, (fract(block_uv.x * 20.0) - 0.5) * 0.35);
+            } else if (oreHash > 0.84) {
+                // Calcite white micro-veins
+                base_color = vec3(0.90, 0.90, 0.92);
+                mat_metallic = 0.02;
+                mat_roughness = 0.55;
+            } else {
+                // Deep royal ultramarine lazurite matrix
+                base_color = mix(vec3(0.06, 0.14, 0.62), vec3(0.10, 0.24, 0.78), oreDist);
+                mat_metallic = 0.06;
+                mat_roughness = 0.24;
             }
         }
     }
