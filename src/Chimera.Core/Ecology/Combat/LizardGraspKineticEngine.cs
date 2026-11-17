@@ -41,14 +41,14 @@ public sealed class LizardGraspKineticEngine
 
     private Vector3 _shootDirection;
     private float _currentLength;
-    private ulong _cooldownEndTick;
 
     /// <summary>
     /// Attempts to shoot tongue towards target entity.
+    /// Evaluates continuous muscle fatigue slider rather than rigid discrete timers.
     /// </summary>
     public bool TryShootTongue(Vector3 mouthPosition, Vector3 targetPosition, ulong targetEntityId, ulong currentTick)
     {
-        if (State != TongueState.Idle || (currentTick < _cooldownEndTick && MuscleFatigueSlider > 0.85f)) return false;
+        if (State != TongueState.Idle || MuscleFatigueSlider > 0.85f) return false;
 
         Vector3 diff = targetPosition - mouthPosition;
         float dist = diff.Length();
@@ -132,7 +132,6 @@ public sealed class LizardGraspKineticEngine
                     float fatigueAtten = MathF.Max(0.15f, 1.0f - MuscleFatigueSlider);
                     outBiteDamage = 0.40f * BiteDamageMultiplier * fatigueAtten;
                     State = TongueState.Cooldown;
-                    _cooldownEndTick = currentTick + 120; // 2 second window
                     break;
                 }
 
@@ -157,15 +156,16 @@ public sealed class LizardGraspKineticEngine
 
                 if (_currentLength <= 0.1f)
                 {
+                    MuscleFatigueSlider = Math.Clamp(MuscleFatigueSlider + 0.20f, 0.0f, 1.0f);
                     State = TongueState.Cooldown;
-                    _cooldownEndTick = currentTick + 60; // 1 second cooldown
                 }
                 break;
             }
 
             case TongueState.Cooldown:
             {
-                if (currentTick >= _cooldownEndTick || MuscleFatigueSlider <= 0.05f)
+                // Purely continuous: state resets as soon as metabolic muscle fatigue dissipates below threshold
+                if (MuscleFatigueSlider <= 0.05f)
                 {
                     State = TongueState.Idle;
                     LatchedEntityId = 0;
@@ -180,6 +180,5 @@ public sealed class LizardGraspKineticEngine
         MuscleFatigueSlider = Math.Clamp(MuscleFatigueSlider + 0.35f, 0.0f, 1.0f);
         State = TongueState.Cooldown;
         LatchedEntityId = 0;
-        _cooldownEndTick = currentTick + 60;
     }
 }

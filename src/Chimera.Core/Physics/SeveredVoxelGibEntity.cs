@@ -54,7 +54,7 @@ public struct SeveredVoxelGibEntity : IEquatable<SeveredVoxelGibEntity>
         Position = position;
         Velocity = initialVelocity;
         
-        // Deterministic hash-based angular velocity (eliminating Random.Shared for 100% 60Hz replay determinism)
+        // Deterministic hash-based angular velocity (SplitMix64 PRNG for 100% 60Hz replay determinism)
         ulong h = formerOwnerEntityId ^ ((ulong)partId << 16) ^ (spawnedTick * 0x9E3779B97F4A7C15UL);
         h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;
         float rx = ((h & 0xFFFF) / 65535.0f - 0.5f) * 12.0f;

@@ -41,20 +41,27 @@ public sealed class LineageNode
     }
 
     /// <summary>
-    /// Executes categorical evolutionary replacement roll upon occupant death.
+    /// Executes categorical evolutionary replacement roll upon occupant death using deterministic PRNG.
     /// </summary>
-    public string RollEvolutionaryReplacement(Random rng)
+    public string RollEvolutionaryReplacement(ref MathEngine.DeterministicPrng prng)
+    {
+        return RollEvolutionaryReplacement((float)prng.NextDouble());
+    }
+
+    /// <summary>
+    /// Executes categorical evolutionary replacement roll with normalized [0..1] sample.
+    /// </summary>
+    public string RollEvolutionaryReplacement(float normalizedRoll01)
     {
         if (_tiers.Count == 0) return "Unknown";
 
-        // Sum weights of remaining/eligible tiers
         float totalWeight = 0.0f;
         for (int i = 0; i < _tiers.Count; i++)
         {
             totalWeight += _tiers[i].ProbabilityWeight;
         }
 
-        float roll = (float)rng.NextDouble() * totalWeight;
+        float roll = Math.Clamp(normalizedRoll01, 0.0f, 1.0f) * totalWeight;
         float accumulated = 0.0f;
 
         for (int i = 0; i < _tiers.Count; i++)
@@ -69,5 +76,13 @@ public sealed class LineageNode
 
         CurrentTierIndex = _tiers.Count - 1;
         return _tiers[^1].SpeciesId;
+    }
+
+    /// <summary>
+    /// Executes categorical evolutionary replacement roll upon occupant death.
+    /// </summary>
+    public string RollEvolutionaryReplacement(Random rng)
+    {
+        return RollEvolutionaryReplacement((float)rng.NextDouble());
     }
 }

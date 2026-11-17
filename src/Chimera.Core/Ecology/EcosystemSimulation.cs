@@ -16,7 +16,7 @@ namespace Chimera.Core.Ecology;
 /// </summary>
 public sealed class EcosystemSimulation : ISimulationTickable, ISliderModifiable
 {
-    private readonly Random _deterministicRng;
+    private MathEngine.DeterministicPrng _deterministicRng;
     private readonly IHistoricalEventPublisher? _eventPublisher;
 
     public FoodWebEcosystem FoodWeb { get; }
@@ -36,7 +36,7 @@ public sealed class EcosystemSimulation : ISimulationTickable, ISliderModifiable
 
     public EcosystemSimulation(int deterministicSeed = 42, IHistoricalEventPublisher? eventPublisher = null)
     {
-        _deterministicRng = new Random(deterministicSeed);
+        _deterministicRng = new MathEngine.DeterministicPrng(deterministicSeed);
         _eventPublisher = eventPublisher;
         FoodWeb = new FoodWebEcosystem();
         HazardCycle = new EnvironmentalHazardCycle();
@@ -114,7 +114,7 @@ public sealed class EcosystemSimulation : ISimulationTickable, ISliderModifiable
         {
             if (creature.IsAlive)
             {
-                creature.StepSimulationTick(HazardCycle, _dens, _roomPreferences, _deterministicRng);
+                creature.StepSimulationTick(HazardCycle, _dens, _roomPreferences, ref _deterministicRng);
 
                 // Decay social memory temporary spikes (0.05 decay rate per second)
                 creature.SocialMemory.StepSimulationTick(0.05f, FixedTimeStep.SimulationTickDeltaTime);
@@ -161,7 +161,7 @@ public sealed class EcosystemSimulation : ISimulationTickable, ISliderModifiable
             // If no alive occupant in den and lineage exists, roll evolutionary replacement!
             if (!hasAliveOccupant && _lineages.TryGetValue(denId, out var lineage))
             {
-                string nextSpecies = lineage.RollEvolutionaryReplacement(_deterministicRng);
+                string nextSpecies = lineage.RollEvolutionaryReplacement(ref _deterministicRng);
                 int nextTier = lineage.GetCurrentTierRank();
 
                 string newCreatureId = $"{nextSpecies}_LineageGen_{HazardCycle.TotalCompletedCycles}_{denId}";

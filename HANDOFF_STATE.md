@@ -9,7 +9,7 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-### [HAND-BACK — PENDING COMMANDER ARCHIVE]
+### [HAND-BACK — ARCHIVED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 22 — Synoptic Histomap & 3D Chronology Engine (DO ALL Sparks 1931 Streamgraph & 60Hz Micro-Tick Focus)`
 - **Origin Chat:** `LAB: Synoptic Histomap & Chronology Engine`
 - **Target Chat:** `1 - COMMANDER`
@@ -39,7 +39,7 @@
   dotnet test Chimera.sln --filter "FullyQualifiedName~SynopticHistomapTests"
   ```
 
-### [HAND-BACK — PENDING COMMANDER ARCHIVE]
+### [HAND-BACK — ARCHIVED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 21 — Emergent Hypergraph Genetics & Speciation Manifold`
 - **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
 - **Target Chat:** `1 - COMMANDER`

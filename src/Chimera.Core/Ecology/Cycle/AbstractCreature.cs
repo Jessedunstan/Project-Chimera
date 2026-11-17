@@ -72,14 +72,26 @@ public sealed class AbstractCreature
     }
 
     /// <summary>
-    /// Executes discrete 1 Hz simulation tick update for off-screen creature.
-    /// Handles metabolic energy consumption, hazard reaction, den entry/exit, and damage.
+    /// Executes discrete 1 Hz simulation tick update for off-screen creature using deterministic PRNG.
     /// </summary>
     public void StepSimulationTick(
         EnvironmentalHazardCycle hazardCycle,
         IReadOnlyDictionary<string, ShelterDen> dens,
         IReadOnlyDictionary<string, RoomPreference> roomPreferences,
-        Random rng)
+        ref MathEngine.DeterministicPrng prng)
+    {
+        StepSimulationTick(hazardCycle, dens, roomPreferences, (float)prng.NextDouble(), (float)prng.NextDouble());
+    }
+
+    /// <summary>
+    /// Executes discrete 1 Hz simulation tick update with explicit normalized stochastic rolls.
+    /// </summary>
+    public void StepSimulationTick(
+        EnvironmentalHazardCycle hazardCycle,
+        IReadOnlyDictionary<string, ShelterDen> dens,
+        IReadOnlyDictionary<string, RoomPreference> roomPreferences,
+        float rollForage01,
+        float rollRoam01)
     {
         if (!IsAlive) return;
 
@@ -144,7 +156,7 @@ public sealed class AbstractCreature
         else if (hazardCycle.CurrentPhase == RainHazardPhase.Clear && IsInDen)
         {
             // Exit den to forage when cycle is clear
-            if (rng.NextDouble() < (0.1f * Personality.Energy))
+            if (rollForage01 < (0.1f * Personality.Energy))
             {
                 if (dens.TryGetValue(HomeDenId, out var homeDen))
                 {
@@ -171,11 +183,24 @@ public sealed class AbstractCreature
         if (!IsInDen && State == AbstractCreatureState.RoamInRoom)
         {
             // Slight chance to move to adjacent room based on preference
-            if (rng.NextDouble() < (0.05f * OffscreenSpeedFactor))
+            if (rollRoam01 < (0.05f * OffscreenSpeedFactor))
             {
                 State = AbstractCreatureState.TravelBetweenRooms;
             }
         }
+    }
+
+    /// <summary>
+    /// Executes discrete 1 Hz simulation tick update for off-screen creature.
+    /// Handles metabolic energy consumption, hazard reaction, den entry/exit, and damage.
+    /// </summary>
+    public void StepSimulationTick(
+        EnvironmentalHazardCycle hazardCycle,
+        IReadOnlyDictionary<string, ShelterDen> dens,
+        IReadOnlyDictionary<string, RoomPreference> roomPreferences,
+        Random rng)
+    {
+        StepSimulationTick(hazardCycle, dens, roomPreferences, (float)rng.NextDouble(), (float)rng.NextDouble());
     }
 
     /// <summary>
