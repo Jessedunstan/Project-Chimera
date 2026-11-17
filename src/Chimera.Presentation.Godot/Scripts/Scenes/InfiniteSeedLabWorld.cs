@@ -482,6 +482,56 @@ public partial class InfiniteSeedLabWorld : Node3D
             RemeshWorldRegion(Math.Min(rx, kx) - 2, Math.Min(ry, ky) - 2, Math.Min(rz, kz) - 2, Math.Max(rx, kx) + 2, Math.Max(ry, ky) + 4, Math.Max(rz, kz) + 2);
             GD.Print("[InfiniteSeedLabWorld] Authentic carved Runic Resonator & Canary Perch integrated into terrain!");
         }
+        else if (id is "22" or "22_tooling" or "22_tooling_and_striker")
+        {
+            // Scenario 22: Dwarven Forge, In-World Anvil & Kinetic Striker Proving Ground
+            // Carved at Landmark Hub [4, -3] directly 5m ahead of player
+            int fx = cx - 2;
+            int fz = cz - 5;
+            int fy = baseSurfY;
+
+            // 1. Granite Forge Patio (7x7)
+            for (int dx = -3; dx <= 3; dx++)
+            {
+                for (int dz = -3; dz <= 3; dz++)
+                {
+                    _voxelWorld.SetVoxel(fx + dx, fy - 1, fz + dz, Voxel.CreateSolid(MaterialId.RockGranite));
+                    _voxelWorld.SetVoxel(fx + dx, fy, fz + dz, Voxel.Air);
+                    _voxelWorld.SetVoxel(fx + dx, fy + 1, fz + dz, Voxel.Air);
+                    _voxelWorld.SetVoxel(fx + dx, fy + 2, fz + dz, Voxel.Air);
+                }
+            }
+
+            // 2. Forge Hearth (cz - 2): Basalt firebox with glowing charcoal & magma crucible (1450K)
+            _voxelWorld.SetVoxel(fx - 2, fy, fz - 2, Voxel.CreateSolid(MaterialId.RockBasalt));
+            _voxelWorld.SetVoxel(fx - 2, fy + 1, fz - 2, Voxel.CreateSolid(MaterialId.RockBasalt));
+            _voxelWorld.SetVoxel(fx - 1, fy, fz - 2, Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1450, bioluminescence: 255, fluidVolume: 255));
+            _voxelWorld.SetVoxel(fx - 1, fy - 1, fz - 2, Voxel.CreateSolid(MaterialId.RockBituminousCoal, temperatureK: 1200, bioluminescence: 200));
+
+            // 3. Central In-World Anvil Station (fx, fz): Granite pedestal with polished steel anvil block
+            _voxelWorld.SetVoxel(fx, fy, fz, Voxel.CreateSolid(MaterialId.RockGranite));
+            _voxelWorld.SetVoxel(fx, fy + 1, fz, Voxel.CreateSolid(MaterialId.MetalSteel));
+
+            // 4. Quenching Water Basin (fx + 2, fz - 1): Stone trough filled with cooling water
+            _voxelWorld.SetVoxel(fx + 2, fy, fz - 1, Voxel.CreateSolid(MaterialId.RockBasalt));
+            _voxelWorld.SetVoxel(fx + 2, fy + 1, fz - 1, Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 290, fluidVolume: 255));
+
+            // 5. Grindstone Station (fx + 2, fz + 1): Timber axle with sandstone abrasive disk
+            _voxelWorld.SetVoxel(fx + 2, fy, fz + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+            _voxelWorld.SetVoxel(fx + 2, fy + 1, fz + 1, Voxel.CreateSolid(MaterialId.RockLimestone));
+
+            // 6. Vertical Granite Quarry Face (fx - 3, dz = -1..2, dy = 0..3)
+            for (int dz = -1; dz <= 2; dz++)
+            {
+                for (int dy = 0; dy <= 3; dy++)
+                {
+                    _voxelWorld.SetVoxel(fx - 3, fy + dy, fz + dz, Voxel.CreateSolid(MaterialId.RockGranite));
+                }
+            }
+
+            RemeshWorldRegion(fx - 5, fy - 2, fz - 5, fx + 5, fy + 5, fz + 5);
+            GD.Print("[InfiniteSeedLabWorld] Authentic In-World Dwarven Tooling Workshop constructed!");
+        }
     }
 
     /// <summary>
@@ -1075,6 +1125,7 @@ public partial class InfiniteSeedLabWorld : Node3D
         "12" or "12_geyser" => "12_geothermal_geyser",
         "14" or "14_splats" => "14_gaussian_splat_asset_studio",
         "18" or "18_micro_seismic_acoustics" or "18_acoustics" => "18_micro_seismic_acoustics",
+        "22" or "22_tooling" or "22_tooling_and_striker" => "22_tooling_and_striker",
         _ => "15_procedural_macro_geometry"
     };
 
@@ -1094,6 +1145,7 @@ public partial class InfiniteSeedLabWorld : Node3D
         "12" or "12_geyser" => (new Vector3(152f, -28f, -136f), 0.6f, -0.28f, "High-Pressure Geothermal Geyser & Subterranean Aquifer"),
         "14" or "14_splats" => (new Vector3(0f, 65f, 0f), 0.0f, -0.26f, "Master 50-Item Arsenal & 3D Gaussian Splats on Micro-Voxels"),
         "18" or "18_micro_seismic_acoustics" or "18_acoustics" => (new Vector3(79f, 44f, -43f), -2.1f, -0.06f, "Subterranean Micro-Seismic Acoustics & Canary Warnings (Mountain Lake Canyon Spillway)"),
+        "22" or "22_tooling" or "22_tooling_and_striker" => (new Vector3(79f, 44f, -43f), 0.0f, -0.15f, "In-World Dwarven Forge, Anvil & Striker Workshop (Universal Seed 237483ft5v57684)"),
         _ => (new Vector3(79f, 44f, -43f), 0.45f, -0.22f, "Universal Landmark Hub: Grand Mountain Lake & Canyon Spillway (Seed 237483ft5v57684)")
     };
 
@@ -1177,6 +1229,10 @@ public partial class InfiniteSeedLabWorld : Node3D
                 else if (_activeScenarioId is "18" or "18_micro_seismic_acoustics" or "18_acoustics")
                 {
                     CaptureViewportToFile(System.IO.Path.Combine(targetDir, "screenshot_acoustics_proof.png"));
+                }
+                else if (_activeScenarioId is "22" or "22_tooling" or "22_tooling_and_striker")
+                {
+                    CaptureViewportToFile(System.IO.Path.Combine(targetDir, "screenshot_tooling_proof.png"));
                 }
 
                 GD.Print($"[DesignLab] Infinite-Seed Automated Proof Harvester completed for {_activeScenarioId} in {folder}!");

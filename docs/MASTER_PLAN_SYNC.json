@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "1.7.5",
-    "lastUpdated":  "2026-11-18T02:10:00+13:00",
+    "version":  "1.8.5",
+    "lastUpdated":  "2026-11-18T03:45:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  8,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "875/875",
+                             "verifiedTests":  "914/914",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },

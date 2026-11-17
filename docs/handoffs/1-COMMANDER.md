@@ -2,10 +2,9 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-17, verified by dotnet test and godot --headless)
-- Tests: 865/865 PASSING (100% green across all 24 projects in Chimera.sln, including Chimera.Tests [613 tests], DwarfFortress.Tests [72], VoxelTexturing [42], VoxelFracture [21], AssetStudio [21], RimWorldPsychology [18], UnifiedPhysics [17], RainWorldEcology [14], ContinuousVoxelSliders [13], MacroGeometry [11], CavernFlora [9], FluvialHydrology [8], ThermalThermodynamics [8], MicroSeismicAcoustics [8], MinecartRail [6], SubterraneanFauna [5], FogOfWar [5], GeothermalGeyser [3]).
-- Headless Godot boot: exit code 0 (clean startup and quit with MainMenu, MainWorld, MasterSpecimenHub, and Design Lab Proving Grounds with zero LookAt or tree errors).
-- Non-incremental build: 0 Errors across all 24 projects.
+## Status (as of 2026-11-18, verified by dotnet test and godot --headless)
+- Tests: 914/914 PASSING (100% green across all 26 projects in Chimera.sln, including Chimera.Tests [637 tests], DwarfFortress.Tests [72], VoxelTexturing [45], VoxelFracture [21], AssetStudio [21], RimWorldPsychology [18], UnifiedPhysics [17], RainWorldEcology [14], ContinuousVoxelSliders [13], MacroGeometry [11], CavernFlora [9], GranularMechanics [8], FluvialHydrology [8], ThermalThermodynamics [8], MicroSeismicAcoustics [8], MinecartRail [6], SubterraneanFauna [5], FogOfWar [5], DualContouring [5], GeothermalGeyser [3]).
+- Non-incremental build: 0 Errors across all 26 projects.
 - Landed Foundation:
   - Master Biome Taxonomy & Continuous Climate Blender (`ContinuousBiomeBlender.cs`): 24 biomes, 5D continuous climate noise $(T, M, C, E, W)$, zero-alloc classification.
   - Pandora Floating Islands Atmosphere Engine (`ContinuousBiomeBlender.cs`, `MainWorld.cs`): Sky islands ($Y = 125\text{--}215$), hanging vines, waterfalls, chunk generation expanded to $Y = 239$ (`cy = 14`).
@@ -18,6 +17,13 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
   - Scenario 22 Synoptic Histomap & 3D Chronology Engine (`HistomapProvingGround.cs`): 4-tier semantic LOD zooming, Sparks streamgraph simultaneity, dual-modifier opacity faders, and spatial 3D event spotlight navigation.
 
 ## Completed This Shift
+- **[Completed] Full-Stack Creature Micro-Voxel Taxonomy & Presentation Integration (Law IV & Law X Primacy):**
+  - Created `src/Chimera.Core/Ecology/CreatureSpeciesCatalog.cs` with authoritative `CreatureSpeciesId` enum (10 biological phenotypes: Dwarf, HighElf, Human, Goblin, SubterraneanTroglodyte, CavernQuadruped, GreenLizard, PinkLizard, RedLizardApex, Batfly) and unmanaged 32-byte `CreatureSpeciesRecord` struct.
+  - Updated `PawnRenderState` in `src/Chimera.Core/Presentation/WorldRenderSnapshot.cs` with `byte SpeciesId`.
+  - Expanded `CreatureMicroVoxelSculptor.cs` in `Chimera.Staging.AssetStudio` with authentic 3:1 hue-shifted micro-voxel sculptors: `BuildCavernLizard` (armored spatulate head shield, dorsal spine crest, sprawled clawed legs, whip-tail), `BuildBatfly` (bioluminescent abdomen, compound eyes, dual translucent wings, 3 pairs of hanging cling claws, forward antennae), and articulated rig generators.
+  - Eliminated primitive `BoxMesh` and `CapsuleMesh` mockups in `src/Chimera.Presentation.Godot/Scripts/Scenes/HypergraphGeneticsVisualizer.cs` and `src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs`, wiring both to cached `VoxelToolMeshBuilder.BuildMesh(...)` micro-voxel meshes.
+  - Added comprehensive regression tests in `src/Staging/AssetStudio/SplattingAvatarTests.cs` validating all 10 species models and exporting valid Blockbench `.bbmodel` JSON files into `docs/dashboard/design_lab/assets/creatures/`.
+  - Verified 100% green across all 26 projects in `Chimera.sln` (637 `Chimera.Tests` + 23 `AssetStudio.Tests` + all staging suites, 0 failures).
 - **[Completed] Locomotion Friction & Mud Drag:** Connected `Voxel.Sliders.MoistureSlider` and `Voxel.Sliders.MudSiltLevel` to velocity drag in `UnifiedHumanoidLocomotionEngine.cs` and step cost in `VoxelPathfinder.cs` (Commit `58ac5e6`).
 - **[Completed] Unmanaged DwarfAssociativeMemory:** 64-byte blittable perceptron struct with 7 associative categories and gradient descent updates, dynamically weighting pathfinding step costs (Commit `99a7de8`).
 - **[Completed] Discrete-to-Continuous Slider Refactors:** Converted rigid timers to continuous fatigue, chamber pressure, and circadian ODE melatonin decay across RainWorld & RimWorld engines (Commit `ce17c5d`).

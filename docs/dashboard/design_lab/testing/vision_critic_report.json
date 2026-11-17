@@ -1,57 +1,57 @@
 ﻿[
     {
         "checks":  [
-                       "Physical file size valid (681.1 KB \u003e= 1 KB).",
+                       "Physical file size valid (849.5 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T16:39:51.2867977+13:00",
-        "relativePath":  "16_dwarven_foundry\\screenshot_04_anvil_forging_quench.png",
-        "fileName":  "screenshot_04_anvil_forging_quench.png",
-        "fileSizeBytes":  697418
+        "timestamp":  "2026-11-18T03:43:54.2660718+13:00",
+        "relativePath":  "10_thermal_stack_chimney\\thumbnail.png",
+        "fileName":  "thumbnail.png",
+        "fileSizeBytes":  869938
     },
     {
         "checks":  [
-                       "Physical file size valid (681.1 KB \u003e= 1 KB).",
+                       "Physical file size valid (849.5 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T16:39:51.3128571+13:00",
-        "relativePath":  "16_dwarven_foundry\\screenshot_03_cast_steel_ingot.png",
-        "fileName":  "screenshot_03_cast_steel_ingot.png",
-        "fileSizeBytes":  697466
+        "timestamp":  "2026-11-18T03:43:54.2728013+13:00",
+        "relativePath":  "10_thermal_stack_chimney\\screenshot_exit_proof.png",
+        "fileName":  "screenshot_exit_proof.png",
+        "fileSizeBytes":  869938
     },
     {
         "checks":  [
-                       "Physical file size valid (679.5 KB \u003e= 1 KB).",
+                       "Physical file size valid (849.5 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T16:39:51.3165432+13:00",
-        "relativePath":  "16_dwarven_foundry\\screenshot_02_blast_furnace_incandescent.png",
-        "fileName":  "screenshot_02_blast_furnace_incandescent.png",
-        "fileSizeBytes":  695799
+        "timestamp":  "2026-11-18T03:43:54.2748647+13:00",
+        "relativePath":  "10_thermal_stack_chimney\\screenshot_automated_proof.png",
+        "fileName":  "screenshot_automated_proof.png",
+        "fileSizeBytes":  869938
     },
     {
         "checks":  [
-                       "Physical file size valid (679.3 KB \u003e= 1 KB).",
+                       "Physical file size valid (294 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T16:39:51.3186870+13:00",
-        "relativePath":  "16_dwarven_foundry\\screenshot_01_foundry_cold.png",
-        "fileName":  "screenshot_01_foundry_cold.png",
-        "fileSizeBytes":  695648
+        "timestamp":  "2026-11-18T03:43:54.2764094+13:00",
+        "relativePath":  "18_micro_seismic_acoustics\\screenshot_acoustics_proof.png",
+        "fileName":  "screenshot_acoustics_proof.png",
+        "fileSizeBytes":  301007
     },
     {
         "checks":  [
-                       "Physical file size valid (596 KB \u003e= 1 KB).",
+                       "Physical file size valid (294 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-12T16:39:51.3227961+13:00",
-        "relativePath":  "hotbar_items\\screenshot_hotbar_items.png",
-        "fileName":  "screenshot_hotbar_items.png",
-        "fileSizeBytes":  610304
+        "timestamp":  "2026-11-18T03:43:54.2779552+13:00",
+        "relativePath":  "18_micro_seismic_acoustics\\thumbnail.png",
+        "fileName":  "thumbnail.png",
+        "fileSizeBytes":  301007
     }
 ]

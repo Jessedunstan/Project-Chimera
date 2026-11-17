@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Core.Ecology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
+using Chimera.Staging.AssetStudio.SplattingAvatar;
 using GColor = Godot.Color;
 
 namespace Chimera.Presentation.Godot.Voxel;
@@ -23,6 +25,18 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
+    private static readonly Dictionary<CreatureSpeciesId, Mesh> _speciesMeshCache = new();
+
+    private static Mesh GetOrCreatePawnSpeciesMesh(CreatureSpeciesId speciesId)
+    {
+        if (_speciesMeshCache.TryGetValue(speciesId, out var existing))
+            return existing;
+
+        var voxels = CreatureMicroVoxelSculptor.BuildCreatureModel(speciesId);
+        var mesh = VoxelToolMeshBuilder.BuildMesh(voxels);
+        _speciesMeshCache[speciesId] = mesh;
+        return mesh;
+    }
     private ShaderMaterial _terrainMaterial = null!;
     private ShaderMaterial _fluidMaterial = null!;
     private Shader? _severedCapShader;
@@ -243,10 +257,8 @@ public partial class VoxelWorldPresentation : Node3D
                         pawnMesh = new MeshInstance3D
                         {
                             Name = $"Pawn_{p.EntityId}",
-                            Mesh = new CapsuleMesh { Radius = 0.35f, Height = 1.2f }
+                            Mesh = GetOrCreatePawnSpeciesMesh((CreatureSpeciesId)p.SpeciesId)
                         };
-                        var mat = new StandardMaterial3D();
-                        pawnMesh.MaterialOverride = mat;
                         AddChild(pawnMesh);
                         _pawnNodes[p.EntityId] = pawnMesh;
                     }
@@ -255,19 +267,20 @@ public partial class VoxelWorldPresentation : Node3D
                     pawnMesh.Rotation = new global::Godot.Vector3(p.RotationEuler.X, p.RotationEuler.Y, p.RotationEuler.Z);
                     pawnMesh.Scale = new global::Godot.Vector3(p.Scale.X, p.Scale.Y, p.Scale.Z);
 
-                    if (pawnMesh.MaterialOverride is StandardMaterial3D pMat)
+                    if (p.BioluminescenceIntensity > 0f)
                     {
-                        pMat.AlbedoColor = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z, p.BaseColor.W);
-                        if (p.BioluminescenceIntensity > 0f)
+                        if (pawnMesh.MaterialOverride is not StandardMaterial3D pMat)
                         {
-                            pMat.EmissionEnabled = true;
-                            pMat.Emission = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
-                            pMat.EmissionEnergyMultiplier = p.BioluminescenceIntensity * 2.5f;
+                            pMat = VoxelToolMeshBuilder.CreateMaterial();
+                            pawnMesh.MaterialOverride = pMat;
                         }
-                        else
-                        {
-                            pMat.EmissionEnabled = false;
-                        }
+                        pMat.EmissionEnabled = true;
+                        pMat.Emission = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
+                        pMat.EmissionEnergyMultiplier = p.BioluminescenceIntensity * 2.5f;
+                    }
+                    else if (pawnMesh.MaterialOverride is StandardMaterial3D pMat)
+                    {
+                        pMat.EmissionEnabled = false;
                     }
                 }
             }

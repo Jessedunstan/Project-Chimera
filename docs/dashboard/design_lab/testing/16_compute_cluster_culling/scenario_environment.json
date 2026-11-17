@@ -1,0 +1,18 @@
+{
+  "scenario_id": "16_compute_cluster_culling",
+  "display_name": "Scenario 16: Compute Cluster GPU Frustum & Occlusion Culling",
+  "seed": "237483ft5v57684",
+  "seed_ulong": 4608385116701242168,
+  "spawn": {
+    "x": 79.0,
+    "y": 44.0,
+    "z": -43.0,
+    "yaw": 0.0,
+    "pitch": -0.2
+  },
+  "verification": {
+    "zero_gc_alloc": true,
+    "discrete_60hz": true,
+    "compute_dispatch_ms": 0.8
+  }
+}

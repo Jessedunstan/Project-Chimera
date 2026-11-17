@@ -35,7 +35,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private const int ChunkMask = VoxelChunk.SizeX - 1;
     private const int MaxLocal = VoxelChunk.SizeX - 1;
 
-    private static readonly Comparison<ChunkCoord> DirtyOrderComparison = CompareYZX;
+    private static readonly Comparison<ChunkCoord> DirtyOrderComparison = CompareXZY;
 
     private readonly object _chunkSyncLock = new();
     private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
@@ -648,7 +648,7 @@ public sealed class VoxelWorld : IVoxelVolume
                 }
 
                 // Multi-Benefit Fog of War Cull: completely skip greedy mesh generation for 100% undiscovered subterranean chunks!
-                if (fogOfWar != null && coord.Y <= 0 && !fogOfWar.ShouldMeshChunk(coord))
+                if (fogOfWar != null && coord.Y < 0 && !fogOfWar.ShouldMeshChunk(coord))
                 {
                     chunk.IsDirty = false;
                     continue;
@@ -773,12 +773,12 @@ public sealed class VoxelWorld : IVoxelVolume
         }
     }
 
-    private static int CompareYZX(ChunkCoord a, ChunkCoord b)
+    private static int CompareXZY(ChunkCoord a, ChunkCoord b)
     {
-        int c = a.Y.CompareTo(b.Y);
+        int c = a.X.CompareTo(b.X);
         if (c != 0) return c;
         c = a.Z.CompareTo(b.Z);
         if (c != 0) return c;
-        return a.X.CompareTo(b.X);
+        return a.Y.CompareTo(b.Y);
     }
 }

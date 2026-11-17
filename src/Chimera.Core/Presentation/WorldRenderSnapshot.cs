@@ -20,7 +20,8 @@ public readonly record struct PawnRenderState(
     bool IsInMentalBreak,
     float LegSwingAngleRad = 0.0f,
     float ArmSwingAngleRad = 0.0f,
-    bool IsHumanoid = false);
+    bool IsHumanoid = false,
+    byte SpeciesId = 0);
 
 /// <summary>
 /// Environmental rendering state (rain, hazard, ambient lighting, atmospheric precipitation, evil weather).

@@ -10,6 +10,19 @@
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
 ### [HAND-BACK — READY FOR COMMANDER INGESTION]
+- **Sprint Name:** `MINI DESIGN LAB: Continuous Material Blend Engine, Physical Tensor Transitions & Rain Intensity Calibration`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Target Chat:** `1 - COMMANDER`
+- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Verification Evidence:**
+  - 18 / 18 tests passing in `Chimera.Staging.ContinuousVoxelSliders.dll`.
+  - 0-byte steady-state GC allocation across 10,000 queries in `ContinuousMaterialBlendEngine_ZeroHeapAllocationsInInnerLoop`.
+  - Rain accumulation calibrated to ~5.0 mm/s in `DfAtmosphericWeatherEngine.cs` passing `AtmosphericWeatherCatchmentTests`.
+  - Staged components: `src/Staging/ContinuousVoxelSliders/ContinuousMaterialBlendEngine.cs`.
+- **Command for Commander to Ingest:**
+  - `powershell -Command "Copy-Item src/Staging/ContinuousVoxelSliders/ContinuousMaterialBlendEngine.cs src/Chimera.Core/Voxels/; dotnet test Chimera.sln"`
+
+### [HAND-BACK — READY FOR COMMANDER INGESTION]
 - **Sprint Name:** `MINI DESIGN LAB: Multi-Species Hypergraph Speciation, Affordance Concept Distillation & 917-Test Full Solution Green`
 - **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
 - **Target Chat:** `1 - COMMANDER`
@@ -24,6 +37,12 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `MINI DESIGN LAB: Autonomous Creature Micro-Voxel Taxonomy, Sculptor Rigging & Presentation Replacement Relay`
+- **Origin Chat:** `1 - COMMANDER`
+- **Ingested In:** Turn 25 Relay
+- **Verification:** 100% Green (637/637 tests in `Chimera.Tests`, 23/23 in `AssetStudio.Tests`, all 10 Blockbench `.bbmodel` creature assets generated). Eliminated all primitive `BoxMesh` and `CapsuleMesh` mockups across presentation.
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Procedural Affordance Interaction Engine, Cognitive Concept Clustering & Universal Seed Proving Ground`

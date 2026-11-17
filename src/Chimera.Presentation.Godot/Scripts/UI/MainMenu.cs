@@ -68,10 +68,10 @@ public partial class MainMenu : Control
             CornerRadiusBottomRight = 8,
             CornerRadiusTopLeft = 8,
             CornerRadiusTopRight = 8,
-            ContentMarginLeft = 18,
-            ContentMarginRight = 18,
-            ContentMarginTop = 16,
-            ContentMarginBottom = 16,
+            ContentMarginLeft = 14,
+            ContentMarginRight = 14,
+            ContentMarginTop = 10,
+            ContentMarginBottom = 10,
             BorderWidthBottom = 2,
             BorderWidthLeft = 2,
             BorderWidthRight = 2,
@@ -82,7 +82,7 @@ public partial class MainMenu : Control
         center.AddChild(card);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 8);
+        vbox.AddThemeConstantOverride("separation", 5);
         card.AddChild(vbox);
 
         // Title
@@ -91,7 +91,7 @@ public partial class MainMenu : Control
             Text = "PROJECT CHIMERA",
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        title.AddThemeFontSizeOverride("font_size", 24);
+        title.AddThemeFontSizeOverride("font_size", 20);
         title.AddThemeColorOverride("font_color", new Color(0.92f, 0.95f, 1.0f));
         vbox.AddChild(title);
 
@@ -100,7 +100,7 @@ public partial class MainMenu : Control
             Text = "Infinite 3D Voxel Engine & Multi-Domain Ecosystem Simulation",
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        subtitle.AddThemeFontSizeOverride("font_size", 12);
+        subtitle.AddThemeFontSizeOverride("font_size", 11);
         subtitle.AddThemeColorOverride("font_color", new Color(0.55f, 0.65f, 0.80f));
         vbox.AddChild(subtitle);
 
@@ -109,7 +109,7 @@ public partial class MainMenu : Control
 
         // --- Seed Input Row ---
         var seedHeader = new Label { Text = "World Seed (Text, Numbers or Name):" };
-        seedHeader.AddThemeFontSizeOverride("font_size", 13);
+        seedHeader.AddThemeFontSizeOverride("font_size", 12);
         vbox.AddChild(seedHeader);
 
         var seedRow = new HBoxContainer();
@@ -119,7 +119,7 @@ public partial class MainMenu : Control
         _seedInput = new LineEdit
         {
             Text = "Chimera-Genesis",
-            CustomMinimumSize = new Vector2(210, 32)
+            CustomMinimumSize = new Vector2(182, 28)
         };
         _seedInput.TextChanged += OnSeedChanged;
         _seedInput.TextSubmitted += (_) => OnLaunchPressed();
@@ -128,19 +128,19 @@ public partial class MainMenu : Control
         _randomSeedButton = new Button
         {
             Text = "🎲 Randomize",
-            CustomMinimumSize = new Vector2(104, 32)
+            CustomMinimumSize = new Vector2(92, 28)
         };
         _randomSeedButton.Pressed += OnRandomSeedPressed;
         seedRow.AddChild(_randomSeedButton);
 
         _seedTelemetryLabel = new Label();
-        _seedTelemetryLabel.AddThemeFontSizeOverride("font_size", 11);
+        _seedTelemetryLabel.AddThemeFontSizeOverride("font_size", 10);
         _seedTelemetryLabel.AddThemeColorOverride("font_color", new Color(0.4f, 0.8f, 0.5f));
         vbox.AddChild(_seedTelemetryLabel);
 
         // --- Render Distance Slider ---
         _renderDistLabel = new Label();
-        _renderDistLabel.AddThemeFontSizeOverride("font_size", 12);
+        _renderDistLabel.AddThemeFontSizeOverride("font_size", 11);
         vbox.AddChild(_renderDistLabel);
 
         _renderDistSlider = new HSlider
@@ -149,14 +149,14 @@ public partial class MainMenu : Control
             MaxValue = 12,
             Step = 1,
             Value = 8,
-            CustomMinimumSize = new Vector2(320, 20)
+            CustomMinimumSize = new Vector2(280, 16)
         };
         _renderDistSlider.ValueChanged += (val) => UpdateRenderDistLabel((int)val);
         vbox.AddChild(_renderDistSlider);
 
         // --- Cavern Density Slider ---
         _cavernDensityLabel = new Label();
-        _cavernDensityLabel.AddThemeFontSizeOverride("font_size", 12);
+        _cavernDensityLabel.AddThemeFontSizeOverride("font_size", 11);
         vbox.AddChild(_cavernDensityLabel);
 
         _cavernDensitySlider = new HSlider
@@ -165,14 +165,14 @@ public partial class MainMenu : Control
             MaxValue = 2.0,
             Step = 0.1,
             Value = 1.0,
-            CustomMinimumSize = new Vector2(320, 20)
+            CustomMinimumSize = new Vector2(280, 16)
         };
         _cavernDensitySlider.ValueChanged += (val) => UpdateCavernDensityLabel((float)val);
         vbox.AddChild(_cavernDensitySlider);
 
         // --- Water Level Slider ---
         _waterLevelLabel = new Label();
-        _waterLevelLabel.AddThemeFontSizeOverride("font_size", 12);
+        _waterLevelLabel.AddThemeFontSizeOverride("font_size", 11);
         vbox.AddChild(_waterLevelLabel);
 
         _waterLevelSlider = new HSlider
@@ -181,7 +181,7 @@ public partial class MainMenu : Control
             MaxValue = 70,
             Step = 1,
             Value = 56,
-            CustomMinimumSize = new Vector2(320, 20)
+            CustomMinimumSize = new Vector2(280, 16)
         };
         _waterLevelSlider.ValueChanged += (val) => UpdateWaterLevelLabel((int)val);
         vbox.AddChild(_waterLevelSlider);
@@ -193,8 +193,9 @@ public partial class MainMenu : Control
         _gameModeButton = new Button
         {
             Text = "🎮 Mode: Survival (60Hz Physics & DF/RimWorld Mechanics)",
-            CustomMinimumSize = new Vector2(320, 32)
+            CustomMinimumSize = new Vector2(280, 28)
         };
+        _gameModeButton.AddThemeFontSizeOverride("font_size", 11);
         _gameModeButton.Pressed += () =>
         {
             _isCreativeMode = !_isCreativeMode;
@@ -207,8 +208,9 @@ public partial class MainMenu : Control
         _cameraModeButton = new Button
         {
             Text = "🚶 Starting View: Hero First-Person (Minecraft Walk)",
-            CustomMinimumSize = new Vector2(320, 32)
+            CustomMinimumSize = new Vector2(280, 28)
         };
+        _cameraModeButton.AddThemeFontSizeOverride("font_size", 11);
         _cameraModeButton.Pressed += () =>
         {
             // Strictly binary toggle: Hero First-Person vs Commander Orbit
@@ -229,17 +231,18 @@ public partial class MainMenu : Control
         _launchButton = new Button
         {
             Text = "🚀 LAUNCH WORLD",
-            CustomMinimumSize = new Vector2(320, 38)
+            CustomMinimumSize = new Vector2(280, 32)
         };
-        _launchButton.AddThemeFontSizeOverride("font_size", 15);
+        _launchButton.AddThemeFontSizeOverride("font_size", 14);
         _launchButton.Pressed += OnLaunchPressed;
         vbox.AddChild(_launchButton);
 
         _quitButton = new Button
         {
             Text = "Exit to Desktop",
-            CustomMinimumSize = new Vector2(320, 30)
+            CustomMinimumSize = new Vector2(280, 26)
         };
+        _quitButton.AddThemeFontSizeOverride("font_size", 11);
         _quitButton.Pressed += () => GetTree().Quit();
         vbox.AddChild(_quitButton);
 

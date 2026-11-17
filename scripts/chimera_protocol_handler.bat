@@ -260,6 +260,11 @@ if /i "%KEY%"=="play_testers" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
     exit /b 0
 )
+if /i "%KEY%"=="tooling_workshop" (
+    echo [Chimera] Booting Scenario 22: In-World Tooling, Anvil Forging and Kinetic Striker Workshop
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_22_ToolingStriker.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="robot_testers" (
     echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
@@ -275,9 +280,14 @@ if /i "%KEY%"=="hypergraph_genetics" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
     exit /b 0
 )
-if /i "%KEY%"=="hypergraph_genetics" (
-    echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+if /i "%KEY%"=="16_compute_cluster_culling" (
+    echo [Chimera] Booting Scenario 16: Compute Cluster GPU Occlusion Culling
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_ComputeClusterCulling.bat"
+    exit /b 0
+)
+if /i "%KEY%"=="compute_cluster_culling" (
+    echo [Chimera] Booting Scenario 16: Compute Cluster GPU Occlusion Culling
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_ComputeClusterCulling.bat"
     exit /b 0
 )
 if /i "%KEY%"=="21_hypergraph_genetics_and_speciation" (

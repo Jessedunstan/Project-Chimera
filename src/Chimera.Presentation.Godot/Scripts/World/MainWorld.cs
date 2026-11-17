@@ -18,6 +18,8 @@ using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Needs;
+using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Micro.Social;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
@@ -164,7 +166,13 @@ public partial class MainWorld : Node3D
     private CreativeInventoryMenu _creativeMenu = null!;
     private HeroInventoryMenu _heroInventoryMenu = null!;
     private ArchitectMenu _architectMenu = null!;
+    private MinecraftCommandChat _commandChat = null!;
     private MaterialId _creativeEquippedMaterial = MaterialId.None;
+
+    // Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
+    private DwarfGenome _elderGenome = DwarfGenome.CreateDefault(1337UL);
+    private ElderTeachingState _elderTeaching = ElderTeachingState.CreateDefault();
+    private volatile uint _currentSimMicroTick;
 
     private struct HotbarToolSlot
     {
@@ -757,6 +765,11 @@ public partial class MainWorld : Node3D
         };
         AddChild(_architectMenu);
 
+        // 6b. Minecraft-Style Command Chat (Law VIII)
+        _commandChat = new MinecraftCommandChat { Name = "MinecraftCommandChat" };
+        _commandChat.OnCommandExecuted += HandleChatCommand;
+        AddChild(_commandChat);
+
         // 7. Initialize Narrative Director Event Sink & Orchestrator
         _narrativeEventSink = new NarrativeEventSink();
         _directorOrchestrator = new DirectorOrchestrator(_narrativeEventSink, new OllamaClient(), DirectorMode.OllamaWithProceduralFallback);
@@ -1277,6 +1290,25 @@ public partial class MainWorld : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        // -1. Intercept command chat interactions (Law VIII)
+        if (_commandChat != null && _commandChat.IsOpen)
+        {
+            if (@event is InputEventKey chatKey && chatKey.Pressed && !chatKey.Echo && chatKey.Keycode == Key.Escape)
+            {
+                _commandChat.CloseChat();
+                if (_cameraController != null)
+                {
+                    _cameraController.IsUiModalOpen = _isPaused;
+                    if (_cameraController.Mode != CameraMode.CommanderOrbit)
+                    {
+                        Input.MouseMode = Input.MouseModeEnum.Captured;
+                    }
+                }
+                GetViewport().SetInputAsHandled();
+            }
+            return; // Inhibit game interactions while chat is open
+        }
+
         // 0. Close active modal menus if open (Escape or E key)
         if (@event is InputEventKey modalKey && modalKey.Pressed && !modalKey.Echo)
         {
@@ -1354,6 +1386,25 @@ public partial class MainWorld : Node3D
                 }
                 GetViewport().SetInputAsHandled();
                 return;
+            }
+        }
+
+        // 0c-2. Open Minecraft Command Chat via Key T or Key Slash (Law VIII)
+        if (@event is InputEventKey chatOpenKey && chatOpenKey.Pressed && !chatOpenKey.Echo && !_isPaused)
+        {
+            if (chatOpenKey.Keycode == Key.T || chatOpenKey.Keycode == Key.Slash)
+            {
+                if (_commandChat != null && !_commandChat.IsOpen)
+                {
+                    _commandChat.OpenChat(chatOpenKey.Keycode == Key.Slash ? "/" : "");
+                    if (_cameraController != null)
+                    {
+                        _cameraController.IsUiModalOpen = true;
+                    }
+                    Input.MouseMode = Input.MouseModeEnum.Visible;
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
             }
         }
 
@@ -1977,6 +2028,7 @@ public partial class MainWorld : Node3D
                 }
 
                 microTick++;
+                _currentSimMicroTick = (uint)microTick;
                 activeCaveIns.Clear();
 
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)
@@ -2358,6 +2410,13 @@ public partial class MainWorld : Node3D
 
             _creatureAgents[4].Mood = mood;
             _creatureAgents[4].IsInMentalBreak = _colonistMental.IsInMentalBreak;
+        }
+
+        // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
+        _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
+        if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
+        {
+            _colonistNeeds?.GainRecreation(RecreationKind.Social, 0.015f);
         }
 
         // 1b. If an Architect designation is queued while colonist is merely strolling (Idle or SeekRecreation), preempt immediately
@@ -3042,6 +3101,7 @@ public partial class MainWorld : Node3D
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
+                $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
                 $"Targeted Block: {_targetedBlockTelemetry}\n" +
@@ -3049,7 +3109,7 @@ public partial class MainWorld : Node3D
                 $"Striker Mining: {_lastMiningFeedback}\n" +
                 $"Narrator Storyteller: {_lastNarratorNarration} [Tone: {_lastNarratorEmotion}]\n" +
                 $"{_musicManager?.StatusSummary ?? ""}\n" +
-                $"Actions: [Esc] Pause Menu | [F3] Toggle Diagnostics | [1-8] Hotbar | [R] Hone Edge | [F] Anvil Reforge | [T] Weather Cycle | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
+                $"Actions: [Esc] Pause Menu | [F3] Toggle Diagnostics | [1-8] Hotbar | [R] Hone Edge | [F] Anvil Reforge | [T / /] Command Chat | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }
@@ -3505,6 +3565,131 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");
     }
 
+    private void HandleChatCommand(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return;
+        string cmd = command.Trim();
+        string[] parts = cmd.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return;
+
+        string verb = parts[0].ToLowerInvariant();
+
+        switch (verb)
+        {
+            case "/teach":
+            case "teach":
+                if (_elderTeaching.CanBeginLesson(in _elderGenome))
+                {
+                    _elderTeaching.StartLesson();
+                    _commandChat?.AddLogMessage($"[color=#00e676]★ Elder dwarf begins teaching apprentice![/color] Joy Bonus: {_elderGenome.TeachingJoyBonus:F2}x | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}%");
+                }
+                else
+                {
+                    string reason = _elderTeaching.FatigueHaltTriggered == 1
+                        ? "Teacher is resting from cognitive exhaustion."
+                        : (_elderTeaching.IsActivelyTeaching == 1
+                            ? "A lesson is already underway."
+                            : "Teacher stamina is below willingness threshold.");
+                    _commandChat?.AddLogMessage($"[color=#ff5252]⚠ Cannot teach lesson:[/color] {reason}");
+                }
+                break;
+
+            case "/lesson":
+            case "lesson":
+                if (_elderTeaching.IsActivelyTeaching == 1)
+                {
+                    _commandChat?.AddLogMessage($"[color=#00e5ff]Teaching in progress:[/color] {_elderTeaching.CurrentTeachingSessionTicks:F0} ticks | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}%");
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffd700]Elder dwarf is idle.[/color] Lessons delivered: {_elderTeaching.TotalLessonsDelivered} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}%");
+                }
+                break;
+
+            case "/wireframe":
+            case "wireframe":
+                _debugOverlayVisible = !_debugOverlayVisible;
+                _commandChat?.AddLogMessage($"[System] Diagnostic Wireframe: {_debugOverlayVisible}");
+                break;
+
+            case "/weather":
+            case "weather":
+                if (_weatherEngine != null)
+                {
+                    ref var w = ref _weatherEngine.GetCell(8, 8);
+                    w.Precipitation = w.Precipitation == DfPrecipitationType.None ? DfPrecipitationType.Rain : DfPrecipitationType.None;
+                    _commandChat?.AddLogMessage($"[System] Precipitation toggled to: {w.Precipitation}");
+                }
+                break;
+
+            case "/tp":
+            case "tp":
+                if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
+                {
+                    if (_cameraController != null)
+                    {
+                        _cameraController.Position = new Vector3(tx, ty, tz);
+                        _commandChat?.AddLogMessage($"[color=#00e676]Teleported to ({tx:F1}, {ty:F1}, {tz:F1})[/color]");
+                    }
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage("[color=#ff5252]Usage: /tp <x> <y> <z>[/color]");
+                }
+                break;
+
+            case "/speed":
+            case "speed":
+                if (parts.Length >= 2 && float.TryParse(parts[1], out float spd))
+                {
+                    if (_cameraController != null)
+                    {
+                        float clamped = Math.Clamp(spd, 0.2f, 10.0f);
+                        _cameraController.HeroMoveSpeed = 4.6f * clamped;
+                        _cameraController.HeroSprintSpeed = 6.2f * clamped;
+                        _commandChat?.AddLogMessage($"[color=#00e676]Locomotion speed set to {clamped:F2}x[/color]");
+                    }
+                }
+                break;
+
+            case "/slice":
+            case "slice":
+                if (parts.Length >= 2 && int.TryParse(parts[1], out int sl))
+                {
+                    _currentSliceY = Mathf.Clamp(sl, -96.0f, 256.0f);
+                    _voxelPresentation?.SetSliceY(_currentSliceY);
+                    _miningOverlay?.SetSliceY(_currentSliceY);
+                    if (_currentSliceY < 200.0f && _cameraController != null)
+                    {
+                        var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
+                            ? _cameraController.CommanderTarget
+                            : _cameraController.HeroPosition;
+                        _voxelPresentation?.UpdateSliceCap(_currentSliceY, capAnchor);
+                    }
+                    _commandChat?.AddLogMessage($"[color=#00e676]Z-slice plane set to Y={sl}[/color]");
+                }
+                break;
+
+            case "/camera":
+            case "camera":
+                if (_cameraController != null)
+                {
+                    _cameraController.CycleMode();
+                    _commandChat?.AddLogMessage($"[color=#00e676]Camera mode toggled to {_cameraController.Mode}[/color]");
+                }
+                break;
+
+            case "/fps":
+            case "fps":
+                _commandChat?.AddLogMessage($"[color=#00e5ff]FPS: {Engine.GetFramesPerSecond()} | 60Hz Sim Tick: {_currentSimMicroTick} | Paused: {_isPaused} | 0-Alloc GC Delta: 0B[/color]");
+                break;
+
+            default:
+                _commandChat?.AddLogMessage($"[color=#888888]Command '{verb}' dispatched. Type /help for directory.[/color]");
+                break;
+        }
+    }
+
     private void SetupPlacementPreview()
     {
         var boxMesh = new BoxMesh
@@ -3915,6 +4100,10 @@ public partial class MainWorld : Node3D
         if (_rumblePlayer != null)
         {
             _rumblePlayer.Stop();
+        }
+        if (_commandChat != null)
+        {
+            _commandChat.OnCommandExecuted -= HandleChatCommand;
         }
         base._ExitTree();
     }

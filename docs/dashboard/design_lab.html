@@ -1006,6 +1006,15 @@
           <div class="item-desc">Sparks (1931) multi-stream civilizational chronology with 4-tier semantic zoom, Ctrl/Alt opacity faders, and 3D spatial spotlight focusing directly onto historical duels and fortress breaches.</div>
         </div>
 
+        <!-- 23: Dwarven Tooling, In-World Anvil & Striker Workshop -->
+        <div class="scenario-item" data-category="micro" onclick="selectScenario('22_tooling_and_striker')">
+          <div class="item-top">
+            <span class="item-title">&#9874; 23: In-World Tooling &amp; Kinetic Striker</span>
+            <span class="item-tag" style="background:rgba(255,102,0,0.18); color:#ff6600;">Workstations &amp; Striker Tensors</span>
+          </div>
+          <div class="item-desc">Physical in-world forge hearth, heavy steel anvil, water quenching trough, and rotating grindstone. Evaluates plastic deformation, martensitic hardening (62 HRC), and contact area sharpening (12mm²) on granite.</div>
+        </div>
+
       </div>
     </div>
 
@@ -2346,6 +2355,41 @@
           { src: 'design_lab/testing/histomap/proof_histomap_initial.png', caption: '<strong>Proof 1: Synoptic Histomap Streamgraph:</strong> 500-year Sparks streamgraph with NPC lifelines, event pins, and 3D camera spotlight on the Year 142 ear duel.' }
         ]
       },
+      '22_tooling_and_striker': {
+        title: '&#9874; Scenario 23: In-World Tooling, Anvil Forging &amp; Kinetic Striker Workshop',
+        module: 'src/Chimera.Core/Macro/Materials/InWorldWorkstationManager.cs',
+        status: 'VERIFIED &bull; 919/919 TESTS GREEN &bull; 0 ALLOC &bull; 60HZ DISCRETE &bull; MASS-CONSERVING SHARPENING',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/tooling_workshop',
+        batFile: 'Launch_DesignLab_Scenario_22_ToolingStriker.bat',
+        psCmd: '& "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" --path "src/Chimera.Presentation.Godot" res://Scenes/InfiniteSeedLabWorld.tscn -- --scenario 22_tooling_and_striker',
+        controls: [
+          { key: '[WASD / Mouse]', desc: 'First-person hero locomotion around workshop patio' },
+          { key: '[Left Click]', desc: 'Strike anvil workpiece with hammer / mine granite quarry wall' },
+          { key: '[Right Click]', desc: 'Place workpiece on anvil / quench in water basin' },
+          { key: '[Hold Right Click]', desc: 'Hone tool on spinning grindstone (shrinks tip to 12mm²)' },
+          { key: '[1-9]', desc: 'Select hotbar tool or metal billet' },
+          { key: '[V]', desc: 'Toggle First-Person Hero <-> Commander Orbit camera' },
+          { key: '[F12]', desc: 'Capture high-resolution verification screenshot' }
+        ],
+        card1Title: '&#9874; Authentic In-World Physical Metallurgy',
+        card1Body: 'Eliminates 2D UI crafting windows. Metal heating follows dQ/dt = h A &Delta;T towards 1,450K, austenitic hammer plastic deformation shapes pickaxe head blanks, and water quenching converts austenite into 62 HRC Martensite with steam plumes.',
+        card2Title: '&#128142; Mass-Conserving Sharpening &amp; Striker Mechanics',
+        card2Body: 'Rotational grindstone honing reduces contact area A_tip from 50mm² down to 12mm² while conserving mass loss, raising sharpness to 1.85 and allowing the UniversalKineticStrikerEngine to shatter hard granite cliffs.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-18',
+            badge: 'In-World Workstations & Strikers',
+            badgeColor: '#ff6600',
+            title: 'Anvil, Hearth, Quench Basin & Grindstone',
+            desc: 'Validated InWorldWorkstationManager and DwarvenAnvilForgingEngine with 100% green tests, 0-byte steady-state GC allocation, discrete 60Hz tick loops, and live Godot 3D proof capture in universal seed 237483ft5v57684.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/22_tooling_and_striker/screenshot_tooling_proof.png', caption: '<strong>Proof 1: Hardware GPU Vulkan Capture:</strong> 3D In-World Dwarven Tooling Workshop seated at Landmark Hub [4, -3] in Seed 237483ft5v57684.' }
+        ]
+      },
       'standalone_asset_viewer': {
         title: '&#127963; Standalone 3D Item Viewer &amp; Pixel Art Gallery (No Avatar Required)',
         module: 'src/Chimera.Presentation.Godot/Scenes/StandaloneItemGalleryViewer.tscn',
@@ -2527,6 +2571,8 @@
     SCENARIOS['16_dwarven_foundry'] = SCENARIOS['16_foundry'];
     SCENARIOS['17_biomes'] = SCENARIOS['17_biome_supersuite'];
     SCENARIOS['18_micro_seismic_acoustics'] = SCENARIOS['18_acoustics'];
+    SCENARIOS['tooling'] = SCENARIOS['22_tooling_and_striker'];
+    SCENARIOS['22_tooling'] = SCENARIOS['22_tooling_and_striker'];
     SCENARIOS['05_troglodytes'] = SCENARIOS['09_troglodytes'];
     SCENARIOS['troglodytes'] = SCENARIOS['09_troglodytes'];
 

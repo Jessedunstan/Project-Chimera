@@ -126,10 +126,20 @@ void fragment() {
     float gravel = clamp(fract(v_uv2.y), 0.0, 1.0);
     float flora_growth = has_grass_turf ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
 
-    // Coarse Aggregate Gravel blending on soil (Fluvial wash and eroded pathways)
+    // Coarse Aggregate Gravel blending on soil (Contrast-preserving height-blend: zero texture overlap)
     if (is_soil && gravel > 0.01) {
-        base_color = mix(base_color, vec3(0.50, 0.48, 0.45), gravel * 0.75);
-        mat_roughness = mix(mat_roughness, 0.95, gravel);
+        float pebble_noise = fract(sin(dot(floor(block_uv * 16.0), vec2(12.9898, 78.233))) * 43758.5453);
+        float pebble_dist = length(fract(block_uv * 16.0) - vec2(0.5));
+        float pebble_height = clamp(1.0 - pebble_dist * 2.0, 0.0, 1.0);
+        float soil_height = pebble_noise * 0.35;
+        
+        float score_soil = soil_height + (1.0 - gravel) * 1.2;
+        float score_pebble = pebble_height + gravel * 1.2;
+        float pebble_weight = clamp((score_pebble - score_soil + 0.12) / 0.24, 0.0, 1.0);
+        
+        vec3 pebble_color = mix(vec3(0.42, 0.40, 0.38), vec3(0.62, 0.60, 0.58), pebble_noise);
+        base_color = mix(base_color, pebble_color, pebble_weight);
+        mat_roughness = mix(mat_roughness, 0.95, pebble_weight);
     }
 
     // Wet Soil Moisture Light Absorption (Soil absorbs light, darkening by up to 42%)

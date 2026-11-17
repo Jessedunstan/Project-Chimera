@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
+using Chimera.Staging.AssetStudio.SplattingAvatar;
 using Chimera.Staging.HypergraphGenetics;
 using SVector3 = System.Numerics.Vector3;
 
@@ -34,6 +36,18 @@ public partial class HypergraphGeneticsVisualizer : Node3D
     private readonly List<EvolutionaryPhenotypeCreatureAI> _creatures = new();
     private readonly List<MeshInstance3D> _creatureMeshes = new();
     private readonly List<MeshInstance3D> _sensoryVisualMeshes = new();
+    private static readonly Dictionary<CreatureSpeciesId, Mesh> _speciesMeshCache = new();
+
+    private static Mesh GetOrCreateSpeciesMesh(CreatureSpeciesId speciesId)
+    {
+        if (_speciesMeshCache.TryGetValue(speciesId, out var existing))
+            return existing;
+
+        var voxels = CreatureMicroVoxelSculptor.BuildCreatureModel(speciesId);
+        var mesh = VoxelToolMeshBuilder.BuildMesh(voxels);
+        _speciesMeshCache[speciesId] = mesh;
+        return mesh;
+    }
 
     private Label _telemetryLabel = null!;
     private CanvasLayer _hudLayer = null!;
@@ -115,32 +129,22 @@ public partial class HypergraphGeneticsVisualizer : Node3D
         _creatures.Add(ai);
 
         // Mesh for creature
-        var meshInstance = new MeshInstance3D();
-        var box = new BoxMesh { Size = new Vector3(0.7f, 0.8f, 1.2f) * genome.Stature };
-        var mat = new StandardMaterial3D();
-
-        switch (species)
+        CreatureSpeciesId speciesId = species switch
         {
-            case SpeciesArchetype.Troglodyte:
-                mat.AlbedoColor = new Color(0.35f, 0.45f, 0.35f); // Pale mossy troglodyte
-                break;
-            case SpeciesArchetype.SubterraneanLizard:
-                mat.AlbedoColor = new Color(0.85f, 0.25f, 0.15f); // Scaled subterranean red
-                break;
-            case SpeciesArchetype.Dwarf:
-                mat.AlbedoColor = new Color(0.30f, 0.50f, 0.85f); // Dwarven tunic
-                break;
-            case SpeciesArchetype.Elf:
-                mat.AlbedoColor = new Color(0.75f, 0.85f, 0.30f); // Forest scout
-                break;
-            default:
-                mat.AlbedoColor = new Color(0.7f, 0.7f, 0.7f);
-                break;
-        }
+            SpeciesArchetype.Troglodyte => CreatureSpeciesId.SubterraneanTroglodyte,
+            SpeciesArchetype.SubterraneanLizard => CreatureSpeciesId.GreenLizard,
+            SpeciesArchetype.Dwarf => CreatureSpeciesId.Dwarf,
+            SpeciesArchetype.Elf => CreatureSpeciesId.HighElf,
+            _ => CreatureSpeciesId.SubterraneanTroglodyte
+        };
 
-        meshInstance.Mesh = box;
-        meshInstance.MaterialOverride = mat;
-        meshInstance.Position = new Vector3(spawnPos.X, spawnPos.Y, spawnPos.Z);
+        // Authentic micro-voxel sculpted phenotype with baked vertex colors (Law IV & Law X)
+        var meshInstance = new MeshInstance3D
+        {
+            Mesh = GetOrCreateSpeciesMesh(speciesId),
+            Scale = Vector3.One * (0.8f * genome.Stature),
+            Position = new Vector3(spawnPos.X, spawnPos.Y, spawnPos.Z)
+        };
         AddChild(meshInstance);
         _creatureMeshes.Add(meshInstance);
 

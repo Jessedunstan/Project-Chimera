@@ -1165,4 +1165,50 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("Dictionary<ChunkCoord, VoxelChunkNode>", content);
         Assert.DoesNotContain("BuildGodotArrayMesh", content);
     }
+
+    [Fact]
+    public void Architecture_VoxelWorldDirtyOrder_MustSortByXZBeforeY_ToPreventHorizontalSlicing()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string voxelWorldFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelWorld.cs");
+        Assert.True(System.IO.File.Exists(voxelWorldFile), "VoxelWorld.cs must exist");
+
+        string content = System.IO.File.ReadAllText(voxelWorldFile);
+
+        // Invariant: Dirty chunk order comparison must sort by X and Z columns before Y height,
+        // ensuring entire vertical columns are remeshed together from bottom to top rather than
+        // world-wide horizontal slices that appear as floating islands.
+        Assert.Contains("DirtyOrderComparison = CompareXZY", content);
+        Assert.DoesNotContain("DirtyOrderComparison = CompareYZX", content);
+    }
+
+    [Fact]
+    public void Architecture_VoxelStreamer_MustCoverBedrockToSkyForContinuousTerrain()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string streamerFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelChunkStreamer.cs");
+        Assert.True(System.IO.File.Exists(streamerFile), "VoxelChunkStreamer.cs must exist");
+
+        string content = System.IO.File.ReadAllText(streamerFile);
+
+        // Invariant: Streamer offsets list must span from subterranean bedrock (-6, -96m) to sky (14, 224m)
+        // for all loaded columns, eliminating missing foundations underneath distant mountains.
+        Assert.Contains("for (int cy = -6; cy <= 14; cy++)", content);
+    }
 }

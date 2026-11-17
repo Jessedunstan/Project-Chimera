@@ -159,8 +159,10 @@ public sealed class SubterraneanFogOfWarEngine
     /// </summary>
     public void SeedSurfaceVisibilityForChunk(ChunkCoord coord, Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator stratigraphy)
     {
-        // Deep subterranean chunks (Y <= 0, i.e. worldY < 16m) remain 100% undiscovered until reached by LOS!
-        if (coord.Y <= 0)
+        // Fast-path cull: if chunk top (baseWy + 15) is deep below minimum surface elevation (16m),
+        // it remains 100% undiscovered subterranean mantle until reached by Line of Sight.
+        // Chunks at Y >= 0 (and shallow mantle Y = -1) are evaluated against surface elevation.
+        if (coord.Y < -1)
         {
             return;
         }

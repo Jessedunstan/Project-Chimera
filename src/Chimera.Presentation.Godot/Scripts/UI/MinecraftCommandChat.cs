@@ -86,6 +86,10 @@ public partial class MinecraftCommandChat : Control
         new("/tp", "/tp <x> <y> <z>", "Teleport avatar to authoritative world coordinates", "👤 Avatar & Kinematics", "/tp 0 75 0"),
         new("/spawn", "/spawn", "Reset avatar to surface elevation with 2-block clearance", "👤 Avatar & Kinematics"),
 
+        // 🧠 Psychology & Mentorship
+        new("/teach", "/teach", "Trigger an Elder Dwarf teaching session (cognitive fatigue & joy habit formation)", "🧠 Psychology & Mentorship"),
+        new("/lesson", "/lesson", "Inspect active apprentice lesson status, habit strength, and joy accumulator", "🧠 Psychology & Mentorship"),
+
         // 👁️ Visuals & Overlays
         new("/wireframe", "/wireframe", "Toggle polygon wireframe mesh overlay [F1]", "👁️ Visuals & Overlays"),
         new("/vectors", "/vectors", "Toggle hydrological drainage runoff vector lines [F2]", "👁️ Visuals & Overlays"),

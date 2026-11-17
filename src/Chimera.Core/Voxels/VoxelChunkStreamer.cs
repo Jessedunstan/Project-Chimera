@@ -56,10 +56,11 @@ public sealed class VoxelChunkStreamer
         int skyRadiusSq = skyRadius * skyRadius;
 
         // Precompute all relative (dx, dy, dz) offsets within render distance.
-        // Surface terrain (cy = 2 to 9, 32m..159m) is ALWAYS active out to full render distance,
-        // guaranteeing zero missing terrain shells, no hollow mountain holes, and continuous vista horizons.
-        // Deep subterranean caverns (cy = -6 to 1) and Pandora sky islands (cy = 10 to 14) are streamed
-        // within their respective exploration and vista radii.
+        // Surface bedrock, deep valleys, subterranean mantle, mountain peaks, and Pandora sky islands (cy = -6 to 14)
+        // are all streamed together column-by-column out to full render distance.
+        // Column-first ordering (horizDistSq * 100) ensures entire vertical columns load consecutively
+        // from bedrock to sky, guaranteeing zero missing terrain foundations, no floating mountain slabs,
+        // no severed peaks, and continuous vista horizons.
         var offsetsList = new List<RelativeChunkOffset>();
         for (int dx = -r; dx <= r; dx++)
         {
@@ -68,33 +69,10 @@ public sealed class VoxelChunkStreamer
                 int horizDistSq = (dx * dx) + (dz * dz);
                 if (horizDistSq <= rSq)
                 {
-                    // 1. Surface terrain, water, and mountain hills (elevation 32m..159m)
-                    // Column-first ordering (horizDistSq * 100): Entire vertical columns load together
-                    // from bottom to top, preventing isolated floating chunk pancakes in mid-air.
-                    for (int cy = 2; cy <= 9; cy++)
+                    for (int cy = -6; cy <= 14; cy++)
                     {
                         int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
                         offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
-                    }
-
-                    // 2. Subterranean mantle and deep caverns (-96m..31m)
-                    if (horizDistSq <= cavernRadiusSq)
-                    {
-                        for (int cy = -6; cy <= 1; cy++)
-                        {
-                            int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
-                            offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
-                        }
-                    }
-
-                    // 3. Pandora floating sky islands (160m..239m)
-                    if (horizDistSq <= skyRadiusSq)
-                    {
-                        for (int cy = 10; cy <= 14; cy++)
-                        {
-                            int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
-                            offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
-                        }
                     }
                 }
             }

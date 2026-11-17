@@ -114,10 +114,20 @@ void fragment() {
     float mat_metallic = 0.04;
     float mat_emission = 0.0;
 
-    // Coarse Aggregate Gravel blending on soil (Scenario 11 Fluvial wash & gravel riverbed)
+    // Coarse Aggregate Gravel blending on soil (Contrast-preserving height-blend: zero texture overlap)
     if (is_soil && gravel_slider > 0.01) {
-        base_color = mix(base_color, vec3(0.50, 0.48, 0.45), gravel_slider * 0.75);
-        mat_roughness = mix(mat_roughness, 0.95, gravel_slider);
+        vec2 pebble_cell = cellular2d(block_uv * 16.0);
+        float pebble_height = 1.0 - pebble_cell.x; // High at center of pebble
+        float soil_height = hash21(floor(block_uv * 16.0)) * 0.35;
+        
+        // Height-blend scores: pebbles poke through soil without muddy overlap
+        float score_soil = soil_height + (1.0 - gravel_slider) * 1.2;
+        float score_pebble = pebble_height + gravel_slider * 1.2;
+        float pebble_weight = clamp((score_pebble - score_soil + 0.12) / 0.24, 0.0, 1.0);
+        
+        vec3 pebble_color = mix(vec3(0.42, 0.40, 0.38), vec3(0.62, 0.60, 0.58), pebble_cell.y);
+        base_color = mix(base_color, pebble_color, pebble_weight);
+        mat_roughness = mix(mat_roughness, 0.95, pebble_weight);
     }
 
     // =========================================================================

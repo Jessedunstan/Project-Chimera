@@ -1,6 +1,12 @@
 {
   "lastUpdated": "2026-11-17T17:32:00+13:00",
   "studioChats": {
+    "LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox": {
+      "role": "12-Byte Packed Sliders, Material Blend Engine & Hydrology Sandbox",
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "18/18 tests green (100%). ContinuousMaterialBlendEngine 16-byte unmanaged struct, 0-alloc physical height blend, and deterministic rain intensity calibration (~5.0mm/s) complete and queued in HANDOFF_STATE.md.",
+      "activeFiles": ["src/Staging/ContinuousVoxelSliders/ContinuousMaterialBlendEngine.cs", "src/Staging/ContinuousVoxelSliders/Tests/ContinuousVoxelSlidersTests.cs", "HANDOFF_STATE.md"]
+    },
     "LAB: Synoptic Histomap & Chronology Engine": {
       "role": "Sparks 1931 Streamgraph & 3D Spatial Spotlight Chronology",
       "status": "Ready for Commander Ingest",
@@ -10,8 +16,8 @@
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
       "status": "Active & Verified",
-      "currentFocus": "789/789 tests green (100%). Master Biome Taxonomy (24 biomes), ContinuousBiomeBlender 5D climate, Pandora Floating Islands (Y=130..210), and Procedural Structures (Giant Redwoods, Dwarven Forts, Shrines, Pyramids, Siphon Burrows) landed.",
-      "activeFiles": ["src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs", "src/Chimera.Core/Macro/Structures/ProceduralStructurePlacer.cs", "src/Chimera.Core/Voxels/VoxelWorld.cs"]
+      "currentFocus": "100% green tests. Full creature micro-voxel taxonomy (10 species) landed; all 10 Blockbench .bbmodels exported; BoxMesh/CapsuleMesh placeholders purged from presentation.",
+      "activeFiles": ["src/Chimera.Core/Ecology/CreatureSpeciesCatalog.cs", "src/Staging/AssetStudio/SplattingAvatar/CreatureMicroVoxelSculptor.cs", "docs/dashboard/design_lab/assets/creatures/"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",
