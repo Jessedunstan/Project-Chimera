@@ -183,12 +183,50 @@ public sealed class VoxelPathfinder
     }
 
     /// <summary>
+    /// Finds a 3D path with subjective tile cost weighting informed by pawn associative memory.
+    /// Aversive memories (pain/exhaustion in deep mud) increase path costs; positive memories lower costs.
+    /// </summary>
+    public PathResult FindPath(
+        IVoxelVolume volume,
+        Vector3 start,
+        Vector3 target,
+        in Chimera.Core.Micro.Mental.DwarfAssociativeMemory memory,
+        int maxSteps = DefaultMaxSteps)
+    {
+        return FindPath(
+            volume,
+            (int)MathF.Floor(start.X),
+            (int)MathF.Floor(start.Y),
+            (int)MathF.Floor(start.Z),
+            (int)MathF.Floor(target.X),
+            (int)MathF.Floor(target.Y),
+            (int)MathF.Floor(target.Z),
+            memory,
+            maxSteps);
+    }
+
+    /// <summary>
     /// Finds a 3D path from foot block coordinate (startX, startY, startZ) to (targetX, targetY, targetZ).
     /// </summary>
     public PathResult FindPath(
         IVoxelVolume volume,
         int startX, int startY, int startZ,
         int targetX, int targetY, int targetZ,
+        int maxSteps = DefaultMaxSteps)
+    {
+        var neutralMemory = Chimera.Core.Micro.Mental.DwarfAssociativeMemory.CreateNeutral();
+        return FindPath(volume, startX, startY, startZ, targetX, targetY, targetZ, neutralMemory, maxSteps);
+    }
+
+    /// <summary>
+    /// Finds a 3D path from foot block coordinate (startX, startY, startZ) to (targetX, targetY, targetZ),
+    /// dynamically weighting step costs through learned somatic associations.
+    /// </summary>
+    public PathResult FindPath(
+        IVoxelVolume volume,
+        int startX, int startY, int startZ,
+        int targetX, int targetY, int targetZ,
+        in Chimera.Core.Micro.Mental.DwarfAssociativeMemory memory,
         int maxSteps = DefaultMaxSteps)
     {
         ArgumentNullException.ThrowIfNull(volume);
@@ -271,7 +309,7 @@ public sealed class VoxelPathfinder
                     continue;
                 }
 
-                float stepCost = ComputeStepCost(volume, cx, cy, cz, nx, ny, nz);
+                float stepCost = ComputeStepCost(volume, cx, cy, cz, nx, ny, nz, in memory);
                 float tentativeG = currentG + stepCost;
 
                 if (isNew || tentativeG < _nodes[neighborIdx].GCost)
@@ -397,7 +435,11 @@ public sealed class VoxelPathfinder
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float ComputeStepCost(IVoxelVolume world, int x, int y, int z, int nx, int ny, int nz)
+    private static float ComputeStepCost(
+        IVoxelVolume world,
+        int x, int y, int z,
+        int nx, int ny, int nz,
+        in Chimera.Core.Micro.Mental.DwarfAssociativeMemory memory = default)
     {
         float dx = nx - x;
         float dy = ny - y;
@@ -418,6 +460,12 @@ public sealed class VoxelPathfinder
         if (footVoxel.IsFluid && footVoxel.Material == MaterialId.LiquidMagma)
         {
             terrainMultiplier += 50.0f;
+        }
+
+        // Apply learned associative memory bias (e.g. aversion to mud, love of gold)
+        if (memory.AssociationCount > 0)
+        {
+            terrainMultiplier *= memory.GetPerceivedTileCostModifier((uint)footVoxel.Material);
         }
 
         return cost * terrainMultiplier;

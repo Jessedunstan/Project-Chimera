@@ -127,9 +127,13 @@ public unsafe struct DwarfAssociativeMemory : IEquatable<DwarfAssociativeMemory>
     public bool Equals(DwarfAssociativeMemory other)
     {
         if (AssociationCount != other.AssociationCount) return false;
-        fixed (uint* aH = SensoryFeatureHashes, bH = other.SensoryFeatureHashes)
-        fixed (float* aW = LearnedValenceWeights, bW = other.LearnedValenceWeights)
+        fixed (DwarfAssociativeMemory* selfPtr = &this)
         {
+            uint* aH = selfPtr->SensoryFeatureHashes;
+            uint* bH = other.SensoryFeatureHashes;
+            float* aW = selfPtr->LearnedValenceWeights;
+            float* bW = other.LearnedValenceWeights;
+
             for (int i = 0; i < AssociationCount; i++)
             {
                 if (aH[i] != bH[i] || MathF.Abs(aW[i] - bW[i]) > 1e-4f) return false;
