@@ -131,6 +131,12 @@ public static class MultiSpeciesSensoryPerceptionEngine
             acousticSensitivity *= 3.5f;
         }
 
+        // Lizards rely predominantly on thermal pit sensing and have atrophied tympanic ears
+        if (observerGenome.Species == SpeciesArchetype.SubterraneanLizard)
+        {
+            acousticSensitivity *= 0.10f;
+        }
+
         if (targetLoudnessPa > 0.1f && acousticSensitivity > 0.1f)
         {
             // Sound propagates through rock and air with distance attenuation

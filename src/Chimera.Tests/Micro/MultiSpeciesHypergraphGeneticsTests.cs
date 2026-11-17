@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Chimera.Staging.HypergraphGenetics;
@@ -297,5 +298,54 @@ public class MultiSpeciesHypergraphGeneticsTests
 
         long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal(0, afterAlloc - beforeAlloc);
+    }
+
+    [Fact]
+    public void EvolutionaryPhenotypeCreatureAI_TroglodyteHuntsDwarfInPitchBlackCavern()
+    {
+        var world = new VoxelWorld();
+
+        // Spawn a Troglodyte at (0, 10, 0) and a Dwarf at (0, 10, 6)
+        var trogGenome = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Troglodyte, 501UL);
+        var dwarfGenome = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Dwarf, 502UL);
+
+        var troglodyte = new EvolutionaryPhenotypeCreatureAI(1001UL, trogGenome, new Vector3(0, 10, 0));
+        var dwarf = new EvolutionaryPhenotypeCreatureAI(2002UL, dwarfGenome, new Vector3(0, 10, 6));
+
+        // Troglodyte is hungry
+        troglodyte.HungerRatio = 0.85f;
+
+        var nearby = new EvolutionaryPhenotypeCreatureAI[] { dwarf };
+
+        // Step AI tick in total darkness (ambientLight = 0.0f)
+        troglodyte.StepTick(60UL, world, nearby, ambientLightLevel: 0.0f);
+
+        // Troglodyte's vibrissal whiskers and acoustic pit organs sense dwarf footsteps/tremor
+        Assert.Equal(RealizedBehaviorState.Hunting, troglodyte.State);
+        Assert.Equal(2002UL, troglodyte.CurrentTargetEntityId);
+        Assert.Equal(2, troglodyte.LatestSensoryReading.DominantModality); // Seismic
+    }
+
+    [Fact]
+    public void EvolutionaryPhenotypeCreatureAI_SubterraneanLizard_HuntsViaThermalPitOrgans()
+    {
+        var world = new VoxelWorld();
+
+        var lizardGenome = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.SubterraneanLizard, 601UL);
+        var humanGenome = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.Human, 602UL);
+
+        var lizard = new EvolutionaryPhenotypeCreatureAI(3001UL, lizardGenome, new Vector3(0, 5, 0));
+        var human = new EvolutionaryPhenotypeCreatureAI(4002UL, humanGenome, new Vector3(4, 5, 0));
+
+        lizard.HungerRatio = 0.90f;
+        var nearby = new EvolutionaryPhenotypeCreatureAI[] { human };
+
+        // Total darkness
+        lizard.StepTick(60UL, world, nearby, ambientLightLevel: 0.0f);
+
+        // Lizard senses warm human body via facial thermal pit organs
+        Assert.Equal(RealizedBehaviorState.Hunting, lizard.State);
+        Assert.Equal(4002UL, lizard.CurrentTargetEntityId);
+        Assert.Equal(3, lizard.LatestSensoryReading.DominantModality); // Infrared Thermal
     }
 }
