@@ -53,10 +53,16 @@ public struct SeveredVoxelGibEntity : IEquatable<SeveredVoxelGibEntity>
 
         Position = position;
         Velocity = initialVelocity;
-        AngularVelocity = new Vector3(
-            (Random.Shared.NextSingle() - 0.5f) * 12.0f,
-            (Random.Shared.NextSingle() - 0.5f) * 12.0f,
-            (Random.Shared.NextSingle() - 0.5f) * 12.0f);
+        
+        // Deterministic hash-based angular velocity (eliminating Random.Shared for 100% 60Hz replay determinism)
+        ulong h = formerOwnerEntityId ^ ((ulong)partId << 16) ^ (spawnedTick * 0x9E3779B97F4A7C15UL);
+        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;
+        float rx = ((h & 0xFFFF) / 65535.0f - 0.5f) * 12.0f;
+        h = (h ^ (h >> 27)) * 0x94D049BB133111EBUL;
+        float ry = ((h & 0xFFFF) / 65535.0f - 0.5f) * 12.0f;
+        h ^= (h >> 31);
+        float rz = ((h & 0xFFFF) / 65535.0f - 0.5f) * 12.0f;
+        AngularVelocity = new Vector3(rx, ry, rz);
         HalfExtents = halfExtents;
 
         MassKg = MathF.Max(0.05f, massKg);
