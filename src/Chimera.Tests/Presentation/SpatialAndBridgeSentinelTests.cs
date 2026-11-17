@@ -239,4 +239,52 @@ public class SpatialAndBridgeSentinelTests
         Assert.True(sw.Elapsed.TotalMilliseconds < 16.66, $"1,000 swept AABB + 3D DDA raycast steps exceeded 16.66ms frame budget ({sw.Elapsed.TotalMilliseconds:F2} ms).");
 #endif
     }
+
+    [Fact]
+    public void BridgeSentinel_VoxelWorldRemeshLifecycle_SuccessiveEditsProduceUpdatedDirtyMeshesWithoutLoss()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+        var dirtyMeshes = new List<ChunkMeshData>();
+
+        // 1. Initial floor generation
+        for (int x = 0; x < 16; x++)
+        {
+            for (int z = 0; z < 16; z++)
+            {
+                world.SetVoxel(x, 0, z, Voxel.CreateSolid(MaterialId.RockLimestone));
+            }
+        }
+
+        int count1 = world.RemeshDirty(mesher, dirtyMeshes);
+        Assert.Equal(1, count1);
+        Assert.Single(dirtyMeshes);
+        int initialQuads = dirtyMeshes[0].QuadCount;
+        Assert.True(initialQuads > 0);
+
+        // 2. Place a block on top of floor (0, 1, 0)
+        dirtyMeshes.Clear();
+        bool placed = world.PlaceOrSealVoxel(0, 1, 0, MaterialId.RockGranite, out _);
+        Assert.True(placed);
+
+        int count2 = world.RemeshDirty(mesher, dirtyMeshes);
+        Assert.Equal(1, count2);
+        Assert.Single(dirtyMeshes);
+        int postPlaceQuads = dirtyMeshes[0].QuadCount;
+        // Placing a 1x1 block on a planar floor introduces exposed vertical side faces
+        Assert.NotEqual(initialQuads, postPlaceQuads);
+
+        // 3. Successive edit: Mine that same block (0, 1, 0)
+        dirtyMeshes.Clear();
+        bool mined = world.MineVoxel(0, 1, 0, out var minedMat);
+        Assert.True(mined);
+        Assert.Equal(MaterialId.RockGranite, minedMat);
+
+        int count3 = world.RemeshDirty(mesher, dirtyMeshes);
+        Assert.Equal(1, count3);
+        Assert.Single(dirtyMeshes);
+        int postMineQuads = dirtyMeshes[0].QuadCount;
+        // Once mined, mesh returns back to planar floor quad count
+        Assert.Equal(initialQuads, postMineQuads);
+    }
 }
