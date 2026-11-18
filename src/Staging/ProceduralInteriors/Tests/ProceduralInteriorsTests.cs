@@ -227,4 +227,119 @@ public sealed class ProceduralInteriorsTests
 
         Assert.Equal(0L, delta);
     }
+
+    [Fact]
+    public void MiningSafetyEvaluator_SafeSpan_ReturnsZeroHazard()
+    {
+        // 5 MPa limestone rock, 2m ceiling thickness, 2650 kg/m3 density
+        // Spans of 2m on each side -> projected span = 5m (well under ~32m max)
+        CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+            targetX: 10, targetY: 5, targetZ: 10,
+            rockTensileYieldKPa: 5000.0f,
+            rockDensityKgM3: 2650.0f,
+            ceilingThicknessMeters: 2.0f,
+            spanDistanceWest: 2, spanDistanceEast: 2,
+            spanDistanceNorth: 2, spanDistanceSouth: 2,
+            out var assessment);
+
+        Assert.Equal(MiningStructuralHazardSeverity.Safe, assessment.HazardSeverity);
+        Assert.True(assessment.StressRatio < 0.75f);
+        Assert.Equal(0f, assessment.DustParticleTrickleRate);
+        Assert.Equal(0f, assessment.AcousticGroanAmplitude);
+    }
+
+    [Fact]
+    public void MiningSafetyEvaluator_CriticalOverSpan_CalculatesTelegraphMetrics()
+    {
+        // Brittle shale rock (50 kPa tensile yield) -> max span is ~3-4 meters
+        // Projected span = 3 + 3 + 1 = 7 meters (>> 3.8m limit)
+        CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+            targetX: 20, targetY: 4, targetZ: 20,
+            rockTensileYieldKPa: 50.0f,
+            rockDensityKgM3: 2500.0f,
+            ceilingThicknessMeters: 1.0f,
+            spanDistanceWest: 3, spanDistanceEast: 3,
+            spanDistanceNorth: 2, spanDistanceSouth: 2,
+            out var assessment);
+
+        Assert.True(assessment.HazardSeverity >= MiningStructuralHazardSeverity.CriticalWarning);
+        Assert.True(assessment.StressRatio > 1.0f);
+        Assert.True(assessment.DustParticleTrickleRate > 0.5f);
+        Assert.True(assessment.AcousticGroanAmplitude > 0.5f);
+        Assert.True(assessment.AcousticGroanFrequencyHz >= 40.0f && assessment.AcousticGroanFrequencyHz <= 70.0f);
+
+        // Verify DestabilizedRegion calculation
+        Assert.Equal(20 - 3, assessment.DestabilizedRegion.MinX);
+        Assert.Equal(20 + 3, assessment.DestabilizedRegion.MaxX);
+        Assert.Equal(5, assessment.DestabilizedRegion.CeilingY);
+        Assert.True(assessment.DestabilizedRegion.VoxelCount > 0);
+        Assert.True(assessment.DestabilizedRegion.EstimatedVoxelMassKg > 0);
+    }
+
+    [Fact]
+    public void DwarvenMiningAI_LegendaryMiner_RefusesSuicideDigging()
+    {
+        CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+            targetX: 5, targetY: 4, targetZ: 5,
+            rockTensileYieldKPa: 50.0f,
+            rockDensityKgM3: 2500.0f,
+            ceilingThicknessMeters: 1.0f,
+            spanDistanceWest: 4, spanDistanceEast: 4,
+            spanDistanceNorth: 4, spanDistanceSouth: 4,
+            out var assessment);
+
+        // Legendary Miner (Skill = 18)
+        var decision = CantileverMiningSafetyEvaluator.EvaluateDwarvenDecision(assessment, minerSkillLevel: 18, seed: 1337UL);
+        Assert.Equal(DwarvenExcavationDecision.ConstructSupportPillar, decision);
+    }
+
+    [Fact]
+    public void DwarvenMiningAI_NoviceMiner_CanMisjudgeAndTriggerCollapse()
+    {
+        CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+            targetX: 5, targetY: 4, targetZ: 5,
+            rockTensileYieldKPa: 50.0f,
+            rockDensityKgM3: 2500.0f,
+            ceilingThicknessMeters: 1.0f,
+            spanDistanceWest: 4, spanDistanceEast: 4,
+            spanDistanceNorth: 4, spanDistanceSouth: 4,
+            out var assessment);
+
+        // Inexperienced Miner (Skill = 1) across different rolls
+        bool proceededAtLeastOnce = false;
+        bool haltedOrFledAtLeastOnce = false;
+
+        for (ulong s = 0; s < 50; s++)
+        {
+            var decision = CantileverMiningSafetyEvaluator.EvaluateDwarvenDecision(assessment, minerSkillLevel: 1, seed: s);
+            if (decision == DwarvenExcavationDecision.Proceed)
+                proceededAtLeastOnce = true;
+            else
+                haltedOrFledAtLeastOnce = true;
+        }
+
+        Assert.True(proceededAtLeastOnce, "Inexperienced miners must occasionally risk tragic collapse (DF authenticity)");
+        Assert.True(haltedOrFledAtLeastOnce, "Inexperienced miners must also have self-preservation");
+    }
+
+    [Fact]
+    public void MiningSafetyEvaluator_SteadyStateExecution_ZeroAllocations()
+    {
+        // Warm up JIT
+        CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+            10, 5, 10, 5000f, 2650f, 2.0f, 2, 2, 2, 2, out var dummy);
+        CantileverMiningSafetyEvaluator.EvaluateDwarvenDecision(dummy, 10, 1UL);
+
+        long memBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+                10 + i, 5, 10 + i, 5000f, 2650f, 2.0f, 2, 2, 2, 2, out var result);
+            CantileverMiningSafetyEvaluator.EvaluateDwarvenDecision(result, 15, (ulong)i);
+        }
+
+        long memAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, memAfter - memBefore);
+    }
 }
