@@ -23,7 +23,8 @@ public enum PawnTraitFlags : uint
     Gourmand = 1 << 14,
     Pyromaniac = 1 << 15,
     Abrasive = 1 << 16,
-    Kind = 1 << 17
+    Kind = 1 << 17,
+    Brawler = 1 << 18
 }
 
 /// <summary>

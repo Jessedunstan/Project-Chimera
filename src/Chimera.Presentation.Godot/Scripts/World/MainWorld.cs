@@ -311,6 +311,11 @@ public partial class MainWorld : Node3D
     private DragStartVoxel? _dragStartVoxel;
     private string _targetedBlockTelemetry = "None";
     private string _targetedEntityTelemetry = "None";
+    private ulong _targetedEntityId;
+    private bool _targetedEntityIsPawn;
+    private float _targetedEntityDistance = float.PositiveInfinity;
+    private float _colonistOpinionOfHero = 25.0f;
+    private DialogueTopicKind _currentDialogueTopic = DialogueTopicKind.Greeting;
 
     public override void _Ready()
     {
@@ -1785,11 +1790,19 @@ public partial class MainWorld : Node3D
                         }
                     }
                 }
-                // Right Click -> Place Voxel or Plant Subterranean Seed (or Dispatch Structure Designation in Commander Mode)
+                // Right Click -> Talk to Colonist Pawn, or Place Voxel / Plant Subterranean Seed
                 else if (mb.ButtonIndex == MouseButton.Right)
                 {
                     _cameraController.TriggerHeroActionSwing();
                     _heroArm?.TriggerSwing(0.18f);
+
+                    // Social Interaction Priority: If targeting a friendly Colonist Pawn within 4m, talk to them!
+                    if (_targetedEntityIsPawn && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
+                    {
+                        TriggerColonistDialogue(_targetedEntityId);
+                        return;
+                    }
+
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
                     {
                         var verdict = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit);
@@ -3558,6 +3571,62 @@ public partial class MainWorld : Node3D
         });
     }
 
+    private void TriggerColonistDialogue(ulong pawnId)
+    {
+        ulong currentTick = _snapshotBuffer.Current?.MicroTickIndex ?? 0;
+        var ctx = new DialogueEvaluationContext(
+            heroId: 1,
+            npcId: pawnId,
+            topic: _currentDialogueTopic,
+            heroCharisma: 0.75f,
+            npcOpinionOfHero: _colonistOpinionOfHero,
+            ideologicalCompatibility: 0.40f,
+            romanceAttraction: 0.10f,
+            currentTick: (long)currentTick);
+
+        var profile = TraitPsychologyProfile.CreateDefault();
+        var result = AdventureSocialDialogueEngine.EvaluateDialogue(in ctx, in profile);
+
+        _colonistOpinionOfHero = Math.Clamp(_colonistOpinionOfHero + result.OpinionDeltaToHero, -100.0f, 100.0f);
+
+        string speech = result.DirectiveToken switch
+        {
+            DialogueDirectiveToken.WarmAgreement => "Greetings, friend! A fine day to build and thrive in the caverns.",
+            DialogueDirectiveToken.ReservedGreeting => "Hail, stranger. Mind your step around the deep mine shafts.",
+            DialogueDirectiveToken.InformationGranted => "Rumor has it there are rich veins of adamantine far below Y = -50.",
+            DialogueDirectiveToken.AidGranted => "I will gladly lend a hand to our fellowship.",
+            DialogueDirectiveToken.AidRefused => "I am busy with my duties right now, leave me be.",
+            DialogueDirectiveToken.TradeOpened => "Take a look at what goods I have gathered from the mountain.",
+            DialogueDirectiveToken.DogmaAligned => "Our fellowship walks the true dwarven path. Honor to the stone!",
+            DialogueDirectiveToken.HeresyCondemned => "Your words border on heresy against our deep traditions!",
+            DialogueDirectiveToken.FlirtAccepted => "Why thank you! It's rare to find someone with such discerning taste.",
+            DialogueDirectiveToken.FlirtRebuffed => "Keep your flattering remarks to yourself.",
+            DialogueDirectiveToken.BrawlInitiated => "You dare insult a dwarf of the mountain?! Have at you!",
+            DialogueDirectiveToken.InsultRetaliated => "Speak to me like that again and you'll taste dwarven steel!",
+            _ => "The stone endures."
+        };
+
+        _lastNarratorNarration = $"[Colonist #{pawnId} - {result.ResponseTone}] \"{speech}\" (Opinion: {_colonistOpinionOfHero:+0.0;-0.0})";
+        _lastMiningFeedback = $"Dialogue ({_currentDialogueTopic}) -> {result.ResponseTone}: \"{speech}\"";
+        GD.Print($"[Chimera.Social] Hero spoke to Colonist #{pawnId} ({_currentDialogueTopic}) -> {result.ResponseTone}: \"{speech}\" [Opinion: {_colonistOpinionOfHero:+0.0;-0.0}]");
+
+        if (result.IsViolentEscalation)
+        {
+            var strike = new BrawlStrikeAttempt(
+                attackerId: pawnId,
+                defenderId: 1,
+                targetPartId: 1,
+                strikeType: BrawlStrikeType.JabPunch,
+                attackerMassKg: 75.0f,
+                attackerPhysicalProwess: 1.1f,
+                hasBrawlerTrait: false,
+                hasBloodlustTrait: false);
+
+            var outcome = SocialBrawlCombatResolver.ResolveBrawlStrike(in strike, defenderMassKg: 80.0f, targetPartBoneThicknessMm: 4.0f, targetPartMuscleThicknessMm: 6.0f);
+            _lastMiningFeedback = $"[BRAWL] Colonist #{pawnId} strikes you in retaliation! ({outcome.WoundSeverity.PainInflicted:F0} Pain, Bruise: {outcome.CausedBruising})";
+        }
+    }
+
     private void OnDirectorPerformanceScript(PerformanceScriptRecord script)
     {
         _lastNarratorNarration = $"[{script.SpeakerRoleOrId}] \"{script.DialogueText}\"";
@@ -3576,6 +3645,30 @@ public partial class MainWorld : Node3D
 
         switch (verb)
         {
+            case "/topic":
+            case "topic":
+                if (parts.Length > 1)
+                {
+                    string topicName = parts[1].ToLowerInvariant();
+                    _currentDialogueTopic = topicName switch
+                    {
+                        "rumor" or "rumors" => DialogueTopicKind.InquireRumors,
+                        "aid" or "help" => DialogueTopicKind.AskForAid,
+                        "trade" => DialogueTopicKind.TradeInquiry,
+                        "dogma" or "ideology" => DialogueTopicKind.DiscussIdeology,
+                        "flirt" => DialogueTopicKind.FlirtatiousBanter,
+                        "insult" => DialogueTopicKind.ProvokeInsult,
+                        "praise" => DialogueTopicKind.PraiseVirtues,
+                        _ => DialogueTopicKind.Greeting
+                    };
+                    _commandChat?.AddLogMessage($"[color=#00e676]★ Dialogue Topic set to:[/color] {_currentDialogueTopic} (Right-click colonist pawn within 4m to converse)");
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffeb3b]Current Topic:[/color] {_currentDialogueTopic}. Available: /topic greeting | rumors | aid | trade | dogma | flirt | insult | praise");
+                }
+                break;
+
             case "/teach":
             case "teach":
                 if (_elderTeaching.CanBeginLesson(in _elderGenome))
@@ -3854,9 +3947,12 @@ public partial class MainWorld : Node3D
             maxDist = 8.0f;
         }
 
-        // 1. Live Entity Inspection for Minecraft F3 Overlay
+        // 1. Live Entity Inspection for Minecraft F3 Overlay & Adventure Mode Dialogue
         string entityInfo = "None";
         float minEntityDist = float.PositiveInfinity;
+        ulong foundEntityId = 0;
+        bool foundEntityIsPawn = false;
+
         if (_creatureAgents != null)
         {
             for (int i = 0; i < _creatureAgents.Length; i++)
@@ -3875,15 +3971,21 @@ public partial class MainWorld : Node3D
                         if (proj < minEntityDist)
                         {
                             minEntityDist = proj;
+                            foundEntityId = agent.EntityId;
+                            foundEntityIsPawn = agent.IsPawn;
                             string role = agent.IsPawn ? "Colonist Pawn" : (agent.SpeciesId == 1 ? "Apex Predator" : (agent.SpeciesId == 2 ? "Herbivore Prey" : "Scavenger"));
                             string agentState = agent.IsPawn ? (_colonistJobDriver?.CurrentJob.ToString() ?? "Idle") : (agent.Fear > 0.5f ? "Fleeing" : (agent.Hunger > 0.7f ? "Hunting" : "Idle"));
-                            entityInfo = $"{role} (ID #{agent.EntityId}) | Dist: {proj:F1}m | State: [{agentState}] | Mood: {agent.Mood * 100:F0}%";
+                            string interactPrompt = agent.IsPawn && proj <= 4.0f ? " [Right-Click to Talk]" : "";
+                            entityInfo = $"{role} (ID #{agent.EntityId}) | Dist: {proj:F1}m | State: [{agentState}] | Mood: {agent.Mood * 100:F0}%{interactPrompt}";
                         }
                     }
                 }
             }
         }
         _targetedEntityTelemetry = entityInfo;
+        _targetedEntityId = foundEntityId;
+        _targetedEntityIsPawn = foundEntityIsPawn;
+        _targetedEntityDistance = minEntityDist;
 
         // 2. Targeted Voxel Inspection & Preview
         if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))

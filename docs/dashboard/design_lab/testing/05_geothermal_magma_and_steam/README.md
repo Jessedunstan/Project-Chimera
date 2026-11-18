@@ -43,21 +43,29 @@ The proving ground drops the player directly into a real-seed (`seed: 1337UL`) s
 - **Brittle Overhang ($Y = 21$):** Basalt rock overhang positioned directly above the contact zone.
 - **Observation Overlook ($Y = 22$):** Elevated granite viewing platform with 100% line of sight across the entire caldera.
 
-### In-Game Controls (Law VIII & IX Compliant)
-- **`[SPACE]`**: Strictly JUMP (Locomotion Jump Kinematics).
-- **`[Left-Click]`**: Tool Strike / Mine block with embodied 3D pickaxe (Law IX). Mining the granite barrier breach blocks releases the reservoir water cascade in-world!
-- **`[Right-Click]`**: Place selected material from hotbar.
-- **`[1 - 6]`**: Hotbar palette (Granite, Basalt, Obsidian, Magma, Water, Sand).
+### In-Game Controls & Features (Law VIII, IX & X Compliant)
+- **`[WASD]`**: Avatar walk / sprint (`[Shift]`).
+- **`[SPACE]`**: Strictly JUMP (Locomotion Jump Kinematics; zero debug bindings).
+- **`[Left-Click]`**: Tool strike / mine targeted block with embodied 3D pickaxe (Law IX). Mining the granite barrier breach blocks releases the reservoir water cascade in-world!
+- **`[Right-Click]`**: Place selected material from hotbar (Water bucket pours water; Magma crucible pours 1,350K magma; Blocks place granite/basalt/obsidian).
+- **`[1 - 9 / Mouse Wheel]`**: Tactile 9-slot Hotbar HUD (`TactileHotbarHud.cs`) with 32x32 pixel-art tool icons (`PixelArtToolIconGenerator.cs`).
+- **`[T]` / `[/]`**: Minecraft-Style Categorized Command Chat (`MinecraftCommandChat.cs`) routing simulation overrides (`/breach`, `/steam`, `/quench`, `/slowmo`, `/pause`, `/step`, `/reset`, `/tp`, `/seed`).
 - **`[S]`**: Toggle Slow-Motion mode (0.2x speed) for high-fidelity physical observation of fluid pouring and obsidian quenching.
 - **`[.]`**: Single-step simulation tick forward by 1 tick (when paused).
 - **`[P]`**: Pause / Resume continuous geothermal & hydrology simulation.
-- **`[F3]`**: Toggle comprehensive Minecraft-style F3 Diagnostic HUD with real-time FPS and frametimes.
+- **`[F3]`**: Toggle comprehensive Minecraft-style F3 Diagnostic HUD with real-time FPS, frametime ms, coordinates, block targeting, water/magma volumes, and seismic trauma.
 - **`[V]`**: Swap between Hero First-Person view (with embodied arm & tool) and Commander Orbit perspective.
 - **`[R]`**: Rebuild caldera, magma pool & granite sluice barrier.
-- **`[TAB]`**: Switch to Scenario 02: Loose Debris Proving Ground.
-- **`[W/A/S/D]`**: Hero movement (sprint with Shift).
 - **`[F12]`**: Capture proof screenshot to testing dossier.
 - **`[ESC]`**: Release / recapture mouse cursor.
+
+### 2.1 Coupled Physical Subsystems
+1. **Acoustic Shockwave & Seismic Trauma (`GroundVibrationPhysicsEngine`):**
+   - High-pressure hydrothermal steam explosions (2,239.6 kPa) generate authoritative `GroundVibrationPulse` records radiating through subterranean bedrock.
+   - Proximity-based camera seismic trauma introduces visceral screen rumbles and discharges high-velocity rock spall fragment particles.
+2. **Physiological Immersion Hazards (`FluidSubmersionState`):**
+   - Head submersion in water drains standard 15.0-second breath capacity with animated on-screen bubble gauge (`🫧 Breath: [●●●●●●●○○○]`).
+   - Stepping into 1,350K magma immediately triggers continuous thermal burn alerts and damage escalation.
 
 ---
 

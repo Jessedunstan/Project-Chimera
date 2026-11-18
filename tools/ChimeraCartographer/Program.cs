@@ -114,6 +114,18 @@ public static class Program
             InteractiveGuiGenerator.GenerateHtml(scanResult, scanner, fullHtmlPath);
             Console.WriteLine($"\u001b[1;32m✔ Interactive HTML GUI Map Exported:\u001b[0m {fullHtmlPath}");
 
+            // Also keep docs/dashboard/cartographer.html synchronized automatically
+            try
+            {
+                string dashboardCartographer = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../docs/dashboard/cartographer.html"));
+                if (Directory.Exists(Path.GetDirectoryName(dashboardCartographer)) &&
+                    !string.Equals(fullHtmlPath, dashboardCartographer, StringComparison.OrdinalIgnoreCase))
+                {
+                    InteractiveGuiGenerator.GenerateHtml(scanResult, scanner, dashboardCartographer);
+                }
+            }
+            catch { }
+
             if (config.LaunchGui)
             {
                 Console.WriteLine("\u001b[1;36m🚀 Launching interactive GUI map in default browser...\u001b[0m");

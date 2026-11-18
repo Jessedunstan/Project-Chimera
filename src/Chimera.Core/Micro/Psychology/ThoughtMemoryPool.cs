@@ -27,7 +27,9 @@ public enum ThoughtMemoryDefId : ushort
     CheatedOrDivorced = 16,
     AteLavishMeal = 17,
     WitnessedDeath = 18,
-    ObservedCorpse = 19
+    ObservedCorpse = 19,
+    IdeologicalConcurrence = 20,
+    IdeologicalDiscord = 21
 }
 
 /// <summary>

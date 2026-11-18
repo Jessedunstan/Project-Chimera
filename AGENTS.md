@@ -32,15 +32,14 @@
   - Agents and panels never silently drop or omit requested features.
   - Present technical friction + engineering mitigations to the user. The USER holds absolute authority (§9).
 - **Law VIII (Universal Avatar Kinematics, Standard Controls & Anti-Fake-Control Mandate):**
-  - Standard controls are immutable: WASD move, SPACE is strictly Jump, Shift sprint, Ctrl crouch, Left-Click tool strike/mine, Right-Click hotbar item use/place/plant, 1-9/Wheel selects hotbar slots.
-  - Universal Camera Swap Key is [V]: Pressing [V] (or [F5]) toggles between Hero First-Person and Commander Orbit mode. [Tab] is strictly freed for scene switching / menus.
-  - Re-mapping buttons to arbitrary debug triggers ([H] batch harvest, [F] flood, [G] speed, [SPACE] blow dam, [M] spawn magma out of thin air) is strictly prohibited.
-  - Real gameplay actions occur in-world (walk up & pickaxe-mine a dam to breach it, or ignite in-world TNT blocks with 3-second fuse timers; select seeds & right-click silt to plant). Simulation pause/unpause toggles with [P].
-  - Out-of-game simulation overrides MUST be accessed strictly via Minecraft-style Command Chat [T] / [/] or clickable UI overlays, never polluting character locomotion keys. If an avatar capability is missing, chats must build the real kinematic/inventory system or state: 'Waiting on Mainline to finish <system>', never fake it in for a test.
+  - Standard controls immutable: WASD move, SPACE Jump, Shift sprint, Ctrl crouch, Left-Click tool strike/mine, Right-Click hotbar use/place, 1-9/Wheel select hotbar.
+  - Universal Camera Swap Key is [V]: [V] (or [F5]) toggles Hero First-Person and Commander Orbit mode. [Tab] freed for scene switching / menus.
+  - Re-mapping buttons to arbitrary debug triggers ([H] batch harvest, [F] flood, [G] speed, [SPACE] blow dam, [M] spawn magma) strictly prohibited.
+  - Real gameplay actions occur in-world (pickaxe-mine dam to breach; ignite in-world TNT blocks; select seeds & right-click silt to plant). Simulation pause/unpause toggles with [P].
+  - Out-of-game simulation overrides MUST be accessed strictly via Command Chat [T] / [/] or clickable UI overlays, never polluting character locomotion keys. Build real kinematic/inventory system or state: 'Waiting on Mainline to finish <system>'.
 - **Law IX (Embodied Agency, Causal Grounding & Anti-Ghost-Action Mandate):**
-  - Logical & Physical Grounding: Every interaction must make sense across Code, Sim, and Presentation.
-  - Visible Avatar Hands & Tools: Ghost camera actions prohibited. Player/actor arms and equipped tools must be physically modeled and visibly rendered with kinematic swing/contact animation.
-  - Zero Floating Damage Constants: Excavation/damage derives from physical striker parameters (mass, velocity, area, sharpness, tool material) evaluated against yield/fracture tensors via `UniversalKineticStrikerEngine`. Bare hands striking granite reflect flesh impact mechanics (high deflection, zero fracture, recoil). No magical block deletion.
+  - Logical & Physical Grounding: Every interaction must make sense across Code, Sim, and Presentation layers (ask "what, with what, why"). Ghost camera actions prohibited; avatar arms and tools must be physically modeled and visibly rendered with kinematic contact animation.
+  - Zero Floating Damage Constants: Excavation/damage derives from striker parameters (mass, velocity, area, sharpness, material) evaluated against yield/fracture tensors via `UniversalKineticStrikerEngine`. Bare hands striking granite reflect flesh mechanics (high deflection, zero fracture, recoil). No magical block deletion.
 - **Law X (Voxel Asset Artistry, Pixel-Theory & Embodied Mass-Conservation Mandate):**
   - Discrete Micro-Voxel Topology: Items/entities sculpted from discrete micro-voxels (no primitive `BoxMesh`/`CylinderMesh` mockups).
   - Pixel Art & Color Theory: Enforce hue-shifted ramps (warm $+H$ highlights, cool $-H$ shadows), 3:1 contrast, zero pillow-shading.

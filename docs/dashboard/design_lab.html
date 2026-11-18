@@ -1404,25 +1404,34 @@
       '05_magma': {
         title: '&#128293; Scenario 05: Dwarf Fortress Geothermal Magma & Steam Explosions',
         module: 'src/Staging/DwarfFortress/Thermal/',
-        status: 'VERIFIED &bull; 65/65 TESTS GREEN',
+        status: 'VERIFIED &bull; 72/72 TESTS GREEN &bull; REAL-SEED &bull; 0 ALLOC',
         protocol: 'chimera://launch/05_magma',
         batFile: 'Launch_DesignLab_Scenario_05_Magma.bat',
         psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); cd "src\\Chimera.Presentation.Godot"; & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" Scenes/MagmaSteamProvingGround.tscn',
         controls: [
-          { key: '[SPACE]', desc: 'Blow Sluice Gate (releases water into magma caldera)' },
-          { key: '[M]', desc: 'Spawn boiling Magma at targeted cursor block' },
-          { key: '[W]', desc: 'Spawn cold Water at targeted cursor block' },
-          { key: '[R]', desc: 'Rebuild caldera, magma pool & granite sluice' },
-          { key: '[P]', desc: 'Pause / Resume continuous thermal simulation' },
-          { key: '[1-6]', desc: 'Hotbar: 1:Granite 2:Basalt 3:Obsidian 4:Magma 5:Water 6:Sand' }
+          { key: '[WASD / SPACE]', desc: 'Hero locomotion & jump (SPACE is strictly Jump; Law VIII compliant)' },
+          { key: '[Left-Click / Right-Click]', desc: 'Mine barrier & rock with embodied 3D pickaxe / Place active hotbar item' },
+          { key: '[1-9 / Mouse Wheel]', desc: 'Tactile 9-slot Hotbar HUD with 32x32 pixel-art tool icons (Law X)' },
+          { key: '[T / /]', desc: 'Minecraft-Style Command Chat (/breach, /steam, /quench, /slowmo, /pause, /step, /reset, /tp)' },
+          { key: '[V / F5]', desc: 'Universal Camera Swap (Hero First-Person &lt;-&gt; Commander Orbit)' },
+          { key: '[F3]', desc: 'Minecraft-Style Diagnostic HUD with real-time FPS, coordinates, memory & telemetry' },
+          { key: '[S / P / .]', desc: 'Slow-Mo (0.2x) / Simulation Pause / Single-tick frame step' }
         ],
         card1Title: '&#128293; 3D Fourier Conduction & Steam Explosions',
         card1Body: 'Unmanaged 16-byte thermal cells simulate 3D Fourier heat diffusion and buoyant magma convection. When liquid water contacts blistering magma (T &gt; 1,100K), it undergoes flash-boiling with a 1,600x explosive volume expansion.',
         card2Title: '&#9883; Obsidian Crust Quenching & Pneumatic Shock',
-        card2Body: 'Contact faces instantly quench liquid magma into solid pitch-black Obsidian blocks (MaterialId.RockObsidian). Rapid steam expansion generates pneumatic shockwaves that shatter brittle basalt rock overhangs.',
-                timeline: [
+        card2Body: 'Contact faces instantly quench liquid magma into solid pitch-black Obsidian blocks (MaterialId.RockObsidian). Rapid steam expansion generates pneumatic shockwaves that shatter brittle basalt rock overhangs and radiate seismic tremors via GroundVibrationPhysicsEngine.',
+        timeline: [
           {
-            iteration: 'Iteration 3 (Latest)',
+            iteration: 'Iteration 4 (Latest)',
+            date: '2026-11-18',
+            badge: 'Law VIII/IX/X/XI & Tactile Parity Alignment',
+            badgeColor: '#00e5ff',
+            title: 'Tactile Hotbar, Minecraft Command Chat, Micro-Voxel Viewmodel & Seismic Shockwaves',
+            desc: 'Upgraded to 100% un-faked real-seed (Seed 1337UL) geology. Integrated TactileHotbarHud with 32x32 pixel-art icons, MinecraftCommandChat [T]/[/], embodied micro-voxel iron pickaxe viewmodel, GroundVibrationPhysicsEngine seismic camera shockwave coupling, and FluidSubmersionState physiological immersion breath/magma burn telemetry. 72/72 tests passing green.'
+          },
+          {
+            iteration: 'Iteration 3',
             date: '2026-11-11',
             badge: 'Explosive Steam Eruption & Obsidian Phase Change',
             badgeColor: '#ff3d00',

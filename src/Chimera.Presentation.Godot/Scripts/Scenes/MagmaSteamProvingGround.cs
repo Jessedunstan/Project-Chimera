@@ -8,6 +8,7 @@ using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.UI;
 using Chimera.Presentation.Godot.Voxel;
 using Chimera.Staging.DwarfFortress.Thermal;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
@@ -45,11 +46,16 @@ public partial class MagmaSteamProvingGround : Node3D
 
     private Label _telemetryLabel = null!;
     private Label _statusBanner = null!;
-    private Label _hotbarLabel = null!;
     private Label _crosshairLabel = null!;
     private Label _f3DebugLabel = null!;
+    private TactileHotbarHud _hotbarHud = null!;
+    private MinecraftCommandChat _commandChat = null!;
     private GpuParticles3D _steamParticles = null!;
     private GpuParticles3D _magmaSparks = null!;
+    private GpuParticles3D _rockSpallParticles = null!;
+
+    private FluidSubmersionState _submersionState = FluidSubmersionState.CreateDefault();
+    private float _seismicTrauma = 0.0f;
 
     private ulong _tickCount = 0;
     private int _physicsFrameCounter = 0;
@@ -125,6 +131,9 @@ public partial class MagmaSteamProvingGround : Node3D
 
         // 8. Build Interactive On-Screen HUD & F3 Debug Overlay
         SetupHud();
+
+        // Equip authentic micro-voxel iron pickaxe viewmodel on boot (Law IX & X)
+        _heroArm?.EquipCatalogItem("iron_pickaxe");
 
         // 9. Check CLI arguments for automated proof harvesting
         CheckAutoCaptureArgs();
@@ -320,13 +329,13 @@ public partial class MagmaSteamProvingGround : Node3D
         // 5. In-World Breakable Granite Sluice Barrier Dike: X in [5, 6], Y in [20, 22], Z in [-2, 2]
         BuildSluiceBarrier();
 
-        // 6. Safe Vantage Observation Overlook for Hero Avatar: X in [-10, -7], Z in [-3, 3], Y = 22
-        for (int x = -10; x <= -7; x++)
+        // 6. Safe Vantage Observation Overlook for Hero Avatar: X in [-7, -5], Z in [-3, 3], Y = 20
+        for (int x = -7; x <= -5; x++)
         {
             for (int z = -3; z <= 3; z++)
             {
-                _voxelWorld.SetVoxel(x, 22, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
-                for (int y = 23; y <= 27; y++)
+                _voxelWorld.SetVoxel(x, 20, z, CoreVoxel.CreateSolid(MaterialId.RockGranite, 293));
+                for (int y = 21; y <= 27; y++)
                 {
                     _voxelWorld.SetVoxel(x, y, z, CoreVoxel.Air);
                 }
@@ -394,10 +403,10 @@ public partial class MagmaSteamProvingGround : Node3D
         AddChild(_cameraController);
 
         // Safe surface spawn on upper observation platform with 100% line of sight across flume & caldera
-        float spawnY = 22.01f;
-        var spawnPos = new Vector3(-8.5f, spawnY, 0.0f);
+        float spawnY = 20.01f;
+        var spawnPos = new Vector3(-5.5f, spawnY, 0.0f);
         _cameraController.SetHeroPosition(spawnPos);
-        _cameraController.SetHeroOrientation(Mathf.Pi * 0.5f, -0.15f); // Facing East (+X)
+        _cameraController.SetHeroOrientation(-Mathf.Pi * 0.5f, -0.22f); // Facing East (+X) directly overlooking Caldera & Sluice!
 
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -532,6 +541,40 @@ public partial class MagmaSteamProvingGround : Node3D
         sparkQuad.Material = sparkMeshMat;
         _magmaSparks.DrawPass1 = sparkQuad;
         AddChild(_magmaSparks);
+
+        // 3. Dynamic Rock Spall / Fracture Fragment Particles (Hydrothermal Steam Blast)
+        _rockSpallParticles = new GpuParticles3D
+        {
+            Position = new Vector3(-2.0f, MagmaPoolY + 1.2f, 0.0f),
+            Emitting = false,
+            OneShot = true,
+            Amount = 48,
+            Lifetime = 1.4f,
+            Explosiveness = 0.95f
+        };
+        var spallMat = new ParticleProcessMaterial
+        {
+            Direction = new Vector3(0.0f, 1.0f, 0.0f),
+            Spread = 65.0f,
+            InitialVelocityMin = 4.5f,
+            InitialVelocityMax = 11.0f,
+            Gravity = new Vector3(0.0f, -9.81f, 0.0f),
+            ScaleMin = 0.08f,
+            ScaleMax = 0.22f,
+            Color = new Color(0.25f, 0.25f, 0.28f, 1.0f),
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+            EmissionSphereRadius = 1.2f
+        };
+        _rockSpallParticles.ProcessMaterial = spallMat;
+        var spallBox = new BoxMesh { Size = new Vector3(0.12f, 0.12f, 0.12f) };
+        var spallMeshMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.18f, 0.18f, 0.20f),
+            Roughness = 0.9f
+        };
+        spallBox.Material = spallMeshMat;
+        _rockSpallParticles.DrawPass1 = spallBox;
+        AddChild(_rockSpallParticles);
     }
 
     private void ResetSimulationEngines()
@@ -653,24 +696,15 @@ public partial class MagmaSteamProvingGround : Node3D
         _crosshairLabel.AddThemeFontSizeOverride("font_size", 24);
         hud.AddChild(_crosshairLabel);
 
-        _hotbarLabel = new Label
-        {
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            AnchorTop = 1.0f,
-            AnchorBottom = 1.0f,
-            OffsetLeft = -380,
-            OffsetRight = 380,
-            OffsetTop = -50,
-            OffsetBottom = -14,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        _hotbarLabel.AddThemeFontSizeOverride("font_size", 14);
-        _hotbarLabel.AddThemeColorOverride("font_color", new Color(1.0f, 0.95f, 0.4f));
-        hud.AddChild(_hotbarLabel);
-        UpdateHotbarUi();
+        // Minecraft-Style 9-Slot Tactile Hotbar HUD (Law VIII & Law X)
+        _hotbarHud = new TactileHotbarHud { Name = "TactileHotbar" };
+        _hotbarHud.OnSlotSelected += HandleHotbarSlotSelected;
+        hud.AddChild(_hotbarHud);
+
+        // Minecraft-Style Command Chat Overlay [T] / [/] (Law VIII Anti-Fake-Control Mandate)
+        _commandChat = new MinecraftCommandChat { Name = "CommandChat" };
+        _commandChat.OnCommandExecuted += HandleChatCommand;
+        hud.AddChild(_commandChat);
 
         // UI Command Button Bar
         var btnContainer = new HBoxContainer
@@ -732,24 +766,219 @@ public partial class MagmaSteamProvingGround : Node3D
         AddChild(hud);
     }
 
-    private void UpdateHotbarUi()
+    private void HandleHotbarSlotSelected(int slotNumber, TactileHotbarHud.HotbarItem item)
     {
-        if (_hotbarLabel == null) return;
-        var parts = new string[_palette.Length];
-        for (int i = 0; i < _palette.Length; i++)
+        if (_heroArm == null) return;
+
+        switch (item.Key)
         {
-            parts[i] = (i == _paletteIndex) ? $"[{_palette[i].name}]" : _palette[i].name;
+            case "pickaxe":
+                _heroArm.EquipCatalogItem("iron_pickaxe");
+                break;
+            case "scalpel":
+                _heroArm.EquipCatalogItem("surgical_scalpel");
+                break;
+            case "scanner":
+                _heroArm.EquipCatalogItem("bio_scanner");
+                break;
+            case "torch":
+                _heroArm.EquipCatalogItem("safety_torch");
+                break;
+            case "feed":
+            case "plump_helmet":
+                _heroArm.EquipCatalogItem("plump_helmet");
+                break;
+            case "water_bucket":
+                _heroArm.EquipCatalogItem("water_bucket");
+                break;
+            case "magma_crucible":
+                _heroArm.EquipCatalogItem("magma_crucible");
+                break;
+            case "granite_block":
+                _heroArm.EquipCatalogItem("granite_block");
+                break;
+            case "basalt_block":
+                _heroArm.EquipCatalogItem("basalt_block");
+                break;
+            default:
+                _heroArm.EquipCatalogItem(item.Key);
+                break;
         }
-        _hotbarLabel.Text = string.Join("   ", parts);
+
+        if (_statusBanner != null)
+        {
+            _statusBanner.Text = $"[HOTBAR] Slot {slotNumber}: {item.Name} ({item.Description})";
+        }
+    }
+
+    private MaterialId GetActivePlacementMaterial()
+    {
+        if (_hotbarHud == null) return MaterialId.RockGranite;
+        return _hotbarHud.ActiveItem.Key switch
+        {
+            "water_bucket" => MaterialId.LiquidWater,
+            "magma_crucible" => MaterialId.LiquidMagma,
+            "granite_block" => MaterialId.RockGranite,
+            "basalt_block" => MaterialId.RockBasalt,
+            "limestone_block" => MaterialId.RockLimestone,
+            "silt_block" => MaterialId.SoilSilt,
+            "torch" => MaterialId.WoodOak,
+            "pickaxe" => MaterialId.RockObsidian,
+            _ => MaterialId.RockObsidian
+        };
+    }
+
+    private void HandleChatCommand(string rawCommand)
+    {
+        if (string.IsNullOrWhiteSpace(rawCommand)) return;
+        string[] parts = rawCommand.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string cmd = parts[0].ToLowerInvariant();
+        if (!cmd.StartsWith("/")) cmd = "/" + cmd;
+
+        switch (cmd)
+        {
+            case "/breach":
+            case "/sluice":
+                BreachBarrierInWorld();
+                _commandChat.AddLogMessage("[color=#00e5ff][Hydrology][/color] In-world granite barrier breached! Water cascading into caldera.");
+                break;
+
+            case "/steam":
+            case "/flash":
+                TriggerFlashExplosionAtCaldera();
+                _commandChat.AddLogMessage("[color=#ff9800][Thermal][/color] Hydrothermal flash explosion triggered at caldera center (2,239.6 kPa)!");
+                break;
+
+            case "/quench":
+                QuenchMagmaSurface();
+                _commandChat.AddLogMessage("[color=#9c27b0][Thermal][/color] Magma surface quenched into solid obsidian pillow crust!");
+                break;
+
+            case "/slowmo":
+                _slowMotion = !_slowMotion;
+                _commandChat.AddLogMessage($"[color=#ffeb3b][System][/color] Slow-motion toggled: {(_slowMotion ? "0.2x Enabled" : "1.0x Normal")}");
+                UpdateTelemetry();
+                break;
+
+            case "/pause":
+                _simPaused = !_simPaused;
+                _commandChat.AddLogMessage($"[color=#ffeb3b][System][/color] Simulation {(_simPaused ? "PAUSED" : "RESUMED")}");
+                UpdateTelemetry();
+                break;
+
+            case "/step":
+                if (_simPaused)
+                {
+                    StepSimulation();
+                    _commandChat.AddLogMessage($"[color=#ffeb3b][System][/color] Stepped 1 tick forward to #{_tickCount}");
+                }
+                else
+                {
+                    _commandChat.AddLogMessage("[color=#ff5252][System][/color] Pause simulation first (/pause) to step frame-by-frame.");
+                }
+                break;
+
+            case "/reset":
+                GenerateRealSeedCalderaTerrain();
+                ResetSimulationEngines();
+                _commandChat.AddLogMessage("[color=#4caf50][World][/color] Caldera, reservoir, and thermal engines reset to initial seed 1337UL.");
+                break;
+
+            case "/tp":
+                if (parts.Length > 1 && parts[1].ToLowerInvariant() == "caldera")
+                {
+                    _cameraController.SetHeroPosition(new Vector3(1.5f, MagmaPoolY + 1.0f, 0.0f));
+                    _commandChat.AddLogMessage("[color=#00e5ff][Avatar][/color] Teleported to Caldera Rim!");
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(new Vector3(-8.5f, 22.01f, 0.0f));
+                    _commandChat.AddLogMessage("[color=#00e5ff][Avatar][/color] Teleported to Observation Overlook!");
+                }
+                break;
+
+            case "/seed":
+                _commandChat.AddLogMessage($"[color=#8bc34a][World][/color] Active Procedural World Seed: {WorldSeed}UL");
+                break;
+
+            default:
+                _commandChat.AddLogMessage($"[color=#ff5252][Command][/color] Unknown command: {cmd}. Available: /breach, /steam, /quench, /slowmo, /pause, /step, /reset, /tp, /seed");
+                break;
+        }
+    }
+
+    public void TriggerFlashExplosionAtCaldera()
+    {
+        int flashX = -2;
+        int flashY = MagmaPoolY + 1;
+        int flashZ = 0;
+
+        _voxelWorld.SetVoxel(flashX, flashY, flashZ, CoreVoxel.CreateFluid(MaterialId.LiquidWater, 293, 0, 7));
+        if (IsInSimDomain(flashX, flashY, flashZ))
+        {
+            var (sx, sy, sz) = WorldToSim(flashX, flashY, flashZ);
+            _hydrologyEngine.SetAir(sx, sy, sz);
+            _hydrologyEngine.AddWater(sx, sy, sz, 7);
+            _thermoEngine.SetCell(sx, sy, sz, MaterialId.LiquidWater, 293.15f);
+        }
+        RemeshAll();
+        StepSimulation();
+    }
+
+    public void QuenchMagmaSurface()
+    {
+        for (int x = -4; x <= 0; x++)
+        {
+            for (int z = -3; z <= 3; z++)
+            {
+                var v = _voxelWorld.GetVoxel(x, MagmaPoolY, z);
+                if (v.Material == MaterialId.LiquidMagma)
+                {
+                    _voxelWorld.SetVoxel(x, MagmaPoolY, z, CoreVoxel.CreateSolid(MaterialId.RockObsidian, 850));
+                    if (IsInSimDomain(x, MagmaPoolY, z))
+                    {
+                        var (sx, sy, sz) = WorldToSim(x, MagmaPoolY, z);
+                        _hydrologyEngine.SetSolid(sx, sy, sz, (ushort)MaterialId.RockObsidian);
+                        _thermoEngine.SetCell(sx, sy, sz, MaterialId.RockObsidian, 850.0f);
+                    }
+                    _totalQuenchedObsidianCount++;
+                }
+            }
+        }
+        RemeshAll();
+        if (_statusBanner != null) _statusBanner.Text = "[QUENCH] Entire magma surface quenched into solid unmanaged Obsidian!";
     }
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_cameraController != null && _voxelWorld != null)
+        if (_commandChat != null && _commandChat.IsOpen)
+        {
+            // Lock locomotion during command chat input
+        }
+        else if (_cameraController != null && _voxelWorld != null)
         {
             var intent = _cameraController.GetHeroInputIntent();
             AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent);
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
+
+            // Step fluid submersion physiological hazards (breath, drowning, magma burn)
+            _submersionState.Step(in _heroKinematicBody);
+
+            // Evaluate ground vibration acoustic impulse from footsteps (Law XI)
+            if (_heroKinematicBody.IsGrounded)
+            {
+                GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
+                    _voxelWorld,
+                    _heroKinematicBody.Position,
+                    _heroKinematicBody.Velocity,
+                    80.0f,
+                    wasGrounded: true,
+                    isGrounded: _heroKinematicBody.IsGrounded,
+                    entityId: 1UL,
+                    tickIndex: _tickCount,
+                    out _
+                );
+            }
         }
 
         // Keep F3 diagnostic HUD & live FPS dynamically updated
@@ -772,6 +1001,23 @@ public partial class MagmaSteamProvingGround : Node3D
     {
         UpdatePlacementPreview();
 
+        // Dynamic Camera Seismic Trauma Decay & Screen Shake
+        if (_seismicTrauma > 0.001f)
+        {
+            _seismicTrauma = Mathf.MoveToward(_seismicTrauma, 0.0f, (float)delta * 1.5f);
+            float shakeAmount = _seismicTrauma * _seismicTrauma * 0.12f;
+            if (_cameraController?.Camera != null)
+            {
+                _cameraController.Camera.HOffset = (float)(GD.RandRange(-1.0, 1.0) * shakeAmount);
+                _cameraController.Camera.VOffset = (float)(GD.RandRange(-1.0, 1.0) * shakeAmount);
+            }
+        }
+        else if (_cameraController?.Camera != null && (_cameraController.Camera.HOffset != 0f || _cameraController.Camera.VOffset != 0f))
+        {
+            _cameraController.Camera.HOffset = 0.0f;
+            _cameraController.Camera.VOffset = 0.0f;
+        }
+
         if (_autoCaptureMode)
         {
             _autoCaptureFrameCountdown--;
@@ -785,8 +1031,8 @@ public partial class MagmaSteamProvingGround : Node3D
                 BreachBarrierInWorld();
             }
 
-            // Stage 2 Capture: Water cascades into caldera, boils into steam & quenches obsidian (frame 70)
-            if (_autoCaptureFrameCountdown == 70 && !_stage2Captured)
+            // Stage 2 Capture: Water cascades into caldera, boils into steam & quenches obsidian (frame 30)
+            if (_autoCaptureFrameCountdown == 30 && !_stage2Captured)
             {
                 _stage2Captured = true;
                 CaptureScreenshot("screenshot_steam_explosion.png");
@@ -897,11 +1143,31 @@ public partial class MagmaSteamProvingGround : Node3D
                                 _totalQuenchedObsidianCount++;
                                 worldDirty = true;
 
-                                // Position steam cloud emitter at contact location
+                                // Emit GroundVibrationPulse (Law XI acoustic wave coupling)
+                                var pulse = new GroundVibrationPulse(
+                                    new SVector3(wx + 0.5f, wy + 0.5f, wz + 0.5f),
+                                    amplitudePa: expansionPressure * 10.0f,
+                                    frequencyHz: 85.0f,
+                                    entityId: 0,
+                                    tickIndex: _tickCount
+                                );
+
+                                // Dynamic Camera Seismic Trauma
+                                float dist = (_heroKinematicBody.Position - new SVector3(wx + 0.5f, wy + 0.5f, wz + 0.5f)).Length();
+                                float trauma = Math.Clamp(1.8f / (1.0f + dist * 0.15f), 0.1f, 1.0f);
+                                _seismicTrauma = Math.Max(_seismicTrauma, trauma);
+
+                                // Position steam cloud emitter and rock spall particles at contact location
                                 if (_steamParticles != null)
                                 {
                                     _steamParticles.GlobalPosition = new Vector3(wx + 0.5f, wy + 0.2f, wz + 0.5f);
                                     _steamParticles.Emitting = true;
+                                }
+                                if (_rockSpallParticles != null)
+                                {
+                                    _rockSpallParticles.GlobalPosition = new Vector3(wx + 0.5f, wy + 0.2f, wz + 0.5f);
+                                    _rockSpallParticles.Restart();
+                                    _rockSpallParticles.Emitting = true;
                                 }
 
                                 if (_statusBanner != null)
@@ -1000,8 +1266,26 @@ public partial class MagmaSteamProvingGround : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_commandChat != null && _commandChat.IsOpen)
+        {
+            return;
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
+            if (mouseEvent.ButtonIndex == MouseButton.WheelUp)
+            {
+                _hotbarHud?.CycleSlot(-1);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (mouseEvent.ButtonIndex == MouseButton.WheelDown)
+            {
+                _hotbarHud?.CycleSlot(1);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (Input.MouseMode != Input.MouseModeEnum.Captured)
             {
                 Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -1065,7 +1349,7 @@ public partial class MagmaSteamProvingGround : Node3D
                 if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 12.0f, out var hit))
                 {
                     var (px, py, pz) = hit.PlacementVoxel;
-                    var mat = _palette[_paletteIndex].id;
+                    var mat = GetActivePlacementMaterial();
                     ushort tempK = mat == MaterialId.LiquidMagma ? (ushort)1350 : (ushort)293;
 
                     var newVoxel = (mat == MaterialId.LiquidWater || mat == MaterialId.LiquidMagma)
@@ -1095,7 +1379,7 @@ public partial class MagmaSteamProvingGround : Node3D
                     }
                     RemeshAll();
                     _cameraController.TriggerHeroActionSwing();
-                    if (_statusBanner != null) _statusBanner.Text = $"[BUILD] Placed {_palette[_paletteIndex].name} at ({px}, {py}, {pz})";
+                    if (_statusBanner != null) _statusBanner.Text = $"[BUILD] Placed {mat} at ({px}, {py}, {pz}) via {_hotbarHud?.ActiveItem.Name}";
                 }
             }
         }
@@ -1132,10 +1416,10 @@ public partial class MagmaSteamProvingGround : Node3D
             {
                 GetTree().ChangeSceneToFile("res://Scenes/DebrisProvingGround.tscn");
             }
-            else if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key6)
+            else if (keyEvent.Keycode >= Key.Key1 && keyEvent.Keycode <= Key.Key9)
             {
-                _paletteIndex = (int)(keyEvent.Keycode - Key.Key1);
-                UpdateHotbarUi();
+                _hotbarHud?.SelectSlot((int)(keyEvent.Keycode - Key.Key1));
+                GetViewport().SetInputAsHandled();
             }
             else if (keyEvent.Keycode == Key.F3)
             {
@@ -1178,6 +1462,22 @@ public partial class MagmaSteamProvingGround : Node3D
         string simState = _simPaused ? "PAUSED [Press P to resume, . to step]" : (_slowMotion ? "SLOW-MO (0.2x) [Press S]" : "ACTIVE 1.0x 60Hz FLUID & THERMODYNAMICS");
         string sluiceState = _barrierBreached ? "BREACHED (Water cascading down spillway)" : "INTACT (Pickaxe-mine granite barrier)";
 
+        string immersionInfo = "";
+        if (_submersionState.IsInFluid)
+        {
+            if (_submersionState.IsInMagma)
+            {
+                immersionInfo = " | 🔥 [MAGMA SUBMERGED] Severe Thermal Burn!";
+            }
+            else
+            {
+                int bubbleCount = 10;
+                int filledBubbles = (int)Math.Round(_submersionState.BreathFraction * bubbleCount);
+                string bubbleBar = new string('●', filledBubbles) + new string('○', bubbleCount - filledBubbles);
+                immersionInfo = $" | 🫧 Breath: [{bubbleBar}] ({_submersionState.BreathRemainingSeconds:F1}s)";
+            }
+        }
+
         _telemetryLabel.Text =
             "=========================================================================\n" +
             $"  CHIMERA DESIGN LAB 05 -- GEOTHERMAL MAGMA & STEAM | FPS: {fps:F0} ({frameMs:F1} ms)\n" +
@@ -1185,11 +1485,11 @@ public partial class MagmaSteamProvingGround : Node3D
             $"Simulation Tick: {_tickCount} | Mode: {simState} | World Seed: {WorldSeed}\n" +
             $"Active Magma Cells: {_thermoEngine.ActiveMagmaCells} | Hydrology Water Volume: {_hydrologyEngine.TotalWaterVolume} / 7th units\n" +
             $"Total Quenched Obsidian: {_totalQuenchedObsidianCount} blocks | Steam Flash Events: {_totalSteamFlashCount}\n" +
-            $"Peak Steam Pressure: {_peakObservedPressureKPa:F1} kPa (1,600x expansion)\n" +
-            $"Sluice Barrier: {sluiceState}\n" +
-            $"Total Thermal Energy: {_thermoEngine.TotalThermalEnergyJoules / 1_000_000.0f:F2} MJ\n" +
+            $"Peak Steam Pressure: {_peakObservedPressureKPa:F1} kPa (1,600x expansion) | Seismic: {_seismicTrauma * 100:F0}%\n" +
+            $"Sluice Barrier: {sluiceState}{immersionInfo}\n" +
+            $"Total Thermal Energy: {_thermoEngine.TotalThermalEnergyJoules / 1_000_000.0f:F2} MJ | Active Tool: {_heroArm?.ToolDisplayName ?? "None"}\n" +
             "-------------------------------------------------------------------------\n" +
-            "Controls: [Left-Click] Mine/Breach | [Right-Click] Place | [1-6] Hotbar | [S] Slow-Mo | [P] Pause | [.] Step | [F3] Debug | [F12] Shot";
+            "Controls: [WASD] Walk | [SPACE] Jump | [V] Camera Swap | [T][/] Command Chat | [1-9/Wheel] Hotbar | [Left-Click] Mine | [Right-Click] Place";
 
         if (_f3DebugLabel != null && _f3DebugVisible && _cameraController?.Camera != null)
         {
@@ -1197,7 +1497,7 @@ public partial class MagmaSteamProvingGround : Node3D
             var pos = cam.GlobalPosition;
             var feetPos = _heroKinematicBody.Position;
             var fwd = -cam.GlobalTransform.Basis.Z;
-            float yawDeg = Mathf.RadToDeg(Mathf.Atan2(-fwd.X, -fwd.Z));
+            float yawDeg = Mathf.RadToDeg(Mathf.Atan2(fwd.X, -fwd.Z));
             if (yawDeg < 0) yawDeg += 360f;
             string heading = yawDeg switch
             {
@@ -1228,7 +1528,8 @@ public partial class MagmaSteamProvingGround : Node3D
                 $"Targeted: {targetedBlock}\n" +
                 $"----------------------------------------\n" +
                 $"Water Vol: {_hydrologyEngine.TotalWaterVolume} / 7ths\n" +
-                $"Magma: {_thermoEngine.ActiveMagmaCells} | Obsidian: {_totalQuenchedObsidianCount}";
+                $"Magma: {_thermoEngine.ActiveMagmaCells} | Obsidian: {_totalQuenchedObsidianCount}\n" +
+                $"Seismic Shock: {_seismicTrauma:F2} | Breath: {_submersionState.BreathRemainingSeconds:F1}s";
         }
     }
 

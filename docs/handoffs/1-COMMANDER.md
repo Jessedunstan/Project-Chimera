@@ -2,21 +2,23 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-18, verified by dotnet test and godot --headless)
-- Tests: 914/914 PASSING (100% green across all 26 projects in Chimera.sln, including Chimera.Tests [637 tests], DwarfFortress.Tests [72], VoxelTexturing [45], VoxelFracture [21], AssetStudio [21], RimWorldPsychology [18], UnifiedPhysics [17], RainWorldEcology [14], ContinuousVoxelSliders [13], MacroGeometry [11], CavernFlora [9], GranularMechanics [8], FluvialHydrology [8], ThermalThermodynamics [8], MicroSeismicAcoustics [8], MinecartRail [6], SubterraneanFauna [5], FogOfWar [5], DualContouring [5], GeothermalGeyser [3]).
-- Non-incremental build: 0 Errors across all 26 projects.
-- Landed Foundation:
-  - Master Biome Taxonomy & Continuous Climate Blender (`ContinuousBiomeBlender.cs`): 24 biomes, 5D continuous climate noise $(T, M, C, E, W)$, zero-alloc classification.
-  - Pandora Floating Islands Atmosphere Engine (`ContinuousBiomeBlender.cs`, `MainWorld.cs`): Sky islands ($Y = 125\text{--}215$), hanging vines, waterfalls, chunk generation expanded to $Y = 239$ (`cy = 14`).
-  - Procedural Structure Engine (`ProceduralStructurePlacer.cs`, `VoxelWorld.cs`): Colossal Redwood, Sky Altar, Dwarven Fortress, Mossy Shrine, Sun Pyramid, Troglodyte Siphon Burrow.
-  - Macroscopic Voxel Fracture & Progressive Crack Sync: 60Hz hold-to-mine, 10-stage tactile cracks, spall particles, continuous 3.9mm hydrology breaches across infinite chunks.
-  - 3D Subterranean Fog of War & Cutaway Z-Slicing (`SubterraneanFogOfWarEngine.cs`, `VoxelSliceCapRenderer.cs`): 75% greedy mesh quad reduction, pitch-black cutaway caps.
-  - Master Specimen Hub & Living Menagerie (`MasterSpecimenHub.cs`): 4-terrarium facility in Cavern 1 ($Y = 12..25$).
-  - High-Refresh Sub-Tick Visual Interpolator (`CameraController.cs`): Smooth avatar motion in `_Process` via continuous Lerp.
-  - Presentation Polish & Horizon Optics: Eliminated skirt seams via inner chunk overlap, added realistic lighting and specular lake reflections to `horizon_terrain_skirt.gdshader`, and tuned atmospheric fog (`0.0016f`, `FogSkyAffect = 0.20f`).
-  - Scenario 22 Synoptic Histomap & 3D Chronology Engine (`HistomapProvingGround.cs`): 4-tier semantic LOD zooming, Sparks streamgraph simultaneity, dual-modifier opacity faders, and spatial 3D event spotlight navigation.
+## Status (as of 2026-11-19, verified by dotnet test and godot --headless)
+- Tests: 955/955 PASSING (100% green across all 27 projects in Chimera.sln, including Chimera.Tests [644 tests], DwarfFortress.Tests [72], VoxelTexturing [45], AssetStudio [23], VoxelFracture [21], RimWorldPsychology [18], ContinuousVoxelSliders [18], UnifiedPhysics [17], RainWorldEcology [14], MacroGeometry [11], GranularMechanics [10], CavernFlora [9], ProceduralInteriors [8], FluvialHydrology [8], ThermalThermodynamics [8], MicroSeismicAcoustics [8], MinecartRail [6], SubterraneanFauna [5], FogOfWar [5], DualContouring [5], GeothermalGeyser [3]).
+- Non-incremental build: 0 Errors across all 27 projects.
+- Godot Headless Engine: `World.tscn` boots, generates terrain (69,746 greedy quads, 69 mountain impostors), persists player session, and exits cleanly (Code 0).
+- Rules Diet Compliance: `AGENTS.md` is 20,197 bytes (limit 20,480 bytes) and 117 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Colony Designation Lifecycle & Harvest Jobs in MainWorld:**
+  - Integrated `ColonyDesignationRegistry.RemoveDesignation(...)` upon order completion in `MainWorld.cs` (eliminating nonexistent `CompleteOrder`).
+  - Added full bulk volume enqueue support with `AddDesignation` and wired `HarvestCrop` colony job kind into worker task dispatch.
+- **[Completed] Godot World.tscn Script Instantiation & Clean Engine Boot:**
+  - Validated headless Godot Mono 4.7.2 boot of `res://Scenes/World.tscn`, generating 69,746 greedy quads, 139,492 triangles, 464 landmark formations, and Far-LOD mountain silhouettes.
+- **[Completed] Repository Integrity & Rules Diet Budget Enforcement:**
+  - Tightened `AGENTS.md` text to 20,197 bytes (< 20,480 bytes budget) while retaining all 12 Unbreakable Laws, anti-redstone, and pre-suggestion deduplication mandates.
+- **[Completed] Staged Micro Systems & Adventure Social Integration:**
+  - Integrated `TraumaAndCatharsisSystem.cs`, `AdventureSocialDialogueEngine.cs`, `SocialBrawlCombatResolver.cs`, and `GranularMeshBridge.cs`.
+  - Added and passed `AdventureSocialDialogueTests.cs` (bringing `Chimera.Tests` to 644 passing tests).
 - **[Completed] Full-Stack Creature Micro-Voxel Taxonomy & Presentation Integration (Law IV & Law X Primacy):**
   - Created `src/Chimera.Core/Ecology/CreatureSpeciesCatalog.cs` with authoritative `CreatureSpeciesId` enum (10 biological phenotypes: Dwarf, HighElf, Human, Goblin, SubterraneanTroglodyte, CavernQuadruped, GreenLizard, PinkLizard, RedLizardApex, Batfly) and unmanaged 32-byte `CreatureSpeciesRecord` struct.
   - Updated `PawnRenderState` in `src/Chimera.Core/Presentation/WorldRenderSnapshot.cs` with `byte SpeciesId`.

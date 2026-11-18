@@ -1,6 +1,17 @@
 {
-  "lastUpdated": "2026-11-17T17:32:00+13:00",
+  "lastUpdated": "2026-11-18T22:47:00+13:00",
   "studioChats": {
+    "LAB: Geothermal Magma & Steam": {
+      "role": "Scenario 05: Dwarf Fortress Geothermal Magma Thermodynamics & Hydrothermal Steam Explosions",
+      "status": "Ready for Commander Ingest",
+      "currentFocus": "72/72 tests green (100%). TactileHotbarHud with 32x32 pixel-art icons, MinecraftCommandChat [T]/[/], micro-voxel viewmodel, GroundVibrationPhysicsEngine shockwave coupling, and real-seed panoramic viewpoint verified with GPU proof screenshots.",
+      "activeFiles": [
+        "src/Chimera.Presentation.Godot/Scripts/Scenes/MagmaSteamProvingGround.cs",
+        "docs/dashboard/design_lab/testing/05_geothermal_magma_and_steam/screenshot_magma_caldera.png",
+        "docs/dashboard/design_lab/testing/05_geothermal_magma_and_steam/screenshot_steam_explosion.png",
+        "HANDOFF_STATE.md"
+      ]
+    },
     "LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox": {
       "role": "12-Byte Packed Sliders, Material Blend Engine & Hydrology Sandbox",
       "status": "Ready for Commander Ingest",

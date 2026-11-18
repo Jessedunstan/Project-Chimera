@@ -35,5 +35,5 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo Launching Godot directly into Scenario 05_magma in Infinite Seed World (Seed 1337UL)...
-"%GODOT_BIN%" --path "%~dp0src\Chimera.Presentation.Godot" "res://Scenes/InfiniteSeedLabWorld.tscn" -- --scenario 05_magma %*
+echo Launching Godot directly into Scenario 05: Magma Caldera & Steam Proving Ground (Seed 1337UL)...
+"%GODOT_BIN%" --path "%~dp0src\Chimera.Presentation.Godot" "res://Scenes/MagmaSteamProvingGround.tscn" %*

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Chimera.Core\Chimera.Core.csproj" />
+    <ProjectReference Include="..\DualContouring\Chimera.Staging.DualContouring.csproj" />
   </ItemGroup>
 
 </Project>

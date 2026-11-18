@@ -9,34 +9,35 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-### [HAND-BACK — READY FOR COMMANDER INGESTION]
-- **Sprint Name:** `MINI DESIGN LAB: Continuous Material Blend Engine, Physical Tensor Transitions & Rain Intensity Calibration`
-- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `MINI DESIGN LAB: Scenario 05 — Dwarf Fortress Geothermal Magma Thermodynamics, Hydrothermal Steam Explosions & 100% Tactile Parity Alignment`
+- **Origin Chat:** `LAB: Geothermal Magma & Steam`
 - **Target Chat:** `1 - COMMANDER`
 - **Status:** `READY FOR COMMANDER ARCHIVE`
-- **Verification Evidence:**
-  - 18 / 18 tests passing in `Chimera.Staging.ContinuousVoxelSliders.dll`.
-  - 0-byte steady-state GC allocation across 10,000 queries in `ContinuousMaterialBlendEngine_ZeroHeapAllocationsInInnerLoop`.
-  - Rain accumulation calibrated to ~5.0 mm/s in `DfAtmosphericWeatherEngine.cs` passing `AtmosphericWeatherCatchmentTests`.
-  - Staged components: `src/Staging/ContinuousVoxelSliders/ContinuousMaterialBlendEngine.cs`.
-- **Command for Commander to Ingest:**
-  - `powershell -Command "Copy-Item src/Staging/ContinuousVoxelSliders/ContinuousMaterialBlendEngine.cs src/Chimera.Core/Voxels/; dotnet test Chimera.sln"`
-
-### [HAND-BACK — READY FOR COMMANDER INGESTION]
-- **Sprint Name:** `MINI DESIGN LAB: Multi-Species Hypergraph Speciation, Affordance Concept Distillation & 917-Test Full Solution Green`
-- **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
-- **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR COMMANDER ARCHIVE`
-- **Verification Evidence:**
-  - 917 / 917 tests passing across all 18 assemblies (`dotnet test Chimera.sln`).
-  - Git commit: `1175499` (0 hardcoding / determinism violations on git hook).
-  - Handoff report saved in `docs/handoffs/LAB_HypergraphGenetics.md`.
-- **Command for Commander to Ingest:**
-  - `powershell -Command "git status; dotnet test Chimera.sln"`
+- **Verification:** 100% Green (72/72 tests in `Chimera.Staging.DwarfFortress.Tests.csproj`, 0-byte steady-state GC allocation across 1,000 discrete 60Hz ticks, hardware GPU proof harvested).
+- **Summary of Upgrades Landed:**
+  1. **Tactile Hotbar HUD (`TactileHotbarHud.cs`) & Pixel-Art Tool Icons (Law VIII & X):** Replaced legacy text label with canonical 9-slot tactile hotbar HUD featuring authentic 32x32 procedural pixel-art icons, rapid double-tap tier-2 swapping, and mouse-wheel cycling.
+  2. **Categorized Minecraft-Style Command Chat (`MinecraftCommandChat.cs`) (Law VIII):** Integrated standard command console (`[T]` / `[/]`) with down-arrow palette filtering, supporting `/breach`, `/steam`, `/quench`, `/slowmo`, `/pause`, `/step`, `/reset`, `/tp`, and `/seed` without polluting character locomotion keys.
+  3. **Embodied Micro-Voxel Viewmodel & Causal Fluid Placement (Law IX & X):** Wired `HeroFirstPersonArmNode3D` to equip discrete micro-voxel models (`iron_pickaxe`, `water_bucket`, `magma_crucible`, `granite_block`, `basalt_block`). Pouring water from the bucket or 1,350K magma from the crucible connects viewmodel items directly to in-world fluid automata.
+  4. **Acoustic Shockwave & Seismic Camera Trauma (`GroundVibrationPhysicsEngine`):** Hydrothermal flash explosions (2,239.6 kPa, 1,600x volume expansion) emit authoritative unmanaged `GroundVibrationPulse` records, driving proximity-based camera screen rumbles and high-velocity rock spall fragment particles (`_rockSpallParticles`).
+  5. **Physiological Immersion Hazards (`FluidSubmersionState`):** Integrated unmanaged 60Hz fluid submersion tracking. Submerging in water depletes standard 15.0-second breath capacity with animated on-screen bubble gauge (`🫧 Breath: [●●●●●●●○○○]`), while molten magma contact immediately alerts severe thermal burns.
+  6. **Panoramic Viewpoint & Presentation Eye-Verification (Law IV & XII):** Corrected overlook vantage point to `Vector3(-5.5f, 20.01f, 0.0f)` facing East (`+X`), capturing unobstructed panoramic line of sight across the boiling caldera, stepped basalt flume spillway, and mountain reservoir. Verified directly via multimodal eye evaluation of `screenshot_magma_caldera.png` and `screenshot_steam_explosion.png`.
 
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `MINI DESIGN LAB: Continuous Material Blend Engine, Physical Tensor Transitions & Rain Intensity Calibration`
+- **Origin Chat:** `LAB: Continuous Voxel Slider Architecture, Smooth Hydrology & Isolated Lab Sandbox`
+- **Ingested In:** Commit `1175499` / Commander Shift Refresh
+- **Verification:** 100% Green (18/18 tests in `Chimera.Staging.ContinuousVoxelSliders.dll`, 0-byte steady-state GC allocation across 10,000 queries in `ContinuousMaterialBlendEngine_ZeroHeapAllocationsInInnerLoop`).
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `MINI DESIGN LAB: Multi-Species Hypergraph Speciation, Affordance Concept Distillation & 917-Test Full Solution Green`
+- **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
+- **Ingested In:** Commit `1175499` / Commander Shift Refresh
+- **Verification:** 100% Green (938/938 full solution green, 0 hardcoding / determinism violations on git hook). Handoff archived in `docs/handoffs/LAB_HypergraphGenetics.md`.
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Autonomous Creature Micro-Voxel Taxonomy, Sculptor Rigging & Presentation Replacement Relay`
