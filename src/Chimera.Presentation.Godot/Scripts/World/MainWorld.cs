@@ -12,6 +12,7 @@ using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Hydrology;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Micro.AI;
@@ -27,6 +28,7 @@ using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Core.Director;
 using Chimera.Narrative;
+using Chimera.Voice;
 using Chimera.Presentation.Godot.Audio;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Game;
@@ -72,6 +74,22 @@ public partial class MainWorld : Node3D
     private volatile int _streamingCenterChunkZ;
     private volatile int _loadedChunkCount;
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkCoord> _retiredChunkMeshes = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkMeshData> _completedChunkMeshes = new();
+    private readonly struct SpeechBubbleEvent
+    {
+        public readonly ulong EntityId;
+        public readonly string Text;
+        public readonly string Tone;
+        public readonly float Duration;
+        public SpeechBubbleEvent(ulong entityId, string text, string tone, float duration = 4.0f)
+        {
+            EntityId = entityId;
+            Text = text;
+            Tone = tone;
+            Duration = duration;
+        }
+    }
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SpeechBubbleEvent> _pendingSpeechBubbles = new();
     private Control? _pauseMenu;
     private Label? _pauseSeedInfoLabel;
     private volatile bool _isPaused;
@@ -361,6 +379,7 @@ public partial class MainWorld : Node3D
 
         SetupEnvironment();
         SetupLighting();
+        SetupCavernSporeParticles();
         SetupHud();
         SetupPauseMenu();
         SetupAudio();
@@ -912,6 +931,46 @@ public partial class MainWorld : Node3D
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
         };
         AddChild(sun);
+    }
+
+    private GpuParticles3D? _cavernSporeParticles;
+
+    private void SetupCavernSporeParticles()
+    {
+        var mat = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(24, 8, 24),
+            Direction = new Vector3(0, 1, 0),
+            Spread = 35.0f,
+            InitialVelocityMin = 0.1f,
+            InitialVelocityMax = 0.35f,
+            Gravity = new Vector3(0, -0.04f, 0),
+            ScaleMin = 0.08f,
+            ScaleMax = 0.18f,
+            Color = new Color(0.32f, 0.92f, 0.72f, 0.65f)
+        };
+
+        var quad = new QuadMesh { Size = new Vector2(0.12f, 0.12f) };
+        var meshMat = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.38f, 1.0f, 0.78f, 0.85f),
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles
+        };
+        quad.Material = meshMat;
+
+        _cavernSporeParticles = new GpuParticles3D
+        {
+            Name = "CavernSporeParticles",
+            Position = new Vector3(-8.0f, 14.0f, -8.0f),
+            Amount = 140,
+            Lifetime = 6.0f,
+            ProcessMaterial = mat,
+            DrawPass1 = quad
+        };
+        AddChild(_cavernSporeParticles);
     }
 
     private void SetupHud()
@@ -1796,9 +1855,14 @@ public partial class MainWorld : Node3D
                     _cameraController.TriggerHeroActionSwing();
                     _heroArm?.TriggerSwing(0.18f);
 
-                    // Social Interaction Priority: If targeting a friendly Colonist Pawn within 4m, talk to them!
+                    // Social Interaction & Tribal Barter Priority: If targeting a friendly Colonist Pawn or Troglodyte within 4m, talk/trade!
                     if (_targetedEntityIsPawn && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
                     {
+                        if (_targetedEntityId >= 301 && _targetedEntityId <= 303)
+                        {
+                            TriggerTroglodyteBarter(_targetedEntityId);
+                            return;
+                        }
                         TriggerColonistDialogue(_targetedEntityId);
                         return;
                     }
@@ -2378,6 +2442,7 @@ public partial class MainWorld : Node3D
                         {
                             _chunkQuadCounts[m.Coord] = m.QuadCount;
                             _chunkTriCounts[m.Coord] = m.TriangleCount;
+                            _completedChunkMeshes.Enqueue(m);
                         }
                         int totalQ = 0;
                         int totalT = 0;
@@ -2430,6 +2495,41 @@ public partial class MainWorld : Node3D
         if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
         {
             _colonistNeeds?.GainRecreation(RecreationKind.Social, 0.015f);
+        }
+
+        // 1d. Autonomous Colonist Ambient Social Expressions & Peer Dialogue (RimWorld / DF Standard)
+        if (microTick % 360 == 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
+        {
+            var col = _creatureAgents[4];
+            if (_colonistMental != null && _colonistMental.IsInMentalBreak)
+            {
+                string breakRemark = "💥 \"I can't take this anymore! Leave me alone!\"";
+                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, breakRemark, "Insult", 3.5f));
+            }
+            else if (_colonistJobDriver.CurrentJob == PawnJobKind.SeekFood)
+            {
+                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "🍲 \"Plump helmet stew tastes good after a hard shift.\"", "Friendly", 3.5f));
+            }
+            else if (_colonistJobDriver.CurrentJob == PawnJobKind.SeekRecreation)
+            {
+                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "✨ \"Praise be to the deep mountain and our ancestors.\"", "DogmaAligned", 3.5f));
+            }
+            else if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && (microTick / 360) % 3 == 0)
+            {
+                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "💬 \"The deep caverns are calm today. Time to check the tools.\"", "ReservedGreeting", 3.5f));
+            }
+        }
+
+        // 1e. Elder Mentorship Spoken Directives
+        if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 300 == 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
+        {
+            string lesson = (_elderTeaching.TotalLessonsDelivered % 3) switch
+            {
+                0 => "📜 \"Watch the cleavage plane of the stone, strike along the fault.\"",
+                1 => "📜 \"A dwarf who respects the rock never fears a cave-in.\"",
+                _ => "📜 \"Measure twice, chisel once; the mountain remembers.\""
+            };
+            _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(_creatureAgents[4].EntityId, lesson, "Teaching", 4.0f));
         }
 
         // 1b. If an Architect designation is queued while colonist is merely strolling (Idle or SeekRecreation), preempt immediately
@@ -2646,7 +2746,7 @@ public partial class MainWorld : Node3D
                 for (int dz = -2; dz <= 2; dz++)
                 {
                     if (Math.Abs(dx) == 2 && Math.Abs(dz) == 2) continue; // Rounded corners
-                    _voxelWorld.SetVoxel(gx, capY, gz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraSporeCap, 293, bioluminescence: 220));
+                    _voxelWorld.SetVoxel(gx + dx, capY, gz + dz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraSporeCap, 293, bioluminescence: 220));
                 }
             }
             _voxelWorld.SetVoxel(gx, capY + 1, gz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, 293, bioluminescence: 255));
@@ -2761,6 +2861,44 @@ public partial class MainWorld : Node3D
         while (_retiredChunkMeshes.TryDequeue(out var unloadCoord))
         {
             _voxelPresentation.UnloadChunkMesh(unloadCoord);
+        }
+
+        // Lossless Chunk Mesh Handoff: Drain all remeshed chunk meshes from the 60Hz worker thread.
+        // Guarantees zero dropped chunks, zero missing terrain holes, and immediate appearance of placed blocks!
+        List<ChunkMeshData>? immediateMeshBatch = null;
+        while (_completedChunkMeshes.TryDequeue(out var meshData))
+        {
+            immediateMeshBatch ??= new List<ChunkMeshData>();
+            immediateMeshBatch.Add(meshData);
+        }
+        if (immediateMeshBatch != null)
+        {
+            if (immediateMeshBatch.Count <= 8)
+            {
+                // Immediate GPU update for interactive player block placement & mining
+                for (int i = 0; i < immediateMeshBatch.Count; i++)
+                {
+                    _voxelPresentation.ApplyChunkMesh(immediateMeshBatch[i]);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < immediateMeshBatch.Count; i++)
+                {
+                    _voxelPresentation.EnqueueMeshUpload(immediateMeshBatch[i]);
+                }
+                _voxelPresentation.ProcessQueuedMeshUploads();
+            }
+        }
+
+        // Drain pending in-world 3D speech bubbles into VoxelWorldPresentation
+        if (_voxelPresentation != null)
+        {
+            while (_pendingSpeechBubbles.TryDequeue(out var bubble))
+            {
+                _voxelPresentation.DisplaySpeechBubble(bubble.EntityId, bubble.Text, bubble.Tone, bubble.Duration);
+                PlaySpeechAudioForBubble(bubble.Text, bubble.Tone);
+            }
         }
 
         // 1. Capture Player Input Intent from CameraController and stream to Sim Worker
@@ -3608,6 +3746,7 @@ public partial class MainWorld : Node3D
 
         _lastNarratorNarration = $"[Colonist #{pawnId} - {result.ResponseTone}] \"{speech}\" (Opinion: {_colonistOpinionOfHero:+0.0;-0.0})";
         _lastMiningFeedback = $"Dialogue ({_currentDialogueTopic}) -> {result.ResponseTone}: \"{speech}\"";
+        _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(pawnId, $"💬 [{result.ResponseTone}] \"{speech}\"", result.ResponseTone.ToString(), 4.5f));
         GD.Print($"[Chimera.Social] Hero spoke to Colonist #{pawnId} ({_currentDialogueTopic}) -> {result.ResponseTone}: \"{speech}\" [Opinion: {_colonistOpinionOfHero:+0.0;-0.0}]");
 
         if (result.IsViolentEscalation)
@@ -3624,6 +3763,93 @@ public partial class MainWorld : Node3D
 
             var outcome = SocialBrawlCombatResolver.ResolveBrawlStrike(in strike, defenderMassKg: 80.0f, targetPartBoneThicknessMm: 4.0f, targetPartMuscleThicknessMm: 6.0f);
             _lastMiningFeedback = $"[BRAWL] Colonist #{pawnId} strikes you in retaliation! ({outcome.WoundSeverity.PainInflicted:F0} Pain, Bruise: {outcome.CausedBruising})";
+            _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(pawnId, $"⚔️ [BRAWL] \"{speech}\"", "BrawlInitiated", 3.5f));
+        }
+    }
+
+    private TroglodyteTribeState _troglodyteTribeState = TroglodyteTribeState.CreateDefault(1);
+
+    private SimItemArchetypeId GetActiveHeldSimItemArchetype()
+    {
+        if (_tactileHotbarHud != null)
+        {
+            return _tactileHotbarHud.ActiveItem.Key switch
+            {
+                "pickaxe" => SimItemArchetypeId.IronPickaxe,
+                "scalpel" => SimItemArchetypeId.SurgicalScalpel,
+                "scanner" => SimItemArchetypeId.DiagnosticBioScanner,
+                "torch" => SimItemArchetypeId.MinersSafetyTorch,
+                "feed" or "plump_helmet" => SimItemArchetypeId.PlumpHelmetMushroom,
+                "water_bucket" => SimItemArchetypeId.IronBandedWaterBucket,
+                "magma_crucible" => SimItemArchetypeId.VolcanicMagmaCrucible,
+                "granite_block" => SimItemArchetypeId.GraniteVoxelBlock,
+                "basalt_block" => SimItemArchetypeId.BasaltVoxelBlock,
+                "battleaxe" => SimItemArchetypeId.SteelBattleaxe,
+                "crossbow" => SimItemArchetypeId.HuntingCrossbow,
+                "shield" => SimItemArchetypeId.RoundShield,
+                "warhammer" => SimItemArchetypeId.DwarvenWarhammer,
+                "soul_lantern" => SimItemArchetypeId.SoulSoilLantern,
+                "limestone_block" => SimItemArchetypeId.LimestoneVoxelBlock,
+                "adamantine_wafer" => SimItemArchetypeId.AdamantineWafer,
+                _ => SimItemArchetypeId.IronPickaxe
+            };
+        }
+        return SimItemArchetypeId.IronPickaxe;
+    }
+
+    private void TriggerTroglodyteBarter(ulong trogEntityId)
+    {
+        var offered = GetActiveHeldSimItemArchetype();
+        var requested = SimItemArchetypeId.BioluminescentSporePod;
+
+        var result = SubterraneanBarterEngine.EvaluateBarter(
+            ref _troglodyteTribeState,
+            offeredItem: offered,
+            offeredQuantity: 1,
+            requestedItem: requested,
+            requestedQuantity: 1);
+
+        string tone = result.IsAccepted ? "Friendly" : (result.DirectiveToken == DialogueDirectiveToken.InsultRetaliated ? "Insult" : "ReservedGreeting");
+        _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(trogEntityId, $"💬 [{_troglodyteTribeState.Disposition}] \"{result.TribalUtterance}\"", tone, 4.5f));
+
+        _lastMiningFeedback = result.IsAccepted
+            ? $"[BARTER ACCEPTED] Offered {offered} for {requested}! Tribe Reputation: {_troglodyteTribeState.Reputation:+0.0} ({_troglodyteTribeState.Disposition})"
+            : $"[BARTER REJECTED] {result.TribalUtterance} (Tribe wanted {_troglodyteTribeState.Disposition} ratio; counter: {result.CounterOfferItem})";
+
+        GD.Print($"[Chimera.Barter] Hero offered {offered} to Troglodyte #{trogEntityId} -> Accepted={result.IsAccepted} ({result.TribalUtterance}) [Reputation: {_troglodyteTribeState.Reputation:+0.0}]");
+    }
+
+    private bool _ttsAudioEnabled = true;
+
+    private static string CleanSpeechForTts(string raw) => SpeechNarrationFormatter.CleanSpeechForSynthesis(raw);
+
+    private void PlaySpeechAudioForBubble(string text, string tone)
+    {
+        if (!_ttsAudioEnabled) return;
+        try
+        {
+            string clean = CleanSpeechForTts(text);
+            if (string.IsNullOrWhiteSpace(clean)) return;
+
+            float pitch = tone switch
+            {
+                "Teaching" => 0.92f,
+                "Insult" or "BrawlInitiated" => 0.82f,
+                "Flirtatious" => 1.15f,
+                "DogmaAligned" => 0.96f,
+                _ => 1.0f
+            };
+
+            var voices = DisplayServer.TtsGetVoices();
+            if (voices.Count > 0)
+            {
+                string voiceId = (string)voices[0]["id"];
+                DisplayServer.TtsSpeak(clean, voiceId, volume: 55, pitch: pitch, rate: 1.05f);
+            }
+        }
+        catch
+        {
+            // Graceful fallback if SAPI is uninitialized
         }
     }
 
@@ -3632,6 +3858,7 @@ public partial class MainWorld : Node3D
         _lastNarratorNarration = $"[{script.SpeakerRoleOrId}] \"{script.DialogueText}\"";
         _lastNarratorEmotion = script.EmotionTag;
         GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");
+        PlaySpeechAudioForBubble(script.DialogueText, script.EmotionTag);
     }
 
     private void HandleChatCommand(string command)
@@ -3697,6 +3924,14 @@ public partial class MainWorld : Node3D
                 {
                     _commandChat?.AddLogMessage($"[color=#ffd700]Elder dwarf is idle.[/color] Lessons delivered: {_elderTeaching.TotalLessonsDelivered} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}%");
                 }
+                break;
+
+            case "/voice":
+            case "/tts":
+            case "voice":
+            case "tts":
+                _ttsAudioEnabled = !_ttsAudioEnabled;
+                _commandChat?.AddLogMessage($"[color=#00e676]★ Voice Speech Narration (Offline SAPI/TTS):[/color] {(_ttsAudioEnabled ? "ENABLED" : "MUTED")}");
                 break;
 
             case "/wireframe":
@@ -4024,6 +4259,7 @@ public partial class MainWorld : Node3D
             if (isTargetVoxelOrder)
             {
                 _placementPreviewBox.GlobalPosition = new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f);
+                _placementPreviewBox.Scale = Vector3.One;
                 if (_previewMaterial != null)
                 {
                     _previewMaterial.AlbedoColor = new Color(1.0f, 0.75f, 0.15f, pulse + 0.1f); // Amber designation highlight
@@ -4031,11 +4267,8 @@ public partial class MainWorld : Node3D
             }
             else
             {
-                // Position preview box at the placement voxel face
+                // Differentiate preview color and shape based on camera mode and placement validity
                 var (px, py, pz) = hit.PlacementVoxel;
-                _placementPreviewBox.GlobalPosition = new Vector3(px + 0.5f, py + 0.5f, pz + 0.5f);
-
-                // Differentiate preview color based on placement validity (lock-free read from snapshot)
                 var heroBounds = _snapshotBuffer?.Current?.HeroKinematicState.Bounds ?? default;
                 bool overlapsHero = VoxelPlacementRules.CellOverlapsBody(px, py, pz, heroBounds.Min, heroBounds.Max);
                 bool invalidTarget = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit) != VoxelPlacementRules.PlacementVerdict.Valid;
@@ -4050,19 +4283,59 @@ public partial class MainWorld : Node3D
                     if (!hasMud && !isSoil) invalidSubstrate = true;
                 }
 
-                if (_previewMaterial != null)
+                bool isFirstPerson = _cameraController.Mode == CameraMode.HeroFirstPerson;
+                if (isFirstPerson)
                 {
-                    if (overlapsHero || invalidTarget)
-                    {
-                        _previewMaterial.AlbedoColor = new Color(1.0f, 0.2f, 0.2f, pulse + 0.15f); // Crimson: overlaps hero or invalid target
-                    }
-                    else if (invalidSubstrate)
-                    {
-                        _previewMaterial.AlbedoColor = new Color(1.0f, 0.55f, 0.15f, pulse + 0.05f); // Amber: invalid substrate
-                    }
+                    // Sleek, non-intrusive planar face highlight on targeted contact surface
+                    Vector3 norm = new Vector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
+                    Vector3 faceCenter = new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f) + norm * 0.505f;
+                    _placementPreviewBox.GlobalPosition = faceCenter;
+
+                    if (MathF.Abs(norm.X) > 0.5f)
+                        _placementPreviewBox.Scale = new Vector3(0.015f, 0.96f, 0.96f);
+                    else if (MathF.Abs(norm.Y) > 0.5f)
+                        _placementPreviewBox.Scale = new Vector3(0.96f, 0.015f, 0.96f);
                     else
+                        _placementPreviewBox.Scale = new Vector3(0.96f, 0.96f, 0.015f);
+
+                    if (_previewMaterial != null)
                     {
-                        _previewMaterial.AlbedoColor = new Color(0.2f, 0.95f, 1.0f, pulse); // Glowing neon cyan
+                        if (overlapsHero || invalidTarget)
+                        {
+                            // Soft, non-intrusive dim tint (no harsh crimson cube)
+                            _previewMaterial.AlbedoColor = new Color(0.90f, 0.65f, 0.40f, 0.08f);
+                        }
+                        else if (invalidSubstrate)
+                        {
+                            _previewMaterial.AlbedoColor = new Color(1.0f, 0.70f, 0.20f, 0.16f);
+                        }
+                        else
+                        {
+                            // Clean, pleasant soft warm ivory face highlight
+                            _previewMaterial.AlbedoColor = new Color(0.98f, 0.96f, 0.88f, 0.20f + 0.08f * pulse);
+                        }
+                    }
+                }
+                else
+                {
+                    // Commander Orbit Mode: Full 3D schematic volume bounding box
+                    _placementPreviewBox.GlobalPosition = new Vector3(px + 0.5f, py + 0.5f, pz + 0.5f);
+                    _placementPreviewBox.Scale = Vector3.One;
+
+                    if (_previewMaterial != null)
+                    {
+                        if (overlapsHero || invalidTarget)
+                        {
+                            _previewMaterial.AlbedoColor = new Color(1.0f, 0.2f, 0.2f, pulse + 0.15f);
+                        }
+                        else if (invalidSubstrate)
+                        {
+                            _previewMaterial.AlbedoColor = new Color(1.0f, 0.55f, 0.15f, pulse + 0.05f);
+                        }
+                        else
+                        {
+                            _previewMaterial.AlbedoColor = new Color(0.2f, 0.95f, 1.0f, pulse);
+                        }
                     }
                 }
             }
