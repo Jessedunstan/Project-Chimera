@@ -342,4 +342,96 @@ public sealed class ProceduralInteriorsTests
         long memAfter = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal(0L, memAfter - memBefore);
     }
+
+    [Fact]
+    public unsafe void ChunkPortal_StructLayout_IsExpectedSizeAndBlittable()
+    {
+        Assert.Equal(44, sizeof(ChunkPortal));
+        Assert.Equal(44, Marshal.SizeOf<ChunkPortal>());
+    }
+
+    [Fact]
+    public void ChunkPortalGraph_FindsMultiLevelSubterraneanRoute()
+    {
+        var graph = new SubterraneanChunkPortalGraph();
+
+        // Portal 1: Surface (0,0,0) down vertical shaft to Mid-level (0,-1,0)
+        graph.RegisterPortal(
+            portalId: 101,
+            source: new ChunkCoord(0, 0, 0),
+            adjacent: new ChunkCoord(0, -1, 0),
+            localX: 8, localY: 0, localZ: 8,
+            flags: PortalTraversabilityFlags.Walkable | PortalTraversabilityFlags.VerticalShaftOrLadder,
+            passageWidth: 2,
+            internalCost: 16);
+
+        // Portal 2: Mid-level (0,-1,0) horizontal tunnel into Deep Forge (1,-1,0)
+        graph.RegisterPortal(
+            portalId: 102,
+            source: new ChunkCoord(0, -1, 0),
+            adjacent: new ChunkCoord(1, -1, 0),
+            localX: 15, localY: 4, localZ: 8,
+            flags: PortalTraversabilityFlags.Walkable,
+            passageWidth: 3,
+            internalCost: 14);
+
+        Span<int> route = stackalloc int[8];
+        int hops = graph.FindCoarsePath(
+            startChunk: new ChunkCoord(0, 0, 0),
+            targetChunk: new ChunkCoord(1, -1, 0),
+            requiredCaps: PortalTraversabilityFlags.Walkable,
+            route);
+
+        Assert.Equal(2, hops);
+        Assert.Equal(101, route[0]);
+        Assert.Equal(102, route[1]);
+    }
+
+    [Fact]
+    public void ChunkPortalGraph_RespectsTraversalCapabilities()
+    {
+        var graph = new SubterraneanChunkPortalGraph();
+
+        // Vertical ladder portal requiring ladder capability
+        graph.RegisterPortal(
+            portalId: 201,
+            source: new ChunkCoord(0, 0, 0),
+            adjacent: new ChunkCoord(0, 2, 0),
+            localX: 4, localY: 15, localZ: 4,
+            flags: PortalTraversabilityFlags.VerticalShaftOrLadder,
+            passageWidth: 1,
+            internalCost: 32);
+
+        Span<int> route = stackalloc int[8];
+
+        // Entity requiring MinecartTrack cannot use ladder shaft
+        int hops = graph.FindCoarsePath(
+            startChunk: new ChunkCoord(0, 0, 0),
+            targetChunk: new ChunkCoord(0, 2, 0),
+            requiredCaps: PortalTraversabilityFlags.MinecartTrack,
+            route);
+
+        Assert.Equal(0, hops);
+    }
+
+    [Fact]
+    public void ChunkPortalGraph_ZeroHeapAllocations()
+    {
+        var graph = new SubterraneanChunkPortalGraph();
+        graph.RegisterPortal(1, new ChunkCoord(0, 0, 0), new ChunkCoord(1, 0, 0), 15, 0, 8, PortalTraversabilityFlags.Walkable, 2, 16);
+        graph.RegisterPortal(2, new ChunkCoord(1, 0, 0), new ChunkCoord(2, 0, 0), 15, 0, 8, PortalTraversabilityFlags.Walkable, 2, 16);
+
+        Span<int> route = stackalloc int[8];
+        graph.FindCoarsePath(new ChunkCoord(0, 0, 0), new ChunkCoord(2, 0, 0), PortalTraversabilityFlags.Walkable, route);
+
+        long memBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            graph.FindCoarsePath(new ChunkCoord(0, 0, 0), new ChunkCoord(2, 0, 0), PortalTraversabilityFlags.Walkable, route);
+        }
+
+        long memAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, memAfter - memBefore);
+    }
 }
