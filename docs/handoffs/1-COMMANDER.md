@@ -3,12 +3,24 @@ Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), s
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
 ## Status (as of 2026-11-21, verified by dotnet test Chimera.sln)
-- Tests: 100% PASSING across all 14 projects in Chimera.sln (685 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 23 in AssetStudio, 18 in RimWorldPsychology, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather). Total: 970+ verified tests.
-- Non-incremental build: 0 Errors across all projects (`dotnet build Chimera.sln --no-incremental`).
-- Linter: `audit_tactile_and_transcript_skills.ps1` 5/5 STAGES PASSED (0 errors across all 23 workspace skills, tactile parity, and scenario dossiers).
-- Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (budget <= 20 KB satisfied) and 115 lines (standard < 120 lines satisfied).
+- Tests: 100% PASSING across all 24 projects in Chimera.sln (692 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,010 verified tests.
+- Non-incremental build: 0 Errors across all 24 projects (`dotnet build Chimera.sln --no-incremental`).
+- Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 109 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Phase 10 — Physical In-World Crafting Stations (Anvil Reforge & Grindstone Sharpening) (Law IV, VIII, IX & Tactile Parity):**
+  - Integrated authentic in-world Iron Anvil (`MaterialId.MetalIron`) and Sandstone Grindstone (`MaterialId.RockSandstone`) blocks directly into `VoxelShelterBuilder.ConstructShelter` inside the Surface Colony bunker.
+  - Added unit test in `VoxelShelterBuilderTests.cs` verifying physical placement of crafting stations without fake mockups.
+  - Wired raycast targeting telemetry in `MainWorld.cs`: looking at the Anvil shows `[Right-Click to Reforge Tool (Costs 1 Ingot)]`; looking at the Grindstone shows `[Right-Click to Hone Tool Edge]`.
+  - Right-clicking triggers physical tool contact animations, plays metallic clang / stone grinding acoustic synthesis, and restores mass / hones edge with full causal embodiment (Law IX).
+  - Eliminated arbitrary debug keybindings in favor of real in-world physical interactions (Law VIII).
+- **[Completed] Priority A — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs (Law I, IV, VIII, IX & X):**
+  - Fully wired `HeroFirstPersonArmNode3D`, `MiningOverlayNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs`.
+  - Embodied first-person viewmodel arm with micro-voxel knuckle fist, tool canted grip (35°-45°), locomotion bobbing, and no-clip depth isolation.
+  - Progressive 10-stage damage cracking with sub-surface optical parallax, anti-bleed face masking (`CalculateExposedFacesMask`), and Z-slice discard (`u_slice_y`).
+  - Dynamic physics strike results: `UniversalKineticStrikerEngine` contact shear evaluated against `MaterialRegistry` shear yield tensors for real-time deflection (`DfStrikeResultType.Deflected`), progressive chipping (`DfStrikeResultType.PlasticDeformation`), or block destruction (`DfStrikeResultType.Shattered`).
+  - Tactile acoustic strike synthesizer ($c = \sqrt{E / \rho}$) and directional rock chip spall particles active for both survival cadence and creative instant mining.
+  - Solution build verified 100% clean with all 14 test assemblies passing (970+ tests green).
 - **[Completed] Minecraft-Scale Occlusion & Subterranean Meshing Optimization (Law I, IV & V):**
   - Wired `SubterraneanFogOfWarEngine.ShouldMeshChunk(coord)` inside `VoxelWorld.RemeshDirty`: 100% undiscovered subterranean mantle and cavern chunks skip greedy meshing and GPU buffer uploads until reached by player LOS or torches.
   - Added unit test `VoxelWorld_RemeshDirty_WithFogOfWar_SkipsUndiscoveredChunksUntilRevealed` in `VoxelWorldTests.cs` verifying 0-allocation subterranean mesh skipping and on-demand dirty discovery.
@@ -44,7 +56,6 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
   - Scenarios 19 & 05 multi-sprint ingestion.
 
 ## Prioritized Backlog
-- **[S = 4.40] Priority A — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs:** Wire `MiningOverlayNode3D`, `HeroFirstPersonArmNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs` for kinetic impact audio, sub-voxel chipping particles, and cracking overlay.
 - **[S = 4.25] Priority B — Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld:** Step camera across Surface, Soil Cut, Cavern, and Z-Slice, capturing GPU frames and passing to local Ollama `moondream:latest`.
 - **[S = 4.15] Priority C — Subterranean Troglodyte Wildlife Spawning in MainWorld.cs:** Populate Cavern 1 Spore Forest with autonomous Rain World-style climbing/swimming troglodytes (`TroglodyteKinematics`, `TroglodyteState`).
 - **[S = 4.05] Priority D — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).

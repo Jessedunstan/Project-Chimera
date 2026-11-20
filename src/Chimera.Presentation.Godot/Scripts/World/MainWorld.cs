@@ -1824,8 +1824,6 @@ public partial class MainWorld : Node3D
                             var hitNormal = new Vector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
                             var targetVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                             int exposedMask = CalculateExposedFacesMask(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
-                            _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, 0.1f, exposedMask, DfStrikeResultType.PlasticDeformation);
-
                             if (_architectMenu != null &&
                                 _architectMenu.CurrentSelection.Category != ArchitectCategory.None &&
                                 PawnJobDriver3D.IsArchitectJobKind(_architectMenu.CurrentSelection.JobKind))
@@ -1857,6 +1855,7 @@ public partial class MainWorld : Node3D
                             {
                                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, default, 0, IsInstant: true));
                                 _lastMiningFeedback = $"Instant Mined ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) [Creative Mode]";
+                                _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, 1.0f, exposedMask, DfStrikeResultType.Shattered);
                             }
                             else
                             {
@@ -1866,6 +1865,19 @@ public partial class MainWorld : Node3D
                                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
                                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false));
+
+                                var hitCoord = (hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                                float currentProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: true);
+
+                                var targetProps = MaterialRegistry.GetProperties(targetVoxel.Material);
+                                float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in toolStriker, in targetProps);
+                                float appliedShear = UniversalKineticStrikerEngine.CalculateShearStressKpa(in toolStriker, dt);
+
+                                DfStrikeResultType strikeResult = appliedShear < targetProps.ShearYield
+                                    ? DfStrikeResultType.Deflected
+                                    : (currentProgress >= 1.0f ? DfStrikeResultType.Shattered : DfStrikeResultType.PlasticDeformation);
+
+                                _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, currentProgress, exposedMask, strikeResult);
                             }
                         }
                     }
@@ -1894,6 +1906,19 @@ public partial class MainWorld : Node3D
                         if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var matchedSpire))
                         {
                             TriggerReadDarkSlab(in matchedSpire);
+                            return;
+                        }
+
+                        // In-World Physical Crafting Stations Priority (Law IV, VIII, IX & Tactile Parity)
+                        var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                        if (targetStationVoxel.Material == MaterialId.MetalIron)
+                        {
+                            TriggerAnvilReforge();
+                            return;
+                        }
+                        if (targetStationVoxel.Material == MaterialId.RockSandstone)
+                        {
+                            TriggerGrindstoneHoning();
                             return;
                         }
 
@@ -3307,7 +3332,7 @@ public partial class MainWorld : Node3D
                 $"Striker Mining: {_lastMiningFeedback}\n" +
                 $"Narrator Storyteller: {_lastNarratorNarration} [Tone: {_lastNarratorEmotion}]\n" +
                 $"{_musicManager?.StatusSummary ?? ""}\n" +
-                $"Actions: [Esc] Pause Menu | [F3] Toggle Diagnostics | [1-8] Hotbar | [R] Hone Edge | [F] Anvil Reforge | [T / /] Command Chat | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
+                $"Actions: [Esc] Pause Menu | [F3] Toggle Diagnostics | [1-8] Hotbar | [Right-Click Anvil/Grindstone] Maintenance | [T / /] Command Chat | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
         }
@@ -4039,6 +4064,57 @@ public partial class MainWorld : Node3D
         PlaySpeechAudioForBubble($"You decipher the dark obsidian slab titled {spire.DeathSlabName}, penned by {spire.NecromancerName}.", "Insult");
     }
 
+    private void TriggerAnvilReforge()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.24f);
+
+        int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+        lock (_hotbarLock)
+        {
+            if (_metalIngotInventory > 0)
+            {
+                if (_hotbarSlots[idx].CurrentGeometry.MassKg < _hotbarSlots[idx].PristineGeometry.MassKg - 0.0001f)
+                {
+                    _metalIngotInventory--;
+                    float priorMass = _hotbarSlots[idx].CurrentGeometry.MassKg;
+                    _hotbarSlots[idx].ReforgeAtAnvil();
+                    _lastMiningFeedback = $"Reforged [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} at In-World Anvil! Mass restored ({priorMass:F3}kg -> {_hotbarSlots[idx].PristineGeometry.MassKg:F2}kg). Ingots remaining: {_metalIngotInventory}";
+                    _miningOverlay?.TriggerStrike(0, 0, 0, Vector3.Up, MaterialId.MetalIron, 0.0f, 63, DfStrikeResultType.PlasticDeformation);
+                    _commandChat?.AddLogMessage($"[color=#ffd700]⚒ Reforged {_hotbarSlots[idx].Name} at In-World Anvil![/color] Consumed 1 metal ingot. Remaining: {_metalIngotInventory}");
+                    GD.Print($"[Chimera.Metallurgy] Reforged {_hotbarSlots[idx].Name} at Anvil. 1 ingot consumed. Remaining: {_metalIngotInventory}");
+                }
+                else
+                {
+                    _lastMiningFeedback = $"In-World Anvil: [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} is already at full pristine mass ({_hotbarSlots[idx].PristineGeometry.MassKg:F2}kg).";
+                    _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Anvil check:[/color] {_hotbarSlots[idx].Name} is pristine.");
+                }
+            }
+            else
+            {
+                _lastMiningFeedback = "In-World Anvil Reforge failed: No refined metal ingots available! Smelt ore or trade with caravans.";
+                _commandChat?.AddLogMessage($"[color=#ff5252]⚠ Anvil Reforge failed:[/color] No metal ingots in inventory!");
+            }
+        }
+    }
+
+    private void TriggerGrindstoneHoning()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+
+        int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+        lock (_hotbarLock)
+        {
+            float massLostGrams = _hotbarSlots[idx].HoneSharpness();
+            float massPct = (_hotbarSlots[idx].CurrentGeometry.MassKg / _hotbarSlots[idx].PristineGeometry.MassKg) * 100.0f;
+            _lastMiningFeedback = $"Honed [{_activeHotbarSlot}] {_hotbarSlots[idx].Name} on In-World Grindstone! Edge restored (S={_hotbarSlots[idx].PristineGeometry.SharpnessRatio:F2}), head eroded by -{massLostGrams:F2}g (Mass: {massPct:F1}%)";
+            _miningOverlay?.TriggerStrike(0, 0, 0, Vector3.Up, MaterialId.RockSandstone, 0.0f, 63, DfStrikeResultType.PlasticDeformation);
+            _commandChat?.AddLogMessage($"[color=#81d4fa]🔪 Honed {_hotbarSlots[idx].Name} on Grindstone![/color] Sharpness restored (S={_hotbarSlots[idx].PristineGeometry.SharpnessRatio:F2}). Mass: {massPct:F1}%.");
+        }
+        GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name} on Grindstone. Mass is now {_hotbarSlots[idx].CurrentGeometry.MassKg:F4} kg (Sharpness: {_hotbarSlots[idx].CurrentGeometry.SharpnessRatio:F2}).");
+    }
+
     private void HandleChatCommand(string command)
     {
         if (string.IsNullOrWhiteSpace(command)) return;
@@ -4489,6 +4565,14 @@ public partial class MainWorld : Node3D
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Inscribed Dark Slab: '{hitSpire.DeathSlabName}' [Right-Click to Read Lore]";
             }
+            else if (hitVoxel.Material == MaterialId.MetalIron)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Iron Anvil [Right-Click to Reforge Tool (Costs 1 Ingot)]";
+            }
+            else if (hitVoxel.Material == MaterialId.RockSandstone)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Sandstone Grindstone [Right-Click to Hone Tool Edge]";
+            }
             else
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Material: {matName} (ID: {(int)hitVoxel.Material}) | Solid: {hitVoxel.IsSolid} | Light: {hitVoxel.LightLevel}/15 | Elevation: {hit.VoxelY}m";
@@ -4665,6 +4749,7 @@ public partial class MainWorld : Node3D
             {
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, default, 0, IsInstant: true));
                 _lastMiningFeedback = $"Instant Mined ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) [Creative Mode]";
+                _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, 1.0f, exposedMask, DfStrikeResultType.Shattered);
                 _heroStrikeCooldownTimer = 0.15f;
             }
             else
@@ -4678,7 +4763,15 @@ public partial class MainWorld : Node3D
 
                 float currentProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: true);
 
-                _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, currentProgress, exposedMask, DfStrikeResultType.PlasticDeformation);
+                var targetProps = MaterialRegistry.GetProperties(targetVoxel.Material);
+                float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in toolStriker, in targetProps);
+                float appliedShear = UniversalKineticStrikerEngine.CalculateShearStressKpa(in toolStriker, dt);
+
+                DfStrikeResultType strikeResult = appliedShear < targetProps.ShearYield
+                    ? DfStrikeResultType.Deflected
+                    : (currentProgress >= 1.0f ? DfStrikeResultType.Shattered : DfStrikeResultType.PlasticDeformation);
+
+                _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, currentProgress, exposedMask, strikeResult);
 
                 float cadence = Math.Max(0.10f, 0.22f / Math.Max(0.5f, workSpeed));
                 _heroStrikeCooldownTimer = cadence;

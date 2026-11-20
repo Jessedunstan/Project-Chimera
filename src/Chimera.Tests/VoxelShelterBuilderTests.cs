@@ -54,5 +54,14 @@ public class VoxelShelterBuilderTests
                 Assert.Equal(MaterialId.WoodOak, roofVoxel.Material);
             }
         }
+
+        // 6. Physical In-World Crafting Stations (Law IV, VIII, IX)
+        var anvilVoxel = world.GetVoxel(ox + 1, oy + 1, oz + 1);
+        Assert.True(anvilVoxel.IsSolid);
+        Assert.Equal(MaterialId.MetalIron, anvilVoxel.Material);
+
+        var grindstoneVoxel = world.GetVoxel(ox + 3, oy + 1, oz + 1);
+        Assert.True(grindstoneVoxel.IsSolid);
+        Assert.Equal(MaterialId.RockSandstone, grindstoneVoxel.Material);
     }
 }

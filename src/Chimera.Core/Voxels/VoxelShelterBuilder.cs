@@ -72,5 +72,11 @@ public static class VoxelShelterBuilder
                 world.SetVoxel(originX + dx, originY + 4, originZ + dz, Voxel.CreateSolid(MaterialId.WoodOak));
             }
         }
+
+        // 4. Physical In-World Crafting Stations (Law IV, VIII, IX & Tactile Parity)
+        // Northwest corner: Iron Anvil for tool reforging and blade metallurgy
+        world.SetVoxel(originX + 1, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.MetalIron));
+        // Northeast corner: Sandstone Grindstone for edge honing and sharpening
+        world.SetVoxel(originX + 3, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.RockSandstone));
     }
 }
