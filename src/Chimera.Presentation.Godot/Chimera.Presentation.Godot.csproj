@@ -10,10 +10,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Chimera.Core\Chimera.Core.csproj" />
     <ProjectReference Include="..\Chimera.Narrative\Chimera.Narrative.csproj" />
+    <ProjectReference Include="..\Chimera.Voice\Chimera.Voice.csproj" />
     <ProjectReference Include="..\Staging\UnifiedPhysics\Chimera.Staging.UnifiedPhysics.csproj" />
     <ProjectReference Include="..\Staging\RainWorldEcology\RainWorldEcology.csproj" />
     <ProjectReference Include="..\Staging\CavernFlora\Chimera.Staging.CavernFlora.csproj" />
-    <ProjectReference Include="..\Staging\VoxelFracture\Chimera.Staging.VoxelFracture.csproj" />
     <ProjectReference Include="..\Staging\SubterraneanFauna\Chimera.Staging.SubterraneanFauna.csproj" />
     <ProjectReference Include="..\Staging\FogOfWar\Chimera.Staging.FogOfWar.csproj" />
     <ProjectReference Include="..\Staging\RimWorldPsychology\RimWorldPsychology.csproj" />

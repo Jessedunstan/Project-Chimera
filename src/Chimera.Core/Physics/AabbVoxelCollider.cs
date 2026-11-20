@@ -64,7 +64,7 @@ public static class AabbVoxelCollider
         v.X = dir.X * input.MoveSpeed;
         v.Z = dir.Y * input.MoveSpeed;
 
-        // Continuous Mud Movement Drag (Scenario 11 Law of Continuous Sliders)
+        // Continuous Mud & Silt Movement Drag (Law of Continuous Sliders & Silt Deposition)
         if (wasGrounded)
         {
             int gx = (int)MathF.Floor(body.Position.X);
@@ -73,14 +73,7 @@ public static class AabbVoxelCollider
             Voxel groundVoxel = world.GetVoxel(gx, gy, gz);
             if (groundVoxel.IsSolid)
             {
-                float moisture = groundVoxel.Sliders.MoistureSlider;
-                if (moisture > 0.01f)
-                {
-                    float drag = Math.Clamp(moisture * 0.35f, 0f, 0.35f);
-                    float multiplier = 1.0f - drag;
-                    v.X *= multiplier;
-                    v.Z *= multiplier;
-                }
+                v = ContinuousKinematicsModifier.ApplyMudMovementDrag(v, in groundVoxel);
             }
         }
 

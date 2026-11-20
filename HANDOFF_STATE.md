@@ -9,11 +9,107 @@
 
 ## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
 
-### [HAND-BACK — READY FOR COMMANDER ARCHIVE]
+*No pending hand-backs currently in flight; all staging sprints ingested, verified, and archived.*
+
+---
+
+## 1. Completed & Archived Sprints (Ingested by Commander)
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Scenario 22: Synoptic Histomap & 3D Chronology Engine`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 20 Commander Relay (Commit Green / 685 Tests in Chimera.Tests, 4/4 in SynopticHistomapTests)
+- **Summary of Verification & Breakthroughs:**
+  1. **Sparks (1931) Streamgraph Simultaneity (Law I & Law XI Primacy):** Unmanaged 20-byte `SynopticStreamSample` and high-performance `SynopticStreamgraphSampler.cs` evaluating partition-of-unity conservation ($\sum \text{share} \equiv 1.0$) across civilizational streams.
+  2. **4-Tier Semantic LOD Temporal Hierarchy:**
+     - LOD 0: Millennium View ($1.81 \times 10^{11}$ microTicks).
+     - LOD 1: Century View (Major wars and empire borders).
+     - LOD 2: Annual View (NPC biographical lifelines and dynastic succession).
+     - LOD 3: Single-Day 60Hz microTick View (Discrete kinetic duel replay and severed voxel gib trajectories).
+  3. **Dual-Modifier Dynamic Opacity Faders:**
+     - `Ctrl + Wheel`: Dynamic NPC Lifeline opacity fader ($\alpha_{\text{lifeline}} \in [0.0, 1.0]$).
+     - `Alt + Wheel`: Dynamic Civilizational Stream ribbon opacity fader ($\alpha_{\text{civ}} \in [0.0, 1.0]$).
+  4. **3D Spatial Spotlight ("The Ear Bite"):** Selecting an event dims timeline HUD to 65% alpha and glides camera to exact event coordinates `(142, 24, -58)`, illuminating combatants and severed voxel ear item on real-seed terrain.
+  5. **Hardware GPU Eye-Verification (Law XII):** Verified on NVIDIA GeForce RTX 3060 Ti forward+ Vulkan, capturing `proof_histomap_initial.png`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Scenario 21: Emergent Hypergraph Genetics & Epigenetic Speciation Engine Deep-Dive`
+- **Origin Chat:** `LAB: Emergent Hypergraph Genetics & Speciation`
+- **Ingested In:** Turn 20 Commander Relay (Commit Green / 24/24 Tests in MultiSpeciesHypergraphGeneticsTests)
+- **Summary of Verification & Breakthroughs:**
+  1. **Unmanaged Epigenetics & Atavistic States:** Authored 32-byte `EpigeneticState.cs` (Pack = 4, tracking radiation Gray, spore toxicity, thermal/pressure stress, methylation and acetylation masks) and 32-byte `AtavisticGenomeState.cs` (Pack = 4, dormant ancestral heterochromatin alleles).
+  2. **Pleiotropic Dynamic Coupling:** Expanded `PleiotropicCouplingTensor.cs` with dynamic generational stiffness drift `Mutate()` and elastic displacement forces `EvaluateCouplingPulls()`.
+  3. **Non-Linear Morphological Bifurcations:** Integrated bistable Hill equation phase transitions in `MultiSpeciesGenome.cs` ($f(x) = \frac{x^n}{x_0^n + x^n}$) for abrupt anatomical branching under chronic environmental stress.
+  4. **0-Byte GC Allocations:** Verified 0 heap allocations across 10,000 meiosis iterations.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Scenario 16: Volumetric 3D Foliage & Lateral Branch Architecture (PROJECT GOD)`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 20 Commander Relay (Hardware RTX 3060 Ti GPU Verified)
+- **Summary of Verification & Breakthroughs:**
+  1. **Volumetric Multi-Slab Foliage Topology:** Replaced flat 2D cardboard cards with `BuildVolumetricFoliageMesh(0.65f)` composed of 4 intersecting 3D planes (3 vertical at $0^\circ, 60^\circ, 120^\circ$ + 1 horizontal at $Y=0$) with baked ambient occlusion crevice shading (0.68x shadow, 1.15x sunlit highlights).
+  2. **Lateral Wooden Branch Boughs:** Generated 4,500 lateral wooden boughs (`GenerateTreeBranches(500)`) extending outward from tree trunks into foliage clusters, fully anchoring foliage in world space.
+  3. **Zero-Alpha Godot Sorting:** Set volumetric PBR material with `Transparency = Disabled`, eliminating alpha sorting artifacts and cardboard billboard vanishing.
+  4. **Interactive Controls:** Added `[4]` to cycle foliage topologies (3D Star $\to$ Solid Voxel Box $\to$ 2D Quad) and `[5]` to cycle material shaders (Volumetric PBR $\to$ Gaussian Splats $\to$ Alpha Scissor).
+  5. **Hardware GPU Eye-Verification (Law XII):** Captured and verified `proof_volumetric_foliage_3d.png` running on RTX 3060 Ti Vulkan Forward+.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Phase 9: Living History, Inscribed Death Slabs & Civilization Diplomacy Graphs`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 20 Commander Relay (Commit Green / 685 Tests in Chimera.Tests)
+- **Summary of Verification & Breakthroughs:**
+  1. **Core Chronicle & Grimoire Engines:** Authored `ProceduralHistoricalChronicleGenerator.cs` and `DfNecromancerGrimoireEngine.cs` in `Chimera.Core.Macro.History`.
+  2. **Civilization Diplomacy Graph:** Authored `DfCivilizationDiplomacyGraph.cs` with 0 steady-state allocations across 1,000 discrete ticks.
+  3. **Subterranean Barter Engine:** Authored `SubterraneanBarterEngine.cs` managing commodity valuation tensors based on scarcity, material rarity, and physiological pawn needs.
+  4. **Testing Dossier:** Populated `docs/dashboard/design_lab/testing/phase9_living_history/` with complete README, scenario spec, thumbnail, and proof capture.
+
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `DO ALL Sprint 6: Tactical Radar Mini-Map HUD, Full-Stack Entity Projection & Wildlife Grounding`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 28 Commander Relay (Commit Green / 670 Tests in Chimera.Tests, 23/23 in AssetStudio)
+- **Summary of Verification & Breakthroughs:**
+  1. **Core Projection Bridge (`CreatureRenderProjector.cs`):** Fixed unprojected `SpeciesId` field in `ProjectAgent`, transmitting authentic `(byte)agent.SpeciesId` into `PawnRenderState`.
+  2. **MainWorld Entity Grounding (`MainWorld.cs`):** Bound all 8 simulation entities to authoritative `CreatureSpeciesId` (`RedLizardApex`, `GreenLizard`, `Batfly`, `CavernQuadruped`, `Dwarf`, and 3x `SubterraneanTroglodyte`).
+  3. **Tactile Radar Mini-Map HUD (`MiniMapHudNode2D.cs`):** Eye-verified in-engine execution on Godot 4.7.2 Mono Vulkan (`screenshot_minimap_hud.png`), validating circular radar bezel, cardinal points (N, S, E, W), terrain elevation gradients, and player orientation chevron.
+  4. **Embodied Viewmodel Arm (`HeroFirstPersonArmNode3D.cs`):** Eye-verified pickaxe tool grip, micro-voxel knuckles, and blue sleeve with 0 bytes/tick memory delta across 2,647 active chunks.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `DO ALL Sprint 5: Subterranean Mud Silt, Fluvial Erosion & Mechanical Waterwheel Kinetic Coupling`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 20 Commander DO ALL Relay (Commit Green / 670 Tests in Chimera.Tests, 8/8 in FluvialHydrology)
+- **Summary of Verification & Breakthroughs:**
+  1. **Core Physics Ingestion (`Chimera.Core.Physics.Hydrology.FluvialHydrologyEngine`):**
+     - Migrated unmanaged 16-byte `FluvialVoxelState` and 32-byte `MechanicalWaterwheel`.
+     - Stream Power Law sediment transport capacity $C = k \cdot v^3 / (d + \epsilon)$, velocity scouring ($v \ge 1.0\text{ m/s}$ removes bed silt, exposing coarse gravel) vs slow pooling settling ($v \le 0.45\text{ m/s}$ depositing fertile agricultural mud silt).
+     - Hydrodynamic waterwheel shaft torque $\tau = F_{\text{drag}} \cdot R_{\text{eff}}$ and instantaneous mechanical power $P = \tau \cdot \omega$.
+  2. **Pawn Kinematics Coupling (`ContinuousKinematicsModifier.cs` & `AabbVoxelCollider.cs`):**
+     - Coupled both `MoistureSlider` and `MudSiltLevel` ($0..3$ / saturation) into continuous movement drag up to $50\%$.
+     - Added `EvaluateFootstepSinkageMeters` giving up to $8\text{cm}$ ($0.08\text{m}$) vertical footstep sinkage in deep saturated mud silt.
+  3. **Presentation & Eye-Verification (Law XII):**
+     - Constructed authentic Fluvial Basin, Scoured Gravel Chute, Mud Silt Beds, and Mechanical Waterwheel in `InfiniteSeedLabWorld.cs` Scenario 01 (`01_hydrology`).
+     - Eye-verified hardware execution on NVIDIA GeForce RTX 3060 Ti forward+ Vulkan, capturing `screenshot_hydrology_verified_v2.png`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `DO ALL Sprint 4: Dwarf Subterranean Acclimation & Biome Psychology`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 19 Commander DO ALL Relay (Commit Green / 665 Tests in Chimera.Tests, 18/18 in RimWorldPsychology)
+- **Summary of Verification & Breakthroughs:**
+  1. **Core Psychology Ingestion (`Chimera.Core.Micro.Psychology`):**
+     - Migrated unmanaged 48-byte `EnclosureVoxelScan`, 32-byte `SpatialComfortProfile`, `SpatialEnclosureCalculator`, and `SubterraneanPsychologyEngine`.
+     - 0-byte steady-state GC allocation verified across 1,000 iterations.
+  2. **Pawn Need Tracker Wiring (`PawnNeedTracker.cs`):**
+     - Dwarf Subterranean Acclimation Invariant: Vaulted stone caverns grant $+3.0$ "Joy of Deep Stone" and lock `OutdoorsExposure` to $1.0$ (never decaying into cabin fever).
+     - Confinement to $< 3\times3$ quarters or 1-block crawlways applies $-10.0$ to $-15.0$ mood penalties.
+     - Surface lineages (Humans/Elves) experience acute low-ceiling panic ($\le 2$ blocks headroom) or continuous Poisson break hazards after prolonged sky deprivation ($> 1,200$ ticks).
+  3. **Presentation & Eye-Verification (Law XII):**
+     - Constructed authentic 6m-high vaulted granite hall with glowing coal brazier alongside basalt cramped confinement cell in `InfiniteSeedLabWorld.cs` Scenario 08 (`08_psychology`).
+     - Eye-verified hardware execution on NVIDIA GeForce RTX 3060 Ti forward+ Vulkan, capturing `screenshot_psychology_verified_v2.png`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 23 — Procedural Interior Grammar, Granular Mass Displacement & Cantilever Mining Safety (GTA 6 Take-Two Patent Suite)`
 - **Origin Chat:** `R&D: Game Tech Frontiers, Deep-Sim Innovations & Video Synthesis`
-- **Target Chat:** `1 - COMMANDER`
-- **Status:** `READY FOR COMMANDER ARCHIVE`
+- **Ingested In:** Turn 19 Commander Multi-Sprint Sweep (Commit `3b9da0b` / 950 Green Tests)
 - **Summary of Verification & Breakthroughs:**
   1. **Pure C# Discrete 60Hz Interior Grammar & Granular Displacement (`src/Staging/ProceduralInteriors/`):**
      - Authored unmanaged 32-byte `InteriorRoomNode`, 36-byte `GranularFootprintRecord`, and `InteriorFurnitureDescriptor`.
@@ -27,17 +123,9 @@
   3. **100% Green Test Suite & 0-Byte GC Allocations:**
      - 13 / 13 tests green in `Chimera.Staging.ProceduralInteriors.dll`.
      - 0-byte steady-state GC allocation verified across 100 continuous iterations.
-     - Full solution test suite passing cleanly.
+     - Full solution test suite passing cleanly (950 / 950 tests).
   4. **Design Lab Scenario 23 Dossier:**
      - Created `docs/dashboard/design_lab/testing/23_procedural_interiors_and_granular_displacement/` with `README.md`, `scenario_environment.json`, `thumbnail.svg`, and proof screenshot.
-- **Command for Commander Integration:**
-  ```powershell
-  dotnet test Chimera.sln --filter "FullyQualifiedName~ProceduralInteriors"
-  ```
-
----
-
-## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `MINI DESIGN LAB: Scenario 19 — Atmospheric Barometric Pressure, Orographic Lift, Cloud Condensation & Mountain Snow`

@@ -2,7 +2,7 @@ using System;
 using System.Numerics;
 using Chimera.Core.Ecology.Combat;
 using Chimera.Core.Ecology.Kinematics;
-using Chimera.Staging.RimWorldPsychology.Spatial;
+using Chimera.Core.Micro.Psychology;
 using Xunit;
 
 namespace Chimera.Tests.Ecology;

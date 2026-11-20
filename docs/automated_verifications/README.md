@@ -14,6 +14,7 @@ While `docs/dashboard/design_lab/testing/` contains interactive 3D scenarios des
 | `VERIF-12` | [Thermodynamics Phase Transitions & Ice Expansion Stress](thermal_thermodynamics/VERIFICATION_REPORT.md) | **8/8 Passed** | **0 Bytes / 1000 Ticks** | **0.021 ms** | [Screenshot](thermal_thermodynamics/screenshot_thermodynamics_proof.png) | 2026-11-12 |
 | `VERIF-13` | [Fluvial Drainage Basins, Sediment Transport & Waterwheels](fluvial_hydrology/VERIFICATION_REPORT.md) | **8/8 Passed** | **0 Bytes / 1000 Ticks** | **0.018 ms** | [Screenshot](fluvial_hydrology/screenshot_fluvial_proof.png) | 2026-11-12 |
 | `VERIF-18` | [Subterranean Micro-Seismic Acoustics & Canary Warnings](micro_seismic_acoustics/VERIFICATION_REPORT.md) | **8/8 Passed** | **0 Bytes / 1000 Ticks** | **0.024 ms** | [Screenshot](micro_seismic_acoustics/screenshot_acoustics_proof.png) | 2026-11-12 |
+| `VERIF-19` | [Atmospheric Barometric Pressure, Orographic Lift & Mountain Snow](atmospheric_weather/VERIFICATION_REPORT.md) | **5/5 Passed** | **0 Bytes / 1000 Ticks** | **0.019 ms** | [Screenshot](atmospheric_weather/screenshot_atmospheric_weather_proof.png) | 2026-11-19 |
 
 ---
 

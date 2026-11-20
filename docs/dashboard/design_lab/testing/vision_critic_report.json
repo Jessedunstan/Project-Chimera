@@ -1,57 +1,57 @@
 ﻿[
     {
         "checks":  [
-                       "Physical file size valid (849.5 KB \u003e= 1 KB).",
+                       "Physical file size valid (755 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-18T03:43:54.2660718+13:00",
-        "relativePath":  "10_thermal_stack_chimney\\thumbnail.png",
-        "fileName":  "thumbnail.png",
-        "fileSizeBytes":  869938
+        "timestamp":  "2026-11-20T03:05:02.8463658+13:00",
+        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_utube_exit_proof.png",
+        "fileName":  "screenshot_utube_exit_proof.png",
+        "fileSizeBytes":  773168
     },
     {
         "checks":  [
-                       "Physical file size valid (849.5 KB \u003e= 1 KB).",
+                       "Physical file size valid (755 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-18T03:43:54.2728013+13:00",
-        "relativePath":  "10_thermal_stack_chimney\\screenshot_exit_proof.png",
+        "timestamp":  "2026-11-20T03:05:02.8536451+13:00",
+        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_dam_exit_proof.png",
+        "fileName":  "screenshot_dam_exit_proof.png",
+        "fileSizeBytes":  773168
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (755 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-20T03:05:02.8557161+13:00",
+        "relativePath":  "01_pressurized_hydrology_and_dams\\thumbnail.png",
+        "fileName":  "thumbnail.png",
+        "fileSizeBytes":  773168
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (755 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-20T03:05:02.8572572+13:00",
+        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_exit_proof.png",
         "fileName":  "screenshot_exit_proof.png",
-        "fileSizeBytes":  869938
+        "fileSizeBytes":  773168
     },
     {
         "checks":  [
-                       "Physical file size valid (849.5 KB \u003e= 1 KB).",
+                       "Physical file size valid (755 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-18T03:43:54.2748647+13:00",
-        "relativePath":  "10_thermal_stack_chimney\\screenshot_automated_proof.png",
+        "timestamp":  "2026-11-20T03:05:02.8593345+13:00",
+        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_automated_proof.png",
         "fileName":  "screenshot_automated_proof.png",
-        "fileSizeBytes":  869938
-    },
-    {
-        "checks":  [
-                       "Physical file size valid (294 KB \u003e= 1 KB).",
-                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
-                   ],
-        "verdict":  "PASS",
-        "timestamp":  "2026-11-18T03:43:54.2764094+13:00",
-        "relativePath":  "18_micro_seismic_acoustics\\screenshot_acoustics_proof.png",
-        "fileName":  "screenshot_acoustics_proof.png",
-        "fileSizeBytes":  301007
-    },
-    {
-        "checks":  [
-                       "Physical file size valid (294 KB \u003e= 1 KB).",
-                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
-                   ],
-        "verdict":  "PASS",
-        "timestamp":  "2026-11-18T03:43:54.2779552+13:00",
-        "relativePath":  "18_micro_seismic_acoustics\\thumbnail.png",
-        "fileName":  "thumbnail.png",
-        "fileSizeBytes":  301007
+        "fileSizeBytes":  773168
     }
 ]

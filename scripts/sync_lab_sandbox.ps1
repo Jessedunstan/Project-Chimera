@@ -121,10 +121,10 @@ Get-ChildItem -Path $stagingDir -Recurse -Filter "*.gdshader" | Where-Object {
 Write-Host "  [OK] Synced presentation and staging shaders" -ForegroundColor Green
 
 # 6. Sync Proving Ground & Viewer Scenes and Scripts from Staging
-$sceneScriptFilters = @("*ProvingGround.cs", "*AssetViewer.cs", "*Viewer.cs", "*LabWorld.cs")
+$sceneScriptFilters = @("*ProvingGround.cs", "*AssetViewer.cs", "*Viewer.cs")
 foreach ($filter in $sceneScriptFilters) {
     Get-ChildItem -Path $stagingDir -Recurse -Filter $filter | Where-Object {
-        $_.FullName -notmatch "_LabPresentationSandbox"
+        $_.FullName -notmatch "_LabPresentationSandbox" -and $_.Name -notmatch "MacroGeometryProvingGround|MicroSeismicAcousticsProvingGround"
     } | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination (Join-Path $sandboxDir "Scripts\Scenes\$($_.Name)") -Force
     }
@@ -133,7 +133,7 @@ foreach ($filter in $sceneScriptFilters) {
 $sceneTscnFilters = @("*ProvingGround.tscn", "*AssetViewer.tscn", "*Viewer.tscn")
 foreach ($filter in $sceneTscnFilters) {
     Get-ChildItem -Path $stagingDir -Recurse -Filter $filter | Where-Object {
-        $_.FullName -notmatch "_LabPresentationSandbox"
+        $_.FullName -notmatch "_LabPresentationSandbox" -and $_.Name -notmatch "MacroGeometryProvingGround|MicroSeismicAcousticsProvingGround"
     } | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination (Join-Path $sandboxDir "Scenes\$($_.Name)") -Force
     }

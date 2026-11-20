@@ -36,6 +36,32 @@ public sealed class ProceduralStructureSuperSuiteTests
         // 4. Alpine Ancient Ruin
         ProceduralStructurePlacer.GenerateAlpineAncientRuin(world, 300, 80, 300);
         Assert.True(world.GetVoxel(297, 82, 297).Material == MaterialId.RockGranite); // Pillar stump
+
+        // 5. Necromancer Spire Tower (Law IV & XI)
+        ProceduralStructurePlacer.GenerateNecromancerSpireTower(world, 400, 70, 400);
+        Assert.True(world.GetVoxel(400, 70, 400).Material == MaterialId.RockBasalt); // Ground slab
+        Assert.True(world.GetVoxel(400, 66, 400).Material == MaterialId.Bone);       // Subterranean charnel altar
+        Assert.True(world.GetVoxel(404, 75, 400).Material == MaterialId.RockObsidian); // Cylindrical obsidian wall
+        Assert.True(world.GetVoxel(400, 98, 400).Material == MaterialId.RockObsidian); // Arcane spire pinnacle
+    }
+
+    [Fact]
+    public void NecromancerSpireTower_ZeroSteadyStateHeapAllocation()
+    {
+        var world = new VoxelWorld();
+
+        // Warmup: allocate chunks around (0, 50, 0)
+        ProceduralStructurePlacer.GenerateNecromancerSpireTower(world, 0, 50, 0);
+
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 50; i++)
+        {
+            ProceduralStructurePlacer.GenerateNecromancerSpireTower(world, 0, 50, 0);
+        }
+        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        long totalDelta = allocAfter - allocBefore;
+        Assert.Equal(0L, totalDelta);
     }
 
     [Fact]

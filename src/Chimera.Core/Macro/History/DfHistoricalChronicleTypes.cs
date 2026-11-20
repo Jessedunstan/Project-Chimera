@@ -14,7 +14,9 @@ public enum DfHistoricalEventType : byte
     ArtifactCreated = 5,
     MegabeastSlain = 6,
     MonarchCrowned = 7,
-    VeinDiscovered = 8
+    VeinDiscovered = 8,
+    NecromancerTowerRaised = 9,
+    SecretsOfLifeAndDeathWritten = 10
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]

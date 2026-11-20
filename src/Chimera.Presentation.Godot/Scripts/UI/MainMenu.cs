@@ -34,6 +34,8 @@ public partial class MainMenu : Control
     public override void _Ready()
     {
         Input.MouseMode = Input.MouseModeEnum.Visible;
+        // Snug window sizing: prevent window from wasting screen room over desktop
+        DisplayServer.WindowSetSize(new Vector2I(460, 560));
         BuildUiProgrammatically();
     }
 
@@ -289,6 +291,9 @@ public partial class MainMenu : Control
 
     private void OnLaunchPressed()
     {
+        // Restore standard game window dimensions upon entering 3D simulation
+        DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+
         string seedStr = _seedInput.Text.Trim();
         ulong seed = WorldConfig.HashSeed(seedStr);
 

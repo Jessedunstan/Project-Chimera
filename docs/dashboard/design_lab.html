@@ -2229,6 +2229,34 @@
           { src: 'design_lab/testing/18_micro_seismic_acoustics/screenshot_acoustics_proof.png', caption: '<strong>Proof 1: Headless Godot Engine Capture:</strong> 3D Proving Ground rendering stone cavern, glowing runic resonator station, canary warning cage, and live 60Hz telemetry HUD.' }
         ]
       },
+      '19_atmospheric_weather': {
+        title: '&#9729; Scenario 19: Atmospheric Barometric Pressure &amp; Orographic Rain Cycles',
+        module: 'src/Staging/AtmosphericWeather/',
+        status: 'VERIFIED &bull; 5/5 TESTS GREEN &bull; 0 ALLOC &bull; 60HZ ADIABATIC LAPSE',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/19_atmospheric_weather',
+        batFile: 'Launch_DesignLab_Scenario_19_AtmosphericWeather.bat',
+        psCmd: '$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); & "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" --path "src/Staging/_LabPresentationSandbox" res://Scenes/AtmosphericWeatherProvingGround.tscn',
+        controls: [
+          { key: 'W/A/S/D', desc: 'Prevailing Wind Stream Inflow' },
+          { key: 'Space', desc: 'Inject Low-Pressure Moist Front' },
+          { key: 'V', desc: 'Toggle First-Person / Alpine Overview' }
+        ],
+        overview: 'Pure C# 60Hz discrete atmospheric simulation: dry adiabatic lapse rate (9.8K/1000m), horizontal pressure gradient wind acceleration, and mountain orographic lift triggering cloud condensation and alpine snow.',
+        history: [
+          {
+            iteration: 'Iteration 1 (Verified)',
+            date: '2026-11-19',
+            badge: 'Orographic Lift & Alpine Snow',
+            badgeColor: '#00d2ff',
+            title: 'Atmospheric Thermodynamics & Orographic Rain Cycles',
+            desc: 'Validated barometric formula, pressure-driven wind acceleration, dynamic orographic condensation, and alpine freezing transitions with 0-byte GC allocation.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/19_atmospheric_weather/screenshot_automated_proof.png', caption: '<strong>Proof 1: Headless Godot Engine Capture:</strong> 3D Proving Ground rendering mountain ridge, cloud condensation volume, rain/snow streaks, and live 60Hz telemetry HUD.' }
+        ]
+      },
       '19_dwarven_forge': {
         title: '&#9874; Scenario 19: In-World Physical Workstations &amp; Dwarven Tool Forging',
         module: 'src/Chimera.Presentation.Godot/Scenes/DwarvenForgeProvingGround.tscn',
@@ -2580,6 +2608,8 @@
     SCENARIOS['16_dwarven_foundry'] = SCENARIOS['16_foundry'];
     SCENARIOS['17_biomes'] = SCENARIOS['17_biome_supersuite'];
     SCENARIOS['18_micro_seismic_acoustics'] = SCENARIOS['18_acoustics'];
+    SCENARIOS['19_atmospheric'] = SCENARIOS['19_atmospheric_weather'];
+    SCENARIOS['atmospheric_weather'] = SCENARIOS['19_atmospheric_weather'];
     SCENARIOS['tooling'] = SCENARIOS['22_tooling_and_striker'];
     SCENARIOS['22_tooling'] = SCENARIOS['22_tooling_and_striker'];
     SCENARIOS['05_troglodytes'] = SCENARIOS['09_troglodytes'];

@@ -37,5 +37,8 @@ public enum StructureType : byte
     FrontierWatchtower = 9,
 
     /// <summary>Windswept and mountain-top ruin with granite crumbling arches, cracked flagstones, and forgotten cellar.</summary>
-    AlpineAncientRuin = 10
+    AlpineAncientRuin = 10,
+
+    /// <summary>Dark obsidian and basalt necromancer spire with spiral stone steps, ritual altar, and secret slab library (Law IV & XI compliant).</summary>
+    NecromancerSpireTower = 11
 }

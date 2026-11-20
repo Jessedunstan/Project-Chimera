@@ -9,7 +9,7 @@ public sealed class AtmosphericWeatherEngine
     public const float DryAdiabaticLapseRateKPerM = 0.0098f; // 9.8 K per 1,000 meters
     public const float FixedDeltaTime = 1.0f / 60.0f;
     public const float CellWidthM = 16.0f;
-    public const float CellHeightM = 12.0f;
+    public const float CellHeightM = 40.0f;
 
     private readonly int _dimX;
     private readonly int _dimY;
@@ -20,6 +20,9 @@ public sealed class AtmosphericWeatherEngine
     public int DimX => _dimX;
     public int DimY => _dimY;
     public int DimZ => _dimZ;
+    public int TotalCells => _dimX * _dimY * _dimZ;
+
+    public void StepSimulationTick(ulong tick) => StepSimulation();
 
     public AtmosphericWeatherEngine(int dimX = 16, int dimY = 8, int dimZ = 16)
     {
@@ -144,31 +147,31 @@ public sealed class AtmosphericWeatherEngine
 
                     // Vertical lift w = u * dz/dx
                     float verticalLift = cell.WindVelocity.X * terrainSlope;
-                    if (altitudeM <= terrainCurrent + 24.0f)
+                    if (altitudeM <= terrainCurrent + 60.0f)
                     {
                         cell.WindVelocity.Y = verticalLift;
                     }
 
                     // 2. Thermodynamic Cloud Condensation & Rain
-                    // When air is lifted vertically, adiabatic expansion cools it further
-                    float dynamicCooling = cell.WindVelocity.Y * 0.05f;
+                    // Orographic vertical lift cools and compresses moist air adiabatically
+                    float dynamicCooling = MathF.Max(0f, cell.WindVelocity.Y) * 0.8f;
                     float effectiveTempK = cell.TemperatureKelvin - dynamicCooling;
 
-                    // Dew point estimation from relative humidity: Td = T - ((100 - RH*100) / 5)
-                    float dewPointK = effectiveTempK - ((1.0f - cell.RelativeHumidity) * 20.0f);
+                    // Relative humidity increases as moist air is lifted and cooled
+                    float dynamicRH = MathF.Min(1.0f, cell.RelativeHumidity + (MathF.Max(0f, cell.WindVelocity.Y) * 0.12f));
 
-                    if (effectiveTempK <= dewPointK || cell.RelativeHumidity >= 0.90f)
+                    if (dynamicRH >= 0.85f)
                     {
                         // Condensation occurred! Clouds form
-                        float excessMoisture = MathF.Max(0.05f, cell.RelativeHumidity - 0.85f);
-                        cell.CloudDensity = MathF.Min(1.0f, cell.CloudDensity + excessMoisture * 0.2f);
+                        float excessMoisture = dynamicRH - 0.75f;
+                        cell.CloudDensity = MathF.Min(1.0f, cell.CloudDensity + excessMoisture * 0.25f);
 
                         // If cloud density exceeds threshold, trigger rainfall
-                        if (cell.CloudDensity > 0.35f)
+                        if (cell.CloudDensity > 0.20f)
                         {
-                            cell.PrecipitationRateMmHr = (cell.CloudDensity - 0.35f) * 45.0f;
+                            cell.PrecipitationRateMmHr = (cell.CloudDensity - 0.20f) * 45.0f;
 
-                            if (cell.TemperatureKelvin <= 273.15f)
+                            if (effectiveTempK <= 273.15f)
                             {
                                 cell.Phenomenon = WeatherPhenomenon.MountainSnow;
                             }

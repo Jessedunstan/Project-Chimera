@@ -213,7 +213,7 @@ public partial class MiniMapHudNode2D : Control
         DrawCircle(center, 2.0f, new Color(1.0f, 1.0f, 1.0f, 1.0f));
 
         // 6. Tactical Coordinate, Mode & Fog-of-War Badge Panel
-        DrawRect(new Rect2(6.0f, 145.0f, 148.0f, 44.0f), new Color(0.08f, 0.12f, 0.18f, 0.88f), filled: true);
+        DrawRect(new Rect2(6.0f, 145.0f, 148.0f, 44.0f), new Color(0.08f, 0.12f, 0.18f, 0.88f));
 
         string coordText = $"X:{_playerWorldX} Z:{_playerWorldZ} | Y:{_playerWorldY}m";
         DrawString(font, new Vector2(12.0f, 157.0f), coordText, HorizontalAlignment.Left, -1, 9, new Color(0.90f, 0.95f, 1.0f));

@@ -103,6 +103,9 @@ void fragment() {
     bool is_hematite = (v_vertex_color.r > 0.48 && v_vertex_color.g < 0.26 && v_vertex_color.b < 0.25);
     bool is_cassiterite = (!is_soil && v_vertex_color.r > 0.30 && v_vertex_color.r < 0.40 && v_vertex_color.g > 0.25 && v_vertex_color.g < 0.35 && v_vertex_color.b < 0.30);
     bool is_diamond = (v_vertex_color.b > 0.92 && v_vertex_color.g > 0.90 && v_vertex_color.r < 0.82 && (v_vertex_color.b - v_vertex_color.r) > 0.15);
+    bool is_opal = (v_vertex_color.r > 0.88 && v_vertex_color.g > 0.88 && v_vertex_color.b > 0.90 && abs(v_vertex_color.r - v_vertex_color.g) < 0.04);
+    bool is_obsidian = (!is_soil && v_vertex_color.r < 0.15 && v_vertex_color.g < 0.15 && v_vertex_color.b < 0.18);
+    bool is_lapis_lazuli = (v_vertex_color.b > 0.65 && v_vertex_color.r < 0.25 && v_vertex_color.g < 0.35);
 
     float mat_roughness = 0.85;
     float mat_metallic = 0.04;
@@ -123,10 +126,20 @@ void fragment() {
     float gravel = clamp(fract(v_uv2.y), 0.0, 1.0);
     float flora_growth = has_grass_turf ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
 
-    // Coarse Aggregate Gravel blending on soil (Fluvial wash and eroded pathways)
+    // Coarse Aggregate Gravel blending on soil (Contrast-preserving height-blend: zero texture overlap)
     if (is_soil && gravel > 0.01) {
-        base_color = mix(base_color, vec3(0.50, 0.48, 0.45), gravel * 0.75);
-        mat_roughness = mix(mat_roughness, 0.95, gravel);
+        float pebble_noise = fract(sin(dot(floor(block_uv * 16.0), vec2(12.9898, 78.233))) * 43758.5453);
+        float pebble_dist = length(fract(block_uv * 16.0) - vec2(0.5));
+        float pebble_height = clamp(1.0 - pebble_dist * 2.0, 0.0, 1.0);
+        float soil_height = pebble_noise * 0.35;
+        
+        float score_soil = soil_height + (1.0 - gravel) * 1.2;
+        float score_pebble = pebble_height + gravel * 1.2;
+        float pebble_weight = clamp((score_pebble - score_soil + 0.12) / 0.24, 0.0, 1.0);
+        
+        vec3 pebble_color = mix(vec3(0.42, 0.40, 0.38), vec3(0.62, 0.60, 0.58), pebble_noise);
+        base_color = mix(base_color, pebble_color, pebble_weight);
+        mat_roughness = mix(mat_roughness, 0.95, pebble_weight);
     }
 
     // Wet Soil Moisture Light Absorption (Soil absorbs light, darkening by up to 42%)
@@ -198,7 +211,7 @@ void fragment() {
     }
 
     // 2b. Embedded Crystalline Mineral & Ore Vein Flecks (Scenario 10 Ingestion)
-    if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond) {
+    if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond || is_opal || is_obsidian || is_lapis_lazuli) {
         float ore_cell = fract(sin(dot(floor(block_uv * 12.0), vec2(127.1, 311.7))) * 43758.5453);
         if (is_gold_ore && ore_cell > 0.62) {
             base_color = mix(vec3(0.95, 0.82, 0.20), vec3(1.0, 0.96, 0.55), ore_cell);
@@ -221,6 +234,36 @@ void fragment() {
             mat_metallic = 0.08;
             mat_roughness = 0.04;
             mat_emission = 1.35;
+        } else if (is_opal && ore_cell > 0.45) {
+            float wave = fract(ore_cell * 3.0 + dot(normalize(-v_world_position), v_normal) * 1.5);
+            vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (wave + vec3(0.0, 0.33, 0.67)));
+            base_color = mix(vec3(0.92, 0.92, 0.95), rainbow, 0.65);
+            mat_metallic = 0.04;
+            mat_roughness = 0.08;
+            mat_emission = 0.45;
+        } else if (is_obsidian) {
+            float ring = sin(ore_cell * 32.0) * 0.5 + 0.5;
+            base_color = mix(vec3(0.04, 0.04, 0.05), vec3(0.12, 0.12, 0.15), ring * 0.35);
+            mat_metallic = 0.08;
+            mat_roughness = 0.05;
+        } else if (is_lapis_lazuli) {
+            if (ore_cell > 0.75) {
+                // Pyrite brass inclusion
+                base_color = mix(vec3(0.85, 0.72, 0.25), vec3(1.0, 0.90, 0.45), ore_cell);
+                mat_metallic = 0.85;
+                mat_roughness = 0.12;
+                mat_emission = 0.50;
+            } else if (ore_cell < 0.18) {
+                // Calcite white micro-ribbon
+                base_color = vec3(0.90, 0.90, 0.92);
+                mat_metallic = 0.02;
+                mat_roughness = 0.50;
+            } else {
+                // Lazurite matrix
+                base_color = mix(vec3(0.06, 0.14, 0.62), vec3(0.10, 0.24, 0.78), ore_cell);
+                mat_metallic = 0.06;
+                mat_roughness = 0.24;
+            }
         }
     }
 

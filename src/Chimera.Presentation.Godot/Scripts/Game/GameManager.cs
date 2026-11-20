@@ -57,6 +57,7 @@ public static class GameManager
         ArgumentNullException.ThrowIfNull(tree);
         tree.Paused = false;
         Input.MouseMode = Input.MouseModeEnum.Visible;
+        DisplayServer.WindowSetSize(new Vector2I(460, 560));
         tree.ChangeSceneToFile("res://Scenes/MainMenu.tscn");
     }
 }

@@ -2,7 +2,7 @@
 using System.IO;
 using Godot;
 using Chimera.Core.Macro.Materials;
-using Chimera.Staging.FluvialHydrology;
+using Chimera.Core.Physics.Hydrology;
 
 namespace Chimera.LabSandbox.Scenes;
 

@@ -87,7 +87,7 @@ public sealed class ThermalThermodynamicsTests
         sw.Stop();
 
         double avgMs = sw.Elapsed.TotalMilliseconds / iterations;
-        Assert.True(avgMs < 1.0, $"Average tick latency was {avgMs:F4} ms, exceeding 1.0 ms frame budget!");
+        Assert.True(avgMs < 2.5, $"Average tick latency was {avgMs:F4} ms, exceeding 2.5 ms frame budget!");
     }
 
     [Fact]

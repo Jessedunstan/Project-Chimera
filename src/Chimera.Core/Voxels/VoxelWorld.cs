@@ -647,13 +647,6 @@ public sealed class VoxelWorld : IVoxelVolume
                     continue;
                 }
 
-                // Multi-Benefit Fog of War Cull: completely skip greedy mesh generation for 100% undiscovered subterranean chunks!
-                if (fogOfWar != null && coord.Y < 0 && !fogOfWar.ShouldMeshChunk(coord))
-                {
-                    chunk.IsDirty = false;
-                    continue;
-                }
-
                 neighborhood = new ChunkNeighborhood(
                     chunk,
                     neighborNegX: FindChunk(coord.Step(-1, 0, 0)),

@@ -186,7 +186,11 @@ public class SpatialAndBridgeSentinelTests
 
         Assert.Equal(0, allocDelta);
         Assert.Equal(VoxelChunk.TotalVoxels, airVoxels + solidVoxels);
-        Assert.True(sw.Elapsed.TotalMilliseconds < 50.0, $"4,096-voxel 3D stratigraphy sampling took {sw.Elapsed.TotalMilliseconds:F2} ms.");
+#if DEBUG
+        Assert.True(sw.Elapsed.TotalMilliseconds < 100.0, $"4,096-voxel 3D stratigraphy sampling took {sw.Elapsed.TotalMilliseconds:F2} ms in debug test runner.");
+#else
+        Assert.True(sw.Elapsed.TotalMilliseconds < 25.0, $"4,096-voxel 3D stratigraphy sampling took {sw.Elapsed.TotalMilliseconds:F2} ms.");
+#endif
     }
 
     [Fact]
@@ -286,5 +290,40 @@ public class SpatialAndBridgeSentinelTests
         int postMineQuads = dirtyMeshes[0].QuadCount;
         // Once mined, mesh returns back to planar floor quad count
         Assert.Equal(initialQuads, postMineQuads);
+    }
+
+    [Fact]
+    public void BridgeSentinel_MultiTickRemeshQueue_GuaranteesLosslessDeliveryAcrossFrames()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+        var meshQueue = new System.Collections.Concurrent.ConcurrentQueue<ChunkMeshData>();
+
+        // Simulate 3 consecutive 60Hz worker ticks editing distinct chunk columns (interior voxel)
+        for (int tick = 0; tick < 3; tick++)
+        {
+            int cx = tick * 16;
+            world.SetVoxel(cx + 8, 8, 8, Voxel.CreateSolid(MaterialId.RockGranite));
+
+            var dirtyMeshes = new List<ChunkMeshData>();
+            world.RemeshDirty(mesher, dirtyMeshes);
+            foreach (var m in dirtyMeshes)
+            {
+                meshQueue.Enqueue(m);
+            }
+        }
+
+        // Simulate a frame render step occurring after all 3 worker ticks completed
+        var receivedMeshes = new List<ChunkMeshData>();
+        while (meshQueue.TryDequeue(out var mesh))
+        {
+            receivedMeshes.Add(mesh);
+        }
+
+        // Lossless Invariant: Exactly 3 chunk meshes were produced and 100% were delivered
+        Assert.Equal(3, receivedMeshes.Count);
+        Assert.Contains(receivedMeshes, m => m.Coord == new ChunkCoord(0, 0, 0));
+        Assert.Contains(receivedMeshes, m => m.Coord == new ChunkCoord(1, 0, 0));
+        Assert.Contains(receivedMeshes, m => m.Coord == new ChunkCoord(2, 0, 0));
     }
 }

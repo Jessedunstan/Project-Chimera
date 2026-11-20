@@ -32,19 +32,44 @@ public sealed class PawnNeedTracker : ISliderModifiable
     public bool IsIndoors { get; set; } = false;
     public float BedQualityComfort { get; set; } = 0.75f;
 
+    // Subterranean Species & Spatial Comfort Acclimation (Law XI)
+    private SubterraneanSpeciesKind _species = SubterraneanSpeciesKind.Dwarf;
+    public SubterraneanSpeciesKind Species
+    {
+        get => _species;
+        set
+        {
+            _species = value;
+            SpatialComfort.Species = value;
+        }
+    }
+    public SpatialComfortProfile SpatialComfort;
+
     // Fixed array for recreation tolerances (0 steady-state allocs)
     private readonly float[] _recreationTolerances = new float[(int)RecreationKind.Count];
 
     // Fixed array for chemical dependencies
     private readonly ChemicalDependencyRecord[] _chemicalDependencies = new ChemicalDependencyRecord[(int)ChemicalKind.Count];
 
-    public PawnNeedTracker(ulong entityId)
+    public PawnNeedTracker(ulong entityId, SubterraneanSpeciesKind species = SubterraneanSpeciesKind.Dwarf)
     {
         EntityId = entityId;
+        _species = species;
+        SpatialComfort = SpatialComfortProfile.Create(species);
         for (int i = 0; i < (int)ChemicalKind.Count; i++)
         {
             _chemicalDependencies[i] = ChemicalDependencyRecord.Create((ChemicalKind)i);
         }
+    }
+
+    /// <summary>
+    /// Updates the pawn's spatial psychological profile from a physical voxel enclosure scan.
+    /// Pure C#, 0-byte steady-state GC allocation.
+    /// </summary>
+    public void UpdateSpatialPsychology(in EnclosureVoxelScan scan, ulong tickDelta = 1)
+    {
+        SpatialComfort.Species = _species;
+        SubterraneanPsychologyEngine.UpdatePsychology(in scan, ref SpatialComfort, tickDelta);
     }
 
     /// <summary>
@@ -138,7 +163,15 @@ public sealed class PawnNeedTracker : ISliderModifiable
         // 6. Outdoors exposure & cabin fever decay
         if (IsIndoors)
         {
-            OutdoorsExposure = MathF.Max(0.0f, OutdoorsExposure - (NeedConstants.OutdoorsDecayPerTick * elapsedTicks));
+            // Law XI: For Dwarfs in deep stone, OutdoorsExposure does not decay into cabin fever
+            if (_species == SubterraneanSpeciesKind.Dwarf && SpatialComfort.State == SpatialPsychologyState.DeepStoneJoy)
+            {
+                OutdoorsExposure = 1.0f; // Satiated by deep stone
+            }
+            else
+            {
+                OutdoorsExposure = MathF.Max(0.0f, OutdoorsExposure - (NeedConstants.OutdoorsDecayPerTick * elapsedTicks));
+            }
         }
         else
         {
@@ -180,7 +213,37 @@ public sealed class PawnNeedTracker : ISliderModifiable
         joyOffset = ContinuousMoodModel.EvaluateJoyMoodOffset(JoyLevel);
         comfortOffset = ContinuousMoodModel.EvaluateComfortMoodOffset(ComfortLevel);
         beautyOffset = ContinuousMoodModel.EvaluateBeautyMoodOffset(BeautyLevel);
-        cabinFeverOffset = ContinuousNeedCurves.EvaluateCabinFeverMoodOffset(OutdoorsExposure);
+
+        // Law XI & Invariant §4, §14: Dwarf Subterranean Acclimation & Biome Psychology
+        if (_species == SubterraneanSpeciesKind.Dwarf)
+        {
+            if (SpatialComfort.State == SpatialPsychologyState.DeepStoneJoy)
+            {
+                // Vaulted stone caverns: suppress cabin fever entirely, grant +3 Joy of Deep Stone!
+                cabinFeverOffset = SubterraneanPsychologyEngine.DwarfDeepStoneJoyMood;
+            }
+            else if (SpatialComfort.IsConfined)
+            {
+                // Confined to quarters < 3x3 or tight crawlways
+                cabinFeverOffset = SpatialComfort.ContinuousMoodOffset;
+            }
+            else
+            {
+                cabinFeverOffset = 0.0f;
+            }
+        }
+        else
+        {
+            // Human / Elf / Surface lineages: Low ceilings or prolonged sky deprivation trigger acute panic
+            if (SpatialComfort.State is SpatialPsychologyState.ClaustrophobicPanic or SpatialPsychologyState.DesperateTunneling)
+            {
+                cabinFeverOffset = SpatialComfort.ContinuousMoodOffset;
+            }
+            else
+            {
+                cabinFeverOffset = ContinuousNeedCurves.EvaluateCabinFeverMoodOffset(OutdoorsExposure) + SpatialComfort.ContinuousMoodOffset;
+            }
+        }
 
         drugWithdrawalOffset = 0.0f;
         for (int i = 0; i < _chemicalDependencies.Length; i++)

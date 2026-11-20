@@ -15,6 +15,8 @@ public enum HistoricalEventType : ushort
     SiteDestroyed = 5,
     PeaceTreatySigned = 6,
     DiplomaticTruce = 7,
+    UndeadSiege = 8,
+    CorpseRaised = 9,
 
     // --- Dynasties & Political Rulers (50 - 99) ---
     Coronation = 50,
@@ -28,12 +30,15 @@ public enum HistoricalEventType : ushort
     SiteAbandoned = 101,
     TradeAccordEstablished = 102,
     GuildFormed = 103,
+    NecromancerTowerErected = 104,
 
     // --- Artifacts & Masterpieces (150 - 199) ---
     ArtifactCreated = 150,
     ArtifactStolen = 151,
     ArtifactLost = 152,
     ArtifactRecovered = 153,
+    SecretOfDeathDiscovered = 154,
+    SlabEngraved = 155,
 
     // --- Megabeasts, Titans & Disasters (200 - 249) ---
     CreatureSighting = 200,

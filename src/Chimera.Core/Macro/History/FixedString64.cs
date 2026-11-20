@@ -24,11 +24,23 @@ public unsafe struct FixedString64 : IEquatable<FixedString64>
         _length = 0;
         if (text.IsEmpty) return;
 
+        if (text.Length > MaxCapacity)
+        {
+            text = text[..MaxCapacity];
+        }
+
         fixed (byte* ptr = _buffer)
         {
             var span = new Span<byte>(ptr, MaxCapacity);
-            int bytesWritten = Encoding.UTF8.GetBytes(text, span);
-            _length = (byte)Math.Min(bytesWritten, MaxCapacity);
+            while (!text.IsEmpty)
+            {
+                if (Encoding.UTF8.TryGetBytes(text, span, out int bytesWritten))
+                {
+                    _length = (byte)bytesWritten;
+                    return;
+                }
+                text = text[..^1];
+            }
         }
     }
 

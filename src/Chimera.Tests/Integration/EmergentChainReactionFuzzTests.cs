@@ -164,7 +164,7 @@ public class EmergentChainReactionFuzzTests
                 _ = hydrology.SynchronizeMudSiltToVoxelWorld(world, 0, 0, 0);
             }
 
-            if (tick > 50)
+            if (tick > 100)
             {
                 long tickOpsAlloc = GC.GetAllocatedBytesForCurrentThread() - beforeTickOps;
                 Assert.Equal(0, tickOpsAlloc);

@@ -1,14 +1,15 @@
-﻿using System;
+using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Materials;
 
-namespace Chimera.Staging.FluvialHydrology;
+namespace Chimera.Core.Physics.Hydrology;
 
 /// <summary>
 /// Unmanaged 16-byte state record for a fluvial riverbed/water voxel.
 /// Tracks fluid depth (0..255 quanta), suspended sediment, bed gravel/silt ratios, and flow vector.
+/// Pure C#, zero steady-state heap allocations.
 /// </summary>
 [StructLayout(LayoutKind.Explicit, Size = 16)]
 public struct FluvialVoxelState : IEquatable<FluvialVoxelState>
@@ -34,7 +35,17 @@ public struct FluvialVoxelState : IEquatable<FluvialVoxelState>
     public bool IsRiverbed => (Flags & 0x04) != 0;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public FluvialVoxelState(ushort materialCode, byte fluidDepth, byte suspendedSilt = 0, byte bedGravel = 0, byte bedSilt = 0, bool isSolid = false, bool isWater = false, bool isRiverbed = false, float vx = 0f, float vz = 0f)
+    public FluvialVoxelState(
+        ushort materialCode,
+        byte fluidDepth,
+        byte suspendedSilt = 0,
+        byte bedGravel = 0,
+        byte bedSilt = 0,
+        bool isSolid = false,
+        bool isWater = false,
+        bool isRiverbed = false,
+        float vx = 0f,
+        float vz = 0f)
     {
         MaterialCode = materialCode;
         FluidDepthByte = fluidDepth;
@@ -56,7 +67,8 @@ public struct FluvialVoxelState : IEquatable<FluvialVoxelState>
         MaterialCode == other.MaterialCode &&
         FluidDepthByte == other.FluidDepthByte &&
         SuspendedSiltByte == other.SuspendedSiltByte &&
-        BedGravelByte == other.BedGravelByte;
+        BedGravelByte == other.BedGravelByte &&
+        BedSiltDepositByte == other.BedSiltDepositByte;
 
     public override bool Equals(object? obj) => obj is FluvialVoxelState other && Equals(other);
     public override int GetHashCode() => HashCode.Combine(MaterialCode, FluidDepthByte, SuspendedSiltByte, BedGravelByte);

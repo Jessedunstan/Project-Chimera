@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
-using Chimera.Staging.RimWorldPsychology.Spatial;
+using Chimera.Core.Micro.Psychology;
 using Xunit;
 
 namespace Chimera.Staging.RimWorldPsychology.Tests;

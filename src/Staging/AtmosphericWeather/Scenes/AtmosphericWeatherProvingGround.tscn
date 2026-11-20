@@ -1,0 +1,6 @@
+﻿[gd_scene load_steps=2 format=3 uid="uid://bchimeraatmospheric_weather"]
+
+[ext_resource type="Script" path="res://Scripts/Scenes/AtmosphericWeatherProvingGround.cs" id="1_atmospheric_weather"]
+
+[node name="AtmosphericWeatherProvingGround" type="Node3D"]
+script = ExtResource("1_atmospheric_weather")

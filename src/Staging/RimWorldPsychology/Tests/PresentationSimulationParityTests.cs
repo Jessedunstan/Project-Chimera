@@ -1,5 +1,5 @@
 using System;
-using Chimera.Staging.RimWorldPsychology.Spatial;
+using Chimera.Core.Micro.Psychology;
 using Xunit;
 
 namespace Chimera.Staging.RimWorldPsychology.Tests;

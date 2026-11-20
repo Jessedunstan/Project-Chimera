@@ -45,7 +45,7 @@ public partial class VoxelWorldPresentation : Node3D
     private ulong _lastRenderedMicroTick = ulong.MaxValue;
 
     /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
-    public int MaxGpuUploadsPerFrame { get; set; } = 12;
+    public int MaxGpuUploadsPerFrame { get; set; } = 24;
 
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
     public int PendingMeshUploadCount => _pendingMeshUploads.Count;
@@ -409,6 +409,31 @@ public partial class VoxelWorldPresentation : Node3D
         chunkNode.Name = $"Chunk_{coord.X}_{coord.Y}_{coord.Z}";
         _chunkNodes[coord] = chunkNode;
         return chunkNode;
+    }
+
+    /// <summary>
+    /// Displays an in-world 3D billboard speech bubble above the specified pawn entity.
+    /// Follows Law I (Pure presentation consumption) and Law VIII (Tactile social feedback).
+    /// </summary>
+    public void DisplaySpeechBubble(ulong entityId, string text, string tone = "Normal", float duration = 4.0f)
+    {
+        if (!_pawnNodes.TryGetValue(entityId, out var pawnNode) || pawnNode == null)
+        {
+            return;
+        }
+
+        // Clean up any existing bubble on this pawn to avoid overlapping text
+        for (int i = pawnNode.GetChildCount() - 1; i >= 0; i--)
+        {
+            if (pawnNode.GetChild(i) is UI.SocialSpeechBubbleNode3D oldBubble)
+            {
+                oldBubble.QueueFree();
+            }
+        }
+
+        var bubble = new UI.SocialSpeechBubbleNode3D();
+        bubble.Setup(text, tone, duration);
+        pawnNode.AddChild(bubble);
     }
 
     /// <summary>

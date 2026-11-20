@@ -195,6 +195,11 @@ if /i "%KEY%"=="18_micro_seismic_acoustics" (
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat"
     exit /b 0
 )
+if /i "%KEY%"=="19_atmospheric_weather" (
+    echo [Chimera] Booting Scenario 19: Atmospheric Barometric Pressure and Orographic Rain Cycles
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_19_AtmosphericWeather.bat"
+    exit /b 0
+)
 if /i "%KEY%"=="19_dwarven_forge" (
     echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"

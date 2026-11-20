@@ -2,7 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace Chimera.Staging.RimWorldPsychology.Spatial;
+namespace Chimera.Core.Micro.Psychology;
 
 /// <summary>
 /// Biological species lineage governing spatial psychological acclimation and claustrophobia triggers.

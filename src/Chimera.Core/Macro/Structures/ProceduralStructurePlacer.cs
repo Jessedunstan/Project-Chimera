@@ -93,6 +93,12 @@ public static class ProceduralStructurePlacer
             return StructureType.FrontierWatchtower;
         }
 
+        if (roll > 0.85f || biome == BiomeId.DfVolcanicCaldera)
+        {
+            GenerateNecromancerSpireTower(world, originX, surfaceY, originZ);
+            return StructureType.NecromancerSpireTower;
+        }
+
         if (biome == BiomeId.WindsweptHills || biome == BiomeId.StonyShore || biome == BiomeId.DfRockyWasteland)
         {
             GenerateAlpineAncientRuin(world, originX, surfaceY, originZ);
@@ -642,5 +648,171 @@ public static class ProceduralStructurePlacer
         {
             world.PlaceOrSealVoxel(cx + x, surfaceY + 4, cz - 3, MaterialId.RockGranite, out _);
         }
+    }
+
+    /// <summary>
+    /// Generates a colossal dark obsidian and basalt Necromancer Spire Tower.
+    /// Features (Law IV, V &amp; XI compliant):
+    /// - 24-28m tall cylindrical outer wall of authentic RockObsidian (radius 4m) with interior basalt spiral stairs.
+    /// - Intermediate Grimoire Library (Y = surfaceY + 9) with obsidian pedestal for dark slabs.
+    /// - Roof parapet with jagged obsidian battlements and raised arcane pinnacle (Y = surfaceY + 28).
+    /// - Deep subterranean charnel crypt (Y = surfaceY - 5) with chiseled Bone altar and bone pillars.
+    /// </summary>
+    public static void GenerateNecromancerSpireTower(VoxelWorld world, int cx, int surfaceY, int cz)
+    {
+        int outerRadius = 4;
+        int innerRadius = 2;
+        int outerRadSq = outerRadius * outerRadius;
+        int innerRadSq = innerRadius * innerRadius;
+        int towerHeight = 22;
+
+        // 1. Excavate and construct subterranean charnel crypt (surfaceY - 5 to surfaceY)
+        for (int y = surfaceY - 5; y <= surfaceY; y++)
+        {
+            for (int dz = -outerRadius - 1; dz <= outerRadius + 1; dz++)
+            {
+                for (int dx = -outerRadius - 1; dx <= outerRadius + 1; dx++)
+                {
+                    int distSq = (dx * dx) + (dz * dz);
+                    if (distSq <= outerRadSq + 2)
+                    {
+                        if (y == surfaceY - 5)
+                        {
+                            // Crypt floor of smooth basalt
+                            world.PlaceOrSealVoxel(cx + dx, y, cz + dz, MaterialId.RockBasalt, out _);
+                        }
+                        else if (distSq >= innerRadSq + 2)
+                        {
+                            // Crypt perimeter walls of solid obsidian
+                            world.PlaceOrSealVoxel(cx + dx, y, cz + dz, MaterialId.RockObsidian, out _);
+                        }
+                        else
+                        {
+                            // Hollow crypt room
+                            world.SetVoxel(cx + dx, y, cz + dz, Voxel.Air);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bone altar and pillars in the crypt
+        world.PlaceOrSealVoxel(cx, surfaceY - 4, cz, MaterialId.Bone, out _);
+        world.PlaceOrSealVoxel(cx, surfaceY - 3, cz, MaterialId.Bone, out _);
+        world.PlaceOrSealVoxel(cx - 2, surfaceY - 4, cz - 2, MaterialId.Bone, out _);
+        world.PlaceOrSealVoxel(cx - 2, surfaceY - 3, cz - 2, MaterialId.Bone, out _);
+        world.PlaceOrSealVoxel(cx + 2, surfaceY - 4, cz + 2, MaterialId.Bone, out _);
+        world.PlaceOrSealVoxel(cx + 2, surfaceY - 3, cz + 2, MaterialId.Bone, out _);
+
+        // Ground floor slab of polished basalt
+        for (int dz = -outerRadius; dz <= outerRadius; dz++)
+        {
+            for (int dx = -outerRadius; dx <= outerRadius; dx++)
+            {
+                if ((dx * dx) + (dz * dz) <= outerRadSq)
+                {
+                    world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockBasalt, out _);
+                }
+            }
+        }
+
+        // 2. Tower Spire Shell (surfaceY + 1 to surfaceY + towerHeight)
+        for (int y = surfaceY + 1; y <= surfaceY + towerHeight; y++)
+        {
+            int relY = y - surfaceY;
+            bool isLibraryFloor = (relY == 9);
+            bool isParapetFloor = (relY == 18);
+
+            for (int dz = -outerRadius; dz <= outerRadius; dz++)
+            {
+                for (int dx = -outerRadius; dx <= outerRadius; dx++)
+                {
+                    int distSq = (dx * dx) + (dz * dz);
+
+                    if (distSq <= outerRadSq)
+                    {
+                        if (distSq > innerRadSq)
+                        {
+                            // Outer cylindrical obsidian wall
+                            // Doorway at ground level facing south
+                            if (relY <= 3 && dz >= outerRadius - 1 && Math.Abs(dx) <= 1)
+                            {
+                                world.SetVoxel(cx + dx, y, cz + dz, Voxel.Air);
+                            }
+                            // Arrow slits / windows on library and upper floor
+                            else if ((relY == 6 || relY == 14) && (Math.Abs(dx) == outerRadius || Math.Abs(dz) == outerRadius))
+                            {
+                                world.SetVoxel(cx + dx, y, cz + dz, Voxel.Air);
+                            }
+                            else
+                            {
+                                world.PlaceOrSealVoxel(cx + dx, y, cz + dz, MaterialId.RockObsidian, out _);
+                            }
+                        }
+                        else
+                        {
+                            // Interior space
+                            if (isLibraryFloor || isParapetFloor)
+                            {
+                                if (dx == 0 && dz == 1)
+                                {
+                                    world.SetVoxel(cx + dx, y, cz + dz, Voxel.Air);
+                                }
+                                else
+                                {
+                                    world.PlaceOrSealVoxel(cx + dx, y, cz + dz, MaterialId.RockBasalt, out _);
+                                }
+                            }
+                            else
+                            {
+                                world.SetVoxel(cx + dx, y, cz + dz, Voxel.Air);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Spiral stone steps inside inner cylinder (winding clockwise)
+            int stepAngle = (relY % 8);
+            (int stepDx, int stepDz) = stepAngle switch
+            {
+                0 => (1, 0),
+                1 => (1, 1),
+                2 => (0, 1),
+                3 => (-1, 1),
+                4 => (-1, 0),
+                5 => (-1, -1),
+                6 => (0, -1),
+                _ => (1, -1)
+            };
+            world.PlaceOrSealVoxel(cx + stepDx, y, cz + stepDz, MaterialId.RockBasalt, out _);
+        }
+
+        // 3. Spire Battlements & Jagged Crenellations
+        int roofY = surfaceY + towerHeight;
+        for (int dz = -outerRadius; dz <= outerRadius; dz++)
+        {
+            for (int dx = -outerRadius; dx <= outerRadius; dx++)
+            {
+                int distSq = (dx * dx) + (dz * dz);
+                if (distSq <= outerRadSq && distSq > innerRadSq)
+                {
+                    if ((Math.Abs(dx) + Math.Abs(dz)) % 2 == 0)
+                    {
+                        world.PlaceOrSealVoxel(cx + dx, roofY + 1, cz + dz, MaterialId.RockObsidian, out _);
+                        world.PlaceOrSealVoxel(cx + dx, roofY + 2, cz + dz, MaterialId.RockObsidian, out _);
+                    }
+                }
+            }
+        }
+
+        // 4. Central Arcane Spire Pinnacle
+        for (int py = 1; py <= 6; py++)
+        {
+            world.PlaceOrSealVoxel(cx, roofY + py, cz, py >= 5 ? MaterialId.RockObsidian : MaterialId.RockBasalt, out _);
+        }
+
+        // Library lectern at Library level
+        world.PlaceOrSealVoxel(cx, surfaceY + 10, cz, MaterialId.RockObsidian, out _);
     }
 }

@@ -8,7 +8,7 @@ using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
-using Chimera.Staging.RimWorldPsychology.Spatial;
+using Chimera.Core.Micro.Psychology;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
 using SVector3 = System.Numerics.Vector3;
 using SVector2 = System.Numerics.Vector2;

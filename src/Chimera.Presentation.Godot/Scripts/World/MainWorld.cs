@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
+using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
@@ -11,6 +12,7 @@ using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
@@ -98,6 +100,7 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureMinimapProof;
     private bool _autoCaptureHotbarProof;
     private bool _autoCaptureMatrixRelayProof;
+    private bool _autoCaptureHistoryTourProof;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
     private MiniMapHudNode2D _miniMapHud = null!;
@@ -334,6 +337,8 @@ public partial class MainWorld : Node3D
     private float _targetedEntityDistance = float.PositiveInfinity;
     private float _colonistOpinionOfHero = 25.0f;
     private DialogueTopicKind _currentDialogueTopic = DialogueTopicKind.Greeting;
+    private readonly HistoricalLedger _historicalLedger = new(capacity: 2048);
+    private readonly ProceduralHistoricalChronicleGenerator _chronicleGenerator = new();
 
     public override void _Ready()
     {
@@ -341,6 +346,11 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
 
         _stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: _config.Seed);
+        int spireX = 60;
+        int spireZ = -60;
+        int spireY = _stratigraphy.GetSurfaceElevation(spireX, spireZ);
+        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, worldSeed: _config.Seed, totalYears: 250, necromancerTowerX: spireX, necromancerTowerY: spireY, necromancerTowerZ: spireZ);
+        GD.Print($"[Chimera.History] Generated 250 years of world history: {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Civilizations.Length} civilizations, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} necromancer spires.");
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _streamer = new VoxelChunkStreamer(_config);
 
@@ -455,7 +465,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[0] = new CreatureAgent
         {
             EntityId = 101,
-            SpeciesId = 1,
+            SpeciesId = (byte)CreatureSpeciesId.RedLizardApex,
             Trophic = TrophicLevel.ApexPredator,
             Position = new SVector3(playerBaseX + 16, _stratigraphy.GetSurfaceElevation(playerBaseX + 16, playerBaseZ + 16) + 1, playerBaseZ + 16),
             HeadingRadians = 0.0f,
@@ -476,7 +486,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[1] = new CreatureAgent
         {
             EntityId = 102,
-            SpeciesId = 2,
+            SpeciesId = (byte)CreatureSpeciesId.GreenLizard,
             Trophic = TrophicLevel.PrimaryConsumer,
             Position = new SVector3(playerBaseX + 12, _stratigraphy.GetSurfaceElevation(playerBaseX + 12, playerBaseZ + 6) + 1, playerBaseZ + 6),
             HeadingRadians = 1.0f,
@@ -497,7 +507,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[2] = new CreatureAgent
         {
             EntityId = 103,
-            SpeciesId = 2,
+            SpeciesId = (byte)CreatureSpeciesId.Batfly,
             Trophic = TrophicLevel.PrimaryConsumer,
             Position = new SVector3(playerBaseX + 5, _stratigraphy.GetSurfaceElevation(playerBaseX + 5, playerBaseZ + 13) + 1, playerBaseZ + 13),
             HeadingRadians = 2.2f,
@@ -518,7 +528,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[3] = new CreatureAgent
         {
             EntityId = 104,
-            SpeciesId = 3,
+            SpeciesId = (byte)CreatureSpeciesId.CavernQuadruped,
             Trophic = TrophicLevel.SecondaryConsumer,
             Position = new SVector3(playerBaseX + 3, _stratigraphy.GetSurfaceElevation(playerBaseX + 3, playerBaseZ + 3) + 1, playerBaseZ + 3),
             HeadingRadians = -1.2f,
@@ -567,7 +577,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[4] = new CreatureAgent
         {
             EntityId = 201,
-            SpeciesId = 10,
+            SpeciesId = (byte)CreatureSpeciesId.Dwarf,
             Trophic = TrophicLevel.SecondaryConsumer,
             Position = new SVector3(colX + 0.5f, _stratigraphy.GetSurfaceElevation(colX, colZ) + 1.0f, colZ + 0.5f),
             HeadingRadians = 0.0f,
@@ -588,7 +598,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[5] = new CreatureAgent
         {
             EntityId = 301,
-            SpeciesId = 5,
+            SpeciesId = (byte)CreatureSpeciesId.SubterraneanTroglodyte,
             Trophic = TrophicLevel.SecondaryConsumer,
             Position = new SVector3(playerBaseX - 10, 14, playerBaseZ - 10),
             HeadingRadians = 0.0f,
@@ -607,7 +617,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[6] = new CreatureAgent
         {
             EntityId = 302,
-            SpeciesId = 5,
+            SpeciesId = (byte)CreatureSpeciesId.SubterraneanTroglodyte,
             Trophic = TrophicLevel.SecondaryConsumer,
             Position = new SVector3(playerBaseX - 16, 12, playerBaseZ - 6),
             HeadingRadians = 1.2f,
@@ -626,7 +636,7 @@ public partial class MainWorld : Node3D
         _creatureAgents[7] = new CreatureAgent
         {
             EntityId = 303,
-            SpeciesId = 5,
+            SpeciesId = (byte)CreatureSpeciesId.SubterraneanTroglodyte,
             Trophic = TrophicLevel.SecondaryConsumer,
             Position = new SVector3(playerBaseX - 4, 13, playerBaseZ - 18),
             HeadingRadians = 2.4f,
@@ -877,6 +887,15 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated 3-Milestone Coverage Matrix DO ALL Relay proof capture active!");
+                break;
+            }
+            if (arg == "--capture-history-proof" || arg == "--capture-camera-tour-proof")
+            {
+                _autoCaptureHistoryTourProof = true;
+                _autoCaptureFrameCountdown = 240;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated 4-Waypoint Camera Tour & Living History Proof capture active!");
                 break;
             }
         }
@@ -1312,6 +1331,13 @@ public partial class MainWorld : Node3D
                 var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
                 ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
             }
+        }
+
+        // 3c. Construct canonical historical Necromancer Spire Tower with dark slab pedestal (Law IV & XI)
+        if (_chronicleGenerator.Spires.Length > 0)
+        {
+            ref readonly var s = ref _chronicleGenerator.Spires[0];
+            ProceduralStructurePlacer.GenerateNecromancerSpireTower(_voxelWorld, s.LocationX, s.LocationY, s.LocationZ);
         }
 
         for (int cx = minCx; cx <= maxCx; cx++)
@@ -1869,6 +1895,13 @@ public partial class MainWorld : Node3D
 
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
                     {
+                        // In-World Dark Slab Reading Priority (Law IV & XI)
+                        if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var matchedSpire))
+                        {
+                            TriggerReadDarkSlab(in matchedSpire);
+                            return;
+                        }
+
                         var verdict = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit);
                         if (verdict != VoxelPlacementRules.PlacementVerdict.Valid)
                         {
@@ -2479,6 +2512,13 @@ public partial class MainWorld : Node3D
         // 1. Advance needs every second (60 micro-ticks)
         if (microTick % 60 == 0)
         {
+            // Continuous Spatial Enclosure Scan & Dwarf Subterranean Acclimation (Law XI)
+            int colFootX = (int)MathF.Floor(_creatureAgents[4].Position.X);
+            int colFootY = (int)MathF.Floor(_creatureAgents[4].Position.Y);
+            int colFootZ = (int)MathF.Floor(_creatureAgents[4].Position.Z);
+            var scan = SpatialEnclosureCalculator.ScanEnclosure(_voxelWorld, colFootX, colFootY, colFootZ);
+            _colonistNeeds.UpdateSpatialPsychology(in scan, 60);
+
             _colonistNeeds.StepSimulationTicks(simTick, 1);
 
             // Compute mood and evaluate mental state
@@ -2516,7 +2556,18 @@ public partial class MainWorld : Node3D
             }
             else if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && (microTick / 360) % 3 == 0)
             {
-                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "💬 \"The deep caverns are calm today. Time to check the tools.\"", "ReservedGreeting", 3.5f));
+                if (_colonistNeeds.SpatialComfort.State == SpatialPsychologyState.DeepStoneJoy)
+                {
+                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "⛏️ \"Ah, the vast vaulted stone! The mountain's roots bring peace to my soul.\"", "JoyOfDeepStone", 3.5f));
+                }
+                else if (_colonistNeeds.SpatialComfort.IsConfined)
+                {
+                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "⚠️ \"These walls are pressing in... not enough room to swing a pick!\"", "Confined", 3.5f));
+                }
+                else
+                {
+                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "💬 \"The deep caverns are calm today. Time to check the tools.\"", "ReservedGreeting", 3.5f));
+                }
             }
         }
 
@@ -3295,6 +3346,11 @@ public partial class MainWorld : Node3D
         {
             ProcessMainWorldMatrixRelayProofCapture();
         }
+
+        if (_autoCaptureHistoryTourProof)
+        {
+            ProcessMainWorldHistoryTourProofCapture();
+        }
     }
 
     private void ProcessMainWorldMatrixRelayProofCapture()
@@ -3456,6 +3512,103 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] MiniMap HUD screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldHistoryTourProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_cameraController != null)
+        {
+            _cameraController.SetProcess(false);
+            _cameraController.SetPhysicsProcess(false);
+        }
+
+        // Waypoint 1: Surface Colony & Shelter (Countdown 240..181)
+        if (_autoCaptureFrameCountdown >= 180 && _cameraController?.Camera != null)
+        {
+            if (_heroArm != null) _heroArm.Visible = true;
+            var surfAnchor = new Vector3(0.0f, 54.0f, 0.0f);
+            _cameraController.Camera.GlobalPosition = surfAnchor + new Vector3(-8.0f, 6.0f, -9.0f);
+            _cameraController.Camera.LookAt(surfAnchor, Vector3.Up);
+            if (_autoCaptureFrameCountdown == 190)
+            {
+                CaptureHistoryProofScreenshot("screenshot_surface_colony.png");
+            }
+        }
+        // Waypoint 2: Cavern Layer 1 Spore Forest (Countdown 180..121)
+        else if (_autoCaptureFrameCountdown >= 120 && _autoCaptureFrameCountdown < 180 && _cameraController?.Camera != null)
+        {
+            if (_heroArm != null) _heroArm.Visible = false;
+            var cavAnchor = new Vector3(0.0f, -18.0f, 0.0f);
+            _cameraController.Camera.GlobalPosition = cavAnchor + new Vector3(-6.0f, 4.0f, 8.0f);
+            _cameraController.Camera.LookAt(cavAnchor, Vector3.Up);
+            if (_autoCaptureFrameCountdown == 130)
+            {
+                CaptureHistoryProofScreenshot("screenshot_cavern_layer1.png");
+            }
+        }
+        // Waypoint 3: Magma Caldera & Geothermal Depths (Countdown 120..61)
+        else if (_autoCaptureFrameCountdown >= 60 && _autoCaptureFrameCountdown < 120 && _cameraController?.Camera != null)
+        {
+            if (_heroArm != null) _heroArm.Visible = false;
+            var magmaAnchor = new Vector3(8.0f, -48.0f, 8.0f);
+            _cameraController.Camera.GlobalPosition = magmaAnchor + new Vector3(-7.0f, 5.0f, -8.0f);
+            _cameraController.Camera.LookAt(magmaAnchor, Vector3.Up);
+            if (_autoCaptureFrameCountdown == 70)
+            {
+                CaptureHistoryProofScreenshot("screenshot_magma_caldera.png");
+            }
+        }
+        // Waypoint 4: Necromancer Spire Tower & Dark Slab (Countdown 60..1)
+        else if (_autoCaptureFrameCountdown >= 1 && _autoCaptureFrameCountdown < 60 && _cameraController?.Camera != null && _chronicleGenerator.Spires.Length > 0)
+        {
+            if (_heroArm != null) _heroArm.Visible = true;
+            ref readonly var s = ref _chronicleGenerator.Spires[0];
+            var spireAnchor = new Vector3(s.LocationX, s.LocationY + 14.0f, s.LocationZ);
+            _cameraController.Camera.GlobalPosition = new Vector3(s.LocationX - 16.0f, s.LocationY + 12.0f, s.LocationZ + 20.0f);
+            _cameraController.Camera.LookAt(spireAnchor, Vector3.Up);
+            if (_autoCaptureFrameCountdown == 15)
+            {
+                CaptureHistoryProofScreenshot("screenshot_necromancer_spire.png");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            GD.Print("[MainWorld] Automated 4-Waypoint Camera Tour complete. Quitting.");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void CaptureHistoryProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/phase9_living_history"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Living History proof screenshot: {targetFile}");
+            if (fileName == "screenshot_necromancer_spire.png")
+            {
+                string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+                img.SavePng(thumbFile);
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Living History screenshot error: {ex.Message}");
         }
     }
 
@@ -3861,6 +4014,35 @@ public partial class MainWorld : Node3D
         PlaySpeechAudioForBubble(script.DialogueText, script.EmotionTag);
     }
 
+    private bool IsTargetingNecromancerDeathSlab(int vx, int vy, int vz, out NecromancerSpireRecord matchedSpire)
+    {
+        var spires = _chronicleGenerator.Spires;
+        for (int i = 0; i < spires.Length; i++)
+        {
+            ref readonly var s = ref spires[i];
+            // Lectern/pedestal is located at (LocationX, LocationY + 10, LocationZ)
+            if (Math.Abs(vx - s.LocationX) <= 1 &&
+                Math.Abs(vy - (s.LocationY + 10)) <= 1 &&
+                Math.Abs(vz - s.LocationZ) <= 1)
+            {
+                matchedSpire = s;
+                return true;
+            }
+        }
+        matchedSpire = default;
+        return false;
+    }
+
+    private void TriggerReadDarkSlab(in NecromancerSpireRecord spire)
+    {
+        _heroArm?.TriggerSwing(0.25f);
+        _lastMiningFeedback = $"Deciphered Necromantic Slab: '{spire.DeathSlabName}'";
+        _commandChat?.AddLogMessage($"[color=#e040fb]📖 You read the dark obsidian slab: '{spire.DeathSlabName}'[/color]");
+        _commandChat?.AddLogMessage($"[color=#ea80fc]Inscribed in Year {spire.YearErected} by {spire.NecromancerName} at {spire.TowerName}:[/color]");
+        _commandChat?.AddLogMessage($"[color=#b388ff]\"He who deciphers the obsidian cipher shall command the pale vessels of bone, transcending mortality.\"[/color]");
+        PlaySpeechAudioForBubble($"You decipher the dark obsidian slab titled {spire.DeathSlabName}, penned by {spire.NecromancerName}.", "Insult");
+    }
+
     private void HandleChatCommand(string command)
     {
         if (string.IsNullOrWhiteSpace(command)) return;
@@ -3926,6 +4108,55 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/chronicle":
+            case "/history":
+            case "chronicle":
+            case "history":
+                if (parts.Length > 1 && parts[1].Equals("wars", StringComparison.OrdinalIgnoreCase))
+                {
+                    _commandChat?.AddLogMessage("[color=#ff5252]⚔️ Historical Wars & Battles:[/color]");
+                    int shown = 0;
+                    for (int i = 0; i < _historicalLedger.Count && shown < 5; i++)
+                    {
+                        var ev = _historicalLedger.GetEvent(i);
+                        if (ev.EventType == HistoricalEventType.FieldBattle || ev.EventType == HistoricalEventType.WarDeclared)
+                        {
+                            _commandChat?.AddLogMessage($"  • [color=#ffd700]Year {(ulong)ev.WorldTick / ProceduralHistoricalChronicleGenerator.MicroTicksPerYear}:[/color] {ev.Summary}");
+                            shown++;
+                        }
+                    }
+                }
+                else if (parts.Length > 1 && parts[1].Equals("artifacts", StringComparison.OrdinalIgnoreCase))
+                {
+                    _commandChat?.AddLogMessage("[color=#ffd700]✨ Legendary Forged Artifacts:[/color]");
+                    var arts = _chronicleGenerator.Artifacts;
+                    for (int i = 0; i < arts.Length; i++)
+                    {
+                        ref readonly var a = ref arts[i];
+                        _commandChat?.AddLogMessage($"  • [color=#00e5ff]Year {a.CreatedYear}:[/color] '{a.Name}' ({a.ArchetypeId}) forged by {a.CreatorName}");
+                    }
+                }
+                else if (parts.Length > 1 && (parts[1].Equals("necromancer", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("spire", StringComparison.OrdinalIgnoreCase)))
+                {
+                    _commandChat?.AddLogMessage("[color=#e040fb]💀 Necromancer Spires & Slabs of Undeath:[/color]");
+                    var spires = _chronicleGenerator.Spires;
+                    for (int i = 0; i < spires.Length; i++)
+                    {
+                        ref readonly var s = ref spires[i];
+                        _commandChat?.AddLogMessage($"  • [color=#ea80fc]Year {s.YearErected}:[/color] '{s.TowerName}' at ({s.LocationX}, {s.LocationY}, {s.LocationZ}). Scribed: '{s.DeathSlabName}' by {s.NecromancerName}");
+                        PlaySpeechAudioForBubble($"Necromancer tower '{s.TowerName}' stands at coordinates {s.LocationX}, {s.LocationZ}.", "Insult");
+                    }
+                }
+                else
+                {
+                    string era = ProceduralHistoricalChronicleGenerator.GetEraName(250);
+                    _commandChat?.AddLogMessage($"[color=#00e676]📜 World History (Year 250 — {era}):[/color]");
+                    _commandChat?.AddLogMessage($"Events Recorded: {_historicalLedger.Count} | Civilizations: {_chronicleGenerator.Civilizations.Length} | Relics: {_chronicleGenerator.Artifacts.Length} | Spires: {_chronicleGenerator.Spires.Length}");
+                    _commandChat?.AddLogMessage("[color=#80d8ff]Subcommands:[/color] /chronicle wars | /chronicle artifacts | /chronicle necromancer");
+                    PlaySpeechAudioForBubble($"The world is currently in {era}, two hundred and fifty years after the founding of civilizations.", "DogmaAligned");
+                }
+                break;
+
             case "/voice":
             case "/tts":
             case "voice":
@@ -3950,9 +4181,40 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/slab":
+            case "/grimoire":
+            case "slab":
+            case "grimoire":
+                var activeSpires = _chronicleGenerator.Spires;
+                if (activeSpires.Length > 0)
+                {
+                    ref readonly var s = ref activeSpires[0];
+                    _commandChat?.AddLogMessage($"[color=#e040fb]📖 Inscribed Dark Slab: '{s.DeathSlabName}'[/color]");
+                    _commandChat?.AddLogMessage($"[color=#ea80fc]Location: {s.TowerName} at ({s.LocationX}, {s.LocationY + 10}, {s.LocationZ})[/color]");
+                    _commandChat?.AddLogMessage($"[color=#ea80fc]Scribed by: {s.NecromancerName} in Year {s.YearErected}[/color]");
+                    _commandChat?.AddLogMessage($"[color=#b388ff]\"He who deciphers the obsidian cipher shall command the pale vessels of bone, transcending mortality.\"[/color]");
+                    PlaySpeechAudioForBubble($"Inscribed upon the dark slab: {s.DeathSlabName}, penned by {s.NecromancerName}.", "Insult");
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage("[color=#ff5252]No dark slabs recorded in historical chronicle.[/color]");
+                }
+                break;
+
             case "/tp":
             case "tp":
-                if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
+                if (parts.Length > 1 && (parts[1].Equals("spire", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("tower", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("necro", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var spires = _chronicleGenerator.Spires;
+                    if (spires.Length > 0 && _cameraController != null)
+                    {
+                        ref readonly var s = ref spires[0];
+                        _cameraController.Position = new Vector3(s.LocationX, s.LocationY + 1, s.LocationZ + 5);
+                        _commandChat?.AddLogMessage($"[color=#e040fb]Teleported to {s.TowerName} at ({s.LocationX}, {s.LocationY + 1}, {s.LocationZ + 5})[/color]");
+                        PlaySpeechAudioForBubble($"Warped to {s.TowerName}.", "Insult");
+                    }
+                }
+                else if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
                 {
                     if (_cameraController != null)
                     {
@@ -3962,7 +4224,7 @@ public partial class MainWorld : Node3D
                 }
                 else
                 {
-                    _commandChat?.AddLogMessage("[color=#ff5252]Usage: /tp <x> <y> <z>[/color]");
+                    _commandChat?.AddLogMessage("[color=#ff5252]Usage: /tp <x> <y> <z> OR /tp spire[/color]");
                 }
                 break;
 
@@ -4227,7 +4489,14 @@ public partial class MainWorld : Node3D
         {
             var hitVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
             string matName = hitVoxel.IsAir ? "Air" : MaterialRegistry.GetMaterialName(hitVoxel.Material);
-            _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Material: {matName} (ID: {(int)hitVoxel.Material}) | Solid: {hitVoxel.IsSolid} | Light: {hitVoxel.LightLevel}/15 | Elevation: {hit.VoxelY}m";
+            if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var hitSpire))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Inscribed Dark Slab: '{hitSpire.DeathSlabName}' [Right-Click to Read Lore]";
+            }
+            else
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Material: {matName} (ID: {(int)hitVoxel.Material}) | Solid: {hitVoxel.IsSolid} | Light: {hitVoxel.LightLevel}/15 | Elevation: {hit.VoxelY}m";
+            }
 
             // Update Mining Selection Box & Progressive Cracks
             if (_miningOverlay != null)
@@ -4471,6 +4740,7 @@ public partial class MainWorld : Node3D
         }
         _simCts?.Dispose();
         _directorOrchestrator?.Dispose();
+        _historicalLedger.Dispose();
         _rumblePlayback = null;
         if (_rumblePlayer != null)
         {

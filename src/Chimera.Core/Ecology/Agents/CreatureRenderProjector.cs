@@ -72,7 +72,8 @@ public static class CreatureRenderProjector
             IsInMentalBreak: agent.IsInMentalBreak,
             LegSwingAngleRad: agent.LegSwingAngleRad,
             ArmSwingAngleRad: agent.ArmSwingAngleRad,
-            IsHumanoid: agent.IsPawn);
+            IsHumanoid: agent.IsPawn,
+            SpeciesId: (byte)agent.SpeciesId);
     }
 
     /// <summary>

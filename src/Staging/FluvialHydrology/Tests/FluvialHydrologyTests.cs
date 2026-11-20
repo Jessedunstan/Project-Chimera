@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics.Hydrology;
 using System.Numerics;
 using Xunit;
 

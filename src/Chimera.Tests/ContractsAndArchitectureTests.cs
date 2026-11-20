@@ -1211,4 +1211,46 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // for all loaded columns, eliminating missing foundations underneath distant mountains.
         Assert.Contains("for (int cy = -6; cy <= 14; cy++)", content);
     }
+
+    [Fact]
+    public void Architecture_ProgressiveMiningAndToolArm_MustBePresentInInfiniteSeedLabWorldAndMainWorld()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        string labWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes", "InfiniteSeedLabWorld.cs");
+
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        Assert.True(System.IO.File.Exists(labWorldPath), "InfiniteSeedLabWorld.cs must exist");
+
+        string mainCode = System.IO.File.ReadAllText(mainWorldPath);
+        string labCode = System.IO.File.ReadAllText(labWorldPath);
+
+        // Law IX & Law X: Viewmodel First-Person Arm & Embodied Tool Rig
+        Assert.Contains("HeroFirstPersonArmNode3D", mainCode);
+        Assert.Contains("HeroFirstPersonArmNode3D", labCode);
+
+        // Law IX & Law X: Progressive Block Cracking & Acoustic Damage Overlay
+        Assert.Contains("MiningOverlayNode3D", mainCode);
+        Assert.Contains("MiningOverlayNode3D", labCode);
+
+        // Universal Kinetic Striker integration & hold-to-mine cadence
+        Assert.Contains("UniversalKineticStrikerEngine", mainCode);
+        Assert.Contains("UniversalKineticStrikerEngine", labCode);
+        Assert.Contains("_heroStrikeCooldownTimer", mainCode);
+        Assert.Contains("_heroStrikeCooldownTimer", labCode);
+        Assert.Contains("_isHeroMining", mainCode);
+        Assert.Contains("_isHeroMining", labCode);
+
+        // Anti-ghost action: No instantaneous block deletion in default LMB
+        Assert.Contains("CalculateExposedFacesMask", mainCode);
+        Assert.Contains("CalculateExposedFacesMask", labCode);
+    }
 }

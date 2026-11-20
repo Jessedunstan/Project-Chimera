@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Voxels;
 
-namespace Chimera.Staging.RimWorldPsychology.Spatial;
+namespace Chimera.Core.Micro.Psychology;
 
 /// <summary>
 /// Unmanaged spatial scan result capturing the physical voxel enclosure geometry surrounding an entity.
@@ -98,76 +98,46 @@ public static class SpatialEnclosureCalculator
         }
 
         // 2. Cardinal Horizontal Clearances (measured across body height footY and headY)
-        // East (+X)
-        int clearEast = maxHorizontalScan;
-        for (int dx = 1; dx <= maxHorizontalScan; dx++)
-        {
-            if (world.GetVoxel(footX + dx, footY, footZ).IsSolid || world.GetVoxel(footX + dx, headY, footZ).IsSolid)
-            {
-                clearEast = dx - 1;
-                break;
-            }
-        }
-        scan.ClearanceEast = clearEast;
+        scan.ClearanceEast = RaymarchHorizontal(world, footX, footY, headY, footZ, 1, 0, maxHorizontalScan);
+        scan.ClearanceWest = RaymarchHorizontal(world, footX, footY, headY, footZ, -1, 0, maxHorizontalScan);
+        scan.ClearanceNorth = RaymarchHorizontal(world, footX, footY, headY, footZ, 0, 1, maxHorizontalScan);
+        scan.ClearanceSouth = RaymarchHorizontal(world, footX, footY, headY, footZ, 0, -1, maxHorizontalScan);
 
-        // West (-X)
-        int clearWest = maxHorizontalScan;
-        for (int dx = 1; dx <= maxHorizontalScan; dx++)
-        {
-            if (world.GetVoxel(footX - dx, footY, footZ).IsSolid || world.GetVoxel(footX - dx, headY, footZ).IsSolid)
-            {
-                clearWest = dx - 1;
-                break;
-            }
-        }
-        scan.ClearanceWest = clearWest;
-
-        // North (+Z)
-        int clearNorth = maxHorizontalScan;
-        for (int dz = 1; dz <= maxHorizontalScan; dz++)
-        {
-            if (world.GetVoxel(footX, footY, footZ + dz).IsSolid || world.GetVoxel(footX, headY, footZ + dz).IsSolid)
-            {
-                clearNorth = dz - 1;
-                break;
-            }
-        }
-        scan.ClearanceNorth = clearNorth;
-
-        // South (-Z)
-        int clearSouth = maxHorizontalScan;
-        for (int dz = 1; dz <= maxHorizontalScan; dz++)
-        {
-            if (world.GetVoxel(footX, footY, footZ - dz).IsSolid || world.GetVoxel(footX, headY, footZ - dz).IsSolid)
-            {
-                clearSouth = dz - 1;
-                break;
-            }
-        }
-        scan.ClearanceSouth = clearSouth;
-
-        // 3. Spans & Area
         scan.SpanX = (int)scan.ClearanceEast + (int)scan.ClearanceWest + 1;
         scan.SpanZ = (int)scan.ClearanceNorth + (int)scan.ClearanceSouth + 1;
         scan.HorizontalArea = scan.SpanX * scan.SpanZ;
 
-        // 4. Confinement and Crawlway Invariants
-        // Dwarf & RimWorld Rule: Quarters < 3x3 (e.g. 2x2 prison cell) constitute cramped confinement
-        scan.IsCrampedQuarters = (scan.SpanX < 3 || scan.SpanZ < 3 || scan.HorizontalArea < 9);
-        scan.IsTightCrawlway = (scan.HeadroomY <= 1.0f);
+        scan.IsCrampedQuarters = scan.SpanX < 3 || scan.SpanZ < 3 || scan.HorizontalArea < 9;
+        scan.IsTightCrawlway = scan.HeadroomY <= 1.0f;
 
-        // 5. Normalized Enclosure Score [0.0, 1.0]
-        if (scan.HasSkyAccess)
-        {
-            scan.EnclosureScore01 = 0.0f;
-        }
-        else
-        {
-            float headroomWeight = Math.Clamp((6.0f - scan.HeadroomY) / 5.0f, 0.0f, 1.0f);
-            float areaWeight = Math.Clamp((16.0f - scan.HorizontalArea) / 15.0f, 0.0f, 1.0f);
-            scan.EnclosureScore01 = (headroomWeight * 0.55f) + (areaWeight * 0.45f);
-        }
+        float normalizedHeadroom = Math.Clamp(scan.HeadroomY / 8.0f, 0.0f, 1.0f);
+        float normalizedArea = Math.Clamp(scan.HorizontalArea / 36.0f, 0.0f, 1.0f);
+        float spatialFreedom = 0.6f * normalizedHeadroom + 0.4f * normalizedArea;
+        scan.EnclosureScore01 = Math.Clamp(1.0f - spatialFreedom, 0.0f, 1.0f);
 
         return scan;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float RaymarchHorizontal(
+        IVoxelVolume world,
+        int footX,
+        int footY,
+        int headY,
+        int footZ,
+        int stepX,
+        int stepZ,
+        int maxDist)
+    {
+        for (int d = 1; d <= maxDist; d++)
+        {
+            int cx = footX + (stepX * d);
+            int cz = footZ + (stepZ * d);
+            if (world.GetVoxel(cx, footY, cz).IsSolid || world.GetVoxel(cx, headY, cz).IsSolid)
+            {
+                return d - 1;
+            }
+        }
+        return maxDist;
     }
 }
