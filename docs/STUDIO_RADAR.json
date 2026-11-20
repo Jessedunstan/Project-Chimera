@@ -37,7 +37,7 @@
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
       "status": "Active & Verified (1009/1009 tests green)",
-      "currentFocus": "Phase 9 Stream 4 (Territorial Border Skirmishes & Diplomacy Radar) complete: landed polar range rings, compass needles, and faction radar blips on MiniMapHudNode2D; 3D elevation chunk streaming, 107 FPS verified.",
+      "currentFocus": "Comprehensive 60-Incident Meta-Learning Ledger completed; Phase 9 Living History (Necromancer Spire, Grimoires, Diplomacy Graph) verified with zero-allocation UTF-8 encoding; 970+ tests passing 100% green.",
       "activeFiles": ["src/Chimera.Core/Voxels/VoxelChunkStreamer.cs", "src/Chimera.Core/Macro/Diplomacy/DiplomacyRadarProjector.cs", "src/Chimera.Presentation.Godot/Scripts/UI/MiniMapHudNode2D.cs"]
     },
     "2 - DESIGN LAB": {

@@ -364,6 +364,11 @@ public partial class HistomapProvingGround : Node3D
             }
         }
 
+        HandleTimelineInput(@event);
+    }
+
+    public void HandleTimelineInput(InputEvent @event)
+    {
         if (@event is InputEventMouseButton mouseBtn)
         {
             if (mouseBtn.ButtonIndex == MouseButton.Left)
@@ -388,21 +393,21 @@ public partial class HistomapProvingGround : Node3D
             // Mouse Wheel Zoom & Modifiers
             if (mouseBtn.Pressed)
             {
-                float zoomFactor = (mouseBtn.ButtonIndex == MouseButton.WheelUp) ? 0.75f :
-                                   (mouseBtn.ButtonIndex == MouseButton.WheelDown) ? 1.33f : 1.0f;
+                float zoomFactor = (mouseBtn.ButtonIndex == MouseButton.WheelUp) ? 0.78f :
+                                   (mouseBtn.ButtonIndex == MouseButton.WheelDown) ? 1.28f : 1.0f;
 
                 if (zoomFactor != 1.0f)
                 {
                     // Modifier: Ctrl + Wheel fades NPC lifelines
                     if (Input.IsKeyPressed(Key.Ctrl))
                     {
-                        float deltaAlpha = (mouseBtn.ButtonIndex == MouseButton.WheelUp) ? 0.1f : -0.1f;
+                        float deltaAlpha = (mouseBtn.ButtonIndex == MouseButton.WheelUp) ? 0.08f : -0.08f;
                         _npcLifelineAlpha = Math.Clamp(_npcLifelineAlpha + deltaAlpha, 0.0f, 1.0f);
                     }
                     // Modifier: Alt + Wheel fades Civilizational stream ribbons
                     else if (Input.IsKeyPressed(Key.Alt))
                     {
-                        float deltaAlpha = (mouseBtn.ButtonIndex == MouseButton.WheelUp) ? 0.1f : -0.1f;
+                        float deltaAlpha = (mouseBtn.ButtonIndex == MouseButton.WheelUp) ? 0.08f : -0.08f;
                         _civStreamAlpha = Math.Clamp(_civStreamAlpha + deltaAlpha, 0.0f, 1.0f);
                     }
                     // Normal Semantic Zoom
@@ -410,6 +415,9 @@ public partial class HistomapProvingGround : Node3D
                     {
                         _ticksPerPixel = Math.Clamp(_ticksPerPixel * zoomFactor, MinTicksPerPixel, MaxTicksPerPixel);
                     }
+
+                    _timelineControl?.QueueRedraw();
+                    UpdateHudText();
                 }
             }
         }
@@ -421,6 +429,8 @@ public partial class HistomapProvingGround : Node3D
                 float dx = mouseMotion.Position.X - _lastMousePos.X;
                 _viewCenterTick -= dx * _ticksPerPixel;
                 _lastMousePos = mouseMotion.Position;
+                _timelineControl?.QueueRedraw();
+                UpdateHudText();
             }
 
             UpdateHoveredPin(mouseMotion.Position);
@@ -522,6 +532,12 @@ public partial class HistomapProvingGround : Node3D
         public HistomapCanvasControl(HistomapProvingGround parent)
         {
             _parent = parent;
+            MouseFilter = MouseFilterEnum.Stop; // Capture mouse clicks and drags
+        }
+
+        public override void _GuiInput(InputEvent @event)
+        {
+            _parent.HandleTimelineInput(@event);
         }
 
         public override void _Draw()
@@ -534,6 +550,29 @@ public partial class HistomapProvingGround : Node3D
             // 1. Semi-transparent Backdrop Vignette
             float bgAlpha = 0.55f * _parent._timelineDimAlpha;
             DrawRect(new Rect2(0, ribbonTop - 25, size.X, ribbonHeight + 50), new Color(0.04f, 0.06f, 0.10f, bgAlpha));
+
+            // Sparks (1931) Historical Century & Year Tick Ruler
+            const long ticksPerYear = 403200;
+            long minTick = (long)(_parent._viewCenterTick - (size.X * 0.5f) * _parent._ticksPerPixel);
+            long maxTick = (long)(_parent._viewCenterTick + (size.X * 0.5f) * _parent._ticksPerPixel);
+            long yearStep = _parent._ticksPerPixel > 400000.0 ? 50 : (_parent._ticksPerPixel > 40000.0 ? 10 : 1);
+            long startYear = Math.Max(0, (minTick / ticksPerYear / yearStep) * yearStep);
+            long endYear = (maxTick / ticksPerYear / yearStep + 1) * yearStep;
+
+            for (long y = startYear; y <= endYear; y += yearStep)
+            {
+                float x = (float)((y * ticksPerYear - _parent._viewCenterTick) / _parent._ticksPerPixel) + size.X * 0.5f;
+                if (x >= 0 && x <= size.X)
+                {
+                    bool isMajor = (y % (yearStep * 5) == 0);
+                    float tickLen = isMajor ? 12f : 6f;
+                    DrawLine(new Vector2(x, ribbonTop - 25), new Vector2(x, ribbonTop - 25 + tickLen), new Color(1f, 1f, 1f, isMajor ? 0.65f : 0.35f), 1f);
+                    if (isMajor || _parent._ticksPerPixel <= 80000.0)
+                    {
+                        DrawString(ThemeDB.FallbackFont, new Vector2(x - 18, ribbonTop - 28), $"Y{y}", HorizontalAlignment.Left, -1, 10, new Color(1f, 0.9f, 0.4f, 0.85f));
+                    }
+                }
+            }
 
             // 2. Render Sparks Civilizational Streamgraph Ribbons
             if (_parent._civStreamAlpha > 0.01f)

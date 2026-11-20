@@ -199,7 +199,7 @@ if (Test-Path $testingBase) {
             } else {
                 $seenNumbers[$num] = $sc.Name
             }
-        } elseif (@("master_specimen_hub", "cartographer", "horizon_impostors", "minimap_hud", "hotbar_items", "apex_ecology", "mechanical_minecarts", "runic_alchemy", "histomap") -contains $sc.Name) {
+        } elseif (@("master_specimen_hub", "cartographer", "horizon_impostors", "minimap_hud", "hotbar_items", "apex_ecology", "mechanical_minecarts", "runic_alchemy", "histomap", "phase9_living_history") -contains $sc.Name) {
             # Canonical Showcase Facility & Standalone Tool Dossiers
             $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
             $hasJson = (Test-Path (Join-Path $sc.FullName "scenario_environment.json")) -or (Test-Path (Join-Path $sc.FullName "scenario_spec.json"))
