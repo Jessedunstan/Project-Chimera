@@ -62,6 +62,13 @@ public partial class ThermalThermodynamicsProvingGround : Node3D
         AddChild(_camera);
         _camera.LookAt(new Vector3(10f, 3f, 10f), Vector3.Up);
 
+        AddChild(new Chimera.LabSandbox.Camera.UniversalProvingGroundCameraController(
+            _camera,
+            scenarioName: "Scenario 12: Thermal Thermodynamics",
+            proofOutputDir: @"docs\dashboard\design_lab\testing\12_thermal_thermodynamics",
+            initialFocalPoint: new Vector3(10f, 3f, 10f),
+            initialOrbitDistance: 20.0f));
+
         _meshInstance = new MeshInstance3D();
         AddChild(_meshInstance);
         RebuildMesh();

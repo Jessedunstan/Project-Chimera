@@ -1,0 +1,16 @@
+{
+  "scenarioId": "phase9_living_history",
+  "name": "Phase 9: Living History Chronicle & Necromancer Spire",
+  "feature": "Dwarf Fortress Living History & Procedural Chronicle",
+  "dimensions": { "x": 16, "y": 28, "z": 16 },
+  "worldCoordinates": { "x": 60, "y": 64, "z": -60 },
+  "civilizations": 4,
+  "artifacts": 16,
+  "spires": 1,
+  "waypoints": [
+    { "id": 1, "name": "Surface Colony & Shelter", "pos": [0, 54, 0] },
+    { "id": 2, "name": "Cavern Layer 1 Spore Forest", "pos": [0, -18, 0] },
+    { "id": 3, "name": "Magma Caldera & Geothermal Depths", "pos": [8, -48, 8] },
+    { "id": 4, "name": "Necromancer Spire Tower & Dark Slab", "pos": [60, 64, -60] }
+  ]
+}

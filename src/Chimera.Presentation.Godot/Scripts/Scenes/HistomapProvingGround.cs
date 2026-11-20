@@ -623,7 +623,17 @@ public partial class HistomapProvingGround : Node3D
             {
                 float barY = ribbonBottom + 70;
                 DrawRect(new Rect2(size.X * 0.25f, barY, size.X * 0.5f, 26), new Color(0.08f, 0.12f, 0.18f, 0.92f));
-                DrawRect(new Rect2(size.X * 0.25f, barY, size.X * 0.5f, 26), new Color(1.0f, 0.85f, 0.0f, 0.8f), filled: false, width: 1.5f);
+                var rMin = new Vector2(size.X * 0.25f, barY);
+                var rMax = new Vector2(size.X * 0.75f, barY + 26);
+                var borderPts = new Vector2[]
+                {
+                    rMin,
+                    new Vector2(rMax.X, rMin.Y),
+                    rMax,
+                    new Vector2(rMin.X, rMax.Y),
+                    rMin
+                };
+                DrawPolyline(borderPts, new Color(1.0f, 0.85f, 0.0f, 0.8f), 1.5f);
 
                 float t = (_parent._currentMicroTick - BattleStartTick) / (float)(BattleEndTick - BattleStartTick);
                 float progressX = size.X * 0.25f + (size.X * 0.5f) * t;

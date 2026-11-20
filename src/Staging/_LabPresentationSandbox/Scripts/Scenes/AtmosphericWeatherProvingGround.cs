@@ -63,7 +63,7 @@ public partial class AtmosphericWeatherProvingGround : Node3D
         };
         AddChild(new WorldEnvironment { Environment = env });
 
-        // 5. Setup Camera
+        // 5. Setup Camera & Universal Law VIII Controller
         _camera = new Camera3D
         {
             Position = new Vector3(8f, 18f, 32f),
@@ -71,6 +71,13 @@ public partial class AtmosphericWeatherProvingGround : Node3D
         };
         AddChild(_camera);
         _camera.LookAt(new Vector3(10f, 6f, 8f), Vector3.Up);
+
+        AddChild(new Chimera.LabSandbox.Camera.UniversalProvingGroundCameraController(
+            _camera,
+            scenarioName: "Scenario 19: Atmospheric Weather",
+            proofOutputDir: @"docs\dashboard\design_lab\testing\19_atmospheric_weather",
+            initialFocalPoint: new Vector3(10f, 6f, 8f),
+            initialOrbitDistance: 32.0f));
 
         // 6. Setup Visual Mesh Nodes
         _terrainMesh = new MeshInstance3D();

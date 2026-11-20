@@ -73,6 +73,7 @@ public partial class MainWorld : Node3D
     private SubterraneanFogOfWarEngine _fogOfWar = null!;
     private readonly List<ChunkCoord> _newlyDiscoveredChunksScratch = new(64);
     private volatile int _streamingCenterChunkX;
+    private volatile int _streamingCenterChunkY = 3;
     private volatile int _streamingCenterChunkZ;
     private volatile int _loadedChunkCount;
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkCoord> _retiredChunkMeshes = new();
@@ -118,7 +119,6 @@ public partial class MainWorld : Node3D
     private float _focusAlpha = 0.0f;
 
     // Ecology & Hazard Simulation components
-    private HorizonMountainImpostorRenderer? _horizonImpostorRenderer;
     private HorizonTerrainSkirtRenderer? _horizonSkirtRenderer;
     private EnvironmentalHazardCycle _hazardCycle = null!;
     private ShelterEvacuationController _evacuationController = null!;
@@ -354,9 +354,6 @@ public partial class MainWorld : Node3D
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _streamer = new VoxelChunkStreamer(_config);
 
-        _horizonImpostorRenderer = new HorizonMountainImpostorRenderer();
-        AddChild(_horizonImpostorRenderer);
-
         _horizonSkirtRenderer = new HorizonTerrainSkirtRenderer();
         _horizonSkirtRenderer.Configure(_stratigraphy, _config.RenderDistanceChunks, _config.WaterSeaLevelY);
         AddChild(_horizonSkirtRenderer);
@@ -374,12 +371,6 @@ public partial class MainWorld : Node3D
                     _streamer.RegisterLandmark(scanResult.Formations[i].ToLandmarkEntry());
                 }
                 GD.Print($"[Chimera] Seed Cartographer Pre-Cache: Registered {_streamer.LandmarkCount} landmark formations for predictive streaming.");
-
-                var formations = scanResult.Formations;
-                Callable.From(() =>
-                {
-                    _horizonImpostorRenderer?.PopulateImpostors(formations);
-                }).CallDeferred();
             }
             catch (Exception ex)
             {
@@ -398,6 +389,7 @@ public partial class MainWorld : Node3D
         _mesher = new GreedyVoxelMesher();
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
+        _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger);
         _pathfinder = new VoxelPathfinder();
         _subterraneanFlora = new DfSubterraneanEcosystemEngine(144, 192, 144);
         _subterraneanFlora.InoculateCaverns();
@@ -429,8 +421,10 @@ public partial class MainWorld : Node3D
         int playerBaseX = (int)MathF.Floor(spawnPos.X);
         int playerBaseZ = (int)MathF.Floor(spawnPos.Z);
         int spawnChunkX = (int)MathF.Floor(spawnPos.X / 16.0f);
+        int spawnChunkY = (int)MathF.Floor(spawnPos.Y / 16.0f);
         int spawnChunkZ = (int)MathF.Floor(spawnPos.Z / 16.0f);
         _streamingCenterChunkX = spawnChunkX;
+        _streamingCenterChunkY = spawnChunkY;
         _streamingCenterChunkZ = spawnChunkZ;
 
         // 2. Construct Physical Voxel Shelter & Generate Baseline Terrain Chunks centered around (spawnChunkX, spawnChunkZ)
@@ -1357,7 +1351,8 @@ public partial class MainWorld : Node3D
         _fogOfWar.DrainNewlyDiscoveredChunks(_newlyDiscoveredChunksScratch);
         _newlyDiscoveredChunksScratch.Clear();
 
-        _streamer.UpdateCenter(centerChunkX, centerChunkZ, minChunkY: -6, maxChunkY: 14);
+        int centerChunkY = (int)MathF.Floor(shelterY / 16.0f);
+        _streamer.UpdateCenter(centerChunkX, centerChunkY, centerChunkZ, minChunkY: -6, maxChunkY: 14);
         _loadedChunkCount = _streamer.LoadedCount;
 
         var meshList = new List<ChunkMeshData>();
@@ -2144,7 +2139,7 @@ public partial class MainWorld : Node3D
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)
                 if (_streamer != null && microTick % 2 == 0)
                 {
-                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 14);
+                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 14);
 
                     int unloadsThisTick = 0;
                     int maxUnloads = _config.MaxMeshUploadsPerTick * 4;
@@ -2883,6 +2878,7 @@ public partial class MainWorld : Node3D
                 centerPos = _cameraController.HeroPosition;
             }
             _streamingCenterChunkX = (int)MathF.Floor(centerPos.X / 16.0f);
+            _streamingCenterChunkY = (int)MathF.Floor(centerPos.Y / 16.0f);
             _streamingCenterChunkZ = (int)MathF.Floor(centerPos.Z / 16.0f);
             _horizonSkirtRenderer?.UpdateCenter(centerPos);
         }

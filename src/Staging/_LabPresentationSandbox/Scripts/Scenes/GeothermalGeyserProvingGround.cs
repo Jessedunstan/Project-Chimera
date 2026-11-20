@@ -22,7 +22,7 @@ public partial class GeothermalGeyserProvingGround : Node3D
     {
         _engine = new GeothermalGeyserEngine(16, 16, 16);
 
-        // Setup camera
+        // Setup camera & Universal Law VIII Controller
         _camera = new Camera3D
         {
             Position = new Vector3(8, 12, 22),
@@ -30,6 +30,13 @@ public partial class GeothermalGeyserProvingGround : Node3D
         };
         AddChild(_camera);
         _camera.LookAt(new Vector3(8, 4, 8), Vector3.Up);
+
+        AddChild(new Chimera.LabSandbox.Camera.UniversalProvingGroundCameraController(
+            _camera,
+            scenarioName: "Scenario 12: Geothermal Geyser",
+            proofOutputDir: @"docs\dashboard\design_lab\testing\12_geothermal_geyser",
+            initialFocalPoint: new Vector3(8, 4, 8),
+            initialOrbitDistance: 16.0f));
 
         // Setup HUD
         _hudLayer = new CanvasLayer();

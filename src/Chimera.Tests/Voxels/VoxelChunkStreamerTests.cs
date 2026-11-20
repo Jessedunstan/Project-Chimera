@@ -254,4 +254,36 @@ public sealed class VoxelChunkStreamerTests
 
         Assert.Equal(0L, allocated);
     }
+
+    [Fact]
+    public void VoxelChunkStreamer_3DUpdateCenter_PrioritizesPlayerEyeLevelChunksFirst_AndZeroGCSteadyState()
+    {
+        var config = new WorldConfig(1337UL, "Test", renderDistanceChunks: 4);
+        var streamer = new VoxelChunkStreamer(config);
+
+        // Player is at chunk Y = 5 (mountain slope or tree canopy)
+        streamer.UpdateCenter(playerChunkX: 0, playerChunkY: 5, playerChunkZ: 0, minChunkY: 0, maxChunkY: 10);
+
+        Assert.True(streamer.PendingLoadCount > 0);
+
+        // First chunk to load must be at player eye-level (X=0, Y=5, Z=0)
+        bool gotFirst = streamer.TryGetNextChunkToLoad(out var first);
+        Assert.True(gotFirst);
+        Assert.Equal(0, first.X);
+        Assert.Equal(5, first.Y);
+        Assert.Equal(0, first.Z);
+
+        // Warm up and verify 0 GC steady-state
+        streamer.MarkChunkLoaded(first);
+        while (streamer.TryGetNextChunkToLoad(out var c)) streamer.MarkChunkLoaded(c);
+
+        streamer.UpdateCenter(1, 5, 0, minChunkY: 0, maxChunkY: 10);
+        while (streamer.TryGetNextChunkToLoad(out var c)) streamer.MarkChunkLoaded(c);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        streamer.UpdateCenter(2, 5, 0, minChunkY: 0, maxChunkY: 10);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+    }
 }

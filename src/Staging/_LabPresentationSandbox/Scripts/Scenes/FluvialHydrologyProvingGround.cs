@@ -72,7 +72,7 @@ public partial class FluvialHydrologyProvingGround : Node3D
             width: 0.8f,
             massKg: 140.0f));
 
-        // 1. Setup Camera
+        // 1. Setup Camera & Universal Law VIII Controller
         _camera = new Camera3D
         {
             Position = new Vector3(14, 8, 16),
@@ -80,6 +80,13 @@ public partial class FluvialHydrologyProvingGround : Node3D
         };
         AddChild(_camera);
         _camera.LookAt(new Vector3(7.5f, 2.2f, 8.0f), Vector3.Up);
+
+        AddChild(new Chimera.LabSandbox.Camera.UniversalProvingGroundCameraController(
+            _camera,
+            scenarioName: "Scenario 13: Fluvial Hydrology",
+            proofOutputDir: @"docs\dashboard\design_lab\testing\13_fluvial_hydrology",
+            initialFocalPoint: new Vector3(7.5f, 2.2f, 8.0f),
+            initialOrbitDistance: 12.0f));
 
         // 2. Setup Sun Lighting
         _sun = new DirectionalLight3D

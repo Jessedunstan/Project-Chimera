@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.History;
 using Chimera.Core.Voxels;
 using Godot;
 
@@ -8,9 +12,10 @@ namespace Chimera.Presentation.Godot.UI;
 /// <summary>
 /// Tactical In-Game Radar Mini-Map HUD Overlay for Project Chimera.
 /// Follows Law I (Zero Godot dependencies in Core; presentation consumes via pure C# MiniMapElevationSampler),
-/// Law VIII (Standard Keybindings: [M] toggles MiniMap, [N] cycles zoom), and
+/// Law VIII (Standard Keybindings: [M] toggles MiniMap, [N] cycles zoom, [B] toggles Diplomacy/Borders), and
 /// Law X (Pixel-Theory aesthetic: circular radar bezel, cardinal points, heading chevron, elevation badge).
-/// Multi-Benefit Synergy: Tracks surface biomes, subterranean 3-tier cavern sonar, and Fog-of-War discovery state.
+/// Multi-Benefit Synergy: Tracks surface biomes, subterranean 3-tier cavern sonar, Fog-of-War discovery state,
+/// and civilizational territorial skirmishes / diplomacy radar.
 /// </summary>
 public partial class MiniMapHudNode2D : Control
 {
@@ -19,6 +24,20 @@ public partial class MiniMapHudNode2D : Control
     private readonly int[] _zoomRadii = new[] { 32, 64, 128 };
     private int _zoomIndex = 1; // Default 64m radius
     private readonly Vector2[] _arrowPolygon = new Vector2[4];
+    private readonly Vector2[] _panelPolygon = new Vector2[4];
+
+    // Diplomacy Radar & Territorial Skirmishes (0-allocation steady state)
+    private readonly List<DiplomacyRadarBeacon> _beacons = new(16);
+    private readonly RadarProjectedBlip[] _projectedBlips = new RadarProjectedBlip[16];
+    private int _projectedBlipCount;
+    private readonly HistoricalCivilizationRecord[] _civilizations = new HistoricalCivilizationRecord[4];
+    private int _civCount;
+    private bool _hasDiplomacyData;
+    private byte _dominantCivId;
+    private float _borderFriction;
+    private string _territoryName = "Wilderness Frontier";
+
+    public bool IsDiplomacyOverlayEnabled { get; set; } = true;
 
     private GeologicalStratigraphyGenerator? _stratigraphy;
     private DfCavernStratigraphyGenerator? _cavernGen;
@@ -51,14 +70,64 @@ public partial class MiniMapHudNode2D : Control
         OffsetLeft = -176.0f;
         OffsetRight = -16.0f;
         OffsetTop = 16.0f;
-        OffsetBottom = 212.0f;
+        OffsetBottom = 224.0f;
 
-        CustomMinimumSize = new Vector2(160.0f, 196.0f);
+        CustomMinimumSize = new Vector2(160.0f, 208.0f);
         MouseFilter = MouseFilterEnum.Ignore;
 
         _radarBytes = new byte[Resolution * Resolution * 4];
         _radarImage = Image.CreateFromData(Resolution, Resolution, false, Image.Format.Rgba8, _radarBytes);
         _radarTexture = ImageTexture.CreateFromImage(_radarImage);
+    }
+
+    /// <summary>
+    /// Configures diplomacy beacons from the procedural historical chronicle generator and historical ledger.
+    /// </summary>
+    public void ConfigureDiplomacyRadar(
+        ReadOnlySpan<HistoricalCivilizationRecord> civs,
+        ReadOnlySpan<NecromancerSpireRecord> spires,
+        HistoricalLedger? ledger = null)
+    {
+        _beacons.Clear();
+        _civCount = Math.Min(civs.Length, _civilizations.Length);
+        for (int i = 0; i < _civCount; i++)
+        {
+            _civilizations[i] = civs[i];
+            _beacons.Add(new DiplomacyRadarBeacon(
+                RadarBeaconKind.CivilizationCapital,
+                (byte)civs[i].CivilizationId,
+                civs[i].CapitalX, civs[i].CapitalY, civs[i].CapitalZ,
+                civs[i].Name));
+        }
+
+        for (int i = 0; i < spires.Length; i++)
+        {
+            _beacons.Add(new DiplomacyRadarBeacon(
+                RadarBeaconKind.NecromancerSpire,
+                5, // Necromancer Coven
+                spires[i].LocationX, spires[i].LocationY, spires[i].LocationZ,
+                spires[i].TowerName));
+        }
+
+        // Ingest frontier battlefields from world history
+        if (ledger != null)
+        {
+            for (int i = 0; i < ledger.Count && _beacons.Count < 16; i++)
+            {
+                ref readonly var evt = ref ledger.GetEvent(i);
+                if (evt.EventType == HistoricalEventType.FieldBattle)
+                {
+                    _beacons.Add(new DiplomacyRadarBeacon(
+                        RadarBeaconKind.FrontierBattlefield,
+                        (byte)evt.PrimaryEntityId,
+                        evt.LocationX, evt.LocationY, evt.LocationZ,
+                        new FixedString64("Frontier Battle")));
+                }
+            }
+        }
+
+        _hasDiplomacyData = true;
+        QueueRedraw();
     }
 
     /// <summary>
@@ -119,6 +188,20 @@ public partial class MiniMapHudNode2D : Control
             _radarTexture.Update(_radarImage);
         }
 
+        if (_hasDiplomacyData)
+        {
+            DiplomacyRadarProjector.ProjectBeacons(
+                _playerWorldX, _playerWorldZ, RadiusMeters,
+                CollectionsMarshal.AsSpan(_beacons),
+                _projectedBlips.AsSpan(),
+                out _projectedBlipCount);
+
+            DiplomacyRadarProjector.EvaluateTerritorialSovereignty(
+                _playerWorldX, _playerWorldZ,
+                _civilizations.AsSpan(0, _civCount),
+                out _dominantCivId, out _borderFriction, out _territoryName);
+        }
+
         QueueRedraw();
     }
 
@@ -153,6 +236,12 @@ public partial class MiniMapHudNode2D : Control
             else if (keyEvent.Keycode == Key.N)
             {
                 CycleZoom();
+                GetViewport().SetInputAsHandled();
+            }
+            else if (keyEvent.Keycode == Key.B)
+            {
+                IsDiplomacyOverlayEnabled = !IsDiplomacyOverlayEnabled;
+                QueueRedraw();
                 GetViewport().SetInputAsHandled();
             }
         }
@@ -199,7 +288,54 @@ public partial class MiniMapHudNode2D : Control
         // East (+X) -> Right
         DrawString(font, new Vector2(center.X + radius - 10f, center.Y + 4f), "E", HorizontalAlignment.Center, -1, fontSize, new Color(0.80f, 0.85f, 0.90f));
 
-        // 5. Player Heading Chevron Arrow (Centered, pointing along camera yaw, 0-alloc array)
+        // 5. Civilizational Diplomacy & Territorial Skirmish Radar Overlay
+        if (IsDiplomacyOverlayEnabled && _hasDiplomacyData)
+        {
+            // If near frontier skirmish zone, display pulsing alert border
+            if (_borderFriction > 0.45f)
+            {
+                Color skirmishAlert = new Color(0.95f, 0.35f, 0.15f, 0.85f);
+                DrawArc(center, radius + 2.0f, 0f, Mathf.Tau, 32, skirmishAlert, 2.0f);
+            }
+
+            for (int i = 0; i < _projectedBlipCount; i++)
+            {
+                ref readonly var blip = ref _projectedBlips[i];
+
+                float blipR = blip.IsPerimeter ? (radius - 2.5f) : (blip.DistanceMeters / RadiusMeters) * (radius - 4.0f);
+                Vector2 blipPos = new(center.X + (blip.NormalizedX * blipR), center.Y + (blip.NormalizedY * blipR));
+
+                Color blipColor = blip.CivId switch
+                {
+                    1 => new Color(1.0f, 0.78f, 0.20f),  // Dwarven Gold
+                    2 => new Color(0.20f, 0.88f, 0.40f),  // Elven Emerald
+                    3 => new Color(0.35f, 0.70f, 1.0f),   // Human Azure
+                    4 => new Color(0.95f, 0.25f, 0.20f),  // Goblin Crimson
+                    _ => new Color(0.85f, 0.35f, 0.95f)   // Necromancer Violet
+                };
+
+                if (blip.Kind == RadarBeaconKind.FrontierBattlefield)
+                {
+                    DrawCircle(blipPos, 3.5f, new Color(1.0f, 0.35f, 0.15f, 0.95f));
+                    DrawCircle(blipPos, 1.5f, new Color(1.0f, 1.0f, 1.0f, 1.0f));
+                }
+                else if (blip.Kind == RadarBeaconKind.NecromancerSpire)
+                {
+                    DrawCircle(blipPos, 4.0f, new Color(0.85f, 0.35f, 0.95f, 0.95f));
+                    DrawCircle(blipPos, 2.0f, new Color(0.12f, 0.05f, 0.20f, 1.0f));
+                    DrawString(font, blipPos + new Vector2(4f, 3f), "S", HorizontalAlignment.Left, -1, 8, blipColor);
+                }
+                else
+                {
+                    DrawCircle(blipPos, 3.5f, blipColor);
+                    DrawCircle(blipPos, 1.5f, new Color(0.08f, 0.12f, 0.18f, 0.95f));
+                    string glyph = blip.CivId switch { 1 => "D", 2 => "E", 3 => "H", 4 => "G", _ => "?" };
+                    DrawString(font, blipPos + new Vector2(4f, 3f), glyph, HorizontalAlignment.Left, -1, 8, blipColor);
+                }
+            }
+        }
+
+        // 6. Player Heading Chevron Arrow (Centered, pointing along camera yaw, 0-alloc array)
         float headingAngle = _cameraYawRad;
         Vector2 dir = new(Mathf.Sin(headingAngle), -Mathf.Cos(headingAngle));
         Vector2 normal = new(-dir.Y, dir.X);
@@ -212,17 +348,28 @@ public partial class MiniMapHudNode2D : Control
         DrawColoredPolygon(_arrowPolygon, new Color(1.0f, 0.82f, 0.18f, 0.95f));
         DrawCircle(center, 2.0f, new Color(1.0f, 1.0f, 1.0f, 1.0f));
 
-        // 6. Tactical Coordinate, Mode & Fog-of-War Badge Panel
-        DrawRect(new Rect2(6.0f, 145.0f, 148.0f, 44.0f), new Color(0.08f, 0.12f, 0.18f, 0.88f));
+        // 7. Tactical Coordinate, Mode & Diplomacy Badge Panel
+        _panelPolygon[0] = new Vector2(6.0f, 145.0f);
+        _panelPolygon[1] = new Vector2(154.0f, 145.0f);
+        _panelPolygon[2] = new Vector2(154.0f, 203.0f);
+        _panelPolygon[3] = new Vector2(6.0f, 203.0f);
+        DrawColoredPolygon(_panelPolygon, new Color(0.08f, 0.12f, 0.18f, 0.88f));
 
         string coordText = $"X:{_playerWorldX} Z:{_playerWorldZ} | Y:{_playerWorldY}m";
         DrawString(font, new Vector2(12.0f, 157.0f), coordText, HorizontalAlignment.Left, -1, 9, new Color(0.90f, 0.95f, 1.0f));
 
-        string modeLabel = _isSubterraneanMode ? "Sonar: Cavern" : "Topo: Surface";
-        string fowText = $"{modeLabel} ({_exploredPercentage:F0}% FoW)";
-        DrawString(font, new Vector2(12.0f, 170.0f), fowText, HorizontalAlignment.Left, -1, 9, bezelBorderColor);
+        string territoryLine = IsDiplomacyOverlayEnabled && _hasDiplomacyData
+            ? _territoryName
+            : (_isSubterraneanMode ? "Sonar: Cavern" : "Topo: Surface");
+        Color territoryColor = _borderFriction > 0.45f
+            ? new Color(1.0f, 0.40f, 0.20f)
+            : bezelBorderColor;
+        DrawString(font, new Vector2(12.0f, 170.0f), territoryLine, HorizontalAlignment.Left, -1, 8, territoryColor);
 
-        string zoomText = $"R:{RadiusMeters}m [N] | [M: Toggle]";
-        DrawString(font, new Vector2(12.0f, 183.0f), zoomText, HorizontalAlignment.Left, -1, 9, new Color(0.58f, 0.72f, 0.86f));
+        string fowText = $"{_exploredPercentage:F0}% FoW | {(_borderFriction > 0.45f ? "⚡ SKIRMISH" : "PEACE")}";
+        DrawString(font, new Vector2(12.0f, 183.0f), fowText, HorizontalAlignment.Left, -1, 8, new Color(0.70f, 0.80f, 0.90f));
+
+        string zoomText = $"R:{RadiusMeters}m [N] | [B: Dipl]";
+        DrawString(font, new Vector2(12.0f, 196.0f), zoomText, HorizontalAlignment.Left, -1, 8, new Color(0.58f, 0.72f, 0.86f));
     }
 }

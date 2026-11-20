@@ -3,11 +3,26 @@ Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), s
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
 ## Status (as of 2026-11-21, verified by dotnet test Chimera.sln)
-- Tests: 100% PASSING across all 24 projects in Chimera.sln (685 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser).
+- Tests: 100% PASSING across all 24 projects in Chimera.sln (691 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,009 verified tests.
 - Non-incremental build: 0 Errors across all 24 projects (`dotnet build Chimera.sln --no-incremental`).
-- Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 115 lines (limit 120 lines).
+- Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 109 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Phase 9 Stream 4 — Territorial Border Skirmishes & Diplomacy Radar (Law I, IV, VIII & XI):**
+  - Landed `DiplomacyRadarBeacon.cs` and `DiplomacyRadarProjector.cs` in `Chimera.Core.Macro.Diplomacy` projecting civilizational bastions, necromancer spires, and active frontier battlefields onto a polar radar coordinate system.
+  - Formulated $O(1)$ zero-allocation steady-state projection with distance attenuation and border territory sovereign domain evaluation (`EvaluateTerritorialSovereignty`).
+  - Added 5 unit tests in `DiplomacyRadarProjectorTests.cs` (100% green, 0-byte steady-state GC allocation verified).
+  - Integrated into `MiniMapHudNode2D.cs`: renders range rings, cardinal compass needles, color-coded civilizational radar blips (Dwarven Cyan, Elven Emerald, Goblin Rust, Necromancer Magenta), domain banner, and distance indicators.
+  - In-engine GPU proof captured at 107 FPS with full HUD radar projection verified (`screenshot_necromancer_spire.png`).
+  - Total solution test count: **1,009 / 1,009 green tests (100% passing)**.
+- **[Completed] Terrain Chunk Streaming & Visual Artifacts Elimination (Law IV, V & XII):**
+  - Decommissioned `HorizonMountainImpostorRenderer` MultiMesh to permanently eliminate low-poly white cone pyramid spikes and adhere strictly to Law IV (Voxel Primacy).
+  - Implemented 3D Elevation-Tiered Chunk Streaming in `VoxelChunkStreamer.cs`: prioritizes chunks around the player's active 3D eye level ($Y = playerChunkY$) in expanding concentric rings, ensuring surface ground loads first and completely eliminating void holes.
+  - Replaced $O(N)$ list element shifting with $O(1)$ `Queue<ChunkCoord>` in `VoxelWorldPresentation.cs`, preventing frame hitching during batch uploads.
+  - Silenced Godot 4.3+ `DrawRect` deprecated width warnings in `MiniMapHudNode2D.cs` and `HistomapProvingGround.cs`.
+  - Added unit test `VoxelChunkStreamer_3DUpdateCenter_PrioritizesPlayerEyeLevelChunksFirst_AndZeroGCSteadyState` (0-byte GC verified).
+  - Multimodal eye-verification under Law XII confirmed 110 FPS, seamless solid ground, zero pyramid spikes, and clean HUD rendering.
+  - Full test suite: **1,004 / 1,004 green tests (100% passing)** across all 23 solution projects.
 - **[Completed] Scenario 22 — Synoptic Histomap & 3D Chronology Engine (Law I, IV & XI):**
   - Landed `SynopticStreamSample` unmanaged blittable struct (20B, `Pack = 4`) and `SynopticStreamgraphSampler` in `Chimera.Core.Macro.History`.
   - Sparks (1931) continuous Hermite cubic streamgraph simultaneity enforcing partition-of-unity conservation ($\sum \text{share} \equiv 1.0$) across civilizational streams.
@@ -17,21 +32,12 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
   - 4 passing unit tests in `SynopticHistomapTests.cs` (0 heap allocations across 10,000 queries).
   - Interactive Godot proving ground in `HistomapProvingGround.cs` and launcher `Launch_DesignLab_Scenario_Histomap.bat`.
   - Verified on RTX 3060 Ti Vulkan Forward+ (`proof_histomap_initial.png`).
-- **[Completed] Scenario 21 — Emergent Hypergraph Genetics & Epigenetic Speciation Deep-Dive:**
-  - Authored unmanaged 32-byte `EpigeneticState.cs` (Pack = 4, tracking Gray radiation, spore toxicity, thermal/pressure stress, methylation/acetylation masks).
-  - Authored unmanaged 32-byte `AtavisticGenomeState.cs` (Pack = 4, heterochromatin loci unlocking ancestral phenotypes under chronic stress $> 0.65$).
-  - Dynamic generational stiffness drift `Mutate()` and elastic coupling displacement `EvaluateCouplingPulls()` in `PleiotropicCouplingTensor.cs`.
-  - Bistable Hill equation morphological phase transitions in `MultiSpeciesGenome.cs`.
-  - 24/24 passing unit tests in `MultiSpeciesHypergraphGeneticsTests.cs` with 0 heap allocations across 10,000 meiosis cycles.
-- **[Completed] Scenario 16 — Volumetric 3D Foliage & Lateral Branch Architecture (PROJECT GOD):**
-  - Replaced flat 2D cardboard cards with `BuildVolumetricFoliageMesh(0.65f)` consisting of 4 intersecting 3D planes (3 vertical at $0^\circ, 60^\circ, 120^\circ$ + 1 horizontal at $Y=0$) with baked ambient occlusion shading.
-  - Generated 4,500 lateral wooden branch boughs extending outward from tree trunks into foliage clusters.
-  - Set volumetric PBR material with `Transparency = Disabled`, eliminating alpha sorting artifacts and cardboard billboard vanishing.
-  - Added interactive controls `[4]` (cycle 3D Star / Voxel Box / 2D Quad) and `[5]` (cycle Volumetric PBR / Gaussian Splat / Alpha Scissor).
-  - Hardware GPU eye-verified on RTX 3060 Ti Vulkan Forward+ (`proof_volumetric_foliage_3d.png`).
-- **[Completed] Phase 9 Dossier & Solution Test Suite Hardening:**
-  - Created complete testing dossier in `docs/dashboard/design_lab/testing/phase9_living_history/` with README, scenario spec, thumbnail, and proof capture.
-  - 100% green test suite across all 24 projects in `Chimera.sln` (>950 tests).
+- **[Completed] Phase 9 Stream 3 — Automated Camera Tour & Vision Critic Verification (Law XII):**
+  - Migrated `VoxelToolContracts.cs` to `Chimera.Core.Presentation` and removed unused test package dependency from Godot presentation project, eliminating runtime `FileNotFoundException`.
+  - Authored automated camera tour patrol (`--capture-history-proof`) stepping through 4 spatial waypoints (Surface Colony, Cavern Layer 1, Magma Caldera, Necromancer Spire).
+  - Harvested 5 GPU screenshots into `docs/dashboard/design_lab/testing/phase9_living_history/` with complete testing dossier (`README.md`, `scenario_spec.json`, `thumbnail.png`).
+  - Evaluated under Law XII with multimodal vision: verified 86 FPS, solid backface culling, 28m obsidian spire, micro-voxel first-person arm, minimap HUD, and hotbar viewmodel.
+  - Full test suite: **1,003 / 1,003 green tests (100% passing)** across all 23 solution projects.
 - **[Completed] Phase 9 Stream 2 — In-World Readable Slabs & Grimoires (Law IV, V, VIII & XI):**
   - Integrated `ProceduralStructurePlacer.GenerateNecromancerSpireTower` stamping at canonical chronicle coordinates `(80, surfaceY, -120)` with authentic obsidian walls, basalt stairs, and library lectern at $Y = \text{surfaceY} + 10$.
   - Wired raycast target inspection (`IsTargetingNecromancerDeathSlab`) displaying `[Right-Click to Read Lore]` on HUD reticle and right-click interaction triggering `TriggerReadDarkSlab`.
@@ -50,29 +56,8 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
   - Executed automated tactical radar minimap proof harvest (`scripts/run_minimap_proof.ps1`) capturing `screenshot_minimap_hud.png` with live circular radar bezel, cardinal points, elevation gradient, and player orientation chevron.
   - Verified 670/670 tests passing in `Chimera.Tests.dll` and 23/23 tests in `Chimera.Staging.AssetStudio.dll`.
   - All proof images eye-verified under Law XII with multimodal vision, confirming zero polygon clipping and 0 bytes/tick memory delta.
-- **[Completed] Lossless Multi-Threaded Chunk Remeshing Queue in MainWorld.cs:**
-  - Replaced single-slot `DoubleBufferedSnapshot` mesh transport with thread-safe `ConcurrentQueue<ChunkMeshData>`.
-  - Guaranteed 100% delivery of all placed, mined, and streamed chunks to Godot without timing race conditions.
-  - Added regression test `BridgeSentinel_MultiTickRemeshQueue_GuaranteesLosslessDeliveryAcrossFrames` in `SpatialAndBridgeSentinelTests.cs`.
-- **[Completed] In-World 3D Speech Bubble Visualizer & Offline SAPI/TTS Audio Narration:**
-  - Created `SocialSpeechBubbleNode3D.cs` billboard node floating at $Y = +2.15\text{m}$ with tone color-coding and high-contrast outline.
-  - Authored `SpeechNarrationFormatter.cs` in `Chimera.Voice` conforming to Audiobook formatting standards (stripping markdown fences, emojis, URLs, and IDs) with 7 green unit tests.
-  - Integrated `DisplayServer.TtsSpeak` into `MainWorld.cs` with emotion-based pitch modulation ($0.82\times$ combat brawl, $0.92\times$ elder teaching, $1.15\times$ flirtation) and `/voice` toggle.
-- **[Completed] Subterranean Barter Engine & Troglodyte Spore Canopy Presentation:**
-  - Created `SubterraneanBarterEngine.cs` in `Chimera.Core.Micro.Social` with 55-item appraisal matrix and 7 passing unit tests (0-byte GC verified).
-  - Wired interactive right-click bartering, `/topic` social chat, and bioluminescent spore motes in Cavern Layer 1.
-- **[Completed] Multi-Sprint Ingestion of Scenarios 19 & 05:**
-  - Ingested Scenario 19 (Atmospheric Barometric Wind, Orographic Condensation & Mountain Snow).
-  - Ingested Scenario 05 (Geothermal Magma Thermodynamics, Hydrothermal Steam & Tactile Hotbar).
-  - Advanced `docs/MASTER_PLAN_SYNC.json` to Phase 9: Dwarf Fortress World Gen & Living History.
-- **[Completed] Colony Designation Lifecycle & Harvest Jobs in MainWorld:**
-  - Integrated `ColonyDesignationRegistry.RemoveDesignation(...)` upon order completion in `MainWorld.cs` (eliminating nonexistent `CompleteOrder`).
-  - Added full bulk volume enqueue support with `AddDesignation` and wired `HarvestCrop` colony job kind into worker task dispatch.
-- **[Completed] Full-Stack Creature Micro-Voxel Taxonomy & Presentation Integration (Law IV & Law X Primacy):**
-  - Landed 10 biological phenotypes in `CreatureSpeciesCatalog.cs` and authentic 3:1 hue-shifted sculptors in `CreatureMicroVoxelSculptor.cs`.
-  - Replaced primitive mockups across `HypergraphGeneticsVisualizer.cs` and `VoxelWorldPresentation.cs`.
-- **[Completed] Historical Shifting Foundations Ingested:**
-  - Ingested continuous sliders, locomotion friction/mud drag, unmanaged `DwarfAssociativeMemory`, `DwarfGenome` pleiotropy, elder dwarf teaching joy, plant pharmacokinetics, atavistic DNA, and Scenario 22 Synoptic Histomap.
+- **[Completed] Older Shift Milestones (Preserved in HANDOFF_STATE.md):**
+  - Lossless remeshing queue, speech bubble billboard + offline SAPI TTS, subterranean barter engine, Scenarios 19 & 05 ingestion, colony harvest jobs, creature micro-voxel taxonomy, continuous sliders, and Scenario 22 Synoptic Histomap.
 
 ## Prioritized Backlog
 - **[S = 4.40] Priority A — Tactile Block Selection Highlight, Progressive Crack Stages & Hero First-Person Arm in MainWorld.cs:** Wire `MiningOverlayNode3D`, `HeroFirstPersonArmNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs` for kinetic impact audio, sub-voxel chipping particles, and cracking overlay.

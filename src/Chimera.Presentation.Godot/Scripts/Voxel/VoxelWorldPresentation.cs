@@ -21,7 +21,7 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
     private readonly Queue<VoxelChunkNode> _recycledNodes = new();
     private readonly Dictionary<ChunkCoord, ChunkMeshData> _pendingMeshUploads = new();
-    private readonly List<ChunkCoord> _uploadOrder = new();
+    private readonly Queue<ChunkCoord> _uploadQueue = new();
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
@@ -444,7 +444,7 @@ public partial class VoxelWorldPresentation : Node3D
     {
         if (!_pendingMeshUploads.ContainsKey(meshData.Coord))
         {
-            _uploadOrder.Add(meshData.Coord);
+            _uploadQueue.Enqueue(meshData.Coord);
         }
         _pendingMeshUploads[meshData.Coord] = meshData;
     }
@@ -455,14 +455,13 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void ProcessQueuedMeshUploads()
     {
-        if (_uploadOrder.Count == 0) return;
+        if (_uploadQueue.Count == 0) return;
 
         EnsureMaterialLoaded();
         int uploadsThisFrame = 0;
-        while (_uploadOrder.Count > 0 && uploadsThisFrame < MaxGpuUploadsPerFrame)
+        while (_uploadQueue.Count > 0 && uploadsThisFrame < MaxGpuUploadsPerFrame)
         {
-            ChunkCoord coord = _uploadOrder[0];
-            _uploadOrder.RemoveAt(0);
+            ChunkCoord coord = _uploadQueue.Dequeue();
 
             if (_pendingMeshUploads.Remove(coord, out ChunkMeshData? meshData))
             {
@@ -486,7 +485,6 @@ public partial class VoxelWorldPresentation : Node3D
     {
         EnsureMaterialLoaded();
         _pendingMeshUploads.Remove(meshData.Coord);
-        _uploadOrder.Remove(meshData.Coord);
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);
         chunkNode.UpdateMesh(meshData, customTerrainMaterial ?? _terrainMaterial, _fluidMaterial);
         InvalidateSliceCap();
@@ -498,7 +496,6 @@ public partial class VoxelWorldPresentation : Node3D
     public void UnloadChunkMesh(ChunkCoord coord)
     {
         _pendingMeshUploads.Remove(coord);
-        _uploadOrder.Remove(coord);
         if (_chunkNodes.TryGetValue(coord, out VoxelChunkNode? node))
         {
             _chunkNodes.Remove(coord);
@@ -517,7 +514,7 @@ public partial class VoxelWorldPresentation : Node3D
     public override void _ExitTree()
     {
         _pendingMeshUploads.Clear();
-        _uploadOrder.Clear();
+        _uploadQueue.Clear();
         while (_recycledNodes.Count > 0)
         {
             var node = _recycledNodes.Dequeue();

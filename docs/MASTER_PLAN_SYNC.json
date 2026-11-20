@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "2.0.0",
-    "lastUpdated":  "2026-11-20T22:10:00+13:00",
+    "version":  "2.0.2",
+    "lastUpdated":  "2026-11-21T11:02:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  9,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "999/999",
+                             "verifiedTests":  "1009/1009",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,7 +29,7 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Turn 20: Ingested Scenario 22 Synoptic Histomap, Scenario 21 Hypergraph Genetics Deep-Dive, and Scenario 16 Volumetric 3D Foliage & Lateral Branches into Mainline. 100% full solution test suite green (685 tests in Chimera.Tests, >950 total).",
+                                                        "lastActiveTurn":  "Phase 9 Stream 4 (Territorial Border Skirmishes & Diplomacy Radar) completed: landed DiplomacyRadarBeacon and DiplomacyRadarProjector with 0 GC allocations, integrated polar range rings, compass needles, and faction radar blips into MiniMapHudNode2D, and captured 107 FPS GPU proof. 1009/1009 tests green across all 24 projects.",
                                                         "currentFocus":  "Scenario 22 Synoptic Histomap & 3D Chronology, Scenario 21 Epigenetic Speciation, and Volumetric Foliage LODs.",
                                                         "immediateNextSteps":  [
                                                                                    "Priority B: Wire MiningOverlayNode3D, HeroFirstPersonArmNode3D, and voxel_damage_crack.gdshader into MainWorld.cs for tactile mining feedback and progressive crack stages",

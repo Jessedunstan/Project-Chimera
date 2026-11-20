@@ -36,9 +36,9 @@
     },
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
-      "status": "Active & Verified (Full Solution Green)",
-      "currentFocus": "Turn 20: Ingested Scenario 22 Synoptic Histomap, Scenario 21 Epigenetic Speciation, and Scenario 16 Volumetric 3D Foliage into Mainline. 685/685 tests in Chimera.Tests, >950 total.",
-      "activeFiles": ["src/Chimera.Core/Macro/History/SynopticStreamgraphSampler.cs", "src/Staging/HypergraphGenetics/EpigeneticState.cs", "HANDOFF_STATE.md", "docs/MASTER_PLAN_SYNC.json"]
+      "status": "Active & Verified (1009/1009 tests green)",
+      "currentFocus": "Phase 9 Stream 4 (Territorial Border Skirmishes & Diplomacy Radar) complete: landed polar range rings, compass needles, and faction radar blips on MiniMapHudNode2D; 3D elevation chunk streaming, 107 FPS verified.",
+      "activeFiles": ["src/Chimera.Core/Voxels/VoxelChunkStreamer.cs", "src/Chimera.Core/Macro/Diplomacy/DiplomacyRadarProjector.cs", "src/Chimera.Presentation.Godot/Scripts/UI/MiniMapHudNode2D.cs"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",

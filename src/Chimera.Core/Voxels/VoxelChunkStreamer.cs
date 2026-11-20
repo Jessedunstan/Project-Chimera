@@ -33,6 +33,7 @@ public sealed class VoxelChunkStreamer
     private readonly List<ChunkCoord> _pendingLoadList;
     private readonly Dictionary<ChunkCoord, LandmarkChunkEntry> _landmarkLookup;
     private readonly List<ChunkCoord> _prewarmList;
+    private readonly Comparison<ChunkCoord> _loadDistanceComparison;
     private int _pendingLoadIndex;
     private int _prewarmIndex;
 
@@ -88,22 +89,48 @@ public sealed class VoxelChunkStreamer
         _pendingLoadList = new List<ChunkCoord>(_sortedOffsets.Length);
         _landmarkLookup = new Dictionary<ChunkCoord, LandmarkChunkEntry>(64);
         _prewarmList = new List<ChunkCoord>(64);
+
+        _loadDistanceComparison = (a, b) =>
+        {
+            int dxa = a.X - CurrentCenter.X;
+            int dza = a.Z - CurrentCenter.Z;
+            int dya = a.Y - CurrentCenter.Y;
+            int da = (dxa * dxa) + (dza * dza) + (dya * dya * 3);
+
+            int dxb = b.X - CurrentCenter.X;
+            int dzb = b.Z - CurrentCenter.Z;
+            int dyb = b.Y - CurrentCenter.Y;
+            int db = (dxb * dxb) + (dzb * dzb) + (dyb * dyb * 3);
+
+            return da.CompareTo(db);
+        };
     }
 
     /// <summary>
-    /// Evaluates player/camera position in chunk coordinates.
+    /// Evaluates player/camera position in 3D chunk coordinates.
     /// Re-evaluates loading rings whenever the center chunk changes with zero GC allocations.
+    /// Prioritizes surface/eye-level chunks around playerChunkY for zero void-hole terrain continuity.
     /// </summary>
-    public void UpdateCenter(int playerChunkX, int playerChunkZ, int minChunkY = -4, int maxChunkY = 4)
+    public void UpdateCenter(int playerChunkX, int playerChunkY, int playerChunkZ, int minChunkY = -6, int maxChunkY = 14)
     {
-        var newCenter = new ChunkCoord(playerChunkX, 0, playerChunkZ);
-        if (newCenter.X == CurrentCenter.X && newCenter.Z == CurrentCenter.Z)
+        var newCenter = new ChunkCoord(playerChunkX, playerChunkY, playerChunkZ);
+        if (newCenter.X == CurrentCenter.X && newCenter.Y == CurrentCenter.Y && newCenter.Z == CurrentCenter.Z)
         {
             return;
         }
 
         CurrentCenter = newCenter;
         RebuildQueues(minChunkY, maxChunkY);
+    }
+
+    /// <summary>
+    /// Evaluates player/camera position in chunk coordinates.
+    /// Re-evaluates loading rings whenever the center chunk changes with zero GC allocations.
+    /// Defaults vertical eye-level focus to standard surface elevation (chunk Y = 3).
+    /// </summary>
+    public void UpdateCenter(int playerChunkX, int playerChunkZ, int minChunkY = -4, int maxChunkY = 4)
+    {
+        UpdateCenter(playerChunkX, 3, playerChunkZ, minChunkY, maxChunkY);
     }
 
     /// <summary>
@@ -127,7 +154,7 @@ public sealed class VoxelChunkStreamer
             }
         }
 
-        // 2. Populate pending load list in pre-sorted distance order (nearest first)
+        // 2. Populate pending load list in distance order (nearest to player 3D eye-level first)
         _pendingLoadList.Clear();
         _pendingLoadIndex = 0;
 
@@ -145,6 +172,8 @@ public sealed class VoxelChunkStreamer
                 _pendingLoadList.Add(coord);
             }
         }
+
+        _pendingLoadList.Sort(_loadDistanceComparison);
 
         // 3. Populate predictive pre-warm list for high-relief landmarks within anticipatory distance
         _prewarmList.Clear();
