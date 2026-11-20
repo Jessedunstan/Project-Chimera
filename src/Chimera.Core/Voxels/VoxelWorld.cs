@@ -635,6 +635,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
         _dirtyScratch.Sort(DirtyOrderComparison);
 
+        int remeshedCount = 0;
         for (int i = 0; i < _dirtyScratch.Count; i++)
         {
             ChunkCoord coord = _dirtyScratch[i];
@@ -644,6 +645,14 @@ public sealed class VoxelWorld : IVoxelVolume
             {
                 if (!_chunks.TryGetValue(coord, out chunk))
                 {
+                    continue;
+                }
+
+                if (fogOfWar != null && !fogOfWar.ShouldMeshChunk(coord))
+                {
+                    // 100% Undiscovered subterranean chunk: skip greedy meshing and GPU upload.
+                    // When Line-of-Sight reaches this chunk, DrainNewlyDiscoveredChunks marks it dirty on demand.
+                    chunk.IsDirty = false;
                     continue;
                 }
 
@@ -665,11 +674,11 @@ public sealed class VoxelWorld : IVoxelVolume
             mesher.GenerateMesh(chunk, mesh, neighborhood);
             chunk.IsDirty = false;
             output.Add(mesh);
+            remeshedCount++;
         }
 
-        int count = _dirtyScratch.Count;
         _dirtyScratch.Clear();
-        return count;
+        return remeshedCount;
     }
 
     /// <summary>Marks a chunk dirty if it is currently resident in the world.</summary>

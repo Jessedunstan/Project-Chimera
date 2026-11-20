@@ -184,4 +184,40 @@ public class VoxelWorldTests
             Assert.Equal(meshesA[i].IndexCount, meshesB[i].IndexCount);
         }
     }
+
+    [Fact]
+    public void VoxelWorld_RemeshDirty_WithFogOfWar_SkipsUndiscoveredChunksUntilRevealed()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+        var fow = new SubterraneanFogOfWarEngine(world, maxRayRadius: 10);
+        var output = new List<ChunkMeshData>();
+
+        // Place a block deep subterranean at (0, -32, 0) in Chunk (0, -2, 0)
+        world.SetVoxel(0, -32, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // Chunk (0, -2, 0) is 100% undiscovered. RemeshDirty with fow should SKIP it!
+        int remeshed = world.RemeshDirty(mesher, output, fow);
+        Assert.Equal(0, remeshed);
+        Assert.Empty(output);
+
+        // Now hero sight reaches near the block, discovering it
+        fow.SetHeroSight(0, -30, 0, radius: 8);
+        fow.UpdateLineOfSight();
+
+        // Drain newly discovered chunks and mark them dirty in world
+        var newlyDiscovered = new List<ChunkCoord>();
+        int discoveredCount = fow.DrainNewlyDiscoveredChunks(newlyDiscovered);
+        Assert.True(discoveredCount > 0);
+        for (int i = 0; i < newlyDiscovered.Count; i++)
+        {
+            world.MarkChunkDirty(newlyDiscovered[i]);
+        }
+
+        // Now RemeshDirty with fow meshes the newly revealed chunk!
+        output.Clear();
+        remeshed = world.RemeshDirty(mesher, output, fow);
+        Assert.True(remeshed >= 1);
+        Assert.Contains(output, m => m.Coord == new ChunkCoord(0, -2, 0));
+    }
 }
