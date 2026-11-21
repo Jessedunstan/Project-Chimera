@@ -81,6 +81,23 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
+    /// Checks whether the voxel column directly above (wx, wy, wz) contains a solid voxel within maxScanDistance blocks.
+    /// Returns true if shielded by an overhead cave roof, canopy, or engineered shelter ceiling; false if open to sky.
+    /// Zero heap allocations.
+    /// </summary>
+    public bool IsUnderSolidRoof(int wx, int wy, int wz, int maxScanDistance = 32)
+    {
+        for (int dy = 1; dy <= maxScanDistance; dy++)
+        {
+            if (GetVoxel(wx, wy + dy, wz).IsSolid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Writes a voxel at WORLD coordinates. Creates the owning chunk on demand (except when writing Air into an
     /// unloaded chunk, which is a no-op). Returns true if the stored voxel actually changed.
     /// </summary>

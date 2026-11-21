@@ -102,9 +102,16 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureHotbarProof;
     private bool _autoCaptureMatrixRelayProof;
     private bool _autoCaptureHistoryTourProof;
+    private bool _autoCaptureContainerProof;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
     private MiniMapHudNode2D _miniMapHud = null!;
+    private ContainerStorageMenu _containerStorageMenu = null!;
+    private SimItemContainer? _shelterStorageCrate;
+    private SimItemContainer? _heroBackpack;
+    private ColonyExplorationBitmask? _colonyExploration;
+    private readonly UnitVisionCircle[] _activeVisionCircles = new UnitVisionCircle[8];
+    private int _activeVisionCircleCount;
     private TactileHotbarHud _tactileHotbarHud = null!;
     private int _autoCaptureFrameCountdown = 120;
 
@@ -319,6 +326,7 @@ public partial class MainWorld : Node3D
     private bool _lastHeroInFluid;
     private bool _lastHeroInMagma;
     private WorldEnvironment? _worldEnvironment;
+    private DirectionalLight3D? _sunLight;
 
     // Game Mash Multi-Block Box Drag Designation (main.ts line 6758)
     private struct DragStartVoxel
@@ -427,11 +435,49 @@ public partial class MainWorld : Node3D
         _streamingCenterChunkY = spawnChunkY;
         _streamingCenterChunkZ = spawnChunkZ;
 
+        _colonyExploration = new ColonyExplorationBitmask(playerBaseX, playerBaseZ, 256, 256);
+        _miniMapHud?.ConfigureColonyExploration(_colonyExploration);
+
         // 2. Construct Physical Voxel Shelter & Generate Baseline Terrain Chunks centered around (spawnChunkX, spawnChunkZ)
         int shelterX = playerBaseX + 6;
         int shelterZ = playerBaseZ + 6;
         int shelterY = _stratigraphy.GetSurfaceElevation(shelterX, shelterZ);
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
+
+        // 2a. Physical Colony Storage Crate & Hero Expedition Backpack (Law I, IV, VIII, IX & X)
+        int crateX = shelterX + 1;
+        int crateY = shelterY + 1;
+        int crateZ = shelterZ + 3;
+        _shelterStorageCrate = new SimItemContainer(
+            containerId: 501,
+            name: new FixedString64("Colony Oak Storage Crate"),
+            capacity: 18,
+            maxWeightKg: 200.0f,
+            voxelX: crateX,
+            voxelY: crateY,
+            voxelZ: crateZ);
+
+        // Pre-populate shelter crate with initial colonial survival supplies
+        var initialAxe = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.SteelBattleaxe, quality: SimItemQuality.Fine);
+        _shelterStorageCrate.TryInsertItem(ref initialAxe, out _);
+        var initialSpore = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.BioluminescentSporePod, quality: SimItemQuality.Standard);
+        _shelterStorageCrate.TryInsertItem(ref initialSpore, out _);
+        var initialBread = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.HardtackDwarfBread, quality: SimItemQuality.Standard);
+        _shelterStorageCrate.TryInsertItem(ref initialBread, out _);
+        var initialBlock = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.GraniteVoxelBlock, quality: SimItemQuality.Standard);
+        _shelterStorageCrate.TryInsertItem(ref initialBlock, out _);
+
+        // Initialize Hero Backpack
+        _heroBackpack = new SimItemContainer(
+            containerId: 101,
+            name: new FixedString64("Hero Expedition Backpack"),
+            capacity: 18,
+            maxWeightKg: 80.0f);
+
+        var initialTorch = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MinersSafetyTorch, quality: SimItemQuality.Standard);
+        _heroBackpack.TryInsertItem(ref initialTorch, out _);
+        var initialSpade = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ExcavationSpade, quality: SimItemQuality.Standard);
+        _heroBackpack.TryInsertItem(ref initialSpade, out _);
 
         // 2b. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -892,6 +938,15 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated 4-Waypoint Camera Tour & Living History Proof capture active!");
                 break;
             }
+            if (arg == "--capture-container-proof")
+            {
+                _autoCaptureContainerProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated In-World Storage Container proof capture active!");
+                break;
+            }
         }
     }
 
@@ -930,7 +985,7 @@ public partial class MainWorld : Node3D
 
     private void SetupLighting()
     {
-        var sun = new DirectionalLight3D
+        _sunLight = new DirectionalLight3D
         {
             Name = "SunLight",
             RotationDegrees = new Vector3(-45.0f, 40.0f, 0.0f),
@@ -943,7 +998,7 @@ public partial class MainWorld : Node3D
             DirectionalShadowBlendSplits = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
         };
-        AddChild(sun);
+        AddChild(_sunLight);
     }
 
     private GpuParticles3D? _cavernSporeParticles;
@@ -1068,6 +1123,22 @@ public partial class MainWorld : Node3D
         _miniMapHud = new MiniMapHudNode2D();
         _miniMapHud.Initialize(_config.Seed);
         canvas.AddChild(_miniMapHud);
+
+        // 6. In-World Storage Container Menu (Bi-directional item transfer)
+        _containerStorageMenu = new ContainerStorageMenu();
+        _containerStorageMenu.OnContainerClosed += () =>
+        {
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = false;
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+            }
+        };
+        _containerStorageMenu.OnItemTransferred += () =>
+        {
+            _placementAudioPlayer?.Play();
+        };
+        canvas.AddChild(_containerStorageMenu);
 
         AddChild(canvas);
     }
@@ -1927,6 +1998,11 @@ public partial class MainWorld : Node3D
                         if (targetStationVoxel.Material == MaterialId.RockSandstone)
                         {
                             TriggerGrindstoneHoning();
+                            return;
+                        }
+                        if (IsTargetingStorageCrate(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            OpenContainerMenu();
                             return;
                         }
 
@@ -2951,10 +3027,27 @@ public partial class MainWorld : Node3D
             _horizonSkirtRenderer?.UpdateCenter(centerPos);
         }
 
-        // Dynamic Horizon Distance Fog to smoothly blend chunk perimeter into skybox
+        // Dynamic Horizon Distance Fog & Diluvian Storm Atmospheric Density
         if (_worldEnvironment?.Environment != null)
         {
-            if (_cameraController?.Mode == CameraMode.CommanderOrbit)
+            var env = _snapshotBuffer?.Current.Environment;
+            if (env.HasValue && env.Value.LethalCrushingRainActive)
+            {
+                // Violent crushing downpour: dense dark slate storm fog (view distance drops to 18-24m)
+                _worldEnvironment.Environment.FogEnabled = true;
+                _worldEnvironment.Environment.FogLightColor = new Color(0.22f, 0.26f, 0.34f);
+                _worldEnvironment.Environment.FogDensity = 0.038f;
+                _worldEnvironment.Environment.FogSkyAffect = 0.85f;
+            }
+            else if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+            {
+                // Pre-flood accumulation storm: gray overcast fog
+                _worldEnvironment.Environment.FogEnabled = true;
+                _worldEnvironment.Environment.FogLightColor = new Color(0.42f, 0.48f, 0.58f);
+                _worldEnvironment.Environment.FogDensity = 0.012f;
+                _worldEnvironment.Environment.FogSkyAffect = 0.60f;
+            }
+            else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
             {
                 float dist = _cameraController.CommanderDistance;
                 float density = Mathf.Clamp(0.0035f + (dist / 160.0f) * 0.0055f, 0.0030f, 0.0090f);
@@ -3098,39 +3191,107 @@ public partial class MainWorld : Node3D
             else
             {
                 _weatherParticles.Emitting = true;
-                _weatherParticles.Amount = (int)Mathf.Clamp(env.RainIntensity * 2000.0f, 200.0f, 3000.0f);
+                _weatherParticles.Amount = (int)Mathf.Clamp(env.RainIntensity * 2000.0f, 200.0f, 3500.0f);
 
-                switch (pType)
+                if (env.LethalCrushingRainActive)
                 {
-                    case DfPrecipitationType.Snow:
-                        _weatherParticleMaterial.Color = new Color(0.95f, 0.95f, 1.0f, 0.85f);
-                        _weatherParticleMaterial.InitialVelocityMin = 2.0f;
-                        _weatherParticleMaterial.InitialVelocityMax = 5.0f;
-                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -2.5f, 0.0f);
-                        _weatherParticleMaterial.Spread = 25.0f;
-                        break;
-                    case DfPrecipitationType.BloodRain:
-                        _weatherParticleMaterial.Color = new Color(0.85f, 0.08f, 0.08f, 0.75f);
-                        _weatherParticleMaterial.InitialVelocityMin = 18.0f;
-                        _weatherParticleMaterial.InitialVelocityMax = 26.0f;
-                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -9.8f, 0.0f);
-                        _weatherParticleMaterial.Spread = 5.0f;
-                        break;
-                    case DfPrecipitationType.ThrillingSludge:
-                        _weatherParticleMaterial.Color = new Color(0.35f, 0.55f, 0.15f, 0.90f);
-                        _weatherParticleMaterial.InitialVelocityMin = 8.0f;
-                        _weatherParticleMaterial.InitialVelocityMax = 14.0f;
-                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -8.0f, 0.0f);
-                        _weatherParticleMaterial.Spread = 12.0f;
-                        break;
-                    case DfPrecipitationType.Rain:
-                    default:
-                        _weatherParticleMaterial.Color = new Color(0.6f, 0.75f, 1.0f, 0.65f);
-                        _weatherParticleMaterial.InitialVelocityMin = 18.0f;
-                        _weatherParticleMaterial.InitialVelocityMax = 26.0f;
-                        _weatherParticleMaterial.Gravity = new Vector3(0.0f, -9.8f, 0.0f);
-                        _weatherParticleMaterial.Spread = 5.0f;
-                        break;
+                    // Violent crushing downpour squall
+                    _weatherParticleMaterial.Color = new Color(0.48f, 0.62f, 0.85f, 0.85f);
+                    _weatherParticleMaterial.InitialVelocityMin = 32.0f;
+                    _weatherParticleMaterial.InitialVelocityMax = 48.0f;
+                    _weatherParticleMaterial.Gravity = new Vector3(-6.0f, -32.0f, -4.0f);
+                    _weatherParticleMaterial.Spread = 12.0f;
+                }
+                else
+                {
+                    switch (pType)
+                    {
+                        case DfPrecipitationType.Snow:
+                            _weatherParticleMaterial.Color = new Color(0.95f, 0.95f, 1.0f, 0.85f);
+                            _weatherParticleMaterial.InitialVelocityMin = 2.0f;
+                            _weatherParticleMaterial.InitialVelocityMax = 5.0f;
+                            _weatherParticleMaterial.Gravity = new Vector3(0.0f, -2.5f, 0.0f);
+                            _weatherParticleMaterial.Spread = 25.0f;
+                            break;
+                        case DfPrecipitationType.BloodRain:
+                            _weatherParticleMaterial.Color = new Color(0.85f, 0.08f, 0.08f, 0.75f);
+                            _weatherParticleMaterial.InitialVelocityMin = 18.0f;
+                            _weatherParticleMaterial.InitialVelocityMax = 26.0f;
+                            _weatherParticleMaterial.Gravity = new Vector3(0.0f, -9.8f, 0.0f);
+                            _weatherParticleMaterial.Spread = 5.0f;
+                            break;
+                        case DfPrecipitationType.ThrillingSludge:
+                            _weatherParticleMaterial.Color = new Color(0.35f, 0.55f, 0.15f, 0.90f);
+                            _weatherParticleMaterial.InitialVelocityMin = 8.0f;
+                            _weatherParticleMaterial.InitialVelocityMax = 14.0f;
+                            _weatherParticleMaterial.Gravity = new Vector3(0.0f, -8.0f, 0.0f);
+                            _weatherParticleMaterial.Spread = 12.0f;
+                            break;
+                        case DfPrecipitationType.Rain:
+                        default:
+                            _weatherParticleMaterial.Color = new Color(0.6f, 0.75f, 1.0f, 0.65f);
+                            _weatherParticleMaterial.InitialVelocityMin = 18.0f;
+                            _weatherParticleMaterial.InitialVelocityMax = 26.0f;
+                            _weatherParticleMaterial.Gravity = new Vector3(0.0f, -9.8f, 0.0f);
+                            _weatherParticleMaterial.Spread = 5.0f;
+                            break;
+                    }
+                }
+            }
+        }
+
+        // Dynamic Diluvian Emergency & Hazard Atmospheric Lighting
+        if (_sunLight != null && _hazardCycle != null)
+        {
+            if (_hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+            {
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, 0.10f, 0.08f);
+                _sunLight.LightColor = _sunLight.LightColor.Lerp(new Color(0.38f, 0.44f, 0.54f), 0.08f);
+            }
+            else if (_hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+            {
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, 0.35f, 0.08f);
+                _sunLight.LightColor = _sunLight.LightColor.Lerp(new Color(0.62f, 0.68f, 0.76f), 0.08f);
+            }
+            else if (_hazardCycle.CurrentPhase == RainHazardPhase.PrecycleTremor)
+            {
+                float targetEnergy = 0.95f * (1.0f - _hazardCycle.LightDarkeningFactor * 0.45f);
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, targetEnergy, 0.08f);
+            }
+            else
+            {
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, 0.95f, 0.08f);
+                _sunLight.LightColor = _sunLight.LightColor.Lerp(new Color(1.0f, 0.96f, 0.90f), 0.08f);
+            }
+        }
+
+        // Diluvian Lethal Crush Force & Physical Shelter Enforcement
+        if (_hazardCycle != null && _cameraController != null)
+        {
+            var hPos = _cameraController.HeroPosition;
+            int hx = (int)MathF.Floor(hPos.X);
+            int hy = (int)MathF.Floor(hPos.Y);
+            int hz = (int)MathF.Floor(hPos.Z);
+
+            bool underRoof = _voxelWorld.IsUnderSolidRoof(hx, hy, hz, maxScanDistance: 32);
+            if (!underRoof)
+            {
+                if (_hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+                {
+                    // Camera trauma & violent screen shake from >15,000 N kinetic impact
+                    _cameraController.AddTrauma(0.35f * (float)delta);
+
+                    // Downward kinetic drag pushing the avatar toward the ground
+                    var vel = _heroKinematicBody.Velocity;
+                    _heroKinematicBody.Velocity = new SVector3(vel.X, MathF.Min(vel.Y, -14.0f), vel.Z);
+
+                    // Bodily blunt crush damage onto head and torso
+                    _colonistHealth.InflictDamage(PawnBodyPartIndex.Head, 6.0f * (float)delta);
+                    _colonistHealth.InflictDamage(PawnBodyPartIndex.Torso, 10.0f * (float)delta);
+                }
+                else if (_hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+                {
+                    _cameraController.AddTrauma(0.08f * (float)delta);
                 }
             }
         }
@@ -3383,7 +3544,37 @@ public partial class MainWorld : Node3D
         if (_cameraController != null && _miniMapHud != null)
         {
             float cameraYaw = _cameraController.Camera?.Rotation.Y ?? 0f;
-            _miniMapHud.UpdatePlayerTracking(_cameraController.HeroPosition, cameraYaw);
+            Vector3 heroPos = _cameraController.HeroPosition;
+
+            if (_colonyExploration != null)
+            {
+                _activeVisionCircleCount = 0;
+                // 1. Hero avatar vision circle (16m radius)
+                _activeVisionCircles[_activeVisionCircleCount++] = new UnitVisionCircle(
+                    (int)MathF.Floor(heroPos.X),
+                    (int)MathF.Floor(heroPos.Z),
+                    16,
+                    0);
+
+                // 2. Colonist pawn vision circle (14m radius)
+                if (_creatureAgents != null && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
+                {
+                    _activeVisionCircles[_activeVisionCircleCount++] = new UnitVisionCircle(
+                        (int)MathF.Floor(_creatureAgents[4].Position.X),
+                        (int)MathF.Floor(_creatureAgents[4].Position.Z),
+                        14,
+                        1);
+                }
+
+                // Batch reveal across 2D colony exploration bitmask
+                _colonyExploration.RevealVisionCircles(
+                    _activeVisionCircles.AsSpan(0, _activeVisionCircleCount),
+                    demotePreviousActive: true);
+
+                _miniMapHud.UpdateUnitVisionCircles(_activeVisionCircles.AsSpan(0, _activeVisionCircleCount));
+            }
+
+            _miniMapHud.UpdatePlayerTracking(heroPos, cameraYaw);
         }
 
         if (_autoCaptureFowProof)
@@ -3414,6 +3605,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureHistoryTourProof)
         {
             ProcessMainWorldHistoryTourProofCapture();
+        }
+
+        if (_autoCaptureContainerProof)
+        {
+            ProcessMainWorldContainerProofCapture();
         }
     }
 
@@ -3576,6 +3772,51 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] MiniMap HUD screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldContainerProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 45)
+        {
+            OpenContainerMenu();
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureContainerProofScreenshot("screenshot_container_menu.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            GD.Print("[MainWorld] Automated In-World Container Storage proof capture complete. Quitting.");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void CaptureContainerProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/container_storage"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Container Storage Menu proof screenshot: {targetFile}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Container Storage screenshot error: {ex.Message}");
         }
     }
 
@@ -4158,6 +4399,30 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name} on Grindstone. Mass is now {_hotbarSlots[idx].CurrentGeometry.MassKg:F4} kg (Sharpness: {_hotbarSlots[idx].CurrentGeometry.SharpnessRatio:F2}).");
     }
 
+    private bool IsTargetingStorageCrate(int vx, int vy, int vz)
+    {
+        return _shelterStorageCrate != null &&
+               _shelterStorageCrate.VoxelX == vx &&
+               _shelterStorageCrate.VoxelY == vy &&
+               _shelterStorageCrate.VoxelZ == vz;
+    }
+
+    private void OpenContainerMenu()
+    {
+        if (_containerStorageMenu != null && _shelterStorageCrate != null && _heroBackpack != null)
+        {
+            if (_cameraController != null)
+            {
+                _cameraController.IsMouseCaptured = false;
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            }
+            _containerStorageMenu.Open(_shelterStorageCrate, _heroBackpack);
+            _lastMiningFeedback = $"[CONTAINER] Opened {_shelterStorageCrate.Name} ({_shelterStorageCrate.ItemCount}/{_shelterStorageCrate.Capacity} Slots)";
+            _commandChat?.AddLogMessage($"[color=#66bb6a]📦 Opened {_shelterStorageCrate.Name}[/color] Click items to transfer. [E/Esc] to close.");
+            PlayItemCraftAcousticFeedback("WoodCrateOpen");
+        }
+    }
+
     private bool IsTargetingGearClutch(Vector3 rayOrigin, Vector3 rayDir, float maxDist, out Vector3 clutchPos)
     {
         clutchPos = Vector3.Zero;
@@ -4703,6 +4968,10 @@ public partial class MainWorld : Node3D
             else if (hitVoxel.Material == MaterialId.RockSandstone)
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Sandstone Grindstone [Right-Click to Hone Tool Edge]";
+            }
+            else if (IsTargetingStorageCrate(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Colony Oak Storage Crate [Right-Click to Open Container ({_shelterStorageCrate?.ItemCount ?? 0}/{_shelterStorageCrate?.Capacity ?? 18} Slots)]";
             }
             else
             {

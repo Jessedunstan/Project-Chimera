@@ -220,4 +220,45 @@ public class VoxelWorldTests
         Assert.True(remeshed >= 1);
         Assert.Contains(output, m => m.Coord == new ChunkCoord(0, -2, 0));
     }
+
+    [Fact]
+    public void VoxelWorld_IsUnderSolidRoof_DetectsOverheadCeilingAndOpenSky()
+    {
+        var world = new VoxelWorld();
+
+        // Initially open air column
+        Assert.False(world.IsUnderSolidRoof(10, 60, 10, maxScanDistance: 32));
+
+        // Place a solid block 5 blocks overhead at Y = 65
+        world.SetVoxel(10, 65, 10, Voxel.CreateSolid(MaterialId.WoodOak));
+
+        // Now position (10, 60, 10) is shielded under solid roof
+        Assert.True(world.IsUnderSolidRoof(10, 60, 10, maxScanDistance: 32));
+
+        // Adjacent position (11, 60, 10) is still open to the sky
+        Assert.False(world.IsUnderSolidRoof(11, 60, 10, maxScanDistance: 32));
+    }
+
+    [Fact]
+    public void GeologicalStratigraphyGenerator_OceansFillWithLiquidWaterBelowSeaLevel()
+    {
+        var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 1337UL, seaLevelY: 56);
+
+        // Find a coordinate where surface elevation is below sea level (56)
+        // Continentalness is low in deep ocean basins
+        int oceanX = -92;
+        int oceanZ = -231;
+        int surfY = stratigraphy.GetSurfaceElevation(oceanX, oceanZ);
+
+        if (surfY < 56)
+        {
+            // At surfaceY + 1, it should be LiquidWater
+            var waterSample = stratigraphy.SampleVoxel(oceanX, surfY + 1, oceanZ);
+            Assert.Equal(MaterialId.LiquidWater, waterSample.EffectiveMaterial);
+
+            // Above sea level (57), it should be Air
+            var airSample = stratigraphy.SampleVoxel(oceanX, 57, oceanZ);
+            Assert.Equal(MaterialId.None, airSample.EffectiveMaterial);
+        }
+    }
 }

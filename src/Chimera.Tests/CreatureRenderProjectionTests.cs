@@ -117,6 +117,26 @@ public class CreatureRenderProjectionTests
         var envLethal = CreatureRenderProjector.ProjectEnvironment(cycle);
         Assert.True(envLethal.LethalCrushingRainActive);
         Assert.True(envLethal.RainIntensity >= 1.0f);
+        Assert.Equal((byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.Rain, envLethal.PrecipitationType);
         Assert.Equal(0.0f, envLethal.HazardTimeRemainingSeconds);
+    }
+
+    [Fact]
+    public void CreatureRenderProjector_ProjectEnvironment_WithCalmWeatherEngine_ForcesRainDuringLethalDownpour()
+    {
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 400);
+        var weatherEngine = new Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine(16, 16);
+
+        // Advance cycle to lethal crushing downpour
+        for (ulong s = 1; s <= 440; s++)
+        {
+            cycle.StepSimulationTick(s);
+        }
+
+        // Even if cell (8, 8) has PrecipitationType.None, lethal downpour must guarantee Rain and intensity >= 1.0
+        var env = CreatureRenderProjector.ProjectEnvironment(cycle, weatherEngine, sampleX: 8, sampleZ: 8);
+        Assert.True(env.LethalCrushingRainActive);
+        Assert.Equal((byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.Rain, env.PrecipitationType);
+        Assert.True(env.RainIntensity >= 1.0f);
     }
 }

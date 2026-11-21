@@ -97,6 +97,17 @@ public partial class CameraController : Node3D
     private const float SimTickDuration = 1.0f / 60.0f; // 0.0166667f
     private ulong _lastAppliedMicroTick;
 
+    // Camera Trauma & Screen Shake (Continuous polynomial stress model)
+    private float _trauma;
+    private float _shakeTime;
+
+    public float Trauma => _trauma;
+
+    public void AddTrauma(float amount)
+    {
+        _trauma = Mathf.Clamp(_trauma + amount, 0.0f, 1.0f);
+    }
+
     private bool _isMiddleMouseDown;
     private bool _isRightMouseDown;
 
@@ -389,6 +400,12 @@ public partial class CameraController : Node3D
             ProcessCommanderMovement(dt);
         }
 
+        if (_trauma > 0.0f)
+        {
+            _trauma = Mathf.Max(0.0f, _trauma - (dt * 0.9f));
+            _shakeTime += dt * 25.0f;
+        }
+
         UpdateHeroRigArticulation(dt);
         UpdateCameraTransform();
     }
@@ -520,6 +537,19 @@ public partial class CameraController : Node3D
             Vector3 eyePos = _visualHeroPosition + new Vector3(0f, PlayerEyeHeight, 0f);
             Camera.GlobalPosition = eyePos;
             Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
+        }
+
+        // Apply dynamic trauma shake to final camera transform
+        float shake = _trauma * _trauma;
+        if (shake > 0.0001f)
+        {
+            float yawShake = Mathf.Sin(_shakeTime * 1.3f) * 0.045f * shake;
+            float pitchShake = Mathf.Cos(_shakeTime * 1.7f) * 0.035f * shake;
+            float rollShake = Mathf.Sin(_shakeTime * 2.1f) * 0.025f * shake;
+            float offsetShake = Mathf.Sin(_shakeTime * 1.5f) * 0.12f * shake;
+
+            Camera.Rotation += new Vector3(pitchShake, yawShake, rollShake);
+            Camera.GlobalPosition += new Vector3(offsetShake, -Mathf.Abs(offsetShake), offsetShake * 0.7f);
         }
     }
 }

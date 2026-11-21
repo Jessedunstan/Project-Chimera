@@ -135,6 +135,24 @@ public static class CreatureRenderProjector
             }
         }
 
+        // Diluvian Emergency Coupling: Guarantee precipitation is active and intense during flood and downpour phases
+        if (cycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+        {
+            if (precipType == (byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.None)
+            {
+                precipType = (byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.Rain;
+            }
+            rainIntensity = Math.Max(rainIntensity, 1.0f);
+        }
+        else if (cycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+        {
+            if (precipType == (byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.None)
+            {
+                precipType = (byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.Rain;
+            }
+            rainIntensity = Math.Max(rainIntensity, 0.45f);
+        }
+
         return new EnvironmentalRenderState(
             AmbientTemperatureK: cycle.AmbientTemperatureKelvin,
             RainIntensity: rainIntensity,

@@ -12,13 +12,17 @@ namespace Chimera.Core.Macro.Geology;
 /// </summary>
 public sealed class GeologicalStratigraphyGenerator
 {
+    public const int DefaultSeaLevelY = 56;
     private readonly ulong _worldSeed;
+    private readonly int _seaLevelY;
 
     public ulong WorldSeed => _worldSeed;
+    public int SeaLevelY => _seaLevelY;
 
-    public GeologicalStratigraphyGenerator(ulong worldSeed)
+    public GeologicalStratigraphyGenerator(ulong worldSeed, int seaLevelY = DefaultSeaLevelY)
     {
         _worldSeed = worldSeed;
+        _seaLevelY = seaLevelY;
     }
 
     /// <summary>
@@ -105,6 +109,22 @@ public sealed class GeologicalStratigraphyGenerator
                     density: props.SolidDensity,
                     compressiveYieldKpa: props.CompressiveYield,
                     tensileYieldKpa: props.TensileYield
+                );
+            }
+
+            // Natural surface water basin / ocean filling up to Sea Level (56m)
+            if (worldY <= _seaLevelY)
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.LiquidWater,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: waterProps.SolidDensity,
+                    compressiveYieldKpa: waterProps.CompressiveYield,
+                    tensileYieldKpa: waterProps.TensileYield
                 );
             }
 
