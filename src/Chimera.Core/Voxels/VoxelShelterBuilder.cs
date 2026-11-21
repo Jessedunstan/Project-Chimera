@@ -73,10 +73,12 @@ public static class VoxelShelterBuilder
             }
         }
 
-        // 4. Physical In-World Crafting Stations (Law IV, VIII, IX & Tactile Parity)
+        // 4. Physical In-World Crafting Stations & Storage Containers (Law IV, VIII, IX & Tactile Parity)
         // Northwest corner: Iron Anvil for tool reforging and blade metallurgy
         world.SetVoxel(originX + 1, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.MetalIron));
         // Northeast corner: Sandstone Grindstone for edge honing and sharpening
         world.SetVoxel(originX + 3, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.RockSandstone));
+        // Southwest corner: Oak Wood Storage Crate for colony inventory storage and item transfer
+        world.SetVoxel(originX + 1, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.WoodOak));
     }
 }

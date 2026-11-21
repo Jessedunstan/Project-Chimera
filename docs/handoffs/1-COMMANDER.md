@@ -8,6 +8,12 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 109 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Priority E — Bi-directional Item Transfer & Inventory Chest Voxel Containers (Law I, IV, VIII & IX):**
+  - Implemented `SimItemContainer.cs` in `Chimera.Core.Macro.Items` with 18-slot capacity, 200kg weight limit, transactional transfer (`TryTransferItem`), and 0-byte steady-state GC allocation.
+  - Placed physical `MaterialId.WoodOak` Storage Crate block inside the Surface Colony shelter at `(ox + 1, oy + 1, oz + 3)`.
+  - Authored `ContainerStorageMenu.cs` dual-grid tactile UI (Crate vs Hero Backpack) with single-click transfer, "Stow All", "Retrieve All", quality tints, and mouse-look release.
+  - Wired in-world raycast interaction in `MainWorld.cs`: surfaces `[Right-Click Oak Storage Crate to Open Container (X/18 Slots)]` within 3.5m.
+  - Added 6 unit tests in `SimItemContainerTests.cs` and established Scenario 24 dossier in `docs/dashboard/design_lab/testing/24_container_storage_and_item_transfer/`.
 - **[Completed] Diluvian Downpour Presentation, Camera Trauma & Lethal Crush Force (Law I, III, VIII & XII):**
   - Resolved "Ghost Downpour" defect: `CreatureRenderProjector.ProjectEnvironment` now guarantees `PrecipitationType = Rain` and `RainIntensity = 1.0f` during `LethalDownpour` and `0.45f` during `WaterAccumulation`, eliminating calm-weather overrides.
   - Coupled `DirectionalLight3D` sunlight dimming (energy drops to 0.10f with ominous slate-gray tint) and dense atmospheric downpour fog (0.038f density, 18-24m visibility) in `MainWorld.cs`.
@@ -42,34 +48,15 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
   - Progressive 10-stage damage cracking with sub-surface optical parallax, anti-bleed face masking (`CalculateExposedFacesMask`), and Z-slice discard (`u_slice_y`).
   - Dynamic physics strike results via `UniversalKineticStrikerEngine` contact shear against `MaterialRegistry` shear yields for deflection, chipping, or shattering.
   - Tactile acoustic strike synthesizer ($c = \sqrt{E / \rho}$) and directional rock chip spall particles active.
-- **[Completed] Minecraft-Scale Occlusion & Subterranean Meshing Optimization (Law I, IV & V):**
-  - Wired `SubterraneanFogOfWarEngine.ShouldMeshChunk(coord)` inside `VoxelWorld.RemeshDirty`: 100% undiscovered subterranean mantle and cavern chunks skip greedy meshing and GPU buffer uploads until reached by player LOS or torches.
-  - Added unit test `VoxelWorld_RemeshDirty_WithFogOfWar_SkipsUndiscoveredChunksUntilRevealed` in `VoxelWorldTests.cs` verifying 0-allocation subterranean mesh skipping and on-demand dirty discovery.
-  - Eliminates 50-70% of underground vertex/fragment overhead when exploring the surface, directly answering the user's architectural inquiry on Minecraft chunk loading and bedrock optimization.
-- **[Completed] Phase 9 Stream 4 — Territorial Border Skirmishes & Diplomacy Radar (Law I, IV, VIII & XI):**
-  - Landed `DiplomacyRadarBeacon.cs` and `DiplomacyRadarProjector.cs` in `Chimera.Core.Macro.Diplomacy` projecting civilizational bastions, necromancer spires, and active frontier battlefields onto a polar radar coordinate system.
-  - Formulated $O(1)$ zero-allocation steady-state projection with distance attenuation and border territory sovereign domain evaluation (`EvaluateTerritorialSovereignty`).
-  - Added 5 unit tests in `DiplomacyRadarProjectorTests.cs` (100% green, 0-byte steady-state GC allocation verified).
-  - Integrated into `MiniMapHudNode2D.cs`: renders range rings, cardinal compass needles, color-coded civilizational radar blips (Dwarven Cyan, Elven Emerald, Goblin Rust, Necromancer Magenta), domain banner, and distance indicators.
-  - In-engine GPU proof captured at 107 FPS with full HUD radar projection verified (`screenshot_necromancer_spire.png`).
-  - Total solution test count: **1,009 / 1,009 green tests (100% passing)**.
-- **[Completed] Terrain Chunk Streaming & Visual Artifacts Elimination (Law IV, V & XII):**
-  - Decommissioned `HorizonMountainImpostorRenderer` MultiMesh to permanently eliminate low-poly white cone pyramid spikes and adhere strictly to Law IV (Voxel Primacy).
-  - Implemented 3D Elevation-Tiered Chunk Streaming in `VoxelChunkStreamer.cs`: prioritizes chunks around the player's active 3D eye level ($Y = playerChunkY$) in expanding concentric rings, ensuring surface ground loads first and completely eliminating void holes.
-  - Replaced $O(N)$ list element shifting with $O(1)$ `Queue<ChunkCoord>` in `VoxelWorldPresentation.cs`, preventing frame hitching during batch uploads.
-  - Silenced Godot 4.3+ `DrawRect` deprecated width warnings in `MiniMapHudNode2D.cs` and `HistomapProvingGround.cs`.
-  - Added unit test `VoxelChunkStreamer_3DUpdateCenter_PrioritizesPlayerEyeLevelChunksFirst_AndZeroGCSteadyState` (0-byte GC verified).
-  - Multimodal eye-verification under Law XII confirmed 110 FPS, seamless solid ground, zero pyramid spikes, and clean HUD rendering.
-  - Full test suite: **1,004 / 1,004 green tests (100% passing)** across all 23 solution projects.
-- **[Completed] Scenario 22 — Synoptic Histomap & 3D Chronology Engine:** Landed 4-tier semantic LOD cubic streamgraph sampler, spatial spotlight, and interactive proving ground (`HistomapProvingGround.cs`).
-- **[Completed] Older Shift Milestones:** Preserved in `HANDOFF_STATE.md` (Streams 1-3, radar minimap HUD, troglodyte wildlife, tactile mining overlay, lossless remesh queue).
+- **[Completed] Older Shift Milestones:** Fully archived in `HANDOFF_STATE.md` (Minecraft-scale occlusion, Phase 9 diplomacy radar, 3D elevation chunk streaming, Scenario 22 synoptic histomap, and tactile mining overlay).
 
 ## Prioritized Backlog
 - **[Completed] Priority A — Tactile Block Mining Feedback & Progressive Crack Stages** (Landed in MainWorld.cs)
 - **[Completed] Priority B — Automated Local Vision Critic & 4-Waypoint Camera Tour** (Landed with 5 GPU proof captures)
 - **[Completed] Priority C — Subterranean Troglodyte Wildlife Kinematics & Tribal Barter** (Landed in MainWorld.cs)
 - **[Completed] Priority D — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask** (Landed with 0-byte GC bitmask and radar overlay)
-- **[S = 4.30] Priority E — Bi-directional Item Transfer & Inventory Chest Voxel Containers:** Wire physical in-world storage crates (`SimItemContainer`) in the Surface Colony shelter with drag-and-drop / right-click item stow and retrieval.
+- **[Completed] Priority E — Bi-directional Item Transfer & Inventory Chest Voxel Containers** (Landed in MainWorld.cs & Scenario 24 dossier)
+- **[S = 4.25] Priority F — Physical In-World Dwarven Forge & Crafting Anvil Interaction:** Implement physical crafting anvil/forge station in the Surface Colony shelter requiring in-world hammer strikes and ingredient stowing rather than magical recipe menus.
 
 ## Inbox
 - [Processed] Continuous Voxel Sliders, Locomotion Friction & Mud Drag landed in `UnifiedHumanoidLocomotionEngine.cs` and `VoxelPathfinder.cs`.

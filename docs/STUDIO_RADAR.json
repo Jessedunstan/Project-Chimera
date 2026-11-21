@@ -36,9 +36,9 @@
     },
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
-      "status": "Active & Verified (1009/1009 tests green)",
-      "currentFocus": "Comprehensive 60-Incident Meta-Learning Ledger completed; Phase 9 Living History (Necromancer Spire, Grimoires, Diplomacy Graph) verified with zero-allocation UTF-8 encoding; 970+ tests passing 100% green.",
-      "activeFiles": ["src/Chimera.Core/Voxels/VoxelChunkStreamer.cs", "src/Chimera.Core/Macro/Diplomacy/DiplomacyRadarProjector.cs", "src/Chimera.Presentation.Godot/Scripts/UI/MiniMapHudNode2D.cs"]
+      "status": "Active & Verified (1027/1027 tests green)",
+      "currentFocus": "Priorities A-E complete (Tactile Mining, Troglodytes, Vision Critic Tour, Minimap Bitmask, Voxel Chest Storage & Dual-Grid Container Menu). 1027 tests green across 24 projects.",
+      "activeFiles": ["src/Chimera.Core/Macro/Items/SimItemContainer.cs", "src/Chimera.Presentation.Godot/Scripts/UI/ContainerStorageMenu.cs", "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",

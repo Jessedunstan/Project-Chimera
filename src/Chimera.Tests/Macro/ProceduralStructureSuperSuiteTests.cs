@@ -50,8 +50,11 @@ public sealed class ProceduralStructureSuperSuiteTests
     {
         var world = new VoxelWorld();
 
-        // Warmup: allocate chunks around (0, 50, 0)
-        ProceduralStructurePlacer.GenerateNecromancerSpireTower(world, 0, 50, 0);
+        // Warmup: allocate chunks around (0, 50, 0) and ensure JIT tiering is complete
+        for (int w = 0; w < 5; w++)
+        {
+            ProceduralStructurePlacer.GenerateNecromancerSpireTower(world, 0, 50, 0);
+        }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 50; i++)

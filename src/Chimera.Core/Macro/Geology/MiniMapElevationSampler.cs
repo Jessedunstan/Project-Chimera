@@ -84,6 +84,42 @@ public static class MiniMapElevationSampler
         out bool isSubterraneanMode,
         out float exploredPercentage)
     {
+        SampleMultiBiomeFogOfWarBuffer(
+            stratigraphy,
+            cavernGen,
+            fogOfWar,
+            colonyExploration: null,
+            centerWorldX,
+            centerWorldY,
+            centerWorldZ,
+            radiusMeters,
+            resolution,
+            enforceFogOfWar,
+            destinationRgba,
+            out isSubterraneanMode,
+            out exploredPercentage);
+    }
+
+    /// <summary>
+    /// Multi-Biome, 2D Colony Cartographic Exploration Bitmask &amp; Fog-of-War aware sampler.
+    /// Supports both 2D colony exploration bitmask on the surface and 3D subterranean cavern sonar underground.
+    /// Allocates 0 bytes on the managed heap.
+    /// </summary>
+    public static void SampleMultiBiomeFogOfWarBuffer(
+        GeologicalStratigraphyGenerator stratigraphy,
+        DfCavernStratigraphyGenerator? cavernGen,
+        SubterraneanFogOfWarEngine? fogOfWar,
+        ColonyExplorationBitmask? colonyExploration,
+        int centerWorldX,
+        int centerWorldY,
+        int centerWorldZ,
+        int radiusMeters,
+        int resolution,
+        bool enforceFogOfWar,
+        Span<byte> destinationRgba,
+        out bool isSubterraneanMode,
+        out float exploredPercentage)
+    {
         if (stratigraphy == null) throw new ArgumentNullException(nameof(stratigraphy));
         int requiredBytes = resolution * resolution * 4;
         if (destinationRgba.Length < requiredBytes)
@@ -128,22 +164,31 @@ public static class MiniMapElevationSampler
                 int wz = centerWorldZ + (int)(dy * metersPerPixel);
                 int surfaceY = stratigraphy.GetSurfaceElevation(wx, wz);
 
-                // Check Fog-of-War discovery state if enabled
+                // Check Fog-of-War or Colony Exploration discovery state if enabled
                 bool isDiscovered = true;
                 bool isActiveLos = true;
 
-                if (enforceFogOfWar && fogOfWar != null)
+                if (enforceFogOfWar)
                 {
-                    int checkWorldY = isSubterraneanMode ? centerWorldY : surfaceY;
-                    ChunkCoord cCoord = VoxelWorld.WorldToChunk(wx, checkWorldY, wz, out _, out _, out _);
-                    // Also check adjacent vertical chunk for surface transition tolerance
-                    isDiscovered = fogOfWar.ShouldMeshChunk(cCoord) ||
-                                   (!isSubterraneanMode && fogOfWar.ShouldMeshChunk(new ChunkCoord(cCoord.X, cCoord.Y - 1, cCoord.Z)));
-
-                    if (isDiscovered)
+                    if (colonyExploration != null && !isSubterraneanMode)
                     {
-                        var dState = fogOfWar.GetDiscoveryState(wx, checkWorldY, wz);
-                        isActiveLos = dState == DiscoveryState.ActiveLineOfSight;
+                        var colState = colonyExploration.GetState(wx, wz);
+                        isDiscovered = colState != ColumnDiscoveryState.Undiscovered;
+                        isActiveLos = colState == ColumnDiscoveryState.ActiveLineOfSight;
+                    }
+                    else if (fogOfWar != null)
+                    {
+                        int checkWorldY = isSubterraneanMode ? centerWorldY : surfaceY;
+                        ChunkCoord cCoord = VoxelWorld.WorldToChunk(wx, checkWorldY, wz, out _, out _, out _);
+                        // Also check adjacent vertical chunk for surface transition tolerance
+                        isDiscovered = fogOfWar.ShouldMeshChunk(cCoord) ||
+                                       (!isSubterraneanMode && fogOfWar.ShouldMeshChunk(new ChunkCoord(cCoord.X, cCoord.Y - 1, cCoord.Z)));
+
+                        if (isDiscovered)
+                        {
+                            var dState = fogOfWar.GetDiscoveryState(wx, checkWorldY, wz);
+                            isActiveLos = dState == DiscoveryState.ActiveLineOfSight;
+                        }
                     }
                 }
 
@@ -167,15 +212,15 @@ public static class MiniMapElevationSampler
                     }
 
                     // Dim explored fog-of-war slightly outside active line-of-sight radius
-                    if (enforceFogOfWar && fogOfWar != null && !isActiveLos)
+                    if (enforceFogOfWar && !isActiveLos)
                     {
                         float distFromCenterMetersSq = (wx - centerWorldX) * (wx - centerWorldX) + (wz - centerWorldZ) * (wz - centerWorldZ);
-                        if (distFromCenterMetersSq > 256.0f) // > 16m from avatar sight
+                        if (distFromCenterMetersSq > 256.0f || colonyExploration != null)
                         {
                             color = (
-                                (byte)(color.R * 0.78f),
-                                (byte)(color.G * 0.78f),
-                                (byte)(color.B * 0.82f),
+                                (byte)(color.R * 0.72f),
+                                (byte)(color.G * 0.72f),
+                                (byte)(color.B * 0.76f),
                                 color.A
                             );
                         }

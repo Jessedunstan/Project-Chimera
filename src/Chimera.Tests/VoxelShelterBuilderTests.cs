@@ -63,5 +63,10 @@ public class VoxelShelterBuilderTests
         var grindstoneVoxel = world.GetVoxel(ox + 3, oy + 1, oz + 1);
         Assert.True(grindstoneVoxel.IsSolid);
         Assert.Equal(MaterialId.RockSandstone, grindstoneVoxel.Material);
+
+        // 7. Physical In-World Storage Crate Container
+        var crateVoxel = world.GetVoxel(ox + 1, oy + 1, oz + 3);
+        Assert.True(crateVoxel.IsSolid);
+        Assert.Equal(MaterialId.WoodOak, crateVoxel.Material);
     }
 }

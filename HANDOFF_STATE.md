@@ -16,6 +16,28 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Priority E: Bi-directional Item Transfer & Inventory Chest Voxel Containers`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 27 Commander Autonomous Relay Checkpoint (100% Green / 1,027 Tests across all 24 projects)
+- **Summary of Verification & Breakthroughs:**
+  1. **SimItemContainer In-World Crate Storage (Law I & IV):** Pure C# unmanaged item container supporting both in-world voxel anchoring (`MaterialId.WoodOak` at southwest shelter interior `(ox + 1, oy + 1, oz + 3)`) and mobile carriers (`Backpack`). Enforces volume capacities (18 slots), weight limits (200kg), and atomic transactional transfer (`TryTransferItem`) with 0 steady-state heap allocations. Added `ItemSpatialLocationKind.StoredInWorldContainer`.
+  2. **Dual-Grid ContainerStorageMenu UI (Law VIII & IX):** Tactile presentation menu displaying Colony Oak Storage Crate (18 slots) above Hero Backpack (18 slots) with single-click transfer, "Stow All", "Retrieve All", mass/slot capacity meters, quality color tinting, and camera mouse-look pause.
+  3. **In-World Raycast Targeting:** Direct raycast detection against storage crate within 3.5m range surfaces HUD prompt `[Right-Click Oak Storage Crate to Open Container (X/18 Slots)]`; right-clicking opens the dual container menu.
+  4. **Scenario 24 Proving Ground Dossier:** Established `docs/dashboard/design_lab/testing/24_container_storage_and_item_transfer/` with complete specification, environment JSON, thumbnail, and hardware screenshot proof.
+  5. **100% Green Solution Tests:** Verified 1,027 tests passing across all 24 projects in `Chimera.sln` with 0 failures, and 5/5 stages passed in `scripts/audit_tactile_and_transcript_skills.ps1`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Priority A, B, C & D Autonomous Relay: Tactile Mining, Troglodytes, Vision Critic & Cartographic Minimap`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 26 Commander Autonomous Relay Checkpoint (100% Green / 1,018 Tests across all 24 projects)
+- **Summary of Verification & Breakthroughs:**
+  1. **Priority A (Tactile Mining & Progressive Voronoi Cracks):** Wired `HeroFirstPersonArmNode3D`, `MiningOverlayNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs`. Added physics-driven deflection (`Deflected`), chipping (`PlasticDeformation`), or block destruction (`Shattered`) based on `UniversalKineticStrikerEngine` contact shear stress vs `MaterialRegistry` shear yields, with directional spall particles and acoustic synthesis ($c = \sqrt{E/\rho}$).
+  2. **Priority C (Subterranean Troglodyte Wildlife Kinematics):** Integrated `TroglodyteKinematics.StepTick` across 60Hz discrete ticks in `MainWorld.cs`. Connected Tower Cap groves with cached `CanopyTopY` and `TrunkBase` for stem climbing, canopy nesting, and descending. Added Archimedes fluid swimming and bank-climbing traction, dynamic behavioral limb articulation, and right-click Tribal Barter prompt with troglodytes within 4m.
+  3. **Priority B (Automated Local Vision Critic & 4-Waypoint Tour):** Captured 5 high-resolution proof frames on NVIDIA GeForce RTX 3060 Ti Forward+ Vulkan across Surface Colony, Cavern Layer 1, Magma Caldera, and Necromancer Spire. Executed `scripts/patrol_moondream_vision_critic.ps1` evaluating all 5 images with 100% PASS and exported `vision_critic_report.json`.
+  4. **Priority D (Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask):** Formulated unmanaged `ColonyExplorationBitmask` and `UnitVisionCircle` in `Chimera.Core.Voxels` (2 bits per cell, 16KB for 256x256 columns, 0-byte steady-state GC allocation). Upgraded `MiniMapElevationSampler.cs` to apply static fog shrouds to unmapped terrain columns, dimmed memory to explored columns, and full luminance to active vision circles. Upgraded `MiniMapHudNode2D.cs` to render pawn/torch radar blips and vision circle rings with [C] toggle. Captured in-engine proof `screenshot_minimap_hud.png`.
+  5. **100% Green Solution Tests:** Verified 1,018 tests passing across all 24 projects in `Chimera.sln` with 0 failures, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Phase 9 Living History & Comprehensive 60-Incident Meta-Learning Ledger`
 - **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
 - **Ingested In:** Turn 26 Commander Handoff Checkpoint (100% Green / 970+ Tests across 14 assemblies, 685 in Chimera.Tests)

@@ -24,5 +24,8 @@ public enum ItemSpatialLocationKind : byte
     BallisticInFlight = 4,
 
     /// <summary>Embedded deeply inside target anatomical tissue (e.g. an arrow or dagger stuck in a lung).</summary>
-    EmbeddedInTissue = 5
+    EmbeddedInTissue = 5,
+
+    /// <summary>Stored inside an in-world voxel chest, storage crate, or communal stockpile container.</summary>
+    StoredInWorldContainer = 6
 }

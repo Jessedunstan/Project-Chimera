@@ -3805,7 +3805,7 @@ public partial class MainWorld : Node3D
             if (img == null || img.IsEmpty()) return;
 
             string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/container_storage"));
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/24_container_storage_and_item_transfer"));
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -4413,13 +4413,13 @@ public partial class MainWorld : Node3D
         {
             if (_cameraController != null)
             {
-                _cameraController.IsMouseCaptured = false;
+                _cameraController.IsUiModalOpen = true;
                 Input.MouseMode = Input.MouseModeEnum.Visible;
             }
             _containerStorageMenu.Open(_shelterStorageCrate, _heroBackpack);
             _lastMiningFeedback = $"[CONTAINER] Opened {_shelterStorageCrate.Name} ({_shelterStorageCrate.ItemCount}/{_shelterStorageCrate.Capacity} Slots)";
             _commandChat?.AddLogMessage($"[color=#66bb6a]📦 Opened {_shelterStorageCrate.Name}[/color] Click items to transfer. [E/Esc] to close.");
-            PlayItemCraftAcousticFeedback("WoodCrateOpen");
+            _placementAudioPlayer?.Play();
         }
     }
 

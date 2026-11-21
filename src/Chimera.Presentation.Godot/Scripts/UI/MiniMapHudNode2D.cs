@@ -38,6 +38,13 @@ public partial class MiniMapHudNode2D : Control
     private string _territoryName = "Wilderness Frontier";
 
     public bool IsDiplomacyOverlayEnabled { get; set; } = true;
+    public bool IsColonyVisionOverlayEnabled { get; set; } = true;
+
+    // Colony Exploration Bitmask & Unit Vision Circles (0-allocation steady state)
+    private ColonyExplorationBitmask? _colonyExploration;
+    private int _lastDiscoveredColumnCount = -1;
+    private readonly UnitVisionCircle[] _visionCircles = new UnitVisionCircle[16];
+    private int _visionCircleCount;
 
     private GeologicalStratigraphyGenerator? _stratigraphy;
     private DfCavernStratigraphyGenerator? _cavernGen;
@@ -131,6 +138,30 @@ public partial class MiniMapHudNode2D : Control
     }
 
     /// <summary>
+    /// Configures the 2D Colony Cartographic Exploration Bitmask.
+    /// </summary>
+    public void ConfigureColonyExploration(ColonyExplorationBitmask bitmask)
+    {
+        _colonyExploration = bitmask;
+        _lastDiscoveredColumnCount = -1;
+        QueueRedraw();
+    }
+
+    /// <summary>
+    /// Updates unit vision circles (Hero, colonist pawns, stationary torches) for top-down radar rendering.
+    /// Guarantees 0-byte steady-state GC allocations.
+    /// </summary>
+    public void UpdateUnitVisionCircles(ReadOnlySpan<UnitVisionCircle> circles)
+    {
+        _visionCircleCount = Math.Min(circles.Length, _visionCircles.Length);
+        for (int i = 0; i < _visionCircleCount; i++)
+        {
+            _visionCircles[i] = circles[i];
+        }
+        QueueRedraw();
+    }
+
+    /// <summary>
     /// Initializes procedural geological stratigraphy, subterranean cavern generator, and Fog-of-War reference.
     /// </summary>
     public void Initialize(
@@ -143,12 +174,13 @@ public partial class MiniMapHudNode2D : Control
         _fogOfWar = fogOfWar;
         _lastSamplePos = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         _lastDiscoveredChunkCount = -1;
+        _lastDiscoveredColumnCount = -1;
         QueueRedraw();
     }
 
     /// <summary>
     /// Updates player tracking coordinates and camera yaw heading.
-    /// Re-samples procedural terrain only when player moves >= 2.0m or new Fog-of-War chunks are discovered.
+    /// Re-samples procedural terrain only when player moves >= 2.0m or new Fog-of-War / Colony columns are discovered.
     /// Guarantees 0-byte steady-state GC allocation.
     /// </summary>
     public void UpdatePlayerTracking(Vector3 playerPosition, float cameraYawRad)
@@ -161,25 +193,29 @@ public partial class MiniMapHudNode2D : Control
         _cameraYawRad = cameraYawRad;
 
         int currentDiscoveredChunks = _fogOfWar?.DiscoveredChunkCount ?? 0;
+        int currentDiscoveredColumns = _colonyExploration?.DiscoveredColumnCount ?? 0;
         float distSq = (_lastSamplePos - playerPosition).LengthSquared();
 
         if (distSq >= 4.0f ||
             _lastSamplePos.X == float.MaxValue ||
-            currentDiscoveredChunks != _lastDiscoveredChunkCount)
+            currentDiscoveredChunks != _lastDiscoveredChunkCount ||
+            currentDiscoveredColumns != _lastDiscoveredColumnCount)
         {
             _lastSamplePos = playerPosition;
             _lastDiscoveredChunkCount = currentDiscoveredChunks;
+            _lastDiscoveredColumnCount = currentDiscoveredColumns;
 
             MiniMapElevationSampler.SampleMultiBiomeFogOfWarBuffer(
                 _stratigraphy,
                 _cavernGen,
                 _fogOfWar,
+                _colonyExploration,
                 _playerWorldX,
                 _playerWorldY,
                 _playerWorldZ,
                 RadiusMeters,
                 Resolution,
-                EnforceFogOfWar && _fogOfWar != null,
+                EnforceFogOfWar && (_fogOfWar != null || _colonyExploration != null),
                 _radarBytes.AsSpan(),
                 out _isSubterraneanMode,
                 out _exploredPercentage);
@@ -241,6 +277,12 @@ public partial class MiniMapHudNode2D : Control
             else if (keyEvent.Keycode == Key.B)
             {
                 IsDiplomacyOverlayEnabled = !IsDiplomacyOverlayEnabled;
+                QueueRedraw();
+                GetViewport().SetInputAsHandled();
+            }
+            else if (keyEvent.Keycode == Key.C)
+            {
+                IsColonyVisionOverlayEnabled = !IsColonyVisionOverlayEnabled;
                 QueueRedraw();
                 GetViewport().SetInputAsHandled();
             }
@@ -335,6 +377,69 @@ public partial class MiniMapHudNode2D : Control
             }
         }
 
+        // 5b. Colony Cartographic Unit Vision Circles & Colonist Pawn Blips
+        if (IsColonyVisionOverlayEnabled && _visionCircleCount > 0)
+        {
+            float radarPixelsPerMeter = radius / RadiusMeters;
+
+            for (int i = 0; i < _visionCircleCount; i++)
+            {
+                ref readonly var circle = ref _visionCircles[i];
+                float dx = circle.CenterWorldX - _playerWorldX;
+                float dz = circle.CenterWorldZ - _playerWorldZ;
+                float distFromPlayerMeters = MathF.Sqrt(dx * dx + dz * dz);
+
+                // Check if within radar view
+                if (distFromPlayerMeters <= RadiusMeters + circle.RadiusMeters)
+                {
+                    Vector2 blipCenter = new(center.X + (dx * radarPixelsPerMeter), center.Y + (dz * radarPixelsPerMeter));
+                    float visualSightRadius = circle.RadiusMeters * radarPixelsPerMeter;
+
+                    Color circleColor;
+                    Color blipFillColor;
+                    string unitGlyph;
+
+                    switch (circle.UnitKind)
+                    {
+                        case 0: // Hero
+                            circleColor = new Color(0.22f, 0.78f, 1.0f, 0.40f); // Soft Sky Cyan
+                            blipFillColor = new Color(0.22f, 0.78f, 1.0f, 0.95f);
+                            unitGlyph = "H";
+                            break;
+                        case 1: // Colonist Pawn
+                            circleColor = new Color(0.20f, 0.90f, 0.45f, 0.45f); // Colonist Emerald
+                            blipFillColor = new Color(0.20f, 0.90f, 0.45f, 0.95f);
+                            unitGlyph = "P";
+                            break;
+                        case 2: // Torch
+                            circleColor = new Color(1.0f, 0.72f, 0.20f, 0.45f); // Torch Amber
+                            blipFillColor = new Color(1.0f, 0.72f, 0.20f, 0.95f);
+                            unitGlyph = "T";
+                            break;
+                        default: // Wildlife / NPC
+                            circleColor = new Color(0.85f, 0.40f, 0.95f, 0.40f); // NPC Violet
+                            blipFillColor = new Color(0.85f, 0.40f, 0.95f, 0.90f);
+                            unitGlyph = "?";
+                            break;
+                    }
+
+                    // Draw unit vision circle boundary ring
+                    if (blipCenter.DistanceTo(center) + visualSightRadius <= radius + 4.0f)
+                    {
+                        DrawArc(blipCenter, visualSightRadius, 0f, Mathf.Tau, 24, circleColor, 1.0f);
+                    }
+
+                    // If not the hero (hero is drawn as the center chevron), draw unit blip & glyph
+                    if (circle.UnitKind != 0 && blipCenter.DistanceTo(center) <= radius - 2.0f)
+                    {
+                        DrawCircle(blipCenter, 3.5f, blipFillColor);
+                        DrawCircle(blipCenter, 1.5f, new Color(0.08f, 0.12f, 0.18f, 0.95f));
+                        DrawString(font, blipCenter + new Vector2(4f, 3f), unitGlyph, HorizontalAlignment.Left, -1, 8, blipFillColor);
+                    }
+                }
+            }
+        }
+
         // 6. Player Heading Chevron Arrow (Centered, pointing along camera yaw, 0-alloc array)
         float headingAngle = _cameraYawRad;
         Vector2 dir = new(Mathf.Sin(headingAngle), -Mathf.Cos(headingAngle));
@@ -366,10 +471,10 @@ public partial class MiniMapHudNode2D : Control
             : bezelBorderColor;
         DrawString(font, new Vector2(12.0f, 170.0f), territoryLine, HorizontalAlignment.Left, -1, 8, territoryColor);
 
-        string fowText = $"{_exploredPercentage:F0}% FoW | {(_borderFriction > 0.45f ? "⚡ SKIRMISH" : "PEACE")}";
+        string fowText = $"{_exploredPercentage:F0}% Fog | {(_borderFriction > 0.45f ? "⚡ SKIRMISH" : "PEACE")}";
         DrawString(font, new Vector2(12.0f, 183.0f), fowText, HorizontalAlignment.Left, -1, 8, new Color(0.70f, 0.80f, 0.90f));
 
-        string zoomText = $"R:{RadiusMeters}m [N] | [B: Dipl]";
+        string zoomText = $"R:{RadiusMeters}m [N] | [B: Dipl] | [C: Vis]";
         DrawString(font, new Vector2(12.0f, 196.0f), zoomText, HorizontalAlignment.Left, -1, 8, new Color(0.58f, 0.72f, 0.86f));
     }
 }

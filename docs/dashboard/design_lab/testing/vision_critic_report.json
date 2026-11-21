@@ -1,57 +1,57 @@
 ﻿[
     {
         "checks":  [
-                       "Physical file size valid (755 KB \u003e= 1 KB).",
+                       "Physical file size valid (421.3 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-20T03:05:02.8463658+13:00",
-        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_utube_exit_proof.png",
-        "fileName":  "screenshot_utube_exit_proof.png",
-        "fileSizeBytes":  773168
-    },
-    {
-        "checks":  [
-                       "Physical file size valid (755 KB \u003e= 1 KB).",
-                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
-                   ],
-        "verdict":  "PASS",
-        "timestamp":  "2026-11-20T03:05:02.8536451+13:00",
-        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_dam_exit_proof.png",
-        "fileName":  "screenshot_dam_exit_proof.png",
-        "fileSizeBytes":  773168
-    },
-    {
-        "checks":  [
-                       "Physical file size valid (755 KB \u003e= 1 KB).",
-                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
-                   ],
-        "verdict":  "PASS",
-        "timestamp":  "2026-11-20T03:05:02.8557161+13:00",
-        "relativePath":  "01_pressurized_hydrology_and_dams\\thumbnail.png",
+        "timestamp":  "2026-11-21T15:12:54.8205418+13:00",
+        "relativePath":  "phase9_living_history\\thumbnail.png",
         "fileName":  "thumbnail.png",
-        "fileSizeBytes":  773168
+        "fileSizeBytes":  431384
     },
     {
         "checks":  [
-                       "Physical file size valid (755 KB \u003e= 1 KB).",
+                       "Physical file size valid (421.3 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-20T03:05:02.8572572+13:00",
-        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_exit_proof.png",
-        "fileName":  "screenshot_exit_proof.png",
-        "fileSizeBytes":  773168
+        "timestamp":  "2026-11-21T15:12:54.8272043+13:00",
+        "relativePath":  "phase9_living_history\\screenshot_necromancer_spire.png",
+        "fileName":  "screenshot_necromancer_spire.png",
+        "fileSizeBytes":  431384
     },
     {
         "checks":  [
-                       "Physical file size valid (755 KB \u003e= 1 KB).",
+                       "Physical file size valid (341 KB \u003e= 1 KB).",
                        "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
                    ],
         "verdict":  "PASS",
-        "timestamp":  "2026-11-20T03:05:02.8593345+13:00",
-        "relativePath":  "01_pressurized_hydrology_and_dams\\screenshot_automated_proof.png",
-        "fileName":  "screenshot_automated_proof.png",
-        "fileSizeBytes":  773168
+        "timestamp":  "2026-11-21T15:12:54.8292731+13:00",
+        "relativePath":  "phase9_living_history\\screenshot_magma_caldera.png",
+        "fileName":  "screenshot_magma_caldera.png",
+        "fileSizeBytes":  349222
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (350.5 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T15:12:54.8313468+13:00",
+        "relativePath":  "phase9_living_history\\screenshot_cavern_layer1.png",
+        "fileName":  "screenshot_cavern_layer1.png",
+        "fileSizeBytes":  358872
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (300.6 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T15:12:54.8328940+13:00",
+        "relativePath":  "phase9_living_history\\screenshot_surface_colony.png",
+        "fileName":  "screenshot_surface_colony.png",
+        "fileSizeBytes":  307784
     }
 ]
