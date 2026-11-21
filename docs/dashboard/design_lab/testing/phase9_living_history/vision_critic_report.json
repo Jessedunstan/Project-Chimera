@@ -1,0 +1,57 @@
+﻿[
+    {
+        "checks":  [
+                       "Physical file size valid (423.1 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T14:56:39.2292483+13:00",
+        "relativePath":  "thumbnail.png",
+        "fileName":  "thumbnail.png",
+        "fileSizeBytes":  433295
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (423.1 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T14:56:39.2362278+13:00",
+        "relativePath":  "screenshot_necromancer_spire.png",
+        "fileName":  "screenshot_necromancer_spire.png",
+        "fileSizeBytes":  433295
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (339.4 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T14:56:39.2382905+13:00",
+        "relativePath":  "screenshot_magma_caldera.png",
+        "fileName":  "screenshot_magma_caldera.png",
+        "fileSizeBytes":  347513
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (348.3 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T14:56:39.2398442+13:00",
+        "relativePath":  "screenshot_cavern_layer1.png",
+        "fileName":  "screenshot_cavern_layer1.png",
+        "fileSizeBytes":  356622
+    },
+    {
+        "checks":  [
+                       "Physical file size valid (300.7 KB \u003e= 1 KB).",
+                       "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution \u003e= 1280x720."
+                   ],
+        "verdict":  "PASS",
+        "timestamp":  "2026-11-21T14:56:39.2418310+13:00",
+        "relativePath":  "screenshot_surface_colony.png",
+        "fileName":  "screenshot_surface_colony.png",
+        "fileSizeBytes":  307925
+    }
+]

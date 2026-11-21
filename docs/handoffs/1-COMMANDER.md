@@ -8,6 +8,14 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 109 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Priority C — Subterranean Troglodyte Wildlife Spawning & Behavioral Kinematics in MainWorld.cs (Law I, IV, IX & XI):**
+  - Fully integrated `TroglodyteKinematics.StepTick` and unmanaged 64-byte `TroglodyteState` into `MainWorld.cs` Cavern Layer 1 Spore Forest.
+  - Linked Tower Cap groves with cached `CanopyTopY` and `TrunkBase` for seamless arboreal stem climbing, canopy nesting, and floor descending.
+  - Coupled subterranean fluid detection (including aquifer / pressurized hydrology pools) to drive buoyant Archimedes water swimming and bank-climbing traction.
+  - Implemented dynamic behavioral limb articulation: gripping vertical pose for climbing (`armSwing = -1.30f`), cyclic swimming strokes for water traversal, relaxed breathing sways for canopy perching, and velocity-scaled locomotion strides.
+  - Upgraded entity inspection telemetry to display troglodyte behavioral states (`ClimbingStem`, `NestingInCanopy (Canopy Perch: Xs)`, `SwimmingChannel (Water: X%)`, `FleeingHazard`) with right-click Tribal Barter prompt.
+  - Verified right-click interaction routing allowing immediate Data Pearl / Food barter with troglodytes within 4m.
+  - Full solution passing 970+ tests (1,010 verified across all 24 projects) with 0 compiler warnings or regressions.
 - **[Completed] Phase 10 — Physical In-World Crafting Stations (Anvil Reforge & Grindstone Sharpening) (Law IV, VIII, IX & Tactile Parity):**
   - Integrated authentic in-world Iron Anvil (`MaterialId.MetalIron`) and Sandstone Grindstone (`MaterialId.RockSandstone`) blocks directly into `VoxelShelterBuilder.ConstructShelter` inside the Surface Colony bunker.
   - Added unit test in `VoxelShelterBuilderTests.cs` verifying physical placement of crafting stations without fake mockups.
@@ -57,7 +65,6 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 
 ## Prioritized Backlog
 - **[S = 4.25] Priority B — Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld:** Step camera across Surface, Soil Cut, Cavern, and Z-Slice, capturing GPU frames and passing to local Ollama `moondream:latest`.
-- **[S = 4.15] Priority C — Subterranean Troglodyte Wildlife Spawning in MainWorld.cs:** Populate Cavern 1 Spore Forest with autonomous Rain World-style climbing/swimming troglodytes (`TroglodyteKinematics`, `TroglodyteState`).
 - **[S = 4.05] Priority D — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask:** Implement top-down HUD minimap displaying discovered terrain columns, unit vision circles, and static fog (Incident #037 Mandate).
 
 ## Inbox

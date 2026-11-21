@@ -1889,14 +1889,22 @@ public partial class MainWorld : Node3D
                     _heroArm?.TriggerSwing(0.18f);
 
                     // Social Interaction & Tribal Barter Priority: If targeting a friendly Colonist Pawn or Troglodyte within 4m, talk/trade!
-                    if (_targetedEntityIsPawn && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
+                    bool isTroglodyte = _targetedEntityId >= 301 && _targetedEntityId <= 303;
+                    if ((_targetedEntityIsPawn || isTroglodyte) && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
                     {
-                        if (_targetedEntityId >= 301 && _targetedEntityId <= 303)
+                        if (isTroglodyte)
                         {
                             TriggerTroglodyteBarter(_targetedEntityId);
                             return;
                         }
                         TriggerColonistDialogue(_targetedEntityId);
+                        return;
+                    }
+
+                    // In-World Mechanical Power Grid Gear Clutch Priority (Law IV, VIII, IX)
+                    if (IsTargetingGearClutch(camPos, camFwd, maxDist, out _))
+                    {
+                        TriggerToggleGearClutch();
                         return;
                     }
 
@@ -2729,10 +2737,15 @@ public partial class MainWorld : Node3D
             {
                 var atPos = _voxelWorld.GetVoxel(tx, ty, tz);
                 var abovePos = _voxelWorld.GetVoxel(tx, ty + 1, tz);
+                var belowPos = _voxelWorld.GetVoxel(tx, ty - 1, tz);
                 if (atPos.IsFluid)
                 {
                     localFloodWaterY = ty + (atPos.FluidVolume / 255.0f);
                     if (abovePos.IsFluid) localFloodWaterY += 1.0f;
+                }
+                else if (belowPos.IsFluid)
+                {
+                    localFloodWaterY = (ty - 1) + (belowPos.FluidVolume / 255.0f);
                 }
             }
 
@@ -2742,12 +2755,41 @@ public partial class MainWorld : Node3D
             _creatureAgents[5 + i].Position = trog.Position;
             _creatureAgents[5 + i].HeadingRadians = trog.Yaw;
             _creatureAgents[5 + i].Fear = trog.HazardUrgency;
-            if (trog.Velocity.LengthSquared() > 0.001f)
+
+            // Authentic behavioral limb kinematics
+            float armSwing = 0.0f;
+            float legSwing = 0.0f;
+            switch (trog.Behavior)
             {
-                float swing = MathF.Sin((float)microTick * 0.15f) * 0.45f;
-                _creatureAgents[5 + i].LegSwingAngleRad = swing;
-                _creatureAgents[5 + i].ArmSwingAngleRad = -swing;
+                case TroglodyteBehavior.ClimbingStem:
+                    armSwing = -1.30f; // Gripping upwards
+                    legSwing = MathF.Sin((float)microTick * 0.20f) * 0.35f;
+                    break;
+                case TroglodyteBehavior.DescendingStem:
+                    armSwing = -0.70f;
+                    legSwing = MathF.Sin((float)microTick * 0.16f) * 0.30f;
+                    break;
+                case TroglodyteBehavior.SwimmingChannel:
+                    armSwing = MathF.Sin((float)microTick * 0.25f) * 0.55f;
+                    legSwing = MathF.Cos((float)microTick * 0.25f) * 0.45f;
+                    break;
+                case TroglodyteBehavior.NestingInCanopy:
+                    armSwing = 0.05f * MathF.Sin((float)microTick * 0.04f);
+                    legSwing = 0.0f;
+                    break;
+                default:
+                    if (trog.Velocity.LengthSquared() > 0.001f)
+                    {
+                        float speed = new Vector2(trog.Velocity.X, trog.Velocity.Z).Length();
+                        float stride = MathF.Sin((float)microTick * 0.18f * MathF.Max(0.5f, speed / TroglodyteState.WalkSpeed)) * 0.45f;
+                        armSwing = -stride;
+                        legSwing = stride;
+                    }
+                    break;
             }
+
+            _creatureAgents[5 + i].LegSwingAngleRad = legSwing;
+            _creatureAgents[5 + i].ArmSwingAngleRad = armSwing;
         }
     }
 
@@ -2836,6 +2878,7 @@ public partial class MainWorld : Node3D
                     Velocity = SVector3.Zero,
                     TargetPosition = new SVector3(gx, capY + 1.2f, gz),
                     TrunkBase = new SVector3(gx, floorY + 1.0f, gz),
+                    CanopyTopY = capY + 1.2f,
                     Yaw = g * 1.2f,
                     SubmersionFraction = 0f,
                     CanopyPerchTimer = g == 0 ? 5.0f : 0f,
@@ -4115,6 +4158,42 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name} on Grindstone. Mass is now {_hotbarSlots[idx].CurrentGeometry.MassKg:F4} kg (Sharpness: {_hotbarSlots[idx].CurrentGeometry.SharpnessRatio:F2}).");
     }
 
+    private bool IsTargetingGearClutch(Vector3 rayOrigin, Vector3 rayDir, float maxDist, out Vector3 clutchPos)
+    {
+        clutchPos = Vector3.Zero;
+        if (_mechanicalPresenter == null) return false;
+
+        // Gear assembly is at local (2.0, 0.5, 0.0) relative to presenter
+        var gearCenter = _mechanicalPresenter.GlobalPosition + new Vector3(2.0f, 0.5f, 0.0f);
+        var toGear = gearCenter - rayOrigin;
+        float proj = toGear.Dot(rayDir);
+        if (proj > 0.0f && proj <= maxDist)
+        {
+            var closest = rayOrigin + rayDir * proj;
+            if (closest.DistanceTo(gearCenter) <= 1.5f)
+            {
+                clutchPos = gearCenter;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void TriggerToggleGearClutch()
+    {
+        if (_mechanicalPresenter == null) return;
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.22f);
+
+        _mechanicalPresenter.ToggleGearClutch();
+        bool disengaged = _mechanicalPresenter.IsClutchDisengaged;
+        string statusStr = disengaged ? "DISENGAGED (Power Train Halted)" : "ENGAGED (Power Train Spinning)";
+        _lastMiningFeedback = $"Toggled Gear Clutch: {statusStr}";
+        _miningOverlay?.TriggerStrike(0, 0, 0, Vector3.Up, MaterialId.MetalBrass, 0.0f, 63, DfStrikeResultType.PlasticDeformation);
+        _commandChat?.AddLogMessage($"[color=#ffd700]⚙ Gear Clutch {statusStr}[/color] (Grid: {_mechanicalPresenter.PowerGrid.TotalPowerGenerated} Power Produced / {_mechanicalPresenter.PowerGrid.TotalPowerLoad} Load)");
+        GD.Print($"[Chimera.Mechanisms] Player toggled Gear Assembly Clutch -> {statusStr}");
+    }
+
     private void HandleChatCommand(string command)
     {
         if (string.IsNullOrWhiteSpace(command)) return;
@@ -4147,6 +4226,21 @@ public partial class MainWorld : Node3D
                 else
                 {
                     _commandChat?.AddLogMessage($"[color=#ffeb3b]Current Topic:[/color] {_currentDialogueTopic}. Available: /topic greeting | rumors | aid | trade | dogma | flirt | insult | praise");
+                }
+                break;
+
+            case "/clutch":
+            case "clutch":
+            case "/gear":
+            case "gear":
+                TriggerToggleGearClutch();
+                break;
+
+            case "/power":
+            case "power":
+                if (_mechanicalPresenter != null)
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffd700]⚙ DF Mechanical Power Grid:[/color] {_mechanicalPresenter.PowerGrid.TotalPowerGenerated} Power Generated / {_mechanicalPresenter.PowerGrid.TotalPowerLoad} Load | Operational: {_mechanicalPresenter.PowerGrid.IsGridOperational} | Clutch: {(!_mechanicalPresenter.IsClutchDisengaged ? "Engaged" : "Disengaged")}");
                 }
                 break;
 
@@ -4542,9 +4636,40 @@ public partial class MainWorld : Node3D
                             minEntityDist = proj;
                             foundEntityId = agent.EntityId;
                             foundEntityIsPawn = agent.IsPawn;
-                            string role = agent.IsPawn ? "Colonist Pawn" : (agent.SpeciesId == 1 ? "Apex Predator" : (agent.SpeciesId == 2 ? "Herbivore Prey" : "Scavenger"));
-                            string agentState = agent.IsPawn ? (_colonistJobDriver?.CurrentJob.ToString() ?? "Idle") : (agent.Fear > 0.5f ? "Fleeing" : (agent.Hunger > 0.7f ? "Hunting" : "Idle"));
-                            string interactPrompt = agent.IsPawn && proj <= 4.0f ? " [Right-Click to Talk]" : "";
+                            string role;
+                            string agentState;
+                            string interactPrompt;
+
+                            if (agent.IsPawn)
+                            {
+                                role = "Colonist Pawn";
+                                agentState = _colonistJobDriver?.CurrentJob.ToString() ?? "Idle";
+                                interactPrompt = proj <= 4.0f ? " [Right-Click to Talk]" : "";
+                            }
+                            else if (agent.SpeciesId == (byte)CreatureSpeciesId.SubterraneanTroglodyte)
+                            {
+                                role = "Subterranean Troglodyte";
+                                int trogIdx = (int)agent.EntityId - 301;
+                                if (trogIdx >= 0 && trogIdx < _cavernTroglodytes.Count)
+                                {
+                                    var trog = _cavernTroglodytes[trogIdx];
+                                    agentState = trog.Behavior.ToString();
+                                    if (trog.IsInWater) agentState += $" (Swimming: {trog.SubmersionFraction * 100:F0}%)";
+                                    else if (trog.IsInCanopy) agentState += $" (Canopy Perch: {trog.CanopyPerchTimer:F1}s)";
+                                }
+                                else
+                                {
+                                    agentState = "Stalking";
+                                }
+                                interactPrompt = proj <= 4.0f ? " [Right-Click to Barter]" : "";
+                            }
+                            else
+                            {
+                                role = agent.SpeciesId == 1 ? "Apex Predator" : (agent.SpeciesId == 2 ? "Herbivore Prey" : "Scavenger");
+                                agentState = agent.Fear > 0.5f ? "Fleeing" : (agent.Hunger > 0.7f ? "Hunting" : "Idle");
+                                interactPrompt = "";
+                            }
+
                             entityInfo = $"{role} (ID #{agent.EntityId}) | Dist: {proj:F1}m | State: [{agentState}] | Mood: {agent.Mood * 100:F0}%{interactPrompt}";
                         }
                     }
@@ -4561,7 +4686,13 @@ public partial class MainWorld : Node3D
         {
             var hitVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
             string matName = hitVoxel.IsAir ? "Air" : MaterialRegistry.GetMaterialName(hitVoxel.Material);
-            if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var hitSpire))
+            Vector3 camOrigin = new Vector3(origin.X, origin.Y, origin.Z);
+            Vector3 camDirect = new Vector3(dir.X, dir.Y, dir.Z);
+            if (IsTargetingGearClutch(camOrigin, camDirect, maxDist, out _))
+            {
+                _targetedBlockTelemetry = $"Gear Assembly Clutch [Right-Click to Toggle (Currently {(_mechanicalPresenter?.IsClutchDisengaged == true ? "Disengaged / Halted" : "Engaged / Powered")})]";
+            }
+            else if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var hitSpire))
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Inscribed Dark Slab: '{hitSpire.DeathSlabName}' [Right-Click to Read Lore]";
             }

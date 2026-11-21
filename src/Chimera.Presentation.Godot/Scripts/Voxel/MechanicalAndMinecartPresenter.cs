@@ -45,6 +45,7 @@ public partial class MechanicalAndMinecartPresenter : Node3D
     public DfMechanicalPowerGrid PowerGrid => _powerGrid;
     public DfMinecart ActiveCart => _activeCart;
     public DfMinecartKinematicsEngine KinematicsEngine => _kinematics;
+    public bool IsClutchDisengaged => _clutchDisengaged;
 
     public void InitializeAtPosition(GVector3 worldAnchor)
     {
