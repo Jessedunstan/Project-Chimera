@@ -4794,6 +4794,15 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/cart":
+            case "cart":
+            case "/ride":
+            case "ride":
+            case "/minecart":
+            case "minecart":
+                TriggerToggleMinecartRide();
+                break;
+
             case "/teach":
             case "teach":
                 if (_elderTeaching.CanBeginLesson(in _elderGenome))
@@ -5238,7 +5247,17 @@ public partial class MainWorld : Node3D
             string matName = hitVoxel.IsAir ? "Air" : MaterialRegistry.GetMaterialName(hitVoxel.Material);
             Vector3 camOrigin = new Vector3(origin.X, origin.Y, origin.Z);
             Vector3 camDirect = new Vector3(dir.X, dir.Y, dir.Z);
-            if (IsTargetingGearClutch(camOrigin, camDirect, maxDist, out _))
+            if (_isHeroRidingMinecart)
+            {
+                float spd = _mechanicalPresenter?.GetCartSpeed() ?? 0.0f;
+                _targetedBlockTelemetry = $"Riding Minecart ({spd:F1} m/s) [Space / Shift to Dismount | W: Accelerate | S: Brake]";
+            }
+            else if (_mechanicalPresenter != null && _mechanicalPresenter.IsTargetingMinecart(camOrigin, camDirect, maxDist, out _))
+            {
+                float spd = _mechanicalPresenter.GetCartSpeed();
+                _targetedBlockTelemetry = $"Dwarven Minecart [Right-Click to Mount & Ride ({spd:F1} m/s)]";
+            }
+            else if (IsTargetingGearClutch(camOrigin, camDirect, maxDist, out _))
             {
                 _targetedBlockTelemetry = $"Gear Assembly Clutch [Right-Click to Toggle (Currently {(_mechanicalPresenter?.IsClutchDisengaged == true ? "Disengaged / Halted" : "Engaged / Powered")})]";
             }
@@ -5399,6 +5418,16 @@ public partial class MainWorld : Node3D
         }
         else
         {
+            if (_isHeroRidingMinecart)
+            {
+                float spd = _mechanicalPresenter?.GetCartSpeed() ?? 0.0f;
+                _targetedBlockTelemetry = $"Riding Minecart ({spd:F1} m/s) [Space / Shift to Dismount | W: Accelerate | S: Brake]";
+            }
+            else if (_mechanicalPresenter != null && _mechanicalPresenter.IsTargetingMinecart(new Vector3(origin.X, origin.Y, origin.Z), new Vector3(dir.X, dir.Y, dir.Z), maxDist, out _))
+            {
+                float spd = _mechanicalPresenter.GetCartSpeed();
+                _targetedBlockTelemetry = $"Dwarven Minecart [Right-Click to Mount & Ride ({spd:F1} m/s)]";
+            }
             _placementPreviewBox.Visible = false;
             _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
             _miningOverlay?.UpdateOverlay(0, 0, 0, 0.0f, 63, DfStrikeResultType.Deflected);
