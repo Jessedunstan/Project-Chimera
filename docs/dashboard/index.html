@@ -584,11 +584,29 @@
         </div>
       </a>
 
-        <div class="card-action-bar">
-          <span style="color:var(--text-muted);">rebuild_wiki.bat</span>
-          <button class="copy-btn">Click to Copy Command</button>
+    </div>
+
+    <!-- SECTION 2.5: TESTS FOLDER & ISOLATED SINGLE-SEED REPLICAS -->
+    <div class="section-title">&#128300; TESTS &mdash; Isolated Single-Seed Replicas</div>
+    <div class="section-desc">Dedicated, isolated test game environments that automatically compile the latest local git updates while exclusively loading a specific immutable seed with isolated session persistence.</div>
+    <div class="shortcut-grid">
+
+      <!-- Test Game (Seed 3249654f4f44954) -->
+      <a class="shortcut-card" href="../../TESTS/Launch_TestGame_Seed_3249654f4f44954.bat" style="border-color: rgba(0, 229, 255, 0.4); box-shadow: 0 0 16px rgba(0, 229, 255, 0.12);" title="Click to launch Isolated Test Game (Seed 3249654f4f44954)">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-cyan);">&#9883;&#65039;</div>
+          <span class="card-badge badge-live" style="background:rgba(0, 229, 255, 0.15); color:var(--accent-cyan); border-color:rgba(0, 229, 255, 0.4);">ISOLATED TEST SEED</span>
         </div>
-      </div>
+        <div class="card-title">Test Game: Seed 3249654f4f44954</div>
+        <div class="card-desc">100% exact replica of the main game engine. Runs <code>dotnet build Chimera.sln</code> on every launch to incorporate latest local git changes, but exclusively loads seed <code>3249654f4f44954</code> (<code>0x03249654F4F44954</code>) with an isolated session save.</div>
+        <div style="background:rgba(0, 229, 255, 0.08); border:1px solid rgba(0, 229, 255, 0.25); border-radius:6px; padding:6px 10px; margin-bottom:0.75rem; font-size:0.75rem; color:#38bdf8;">
+          &#128193; <b>Shortcut Placed:</b> <code>CHIMERA\TESTS\Play Test Game (Seed 3249654f4f44954).lnk</code>
+        </div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">TESTS/Launch_TestGame_Seed_3249654f4f44954.bat</span>
+          <span class="action-btn" style="background:var(--accent-cyan); color:#000; font-weight:800; border-color:var(--accent-cyan);">&#9654; Launch Test Game</span>
+        </div>
+      </a>
 
     </div>
 
