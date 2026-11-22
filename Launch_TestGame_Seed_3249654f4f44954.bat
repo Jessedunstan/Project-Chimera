@@ -1,0 +1,26 @@
+@echo off
+title Project Chimera - Isolated Test Game (Seed 3249654f4f44954)
+echo ===================================================================
+echo   PROJECT CHIMERA -- ISOLATED TEST REPLICA (SEED 3249654f4f44954)
+echo ===================================================================
+echo   - Exact replica of the main game engine (builds latest local git)
+echo   - Dedicated isolated seed: 3249654f4f44954 (0x03249654F4F44954)
+echo   - Independent player session persistence & storage state
+echo ===================================================================
+echo.
+
+:: Setup local portable toolchain environment
+set "PATH=C:\Users\para-\chimera_tools\dotnet;C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64;%PATH%"
+
+cd /d "%~dp0src\Chimera.Presentation.Godot"
+
+echo [1/2] Building Chimera Solution with latest local git state...
+dotnet build "%~dp0Chimera.sln"
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Build failed! Check compiler errors above.
+    pause
+    exit /b %ERRORLEVEL%
+)
+
+echo [2/2] Launching Godot 3D Simulation for Isolated Seed 3249654f4f44954...
+"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path . -- --seed 3249654f4f44954

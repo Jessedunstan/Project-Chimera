@@ -33,10 +33,71 @@ public partial class MainMenu : Control
 
     public override void _Ready()
     {
+        if (CheckCommandLineDirectLaunch())
+        {
+            return;
+        }
+
         Input.MouseMode = Input.MouseModeEnum.Visible;
         // Snug window sizing: prevent window from wasting screen room over desktop
         DisplayServer.WindowSetSize(new Vector2I(460, 560));
         BuildUiProgrammatically();
+    }
+
+    private bool CheckCommandLineDirectLaunch()
+    {
+        string[] userArgs = OS.GetCmdlineUserArgs();
+        string[] allArgs = OS.GetCmdlineArgs();
+        string[] combined = new string[userArgs.Length + allArgs.Length];
+        userArgs.CopyTo(combined, 0);
+        allArgs.CopyTo(combined, userArgs.Length);
+
+        string? targetSeed = null;
+        bool isCreative = false;
+        CameraMode cameraMode = CameraMode.HeroFirstPerson;
+        int renderDist = 8;
+
+        for (int i = 0; i < combined.Length; i++)
+        {
+            string arg = combined[i];
+            if ((arg.Equals("--seed", StringComparison.OrdinalIgnoreCase) || arg.Equals("-s", StringComparison.OrdinalIgnoreCase)) && i + 1 < combined.Length)
+            {
+                targetSeed = combined[i + 1].Trim();
+            }
+            else if (arg.StartsWith("--seed=", StringComparison.OrdinalIgnoreCase))
+            {
+                targetSeed = arg["--seed=".Length..].Trim();
+            }
+            else if (arg.Equals("--creative", StringComparison.OrdinalIgnoreCase))
+            {
+                isCreative = true;
+            }
+            else if (arg.Equals("--orbit", StringComparison.OrdinalIgnoreCase))
+            {
+                cameraMode = CameraMode.CommanderOrbit;
+            }
+            else if (arg.StartsWith("--render-dist=", StringComparison.OrdinalIgnoreCase) && int.TryParse(arg["--render-dist=".Length..], out int rd))
+            {
+                renderDist = rd;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetSeed))
+        {
+            ulong seed = WorldConfig.HashSeed(targetSeed);
+            var config = new WorldConfig(
+                seed: seed,
+                seedString: targetSeed,
+                renderDistanceChunks: renderDist,
+                enableAtmosphere: true);
+
+            GD.Print($"[Chimera.CommandLine] Direct-launching isolated test world with seed '{targetSeed}' (0x{seed:X16}).");
+            DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+            GameManager.LaunchWorld(GetTree(), config, isCreative, cameraMode);
+            return true;
+        }
+
+        return false;
     }
 
     private void BuildUiProgrammatically()

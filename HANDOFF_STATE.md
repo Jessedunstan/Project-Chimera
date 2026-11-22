@@ -16,6 +16,21 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Priority G: In-World Ore Smelting Blast Furnace & Mold Casting`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 29 Commander Autonomous Relay Checkpoint (100% Green / 1,036 Tests across all 24 projects)
+- **Summary of Verification & Breakthroughs:**
+  1. **DwarvenBlastFurnaceStation In-World Architecture (Law I, IV & VIII):** Pure C# unmanaged workstation struct anchoring Blast Furnace Crucible Stack (`CrucibleX, CrucibleY, CrucibleZ`), Leather Bellows (`BellowsX, BellowsY, BellowsZ`), Tap-Hole (`TapHoleX, TapHoleY, TapHoleZ`), and Sand Ingot Mold Bed (`MoldBedX, MoldBedY, MoldBedZ`) into discrete shelter voxels.
+  2. **Embodied Thermodynamics & Continuous Smelting Kinetics (Law I, IX & XI):** Wraps `SmeltingThermodynamicsEngine` across 60Hz discrete ticks:
+     - Hopper charging with hematite ore (`MaterialId.OreHematite`), bituminous coal fuel, and limestone flux (`MaterialId.RockLimestone`).
+     - Leather bellows pumping forcing oxygen blast and boosting temperatures ($1,450\text{K} \to 1,850\text{K}$).
+     - High-temperature flux calcination ($\text{CaCO}_3 \to \text{CaO} + \text{CO}_2$), gangue reaction, and slag separation ($\text{CaSiO}_3$).
+     - Smelting of raw iron into liquid pig iron with continuous decarburization to crucible steel ($0.4\%-1.8\%$ C).
+     - Slag tapping draining liquid calcium silicate, and metal tapping pouring liquid metal into sand ingot molds.
+  3. **MainWorld First-Person Controls & Hardware Eye-Verification (Law XII):** Contextual telemetry for crucible, bellows, tap-hole, and mold bed. Right-click actions for loading, pumping blast, tapping slag/metal, and harvesting cast ingots. Captured in-engine Forward+ Vulkan proof [screenshot_smelting_blast_furnace.png](file:///c:/Users/para-/Documents/antigravity/Project%20Chimera/docs/dashboard/design_lab/testing/16_dwarven_foundry/screenshot_smelting_blast_furnace.png) verifying live telemetry, chat notifications, hotbar inventory, and first-person tool rigging.
+  4. **100% Green Solution Tests:** 1,036 tests passing across all 24 projects in `Chimera.sln` (5 new tests in `SmeltingThermodynamicsEngineTests`), 0 build errors, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Priority F: Physical In-World Dwarven Forge & Crafting Anvil Interaction`
 - **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
 - **Ingested In:** Turn 28 Commander Autonomous Relay Checkpoint (100% Green / 1,031 Tests across all 24 projects)

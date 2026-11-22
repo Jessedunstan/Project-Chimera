@@ -104,7 +104,9 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureHistoryTourProof;
     private bool _autoCaptureContainerProof;
     private bool _autoCaptureForgeProof;
+    private bool _autoCaptureSmeltingProof;
     private DwarvenForgeStation _forgeStation;
+    private DwarvenBlastFurnaceStation _blastFurnaceStation;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
     private bool _isHeroRidingMinecart;
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
@@ -484,6 +486,7 @@ public partial class MainWorld : Node3D
 
         // 2b. Physical In-World Dwarven Forge & Crafting Workstation (Law I, IV, VIII & IX)
         _forgeStation = DwarvenForgeStation.CreateDefault(shelterX, shelterY, shelterZ);
+        _blastFurnaceStation = DwarvenBlastFurnaceStation.CreateDefault(shelterX, shelterY, shelterZ);
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -960,6 +963,15 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated In-World Dwarven Forge Station proof capture active!");
+                break;
+            }
+            if (arg == "--capture-smelting-proof")
+            {
+                _autoCaptureSmeltingProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated In-World Dwarven Blast Furnace proof capture active!");
                 break;
             }
         }
@@ -2031,6 +2043,26 @@ public partial class MainWorld : Node3D
                             TriggerGrindstoneHoning();
                             return;
                         }
+                        if (_blastFurnaceStation.IsTargetingCrucible(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerFurnaceCrucibleInteraction();
+                            return;
+                        }
+                        if (_blastFurnaceStation.IsTargetingBellows(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerFurnaceBellowsInteraction();
+                            return;
+                        }
+                        if (_blastFurnaceStation.IsTargetingTapHole(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerFurnaceTapInteraction();
+                            return;
+                        }
+                        if (_blastFurnaceStation.IsTargetingMoldBed(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerFurnaceMoldBedInteraction();
+                            return;
+                        }
                         var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                         if (targetStationVoxel.Material == MaterialId.MetalIron)
                         {
@@ -3050,6 +3082,7 @@ public partial class MainWorld : Node3D
         if (!_isPaused)
         {
             _forgeStation.StepSimulation((float)delta);
+            _blastFurnaceStation.StepTick((float)delta);
         }
     }
 
@@ -3701,6 +3734,11 @@ public partial class MainWorld : Node3D
         {
             ProcessMainWorldForgeProofCapture();
         }
+
+        if (_autoCaptureSmeltingProof)
+        {
+            ProcessMainWorldSmeltingProofCapture();
+        }
     }
 
     private void ProcessMainWorldMatrixRelayProofCapture()
@@ -3970,6 +4008,70 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Forge Workstation screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldSmeltingProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera inside shelter looking directly at the blast furnace crucible and sand mold bed
+                _cameraController.SetHeroPosition(new Vector3(_blastFurnaceStation.CrucibleX + 0.5f, _blastFurnaceStation.CrucibleY + 0.3f, _blastFurnaceStation.CrucibleZ + 2.2f));
+                _cameraController.SetHeroOrientation(0.0f, -0.22f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            // Charge hopper, pump bellows, step thermodynamics, and tap molten metal into molds
+            _blastFurnaceStation.TryChargeHopper(fuelKg: 6.0f, oreKg: 12.0f, fluxKg: 4.0f, MaterialId.OreHematite, MaterialId.RockLimestone);
+            _blastFurnaceStation.PumpBellows(1.0f);
+            for (int i = 0; i < 300; i++)
+            {
+                _blastFurnaceStation.StepTick(0.1f);
+            }
+            _blastFurnaceStation.TapSlag();
+            _blastFurnaceStation.TapMetalToMolds();
+            TriggerFurnaceCrucibleInteraction();
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureSmeltingProofScreenshot("screenshot_smelting_blast_furnace.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            GD.Print("[MainWorld] Automated Dwarven Blast Furnace Foundry proof capture complete. Quitting.");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void CaptureSmeltingProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/16_dwarven_foundry"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Dwarven Blast Furnace Foundry proof screenshot: {targetFile}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Blast furnace foundry screenshot error: {ex.Message}");
         }
     }
 
@@ -4662,6 +4764,84 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera.Tool] Honed {_hotbarSlots[idx].Name} on Grindstone. Mass is now {_hotbarSlots[idx].CurrentGeometry.MassKg:F4} kg (Sharpness: {_hotbarSlots[idx].CurrentGeometry.SharpnessRatio:F2}).");
     }
 
+    private void TriggerFurnaceCrucibleInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        bool charged = _blastFurnaceStation.TryChargeHopper(fuelKg: 6.0f, oreKg: 12.0f, fluxKg: 4.0f, MaterialId.OreHematite, MaterialId.RockLimestone);
+        if (charged)
+        {
+            _lastMiningFeedback = "[BLAST FURNACE] Charged hopper with 12kg Hematite Ore, 6kg Coal & 4kg Limestone Flux!";
+            _commandChat?.AddLogMessage("[color=#ff7043]🌋 Blast Furnace Charged![/color] Loaded 12kg Hematite, 6kg Coal & 4kg Limestone. Pump bellows to ignite blast!");
+        }
+        else
+        {
+            var s = _blastFurnaceStation.State;
+            _lastMiningFeedback = $"[BLAST FURNACE] Crucible burning at {s.TemperatureKelvin:F0}K ({s.Stage}). Molten metal: {s.MoltenMetalMassKg:F1}kg.";
+            _commandChat?.AddLogMessage($"[color=#ffa726]🔥 Blast Furnace Status:[/color] Temp {s.TemperatureKelvin:F0}K, Stage: {s.Stage}, Molten metal: {s.MoltenMetalMassKg:F1}kg ({s.CarbonPercentage:F2}% C).");
+        }
+    }
+
+    private void TriggerFurnaceBellowsInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.18f);
+        _placementAudioPlayer?.Play();
+
+        _blastFurnaceStation.PumpBellows(effort: 1.0f);
+        var s = _blastFurnaceStation.State;
+        _lastMiningFeedback = $"[BELLOWS] Pumped forced air blast! Airflow: {s.BellowsAirflowM3S:F2} m³/s | Temp: {s.TemperatureKelvin:F0}K";
+        _commandChat?.AddLogMessage($"[color=#81d4fa]💨 Forced Air Blast![/color] Bellows pumped ({s.BellowsAirflowM3S:F2} m³/s). Core temperature rising to [b]{s.TemperatureKelvin:F0}K[/b]!");
+    }
+
+    private void TriggerFurnaceTapInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.22f);
+        _placementAudioPlayer?.Play();
+
+        if (_blastFurnaceStation.State.MoltenSlagMassKg > 0.5f && _blastFurnaceStation.State.SlagTapped == 0)
+        {
+            float slag = _blastFurnaceStation.TapSlag();
+            _lastMiningFeedback = $"[TAP-HOLE] Tapped upper slag notch! Drained {slag:F1}kg glassy calcium silicate slag.";
+            _commandChat?.AddLogMessage($"[color=#a1887f]🪨 Slag Tapped![/color] Drained {slag:F1}kg molten calcium silicate slag.");
+            return;
+        }
+
+        int cast = _blastFurnaceStation.TapMetalToMolds();
+        if (cast > 0)
+        {
+            _lastMiningFeedback = $"[TAP-HOLE] Tapped {cast}x cast metal ingots ({_blastFurnaceStation.CastIngotMetal}) into sand molds!";
+            _commandChat?.AddLogMessage($"[color=#ffd700]✨ Tapped Molten Metal![/color] Poured {cast}x cast [b]{_blastFurnaceStation.CastIngotMetal}[/b] ingots into sand molds!");
+        }
+        else
+        {
+            _lastMiningFeedback = $"[TAP-HOLE] Crucible has {_blastFurnaceStation.State.MoltenMetalMassKg:F1}kg molten metal (needs >= 3.0kg to tap an ingot).";
+            _commandChat?.AddLogMessage($"[color=#ef5350]⚠ Tap failed:[/color] Insufficient molten metal ({_blastFurnaceStation.State.MoltenMetalMassKg:F1}kg). Pump bellows to melt more ore!");
+        }
+    }
+
+    private void TriggerFurnaceMoldBedInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        if (_blastFurnaceStation.TryCollectCastIngot(out MaterialId metal))
+        {
+            _metalIngotInventory++;
+            _lastMiningFeedback = $"[SAND MOLDS] Harvested cast {metal} ingot! Total ingots: {_metalIngotInventory}";
+            _commandChat?.AddLogMessage($"[color=#69f0ae]📦 Harvested Ingot![/color] Collected solid cast [b]{metal}[/b] ingot. Inventory: {_metalIngotInventory} ingots.");
+        }
+        else
+        {
+            _lastMiningFeedback = "[SAND MOLDS] Sand ingot casting bed is empty. Tap molten metal from furnace first.";
+            _commandChat?.AddLogMessage("[color=#90caf9]ℹ Sand Molds:[/color] No cast ingots available to collect.");
+        }
+    }
+
     private bool IsTargetingStorageCrate(int vx, int vy, int vz)
     {
         return _shelterStorageCrate != null &&
@@ -5286,6 +5466,27 @@ public partial class MainWorld : Node3D
             else if (_forgeStation.IsTargetingGrindstone(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Sandstone Grindstone [Right-Click to Hone Tool Edge / Blank]";
+            }
+            else if (_blastFurnaceStation.IsTargetingCrucible(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                var s = _blastFurnaceStation.State;
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Blast Furnace Crucible [{s.Stage}] [{s.TemperatureKelvin:F0}K] [Ore: {s.OreMassKg:F1}kg, Fuel: {s.FuelMassKg:F1}kg, Molten Metal: {s.MoltenMetalMassKg:F1}kg ({s.CarbonPercentage:F2}% C)] [Right-Click to Charge Ore & Fuel]";
+            }
+            else if (_blastFurnaceStation.IsTargetingBellows(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Leather Blast Bellows [Airflow: {_blastFurnaceStation.State.BellowsAirflowM3S:F2} m³/s] [Right-Click to Pump Blast]";
+            }
+            else if (_blastFurnaceStation.IsTargetingTapHole(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                var s = _blastFurnaceStation.State;
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Furnace Tap-Hole [Molten: {s.MoltenMetalMassKg:F1}kg Metal, {s.MoltenSlagMassKg:F1}kg Slag] [Right-Click to Tap Molten Iron into Sand Molds]";
+            }
+            else if (_blastFurnaceStation.IsTargetingMoldBed(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                string ingotStr = _blastFurnaceStation.CastIngotsAvailable > 0
+                    ? $"{_blastFurnaceStation.CastIngotsAvailable}x Solidified {_blastFurnaceStation.CastIngotMetal} Ingots"
+                    : "Empty Sand Molds";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Sand Ingot Casting Bed [{ingotStr}] [Right-Click to Harvest Cast Ingots]";
             }
             else if (hitVoxel.Material == MaterialId.MetalIron)
             {

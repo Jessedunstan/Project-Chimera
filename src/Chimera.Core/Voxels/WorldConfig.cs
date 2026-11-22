@@ -50,9 +50,17 @@ public readonly struct WorldConfig : IEquatable<WorldConfig>
             return 1337UL;
         }
 
+        input = input.Trim();
+
         if (ulong.TryParse(input, out ulong numericSeed))
         {
             return numericSeed;
+        }
+
+        string cleanHex = input.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? input[2..] : input;
+        if (cleanHex.Length <= 16 && ulong.TryParse(cleanHex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out ulong hexSeed))
+        {
+            return hexSeed;
         }
 
         byte[] bytes = Encoding.UTF8.GetBytes(input);
