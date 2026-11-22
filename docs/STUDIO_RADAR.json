@@ -36,9 +36,9 @@
     },
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
-      "status": "Active & Verified (1027/1027 tests green)",
-      "currentFocus": "Priorities A-E complete (Tactile Mining, Troglodytes, Vision Critic Tour, Minimap Bitmask, Voxel Chest Storage & Dual-Grid Container Menu). 1027 tests green across 24 projects.",
-      "activeFiles": ["src/Chimera.Core/Macro/Items/SimItemContainer.cs", "src/Chimera.Presentation.Godot/Scripts/UI/ContainerStorageMenu.cs", "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"]
+      "status": "Active & Verified (1031/1031 tests green)",
+      "currentFocus": "Priorities A-F complete (Tactile Mining, Troglodytes, Vision Critic Tour, Minimap Bitmask, Voxel Chest Storage & In-World Dwarven Forge Station). 1031 tests green across 24 projects.",
+      "activeFiles": ["src/Chimera.Core/Macro/Materials/DwarvenForgeStation.cs", "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs", "docs/dashboard/design_lab/testing/14_dwarven_forge/screenshot_forge_workstation.png"]
     },
     "2 - DESIGN LAB": {
       "role": "Deep Simulation R&D & Proving Grounds",

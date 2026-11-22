@@ -103,7 +103,10 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureMatrixRelayProof;
     private bool _autoCaptureHistoryTourProof;
     private bool _autoCaptureContainerProof;
+    private bool _autoCaptureForgeProof;
+    private DwarvenForgeStation _forgeStation;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
+    private bool _isHeroRidingMinecart;
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
     private MiniMapHudNode2D _miniMapHud = null!;
     private ContainerStorageMenu _containerStorageMenu = null!;
@@ -479,7 +482,10 @@ public partial class MainWorld : Node3D
         var initialSpade = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ExcavationSpade, quality: SimItemQuality.Standard);
         _heroBackpack.TryInsertItem(ref initialSpade, out _);
 
-        // 2b. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
+        // 2b. Physical In-World Dwarven Forge & Crafting Workstation (Law I, IV, VIII & IX)
+        _forgeStation = DwarvenForgeStation.CreateDefault(shelterX, shelterY, shelterZ);
+
+        // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
         _hydrologyOffsetY = groundY - 48;
         _hydrologyOffsetZ = playerBaseZ - (HydrologySizeZ / 2);
@@ -945,6 +951,15 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated In-World Storage Container proof capture active!");
+                break;
+            }
+            if (arg == "--capture-forge-proof")
+            {
+                _autoCaptureForgeProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated In-World Dwarven Forge Station proof capture active!");
                 break;
             }
         }
@@ -1972,6 +1987,13 @@ public partial class MainWorld : Node3D
                         return;
                     }
 
+                    // In-World Dwarven Minecart Mounting & Kinetic Riding Priority (Law IV, VIII, IX)
+                    if (_mechanicalPresenter != null && _mechanicalPresenter.IsTargetingMinecart(camPos, camFwd, maxDist, out _))
+                    {
+                        TriggerToggleMinecartRide();
+                        return;
+                    }
+
                     // In-World Mechanical Power Grid Gear Clutch Priority (Law IV, VIII, IX)
                     if (IsTargetingGearClutch(camPos, camFwd, maxDist, out _))
                     {
@@ -1989,6 +2011,26 @@ public partial class MainWorld : Node3D
                         }
 
                         // In-World Physical Crafting Stations Priority (Law IV, VIII, IX & Tactile Parity)
+                        if (_forgeStation.IsTargetingHearth(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerForgeHearthInteraction();
+                            return;
+                        }
+                        if (_forgeStation.IsTargetingTrough(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerForgeQuenchInteraction();
+                            return;
+                        }
+                        if (_forgeStation.IsTargetingAnvil(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerAnvilReforge();
+                            return;
+                        }
+                        if (_forgeStation.IsTargetingGrindstone(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerGrindstoneHoning();
+                            return;
+                        }
                         var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                         if (targetStationVoxel.Material == MaterialId.MetalIron)
                         {
@@ -3004,6 +3046,11 @@ public partial class MainWorld : Node3D
                 }
             }
         }
+
+        if (!_isPaused)
+        {
+            _forgeStation.StepSimulation((float)delta);
+        }
     }
 
     public override void _Process(double delta)
@@ -3116,6 +3163,44 @@ public partial class MainWorld : Node3D
             lock (_heroInputLock)
             {
                 _heroInput = intent;
+            }
+        }
+
+        // 1b. Minecart Riding Kinematics Lock & Player Momentum Control
+        if (_isHeroRidingMinecart && _mechanicalPresenter != null && _cameraController != null)
+        {
+            if (Input.IsKeyPressed(Key.Space) || Input.IsKeyPressed(Key.Shift))
+            {
+                TriggerToggleMinecartRide();
+            }
+            else
+            {
+                var cartPos = _mechanicalPresenter.GetCartWorldPosition();
+                _heroKinematicBody.Position = new System.Numerics.Vector3(cartPos.X, cartPos.Y, cartPos.Z);
+                var cartVel = _mechanicalPresenter.GetCartVelocity();
+                _heroKinematicBody.Velocity = cartVel;
+                _cameraController.SetHeroPosition(cartPos);
+
+                if (Input.IsKeyPressed(Key.W))
+                {
+                    if (cartVel.LengthSquared() > 0.01f)
+                    {
+                        var fwd = System.Numerics.Vector3.Normalize(cartVel);
+                        _mechanicalPresenter.PushCart(fwd * (float)delta * 5.5f);
+                    }
+                    else
+                    {
+                        _mechanicalPresenter.PushCart(new System.Numerics.Vector3(3.5f * (float)delta, 0, 0));
+                    }
+                }
+                else if (Input.IsKeyPressed(Key.S))
+                {
+                    if (cartVel.LengthSquared() > 0.01f)
+                    {
+                        var fwd = System.Numerics.Vector3.Normalize(cartVel);
+                        _mechanicalPresenter.PushCart(-fwd * (float)delta * 6.5f);
+                    }
+                }
             }
         }
 
@@ -3611,6 +3696,11 @@ public partial class MainWorld : Node3D
         {
             ProcessMainWorldContainerProofCapture();
         }
+
+        if (_autoCaptureForgeProof)
+        {
+            ProcessMainWorldForgeProofCapture();
+        }
     }
 
     private void ProcessMainWorldMatrixRelayProofCapture()
@@ -3817,6 +3907,69 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Container Storage screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldForgeProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera inside shelter looking directly at the Heavy Iron Anvil and Forge Hearth
+                _cameraController.SetHeroPosition(new Vector3(_forgeStation.AnvilX + 1.2f, _forgeStation.AnvilY + 0.6f, _forgeStation.AnvilZ + 1.2f));
+            }
+            _forgeStation.TryPlaceIngot(MaterialId.MetalSteel, 3.5f, 1380.0f);
+            _forgeStation.ActiveWorkpiece.IsAusteniticHot = 1;
+            TriggerForgeHearthInteraction();
+        }
+        else if (_autoCaptureFrameCountdown == 40)
+        {
+            var fakeHit = new VoxelRaycastHit
+            {
+                VoxelX = _forgeStation.AnvilX,
+                VoxelY = _forgeStation.AnvilY,
+                VoxelZ = _forgeStation.AnvilZ,
+                Normal = new System.Numerics.Vector3(0, 1, 0)
+            };
+            TriggerForgeAnvilStrike(in fakeHit);
+        }
+        else if (_autoCaptureFrameCountdown == 20)
+        {
+            CaptureForgeProofScreenshot("screenshot_forge_workstation.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            GD.Print("[MainWorld] Automated Dwarven Forge Workstation proof capture complete. Quitting.");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void CaptureForgeProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/14_dwarven_forge"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Dwarven Forge Workstation proof screenshot: {targetFile}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Forge Workstation screenshot error: {ex.Message}");
         }
     }
 
@@ -4348,6 +4501,93 @@ public partial class MainWorld : Node3D
         PlaySpeechAudioForBubble($"You decipher the dark obsidian slab titled {spire.DeathSlabName}, penned by {spire.NecromancerName}.", "Insult");
     }
 
+    private void TriggerForgeHearthInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        if (_forgeStation.HasActiveWorkpiece == 0)
+        {
+            _forgeStation.TryPlaceIngot(MaterialId.MetalSteel, massKg: 3.5f, initialTempK: 293.15f);
+            _lastMiningFeedback = "[FORGE] Placed Steel Ingot into Glowing Hearth (Heating towards 1,420K)...";
+            _commandChat?.AddLogMessage("[color=#ff7043]🔥 Placed Steel Ingot into Forge Hearth![/color] Heating to austenitic malleable state (>1,150K).");
+        }
+        else
+        {
+            _forgeStation.HeatWorkpiece(dt: 2.5f);
+            string malState = _forgeStation.ActiveWorkpiece.IsMalleable ? "Austenitic Malleable (>1150K)" : "Warming up";
+            _lastMiningFeedback = $"[FORGE] Heated Workpiece to {_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K ({malState})";
+            _commandChat?.AddLogMessage($"[color=#ffa726]🔥 Hearth Heat:[/color] {_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K ({malState}). Ready for anvil.");
+        }
+    }
+
+    private void TriggerForgeQuenchInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        if (_forgeStation.HasActiveWorkpiece != 0)
+        {
+            float steamKg = _forgeStation.QuenchWorkpiece();
+            _lastMiningFeedback = $"[FORGE] Quenched workpiece in Water Trough! Vaporized {steamKg * 1000f:F1}g steam. Hardness: {_forgeStation.ActiveWorkpiece.HardnessRockwellC:F0} HRC.";
+            _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Water Quench![/color] Vaporized {steamKg * 1000f:F1}g steam plume. Hardened to [b]{_forgeStation.ActiveWorkpiece.HardnessRockwellC:F0} HRC Martensite[/b]!");
+        }
+        else
+        {
+            _lastMiningFeedback = "[FORGE] Quench trough is ready (Cool mountain water). No workpiece to quench.";
+            _commandChat?.AddLogMessage("[color=#81d4fa]💧 Quench Trough:[/color] Ready with cool water. Shape a blank on anvil first.");
+        }
+    }
+
+    private void TriggerForgeAnvilStrike(in VoxelRaycastHit hit)
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.24f);
+
+        _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+        var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
+
+        var hitNormal = new Vector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
+
+        if (_forgeStation.HasActiveWorkpiece == 0)
+        {
+            _lastMiningFeedback = "Anvil is empty! Place a heated steel ingot from the Forge Hearth onto the anvil.";
+            _commandChat?.AddLogMessage("[color=#ffb74d]⚒ Anvil is empty![/color] Heat a steel ingot at the Forge Hearth first.");
+            _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, MaterialId.MetalIron, 0.0f, 63, DfStrikeResultType.Deflected);
+            _placementAudioPlayer?.Play();
+            _heroStrikeCooldownTimer = 0.25f;
+            return;
+        }
+
+        bool struck = _forgeStation.StrikeWorkpiece(in toolStriker, WorkpieceShape.PickaxeHeadBlank, out bool shaped);
+        _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, MaterialId.MetalIron, _forgeStation.ActiveWorkpiece.PlasticDeformationProgress, 63, struck ? DfStrikeResultType.PlasticDeformation : DfStrikeResultType.Deflected);
+        _placementAudioPlayer?.Play();
+
+        if (struck)
+        {
+            if (shaped)
+            {
+                _lastMiningFeedback = "FORGED! Finished shaping Pickaxe Head Blank! Now quench in bronze water trough to harden.";
+                _commandChat?.AddLogMessage("[color=#ffd700]⚒ SHAPING COMPLETE![/color] Forged raw ingot into [b]Pickaxe Head Blank[/b]! Quench in bronze water trough.");
+            }
+            else
+            {
+                _lastMiningFeedback = $"Hammer struck hot metal! Shaping progress: {_forgeStation.ActiveWorkpiece.PlasticDeformationProgress * 100:F0}% (Temp: {_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K)";
+                _commandChat?.AddLogMessage($"[color=#ff9800]⚒ Hammer strike:[/color] {_forgeStation.ActiveWorkpiece.PlasticDeformationProgress * 100:F0}% plastic deformation.");
+            }
+        }
+        else
+        {
+            _lastMiningFeedback = $"Hammer deflected! Metal is too cold to deform ({_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K < 1,150K). Reheat at forge hearth.";
+            _commandChat?.AddLogMessage($"[color=#ef5350]⚠ Hammer deflected![/color] Metal too cold ({_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K). Heat at hearth.");
+        }
+
+        _heroStrikeCooldownTimer = 0.22f;
+    }
+
     private void TriggerAnvilReforge()
     {
         _cameraController.TriggerHeroActionSwing();
@@ -4386,6 +4626,29 @@ public partial class MainWorld : Node3D
     {
         _cameraController.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.20f);
+
+        if (_forgeStation.HasActiveWorkpiece != 0 && _forgeStation.ActiveWorkpiece.IsQuenched != 0)
+        {
+            bool finished = false;
+            for (int i = 0; i < 60; i++)
+            {
+                _forgeStation.HoneWorkpiece(1.0f / 60.0f, out finished);
+            }
+            _miningOverlay?.TriggerStrike(0, 0, 0, Vector3.Up, MaterialId.RockSandstone, 0.0f, 63, DfStrikeResultType.PlasticDeformation);
+            _placementAudioPlayer?.Play();
+
+            if (finished)
+            {
+                _lastMiningFeedback = $"[FORGE] HONING COMPLETE! Finished Dwarven Pickaxe! (Contact Area: {_forgeStation.ActiveWorkpiece.ContactAreaMm2:F1}mm², Sharpness: {_forgeStation.ActiveWorkpiece.SharpnessRatio:F2})";
+                _commandChat?.AddLogMessage($"[color=#ffd700]✨ MASTERWORK FORGED![/color] Finished [b]Dwarven Pickaxe[/b] honed to razor sharpness ({_forgeStation.ActiveWorkpiece.SharpnessRatio:F2})!");
+            }
+            else
+            {
+                _lastMiningFeedback = $"[FORGE] Honing workpiece edge on grindstone (Area: {_forgeStation.ActiveWorkpiece.ContactAreaMm2:F1}mm², Sharpness: {_forgeStation.ActiveWorkpiece.SharpnessRatio:F2})";
+                _commandChat?.AddLogMessage($"[color=#81d4fa]🔪 Honing:[/color] Tip area narrowed to {_forgeStation.ActiveWorkpiece.ContactAreaMm2:F1}mm².");
+            }
+            return;
+        }
 
         int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
         lock (_hotbarLock)
@@ -4457,6 +4720,28 @@ public partial class MainWorld : Node3D
         _miningOverlay?.TriggerStrike(0, 0, 0, Vector3.Up, MaterialId.MetalBrass, 0.0f, 63, DfStrikeResultType.PlasticDeformation);
         _commandChat?.AddLogMessage($"[color=#ffd700]⚙ Gear Clutch {statusStr}[/color] (Grid: {_mechanicalPresenter.PowerGrid.TotalPowerGenerated} Power Produced / {_mechanicalPresenter.PowerGrid.TotalPowerLoad} Load)");
         GD.Print($"[Chimera.Mechanisms] Player toggled Gear Assembly Clutch -> {statusStr}");
+    }
+
+    private void TriggerToggleMinecartRide()
+    {
+        if (_mechanicalPresenter == null) return;
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+
+        bool riding = _mechanicalPresenter.ToggleRideState();
+        _isHeroRidingMinecart = riding;
+
+        if (!riding)
+        {
+            // Dismount: nudge hero slightly to the side of the track
+            var currentPos = _cameraController.HeroPosition;
+            _cameraController.SetHeroPosition(new Vector3(currentPos.X + 1.2f, currentPos.Y + 0.2f, currentPos.Z));
+        }
+
+        string statusStr = riding ? "MOUNTED (Riding Minecart on Track Circuit)" : "DISMOUNTED";
+        _lastMiningFeedback = $"Minecart: {statusStr}";
+        _commandChat?.AddLogMessage($"[color=#ffd700]🛒 Minecart {statusStr}[/color] (Speed: {_mechanicalPresenter.GetCartSpeed():F1} m/s)");
+        GD.Print($"[Chimera.Minecart] Player {statusStr}");
     }
 
     private void HandleChatCommand(string command)
@@ -4961,6 +5246,28 @@ public partial class MainWorld : Node3D
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Inscribed Dark Slab: '{hitSpire.DeathSlabName}' [Right-Click to Read Lore]";
             }
+            else if (_forgeStation.IsTargetingAnvil(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                string wpStatus = _forgeStation.HasActiveWorkpiece != 0
+                    ? $"{_forgeStation.ActiveWorkpiece.Shape} ({_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K, {_forgeStation.ActiveWorkpiece.PlasticDeformationProgress * 100:F0}%)"
+                    : "Empty";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Heavy Iron Anvil [Workpiece: {wpStatus}] [Left-Click/Strike with Hammer to Forge]";
+            }
+            else if (_forgeStation.IsTargetingHearth(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                string wpStatus = _forgeStation.HasActiveWorkpiece != 0
+                    ? $"Workpiece: {_forgeStation.ActiveWorkpiece.TemperatureKelvin:F0}K ({(_forgeStation.ActiveWorkpiece.IsMalleable ? "Austenitic Malleable" : "Heating")})"
+                    : "No Workpiece";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Dwarven Forge Hearth [Hearth: {_forgeStation.HearthTemperatureKelvin:F0}K] [{wpStatus}] [Right-Click with Ingot to Heat]";
+            }
+            else if (_forgeStation.IsTargetingTrough(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Heavy Bronze Quench Trough [Right-Click to Quench Hot Workpiece (Forms Martensite 62 HRC)]";
+            }
+            else if (_forgeStation.IsTargetingGrindstone(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Sandstone Grindstone [Right-Click to Hone Tool Edge / Blank]";
+            }
             else if (hitVoxel.Material == MaterialId.MetalIron)
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Iron Anvil [Right-Click to Reforge Tool (Costs 1 Ingot)]";
@@ -5140,6 +5447,12 @@ public partial class MainWorld : Node3D
 
             var hitNormal = new Vector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
             int exposedMask = CalculateExposedFacesMask(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+
+            if (_forgeStation.IsTargetingAnvil(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                TriggerForgeAnvilStrike(in hit);
+                return;
+            }
 
             // Kinematic Tool Swing Animation (Law IX Embodied Agency)
             _cameraController.TriggerHeroActionSwing();

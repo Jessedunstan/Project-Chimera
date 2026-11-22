@@ -3,11 +3,18 @@ Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), s
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
 ## Status (as of 2026-11-21, verified by dotnet test Chimera.sln)
-- Tests: 100% PASSING across all 24 projects in Chimera.sln (709 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,027 verified tests.
+- Tests: 100% PASSING across all 24 projects in Chimera.sln (713 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,031 verified tests.
 - Non-incremental build: 0 Errors across all 24 projects (`dotnet build Chimera.sln --no-incremental`).
 - Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 109 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Priority F — Physical In-World Dwarven Forge & Crafting Anvil Interaction (Law I, IV, VIII, IX & X):**
+  - Created unmanaged `DwarvenForgeStation` struct in `Chimera.Core.Macro.Materials` with 0-byte steady-state GC allocation across 60Hz tick loops.
+  - Placed physical in-world workstation blocks in Surface Colony Shelter: Heavy Iron Anvil (`MaterialId.MetalIron`), Sandstone Grindstone (`MaterialId.RockSandstone`), Basalt Forge Hearth (`MaterialId.RockBasalt`), and Heavy Bronze Quench Trough (`MaterialId.MetalBronze`).
+  - Wired live physical metallurgy: Hearth heating (> 1,150K FCC austenite), anvil hammer striking with plastic deformation progress, water trough quenching (martensite 62 HRC + steam plume), and grindstone edge honing (tip area $45\text{mm}^2 \to 12\text{mm}^2$).
+  - Left-clicking anvil with hammer strikes hot metal to forge blanks instead of mining the anvil.
+  - Added 4 unit tests in `DwarvenForgeStationTests.cs` (713/713 green in `Chimera.Tests`).
+  - Verified in-engine GPU proof screenshot `screenshot_forge_workstation.png` on RTX 3060 Ti Forward+ Vulkan.
 - **[Completed] Priority E — Bi-directional Item Transfer & Inventory Chest Voxel Containers (Law I, IV, VIII & IX):**
   - Implemented `SimItemContainer.cs` in `Chimera.Core.Macro.Items` with 18-slot capacity, 200kg weight limit, transactional transfer (`TryTransferItem`), and 0-byte steady-state GC allocation.
   - Placed physical `MaterialId.WoodOak` Storage Crate block inside the Surface Colony shelter at `(ox + 1, oy + 1, oz + 3)`.
@@ -56,7 +63,8 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - **[Completed] Priority C — Subterranean Troglodyte Wildlife Kinematics & Tribal Barter** (Landed in MainWorld.cs)
 - **[Completed] Priority D — Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask** (Landed with 0-byte GC bitmask and radar overlay)
 - **[Completed] Priority E — Bi-directional Item Transfer & Inventory Chest Voxel Containers** (Landed in MainWorld.cs & Scenario 24 dossier)
-- **[S = 4.25] Priority F — Physical In-World Dwarven Forge & Crafting Anvil Interaction:** Implement physical crafting anvil/forge station in the Surface Colony shelter requiring in-world hammer strikes and ingredient stowing rather than magical recipe menus.
+- **[Completed] Priority F — Physical In-World Dwarven Forge & Crafting Anvil Interaction** (Landed in MainWorld.cs & Scenario 14 proof)
+- **[S = 4.20] Priority G — In-World Ore Smelting Blast Furnace & Mold Casting:** Add physical blast furnace crucible to melt excavated raw hematite/malachite ores into liquid metals and pour cast ingots directly into in-world molds.
 
 ## Inbox
 - [Processed] Continuous Voxel Sliders, Locomotion Friction & Mud Drag landed in `UnifiedHumanoidLocomotionEngine.cs` and `VoxelPathfinder.cs`.

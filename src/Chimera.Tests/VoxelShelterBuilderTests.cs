@@ -68,5 +68,23 @@ public class VoxelShelterBuilderTests
         var crateVoxel = world.GetVoxel(ox + 1, oy + 1, oz + 3);
         Assert.True(crateVoxel.IsSolid);
         Assert.Equal(MaterialId.WoodOak, crateVoxel.Material);
+
+        // 8. Physical In-World Forge Hearth & Quench Trough (Law IV, VIII, IX)
+        var hearthVoxel = world.GetVoxel(ox + 3, oy + 1, oz + 3);
+        Assert.True(hearthVoxel.IsSolid);
+        Assert.Equal(MaterialId.RockBasalt, hearthVoxel.Material);
+
+        var troughVoxel = world.GetVoxel(ox + 3, oy + 1, oz + 2);
+        Assert.True(troughVoxel.IsSolid);
+        Assert.Equal(MaterialId.MetalBronze, troughVoxel.Material);
+
+        // 9. Physical In-World Blast Furnace Crucible & Sand Ingot Mold Bed (Law IV, VIII, IX)
+        var moldVoxel = world.GetVoxel(ox + 1, oy + 1, oz + 2);
+        Assert.True(moldVoxel.IsSolid);
+        Assert.Equal(MaterialId.SoilSand, moldVoxel.Material);
+
+        var crucibleVoxel = world.GetVoxel(ox + 2, oy + 1, oz);
+        Assert.True(crucibleVoxel.IsSolid);
+        Assert.Equal(MaterialId.RockObsidian, crucibleVoxel.Material);
     }
 }

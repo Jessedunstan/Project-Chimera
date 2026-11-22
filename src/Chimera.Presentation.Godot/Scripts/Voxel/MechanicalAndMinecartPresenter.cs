@@ -132,6 +132,51 @@ public partial class MechanicalAndMinecartPresenter : Node3D
         _powerGrid.EvaluatePowerGrid();
     }
 
+    public bool IsHeroRiding { get; set; }
+
+    public GVector3 GetCartWorldPosition()
+    {
+        return _anchorOrigin + new GVector3(_activeCart.Position.X, _activeCart.Position.Y + 0.35f, _activeCart.Position.Z);
+    }
+
+    public NVector3 GetCartVelocity() => _activeCart.Velocity;
+
+    public float GetCartSpeed() => _activeCart.Speed;
+
+    public void PushCart(NVector3 impulse)
+    {
+        _activeCart.Velocity += impulse;
+    }
+
+    public bool ToggleRideState()
+    {
+        IsHeroRiding = !IsHeroRiding;
+        if (IsHeroRiding)
+        {
+            if (_activeCart.Speed < 1.0f)
+            {
+                _activeCart.Velocity = new NVector3(3.5f, 0, 0);
+            }
+        }
+        return IsHeroRiding;
+    }
+
+    public bool IsTargetingMinecart(GVector3 rayOrigin, GVector3 rayDir, float maxDist, out GVector3 cartWorldPos)
+    {
+        cartWorldPos = GetCartWorldPosition();
+        var toCart = cartWorldPos - rayOrigin;
+        float proj = toCart.Dot(rayDir);
+        if (proj > 0.0f && proj <= maxDist)
+        {
+            var closest = rayOrigin + (rayDir * proj);
+            if (closest.DistanceTo(cartWorldPos) <= 1.4f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;

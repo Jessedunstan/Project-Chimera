@@ -16,6 +16,20 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Priority F: Physical In-World Dwarven Forge & Crafting Anvil Interaction`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Turn 28 Commander Autonomous Relay Checkpoint (100% Green / 1,031 Tests across all 24 projects)
+- **Summary of Verification & Breakthroughs:**
+  1. **DwarvenForgeStation In-World Architecture (Law I, IV & VIII):** Pure C# unmanaged workstation struct anchoring Heavy Iron Anvil (`MaterialId.MetalIron`), Sandstone Grindstone (`MaterialId.RockSandstone`), Basalt Forge Hearth (`MaterialId.RockBasalt`), and Heavy Bronze Quenching Trough (`MaterialId.MetalBronze`) into discrete shelter voxels.
+  2. **Embodied Metallurgy & Striker Shaping (Law IX & X):** Replaces abstract crafting menus with physical in-world physics:
+     - Heat raw steel ingot in Forge Hearth to FCC austenite (> 1,150K).
+     - Deliver hammer strikes on Iron Anvil via `UniversalKineticStrikerEngine` contact shear stress, shaping malleable steel into blanks (cold strikes rebound/deflect).
+     - Submerge in water trough for rapid martensitic hardening (62 HRC) and vaporized steam plumes.
+     - Hone on Sandstone Grindstone, concentrating tip contact area ($45\text{mm}^2 \to 12\text{mm}^2$) and boosting sharpness ratio to 1.85 with mass conservation.
+  3. **MainWorld First-Person Controls & Hardware Eye-Verification (Law XII):** Left-click hammer strikes trigger forge shaping without breaking the anvil block. Captured in-engine Forward+ Vulkan proof [screenshot_forge_workstation.png](file:///c:/Users/para-/Documents/antigravity/Project%20Chimera/docs/dashboard/design_lab/testing/14_dwarven_forge/screenshot_forge_workstation.png) verifying live telemetry, chat log, and first-person tool swing.
+  4. **100% Green Solution Tests:** 1,031 tests passing across all 24 projects in `Chimera.sln` (4 new tests in `DwarvenForgeStationTests`), 0 build errors, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Priority E: Bi-directional Item Transfer & Inventory Chest Voxel Containers`
 - **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
 - **Ingested In:** Turn 27 Commander Autonomous Relay Checkpoint (100% Green / 1,027 Tests across all 24 projects)
