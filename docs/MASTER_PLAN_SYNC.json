@@ -2,7 +2,7 @@
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
     "version":  "2.0.2",
-    "lastUpdated":  "2026-11-21T11:02:00+13:00",
+    "lastUpdated":  "2026-11-22T22:38:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  9,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "1009/1009",
+                             "verifiedTests":  "1036/1036",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,12 +29,12 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Phase 9 Stream 4 (Territorial Border Skirmishes & Diplomacy Radar) completed: landed DiplomacyRadarBeacon and DiplomacyRadarProjector with 0 GC allocations, integrated polar range rings, compass needles, and faction radar blips into MiniMapHudNode2D, and captured 107 FPS GPU proof. 1009/1009 tests green across all 24 projects.",
-                                                        "currentFocus":  "Scenario 22 Synoptic Histomap & 3D Chronology, Scenario 21 Epigenetic Speciation, and Volumetric Foliage LODs.",
+                                                        "lastActiveTurn":  "Priorities A-G completed: landed Tactile Mining & Voronoi Cracks, Vision Critic Tour, Troglodyte Wildlife Kinematics, Minimap Fog Bitmask, Inventory Container Storage, In-World Forge Station, and Blast Furnace Ore Smelting with Sand Mold Ingot Casting. 1036/1036 tests green across all 24 projects.",
+                                                        "currentFocus":  "Priority H: Subterranean Cavern Flora Harvesting & Physical Alembic Brewing (Plump Helmet fungi, Cave Wheat, and Runic Alembic distillation).",
                                                         "immediateNextSteps":  [
-                                                                                   "Priority B: Wire MiningOverlayNode3D, HeroFirstPersonArmNode3D, and voxel_damage_crack.gdshader into MainWorld.cs for tactile mining feedback and progressive crack stages",
-                                                                                   "Priority C: Run Automated Local Vision Critic (moondream:latest) + 4-Waypoint Camera Patrol on MainWorld",
-                                                                                   "Priority D: Populate Cavern Layer 1 Spore Forest in MainWorld with autonomous Troglodyte climbing and swimming wildlife"
+                                                                                   "Priority H: Implement in-world harvesting of Plump Helmet fungi and Cave Wheat crops with physical drop items",
+                                                                                   "Priority H: Connect Runic Alembic workstation for distillation and fermentation into Dwarven Ale and restorative tinctures",
+                                                                                   "Priority H: Verify 0-byte steady-state GC alloc and green build"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
                                                     },
