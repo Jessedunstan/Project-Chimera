@@ -592,21 +592,23 @@
     <div class="shortcut-grid">
 
       <!-- Test Game (Seed 3249654f4f44954) -->
-      <a class="shortcut-card" href="../../TESTS/Launch_TestGame_Seed_3249654f4f44954.bat" style="border-color: rgba(0, 229, 255, 0.4); box-shadow: 0 0 16px rgba(0, 229, 255, 0.12);" title="Click to launch Isolated Test Game (Seed 3249654f4f44954)">
+      <div class="shortcut-card" style="border-color: rgba(0, 229, 255, 0.4); box-shadow: 0 0 16px rgba(0, 229, 255, 0.12); cursor: default;">
         <div class="card-top">
           <div class="card-icon-wrap" style="color:var(--accent-cyan);">&#9883;&#65039;</div>
           <span class="card-badge badge-live" style="background:rgba(0, 229, 255, 0.15); color:var(--accent-cyan); border-color:rgba(0, 229, 255, 0.4);">ISOLATED TEST SEED</span>
         </div>
         <div class="card-title">Test Game: Seed 3249654f4f44954</div>
         <div class="card-desc">100% exact replica of the main game engine. Runs <code>dotnet build Chimera.sln</code> on every launch to incorporate latest local git changes, but exclusively loads seed <code>3249654f4f44954</code> (<code>0x03249654F4F44954</code>) with an isolated session save.</div>
-        <div style="background:rgba(0, 229, 255, 0.08); border:1px solid rgba(0, 229, 255, 0.25); border-radius:6px; padding:6px 10px; margin-bottom:0.75rem; font-size:0.75rem; color:#38bdf8;">
-          &#128193; <b>Shortcut Placed:</b> <code>CHIMERA\TESTS\Play Test Game (Seed 3249654f4f44954).lnk</code>
+        <div style="background:rgba(0, 229, 255, 0.08); border:1px solid rgba(0, 229, 255, 0.25); border-radius:6px; padding:8px 10px; margin-bottom:0.75rem; font-size:0.75rem; color:#38bdf8;">
+          &#128193; <b>1-Click Desktop Shortcut:</b> <code>CHIMERA\TESTS\Play Test Game (Seed 3249654f4f44954).lnk</code><br>
+          <span style="color:var(--text-muted); font-size:0.7rem;">&#9888;&#65039; Browsers sandbox .bat execution from web links. Double-click the shortcut on your desktop, or click below to copy the launch command.</span>
         </div>
-        <div class="card-action-bar">
-          <span style="color:var(--text-muted);">TESTS/Launch_TestGame_Seed_3249654f4f44954.bat</span>
-          <span class="action-btn" style="background:var(--accent-cyan); color:#000; font-weight:800; border-color:var(--accent-cyan);">&#9654; Launch Test Game</span>
+        <div class="card-action-bar" style="gap:8px;">
+          <button class="action-btn" onclick="copyText('TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat', 'Copied launcher path!')" style="background:rgba(0,229,255,0.15); color:var(--accent-cyan); border:1px solid rgba(0,229,255,0.4); cursor:pointer;">&#128203; Copy Path</button>
+          <a href="../../TESTS/Launch_TestGame_Seed_3249654f4f44954.bat" class="action-btn" download style="background:rgba(255,255,255,0.06); color:var(--text-muted); text-decoration:none; cursor:pointer;" title="View or download batch script">&#128196; View Script</a>
+          <button class="action-btn" onclick="copyText('&quot;%CD%\\TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat&quot;', 'Copied CMD run command!')" style="background:var(--accent-cyan); color:#000; font-weight:800; border-color:var(--accent-cyan); cursor:pointer;">&#9654; Copy Run Command</button>
         </div>
-      </a>
+      </div>
 
     </div>
 

@@ -2630,9 +2630,9 @@ public partial class MainWorld : Node3D
                 }
 
                 // 30 Hz Cavern Layer 2 Sunken Sea Aquatic Predator Simulation (Giant Axolotl / Cave Olm)
-                if (microTick % 2 == 0 && _cameraController != null)
+                if (microTick % 2 == 0)
                 {
-                    var hPos = new System.Numerics.Vector3(_cameraController.HeroPosition.X, _cameraController.HeroPosition.Y, _cameraController.HeroPosition.Z);
+                    var hPos = currentHeroBody.Position;
                     bool inWater = _heroSubmersion.IsSubmerged;
                     _sunkenSeaPredator.StepSimulation(_voxelWorld, _aquaticKinematics, hPos, inWater, microTick, waterSurfaceY: 56.0f);
                 }
