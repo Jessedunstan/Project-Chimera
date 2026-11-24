@@ -1527,4 +1527,51 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("3 - SKILL UP & WATCHDOG", script);
         Assert.Contains("STUDIO_RADAR.json", script);
     }
+
+    [Fact]
+    public void Architecture_Scenario31_AquiferDrainageAndSiphonAirTrap_MustHavePresentationAndWikiCoverage()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        // Invariant 1: Core unmanaged blittable structs and 0-byte GC alloc (Law I & XI)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Hydrology.SluiceGateDeviceState>());
+        Assert.Equal(32, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Hydrology.SluiceGateDeviceState>());
+
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Hydrology.InvertedSiphonAirTrapState>());
+        Assert.Equal(32, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Hydrology.InvertedSiphonAirTrapState>());
+
+        // Invariant 2: Presentation Actualization in MainWorld.cs & VoxelShelterBuilder.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("_sluiceGateState", mainWorld);
+        Assert.Contains("_siphonTrapState", mainWorld);
+        Assert.Contains("TriggerSluiceGateInteraction", mainWorld);
+        Assert.Contains("AquiferDrainageEngine.ComputeOrificeDischargeFlowRate", mainWorld);
+
+        string shelterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
+        Assert.True(System.IO.File.Exists(shelterPath), "VoxelShelterBuilder.cs must exist");
+        string shelter = System.IO.File.ReadAllText(shelterPath);
+        Assert.Contains("Subterranean Aquifer Sluice Gate", shelter);
+
+        // Invariant 3: Living Wiki Coverage in Presentation Matrix & Dwarf Fortress Hydrology (Doc-Code Parity)
+        string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrix = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Subterranean Aquifer Sluice Gate & Inverted Siphon Air-Trap", matrix);
+        Assert.Contains("AquiferDrainageEngine.cs", matrix);
+
+        string hydroWikiPath = System.IO.Path.Combine(solutionDir, "wiki", "dwarf_fortress", "subterranean_hydrology_and_fluids.md");
+        Assert.True(System.IO.File.Exists(hydroWikiPath), "subterranean_hydrology_and_fluids.md must exist");
+        string hydroWiki = System.IO.File.ReadAllText(hydroWikiPath);
+        Assert.Contains("AquiferDrainageEngine.cs", hydroWiki);
+        Assert.Contains("Torricelli Orifice Discharge Hydraulics", hydroWiki);
+    }
 }

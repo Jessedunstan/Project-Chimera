@@ -97,7 +97,7 @@ In Dwarf Fortress, crops cannot be grown on bare dry stone. Subterranean agricul
 
 ---
 
-## 5. Hydrothermal Obsidianization (Water + Magma)
+## 6. Hydrothermal Obsidianization (Water + Magma)
 
 When cold water ($10000\text{ Urist}$) contacts molten magma ($12000\text{ Urist}$):
 1. **Instant Solidification:** The magma cell cools catastrophically below its melting point, precipitating into **solid Obsidian** rock (`IsSolid = true`, `MaterialCode = MatObsidian`).
@@ -105,7 +105,7 @@ When cold water ($10000\text{ Urist}$) contacts molten magma ($12000\text{ Urist
 
 ---
 
-## 6. Continuous Slider Control
+## 7. Continuous Slider Control
 
 Subterranean hydrology is parameterized continuously via:
 - `AquiferPermeabilitySliderId` ($258$): Smoothly scales aquifer recharge rates from $0\times$ (arid/desert) to $3.0\times$ (heavy diluvian saturation).
@@ -114,7 +114,7 @@ Subterranean hydrology is parameterized continuously via:
 
 ---
 
-## 7. Fractional Fluid Height Meshing & Sloped Presentation
+## 8. Fractional Fluid Height Meshing & Sloped Presentation
 
 To eliminate the "gelatinous 1m block" visual defect of thin fluid films ($1/7 \approx 14\text{ cm}$), the voxel pipeline implements physical fractional height meshing in [`GreedyVoxelMesher.cs`](../../src/Chimera.Core/Voxels/GreedyVoxelMesher.cs):
 1. **Physical Elevation Formula:**
@@ -128,3 +128,22 @@ To eliminate the "gelatinous 1m block" visual defect of thin fluid films ($1/7 \
    - Vertical side quads (North, South, East, West) extend only from $\text{topY}$ down to the cell floor ($\text{cellY}$), accurately rendering shallow films without vertical exaggeration.
 4. **Performance & Determinism:**
    - Evaluated across chunk remeshes with $0\text{-byte}$ steady-state GC allocation. Seamless cross-chunk neighbor evaluation supported via [`ChunkNeighborhood.cs`](../../src/Chimera.Core/Voxels/ChunkNeighborhood.cs).
+
+---
+
+## 9. Subterranean Cavern Water Table & Deep Aquifer Drainage Engineering (`AquiferDrainageEngine.cs`)
+
+Located in [`src/Chimera.Core/Macro/Hydrology/`](../../src/Chimera.Core/Macro/Hydrology/):
+Simulates physical sluice gate orifice discharge and unvented siphon air-traps:
+
+### 9.1 Torricelli Orifice Discharge Hydraulics
+When an in-world sluice gate is raised, volumetric flow rate $Q$ is computed directly from aperture area $A$ and hydrostatic head pressure $\Delta h$:
+$$Q = C_d A_{\text{effective}} \sqrt{2 g \Delta h}$$
+where $C_d = 0.62$ for standard bronze rectangular sluice gates. Sluice gate aperture ramps smoothly at 60Hz across discrete micro-ticks without floating-point variable delta-time.
+
+### 9.2 Inverted U-Bend Siphon Air-Traps (DF Law XI)
+In accordance with **Law XI (Zero-Box Fluid Invariant)**, air pockets stay dry purely through hydrostatic equilibrium ($\rho g h$) and unvented solid roofs, rather than artificial exclusion bounding boxes (`IsInsideActiveAirPocket`):
+- **Hydrostatic Diving Bell:** Trapped air pocket pressure balances external water column weight:
+  $$P_{\text{air}} = P_{\text{atm}} + \rho g h_{\text{external}}$$
+- **Breach Mechanics:** If any roof voxel of the inverted U-bend is excavated or breached by a pickaxe strike, the trapped air pocket vents catastrophically to the atmosphere, equalizing pressure ($P_{\text{air}} \rightarrow P_{\text{atm}}$) and rapidly flooding the chamber with high-speed water currents.
+- **Physical In-World Construction:** Integrated into `VoxelShelterBuilder.cs` as a granite sump basin, bronze sluice gate frame, and unvented granite siphon hood at $(x-4, y, z+3..5)$ with real-time HUD telemetry and right-click mechanical actuation in `MainWorld.cs`.
