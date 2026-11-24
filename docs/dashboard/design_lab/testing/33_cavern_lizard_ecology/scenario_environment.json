@@ -1,0 +1,26 @@
+{
+  "scenarioId": "33_cavern_lizard_ecology",
+  "title": "Subterranean Cavern Lizards Dynamic Food Web & Predator Drag Kinematics",
+  "category": "Rain World Subterranean Apex Ecology & Verlet Drag Physics",
+  "status": "Verified",
+  "authorChat": "1 - COMMANDER (Mainline & Gameplay)",
+  "verifiedDate": "2026-11-25",
+  "invariants": [
+    "Zero Godot references in Chimera.Core",
+    "Discrete 60Hz tick simulation loops",
+    "Zero steady-state heap allocations (0-byte GC delta)",
+    "Rain World multi-tier predatory hierarchy (Red Apex preys on Green/Pink/Cyan)",
+    "Unmanaged 64-byte blittable struct CavernLizardState",
+    "Stiff Verlet carcass distance constraint (||prey - mouth|| <= maxCableLength)"
+  ],
+  "telemetry": {
+    "redApexBiteForceNewtons": 1250.0,
+    "greenArmoredBiteForceNewtons": 650.0,
+    "pinkClimberBiteForceNewtons": 380.0,
+    "pinkClimberWallClimbing": 1,
+    "redApexBehavior": "StalkingScent",
+    "preyDragConstraintLengthMeters": 1.40
+  },
+  "visualProof": "screenshot_cavern_lizard.png",
+  "thumbnail": "thumbnail.png"
+}

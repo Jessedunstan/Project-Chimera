@@ -26,7 +26,7 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 32
+    "🟢 Fully Rendered & Verified" : 33
     "🟡 Core Ready (Presentation Hook In Flight)" : 0
     "⚪ Simulation Staged / Planned" : 2
 ```
@@ -86,6 +86,7 @@ pie title Presentation Actualization Status
 | **Dwarven Hunting Crossbow & Ballistic Bolt Flight** | `CrossbowBallisticEngine.cs`, `CrossbowBoltState`, `DwarvenCrossbowDeviceState` | `MainWorld.cs` (First-person viewmodel, bolt flight vector, rock embedding) | 🟢 Fully Rendered | Pure C# unmanaged blittable structs simulating high-speed flight ($78\text{ m/s}$), continuous quadratic aerodynamic drag ($F_{\text{drag}} = \frac{1}{2}\rho v^2 C_d A$), gravity drop, swept continuous raycasting, rock face embedding, and kinetic impact sound. |
 | **Subterranean Aquifer Sluice Gate & Inverted Siphon Air-Trap** | `AquiferDrainageEngine.cs`, `SluiceGateDeviceState`, `InvertedSiphonAirTrapState` | `MainWorld.cs` (`TriggerSluiceGateInteraction`, `_targetedBlockTelemetry`), `VoxelShelterBuilder.cs` (West Drainage Flume & Inverted U-bend Hood) | 🟢 Fully Rendered | Torricelli orifice discharge ($Q = C_d A \sqrt{2 g \Delta h}$), 0-byte steady-state GC alloc, solid granite sump basin, bronze sluice gate toggle on right-click, and hydrostatic diving-bell siphon air-trap (DF Law XI). |
 | **Colonist 3D Thought Bubbles & Dynamic Social Webs** | `ColonistVisualThoughtEngine.cs`, `ColonistVisualThoughtState`, `SocialInteractionEvent` | `MainWorld.cs` (3D head-anchor tracking, reticle telemetry, `--capture-colonist-thought-proof`), `ColonistHudNode2D.cs` | 🟢 Fully Rendered | RimWorld micro-psychology anchored to 3D world space (`HeadAnchorPosition`); continuous need tracking (`FoodSaturation`, `RestEnergy`, `JoyLevel`, `AcuteClaustrophobiaSeverity`), bilateral opinion web, staged mental break cascades, and 0-byte steady-state GC alloc across 60Hz discrete ticks. |
+| **Subterranean Cavern Lizards & Verlet Drag Kinematics** | `CavernLizardEcologyEngine.cs`, `CavernLizardState` | `MainWorld.cs` (Red Apex and Pink Climber kinematics, reticle telemetry, `--capture-lizard-proof`) | 🟢 Fully Rendered | Rain World multi-tier predatory hierarchy; Red Apex (1250 N bite force, carcass drag), Green Armored, and Pink Climbers (wall-climbing vertical ascent); stiff Verlet distance constraint pulling dragged prey with 0-byte steady-state GC alloc. |
 
 ---
 

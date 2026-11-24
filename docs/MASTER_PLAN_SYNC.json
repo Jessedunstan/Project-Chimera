@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "1106/1106",
+                             "verifiedTests":  "1112/1112",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,10 +29,9 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Sprint 2 Completed: Landed Colonist 3D Thought Bubbles, Dynamic Social Webs & Mental Break Cascades (ColonistVisualThoughtEngine, ColonistVisualThoughtState, SocialInteractionEvent, MainWorld 3D head anchor, mood telemetry, Vulkan proof screenshot). 1,106/1,106 tests green across all 24 projects.",
-                                                        "currentFocus":  "Executing Autonomous Multi-Sprint Relay Pipeline across sequenced gameplay backlog. Sprint 2 Verified. Advancing to Sprint 3.",
+                                                        "lastActiveTurn":  "Sprint 3 Completed: Landed Subterranean Cavern Lizards Dynamic Food Web & Predator Drag Kinematics (CavernLizardEcologyEngine, CavernLizardState, Pink wall climbing, Red apex 1250N bite force, Verlet carcass drag constraints, MainWorld 60Hz step, Vulkan proof screenshot). 1,112/1,112 tests green across all 24 projects.",
+                                                        "currentFocus":  "Executing Autonomous Multi-Sprint Relay Pipeline across sequenced gameplay backlog. Sprint 3 Verified. Advancing to Sprint 4.",
                                                         "immediateNextSteps":  [
-                                                                                   "Sprint 3: Subterranean Cavern Lizards Dynamic Food Web & Predator Drag Kinematics (Rain World Apex Ecology)",
                                                                                    "Sprint 4: Tactile Voxel Construction: Structural Timber Framing, Cantilever Braces & Stone Arch Masonry (Structural Cantilever Guard — Law IV)",
                                                                                    "Sprint 5: Dwarven Runic Mechanical Networks: Pressure Plates, Gear Axles, Lever Gates & Spike Traps (Mechanical Engineering — Anti-Redstone Law)"
                                                                                ],

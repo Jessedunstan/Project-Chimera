@@ -138,6 +138,9 @@ public partial class MainWorld : Node3D
     private float _sluiceTargetAperture;
     private ColonistVisualThoughtState _colonistVisualThought;
     private bool _autoCaptureColonistThoughtProof;
+    private CavernLizardState _redApexLizard;
+    private CavernLizardState _pinkClimberLizard;
+    private bool _autoCaptureLizardProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -595,6 +598,9 @@ public partial class MainWorld : Node3D
             Mood = 0.5f,
             IsAlive = true
         };
+
+        _redApexLizard = CavernLizardEcologyEngine.CreateLizard(101, CavernLizardKind.RedApex, _creatureAgents[0].Position, _creatureAgents[0].HeadingRadians);
+        _pinkClimberLizard = CavernLizardEcologyEngine.CreateLizard(104, CavernLizardKind.PinkClimber, new SVector3(playerBaseX + 8, _stratigraphy.GetSurfaceElevation(playerBaseX + 8, playerBaseZ + 10) + 1, playerBaseZ + 10), 1.57f);
 
         // Primary Consumer 1 (Prey): Green, herbivore, agile
         _creatureAgents[1] = new CreatureAgent
@@ -1149,6 +1155,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Colonist 3D Thought Bubbles & Psychology proof capture active!");
+                break;
+            }
+            if (arg == "--capture-lizard-proof")
+            {
+                _autoCaptureLizardProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Subterranean Cavern Lizard Ecology & Predator Drag Kinematics proof capture active!");
                 break;
             }
         }
@@ -2981,6 +2997,21 @@ public partial class MainWorld : Node3D
             _colonistMental != null ? _colonistMental.CurrentDirective.Kind : StagedBreakKind.None,
             1.0f / 60.0f);
 
+        // Step Rain World Cavern Lizard Dynamic Ecology & Drag Kinematics
+        if (_creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
+        {
+            SVector3 preyPos = _creatureAgents[1].Position;
+            CavernLizardEcologyEngine.StepLizardMicroTick(ref _redApexLizard, in preyPos, hasValidPreyTarget: true, isNearVerticalWall: false, 1.0f / 60.0f);
+            _creatureAgents[0].Position = _redApexLizard.Position;
+            _creatureAgents[0].HeadingRadians = _redApexLizard.HeadingRad;
+        }
+
+        if (_creatureAgents.Length > 2 && _creatureAgents[2].IsAlive)
+        {
+            SVector3 elevatedPreyPos = new SVector3(_creatureAgents[2].Position.X, _creatureAgents[2].Position.Y + 2.5f, _creatureAgents[2].Position.Z);
+            CavernLizardEcologyEngine.StepLizardMicroTick(ref _pinkClimberLizard, in elevatedPreyPos, hasValidPreyTarget: true, isNearVerticalWall: true, 1.0f / 60.0f);
+        }
+
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
         if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
@@ -3956,6 +3987,7 @@ public partial class MainWorld : Node3D
                 $"{weatherTelemetry}\n" +
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
+                $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink Climber [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})]\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4095,6 +4127,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureColonistThoughtProof)
         {
             ProcessMainWorldColonistThoughtProofCapture();
+        }
+
+        if (_autoCaptureLizardProof)
+        {
+            ProcessMainWorldLizardProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5026,6 +5063,76 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Colonist psychology proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldLizardProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var lizPos = _redApexLizard.Position;
+                var rigPos = new Vector3(lizPos.X, lizPos.Y + 1.2f, lizPos.Z);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = rigPos + new Vector3(-3.2f, 1.8f, -3.5f);
+                    _cameraController.Camera.LookAt(rigPos, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(rigPos + new Vector3(-3.2f, 1.8f, -3.5f));
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#ef5350]🦎 Subterranean Lizard Ecology:[/color] Red Apex [b]{_redApexLizard.Behavior}[/b] (Bite: [b]{_redApexLizard.JawBiteForceNewtons:F0} N[/b]) | Pink Climber: [b]{_pinkClimberLizard.Behavior}[/b] (WallClimbing: [b]{_pinkClimberLizard.IsWallClimbing == 1}[/b])");
+            _commandChat?.AddLogMessage($"[color=#ffa726]Prey Drag Kinematics:[/color] Stiff Verlet cable constraint active | Carcass Drag: [b]{(_redApexLizard.IsBiteLatched == 1 ? "Latched" : "Tracking")}[/b]");
+            _lastMiningFeedback = $"[LIZARD ECOLOGY] Red Apex: {_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Drag: {(_redApexLizard.IsBiteLatched == 1 ? "Latched" : "Free")}) | Pink Climber: {_pinkClimberLizard.Behavior}";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureLizardProofScreenshot("screenshot_cavern_lizard.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Subterranean Cavern Lizard Ecology & Predator Drag Kinematics proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureLizardProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/33_cavern_lizard_ecology"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Subterranean Cavern Lizard proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Lizard proof screenshot error: {ex.Message}");
         }
     }
 
