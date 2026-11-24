@@ -56,9 +56,9 @@
     },
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
-      "status": "Active & Verified",
-      "currentFocus": "810/810 tests green across 17 assemblies, blunder harvest sweep processed 15 updated transcripts, Pre-Suggestion Deduplication Mandate active, Scenario dossier linter 100% green across 18 scenarios and 8 canonical showcase facilities, AGENTS.md rules diet verified (118 lines, 19,891 bytes)",
-      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/STUDIO_RADAR.json", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md", "scripts/audit_tactile_and_transcript_skills.ps1"]
+      "status": "Active & Verified (Restored to Lane)",
+      "currentFocus": "Blunder harvest sweep processed 28 transcripts (23 flagged conversations in PENDING_BLUNDERS_INGEST.md), Incident #058 codified in PREEMPTIVE_FORESIGHT_LEDGER.md (58 total, 35 invariants), AGENTS.md rules diet verified (109 lines, 19,947 bytes <= 20 KB limit), living wiki aligned.",
+      "activeFiles": ["scripts/harvest_chat_blunders.ps1", "docs/STUDIO_RADAR.json", "docs/PREEMPTIVE_FORESIGHT_LEDGER.md", "docs/PENDING_BLUNDERS_INGEST.md"]
     },
     "4 - ASSET STUDIO": {
       "role": "Micro-Voxel Anatomy & Pixel Artistry",

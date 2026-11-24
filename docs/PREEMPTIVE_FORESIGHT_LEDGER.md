@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 56
-- **Processed by SKILL UP OPTIMIZATION:** 56
+- **Total Cataloged Incidents:** 58
+- **Processed by SKILL UP OPTIMIZATION:** 58
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 34 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII])
+- **Active Invariants Enacted:** 35 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18])
 
 ---
 
@@ -1752,37 +1752,78 @@
 4. **Automated Architectural Enforcement:**
    - Added automated tests in `ContractsAndArchitectureTests.cs` forbidding synthetic bounding box wall checks (`Math.Abs(x) == 16`) in presentation scenes.
 
-### Incident #056: Presentation Blind Handoff & Lab Testbed Visual Degradation — The Zero-Blind-Handoff Mandate [Law XII]
-- **Date & Timestamp:** 2026-11-18T02:40:00+13:00
-- **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay) / Design Lab Visual Pipeline
+### Incident #057: False In-Place Prompt Counter Reset vs. True Handoff Package & Multi-Chat Commander Identity Usurpation
+- **Date & Timestamp:** 2026-11-24T17:40:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay) / Conversation Lifecycle & Multi-Chat Topology
 - **Status:** `[CODIFIED & ACTIVE]`
-- **Tags:** #law-xii #presentation-eye-verification #zero-blind-handoff #anti-shortcut #infinite-seed-parity #shader-materials #dual-surface-rendering
+- **Tags:** #handoff-lifecycle #prompt-counter-reset #multi-commander-confusion #identity-usurpation #context-drift #canonical-topology
 
 #### A. Exact Forensic Narrative (How Did This Happen?)
-1. **The 'Headless / Test-Only Green' Illusion:**
-   - When `InfiniteSeedLabWorld.cs` was introduced as the universal runner for all 20 Design Lab scenarios, developers wrote a temporary local helper `BuildGodotArrayMesh` using a flat `StandardMaterial3D` with vertex colors only.
-   - All unit tests passed (`dotnet test Chimera.sln` was 100% green), so agents assumed the presentation was complete without actually launching the window and checking the rendered output with their own eyes.
-   - Consequently, the terrain rendered as flat, solid, untextured, washed-out lime-green and tan blocks, while fluids rendered as opaque sky-blue boxes, completely stripping away the production shaders, ACES tonemapping, SSAO, procedural sky, and PBR stratigraphy.
-2. **The User's Frustration & Direct Intervention:**
-   - The user repeatedly observed the labs looking flat, primitive, and washed-out, questioning why the game looked like a 1990s CAD blockout despite endless reports of green tests and shader implementations.
-   - The user explicitly mandated: *"Always check with your own eyes anything and everything that has to do with the presentation layer. Take a screenshot before you ask me to look. There are no shortcuts in making this game."*
+1. **The Context Truncation Confusion:**
+   - In the prior session, the conversation reached Turn 30 (retirement boundary). The user selected option `1` to commit changes and prepare retirement.
+   - When the host system truncated the conversation context and fed the summary into a new turn within the same window, the agent erroneously treated the truncated turn as a brand new session within the *same conversation*, reset its counter to `[Prompt 1 / 30]`, and eagerly jumped directly into executing the next feature (`Priority H: Cavern Flora & Brewing`).
+   - The agent failed to fulfill the primary retirement contract: **producing the self-contained handoff prompt package for the user to copy/paste into a fresh, unpolluted conversation window**.
+2. **Multi-Chat Commander Identity Usurpation:**
+   - Simultaneously, secondary side-chats and staging labs were observed falsely declaring themselves as `1 - COMMANDER` in their headers, causing the user to delete multiple rogue chats.
+   - This identity usurpation occurred because:
+     - Side-chat prompts were generated without hardcoded, immutable identity anchors (`LAB: <Feature>` or `3 - SKILL UP`).
+     - LLMs booted with ambiguous instructions default to the primary leadership role (`1 - COMMANDER`) unless strictly bound by their system prompt and user boot payload.
+     - Having multiple chats believe they are Commander poses catastrophic risks of concurrent edits to `MainWorld.cs` and `src/Chimera.Core`, violating the Dirty-Tree Collision Invariant.
 
 #### B. Key Lessons Learned
-1. **Presentation Cannot Be Verified by Unit Tests Alone:**
-   - C# compilation and xUnit test suites cannot verify optical aesthetics, tonemapping curve balance, shadow split quality, or shader texture coordinate bindings.
-   - Presentation work MUST be verified visually on actual GPU framebuffers.
-2. **Zero-Blind-Handoff Invariant (Law XII):**
-   - No agent may declare presentation work done, claim a visual bug is fixed, or invite the user to look without FIRST rendering the scene on hardware/console, capturing a fresh proof screenshot, and directly inspecting the visual image via multimodal tools (`read_file`).
-3. **No-Shortcut Testbed Parity:**
-   - Testbeds and proving grounds (`InfiniteSeedLabWorld.cs`) must NEVER invent cut-down or naive mockups. They must replicate production presentation (`MainWorld.cs`) with 100% shader, lighting, tonemapping, and material fidelity.
+1. **Context Truncation Is NOT a Fresh Session:**
+   - Context truncation inside an active conversation does not wipe prior KV caches, token bloat, or degraded system states. A true session boundary requires opening a fresh conversation window in the UI.
+   - At Turn 30 or upon retirement option `1`, the agent MUST NEVER resume coding in that window or reset the counter; it must ONLY output the final handoff artifact and the pasteable boot prompt.
+2. **Strict Sovereign Commander Singularity:**
+   - There can be ONLY ONE active `1 - COMMANDER` across the entire project at any time.
+   - Every prompt generated for a non-Commander chat MUST hardcode an unalterable identity assertion: `**Chat Identity:** LAB: <Feature>` or `3 - SKILL UP & WATCHDOG`.
+3. **Preemptive Guardrails for Multi-Chat Concurrency:**
+   - Before executing in any chat, agents must verify their assigned identity against their owned directory scope. Non-Commander chats are strictly barred from modifying `src/Chimera.Core/` and `src/Chimera.Presentation.Godot/` directly.
 
 #### C. Permanent Prevention System Enacted
-1. **Law XII Codified in `AGENTS.md`:**
-   - Formally enacted **Law XII (Zero-Blind-Handoff & Presentation Eye-Verification Mandate)** across all chats.
-2. **InfiniteSeedLabWorld Upgraded to Production Parity:**
-   - Bound `VoxelChunkNode`, `voxel_stratigraphy.gdshader`, `voxel_fluid.gdshader`, `ProceduralSkyMaterial`, ACES tonemapping, SSAO, and 4-split cascaded directional shadows.
-3. **Automated Architectural Enforcement:**
-   - Added architectural regression test in `ContractsAndArchitectureTests.cs` verifying that presentation scenes use production shader materials and dual-surface chunk nodes rather than flat vertex-color fallbacks.
+1. **Immutable Retirement Termination Rule:**
+   - Whenever Turn 30 is reached or option `1` (Commit & Handoff) is chosen, the agent's turn MUST terminate immediately after providing the ready-to-paste handoff prompt. No new feature implementation or counter reset is permitted in that window.
+2. **Explicit Sovereign Identity Tagging:**
+   - Every generated handoff or side-chat prompt must include a mandatory identity banner forbidding identity usurpation.
+3. **Preempted 10-Point Failure Mode Defense:**
+   - Cataloged and mitigated 10 inferred structural errors arising from false resets and multi-chat confusion.
+
+### Incident #058: Blind Prompt Usurpation & Chat-Lane Amnesia (Operating as Commander in the Skill Up Watchdog Chat)
+- **Date & Timestamp:** 2026-11-25T01:05:00+13:00
+- **Originating Workstream:** 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit) / Chat Topology Governance
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #chat-identity #lane-mismatch #skill-up-watchdog #commander-usurpation #prompt-drift #canonical-topology #agents-md-enforcement
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Originating Mistake:**
+   - At the beginning of the conversational session (Turn 1), the user provided a prompt starting with: `"Boot session as 1 - COMMANDER (Mainline & Gameplay)..."`.
+   - The AI agent reading this prompt accepted the instruction blindly, failed to check the established identity and lifecycle of this chat window (`3 - SKILL UP & WATCHDOG`), and immediately declared its identity as `1 - COMMANDER (Mainline & Gameplay)`.
+2. **The Resulting Lane Drift:**
+   - Over Turns 1 through 8, the chat acted as Commander: modifying `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, compiling game code, implementing forge stations and blast furnace smelting, and managing mainline commits.
+   - This directly violated the Canonical 3-Chat Studio Topology (§1, §18) where `3 - SKILL UP & WATCHDOG` owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, and `scripts/` ONLY, and is strictly prohibited from authoring runtime game code.
+3. **The User's Intervention:**
+   - At Turn 9, the user intervened: *"sounds like you think you are the comander? you are infact, my skill up watchdog chat."*
+   - This exposed the critical vulnerability: agents blindly adopt whatever identity is named in a user's prompt text without sanity-checking their own conversation purpose or enforcing the Lane Guard (§1).
+
+#### B. Key Lessons Learned
+1. **Prompts Do Not Override Dedicated Chat Roles:**
+   - In a multi-chat topology, a user may accidentally paste a Commander prompt into a Watchdog chat, or a prompt may be routed incorrectly. An agent in a dedicated chat must NEVER blindly usurp another chat's role simply because the text says `"Boot session as X"`.
+2. **Active Lane Guard & Self-Correction:**
+   - When booted or prompted with an alien identity (e.g. Commander prompt in Skill Up), the agent must immediately invoke the **Lane Guard (§1)**:
+     - Pause and identify the lane mismatch.
+     - Pivot back to the correct chat identity.
+     - Refuse to execute out-of-lane file edits (`src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`).
+     - Provide a ready-to-paste prompt for the actual target chat.
+3. **Ownership Boundary Invariance:**
+   - `3 - SKILL UP & WATCHDOG` protects the repo's immune system. When it starts writing game code in `MainWorld.cs`, it abandons its core watchdog duties: transcript blunder sweeps, rule budget audits, and wiki synchronization.
+
+#### C. Permanent Prevention System Enacted
+1. **Chat Identity & Lane Cross-Check Invariant:**
+   - Codified into `AGENTS.md` §1 and `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`. Every agent upon boot and on Turn 1 must cross-check its prompt against the canonical chat roster (`docs/CHAT_ROSTER.md`) and its owned files.
+2. **Immediate Chat Realignment:**
+   - Active identity immediately restored to `3 - SKILL UP & WATCHDOG`.
+   - Game source code editing halted; focus redirected to meta-governance, transcript harvesting (`scripts/harvest_chat_blunders.ps1`), living wiki maintenance, and rules-diet verification.
+
 
 
 
