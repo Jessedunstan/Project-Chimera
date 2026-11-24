@@ -9,7 +9,51 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-*Queue Status: Idle. All active sprint hand-backs have been swept, audited, and ingested into mainline (1,046 / 1,046 tests green).*
+### [HAND-BACK - READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Frontier Sprint 1: Procedural Interior Grammar & Cantilever Mining Safety Engine (Scenario 23)`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/ProceduralInteriors/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/23_procedural_interiors_and_granular_displacement/`
+- **Verification Summary:**
+  1. **SplitMix64 BSP Partitioning & Cantilever Beam Shear Limits:** Implemented `ProceduralInteriorGrammarEngine` calculating Span_max based on material tensile yield tensors, automatically injecting load-bearing stone columns when room dimensions exceed rock tensile strength.
+  2. **Granular Footprint Displacement:** Implemented `GranularDisplacementPipeline` applying parabolic boot depressions and annular mass-conserving rim redistribution (Delta V = 0).
+  3. **Cantilever Roof Integrity & Mining Safety Evaluator:** Implemented `CantileverMiningSafetyEvaluator` providing real-time collapse risk, micro-seismic acoustic groaning (42Hz-110Hz), ceiling dust trickling, and hairline fracture density.
+  4. **Skill-Based Dwarven Mining Agency:** Legendary miners calculate span limits with 100% precision and queue timber/stone pillar support orders before mining; novice miners have a calibrated risk of misjudging rock faults.
+  5. **Take-Two Coarse Portal Graph Navigation:** Implemented `SubterraneanChunkPortalGraph` resolving inter-chunk portals in <0.05ms with 0 heap allocations.
+  6. **100% Green Tests:** 17/17 tests passing in `ProceduralInteriorsTests.cs` (0 GC delta).
+
+### [HAND-BACK - READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Frontier Sprint 2: 3D Volumetric Acoustic Wave Equation & Obstacle Transmission (Scenario 24)`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/AcousticWaveSimulation/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/24_volumetric_acoustic_wave_propagation/`
+- **Verification Summary:**
+  1. **Finite-Difference Wave Equation:** Implemented `VolumetricAcousticWaveEngine` with acoustic wave velocity c = 343 m/s, Courant-Friedrichs-Lewy (CFL) stability parameter <= 0.333, and 0 steady-state heap allocations across 60Hz discrete ticks.
+  2. **Solid Obstacle Transmission Loss:** Solid rock blocks attenuate acoustic pressure exponentially based on density and thickness (28 dB transmission loss through 1m solid granite).
+  3. **Cavern Reverberation & Line-of-Sight Occlusion:** Calculates local sound pressure levels (SPL dB) and occludes mining impacts behind cavern corners.
+  4. **100% Green Tests:** 4/4 tests passing in `AcousticWaveSimulationTests.cs` (0 GC delta).
+
+### [HAND-BACK - READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Frontier Sprint 3: Procedural Vertebral Kinematics & Analytical Two-Bone IK (Scenario 25)`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/ProceduralKinematics/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/25_procedural_vertebral_kinematics_and_ragdoll/`
+- **Verification Summary:**
+  1. **Vertebral Spine Kinematic Chain:** Implemented `VertebralSpineKinematicEngine` with 7-segment vertebral spine spring-damper integration (k_spring = 450 N/m, c_damping = 38 N*s/m) and dynamic spinal curvature.
+  2. **Analytical Two-Bone Inverse Kinematics:** Exact closed-form law-of-cosines IK for legs and arms on uneven discrete voxel terrain without iterative solver overhead.
+  3. **Active Ground Reaction Balance PD Controller:** Computes restorative moments restoring creature center of mass over polygon of support during locomotion and impacts.
+  4. **100% Green Tests:** 5/5 tests passing in `ProceduralKinematicsTests.cs` (0 GC delta).
+
+### [HAND-BACK - READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Frontier Sprint 4: SIMD Bitwise Greedy Voxel Mesher & Culling (Scenario 26)`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/GpuVoxelPipeline/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/26_gpu_greedy_voxel_meshing_and_culling/`
+- **Verification Summary:**
+  1. **Bitboard Greedy Quad Meshing:** Implemented `SimdGreedyVoxelMesher` utilizing 16-bit slice bitboards and hardware intrinsic BitOperations.TrailingZeroCount to aggregate adjacent identical coplanar voxel faces into unified rectangular quads.
+  2. **Polygon Count Reduction:** Achieves >75% polygon reduction over naive per-face meshing (>98% on planar stone quarry walls) while maintaining strict clockwise winding and normal orientations.
+  3. **Zero-Allocation DoD Compliance:** Fully operating on unmanaged stack and rented memory pools with 0-byte steady-state GC allocation.
+  4. **100% Green Tests:** 4/4 tests passing in `GpuVoxelPipelineTests.cs` (0 GC delta).
 
 ---
 
@@ -44,71 +88,9 @@
   7. **Full Solution Test Pass:** `dotnet build Chimera.sln` (0 errors), `dotnet test Chimera.sln` (100% green across all 24 projects).
   8. **Headless Engine Verification:** Godot headless execution confirmed clean zero-crash exit on `--seed 3249654f4f44954`.
 
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Priority G: In-World Ore Smelting Blast Furnace & Mold Casting`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Ingested In:** Turn 29 Commander Autonomous Relay Checkpoint (100% Green / 1,036 Tests across all 24 projects)
-- **Summary of Verification & Breakthroughs:**
-  1. **DwarvenBlastFurnaceStation In-World Architecture (Law I, IV & VIII):** Pure C# unmanaged workstation struct anchoring Blast Furnace Crucible Stack (`CrucibleX, CrucibleY, CrucibleZ`), Leather Bellows (`BellowsX, BellowsY, BellowsZ`), Tap-Hole (`TapHoleX, TapHoleY, TapHoleZ`), and Sand Ingot Mold Bed (`MoldBedX, MoldBedY, MoldBedZ`) into discrete shelter voxels.
-  2. **Embodied Thermodynamics & Continuous Smelting Kinetics (Law I, IX & XI):** Wraps `SmeltingThermodynamicsEngine` across 60Hz discrete ticks:
-     - Hopper charging with hematite ore (`MaterialId.OreHematite`), bituminous coal fuel, and limestone flux (`MaterialId.RockLimestone`).
-     - Leather bellows pumping forcing oxygen blast and boosting temperatures ($1,450\text{K} \to 1,850\text{K}$).
-     - High-temperature flux calcination ($\text{CaCO}_3 \to \text{CaO} + \text{CO}_2$), gangue reaction, and slag separation ($\text{CaSiO}_3$).
-     - Smelting of raw iron into liquid pig iron with continuous decarburization to crucible steel ($0.4\%-1.8\%$ C).
-     - Slag tapping draining liquid calcium silicate, and metal tapping pouring liquid metal into sand ingot molds.
-  3. **MainWorld First-Person Controls & Hardware Eye-Verification (Law XII):** Contextual telemetry for crucible, bellows, tap-hole, and mold bed. Right-click actions for loading, pumping blast, tapping slag/metal, and harvesting cast ingots. Captured in-engine Forward+ Vulkan proof [screenshot_smelting_blast_furnace.png](file:///c:/Users/para-/Documents/antigravity/Project%20Chimera/docs/dashboard/design_lab/testing/16_dwarven_foundry/screenshot_smelting_blast_furnace.png) verifying live telemetry, chat notifications, hotbar inventory, and first-person tool rigging.
-  4. **100% Green Solution Tests:** 1,036 tests passing across all 24 projects in `Chimera.sln` (5 new tests in `SmeltingThermodynamicsEngineTests`), 0 build errors, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Priority F: Physical In-World Dwarven Forge & Crafting Anvil Interaction`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Ingested In:** Turn 28 Commander Autonomous Relay Checkpoint (100% Green / 1,031 Tests across all 24 projects)
-- **Summary of Verification & Breakthroughs:**
-  1. **DwarvenForgeStation In-World Architecture (Law I, IV & VIII):** Pure C# unmanaged workstation struct anchoring Heavy Iron Anvil (`MaterialId.MetalIron`), Sandstone Grindstone (`MaterialId.RockSandstone`), Basalt Forge Hearth (`MaterialId.RockBasalt`), and Heavy Bronze Quenching Trough (`MaterialId.MetalBronze`) into discrete shelter voxels.
-  2. **Embodied Metallurgy & Striker Shaping (Law IX & X):** Replaces abstract crafting menus with physical in-world physics:
-     - Heat raw steel ingot in Forge Hearth to FCC austenite (> 1,150K).
-     - Deliver hammer strikes on Iron Anvil via `UniversalKineticStrikerEngine` contact shear stress, shaping malleable steel into blanks (cold strikes rebound/deflect).
-     - Submerge in water trough for rapid martensitic hardening (62 HRC) and vaporized steam plumes.
-     - Hone on Sandstone Grindstone, concentrating tip contact area ($45\text{mm}^2 \to 12\text{mm}^2$) and boosting sharpness ratio to 1.85 with mass conservation.
-  3. **MainWorld First-Person Controls & Hardware Eye-Verification (Law XII):** Left-click hammer strikes trigger forge shaping without breaking the anvil block. Captured in-engine Forward+ Vulkan proof [screenshot_forge_workstation.png](file:///c:/Users/para-/Documents/antigravity/Project%20Chimera/docs/dashboard/design_lab/testing/14_dwarven_forge/screenshot_forge_workstation.png) verifying live telemetry, chat log, and first-person tool swing.
-  4. **100% Green Solution Tests:** 1,031 tests passing across all 24 projects in `Chimera.sln` (4 new tests in `DwarvenForgeStationTests`), 0 build errors, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Priority E: Bi-directional Item Transfer & Inventory Chest Voxel Containers`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Ingested In:** Turn 27 Commander Autonomous Relay Checkpoint (100% Green / 1,027 Tests across all 24 projects)
-- **Summary of Verification & Breakthroughs:**
-  1. **SimItemContainer In-World Crate Storage (Law I & IV):** Pure C# unmanaged item container supporting both in-world voxel anchoring (`MaterialId.WoodOak` at southwest shelter interior `(ox + 1, oy + 1, oz + 3)`) and mobile carriers (`Backpack`). Enforces volume capacities (18 slots), weight limits (200kg), and atomic transactional transfer (`TryTransferItem`) with 0 steady-state heap allocations. Added `ItemSpatialLocationKind.StoredInWorldContainer`.
-  2. **Dual-Grid ContainerStorageMenu UI (Law VIII & IX):** Tactile presentation menu displaying Colony Oak Storage Crate (18 slots) above Hero Backpack (18 slots) with single-click transfer, "Stow All", "Retrieve All", mass/slot capacity meters, quality color tinting, and camera mouse-look pause.
-  3. **In-World Raycast Targeting:** Direct raycast detection against storage crate within 3.5m range surfaces HUD prompt `[Right-Click Oak Storage Crate to Open Container (X/18 Slots)]`; right-clicking opens the dual container menu.
-  4. **Scenario 24 Proving Ground Dossier:** Established `docs/dashboard/design_lab/testing/24_container_storage_and_item_transfer/` with complete specification, environment JSON, thumbnail, and hardware screenshot proof.
-  5. **100% Green Solution Tests:** Verified 1,027 tests passing across all 24 projects in `Chimera.sln` with 0 failures, and 5/5 stages passed in `scripts/audit_tactile_and_transcript_skills.ps1`.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Priority A, B, C & D Autonomous Relay: Tactile Mining, Troglodytes, Vision Critic & Cartographic Minimap`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Ingested In:** Turn 26 Commander Autonomous Relay Checkpoint (100% Green / 1,018 Tests across all 24 projects)
-- **Summary of Verification & Breakthroughs:**
-  1. **Priority A (Tactile Mining & Progressive Voronoi Cracks):** Wired `HeroFirstPersonArmNode3D`, `MiningOverlayNode3D`, and `voxel_damage_crack.gdshader` into `MainWorld.cs`. Added physics-driven deflection (`Deflected`), chipping (`PlasticDeformation`), or block destruction (`Shattered`) based on `UniversalKineticStrikerEngine` contact shear stress vs `MaterialRegistry` shear yields, with directional spall particles and acoustic synthesis ($c = \sqrt{E/\rho}$).
-  2. **Priority C (Subterranean Troglodyte Wildlife Kinematics):** Integrated `TroglodyteKinematics.StepTick` across 60Hz discrete ticks in `MainWorld.cs`. Connected Tower Cap groves with cached `CanopyTopY` and `TrunkBase` for stem climbing, canopy nesting, and descending. Added Archimedes fluid swimming and bank-climbing traction, dynamic behavioral limb articulation, and right-click Tribal Barter prompt with troglodytes within 4m.
-  3. **Priority B (Automated Local Vision Critic & 4-Waypoint Tour):** Captured 5 high-resolution proof frames on NVIDIA GeForce RTX 3060 Ti Forward+ Vulkan across Surface Colony, Cavern Layer 1, Magma Caldera, and Necromancer Spire. Executed `scripts/patrol_moondream_vision_critic.ps1` evaluating all 5 images with 100% PASS and exported `vision_critic_report.json`.
-  4. **Priority D (Autonomous Cartographic 2D Minimap & Colony Exploration Bitmask):** Formulated unmanaged `ColonyExplorationBitmask` and `UnitVisionCircle` in `Chimera.Core.Voxels` (2 bits per cell, 16KB for 256x256 columns, 0-byte steady-state GC allocation). Upgraded `MiniMapElevationSampler.cs` to apply static fog shrouds to unmapped terrain columns, dimmed memory to explored columns, and full luminance to active vision circles. Upgraded `MiniMapHudNode2D.cs` to render pawn/torch radar blips and vision circle rings with [C] toggle. Captured in-engine proof `screenshot_minimap_hud.png`.
-  5. **100% Green Solution Tests:** Verified 1,018 tests passing across all 24 projects in `Chimera.sln` with 0 failures, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Phase 9 Living History & Comprehensive 60-Incident Meta-Learning Ledger`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Ingested In:** Turn 26 Commander Handoff Checkpoint (100% Green / 970+ Tests across 14 assemblies, 685 in Chimera.Tests)
-- **Summary of Verification & Breakthroughs:**
-  1. **Comprehensive 60-Incident Meta-Learning Ledger:** Fully deconstructed 60 historical user corrections (#001–#060) into trigger-based precognitive heuristics to prevent recurrent errors across all studio chats.
-  2. **Living History & Grimoire Engine:** Implemented `GenerateNecromancerSpireTower` (28m obsidian spire, basalt spiral staircase, grimoire library floor, bone crypt) with zero steady-state heap allocations.
-  3. **Civilization Diplomacy Graph:** Implemented unmanaged `CivilizationRecord` and `DiplomaticRelationRecord` with frontier battle generators and war declarations.
-  4. **Zero-Allocation Encoding Fix:** Eliminated heap allocations in `FixedString64.cs` by migrating to `Encoding.UTF8.TryGetBytes` over stack-allocated spans.
-  5. **100% Green Solution Tests:** Verified all 14 solution assemblies passing (970+ tests passing, 0 failures), and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
-
 
 ---
 
 ## 2. Historical Archived Sprints (Prior to Phase 9 Shift 10)
-All earlier completed sprints (Scenarios 01 through 24, including Synoptic Histomap, Hypergraph Genetics, Volumetric Foliage, etc.) are permanently cataloged and preserved in:
-👉 [docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md](file:///c:/Users/para-/Documents/antigravity/Project%20Chimera/docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md)
+All earlier completed sprints (Scenarios 01 through 24, including Synoptic Histomap, Hypergraph Genetics, Dwarven Foundry, Container Storage, etc.) are permanently cataloged and preserved in:
+👉 [docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md](docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md)

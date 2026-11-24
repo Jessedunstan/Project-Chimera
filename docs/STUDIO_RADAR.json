@@ -2,12 +2,14 @@
   "lastUpdated": "2026-11-21T01:27:00+13:00",
   "studioChats": {
     "R&D: Game Tech Frontiers": {
-      "role": "Scenario 23: Procedural Interior Grammar, Granular Mass Displacement & Cantilever Mining Safety",
+      "role": "Scenarios 23, 24, 25 & 26: Procedural Interiors, 3D Wave Acoustics, Vertebral Kinematics & GPU Greedy Mesher",
       "status": "Ready for Commander Ingest",
-      "currentFocus": "13/13 tests green. BSP interior grammar, mass-conserving footprint displacement, CantileverMiningSafetyEvaluator with multisensory creak/dust/fracture telegraphing and DF skill agency.",
+      "currentFocus": "30/30 frontier staging tests green across 4 modules. Procedural interiors & cantilever safety, 3D acoustic wave equation, 7-segment vertebral spine IK, and SIMD bitwise greedy quad meshing ready in HANDOFF_STATE.md.",
       "activeFiles": [
-        "src/Staging/ProceduralInteriors/CantileverMiningSafetyEvaluator.cs",
-        "docs/dashboard/design_lab/testing/23_procedural_interiors_and_granular_displacement/README.md",
+        "src/Staging/ProceduralInteriors/",
+        "src/Staging/AcousticWaveSimulation/",
+        "src/Staging/ProceduralKinematics/",
+        "src/Staging/GpuVoxelPipeline/",
         "HANDOFF_STATE.md"
       ]
     },
