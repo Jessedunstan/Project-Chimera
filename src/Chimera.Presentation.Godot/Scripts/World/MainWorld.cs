@@ -7,6 +7,7 @@ using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
@@ -109,6 +110,8 @@ public partial class MainWorld : Node3D
     private DwarvenBlastFurnaceStation _blastFurnaceStation;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
     private bool _isHeroRidingMinecart;
+    private SunkenSeaAquaticPredator _sunkenSeaPredator;
+    private readonly AquaticCreatureKinematicsEngine _aquaticKinematics = new();
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
     private MiniMapHudNode2D _miniMapHud = null!;
     private ContainerStorageMenu _containerStorageMenu = null!;
@@ -868,6 +871,19 @@ public partial class MainWorld : Node3D
         _mechanicalPresenter = new MechanicalAndMinecartPresenter { Name = "MechanicalAndMinecartPresenter" };
         AddChild(_mechanicalPresenter);
         _mechanicalPresenter.InitializeAtPosition(new Vector3(playerBaseX - 8, mechY, playerBaseZ + 4));
+
+        int pumpHx = (playerBaseX - 8 + 3) - _hydrologyOffsetX;
+        int pumpHy = mechY - _hydrologyOffsetY;
+        int pumpHz = (playerBaseZ + 4) - _hydrologyOffsetZ;
+        _mechanicalPresenter.ConfigureHydrologyCoordinates(pumpHx, pumpHy, pumpHz);
+
+        // Fill intake canal with water for authentic screw pump fluid lifting
+        _voxelWorld.SetVoxel(playerBaseX - 8 + 3, mechY, playerBaseZ + 4, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, 285, 7));
+
+        // Initialize Cavern Layer 2 (Sunken Sea) Aquatic Predator AI (Giant Axolotl / Cave Olm)
+        _sunkenSeaPredator = SunkenSeaAquaticPredator.Create(
+            entityId: 801,
+            spawnPos: new System.Numerics.Vector3(playerBaseX - 24, 52.0f, playerBaseZ - 24));
 
         int ecoY = _stratigraphy.GetSurfaceElevation(playerBaseX + 10, playerBaseZ - 6) + 1;
         _apexEcologyPresenter = new ApexCavernEcologyPresenter { Name = "ApexCavernEcologyPresenter" };
@@ -2596,10 +2612,29 @@ public partial class MainWorld : Node3D
                 if (microTick % 6 == 0 && _hydrologyEngine != null)
                 {
                     _hydrologyEngine.Step(microTick);
+
+                    // Screw pump mechanical fluid lifting
+                    if (_mechanicalPresenter != null && !_mechanicalPresenter.IsClutchDisengaged)
+                    {
+                        int pumped = _mechanicalPresenter.PowerGrid.StepScrewPumps(_hydrologyEngine);
+                        if (pumped > 0)
+                        {
+                            _needsRemesh = true;
+                        }
+                    }
+
                     if (SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(_hydrologyEngine, _voxelWorld, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ) > 0)
                     {
                         _needsRemesh = true;
                     }
+                }
+
+                // 30 Hz Cavern Layer 2 Sunken Sea Aquatic Predator Simulation (Giant Axolotl / Cave Olm)
+                if (microTick % 2 == 0 && _cameraController != null)
+                {
+                    var hPos = new System.Numerics.Vector3(_cameraController.HeroPosition.X, _cameraController.HeroPosition.Y, _cameraController.HeroPosition.Z);
+                    bool inWater = _heroSubmersion.IsSubmerged;
+                    _sunkenSeaPredator.StepSimulation(_voxelWorld, _aquaticKinematics, hPos, inWater, microTick, waterSurfaceY: 56.0f);
                 }
 
                 // 1 Hz Simulation tick for weather progression & den lockdowns
@@ -3605,7 +3640,7 @@ public partial class MainWorld : Node3D
                 string biomeName = cavernBiome switch
                 {
                     DfCavernBiomeType.SporeForest => "Cavern 1: Spore Forest",
-                    DfCavernBiomeType.SunkenSea => "Cavern 2: Sunken Sea",
+                    DfCavernBiomeType.SunkenSea => $"Cavern 2: Sunken Sea [Predator: {_sunkenSeaPredator.State}]",
                     DfCavernBiomeType.AdamantineAbyss => "Cavern 3: Adamantine Abyss",
                     _ => cavernSampleY <= 15 ? "The Magma Sea" : "Deep Crust"
                 };
@@ -5440,6 +5475,11 @@ public partial class MainWorld : Node3D
             else if (IsTargetingGearClutch(camOrigin, camDirect, maxDist, out _))
             {
                 _targetedBlockTelemetry = $"Gear Assembly Clutch [Right-Click to Toggle (Currently {(_mechanicalPresenter?.IsClutchDisengaged == true ? "Disengaged / Halted" : "Engaged / Powered")})]";
+            }
+            else if (_mechanicalPresenter != null && _mechanicalPresenter.IsTargetingScrewPump(camOrigin, camDirect, maxDist, out _))
+            {
+                bool powered = _mechanicalPresenter.PowerGrid.IsGridOperational && !_mechanicalPresenter.IsClutchDisengaged;
+                _targetedBlockTelemetry = $"Archimedes Screw Pump [Status: {(powered ? "Operational / Powered (Lifting +1Y)" : "Halted / Disengaged")}] [Power: {_mechanicalPresenter.PowerGrid.TotalPowerGenerated}/{_mechanicalPresenter.PowerGrid.TotalPowerLoad} Load]";
             }
             else if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var hitSpire))
             {

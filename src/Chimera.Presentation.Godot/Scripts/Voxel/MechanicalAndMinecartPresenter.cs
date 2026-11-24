@@ -132,6 +132,36 @@ public partial class MechanicalAndMinecartPresenter : Node3D
         _powerGrid.EvaluatePowerGrid();
     }
 
+    public void ConfigureHydrologyCoordinates(int intakeLocalX, int intakeLocalY, int intakeLocalZ)
+    {
+        for (int i = 0; i < _powerGrid.ComponentCount; i++)
+        {
+            ref var c = ref _powerGrid.GetComponent(i);
+            if (c.Type == DfMachineComponentType.ScrewPump)
+            {
+                c.X = intakeLocalX;
+                c.Y = intakeLocalY;
+                c.Z = intakeLocalZ;
+            }
+        }
+    }
+
+    public bool IsTargetingScrewPump(GVector3 rayOrigin, GVector3 rayDir, float maxDist, out GVector3 pumpWorldPos)
+    {
+        pumpWorldPos = _anchorOrigin + new GVector3(2.8f, 0.4f, 0.0f);
+        var toPump = pumpWorldPos - rayOrigin;
+        float proj = toPump.Dot(rayDir);
+        if (proj > 0.0f && proj <= maxDist)
+        {
+            var closest = rayOrigin + (rayDir * proj);
+            if (closest.DistanceTo(pumpWorldPos) <= 1.5f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public bool IsHeroRiding { get; set; }
 
     public GVector3 GetCartWorldPosition()

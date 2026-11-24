@@ -2,20 +2,24 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-21, verified by dotnet test Chimera.sln)
-- Tests: 100% PASSING across all 24 projects in Chimera.sln (718 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,036 verified tests.
+## Status (as of 2026-11-22, verified by dotnet test Chimera.sln)
+- Tests: 100% PASSING across all 24 projects in Chimera.sln (721 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,039 verified tests.
 - Non-incremental build: 0 Errors across all 24 projects (`dotnet build Chimera.sln --no-incremental`).
-- Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 109 lines (limit 120 lines).
+- Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 115 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Priority J — Cavern Layer 2 Sunken Sea Aquatic Predator AI (Giant Axolotl / Cave Olm) (Law I, IV, IX & XI):**
+  - Created unmanaged `SunkenSeaAquaticPredator` struct in `Chimera.Core.Ecology` (0-byte steady-state GC alloc across 60Hz ticks).
+  - Built 4-chunk segmented body chain (`SegmentedBodyChunk3D`) with anguilliform undulation and Verlet distance constraint relaxation.
+  - Implemented lateral-line hydrodynamic pressure & ripple sensing detecting submerged prey within 24m.
+  - Behavioral states: `CruisingSubmerged` -> `LateralLineStalking` -> `PredatoryLunge` with 2.8x propulsion surge.
+  - Wired into `MainWorld.cs` Cavern Layer 2 Sunken Sea ecosystem and HUD zone telemetry.
+  - Added 3 unit tests in `SunkenSeaAquaticPredatorTests.cs` (0-byte GC alloc verified over 1,000 discrete ticks).
+- **[Completed] Priority I — Archimedes Screw Pump Hydraulic Fluid Lifting in MainWorld.cs (Law I, IV & VIII):**
+  - Coupled `DfMechanicalPowerGrid.StepScrewPumps` to the 10Hz subterranean hydrology step in `MainWorld.cs`.
+  - Configured intake canal coordinates and filled canal with water; screw pump lifts fluid +1 vertical elevation tier (+1Y) into elevated aqueduct trough.
+  - Added targeting raycast and reticle telemetry for the Archimedes screw pump (`[Status: Operational / Powered (Lifting +1Y)]`).
 - **[Completed] Priority G — In-World Ore Smelting Blast Furnace & Mold Casting (Law I, IV, VIII, IX & X):**
-  - Authored unmanaged `DwarvenBlastFurnaceStation` struct anchoring Blast Furnace Crucible Stack (`CrucibleX, CrucibleY, CrucibleZ`), Leather Bellows, Tap-Hole, and Sand Ingot Mold Bed (`MoldBedX, MoldBedY, MoldBedZ`) into discrete shelter voxels.
-  - Wired `SmeltingThermodynamicsEngine`: hopper loading with hematite ore + coal fuel + limestone flux, bellows pumping with forced oxygen combustion ($1,450\text{K} \to 1,850\text{K}$), flux calcination ($\text{CaCO}_3 \to \text{CaO} + \text{CO}_2$), slag separation ($\text{CaSiO}_3$), pig iron decarburization to crucible steel ($0.4\%-1.8\%$ C), and tapping molten iron into sand ingot molds.
-  - Placed Sand Ingot Mold Bed and Obsidian Crucible Chimney stack in Surface Colony Shelter via `VoxelShelterBuilder.cs`.
-  - Wired in-world raycasting, right-click interactions, and 60Hz discrete tick stepping in `MainWorld.cs`.
-  - Captured in-engine GPU proof screenshot `screenshot_smelting_blast_furnace.png` on RTX 3060 Ti Forward+ Vulkan.
-  - 1,036 tests passing across all 24 projects in `Chimera.sln` (5 new tests in `SmeltingThermodynamicsEngineTests.cs`).
-- **[Completed] Priority G — In-World Ore Smelting Blast Furnace & Mold Casting (Law I, IV, VIII & IX):**
   - Landed unmanaged `DwarvenBlastFurnaceStation` in `Chimera.Core.Macro.Materials` (0-byte steady-state GC alloc across 60Hz ticks).
   - Anchored physical workstation blocks in Surface Colony Shelter: Crucible Stack (`MaterialId.RockObsidian`), Leather Bellows, Tap-Hole, and Sand Ingot Mold Bed (`MaterialId.SoilSand`).
   - Implemented thermodynamic smelting kinetics: hopper charging (12kg hematite, 6kg coal, 4kg limestone flux), bellows oxygen blast ($1,450\text{K} \to 1,850\text{K}$), flux calcination/slag separation, and decarburization to crucible steel ($0.4\%-1.8\%$ C).
