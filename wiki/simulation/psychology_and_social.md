@@ -9,16 +9,12 @@ source_files:
   - "src/Chimera.Core/Micro/Mental/MentalBreakStateMachine.cs"
   - "src/Chimera.Core/Micro/Psychology/ThoughtMemoryPool.cs"
   - "src/Chimera.Core/Micro/Social/SocialAffinityEvaluator.cs"
-  - "src/Staging/RimWorldPsychology/Needs/ContinuousNeedCurves.cs"
-  - "src/Staging/RimWorldPsychology/Needs/PawnNeedTracker.cs"
-  - "src/Staging/RimWorldPsychology/Needs/ChemicalDependencyRecord.cs"
-  - "src/Staging/RimWorldPsychology/Thoughts/ThoughtDefRegistry.cs"
-  - "src/Staging/RimWorldPsychology/Thoughts/TraitPsychologyProfile.cs"
-  - "src/Staging/RimWorldPsychology/Thoughts/SituationalThoughtEvaluator.cs"
-  - "src/Staging/RimWorldPsychology/Social/UnmanagedSocialMatrix.cs"
-  - "src/Staging/RimWorldPsychology/Social/SocialInteractionSimulator.cs"
-  - "src/Staging/RimWorldPsychology/Mental/AdvancedMentalBreakSystem.cs"
-  - "src/Staging/RimWorldPsychology/Mental/MentalBreakDirective.cs"
+  - "src/Chimera.Core/Micro/Needs/ContinuousNeedCurves.cs"
+  - "src/Chimera.Core/Micro/Needs/PawnNeedTracker.cs"
+  - "src/Chimera.Core/Micro/Thoughts/ThoughtDefRegistry.cs"
+  - "src/Chimera.Core/Micro/Thoughts/SituationalThoughtEvaluator.cs"
+  - "src/Chimera.Core/Micro/Mental/AdvancedMentalBreakSystem.cs"
+  - "src/Chimera.Core/Micro/Mental/MentalBreakDirective.cs"
   - "src/Staging/RimWorldPsychology/Storyteller/StorytellerTensionEngine.cs"
 depends_on:
   - "wiki/architecture/application_block_diagram.md"
@@ -71,7 +67,7 @@ stateDiagram-v2
 
 ## 3. Physiological Needs & Chemical Dependency Engine (`PawnNeedTracker.cs`)
 
-Located in [`src/Staging/RimWorldPsychology/Needs/`](../../src/Staging/RimWorldPsychology/Needs/):
+Located in [`src/Chimera.Core/Micro/Needs/`](../../src/Chimera.Core/Micro/Needs/):
 - **Allometric Metabolic Nutrition:** Food consumption scales via Kleiber's Law ($M \propto \text{Mass}^{0.75} \times \text{Exertion}$).
 - **Recreation Boredom & Tolerance:** Repeated recreation in the same category builds tolerance $\in [0.0, 1.0]$, reducing joy yield down to a $15\%$ floor:
   $$\text{EffectiveJoy} = \text{RawJoy} \times (1.0 - \text{Tolerance} \times 0.85)$$
@@ -84,7 +80,7 @@ Located in [`src/Staging/RimWorldPsychology/Needs/`](../../src/Staging/RimWorldP
 
 ## 4. Situational & Trait Psychology Profiles (`TraitPsychologyProfile.cs`)
 
-Located in [`src/Staging/RimWorldPsychology/Thoughts/`](../../src/Staging/RimWorldPsychology/Thoughts/):
+Located in [`src/Chimera.Core/Micro/Thoughts/`](../../src/Chimera.Core/Micro/Thoughts/):
 - **Trait Flags:** `Bloodlust`, `Psychopath`, `Cannibal`, `Masochist`, `Wimp`, `NightOwl`, `Undergrounder`, `Greedy`, `Jealous`, `IronWilled`, `Steadfast`, `Nervous`, `Volatile`, `TooSmart`, `Pyromaniac`, `Abrasive`, `Kind`.
 - **Big Five Continuous Dimensions:** Neuroticism, Agreeableness, Conscientiousness, Extraversion, Openness $[0.0, 1.0]$.
 - **Inverted & Filtered Moral Reactions:**
@@ -109,7 +105,7 @@ Located in [`src/Staging/RimWorldPsychology/Social/`](../../src/Staging/RimWorld
 
 ## 6. Advanced Mental Break System (`AdvancedMentalBreakSystem.cs`)
 
-Located in [`src/Staging/RimWorldPsychology/Mental/`](../../src/Staging/RimWorldPsychology/Mental/):
+Located in [`src/Chimera.Core/Micro/Mental/`](../../src/Chimera.Core/Micro/Mental/):
 - **MTBDays Poisson Hazard Accumulator:** Hazard rate scales with depth below threshold:
   $$\lambda = \frac{1}{\text{BaseMTBTicks}} \times \left(1.0 + 2.5 \times \frac{\text{Threshold} - \text{Mood}}{\text{Threshold}}\right)$$
   - Minor MTB: 3.0 days ($180,000$ ticks).

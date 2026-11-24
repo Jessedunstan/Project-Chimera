@@ -1131,6 +1131,59 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_LivingWiki_AllLinksAndReferencesMustBeValidAndZeroBrokenLinks()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string auditScript = System.IO.Path.Combine(solutionDir, "scripts", "audit_wiki_integrity.ps1");
+        Assert.True(System.IO.File.Exists(auditScript), "scripts/audit_wiki_integrity.ps1 must exist.");
+
+        string wikiDir = System.IO.Path.Combine(solutionDir, "wiki");
+        Assert.True(System.IO.Directory.Exists(wikiDir), "wiki/ directory must exist.");
+
+        var mdFiles = System.IO.Directory.GetFiles(wikiDir, "*.md", System.IO.SearchOption.AllDirectories);
+        Assert.Equal(64, mdFiles.Length);
+
+        foreach (var file in mdFiles)
+        {
+            string content = System.IO.File.ReadAllText(file, System.Text.Encoding.UTF8);
+            var linkMatches = System.Text.RegularExpressions.Regex.Matches(content, @"\[([^\]]+)\]\(([^)]+)\)");
+
+            foreach (System.Text.RegularExpressions.Match m in linkMatches)
+            {
+                string target = m.Groups[2].Value.Trim();
+                if (target.StartsWith("http://", System.StringComparison.OrdinalIgnoreCase) ||
+                    target.StartsWith("https://", System.StringComparison.OrdinalIgnoreCase) ||
+                    target.StartsWith("#", System.StringComparison.Ordinal) ||
+                    target.StartsWith("mailto:", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string cleanTarget = target;
+                if (target.Contains('#'))
+                {
+                    cleanTarget = target.Substring(0, target.IndexOf('#'));
+                }
+                if (string.IsNullOrWhiteSpace(cleanTarget))
+                {
+                    continue;
+                }
+                if (cleanTarget.StartsWith("file:///", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    cleanTarget = cleanTarget.Substring(8).Replace('/', '\\');
+                }
+
+                string dirName = System.IO.Path.GetDirectoryName(file)!;
+                string targetPath = System.IO.Path.IsPathRooted(cleanTarget) ? cleanTarget : System.IO.Path.Combine(dirName, cleanTarget);
+                targetPath = System.IO.Path.GetFullPath(targetPath);
+
+                Assert.True(System.IO.File.Exists(targetPath) || System.IO.Directory.Exists(targetPath),
+                    $"Broken wiki link in {System.IO.Path.GetFileName(file)}: target '{target}' does not exist on disk.");
+            }
+        }
+    }
+
+    [Fact]
     public void Architecture_PreemptiveForesightLedger_MustMaintainSynchronizedMetrics()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;
