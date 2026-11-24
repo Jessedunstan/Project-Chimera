@@ -349,6 +349,16 @@ public class ContractsAndArchitectureTests
                 Assert.True(hfi.Length <= 12288, $"{System.IO.Path.GetFileName(hf)} exceeds 12 KB limit ({hfi.Length} bytes).");
             }
         }
+
+        // Invariant: HANDOFF_STATE.md must maintain strict diet (<= 30 KB / < 150 lines) to prevent bootstrap context bloat
+        string handoffStatePath = System.IO.Path.Combine(solutionDir, "HANDOFF_STATE.md");
+        Assert.True(System.IO.File.Exists(handoffStatePath), "HANDOFF_STATE.md must exist.");
+        var hsfi = new System.IO.FileInfo(handoffStatePath);
+        Assert.True(hsfi.Length <= 30720, $"HANDOFF_STATE.md must be <= 30 KB (currently {hsfi.Length} bytes). Archive older sprints to docs/archive/.");
+        int hsLines = System.IO.File.ReadAllLines(handoffStatePath).Length;
+        Assert.True(hsLines < 150, $"HANDOFF_STATE.md must be < 150 lines (currently {hsLines} lines). Archive older sprints to docs/archive/.");
+        string hsContent = System.IO.File.ReadAllText(handoffStatePath);
+        Assert.Contains("docs/archive/", hsContent);
     }
 
     [Fact]
