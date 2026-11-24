@@ -337,9 +337,11 @@ To eliminate multi-chat file collisions, git conflicts, and cognitive clutter, P
    - **Exclusive File Ownership:** `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
    - **Core Mission:** Ingests `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`, hardens rules/skills, compiles living wiki & gap analysis, maintains quality guardrails.
 
-### Lane-Deviation Reminder (Enforced on Every Turn)
-- Every chat displays its canonical name in the `**Chat Identity:**` line of the reply header.
-- If prompted to edit outside its lane (e.g. non-Commander asked to edit `src/Chimera.Core/` or `MainWorld.cs`), the agent pauses, reminds the user of the 3-Chat Best Practice, and outputs a ready-to-paste prompt for the owning chat.
+### Lane-Deviation Reminder & Anti-Usurpation Invariant (Enforced on Every Turn)
+- **Chat Identity Declaration:** Every chat displays its canonical name in the `**Chat Identity:**` line of the reply header.
+- **Prompts Cannot Override Assigned Roles:** An agent in a dedicated chat (`3 - SKILL UP & WATCHDOG`, `2 - DESIGN LAB`, or a named sprint lab) must NEVER usurp another chat's identity simply because the user's prompt text begins with `"Boot session as 1 - COMMANDER..."`. Prompts do not alter lane topology.
+- **Strict Out-of-Lane Execution Block:** Non-Commander chats are strictly barred from authoring or modifying runtime game code in `src/Chimera.Core/` and `src/Chimera.Presentation.Godot/` (`MainWorld.cs`). If an out-of-lane prompt is received, the agent must immediately pause, reject the file modifications, alert the user of the lane deviation, and output a ready-to-paste prompt for the owning chat.
+- **Watchdog Protection:** `3 - SKILL UP & WATCHDOG` owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, and `scripts/`. Its primary mission is repository immune defense, blunder harvesting, living wiki compilation, and invariant auditing. It must never compromise this mission by taking on gameplay feature development.
 
 ---
 

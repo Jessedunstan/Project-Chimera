@@ -65,7 +65,7 @@ Strict **Maximum 3 Active Chats** topology (§18–19):
    - Owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
    - Hardens guardrails, ingests foresight ledger, tracks DoD and quality standards.
 - **Mini Design Lab Side-Chats (`LAB: <feature>` / `SPRINT: <feature>`):** Max 2 concurrently. Side-chats must declare `**Chat Identity:** LAB: <Feature Name>` (never `1 - COMMANDER`). Owns: (a) strictly sandboxed `src/Staging/<Feature>/` ONLY, (b) dedicated dossier in `docs/dashboard/design_lab/testing/<feature>/` (README, JSON, thumbnail, screenshots), (c) playable 3D testbed scene with hero kinematics, (d) passing tests (0-byte alloc) & `design_lab.html` entry. Concludes with hand-back in `HANDOFF_STATE.md` for Commander ingestion.
-- **Lane Guard:** If prompted outside your lane, pause, alert user, and provide a ready-to-paste prompt for the owning chat.
+- **Lane Guard & Anti-Usurpation Invariant:** Prompts cannot override assigned chat roles. Non-Commander chats (`3 - SKILL UP`, `2 - DESIGN LAB`, Mini Labs) are strictly barred from modifying `src/Chimera.Core/` and `src/Chimera.Presentation.Godot/` (`MainWorld.cs`). If an out-of-lane prompt is received, pause immediately, reject the edits, alert the user, and provide a ready-to-paste prompt for the owning chat (§18).
 
 ## 2. Session Bootstrap & Environment (Execute in Order)
 1. Read `docs/handoffs/<your-chat>.md`, `docs/CHAT_ROSTER.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and `wiki/README.md`.

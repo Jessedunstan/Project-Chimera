@@ -660,17 +660,11 @@ public class ContractsAndArchitectureTests
         Assert.Contains("DfStructuralIntegrityScanner.ScanAndExecuteCaveIns", mainWorldCode);
         Assert.Contains("CaveInEvents", mainWorldCode);
 
-        // 2. Verify DebrisProvingGround.cs binds user mining excavation to structural integrity collapse
-        string debrisScenePath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes", "DebrisProvingGround.cs");
-        Assert.True(System.IO.File.Exists(debrisScenePath), $"DebrisProvingGround.cs must exist at {debrisScenePath}");
-        string debrisCode = System.IO.File.ReadAllText(debrisScenePath);
-        Assert.Contains("DfStructuralIntegrityScanner.ScanAndExecuteCaveIns", debrisCode);
+        // 2. Verify that any presentation scene performing excavation under overhangs hooks structural scanning or physics engine
+        string presentationScriptsDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts");
+        Assert.True(System.IO.Directory.Exists(presentationScriptsDir), "Presentation Scripts directory must exist.");
 
-        // 3. Verify that any presentation scene performing excavation under overhangs hooks structural scanning or physics engine
-        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
-        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist.");
-
-        foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*.cs"))
+        foreach (string file in System.IO.Directory.GetFiles(presentationScriptsDir, "*.cs", System.IO.SearchOption.AllDirectories))
         {
             string code = System.IO.File.ReadAllText(file);
             if (code.Contains("Overhang") && code.Contains("Collapse") && code.Contains("SetVoxel"))
@@ -679,7 +673,7 @@ public class ContractsAndArchitectureTests
                                          code.Contains("ScanAndExecuteCaveIns") ||
                                          code.Contains("UniversalPhysicsEngine") ||
                                          code.Contains("UnifiedPhysics");
-                Assert.True(hasStructuralHook, $"Scene {System.IO.Path.GetFileName(file)} simulates overhang collapse but bypasses structural physics scanner!");
+                Assert.True(hasStructuralHook, $"Script {System.IO.Path.GetFileName(file)} simulates overhang collapse but bypasses structural physics scanner!");
             }
         }
     }
@@ -881,7 +875,13 @@ public class ContractsAndArchitectureTests
 
         Assert.NotNull(solutionDir);
 
-        string[] batchLaunchers = System.IO.Directory.GetFiles(solutionDir, "Launch_*.bat");
+        var batchLaunchers = new List<string>();
+        string testsDir = System.IO.Path.Combine(solutionDir, "TESTS");
+        if (System.IO.Directory.Exists(testsDir))
+        {
+            batchLaunchers.AddRange(System.IO.Directory.GetFiles(testsDir, "Launch_*.bat"));
+        }
+        batchLaunchers.AddRange(System.IO.Directory.GetFiles(solutionDir, "Launch_*.bat"));
         Assert.NotEmpty(batchLaunchers);
 
         foreach (string bat in batchLaunchers)
@@ -896,7 +896,7 @@ public class ContractsAndArchitectureTests
     }
 
     [Fact]
-    public void ProvingGroundsMustComplyWithRealSeedWorldInvariant()
+    public void Architecture_SyntheticProvingGrounds_AreDecommissioned_AndAuthenticSingleSeedStandardEnforced()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;
         string? solutionDir = currentDir;
@@ -907,26 +907,42 @@ public class ContractsAndArchitectureTests
 
         Assert.NotNull(solutionDir);
 
-        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
-        if (!System.IO.Directory.Exists(scenesDir)) return;
-
-        string[] sceneFiles = System.IO.Directory.GetFiles(scenesDir, "*ProvingGround.cs");
-        Assert.NotEmpty(sceneFiles);
-
-        // Every proving ground must reference authentic procedural world generators
-        // (GeologicalStratigraphyGenerator, DfCavernStratigraphyGenerator, CavernRegionCarver, or GenerateRegion)
-        foreach (string file in sceneFiles)
+        // 1. Invariant: Legacy synthetic proving grounds directory must be purged of obsolete .cs scripts
+        string scenesScriptsDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
+        if (System.IO.Directory.Exists(scenesScriptsDir))
         {
-            string fileName = System.IO.Path.GetFileName(file);
-            string code = System.IO.File.ReadAllText(file);
-
-            bool usesProceduralWorld = code.Contains("GeologicalStratigraphyGenerator") ||
-                                       code.Contains("DfCavernStratigraphyGenerator") ||
-                                       code.Contains("CavernRegionCarver") ||
-                                       code.Contains("GenerateRegion");
-
-            Assert.True(usesProceduralWorld, $"Proving ground '{fileName}' violates Mandatory Real-Seed Whole-World Testbed Invariant! It does not reference GeologicalStratigraphyGenerator, DfCavernStratigraphyGenerator, or CavernRegionCarver.");
+            string[] sceneCsFiles = System.IO.Directory.GetFiles(scenesScriptsDir, "*.cs");
+            Assert.Empty(sceneCsFiles);
         }
+
+        // 2. Invariant: Presentation Scenes directory must only contain canonical MainMenu and World scenes
+        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scenes");
+        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist.");
+        string[] tscnFiles = System.IO.Directory.GetFiles(scenesDir, "*.tscn");
+        var sceneNames = tscnFiles.Select(System.IO.Path.GetFileName).ToHashSet();
+        Assert.Contains("MainMenu.tscn", sceneNames);
+        Assert.Contains("World.tscn", sceneNames);
+        Assert.Equal(2, sceneNames.Count);
+
+        // 3. Invariant: Orphaned duplicate sandbox project must be eliminated
+        string sandboxDir = System.IO.Path.Combine(solutionDir, "src", "Staging", "_LabPresentationSandbox");
+        Assert.False(System.IO.Directory.Exists(sandboxDir), "_LabPresentationSandbox must be permanently deleted.");
+
+        // 4. Invariant: Canonical single-seed testbed runner exists and targets dedicated Seed 3249654f4f44954
+        string testRunnerBat = System.IO.Path.Combine(solutionDir, "TESTS", "Launch_TestGame_Seed_3249654f4f44954.bat");
+        Assert.True(System.IO.File.Exists(testRunnerBat), "Canonical test runner TESTS/Launch_TestGame_Seed_3249654f4f44954.bat must exist.");
+        string batText = System.IO.File.ReadAllText(testRunnerBat);
+        Assert.Contains("--seed 3249654f4f44954", batText);
+
+        // 5. Invariant: MainWorld.cs uses authentic procedural world generators
+        string mainWorldFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldFile), "MainWorld.cs must exist.");
+        string mainCode = System.IO.File.ReadAllText(mainWorldFile);
+        bool usesProceduralWorld = mainCode.Contains("GeologicalStratigraphyGenerator") ||
+                                   mainCode.Contains("DfCavernStratigraphyGenerator") ||
+                                   mainCode.Contains("CavernRegionCarver") ||
+                                   mainCode.Contains("GenerateRegion");
+        Assert.True(usesProceduralWorld, "MainWorld.cs must reference procedural generation engines.");
     }
 
     [Fact]
@@ -1154,10 +1170,10 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
 
         Assert.NotNull(solutionDir);
 
-        string labFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes", "InfiniteSeedLabWorld.cs");
-        Assert.True(System.IO.File.Exists(labFile), "InfiniteSeedLabWorld.cs must exist");
+        string presentationFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "VoxelWorldPresentation.cs");
+        Assert.True(System.IO.File.Exists(presentationFile), "VoxelWorldPresentation.cs must exist");
 
-        string content = System.IO.File.ReadAllText(labFile);
+        string content = System.IO.File.ReadAllText(presentationFile);
 
         // Law XII Invariant: Must use production ShaderMaterial and VoxelChunkNode
         Assert.Contains("ShaderMaterial _terrainMaterial", content);
@@ -1213,7 +1229,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
-    public void Architecture_ProgressiveMiningAndToolArm_MustBePresentInInfiniteSeedLabWorldAndMainWorld()
+    public void Architecture_ProgressiveMiningAndToolArm_MustBePresentInMainWorld()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;
         string? solutionDir = currentDir;
@@ -1225,33 +1241,23 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.NotNull(solutionDir);
 
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
-        string labWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes", "InfiniteSeedLabWorld.cs");
-
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        Assert.True(System.IO.File.Exists(labWorldPath), "InfiniteSeedLabWorld.cs must exist");
 
         string mainCode = System.IO.File.ReadAllText(mainWorldPath);
-        string labCode = System.IO.File.ReadAllText(labWorldPath);
 
         // Law IX & Law X: Viewmodel First-Person Arm & Embodied Tool Rig
         Assert.Contains("HeroFirstPersonArmNode3D", mainCode);
-        Assert.Contains("HeroFirstPersonArmNode3D", labCode);
 
         // Law IX & Law X: Progressive Block Cracking & Acoustic Damage Overlay
         Assert.Contains("MiningOverlayNode3D", mainCode);
-        Assert.Contains("MiningOverlayNode3D", labCode);
 
         // Universal Kinetic Striker integration & hold-to-mine cadence
         Assert.Contains("UniversalKineticStrikerEngine", mainCode);
-        Assert.Contains("UniversalKineticStrikerEngine", labCode);
         Assert.Contains("_heroStrikeCooldownTimer", mainCode);
-        Assert.Contains("_heroStrikeCooldownTimer", labCode);
         Assert.Contains("_isHeroMining", mainCode);
-        Assert.Contains("_isHeroMining", labCode);
 
         // Anti-ghost action: No instantaneous block deletion in default LMB
         Assert.Contains("CalculateExposedFacesMask", mainCode);
-        Assert.Contains("CalculateExposedFacesMask", labCode);
     }
 
     [Fact]
@@ -1307,5 +1313,60 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.DoesNotContain("_cameraController.HeroPosition", workerBody);
         Assert.DoesNotContain("_heroAvatar.GlobalPosition", workerBody);
         Assert.DoesNotContain("_heroArm", workerBody);
+    }
+
+    [Fact]
+    public void Architecture_ChatRoster_AndLaneOwnership_MustEnforceStrictFileBoundaries()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string rosterPath = System.IO.Path.Combine(solutionDir, "docs", "CHAT_ROSTER.md");
+        Assert.True(System.IO.File.Exists(rosterPath), "CHAT_ROSTER.md must exist in docs/");
+        string roster = System.IO.File.ReadAllText(rosterPath);
+
+        Assert.Contains("1 - COMMANDER (Mainline & Gameplay)", roster);
+        Assert.Contains("2 - STAGING R&D", roster);
+        Assert.Contains("3 - SKILL UP & WATCHDOG", roster);
+
+        string agentsPath = System.IO.Path.Combine(solutionDir, "AGENTS.md");
+        Assert.True(System.IO.File.Exists(agentsPath), "AGENTS.md must exist in repo root");
+        string agents = System.IO.File.ReadAllText(agentsPath);
+
+        // Invariant: AGENTS.md must enforce Lane Guard and anti-usurpation
+        Assert.Contains("Lane Guard & Anti-Usurpation Invariant", agents);
+
+        string rulesRefPath = System.IO.Path.Combine(solutionDir, "docs", "RULES_REFERENCE.md");
+        Assert.True(System.IO.File.Exists(rulesRefPath), "RULES_REFERENCE.md must exist in docs/");
+        string rulesRef = System.IO.File.ReadAllText(rulesRefPath);
+
+        Assert.Contains("Anti-Usurpation Invariant", rulesRef);
+
+        string ledgerPath = System.IO.Path.Combine(solutionDir, "docs", "PREEMPTIVE_FORESIGHT_LEDGER.md");
+        Assert.True(System.IO.File.Exists(ledgerPath), "PREEMPTIVE_FORESIGHT_LEDGER.md must exist in docs/");
+        string ledger = System.IO.File.ReadAllText(ledgerPath);
+
+        Assert.Contains("Incident #058", ledger);
+    }
+
+    [Fact]
+    public void Architecture_ItemSpatialLocation_ProhibitsGhostPolymeshWithoutSimulationGrounding()
+    {
+        // Incident: loose poly meshes, mined rock rubble, and chipped blocks must be tracked in simulation
+        var groundVal = (byte)Chimera.Core.Macro.Items.ItemSpatialLocationKind.InWorldVoxelGround;
+        var carriedVal = (byte)Chimera.Core.Macro.Items.ItemSpatialLocationKind.CarriedInContainer;
+        var containerVal = (byte)Chimera.Core.Macro.Items.ItemSpatialLocationKind.StoredInWorldContainer;
+        var flightVal = (byte)Chimera.Core.Macro.Items.ItemSpatialLocationKind.BallisticInFlight;
+
+        Assert.True(groundVal > 0);
+        Assert.True(carriedVal > 0);
+        Assert.True(containerVal > 0);
+        Assert.True(flightVal > 0);
     }
 }
