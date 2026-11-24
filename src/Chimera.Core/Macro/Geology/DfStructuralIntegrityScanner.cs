@@ -316,13 +316,18 @@ public static class DfStructuralIntegrityScanner
         int maxX = originX + scanRadius;
         int minZ = originZ - scanRadius;
         int maxZ = originZ + scanRadius;
-        int minY = Math.Max(0, originY - 2);
-        int maxY = originY + scanHeight;
+        int minY = Math.Max(-96, originY - 2);
+        int maxY = Math.Max(minY, originY + scanHeight);
 
-        int sx = maxX - minX + 1;
-        int sy = maxY - minY + 1;
-        int sz = maxZ - minZ + 1;
+        int sx = Math.Max(1, maxX - minX + 1);
+        int sy = Math.Max(1, maxY - minY + 1);
+        int sz = Math.Max(1, maxZ - minZ + 1);
         int totalVoxels = sx * sy * sz;
+
+        if (totalVoxels <= 0)
+        {
+            return 0;
+        }
 
         if (totalVoxels > buffers.Distances.Length)
         {

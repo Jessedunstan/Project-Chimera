@@ -1,4 +1,4 @@
-﻿# Project Chimera â€” Current Handoff State
+﻿# Project Chimera — Current Handoff State
 
 **Current Date / Session:** Living Wiki & Multi-Agent Checkpoint System Established  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
@@ -8,6 +8,19 @@
 ---
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
+
+### [HAND-BACK - READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Single-Seed Authentic Engine Testing & Verification Pipeline (Seed 3249654f4f44954)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Seed:** `3249654f4f44954` (`0x03249654F4F44954` / `226475459341404500`)
+- **Verification Summary:**
+  1. **Decommissioned Synthetic Labs:** Permanently eradicated all 22 synthetic lab scenes in `src/Chimera.Presentation.Godot/Scripts/Scenes/`, 20 `.tscn` files, `src/Staging/_LabPresentationSandbox/`, and 44 dead root batch runners.
+  2. **Authentic Whole-World In-Game Command Suite:** Added `/test <dam|debris|magma|troglodytes|forge|brewery|spire|spawn>` to `MinecraftCommandChat.cs` and `MainWorld.cs` dispatching avatar directly across authentic seed terrain.
+  3. **Headless Engine Simulation Watchdog:** Added `--quit-after=<frames>` support in `MainWorld.cs` and authored `scripts/verify_seed_3249654f4f44954.ps1`. Automated headless boot verified at 180 ticks with exit code 0.
+  4. **1,000-Tick Multi-Pillar Chaos Fuzzer:** Created `src/Chimera.Tests/SingleSeedAuthenticEngineStressTests.cs` stress-testing simultaneous mining, swept AABB kinematics, and overhang cave-in scanning with 0 NaNs and <2.0ms budget.
+  5. **Steady-State GC Allocation Benchmark Guard:** Created `src/Chimera.Tests/StagingSteadyStateAllocationBenchmarkTests.cs` asserting 0-byte GC delta in steady-state loops.
+  6. **100% Green Solution Tests:** All tests pass green across all projects (`dotnet test Chimera.sln`).
+  7. **Living Wiki & Dashboard Synchronized:** Updated `docs/dashboard/design_lab.html`, `wiki/operations/developer_runbook.md`, and generated `docs/dashboard/seed_3249654f4f44954_health.md`.
 
 ### [HAND-BACK - READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Frontier Sprint 1: Procedural Interior Grammar & Cantilever Mining Safety Engine (Scenario 23)`
@@ -87,7 +100,6 @@
      - Updated Law XII and Viewmodel/Kinetic Striker tests to assert production fidelity on `VoxelWorldPresentation.cs` and `MainWorld.cs`.
   7. **Full Solution Test Pass:** `dotnet build Chimera.sln` (0 errors), `dotnet test Chimera.sln` (100% green across all 24 projects).
   8. **Headless Engine Verification:** Godot headless execution confirmed clean zero-crash exit on `--seed 3249654f4f44954`.
-
 
 ---
 

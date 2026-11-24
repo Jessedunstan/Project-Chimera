@@ -1402,4 +1402,27 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("DisplayServer.TtsStop()", mainWorld);
         Assert.Contains("System.Environment.Exit(0)", mainWorld);
     }
+
+    [Fact]
+    public void Architecture_UniversalProofHarvester_MustExistAndEnforceTimeoutAndMagicBytes()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string scriptPath = System.IO.Path.Combine(solutionDir, "scripts", "capture_scene_proof.ps1");
+        Assert.True(System.IO.File.Exists(scriptPath), "scripts/capture_scene_proof.ps1 must exist as universal harvester");
+
+        string script = System.IO.File.ReadAllText(scriptPath);
+        Assert.Contains("TimeoutSeconds", script);
+        Assert.Contains("0x89", script); // PNG magic byte
+        Assert.Contains("0x4E", script); // 'N'
+        Assert.Contains("0x47", script); // 'G'
+        Assert.Contains("Kill()", script); // Watchdog process kill
+    }
 }

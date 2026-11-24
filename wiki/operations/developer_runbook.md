@@ -104,3 +104,29 @@ New experimental features are developed inside isolated staging sandboxes before
 - `src/Staging/RainWorldEcology/`: Autonomous food webs, territorial scent grids, memory tensors.
 
 Graduation into `src/Chimera.Core/` is governed exclusively by **PRINCIPLE SKINNER** (`chimera-core-integrator`) following full invariant audits and test passes.
+
+---
+
+## 6. The Authentic Single-Seed Whole-World Testing Standard
+
+To uphold **Law IV (Voxel Primacy & Ground Clearance)** and **Law V (Zero Hardcoding)**, all synthetic sandbox testing environments (such as scenes bounded by `Math.Abs(x) == 16` or mockups) have been decommissioned.
+
+### 6.1 Testing Invariants:
+1. **Zero Synthetic Boxes:** All visual, mechanical, and systemic evaluations execute inside the real engine (`MainWorld.cs` via `res://Scenes/World.tscn`) on dedicated seed `3249654f4f44954` (`0x03249654F4F44954` / `226475459341404500`).
+2. **Deterministic Teleportation & Testing Commands:**
+   Press `[T]` or `[/]` to invoke `MinecraftCommandChat.cs` with in-world test targets:
+   - `/test dam` — Warp to gorge spillway to evaluate dam breach hydrology.
+   - `/test debris` — Warp to cantilever cavern overhang to evaluate cave-in scanner.
+   - `/test magma` — Warp to deep basalt caldera to evaluate thermal kinetics.
+   - `/test troglodytes` — Warp to subterranean lake to evaluate swept AABB troglodyte pack pathfinding.
+   - `/test forge` — Warp to shelter workstation (Anvil, Forge Hearth, Sandstone Grindstone, Trough).
+   - `/test brewery` — Warp to shelter brewery to evaluate crop farming & runic alembic.
+   - `/test spire` — Warp to ancient obsidian necromancer spire & dark death slab.
+   - `/test spawn` — Reset avatar to surface origin with guaranteed solid footing and open headroom.
+3. **Dedicated Launcher & Watchdog:**
+   - **Interactive Launcher:** `TESTS\Launch_TestGame_Seed_3249654f4f44954.bat`
+   - **Automated Headless Watchdog:** `powershell -ExecutionPolicy Bypass -File scripts/verify_seed_3249654f4f44954.ps1`
+     - Validates non-incremental build (0 errors).
+     - Boots headless Godot engine for 180 ticks (`--quit-after=180`) on Seed `3249654f4f44954`.
+     - Executes 1,000-tick multi-pillar chaos fuzzer and 0-byte GC delta benchmark suites.
+     - Exports engine health telemetry to `docs/dashboard/seed_3249654f4f44954_health.md`.

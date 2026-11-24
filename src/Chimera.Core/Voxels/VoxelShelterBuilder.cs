@@ -156,5 +156,26 @@ public static class VoxelShelterBuilder
         world.SetVoxel(originX - 1, originY + 1, originZ + 2, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293, bioluminescence: 25));
         world.SetVoxel(originX - 2, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
         world.SetVoxel(originX - 1, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293, bioluminescence: 25));
+
+        // 6. Physical Surface Dwarven Trade Depot Station (East Platform, Law IV, VIII, IX & Tactile Parity)
+        // Timber/limestone foundation platform at originX + 5 to originX + 8, originZ + 0 to originZ + 4
+        for (int dz = 0; dz < ShelterLength; dz++)
+        {
+            for (int dx = 5; dx <= 8; dx++)
+            {
+                world.SetVoxel(originX + dx, originY, originZ + dz, Voxel.CreateSolid(MaterialId.RockLimestone));
+            }
+        }
+
+        // Trade Counter Table at (originX + 6, originY + 1, originZ + 2) (Oak Wood)
+        world.SetVoxel(originX + 6, originY + 1, originZ + 2, Voxel.CreateSolid(MaterialId.WoodOak));
+        // Bronze Appraisal Scales & Balances at (originX + 6, originY + 1, originZ + 1)
+        world.SetVoxel(originX + 6, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.MetalBronze));
+        // Cargo Trade Crates for Depot Goods Storage at (originX + 7, originY + 1, originZ + 1) and (originX + 7, originY + 1, originZ + 3)
+        world.SetVoxel(originX + 7, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(originX + 7, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.WoodOak));
+        // Merchant Signal Bell Post at (originX + 6, originY + 2, originZ + 3)
+        world.SetVoxel(originX + 6, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(originX + 6, originY + 2, originZ + 3, Voxel.CreateSolid(MaterialId.MetalBronze));
     }
 }

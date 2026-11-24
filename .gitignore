@@ -45,3 +45,6 @@ models/
 
 # Blockbench temp files
 *.bbbackup
+
+# Test execution logs
+logs/

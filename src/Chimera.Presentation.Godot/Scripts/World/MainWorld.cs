@@ -11,6 +11,8 @@ using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
+using Chimera.Core.Macro.Diplomacy;
+using Chimera.Core.Macro.Economy;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.History;
@@ -122,6 +124,10 @@ public partial class MainWorld : Node3D
     private SunkenSeaAquaticPredator _sunkenSeaPredator;
     private SunkenSeaHydraulicField _sunkenSeaHydraulics = SunkenSeaHydraulicField.CreateDefault();
     private bool _autoCaptureSunkenSeaFlowProof;
+    private DwarvenTradeDepotState _tradeDepotState;
+    private bool _autoCaptureTradeDepotProof;
+    private bool _autoQuitSimulation;
+    private int _autoQuitAfterFrames;
     private readonly AquaticCreatureKinematicsEngine _aquaticKinematics = new();
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
     private MiniMapHudNode2D _miniMapHud = null!;
@@ -503,6 +509,10 @@ public partial class MainWorld : Node3D
         _forgeStation = DwarvenForgeStation.CreateDefault(shelterX, shelterY, shelterZ);
         _blastFurnaceStation = DwarvenBlastFurnaceStation.CreateDefault(shelterX, shelterY, shelterZ);
         _alembicStation = DwarvenAlembicStation.CreateDefault(shelterX, shelterY, shelterZ);
+        _tradeDepotState = DwarvenTradeDepotStation.CreateDefault(new SVector3(shelterX + 6, shelterY + 1, shelterZ + 2));
+        DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.AutumnDwarves);
+        DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.DwarvenAle, 15, 18.0f, 2.0f);
+        DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MetalIngotBronze, 8, 22.0f, 8.8f);
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -922,6 +932,14 @@ public partial class MainWorld : Node3D
         allArgs.AddRange(OS.GetCmdlineUserArgs());
         foreach (var arg in allArgs)
         {
+            if (arg.StartsWith("--quit-after=", StringComparison.OrdinalIgnoreCase) && int.TryParse(arg["--quit-after=".Length..], out int quitFrames))
+            {
+                _autoQuitSimulation = true;
+                _autoQuitAfterFrames = quitFrames;
+                _autoCaptureFrameCountdown = quitFrames;
+                _ttsAudioEnabled = false;
+                GD.Print($"[MainWorld] Automated headless simulation quit configured for {quitFrames} frames.");
+            }
             if (arg.StartsWith("--capture-"))
             {
                 _ttsAudioEnabled = false; // Suppress TTS speech during automated proof captures to prevent COM thread hangs
@@ -1041,6 +1059,16 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Cavern Layer 2 Sunken Sea Hydraulic Flow proof capture active!");
+                break;
+            }
+            if (arg == "--capture-trade-depot-proof")
+            {
+                _autoCaptureTradeDepotProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Surface Colony Dwarven Trade Depot proof capture active!");
                 break;
             }
         }
@@ -2184,6 +2212,11 @@ public partial class MainWorld : Node3D
                             TriggerAlembicHearthInteraction();
                             return;
                         }
+                        if (MathF.Abs(hit.VoxelX - _tradeDepotState.AnchorPosition.X) <= 2 && MathF.Abs(hit.VoxelZ - _tradeDepotState.AnchorPosition.Z) <= 2 && hit.VoxelY >= _tradeDepotState.AnchorPosition.Y - 1 && hit.VoxelY <= _tradeDepotState.AnchorPosition.Y + 2)
+                        {
+                            TriggerTradeDepotInteraction();
+                            return;
+                        }
                         var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                         if (targetStationVoxel.Material == MaterialId.SoilSilt)
                         {
@@ -3230,6 +3263,7 @@ public partial class MainWorld : Node3D
             _forgeStation.StepSimulation((float)delta);
             _blastFurnaceStation.StepTick((float)delta);
             _alembicStation.StepTick((float)delta);
+            DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, (float)delta);
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
@@ -3931,6 +3965,20 @@ public partial class MainWorld : Node3D
         {
             ProcessMainWorldSunkenSeaFlowProofCapture();
         }
+
+        if (_autoCaptureTradeDepotProof)
+        {
+            ProcessMainWorldTradeDepotProofCapture();
+        }
+
+        if (_autoQuitSimulation)
+        {
+            _autoCaptureFrameCountdown--;
+            if (_autoCaptureFrameCountdown <= 0)
+            {
+                SafeQuitAutomatedCapture($"[MainWorld] Automated headless simulation completed {_autoQuitAfterFrames} ticks. Quitting.");
+            }
+        }
     }
 
     private void SafeQuitAutomatedCapture(string message)
@@ -4519,6 +4567,74 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Sunken sea proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldTradeDepotProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera on east platform looking at the Trade Counter, Scales, and Cargo Crates
+                _cameraController.SetHeroPosition(new Vector3(_tradeDepotState.AnchorPosition.X - 1.8f, _tradeDepotState.AnchorPosition.Y + 1.2f, _tradeDepotState.AnchorPosition.Z - 2.8f));
+                _cameraController.SetHeroOrientation(0.25f, -0.65f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            DwarvenTradeDepotStation.SetBarterOffer(ref _tradeDepotState, offeredValue: 140.0f, requestedValue: 100.0f);
+            bool accepted = DwarvenTradeDepotStation.CanFinalizeTrade(ref _tradeDepotState, out float margin);
+            if (accepted)
+            {
+                DwarvenTradeDepotStation.ExecuteBarterTransaction(ref _tradeDepotState, out float off, out float req);
+                _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Trade Deal Finalized![/color] Offered: [b]{off:F0}☼[/b], Requested: [b]{req:F0}☼[/b] (Profit Margin: [b]{margin:F2}x[/b]).");
+                _commandChat?.AddLogMessage($"[color=#81c784]📦 Mountain Dwarf Caravan:[/color] Season: Autumn | Depot Val: {_tradeDepotState.TotalDepotValue:F0}☼ | Broker Skill: {_tradeDepotState.BrokerAppraisalSkill}.");
+                _lastMiningFeedback = $"[TRADE DEPOT] Deal Finalized! (Offered: {off:F0}☼, Received: {req:F0}☼, Margin: {margin:F2}x)";
+            }
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureTradeDepotProofScreenshot("screenshot_dwarven_trade_depot.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Surface Colony Dwarven Trade Depot proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureTradeDepotProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/28_dwarven_trade_depot"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Dwarven Trade Depot proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Trade Depot proof screenshot error: {ex.Message}");
         }
     }
 
@@ -5398,6 +5514,13 @@ public partial class MainWorld : Node3D
             _lastMiningFeedback = $"[AGING CASK] Fermentation in progress ({progressStr}). Add mash or stoke hearth!";
             _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Aging Cask:[/color] Brewing in progress ({progressStr}). Needs to reach 100% to draw.");
         }
+    }
+
+    private void TriggerTradeDepotInteraction()
+    {
+        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan Status: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}).");
+        _commandChat?.AddLogMessage($"[color=#80deea]Colony Depot Stock:[/color] Total Value: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Broker Appraisal Skill: [b]{_tradeDepotState.BrokerAppraisalSkill}[/b].");
+        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Caravan: {_tradeDepotState.TotalCaravanValue:F0}☼";
     }
 
     private void TriggerCropPlantingInteraction(in VoxelRaycastHit hit)
@@ -6292,6 +6415,10 @@ public partial class MainWorld : Node3D
             else if (_alembicStation.IsTargetingHearth(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Obsidian Runic Heat Hearth [Fuel: {_alembicStation.FuelSecondsRemaining:F0}s | Empowered: {_alembicStation.RunicEmpowerment != 0}] [Right-Click to Stoke Runic Embers]";
+            }
+            else if (MathF.Abs(hit.VoxelX - _tradeDepotState.AnchorPosition.X) <= 2 && MathF.Abs(hit.VoxelZ - _tradeDepotState.AnchorPosition.Z) <= 2 && hit.VoxelY >= _tradeDepotState.AnchorPosition.Y - 1 && hit.VoxelY <= _tradeDepotState.AnchorPosition.Y + 2)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Dwarven Trade Depot Station [{_tradeDepotState.CaravanStatus}] [Season: {_tradeDepotState.ActiveSeason}] [Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Caravan: {_tradeDepotState.TotalCaravanValue:F0}☼] [Right-Click to Trade]";
             }
             else if (hitVoxel.Material == MaterialId.FloraPlumpHelmet)
             {

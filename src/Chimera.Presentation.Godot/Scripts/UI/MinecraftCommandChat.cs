@@ -63,7 +63,8 @@ public partial class MinecraftCommandChat : Control
         new("/spillway", "/spillway", "Highlight depression lake saddle pass spillway breach", "🌍 World & Geology"),
         new("/time", "/time <day|noon|sunset|night>", "Advance world sun angle and day/night cycle", "🌍 World & Geology", "/time noon"),
 
-        // 🧪 Proving Ground Scenarios (Design Lab)
+        // 🧪 Proving Ground Scenarios (Design Lab & Sovereign R&D)
+        new("/test", "/test <dam|debris|magma|troglodytes|forge|brewery|farming|spire>", "Execute authentic in-world proving ground scenario on dedicated test seed", "🧪 Proving Grounds", "/test dam"),
         new("/scenario", "/scenario <01..15>", "Switch active 3D Proving Ground in infinite real-seed world", "🧪 Proving Grounds", "/scenario 01_hydrology"),
         new("/dam", "/dam", "Spawn/reset authentic dual-material dam across gorge lake outflow", "🧪 Proving Grounds"),
         new("/breach", "/breach", "Mine breach channel through dam to trigger continuous lake flood", "🧪 Proving Grounds"),
