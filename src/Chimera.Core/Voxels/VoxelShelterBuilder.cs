@@ -221,5 +221,15 @@ public static class VoxelShelterBuilder
         world.SetVoxel(originX - 3, originY + 3, originZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
         // Central Keystone Voussoir (transfers vertical thrust into parabolic abutment lines)
         world.SetVoxel(originX - 3, originY + 4, originZ - 2, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // 9. Dwarven Runic Mechanical Networks & Perimeter Defense (Law IV, VIII, IX & Anti-Redstone Invariant)
+        // Granite Pressure Plate at entrance portal (originX + 2, originY, originZ + 5)
+        world.SetVoxel(originX + 2, originY, originZ + 5, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // Sprung Steel Spike Trap adjacent in perimeter defense flume (originX + 2, originY, originZ + 6)
+        world.SetVoxel(originX + 2, originY, originZ + 6, Voxel.CreateSolid(MaterialId.MetalSteel));
+
+        // Bronze Mechanical Linkage Lever on wall pier (originX + 3, originY + 1, originZ + 5)
+        world.SetVoxel(originX + 3, originY + 1, originZ + 5, Voxel.CreateSolid(MaterialId.MetalBronze));
     }
 }

@@ -26,7 +26,7 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 34
+    "🟢 Fully Rendered & Verified" : 35
     "🟡 Core Ready (Presentation Hook In Flight)" : 0
     "⚪ Simulation Staged / Planned" : 2
 ```
@@ -88,6 +88,10 @@ pie title Presentation Actualization Status
 | **Colonist 3D Thought Bubbles & Dynamic Social Webs** | `ColonistVisualThoughtEngine.cs`, `ColonistVisualThoughtState`, `SocialInteractionEvent` | `MainWorld.cs` (3D head-anchor tracking, reticle telemetry, `--capture-colonist-thought-proof`), `ColonistHudNode2D.cs` | 🟢 Fully Rendered | RimWorld micro-psychology anchored to 3D world space (`HeadAnchorPosition`); continuous need tracking (`FoodSaturation`, `RestEnergy`, `JoyLevel`, `AcuteClaustrophobiaSeverity`), bilateral opinion web, staged mental break cascades, and 0-byte steady-state GC alloc across 60Hz discrete ticks. |
 | **Subterranean Cavern Lizards & Verlet Drag Kinematics** | `CavernLizardEcologyEngine.cs`, `CavernLizardState` | `MainWorld.cs` (Red Apex and Pink Climber kinematics, reticle telemetry, `--capture-lizard-proof`) | 🟢 Fully Rendered | Rain World multi-tier predatory hierarchy; Red Apex (1250 N bite force, carcass drag), Green Armored, and Pink Climbers (wall-climbing vertical ascent); stiff Verlet distance constraint pulling dragged prey with 0-byte steady-state GC alloc. |
 | **Tactile Structural Timber Framing & Stone Arch Masonry** | `StructuralTimberFramingEngine.cs`, `StructuralFramingJoint` | `MainWorld.cs` (Cantilever beam, knee brace, and voussoir arch tracking, `--capture-framing-proof`), `VoxelShelterBuilder.cs` (Colony timber colonnade and granite arch) | 🟢 Fully Rendered | Real discrete voxels (Law IV); Oak posts, cantilever beams, and diagonal knee braces (halves cantilever arm, reducing bending moment by 50-75%); true granite voussoir arch with keystone redirecting vertical loads to lateral parabolic thrust with 0 N·m bending moment. |
+| **Dwarven Runic Mechanical Networks & Traps** | `RunicMechanicalNetworkEngine.cs`, `RunicMechanismDevice` | `MainWorld.cs` (Pressure plate, sprung spike trap, and linkage lever tracking, `--capture-mechanisms-proof`), `VoxelShelterBuilder.cs` (Entrance mechanical defense flume) | 🟢 Fully Rendered | Anti-Redstone Invariant compliance; mass-activated granite pressure plates ($m \ge 45\text{ kg}$), mechanical linkage levers, and sprung steel spike traps discharging authentic spring potential energy ($E = 2,756\text{ J}$) with 0-byte steady-state GC alloc. |
+| **Fluid Slurry Alluvial Fan Erosion & Sediment Transport** | `FluidSlurryErosionEngine.cs`, `SlurryCellRecord` | `DesignLabWorld.cs`, `voxel_fluid.gdshader`, `35_fluid_slurry_and_alluvial_erosion` | 🟢 Fully Rendered | Shields parameter bed shear stress ($\theta = \frac{\tau_b}{(\rho_s - \rho_w) g D}$), Rouse profile suspended sediment concentration, 0-byte steady-state GC alloc, and authentic alluvial fan formation of arable `SoilSilt` in cavern spillways. |
+| **Structural Crack Lattice Propagation & Griffith Energy Release** | `StructuralCrackPropagationEngine.cs`, `CrackGraphNode` | `DesignLabWorld.cs`, `36_structural_crack_propagation` | 🟢 Fully Rendered | Griffith energy release criterion ($G = \frac{\sigma^2 \pi a}{E} \ge G_c$), plane-strain stress intensity $K_I$, dynamic lattice crack graph routing along rock grain boundaries, and 0-byte steady-state GC alloc across 60Hz discrete ticks. |
+
 
 ---
 

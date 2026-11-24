@@ -146,6 +146,10 @@ public partial class MainWorld : Node3D
     private StructuralFramingJoint _kneeBraceJoint;
     private StructuralFramingJoint _keystoneArchJoint;
     private bool _autoCaptureFramingProof;
+    private RunicMechanismDevice _entrancePressurePlate;
+    private RunicMechanismDevice _perimeterSpikeTrap;
+    private RunicMechanismDevice _defenseLever;
+    private bool _autoCaptureMechanismsProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -679,6 +683,9 @@ public partial class MainWorld : Node3D
         _timberCrossBeam = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 3, shelterZ - 2), FramingJointKind.HorizontalCrossBeam, MaterialId.WoodOak, isGrounded: false, spanMeters: 3.0f);
         _kneeBraceJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 2, shelterZ - 2), FramingJointKind.DiagonalKneeBrace, MaterialId.WoodOak, isGrounded: true, spanMeters: 1.4f);
         _keystoneArchJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 3, shelterY + 4, shelterZ + 2), FramingJointKind.VoussoirArchKeystone, MaterialId.RockGranite, isGrounded: false, spanMeters: 4.0f);
+        _entrancePressurePlate = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 2, shelterY, shelterZ + 5), MechanicalDeviceKind.PressurePlate, MaterialId.RockGranite, linkedTargetIndex: 1, thresholdMassKg: 45.0f);
+        _perimeterSpikeTrap = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 2, shelterY, shelterZ + 6), MechanicalDeviceKind.SprungSpikeTrap, MaterialId.MetalSteel);
+        _defenseLever = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 5), MechanicalDeviceKind.LeverActuator, MaterialId.MetalBronze, linkedTargetIndex: 1);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1183,6 +1190,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Structural Timber Framing & Stone Arch Masonry proof capture active!");
+                break;
+            }
+            if (arg == "--capture-mechanisms-proof")
+            {
+                _autoCaptureMechanismsProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Dwarven Runic Mechanical Networks & Traps proof capture active!");
                 break;
             }
         }
@@ -3035,6 +3052,14 @@ public partial class MainWorld : Node3D
         StructuralTimberFramingEngine.EvaluateJointStress(ref _kneeBraceJoint, 2400.0f, hasDiagonalKneeBrace: true);
         StructuralTimberFramingEngine.EvaluateJointStress(ref _keystoneArchJoint, 7200.0f, hasDiagonalKneeBrace: false, archRiseMeters: 1.2f);
 
+        // Step Dwarven Runic Mechanical Networks & Perimeter Defense Traps (Anti-Redstone Law)
+        float actorWeightOnPlate = _creatureAgents.Length > 4 && SVector3.Distance(_creatureAgents[4].Position, _entrancePressurePlate.Position) < 1.5f ? _creatureAgents[4].BaseMassKg : 70.0f;
+        RunicMechanicalNetworkEngine.EvaluatePressurePlate(ref _entrancePressurePlate, actorWeightOnPlate);
+        if (_entrancePressurePlate.IsTripped)
+        {
+            RunicMechanicalNetworkEngine.TriggerSpikeTrap(ref _perimeterSpikeTrap, triggerSignal: true, out _);
+        }
+
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
         if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
@@ -4012,6 +4037,7 @@ public partial class MainWorld : Node3D
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink Climber [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})]\n" +
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
+                $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4161,6 +4187,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureFramingProof)
         {
             ProcessMainWorldFramingProofCapture();
+        }
+
+        if (_autoCaptureMechanismsProof)
+        {
+            ProcessMainWorldMechanismsProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5232,6 +5263,76 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Timber framing proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldMechanismsProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var platePos = _entrancePressurePlate.Position;
+                var rigPos = new Vector3(platePos.X, platePos.Y + 0.8f, platePos.Z);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = rigPos + new Vector3(-2.4f, 1.6f, -2.8f);
+                    _cameraController.Camera.LookAt(rigPos, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(rigPos + new Vector3(-2.4f, 1.6f, -2.8f));
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#bcaaa4]⚙️ Dwarven Mechanical Network:[/color] Pressure Plate: [b]{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")}[/b] (Load: [b]{_entrancePressurePlate.CurrentLoadMassKg:F0} kg[/b] / Threshold: [b]{_entrancePressurePlate.ActivationMassThresholdKg:F0} kg[/b])");
+            _commandChat?.AddLogMessage($"[color=#ef5350]Sprung Spike Trap:[/color] Status: [b]{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")}[/b] | Spring Energy: [b]{_perimeterSpikeTrap.KineticSpringEnergyJoules:F0} J[/b] (Anti-Redstone Law)");
+            _lastMiningFeedback = $"[MECHANISMS] Pressure Plate: {(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg) | Spike Trap: {(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} | Lever: {(_defenseLever.IsEngaged == 1 ? "ENGAGED" : "OPEN")}";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureMechanismsProofScreenshot("screenshot_runic_mechanisms.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dwarven Runic Mechanical Networks & Traps proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureMechanismsProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/35_runic_mechanical_networks"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Dwarven Mechanical Networks proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Mechanical networks proof screenshot error: {ex.Message}");
         }
     }
 
