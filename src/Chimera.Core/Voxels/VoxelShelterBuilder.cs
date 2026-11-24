@@ -177,5 +177,22 @@ public static class VoxelShelterBuilder
         // Merchant Signal Bell Post at (originX + 6, originY + 2, originZ + 3)
         world.SetVoxel(originX + 6, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.WoodOak));
         world.SetVoxel(originX + 6, originY + 2, originZ + 3, Voxel.CreateSolid(MaterialId.MetalBronze));
+
+        // 7. Physical Subterranean Aquifer Sluice Gate & Inverted Siphon Spillway (West Drainage Flume, Law IV, VIII, IX & XI)
+        // Granite Sump Basin & Trench at (originX - 4, originY, originZ + 3..5)
+        world.SetVoxel(originX - 4, originY, originZ + 3, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 4, originY, originZ + 4, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 4, originY, originZ + 5, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // Bronze Sluice Gate Frame & Blade at (originX - 4, originY + 1, originZ + 4)
+        world.SetVoxel(originX - 4, originY + 1, originZ + 4, Voxel.CreateSolid(MaterialId.MetalBronze));
+        // Sluice Gate Crank Lever at (originX - 4, originY + 2, originZ + 3)
+        world.SetVoxel(originX - 4, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 4, originY + 2, originZ + 3, Voxel.CreateSolid(MaterialId.MetalBronze));
+
+        // Inverted U-Bend Siphon Air-Trap Hood (Solid unvented roof creating hydrostatic diving bell)
+        world.SetVoxel(originX - 4, originY + 2, originZ + 4, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 4, originY + 3, originZ + 4, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 4, originY + 2, originZ + 5, Voxel.CreateSolid(MaterialId.RockGranite));
     }
 }

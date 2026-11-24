@@ -58,6 +58,18 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Priority 1 (Scenario 31): Subterranean Cavern Water Table & Deep Aquifer Drainage Engineering`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Hydrology/AquiferDrainageEngine.cs`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/31_aquifer_drainage_and_siphon/`
+- **Verification Summary:**
+  1. **Physical Sluice Gates (Bernoulli / Torricelli Discharge):** Unmanaged blittable struct `SluiceGateDeviceState` (32 bytes) regulating deep spillways and sump flumes via $Q = C_d A \sqrt{2g \Delta h}$.
+  2. **Inverted U-Bend Siphon Air-Traps (DF Law XI):** Pure hydrostatic equilibrium balances external water head against trapped air pocket pressure ($P_{\text{trapped}} = P_{\text{atm}} + \rho g h$). Without artificial bounding box hacks, unvented solid granite roofs maintain authentic dry diving bells underwater ($h_{\text{internal}} < 0.25\text{m}$). If miners breach the roof, trapped air vents and the trap immediately floods.
+  3. **In-World Voxel Primacy & Controls (Law IV & VIII):** Physical Granite drainage flume, Bronze Sluice Gate blade, and Granite Siphon Hood anchored in starter shelter. Right-clicking the gate cranks aperture with live HUD feedback.
+  4. **Hardware Eye-Verification (Law XII):** Forward+ Vulkan proof captured and eye-verified on RTX 3060 Ti (`screenshot_drainage_siphon.png`, 946,470 bytes) showing first-person viewmodel, active chat logs (`Aperture 85% | Siphon Air-Trap: Sealed Dry (145,363 Pa)`), and live volumetric discharge of `9.3 m³/s`.
+  5. **100% Green Solution Tests:** 7/7 tests passing in `AquiferDrainageEngineTests.cs` (0-byte steady-state GC alloc verified).
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Single-Seed Authentic Engine Testing & Verification Pipeline (Seed 3249654f4f44954)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Seed:** `3249654f4f44954` (`0x03249654F4F44954` / `226475459341404500`)

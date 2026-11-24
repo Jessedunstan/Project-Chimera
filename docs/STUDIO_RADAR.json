@@ -45,13 +45,13 @@
                                                                             },
                         "1 - COMMANDER":  {
                                               "role":  "Mainline Gatekeeper \u0026 Integrator",
-                                              "status":  "Active \u0026 Verified (1093/1093 tests green)",
-                                              "currentFocus":  "Ingested Single-Seed Testing Standard on Seed 3249654f4f44954 (Commit c2bfdb3); 22 synthetic labs purged. Verified clean non-incremental build and 180 headless ticks with exit code 0. Magma halted. Ready to execute next gameplay priority.",
+                                              "status":  "Active \u0026 Verified (1100/1100 tests green)",
+                                              "currentFocus":  "Sprint 1 Verified: Subterranean Cavern Water Table & Deep Aquifer Drainage Engineering (AquiferDrainageEngine, Torricelli Sluice Gates, Inverted U-Bend Siphon Air-Traps per DF Law XI, Vulkan proof). Advancing to Sprint 2 (Colonist 3D Thought Bubbles & Breaks).",
                                               "activeFiles":  [
-                                                                  "scripts/verify_seed_3249654f4f44954.ps1",
-                                                                  "docs/dashboard/seed_3249654f4f44954_health.md",
+                                                                  "src/Chimera.Core/Macro/Hydrology/AquiferDrainageEngine.cs",
+                                                                  "src/Chimera.Tests/AquiferDrainageEngineTests.cs",
                                                                   "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
-                                                                  "docs/MASTER_PLAN_SYNC.json"
+                                                                  "docs/dashboard/design_lab/testing/31_aquifer_drainage_and_siphon/"
                                                               ]
                                           },
                         "2 - TEST \u0026 R\u0026D":  {

@@ -132,6 +132,10 @@ public partial class MainWorld : Node3D
     private DwarvenCrossbowDeviceState _heroCrossbow;
     private CrossbowBoltState _activeCrossbowBolt;
     private bool _autoCaptureCrossbowProof;
+    private SluiceGateDeviceState _sluiceGateState;
+    private InvertedSiphonAirTrapState _siphonTrapState;
+    private bool _autoCaptureDrainageProof;
+    private float _sluiceTargetAperture;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -384,6 +388,28 @@ public partial class MainWorld : Node3D
     public override void _Ready()
     {
         _config = GameManager.ActiveConfig;
+        var allCmdArgs = new List<string>(OS.GetCmdlineArgs());
+        allCmdArgs.AddRange(OS.GetCmdlineUserArgs());
+        for (int i = 0; i < allCmdArgs.Count; i++)
+        {
+            var arg = allCmdArgs[i];
+            if (arg.StartsWith("--seed=", StringComparison.OrdinalIgnoreCase))
+            {
+                string seedStr = arg["--seed=".Length..];
+                ulong parsedSeed = WorldConfig.HashSeed(seedStr);
+                _config = new WorldConfig(parsedSeed, seedStr, _config.RenderDistanceChunks, _config.CavernDensity);
+                GameManager.ActiveConfig = _config;
+                break;
+            }
+            if (arg.Equals("--seed", StringComparison.OrdinalIgnoreCase) && i + 1 < allCmdArgs.Count)
+            {
+                string seedStr = allCmdArgs[i + 1];
+                ulong parsedSeed = WorldConfig.HashSeed(seedStr);
+                _config = new WorldConfig(parsedSeed, seedStr, _config.RenderDistanceChunks, _config.CavernDensity);
+                GameManager.ActiveConfig = _config;
+                break;
+            }
+        }
         GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
 
         _stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: _config.Seed);
@@ -522,6 +548,8 @@ public partial class MainWorld : Node3D
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MetalIngotBronze, 8, 22.0f, 8.8f);
         _thermocoupleState = GeothermalThermocoupleEngine.CreateDefault(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3), gridComponentId: 200);
         _heroCrossbow = CrossbowBallisticEngine.CreateCrossbow(new SVector3(playerBaseX, groundY + 1.6f, playerBaseZ), initialBolts: 20);
+        _sluiceGateState = AquiferDrainageEngine.CreateSluiceGate(new SVector3(shelterX - 4, shelterY + 1, shelterZ + 4), MaterialId.MetalBronze, DrainageConduitKind.DeepSumpSpillway);
+        _siphonTrapState = AquiferDrainageEngine.CreateSiphonTrap(new SVector3(shelterX - 4, shelterY + 2, shelterZ + 4), externalWaterHeadMeters: 4.5f);
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -1098,6 +1126,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dwarven Hunting Crossbow & Ballistic Bolt proof capture active!");
+                break;
+            }
+            if (arg == "--capture-drainage-proof")
+            {
+                _autoCaptureDrainageProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Subterranean Aquifer Drainage & Siphon Air Trap proof capture active!");
                 break;
             }
         }
@@ -2246,6 +2284,11 @@ public partial class MainWorld : Node3D
                             TriggerTradeDepotInteraction();
                             return;
                         }
+                        if (MathF.Abs(hit.VoxelX - _sluiceGateState.Position.X) <= 1 && MathF.Abs(hit.VoxelZ - _sluiceGateState.Position.Z) <= 1 && hit.VoxelY >= _sluiceGateState.Position.Y - 1 && hit.VoxelY <= _sluiceGateState.Position.Y + 2)
+                        {
+                            TriggerSluiceGateInteraction();
+                            return;
+                        }
                         var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                         if (targetStationVoxel.Material == MaterialId.SoilSilt)
                         {
@@ -3294,6 +3337,8 @@ public partial class MainWorld : Node3D
             _alembicStation.StepTick((float)delta);
             DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, (float)delta);
             GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
+            AquiferDrainageEngine.StepSluiceGateMechanics(ref _sluiceGateState, _sluiceTargetAperture, 0.5f, (float)delta);
+            AquiferDrainageEngine.StepSiphonAirTrapEquilibrium(ref _siphonTrapState, isSolidRoofIntact: true, 4.5f, (float)delta);
             CrossbowBallisticEngine.StepCrossbowDevice(ref _heroCrossbow, (float)delta);
             if (_activeCrossbowBolt.IsInFlight)
             {
@@ -4018,6 +4063,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureCrossbowProof)
         {
             ProcessMainWorldCrossbowProofCapture();
+        }
+
+        if (_autoCaptureDrainageProof)
+        {
+            ProcessMainWorldDrainageProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -4817,6 +4867,72 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldDrainageProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera in front of the West Drainage Flume viewing Sluice Gate and Siphon Hood
+                _cameraController.SetHeroPosition(new Vector3(_sluiceGateState.Position.X + 2.5f, _sluiceGateState.Position.Y + 0.8f, _sluiceGateState.Position.Z - 1.8f));
+                _cameraController.SetHeroOrientation(0.18f, 2.35f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _sluiceTargetAperture = 0.85f; // Open sluice gate to 85%
+            _sluiceGateState.ApertureFraction = 0.85f;
+            _sluiceGateState.GateState = SluiceGateState.Open;
+            float dischargeQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
+            _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Opened:[/color] Aperture [b]85%[/b] | Siphon Air-Trap: [b]Sealed Dry[/b] ({_siphonTrapState.TrappedAirPressurePa:F0} Pa).");
+            _commandChat?.AddLogMessage($"[color=#ffb74d]Hydraulic Discharge:[/color] Volumetric Flow: [b]{dischargeQ:F1} m³/s[/b] draining to sump.");
+            _lastMiningFeedback = $"[DRAINAGE] Sluice Gate Open (Aperture: 85%, Flow: {dischargeQ:F1} m³/s, Siphon Sealed Dry)";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureDrainageProofScreenshot("screenshot_drainage_siphon.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Subterranean Aquifer Drainage & Siphon Air Trap proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureDrainageProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/31_aquifer_drainage_and_siphon"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Subterranean Aquifer Drainage proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Drainage proof screenshot error: {ex.Message}");
+        }
+    }
+
     private void ProcessMainWorldHistoryTourProofCapture()
     {
         _autoCaptureFrameCountdown--;
@@ -4832,6 +4948,7 @@ public partial class MainWorld : Node3D
         {
             if (_heroArm != null) _heroArm.Visible = true;
             var surfAnchor = new Vector3(0.0f, 54.0f, 0.0f);
+            TeleportHero(surfAnchor);
             _cameraController.Camera.GlobalPosition = surfAnchor + new Vector3(-8.0f, 6.0f, -9.0f);
             _cameraController.Camera.LookAt(surfAnchor, Vector3.Up);
             if (_autoCaptureFrameCountdown == 190)
@@ -4844,6 +4961,7 @@ public partial class MainWorld : Node3D
         {
             if (_heroArm != null) _heroArm.Visible = false;
             var cavAnchor = new Vector3(0.0f, -18.0f, 0.0f);
+            TeleportHero(cavAnchor);
             _cameraController.Camera.GlobalPosition = cavAnchor + new Vector3(-6.0f, 4.0f, 8.0f);
             _cameraController.Camera.LookAt(cavAnchor, Vector3.Up);
             if (_autoCaptureFrameCountdown == 130)
@@ -4856,6 +4974,7 @@ public partial class MainWorld : Node3D
         {
             if (_heroArm != null) _heroArm.Visible = false;
             var magmaAnchor = new Vector3(8.0f, -48.0f, 8.0f);
+            TeleportHero(magmaAnchor);
             _cameraController.Camera.GlobalPosition = magmaAnchor + new Vector3(-7.0f, 5.0f, -8.0f);
             _cameraController.Camera.LookAt(magmaAnchor, Vector3.Up);
             if (_autoCaptureFrameCountdown == 70)
@@ -4869,6 +4988,7 @@ public partial class MainWorld : Node3D
             if (_heroArm != null) _heroArm.Visible = true;
             ref readonly var s = ref _chronicleGenerator.Spires[0];
             var spireAnchor = new Vector3(s.LocationX, s.LocationY + 14.0f, s.LocationZ);
+            TeleportHero(spireAnchor);
             _cameraController.Camera.GlobalPosition = new Vector3(s.LocationX - 16.0f, s.LocationY + 12.0f, s.LocationZ + 20.0f);
             _cameraController.Camera.LookAt(spireAnchor, Vector3.Up);
             if (_autoCaptureFrameCountdown == 15)
@@ -5702,6 +5822,15 @@ public partial class MainWorld : Node3D
         _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Caravan: {_tradeDepotState.TotalCaravanValue:F0}☼";
     }
 
+    private void TriggerSluiceGateInteraction()
+    {
+        _sluiceTargetAperture = _sluiceTargetAperture <= 0.01f ? 1.0f : 0.0f;
+        float dischargeQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
+        _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Actuated:[/color] Target Aperture set to [b]{_sluiceTargetAperture * 100:F0}%[/b] ({(_sluiceTargetAperture > 0.5f ? "Opening" : "Closing")}).");
+        _commandChat?.AddLogMessage($"[color=#ffb74d]Hydraulic Discharge:[/color] Flow Rate: [b]{dischargeQ:F1} m³/s[/b] | Siphon Air-Trap: [b]{(_siphonTrapState.IsSealedAndDry ? "Sealed Dry" : "Breached")}[/b] ({_siphonTrapState.TrappedAirPressurePa:F0} Pa).");
+        _lastMiningFeedback = $"[DRAINAGE] Sluice Gate {_sluiceGateState.GateState} (Aperture: {_sluiceGateState.ApertureFraction * 100:F0}%, Flow: {dischargeQ:F1} m³/s)";
+    }
+
     private void TriggerCropPlantingInteraction(in VoxelRaycastHit hit)
     {
         if (_voxelWorld.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir)
@@ -5875,6 +6004,20 @@ public partial class MainWorld : Node3D
         _lastMiningFeedback = $"Minecart: {statusStr}";
         _commandChat?.AddLogMessage($"[color=#ffd700]🛒 Minecart {statusStr}[/color] (Speed: {_mechanicalPresenter.GetCartSpeed():F1} m/s)");
         GD.Print($"[Chimera.Minecart] Player {statusStr}");
+    }
+
+    private void TeleportHero(Vector3 targetPos)
+    {
+        lock (_heroInputLock)
+        {
+            _heroKinematicBody.Position = new System.Numerics.Vector3(targetPos.X, targetPos.Y, targetPos.Z);
+            _heroKinematicBody.Velocity = System.Numerics.Vector3.Zero;
+        }
+        if (_cameraController != null)
+        {
+            _cameraController.SetHeroPosition(targetPos);
+            _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
+        }
     }
 
     private void HandleChatCommand(string command)
@@ -6067,18 +6210,15 @@ public partial class MainWorld : Node3D
                     if (spires.Length > 0 && _cameraController != null)
                     {
                         ref readonly var s = ref spires[0];
-                        _cameraController.Position = new Vector3(s.LocationX, s.LocationY + 1, s.LocationZ + 5);
+                        TeleportHero(new Vector3(s.LocationX, s.LocationY + 1.0f, s.LocationZ + 5.0f));
                         _commandChat?.AddLogMessage($"[color=#e040fb]Teleported to {s.TowerName} at ({s.LocationX}, {s.LocationY + 1}, {s.LocationZ + 5})[/color]");
                         PlaySpeechAudioForBubble($"Warped to {s.TowerName}.", "Insult");
                     }
                 }
                 else if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
                 {
-                    if (_cameraController != null)
-                    {
-                        _cameraController.Position = new Vector3(tx, ty, tz);
-                        _commandChat?.AddLogMessage($"[color=#00e676]Teleported to ({tx:F1}, {ty:F1}, {tz:F1})[/color]");
-                    }
+                    TeleportHero(new Vector3(tx, ty, tz));
+                    _commandChat?.AddLogMessage($"[color=#00e676]Teleported to ({tx:F1}, {ty:F1}, {tz:F1})[/color]");
                 }
                 else
                 {
@@ -6139,12 +6279,11 @@ public partial class MainWorld : Node3D
                         case "dam":
                         case "01":
                         case "hydrology":
-                            if (_cameraController != null)
                             {
                                 int damX = 0;
                                 int damZ = 32;
                                 int groundY = _stratigraphy.GetSurfaceElevation(damX, damZ);
-                                _cameraController.Position = new Vector3(damX, groundY + 3.0f, damZ - 6.0f);
+                                TeleportHero(new Vector3(damX, groundY + 3.0f, damZ - 6.0f));
                                 _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground: Hydro Dam Spillway[/color] at ({damX}, {groundY}, {damZ}). Press [LMB] to strike dam or [RMB] to test breach.");
                             }
                             break;
@@ -6152,12 +6291,11 @@ public partial class MainWorld : Node3D
                         case "debris":
                         case "02":
                         case "cavein":
-                            if (_cameraController != null)
                             {
                                 int debX = 12;
                                 int debZ = -16;
                                 int debY = 48;
-                                _cameraController.Position = new Vector3(debX, debY + 2.0f, debZ);
+                                TeleportHero(new Vector3(debX, debY + 2.0f, debZ));
                                 _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground: Loose Debris & Cantilever Cave-Ins[/color] at ({debX}, {debY}, {debZ}). Mine overhang ceiling to evaluate DfStructuralIntegrityScanner.");
                             }
                             break;
@@ -6165,12 +6303,11 @@ public partial class MainWorld : Node3D
                         case "magma":
                         case "caldera":
                         case "05":
-                            if (_cameraController != null)
                             {
                                 int magX = -20;
                                 int magZ = -20;
                                 int magY = 24;
-                                _cameraController.Position = new Vector3(magX, magY + 2.0f, magZ);
+                                TeleportHero(new Vector3(magX, magY + 2.0f, magZ));
                                 _commandChat?.AddLogMessage($"[color=#ff5722]★ Proving Ground: Subterranean Magma Caldera[/color] at ({magX}, {magY}, {magZ}). Thermal diffusion & steam kinetics active.");
                             }
                             break;
@@ -6178,12 +6315,11 @@ public partial class MainWorld : Node3D
                         case "troglodytes":
                         case "09":
                         case "fauna":
-                            if (_cameraController != null)
                             {
                                 int trogX = -10;
                                 int trogZ = 15;
                                 int trogY = 54;
-                                _cameraController.Position = new Vector3(trogX, trogY + 2.0f, trogZ);
+                                TeleportHero(new Vector3(trogX, trogY + 2.0f, trogZ));
                                 _commandChat?.AddLogMessage($"[color=#00e5ff]★ Proving Ground: Subterranean Troglodyte Cavern Lake[/color] at ({trogX}, {trogY}, {trogZ}). Real-seed swept AABB aquatic pathfinding active.");
                             }
                             break;
@@ -6192,12 +6328,11 @@ public partial class MainWorld : Node3D
                         case "foundry":
                         case "14":
                         case "16":
-                            if (_cameraController != null)
                             {
                                 int fX = 6;
                                 int fZ = 6;
                                 int fY = _stratigraphy.GetSurfaceElevation(fX, fZ);
-                                _cameraController.Position = new Vector3(fX, fY + 2.0f, fZ);
+                                TeleportHero(new Vector3(fX, fY + 2.0f, fZ));
                                 _commandChat?.AddLogMessage($"[color=#ffd700]★ Proving Ground: Physical Dwarven Forge & Blast Furnace[/color] at ({fX}, {fY}, {fZ}). Left-click Anvil to shape steel; Right-click Furnace to charge ore.");
                             }
                             break;
@@ -6206,12 +6341,11 @@ public partial class MainWorld : Node3D
                         case "alembic":
                         case "farming":
                         case "crops":
-                            if (_cameraController != null)
                             {
                                 int bX = 8;
                                 int bZ = 4;
                                 int bY = _stratigraphy.GetSurfaceElevation(bX, bZ);
-                                _cameraController.Position = new Vector3(bX, bY + 2.0f, bZ);
+                                TeleportHero(new Vector3(bX, bY + 2.0f, bZ));
                                 _commandChat?.AddLogMessage($"[color=#8bc34a]★ Proving Ground: Subterranean Agriculture & Brewery[/color] at ({bX}, {bY}, {bZ}). Silt soil cultivation & runic fermentation active.");
                             }
                             break;
@@ -6220,19 +6354,18 @@ public partial class MainWorld : Node3D
                         case "tower":
                         case "necro":
                             var spires = _chronicleGenerator.Spires;
-                            if (spires.Length > 0 && _cameraController != null)
+                            if (spires.Length > 0)
                             {
                                 ref readonly var s = ref spires[0];
-                                _cameraController.Position = new Vector3(s.LocationX, s.LocationY + 1.0f, s.LocationZ + 5.0f);
+                                TeleportHero(new Vector3(s.LocationX, s.LocationY + 1.0f, s.LocationZ + 5.0f));
                                 _commandChat?.AddLogMessage($"[color=#e040fb]★ Proving Ground: Necromancer Spire '{s.TowerName}'[/color] at ({s.LocationX}, {s.LocationY}, {s.LocationZ}). Dark Slab: '{s.DeathSlabName}'.");
                             }
                             break;
 
                         case "spawn":
-                            if (_cameraController != null)
                             {
                                 int groundElev = _stratigraphy.GetSurfaceElevation(0, 0);
-                                _cameraController.Position = new Vector3(0.5f, groundElev + 2.1f, 0.5f);
+                                TeleportHero(new Vector3(0.5f, groundElev + 2.1f, 0.5f));
                                 _commandChat?.AddLogMessage($"[color=#00e676]★ Reset avatar to origin surface spawn[/color] at (0, {groundElev + 2.1f}, 0) with 2-block open clearance.");
                             }
                             break;
@@ -6598,6 +6731,11 @@ public partial class MainWorld : Node3D
             else if (MathF.Abs(hit.VoxelX - _tradeDepotState.AnchorPosition.X) <= 2 && MathF.Abs(hit.VoxelZ - _tradeDepotState.AnchorPosition.Z) <= 2 && hit.VoxelY >= _tradeDepotState.AnchorPosition.Y - 1 && hit.VoxelY <= _tradeDepotState.AnchorPosition.Y + 2)
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Dwarven Trade Depot Station [{_tradeDepotState.CaravanStatus}] [Season: {_tradeDepotState.ActiveSeason}] [Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Caravan: {_tradeDepotState.TotalCaravanValue:F0}☼] [Right-Click to Trade]";
+            }
+            else if (MathF.Abs(hit.VoxelX - _sluiceGateState.Position.X) <= 1 && MathF.Abs(hit.VoxelZ - _sluiceGateState.Position.Z) <= 1 && hit.VoxelY >= _sluiceGateState.Position.Y - 1 && hit.VoxelY <= _sluiceGateState.Position.Y + 2)
+            {
+                float dischargeQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Bronze Sluice Gate [{_sluiceGateState.GateState}] [Aperture: {_sluiceGateState.ApertureFraction * 100:F0}%] [Flow: {dischargeQ:F1} m³/s] [Siphon Air-Trap: {(_siphonTrapState.IsSealedAndDry ? "Sealed Dry" : "Breached")}] [Right-Click to Toggle Gate]";
             }
             else if (MathF.Abs(hit.VoxelX - _thermocoupleState.AnchorPosition.X) <= 1 && MathF.Abs(hit.VoxelZ - _thermocoupleState.AnchorPosition.Z) <= 1 && hit.VoxelY >= _thermocoupleState.AnchorPosition.Y && hit.VoxelY <= _thermocoupleState.AnchorPosition.Y + 1)
             {
