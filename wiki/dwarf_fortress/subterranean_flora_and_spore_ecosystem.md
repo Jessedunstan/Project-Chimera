@@ -104,3 +104,21 @@ The subterranean spore ecosystem is natively integrated into `Chimera.Core.Macro
 
 - `FungalGrowthRateSliderId` ($274$): Scales mushroom and spore tree maturation speed ($0.1\times$ to $3.0\times$).
 - `NetherCapChillFactorSliderId` ($275$): Controls thermal absorption rate of Nether Cap wood when in contact with hot fluids.
+
+---
+
+## 7. Subterranean Respiratory Pathology & Gas Mask Filtration
+
+Cavern Layer 1 spore clouds pose continuous physiological hazards to human and elven colonists:
+
+### 7.1 Airborne Spore Diffusion & Inhalation (`SubterraneanSporeInhalationEngine.cs`)
+- **60 Hz Discrete Evaluation:** `SubterraneanSporeInhalationEngine` calculates ambient fungal spore density based on proximity to mature Tower Caps and wild Plump Helmet clusters.
+- **`ColonistRespiratoryState`:** Unmanaged 16-byte blittable struct tracking:
+  - `AccumulatedSporeDensity`: Milligrams of active particulate per liter of lung capacity.
+  - `BronchospasmSeverity`: [0.0..1.0] inducing involuntary coughing audio, reduced movement speed, and vision impairment.
+  - `MaskFilterSaturation`: [0.0..1.0] representing particulate accumulation in the activated charcoal matrix.
+
+### 7.2 Dwarven Gas Mask Filtration
+- **Active Filtration:** Equipping a Dwarven Gas Mask reduces inhaled spore mass by $95\%$.
+- **Dwarven Immunity Invariant:** Dwarves possess natural subterranean respiratory tolerance, experiencing $75\%$ slower spore accumulation and zero lethal bronchospasms in vaulted cavern chambers.
+

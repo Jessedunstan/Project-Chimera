@@ -82,3 +82,22 @@ $$\Psi(T) = \max\left(0, 1.0 - \left(\frac{T - 10040}{1000}\right)^2\right)$$
 Pawn Blood Alcohol Content (BAC) decay follows zero-order/first-order hepatic clearance:
 
 $$\frac{d(\text{BAC})}{dt} = -k_{\text{clearance}} \cdot C_{\text{liver}} \cdot S_{\text{clearance}}$$
+
+---
+
+## 5. Physical In-World Bronze Runic Alembic Distillation
+
+In addition to vat fermentation, high-proof spirits and medicinal elixirs are refined via the in-world **Bronze Runic Alembic Station** (`DwarvenAlembicStation.cs`):
+
+### 5.1 Dual-Retort Thermal Distillation
+- **Primary Shelter Retort (`ox + 1, oy + 1, oz + 3`):** Bronze Workstation (`MetalBronze`) equipped with a runic condensing coil.
+- **West Wing Boiler Retort (`ox - 3, oy + 1, oz + 1`):** Copper distillation boiler (`MetalCopper`) coupled to geothermal heat.
+- **Physical Ground Drops:** Left-clicking crops harvests them as unmanaged `SimItemInstanceRecord` entities with `ItemSpatialLocationKind.InWorldVoxelGround`, authentic mass ($0.45\text{kg}$ Plump Helmet, $0.35\text{kg}$ Cave Wheat), and material yield tensors.
+
+### 5.2 Alchemy & Distillation Recipes
+| Input Alcohol / Crop | Catalyst / Fuel | Distilled Output | Pharmacological Property |
+|---|---|---|---|
+| **Plump Helmet Wine** | Magma Heat / Coal | **Cinder Tincture** | Heals lung spore congestion; numbs severe anatomical pain ($+15$ Mood). |
+| **Cave Wheat Ale** | Nether-Cap Chill | **Berserker Draught** | Suppresses fear and pain; boosts melee strike kinetic energy by $40\%$. |
+| **Sweet Pod Rum** | Firefoam Powder | **Firefoam Flask** | Extinguishes localized voxel fires on impact; rapid cooling. |
+

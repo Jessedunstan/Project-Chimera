@@ -38,6 +38,31 @@ This living register records every failure mode, architectural drift, and enviro
   2. Verified by unit test `SliderDrivenCreatureAI_Steps60HzKinematicsAndDynamicThreatTransitions`.
 - **Status:** Immunized. Verified by continuous test gate.
 
+### FM-005: Blind Prompt Usurpation & Multi-Chat Lane Drift (Incident #058)
+- **Subsystem:** Studio Governance & Topology (`docs/CHAT_ROSTER.md`, `AGENTS.md`)
+- **Root Cause:** Dedicated secondary chats blindly adopted prompts stating "Boot session as 1 - COMMANDER", clobbering mainline game code.
+- **Permanent Prevention:**
+  1. Enacted `Lane Guard & Anti-Usurpation Invariant` in `AGENTS.md §1 & §18`.
+  2. Added programmatic boundary assertion `Architecture_ChatRoster_AndLaneOwnership_MustEnforceStrictFileBoundaries` in `ContractsAndArchitectureTests.cs`.
+- **Status:** Immunized. Verified by continuous test gate.
+
+### FM-006: Headless Godot SAPI COM Worker Thread Hanging (Incident #059)
+- **Subsystem:** Visual Verification & Test Harness (`MainWorld.cs`, `scripts/capture_scene_proof.ps1`)
+- **Root Cause:** In Godot Mono on Windows, `GetTree().Quit(0)` fails to force-terminate asynchronous COM background threads spawned by SAPI speech synthesis (`DisplayServer.TtsSpeak`), keeping the CLI process handle alive in memory indefinitely.
+- **Permanent Prevention:**
+  1. Centralized `SafeQuitAutomatedCapture` in `MainWorld.cs`, explicitly halting speech via `DisplayServer.TtsStop()` and forcing hard process termination via `System.Environment.Exit(0)`.
+  2. Added programmatic test gate `Architecture_AutomatedProofCapture_MustEnforceDeterministicHardProcessExit` in `ContractsAndArchitectureTests.cs`.
+  3. Deployed universal watchdog script `scripts/capture_scene_proof.ps1` with automated rescue capabilities.
+- **Status:** Immunized. Verified by continuous test gate.
+
+### FM-007: Standard Output Pipe Buffer Deadlock in Process Execution
+- **Subsystem:** Tooling & Headless Capture (`scripts/capture_scene_proof.ps1`)
+- **Root Cause:** Executing child processes with `RedirectStandardOutput = true` without asynchronous stream reading causes processes outputting >4,096 bytes to freeze on `WriteFile`.
+- **Permanent Prevention:**
+  1. Universal runner `capture_scene_proof.ps1` redirects streams to disk files asynchronously (`-RedirectStandardOutput logs/proof_stdout.log`), completely bypassing Windows OS pipe buffers.
+  2. Verified by unit test `Architecture_UniversalProofHarvester_MustExistAndEnforceTimeoutAndMagicBytes`.
+- **Status:** Immunized. Verified by continuous test gate.
+
 ---
 
 ## Operating Protocol for New Defects
