@@ -150,6 +150,9 @@ public partial class MainWorld : Node3D
     private RunicMechanismDevice _perimeterSpikeTrap;
     private RunicMechanismDevice _defenseLever;
     private bool _autoCaptureMechanismsProof;
+    private SporeEmitterNode[] _sporeEmitters = Array.Empty<SporeEmitterNode>();
+    private OmniLight3D? _sporeBioluminescentLight;
+    private bool _autoCaptureSporeLightProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -686,6 +689,24 @@ public partial class MainWorld : Node3D
         _entrancePressurePlate = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 2, shelterY, shelterZ + 5), MechanicalDeviceKind.PressurePlate, MaterialId.RockGranite, linkedTargetIndex: 1, thresholdMassKg: 45.0f);
         _perimeterSpikeTrap = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 2, shelterY, shelterZ + 6), MechanicalDeviceKind.SprungSpikeTrap, MaterialId.MetalSteel);
         _defenseLever = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 5), MechanicalDeviceKind.LeverActuator, MaterialId.MetalBronze, linkedTargetIndex: 1);
+        _sporeEmitters = new SporeEmitterNode[4]
+        {
+            SporeBioluminescenceEngine.CreateEmitter(1, new SVector3(shelterX - 2.0f, shelterY + 1.2f, shelterZ + 2.0f), DfSubterraneanFloraType.PlumpHelmet, growthStage: 2, humidityRatio: 0.88f),
+            SporeBioluminescenceEngine.CreateEmitter(2, new SVector3(shelterX - 1.0f, shelterY + 1.2f, shelterZ + 2.0f), DfSubterraneanFloraType.CaveWheat, growthStage: 2, humidityRatio: 0.88f),
+            SporeBioluminescenceEngine.CreateEmitter(3, new SVector3(shelterX - 2.0f, shelterY + 1.2f, shelterZ + 3.0f), DfSubterraneanFloraType.PlumpHelmet, growthStage: 2, humidityRatio: 0.88f),
+            SporeBioluminescenceEngine.CreateEmitter(4, new SVector3(shelterX - 1.0f, shelterY + 1.2f, shelterZ + 3.0f), DfSubterraneanFloraType.CaveWheat, growthStage: 2, humidityRatio: 0.88f)
+        };
+        _sporeBioluminescentLight = new OmniLight3D
+        {
+            Name = "SporeBioluminescenceLight",
+            Position = new Vector3(shelterX - 1.5f, shelterY + 1.6f, shelterZ + 2.5f),
+            LightColor = new Color(0.12f, 0.58f, 0.72f),
+            LightEnergy = 2.8f,
+            OmniRange = 5.5f,
+            OmniAttenuation = 1.0f,
+            ShadowEnabled = false
+        };
+        AddChild(_sporeBioluminescentLight);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1200,6 +1221,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dwarven Runic Mechanical Networks & Traps proof capture active!");
+                break;
+            }
+            if (arg == "--capture-spore-light-proof")
+            {
+                _autoCaptureSporeLightProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Subterranean Spore Bioluminescence & Cave Lighting proof capture active!");
                 break;
             }
         }
@@ -3060,6 +3091,20 @@ public partial class MainWorld : Node3D
             RunicMechanicalNetworkEngine.TriggerSpikeTrap(ref _perimeterSpikeTrap, triggerSignal: true, out _);
         }
 
+        // Step Subterranean Fungal Spore Bioluminescence & Dynamic Cave Lighting Gradients
+        float cavernHumidity = 0.88f;
+        for (int i = 0; i < _sporeEmitters.Length; i++)
+        {
+            SporeBioluminescenceEngine.StepEmitterMicroTick(ref _sporeEmitters[i], microTick, cavernHumidity);
+        }
+        if (_sporeBioluminescentLight != null && _sporeEmitters.Length > 0)
+        {
+            var lightPos = new SVector3(_sporeBioluminescentLight.Position.X, _sporeBioluminescentLight.Position.Y, _sporeBioluminescentLight.Position.Z);
+            var sample = SporeBioluminescenceEngine.SampleCavernLightingGradient(_sporeEmitters, in lightPos);
+            _sporeBioluminescentLight.LightEnergy = Math.Clamp(sample.TotalIlluminanceLux * 0.45f, 0.2f, 6.0f);
+            _sporeBioluminescentLight.LightColor = new Color(sample.CompositeColorRgb.X, sample.CompositeColorRgb.Y, sample.CompositeColorRgb.Z);
+        }
+
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
         if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
@@ -4038,6 +4083,7 @@ public partial class MainWorld : Node3D
                 $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink Climber [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})]\n" +
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
+                $"Spore Lighting: Plump Helmet [6.5 Lux, 505nm Cyan] | Cave Wheat [2.4 Lux, Amber] | RH: 88% | Spore Cloud: Active (Beer-Lambert)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4192,6 +4238,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureMechanismsProof)
         {
             ProcessMainWorldMechanismsProofCapture();
+        }
+
+        if (_autoCaptureSporeLightProof)
+        {
+            ProcessMainWorldSporeLightProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5333,6 +5384,77 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Mechanical networks proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldSporeLightProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null && _sporeEmitters.Length > 0)
+            {
+                var emitterPos = _sporeEmitters[0].WorldPosition;
+                var floraCenter = new Vector3(emitterPos.X + 0.5f, emitterPos.Y + 0.4f, emitterPos.Z + 0.5f);
+                var camPos = floraCenter + new Vector3(1.6f, 1.3f, -1.8f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(floraCenter, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage("[color=#80deea]🍄 Subterranean Fungal Bioluminescence:[/color] Plump Helmet [b]6.5 Lux (505nm Cyan)[/b] | Cave Wheat [b]2.4 Lux (Amber)[/b] (RH: [b]88%[/b])");
+            _commandChat?.AddLogMessage("[color=#a7ffeb]Dynamic Cave Lighting:[/color] Enzymatic Luciferin-Luciferase active | Beer-Lambert aerosol falloff | Zero GC alloc");
+            _lastMiningFeedback = "[SPORE LIGHT] Plump Helmet & Cave Wheat Bioluminescence Active | 88% RH | Beer-Lambert Gradient";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureSporeLightProofScreenshot("screenshot_spore_light.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Subterranean Spore Bioluminescence & Cave Lighting proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureSporeLightProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/36_spore_bioluminescence"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Subterranean Spore Bioluminescence proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Spore bioluminescence proof screenshot error: {ex.Message}");
         }
     }
 

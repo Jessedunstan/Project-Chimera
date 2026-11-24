@@ -320,6 +320,11 @@ if /i "%KEY%"=="main" (
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/MainMenu.tscn
     exit /b 0
 )
+if /i "%KEY%"=="spore_bioluminescence" (
+    echo [Chimera] Booting Scenario 36: Subterranean Spore Bioluminescence
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-spore-light-proof
+    exit /b 0
+)
 
 :: Loud Failure: Never silently boot Scenario 01!
 echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")
