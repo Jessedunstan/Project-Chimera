@@ -89,5 +89,72 @@ public static class VoxelShelterBuilder
         // North wall center: Obsidian Blast Furnace Crucible stack and high-temperature smelting chimney
         world.SetVoxel(originX + 2, originY + 1, originZ + 0, Voxel.CreateSolid(MaterialId.RockObsidian));
         world.SetVoxel(originX + 2, originY + 2, originZ + 0, Voxel.CreateSolid(MaterialId.RockObsidian));
+
+        // 5. Subterranean Brewery & Flora Wing (Attached West Wing, Law IV, VIII, IX, X & XI)
+        // Floor at originY (Limestone with arable mud silt beds)
+        for (int dz = 0; dz < ShelterLength; dz++)
+        {
+            for (int dx = -4; dx < 0; dx++)
+            {
+                bool isSiltBed = (dx == -2 || dx == -1) && (dz == 2 || dz == 3);
+                var floorVoxel = isSiltBed
+                    ? Voxel.CreateSolid(MaterialId.SoilSilt, 293).WithMudSilt(MudSiltDepth.ArableSporeSoil)
+                    : Voxel.CreateSolid(MaterialId.RockLimestone);
+                world.SetVoxel(originX + dx, originY, originZ + dz, floorVoxel);
+            }
+        }
+
+        // Walls at originY + 1 to originY + 3
+        for (int dy = 1; dy <= 3; dy++)
+        {
+            for (int dz = 0; dz < ShelterLength; dz++)
+            {
+                for (int dx = -4; dx < 0; dx++)
+                {
+                    bool isPerimeter = dx == -4 || dz == 0 || dz == ShelterLength - 1;
+                    if (!isPerimeter)
+                    {
+                        world.SetVoxel(originX + dx, originY + dy, originZ + dz, Voxel.Air);
+                        continue;
+                    }
+
+                    // South exterior doorway into Brewery Wing
+                    bool isDoorway = dx == -2 && dz == ShelterLength - 1 && dy <= 2;
+                    if (isDoorway)
+                    {
+                        world.SetVoxel(originX + dx, originY + dy, originZ + dz, Voxel.Air);
+                    }
+                    else
+                    {
+                        world.SetVoxel(originX + dx, originY + dy, originZ + dz, Voxel.CreateSolid(MaterialId.RockGranite));
+                    }
+                }
+            }
+        }
+
+        // Roof at originY + 4 (Oak Wood beams)
+        for (int dz = 0; dz < ShelterLength; dz++)
+        {
+            for (int dx = -4; dx < 0; dx++)
+            {
+                world.SetVoxel(originX + dx, originY + 4, originZ + dz, Voxel.CreateSolid(MaterialId.WoodOak));
+            }
+        }
+
+        // Physical Runic Alembic Station Blocks
+        // Copper Alembic Boiler Retort
+        world.SetVoxel(originX - 3, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.MetalCopper));
+        // Granite Condenser Coil & Chilling Basin
+        world.SetVoxel(originX - 2, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        // Oak Fermentation Aging Cask
+        world.SetVoxel(originX - 1, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+        // Obsidian Runic Heat Hearth
+        world.SetVoxel(originX - 3, originY + 1, originZ + 2, Voxel.CreateSolid(MaterialId.RockObsidian));
+
+        // Subterranean Flora Agricultural Beds (Plump Helmets & Cave Wheat)
+        world.SetVoxel(originX - 2, originY + 1, originZ + 2, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
+        world.SetVoxel(originX - 1, originY + 1, originZ + 2, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293, bioluminescence: 25));
+        world.SetVoxel(originX - 2, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
+        world.SetVoxel(originX - 1, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293, bioluminescence: 25));
     }
 }

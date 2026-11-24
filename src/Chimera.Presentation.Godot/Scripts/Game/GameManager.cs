@@ -24,17 +24,13 @@ public static class GameManager
     public static string ActiveScenario { get; set; } = "";
 
     /// <summary>
-    /// Launches an authentic, infinite-seed procedural Design Lab proving ground.
-    /// Eliminates all synthetic bounding box rooms.
+    /// Launches the authentic 3D simulation for an experimental scenario or test run within the whole-world engine.
     /// </summary>
-    public static void LaunchScenario(SceneTree tree, string scenarioId, ulong seed = 1337UL, bool creativeMode = false, CameraMode cameraMode = CameraMode.HeroFirstPerson)
+    public static void LaunchScenario(SceneTree tree, string scenarioId, ulong seed = 0x03249654F4F44954UL, bool creativeMode = false, CameraMode cameraMode = CameraMode.HeroFirstPerson)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ActiveScenario = scenarioId;
-        ActiveConfig = new WorldConfig(seed, renderDistanceChunks: 6);
-        IsCreativeMode = creativeMode;
-        InitialCameraMode = cameraMode;
-        tree.ChangeSceneToFile("res://Scenes/InfiniteSeedLabWorld.tscn");
+        LaunchWorld(tree, new WorldConfig(seed, renderDistanceChunks: 6), creativeMode, cameraMode);
     }
 
     /// <summary>

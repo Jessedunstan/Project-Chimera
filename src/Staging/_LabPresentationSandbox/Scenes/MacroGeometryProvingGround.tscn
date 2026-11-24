@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://bchimeramacrogeometry15"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/MacroGeometryProvingGround.cs" id="1_macro_geometry"]
-
-[node name="MacroGeometryProvingGround" type="Node3D"]
-script = ExtResource("1_macro_geometry")

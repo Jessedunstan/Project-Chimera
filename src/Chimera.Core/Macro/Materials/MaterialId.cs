@@ -104,6 +104,7 @@ public enum MaterialId : ushort
     WoodTowerCap = 406,
     FloraSporeCap = 407,
     FloraBioluminescentFungus = 408,
+    FloraCaveWheat = 409,
     Bone = 410,
     LiquidWater = 420,
     SolidIce = 421,

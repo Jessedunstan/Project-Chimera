@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 setlocal enabledelayedexpansion
 
 set "RAW_URI=%~1"
@@ -22,222 +22,222 @@ cd /d "%REPO_ROOT%"
 
 if /i "%KEY%"=="01_dam" (
     echo [Chimera] Booting Scenario 01: Dual Dam Blowout
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_01.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="01_utube" (
     echo [Chimera] Booting Scenario 01: U-Tube Siphon Fountain
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_01_UTube.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="01_siltfarm" (
     echo [Chimera] Booting Scenario 01: Silt Scour and Cave Farm
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_01_SiltFarm.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="02_debris" (
     echo [Chimera] Booting Scenario 02: Loose Debris and Cave-Ins
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_02_Debris.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="03_hazard" (
     echo [Chimera] Booting Scenario 03: Natural Hazard Evacuation
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_03_Hazards.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="03_hazards" (
     echo [Chimera] Booting Scenario 03: Natural Hazard Evacuation
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_03_Hazards.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="04_flora" (
     echo [Chimera] Booting Scenario 04: Cavern Flora and Spore Farming
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_04_Flora.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="05_magma" (
     echo [Chimera] Booting Scenario 05: Geothermal Magma and Steam Caldera
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_05_Magma.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="06_fracture" (
     echo [Chimera] Booting Scenario 06: Voxel Fracture and Damage Decals
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_06_Fracture.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="07_fogofwar" (
     echo [Chimera] Booting Scenario 07: Subterranean Fog of War
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_07_FogOfWar.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="08_psychology" (
     echo [Chimera] Booting Scenario 08: Cavern Claustrophobia Psychology
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_08_Psychology.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="09_troglodytes" (
     echo [Chimera] Booting Scenario 09: Subterranean Troglodytes
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Troglodytes.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="troglodytes" (
     echo [Chimera] Booting Scenario 09: Subterranean Troglodytes
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Troglodytes.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="05_troglodytes" (
     echo [Chimera] Booting Scenario 09: Subterranean Troglodytes
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Troglodytes.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="09_anatomy" (
     echo [Chimera] Booting Scenario 09: Humanoid Anatomical Suite
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_09_Anatomy.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="specimen_hub" (
     echo [Chimera] Booting Master Specimen Hub and Living Menagerie
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_Master_Specimen_Hub.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="10_texturing" (
     echo [Chimera] Booting Scenario 10: Voxel Texturing and Stratigraphy
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_VoxelTexturing.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="09_texturing" (
     echo [Chimera] Booting Scenario 10: Voxel Texturing and Stratigraphy
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_VoxelTexturing.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="10_chimney" (
     echo [Chimera] Booting Scenario 10: Thermal Stack Chimney
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_Chimney.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="10_thermal_stack_chimney" (
     echo [Chimera] Booting Scenario 10: Thermal Stack Chimney
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_10_Chimney.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="11_sliders" (
     echo [Chimera] Booting Scenario 11: Continuous Voxel Sliders
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_11_ContinuousVoxelSliders.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="12_geothermal" (
     echo [Chimera] Booting Scenario 12: Geothermal Geysers
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_12_GeothermalGeyser.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="12_thermodynamics" (
     echo [Chimera] Booting Scenario 12: Thermodynamics & Ice Expansion
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_12_ThermalThermodynamics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="12_thermal_thermodynamics" (
     echo [Chimera] Booting Scenario 12: Thermodynamics & Ice Expansion
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_12_ThermalThermodynamics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="13_fluvial" (
     echo [Chimera] Booting Scenario 13: Fluvial Hydrology
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_13_FluvialHydrology.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="13_fluvial_hydrology" (
     echo [Chimera] Booting Scenario 13: Fluvial Hydrology
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_13_FluvialHydrology.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="14_splatting_studio" (
     echo [Chimera] Booting Scenario 14: 3D Gaussian Splatting and Micro-Voxel Asset Studio
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_SplattingStudio.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="14_gaussian_splat_asset_studio" (
     echo [Chimera] Booting Scenario 14: 3D Gaussian Splatting and Micro-Voxel Asset Studio
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_SplattingStudio.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="15_macro_geometry" (
     echo [Chimera] Booting Scenario 15: Procedural Macro-Geometry and Fluvial Sim
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_15_MacroGeometry.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="16_foundry" (
     echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="16_dwarven_foundry" (
     echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="17_biome_supersuite" (
     echo [Chimera] Booting Scenario 17: Biome SuperSuite and Pandora Sky Islands
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_17_BiomeSuperSuite.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="17_biomes" (
     echo [Chimera] Booting Scenario 17: Biome SuperSuite and Pandora Sky Islands
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_17_BiomeSuperSuite.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="18_acoustics" (
     echo [Chimera] Booting Scenario 18: Micro-Seismic Acoustics and Canary Warnings
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="18_micro_seismic_acoustics" (
     echo [Chimera] Booting Scenario 18: Micro-Seismic Acoustics and Canary Warnings
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_18_MicroSeismicAcoustics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="19_atmospheric_weather" (
     echo [Chimera] Booting Scenario 19: Atmospheric Barometric Pressure and Orographic Rain Cycles
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_19_AtmosphericWeather.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="19_dwarven_forge" (
     echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="dwarven_forge" (
     echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="14_dwarven_forge" (
     echo [Chimera] Booting Scenario 19: In-World Physical Workstations and Dwarven Tool Forging
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_14_DwarvenForge.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="foundry" (
     echo [Chimera] Booting Scenario 16: Dwarven Smelting Foundry and Metallurgy
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_Foundry.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="15_procedural_macro_geometry" (
     echo [Chimera] Booting Scenario 15: Procedural Macro-Geometry and Fluvial Sim
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_15_MacroGeometry.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="macro_geometry" (
     echo [Chimera] Booting Scenario 15: Procedural Macro-Geometry and Fluvial Sim
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_15_MacroGeometry.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="tree_arboretum" (
     echo [Chimera] Booting Universal Tree Arboretum Proving Ground
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_Tree_Arboretum.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="standalone_asset_viewer" (
     echo [Chimera] Booting Standalone 3D Item Viewer and Pixel Art Gallery
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_Asset_Gallery_Viewer.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="horizon_impostors" (
@@ -247,67 +247,67 @@ if /i "%KEY%"=="horizon_impostors" (
 )
 if /i "%KEY%"=="minimap_hud" (
     echo [Chimera] Booting Tactile Radar Mini-Map HUD
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_MiniMap.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="hotbar_items" (
     echo [Chimera] Booting 53 Micro-Voxel Hotbar Viewmodels
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Hotbar.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="20_evolutionary_robots" (
     echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="play_testers" (
     echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="tooling_workshop" (
     echo [Chimera] Booting Scenario 22: In-World Tooling, Anvil Forging and Kinetic Striker Workshop
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_22_ToolingStriker.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="robot_testers" (
     echo [Chimera] Booting Scenario 20: The Autonomous Level-Testing Golem Guild
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_20_EvolutionaryRobots.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="21_hypergraph_genetics" (
     echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="hypergraph_genetics" (
     echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="16_compute_cluster_culling" (
     echo [Chimera] Booting Scenario 16: Compute Cluster GPU Occlusion Culling
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_ComputeClusterCulling.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="compute_cluster_culling" (
     echo [Chimera] Booting Scenario 16: Compute Cluster GPU Occlusion Culling
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_16_ComputeClusterCulling.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="21_hypergraph_genetics_and_speciation" (
     echo [Chimera] Booting Scenario 21: Hypergraph Genetics & Speciation Manifold
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_21_HypergraphGenetics.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="synoptic_histomap" (
     echo [Chimera] Booting Scenario 22: Synoptic Histomap and 3D Chronology Engine
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Histomap.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="histomap" (
     echo [Chimera] Booting Scenario 22: Synoptic Histomap and 3D Chronology Engine
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\Launch_DesignLab_Scenario_Histomap.bat"
+    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
     exit /b 0
 )
 if /i "%KEY%"=="world" (

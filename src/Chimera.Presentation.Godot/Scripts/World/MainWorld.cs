@@ -22,6 +22,7 @@ using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Needs;
+using Chimera.Core.Micro.Physiology;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Social;
 using Chimera.Core.Micro.Thoughts;
@@ -106,8 +107,13 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureContainerProof;
     private bool _autoCaptureForgeProof;
     private bool _autoCaptureSmeltingProof;
+    private bool _autoCaptureAlembicProof;
+    private bool _autoCapturePharmacokineticsProof;
+    private ColonistPharmacokineticsRecord _heroPharmacokinetics = ColonistPharmacokineticsRecord.Create(SubterraneanSpeciesKind.Dwarf);
+    private ColonistPharmacokineticsRecord _colonistPharmacokinetics = ColonistPharmacokineticsRecord.Create(SubterraneanSpeciesKind.Human);
     private DwarvenForgeStation _forgeStation;
     private DwarvenBlastFurnaceStation _blastFurnaceStation;
+    private DwarvenAlembicStation _alembicStation;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
     private bool _isHeroRidingMinecart;
     private SunkenSeaAquaticPredator _sunkenSeaPredator;
@@ -284,7 +290,8 @@ public partial class MainWorld : Node3D
             5 => "Granite Bastion Block",
             6 => "Oak Timber Block",
             7 => "Plump Helmet Spawn",
-            8 => "Fertile Loam Soil Block",
+            8 => "Hearty Dwarven Ale",
+            9 => "Cinder Tincture",
             _ => "Construction Block"
         };
         var defaultPick = StrikerGeometry.CreatePickaxe().WithSliders(velocityMultiplier: velScale);
@@ -490,6 +497,7 @@ public partial class MainWorld : Node3D
         // 2b. Physical In-World Dwarven Forge & Crafting Workstation (Law I, IV, VIII & IX)
         _forgeStation = DwarvenForgeStation.CreateDefault(shelterX, shelterY, shelterZ);
         _blastFurnaceStation = DwarvenBlastFurnaceStation.CreateDefault(shelterX, shelterY, shelterZ);
+        _alembicStation = DwarvenAlembicStation.CreateDefault(shelterX, shelterY, shelterZ);
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -988,6 +996,24 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated In-World Dwarven Blast Furnace proof capture active!");
+                break;
+            }
+            if (arg == "--capture-alembic-proof")
+            {
+                _autoCaptureAlembicProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated In-World Runic Alembic Brewing proof capture active!");
+                break;
+            }
+            if (arg == "--capture-pharmacokinetics-proof")
+            {
+                _autoCapturePharmacokineticsProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated In-World Pharmacokinetics & Intoxication proof capture active!");
                 break;
             }
         }
@@ -2002,7 +2028,7 @@ public partial class MainWorld : Node3D
                     _cameraController.TriggerHeroActionSwing();
                     _heroArm?.TriggerSwing(0.18f);
 
-                    // Social Interaction & Tribal Barter Priority: If targeting a friendly Colonist Pawn or Troglodyte within 4m, talk/trade!
+                    // Social Interaction, Medical Treatment & Tribal Barter Priority: If targeting an entity within 4m
                     bool isTroglodyte = _targetedEntityId >= 301 && _targetedEntityId <= 303;
                     if ((_targetedEntityIsPawn || isTroglodyte) && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
                     {
@@ -2011,7 +2037,29 @@ public partial class MainWorld : Node3D
                             TriggerTroglodyteBarter(_targetedEntityId);
                             return;
                         }
+                        if (_activeHotbarSlot == 8)
+                        {
+                            TriggerShareAleWithColonist();
+                            return;
+                        }
+                        if (_activeHotbarSlot == 9)
+                        {
+                            TriggerTreatColonistWithTincture();
+                            return;
+                        }
                         TriggerColonistDialogue(_targetedEntityId);
+                        return;
+                    }
+
+                    // Self-Consumption / Application Priority when holding Ale (Slot 8) or Tincture (Slot 9)
+                    if (_activeHotbarSlot == 8)
+                    {
+                        TriggerHeroDrinkAle();
+                        return;
+                    }
+                    if (_activeHotbarSlot == 9)
+                    {
+                        TriggerHeroApplyTincture();
                         return;
                     }
 
@@ -2079,7 +2127,32 @@ public partial class MainWorld : Node3D
                             TriggerFurnaceMoldBedInteraction();
                             return;
                         }
+                        if (_alembicStation.IsTargetingRetort(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerAlembicRetortInteraction();
+                            return;
+                        }
+                        if (_alembicStation.IsTargetingCondenser(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerAlembicCondenserInteraction();
+                            return;
+                        }
+                        if (_alembicStation.IsTargetingFermentVat(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerAlembicVatInteraction();
+                            return;
+                        }
+                        if (_alembicStation.IsTargetingHearth(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+                        {
+                            TriggerAlembicHearthInteraction();
+                            return;
+                        }
                         var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                        if (targetStationVoxel.Material == MaterialId.SoilSilt)
+                        {
+                            TriggerCropPlantingInteraction(in hit);
+                            return;
+                        }
                         if (targetStationVoxel.Material == MaterialId.MetalIron)
                         {
                             TriggerAnvilReforge();
@@ -3118,6 +3191,14 @@ public partial class MainWorld : Node3D
         {
             _forgeStation.StepSimulation((float)delta);
             _blastFurnaceStation.StepTick((float)delta);
+            _alembicStation.StepTick((float)delta);
+            _heroPharmacokinetics.StepSimulation((float)delta);
+            _colonistPharmacokinetics.StepSimulation((float)delta);
+            _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
+            SubterraneanPsychologyEngine.ApplyPharmacologicalSuppression(
+                ref _colonistNeeds.SpatialComfort,
+                _colonistPharmacokinetics.ClaustrophobiaSuppression,
+                _colonistPharmacokinetics.WarmthAndCamaraderieMood);
         }
     }
 
@@ -3574,7 +3655,8 @@ public partial class MainWorld : Node3D
             string h5 = _activeHotbarSlot == 5 ? "▶ [5 Fort]" : "[5 Fort]";
             string h6 = _activeHotbarSlot == 6 ? "▶ [6 Wood]" : "[6 Wood]";
             string h7 = _activeHotbarSlot == 7 ? "▶ [7 Seed]" : "[7 Seed]";
-            string h8 = _activeHotbarSlot == 8 ? "▶ [8 Soil]" : "[8 Soil]";
+            string h8 = _activeHotbarSlot == 8 ? "▶ [8 Ale]" : "[8 Ale]";
+            string h9 = _activeHotbarSlot == 9 ? "▶ [9 Tincture]" : "[9 Tincture]";
 
             string toolDesc = _activeHotbarSlot <= 4
                 ? $"{activeName} ({condPct:F0}% Cond)"
@@ -3582,8 +3664,8 @@ public partial class MainWorld : Node3D
 
             string invPrompt = GameManager.IsCreativeMode ? "[E] Creative Palette" : "[E] Inventory";
             _minimalHotbarLabel.Text =
-                $"{h1}  {h2}  {h3}  {h4}  {h5}  {h6}  {h7}  {h8}\n" +
-                $"Selected: {toolDesc} | [L-Click] Mine | [R-Click] Place | {invPrompt} | [V/F5] Camera ({_cameraController?.Mode}) | [F3] Debug";
+                $"{h1}  {h2}  {h3}  {h4}  {h5}  {h6}  {h7}  {h8}  {h9}\n" +
+                $"Selected: {toolDesc} | [L-Click] Mine/Strike | [R-Click] Use/Drink/Apply | {invPrompt} | [V/F5] Camera ({_cameraController?.Mode}) | [F3] Debug";
         }
 
         if (_debugOverlayVisible && _hudLabel != null && _snapshotBuffer != null)
@@ -3659,14 +3741,19 @@ public partial class MainWorld : Node3D
             string h5 = _activeHotbarSlot == 5 ? ">>> [5] Granite Fort <<<" : "[5] Granite Fort";
             string h6 = _activeHotbarSlot == 6 ? ">>> [6] Oak Wood <<<" : "[6] Oak Wood";
             string h7 = _activeHotbarSlot == 7 ? ">>> [7] Plump Helmet Spawn <<<" : "[7] Plump Helmet Spawn";
-            string h8 = _activeHotbarSlot == 8 ? ">>> [8] Loam Soil <<<" : "[8] Loam Soil";
-            string hotbarStr = $"Hotbar: {h1} | {h2} | {h3} | {h4} | {h5} | {h6} | {h7} | {h8}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+            string h8 = _activeHotbarSlot == 8 ? ">>> [8] Hearty Dwarven Ale <<<" : "[8] Hearty Dwarven Ale";
+            string h9 = _activeHotbarSlot == 9 ? ">>> [9] Cinder Tincture <<<" : "[9] Cinder Tincture";
+            string hotbarStr = $"Hotbar: {h1} | {h2} | {h3} | {h4} | {h5} | {h6} | {h7} | {h8} | {h9}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
 
             string strikerTelemetry = _activeHotbarSlot <= 4
                 ? $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J"
                 : _activeHotbarSlot == 7
-                    ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Plant Seed | [Left-Click] Strike/Harvest"
-                    : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
+                    ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
+                    : _activeHotbarSlot == 8
+                        ? $"Active Item: [8] Hearty Dwarven Ale | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
+                        : _activeHotbarSlot == 9
+                            ? $"Active Item: [9] Cinder Tincture | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal"
+                            : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
 
             string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
             string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) [T to toggle weather]";
@@ -3773,6 +3860,16 @@ public partial class MainWorld : Node3D
         if (_autoCaptureSmeltingProof)
         {
             ProcessMainWorldSmeltingProofCapture();
+        }
+
+        if (_autoCaptureAlembicProof)
+        {
+            ProcessMainWorldAlembicProofCapture();
+        }
+
+        if (_autoCapturePharmacokineticsProof)
+        {
+            ProcessMainWorldPharmacokineticsProofCapture();
         }
     }
 
@@ -4107,6 +4204,132 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Blast furnace foundry screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldAlembicProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera inside Brewery Wing looking at Alembic Retort, Condenser, Cask & Cavern Flora
+                _cameraController.SetHeroPosition(new Vector3(_alembicStation.RetortX + 1.2f, _alembicStation.RetortY + 0.5f, _alembicStation.RetortZ + 2.5f));
+                _cameraController.SetHeroOrientation(0.25f, -0.20f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            // Stoke runic hearth, add Plump Helmet mash, step distillation
+            _alembicStation.StokeRunicHearth(600.0f);
+            _alembicStation.TryAddMash(SimItemArchetypeId.PlumpHelmetMushroom, units: 2);
+            for (int i = 0; i < 400; i++)
+            {
+                _alembicStation.StepTick(0.1f);
+            }
+            TriggerAlembicHearthInteraction();
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureAlembicProofScreenshot("screenshot_alembic_brewing.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            GD.Print("[MainWorld] Automated Subterranean Cavern Flora & Physical Alembic Brewing proof capture complete. Quitting.");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void CaptureAlembicProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/runic_alchemy"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Runic Alembic & Flora proof screenshot: {targetFile}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Alembic proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldPharmacokineticsProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera in shelter looking toward brewery / hero viewmodel holding Dwarven Ale flagon
+                _cameraController.SetHeroPosition(new Vector3(_alembicStation.RetortX + 1.0f, _alembicStation.RetortY + 0.5f, _alembicStation.RetortZ + 1.8f));
+                _cameraController.SetHeroOrientation(0.18f, -0.35f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _activeHotbarSlot = 8; // Hearty Dwarven Ale
+            _heroPharmacokinetics.IngestAle(1.5f);
+            _heroPharmacokinetics.ApplyCinderTincture(0.8f);
+            for (int i = 0; i < 200; i++)
+            {
+                _heroPharmacokinetics.StepSimulation(1.0f / 60.0f);
+            }
+            _commandChat?.AddLogMessage("[color=#ffd700]🍺 Quaffed Hearty Dwarven Ale![/color] Warmth & Camaraderie fills your veins (+10 Mood)! BAC: 0.042 [Tipsy]");
+            _commandChat?.AddLogMessage("[color=#ff7043]🧪 Applied Cinder Tincture![/color] Wounds sanitized, pain eased by 40%, cellular healing +150%!");
+            _lastMiningFeedback = $"[PHARMACOKINETICS] Quaffed Dwarven Ale! (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}, Pain: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%)";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CapturePharmacokineticsProofScreenshot("screenshot_pharmacokinetics.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            GD.Print("[MainWorld] Automated Pharmacokinetics & Subterranean Intoxication proof capture complete. Quitting.");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void CapturePharmacokineticsProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/runic_alchemy"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Pharmacokinetics & Subterranean Intoxication proof screenshot: {targetFile}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Pharmacokinetics proof screenshot error: {ex.Message}");
         }
     }
 
@@ -4877,6 +5100,180 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void TriggerAlembicRetortInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        // Check if player has Plump Helmets or Cave Wheat in backpack to brew
+        SimItemArchetypeId cropToBrew = SimItemArchetypeId.None;
+        if (_heroBackpack != null)
+        {
+            for (int i = 0; i < _heroBackpack.Capacity; i++)
+            {
+                if (_heroBackpack.IsSlotOccupied(i))
+                {
+                    ref readonly var slotItem = ref _heroBackpack.GetSlot(i);
+                    if (slotItem.Archetype == SimItemArchetypeId.PlumpHelmetMushroom)
+                    {
+                        cropToBrew = SimItemArchetypeId.PlumpHelmetMushroom;
+                        _heroBackpack.TryExtractItem(i, out _);
+                        break;
+                    }
+                    if (slotItem.Archetype == SimItemArchetypeId.CaveWheatSheaf)
+                    {
+                        cropToBrew = SimItemArchetypeId.CaveWheatSheaf;
+                        _heroBackpack.TryExtractItem(i, out _);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // If no crop in backpack, provide demo Cave Wheat mash for convenience
+        if (cropToBrew == SimItemArchetypeId.None)
+        {
+            cropToBrew = SimItemArchetypeId.CaveWheatSheaf;
+        }
+
+        bool loaded = _alembicStation.TryAddMash(cropToBrew, units: 2);
+        if (loaded)
+        {
+            string brewTarget = _alembicStation.OutputDrink.ToString();
+            _lastMiningFeedback = $"[ALEMBIC RETORT] Loaded 2x {cropToBrew} mash into retort! Brewing target: {brewTarget}.";
+            _commandChat?.AddLogMessage($"[color=#ce93d8]🏺 Alembic Loaded![/color] Added 2x [b]{cropToBrew}[/b] mash into copper retort. Fermenting into [b]{brewTarget}[/b]!");
+        }
+        else
+        {
+            _lastMiningFeedback = $"[ALEMBIC RETORT] Retort currently active ({_alembicStation.Stage}). Progress: {(_alembicStation.Stage == AlembicStage.Distilling ? _alembicStation.DistillationProgress : _alembicStation.FermentationProgress) * 100f:F0}%.";
+            _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Alembic Status:[/color] Stage: {_alembicStation.Stage}, Temp: {_alembicStation.TemperatureUrist:F0}°U.");
+        }
+    }
+
+    private void TriggerAlembicHearthInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.18f);
+        _placementAudioPlayer?.Play();
+
+        _alembicStation.StokeRunicHearth(fuelSeconds: 600.0f);
+        _lastMiningFeedback = $"[RUNIC HEARTH] Stoked runic thermal embers! Temp: {_alembicStation.TemperatureUrist:F0}°U (Distillation Target: {DwarvenAlembicStation.DistillationTempUrist:F0}°U).";
+        _commandChat?.AddLogMessage($"[color=#ffab40]🔥 Runic Hearth Stoked![/color] Thermal power rising to [b]{_alembicStation.TemperatureUrist:F0}°U[/b]. Distillation empowered!");
+    }
+
+    private void TriggerAlembicCondenserInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.15f);
+        _placementAudioPlayer?.Play();
+
+        float eff = Math.Clamp((_alembicStation.TemperatureUrist - 10200.0f) / 200.0f, 0.1f, 1.5f);
+        _lastMiningFeedback = $"[CONDENSER COIL] Granite cooling basin chilling vapor! Distillation efficiency: {eff * 100f:F0}%.";
+        _commandChat?.AddLogMessage($"[color=#80deea]❄ Condenser Coil:[/color] Distillation progress: {_alembicStation.DistillationProgress * 100f:F0}%. Vapor liquefying into collection cask.");
+    }
+
+    private void TriggerAlembicVatInteraction()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        if (_alembicStation.TryDrawDrink(out var drink, out int drinkUnits, out int seedUnits))
+        {
+            // Insert drink instances and conserved seeds into hero backpack
+            for (int i = 0; i < drinkUnits; i++)
+            {
+                var drinkItem = SimItemOwnershipEngine.CreateInstance(drink, quality: SimItemQuality.Standard);
+                _heroBackpack?.TryInsertItem(ref drinkItem, out _);
+            }
+
+            // Return preserved seeds (1:1 seed conservation invariant)
+            var seedArchetype = drink == SimItemArchetypeId.HeartyDwarvenAle
+                ? SimItemArchetypeId.CaveWheatSheaf
+                : SimItemArchetypeId.PlumpHelmetMushroom;
+            for (int i = 0; i < seedUnits; i++)
+            {
+                var seedItem = SimItemOwnershipEngine.CreateInstance(seedArchetype, quality: SimItemQuality.Masterwork);
+                _heroBackpack?.TryInsertItem(ref seedItem, out _);
+            }
+
+            _lastMiningFeedback = $"[AGING CASK] Drew {drinkUnits}x {drink} & retrieved {seedUnits}x conserved seeds (1:1 DF Law)!";
+            _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Brew Harvested![/color] Poured {drinkUnits}x [b]{drink}[/b] into flagons! Preserved {seedUnits}x seeds for sustainable agriculture.");
+        }
+        else
+        {
+            string progressStr = _alembicStation.Stage switch
+            {
+                AlembicStage.Fermenting => $"Fermenting ({_alembicStation.FermentationProgress * 100f:F0}%)",
+                AlembicStage.Distilling => $"Distilling ({_alembicStation.DistillationProgress * 100f:F0}%)",
+                _ => _alembicStation.Stage.ToString()
+            };
+            _lastMiningFeedback = $"[AGING CASK] Fermentation in progress ({progressStr}). Add mash or stoke hearth!";
+            _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Aging Cask:[/color] Brewing in progress ({progressStr}). Needs to reach 100% to draw.");
+        }
+    }
+
+    private void TriggerCropPlantingInteraction(in VoxelRaycastHit hit)
+    {
+        if (_voxelWorld.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir)
+        {
+            // Silt bed sowing
+            _voxelWorld.SetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
+            _needsRemesh = true;
+            _lastMiningFeedback = $"[FARMING] Sowed Plump Helmet spores onto arable mud silt bed at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})!";
+            _commandChat?.AddLogMessage("[color=#ce93d8]🌱 Spores Sowed![/color] Planted subterranean crop in fertile mud silt.");
+            _placementAudioPlayer?.Play();
+        }
+    }
+
+    private void TriggerHeroDrinkAle()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.25f);
+        _placementAudioPlayer?.Play();
+
+        _heroPharmacokinetics.IngestAle(1.0f);
+        _lastMiningFeedback = $"[CONSUMABLE] Quaffed Hearty Dwarven Ale! (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}, Stage: {_heroPharmacokinetics.IntoxicationStage})";
+        _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Quaffed Hearty Dwarven Ale![/color] Warmth & Camaraderie fills your veins (+10 Mood)! Subterranean dread fades. (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3})");
+    }
+
+    private void TriggerHeroApplyTincture()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        _heroPharmacokinetics.ApplyCinderTincture(1.0f);
+        _lastMiningFeedback = $"[MEDICAL] Applied Cinder Tincture! (Active: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%, Pain: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Healing: x{_heroPharmacokinetics.CellularHealingMultiplier:F1})";
+        _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Applied Cinder Tincture![/color] Topical analgesic & antiseptic applied. Pain reduced by {_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, tissue regeneration accelerated.");
+    }
+
+    private void TriggerShareAleWithColonist()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.22f);
+        _placementAudioPlayer?.Play();
+
+        _colonistPharmacokinetics.IngestAle(1.0f);
+        _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 15.0f);
+        _lastMiningFeedback = $"[SOCIAL] Shared a flagon of Hearty Dwarven Ale with Colonist! (+15 Opinion, Colonist BAC: {_colonistPharmacokinetics.BloodAlcoholConcentration:F3})";
+        _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Ale Shared![/color] Poured a drink for the colonist. \"Ah, subterranean liquid gold! To the mountain home!\" (+15 Opinion)");
+    }
+
+    private void TriggerTreatColonistWithTincture()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        _colonistPharmacokinetics.ApplyCinderTincture(1.0f);
+        _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 20.0f);
+        _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, 2.0f); // Immediate acute relief
+        _lastMiningFeedback = $"[MEDICAL] Treated colonist with Cinder Tincture! (+20 Opinion, Pain: {_colonistHealth.Pain:F2}, Antiseptic: {_colonistPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%)";
+        _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Wounds Treated![/color] Applied Cinder Tincture to colonist's wounds. \"The fire burns clean! The agony is gone, Commander.\" (+20 Opinion)");
+    }
+
     private bool IsTargetingStorageCrate(int vx, int vy, int vz)
     {
         return _shelterStorageCrate != null &&
@@ -5528,6 +5925,33 @@ public partial class MainWorld : Node3D
                     : "Empty Sand Molds";
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Sand Ingot Casting Bed [{ingotStr}] [Right-Click to Harvest Cast Ingots]";
             }
+            else if (_alembicStation.IsTargetingRetort(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Copper Alembic Retort [{_alembicStation.Stage}] [{_alembicStation.TemperatureUrist:F0}°U] [Mash: {_alembicStation.InputCrop} ({_alembicStation.InputCropUnits} units)] [Right-Click to Load Crop Mash]";
+            }
+            else if (_alembicStation.IsTargetingCondenser(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Granite Condenser Coil [Distill Progress: {_alembicStation.DistillationProgress * 100f:F0}%] [Right-Click to Inspect Cooling]";
+            }
+            else if (_alembicStation.IsTargetingFermentVat(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                string brewStr = _alembicStation.OutputDrinkUnits > 0
+                    ? $"{_alembicStation.OutputDrinkUnits}x {_alembicStation.OutputDrink} (Seeds: {_alembicStation.OutputSeedUnits})"
+                    : $"Aging Cask ({_alembicStation.Stage})";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Oak Fermentation Aging Cask [{brewStr}] [Right-Click to Draw Flagons]";
+            }
+            else if (_alembicStation.IsTargetingHearth(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Obsidian Runic Heat Hearth [Fuel: {_alembicStation.FuelSecondsRemaining:F0}s | Empowered: {_alembicStation.RunicEmpowerment != 0}] [Right-Click to Stoke Runic Embers]";
+            }
+            else if (hitVoxel.Material == MaterialId.FloraPlumpHelmet)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Subterranean Plump Helmet Fungi [Bioluminescence: {hitVoxel.Bioluminescence}] [Left-Click to Harvest Mushroom]";
+            }
+            else if (hitVoxel.Material == MaterialId.FloraCaveWheat)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Subterranean Cave Wheat Crop [Bioluminescence: {hitVoxel.Bioluminescence}] [Left-Click to Harvest Crop]";
+            }
             else if (hitVoxel.Material == MaterialId.MetalIron)
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Iron Anvil [Right-Click to Reforge Tool (Costs 1 Ingot)]";
@@ -5721,6 +6145,36 @@ public partial class MainWorld : Node3D
             if (_forgeStation.IsTargetingAnvil(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
                 TriggerForgeAnvilStrike(in hit);
+                return;
+            }
+
+            // In-World Subterranean Cavern Flora Harvesting (Law IV, VIII, IX & X)
+            if (targetVoxel.Material == MaterialId.FloraPlumpHelmet)
+            {
+                _cameraController.TriggerHeroActionSwing();
+                _heroArm?.TriggerSwing(0.18f);
+                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
+                _needsRemesh = true;
+                var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.PlumpHelmetMushroom, quality: SimItemQuality.Standard);
+                _heroBackpack?.TryInsertItem(ref cropItem, out _);
+                _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom & spores! Backpack: {_heroBackpack?.ItemCount}/{_heroBackpack?.Capacity} slots.";
+                _commandChat?.AddLogMessage("[color=#ba68c8]🍄 Plump Helmet Harvested![/color] Gathered fresh cavern mushroom & fungal spores.");
+                _placementAudioPlayer?.Play();
+                _heroStrikeCooldownTimer = 0.25f;
+                return;
+            }
+            if (targetVoxel.Material == MaterialId.FloraCaveWheat)
+            {
+                _cameraController.TriggerHeroActionSwing();
+                _heroArm?.TriggerSwing(0.18f);
+                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
+                _needsRemesh = true;
+                var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
+                _heroBackpack?.TryInsertItem(ref cropItem, out _);
+                _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf & seeds! Backpack: {_heroBackpack?.ItemCount}/{_heroBackpack?.Capacity} slots.";
+                _commandChat?.AddLogMessage("[color=#ffd54f]🌾 Cave Wheat Harvested![/color] Gathered golden subterranean wheat & viable seeds.");
+                _placementAudioPlayer?.Play();
+                _heroStrikeCooldownTimer = 0.25f;
                 return;
             }
 

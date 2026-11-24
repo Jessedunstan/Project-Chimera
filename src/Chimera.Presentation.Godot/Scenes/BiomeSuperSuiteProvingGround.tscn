@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://bchimerabiomesupersuite1701"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/BiomeSuperSuiteProvingGround.cs" id="1_biomes"]
-
-[node name="BiomeSuperSuiteProvingGround" type="Node3D"]
-script = ExtResource("1_biomes")

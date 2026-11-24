@@ -272,4 +272,38 @@ public static class SubterraneanPsychologyEngine
         float stepProbability = profile.PoissonBreakHazardRate * (1.0f / 60.0f);
         return deterministicRoll01 < stepProbability;
     }
+
+    /// <summary>
+    /// Applies active pharmacological suppression (e.g. Hearty Dwarven Ale intoxication) to subterranean
+    /// spatial claustrophobia and adds warmth and camaraderie mood bonuses.
+    /// Pure C#, 0-byte steady-state GC allocation (Law I, Law V, Law XI).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void ApplyPharmacologicalSuppression(
+        ref SpatialComfortProfile profile,
+        float claustrophobiaSuppression,
+        float warmthAndCamaraderieMood)
+    {
+        if (claustrophobiaSuppression > 0.001f)
+        {
+            float suppressionFactor = Math.Clamp(1.0f - claustrophobiaSuppression, 0.0f, 1.0f);
+            profile.AcuteClaustrophobiaSeverity *= suppressionFactor;
+            profile.PoissonBreakHazardRate *= suppressionFactor;
+
+            // Suppress negative claustrophobic mood penalty
+            if (profile.ContinuousMoodOffset < 0.0f)
+            {
+                profile.ContinuousMoodOffset *= suppressionFactor;
+            }
+
+            // High suppression soothes acute panic back to content
+            if (profile.State == SpatialPsychologyState.ClaustrophobicPanic && claustrophobiaSuppression >= 0.50f)
+            {
+                profile.State = SpatialPsychologyState.Content;
+            }
+        }
+
+        // Add warmth and camaraderie mood boost
+        profile.ContinuousMoodOffset += warmthAndCamaraderieMood;
+    }
 }

@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://bchimeramagma01"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/MagmaSteamProvingGround.cs" id="1_magma"]
-
-[node name="MagmaSteamProvingGround" type="Node3D"]
-script = ExtResource("1_magma")

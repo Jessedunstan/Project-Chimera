@@ -1,6 +1,0 @@
-﻿[gd_scene load_steps=2 format=3 uid="uid://bchimerafluvial_hydrology"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/FluvialHydrologyProvingGround.cs" id="1_fluvial_hydrology"]
-
-[node name="FluvialHydrologyProvingGround" type="Node3D"]
-script = ExtResource("1_fluvial_hydrology")

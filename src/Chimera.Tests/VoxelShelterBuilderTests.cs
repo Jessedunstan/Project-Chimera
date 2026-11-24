@@ -86,5 +86,30 @@ public class VoxelShelterBuilderTests
         var crucibleVoxel = world.GetVoxel(ox + 2, oy + 1, oz);
         Assert.True(crucibleVoxel.IsSolid);
         Assert.Equal(MaterialId.RockObsidian, crucibleVoxel.Material);
+
+        // 10. Physical In-World Runic Alembic Station & Cavern Flora Beds (Priority H)
+        var retortVoxel = world.GetVoxel(ox - 3, oy + 1, oz + 1);
+        Assert.True(retortVoxel.IsSolid);
+        Assert.Equal(MaterialId.MetalCopper, retortVoxel.Material);
+
+        var condenserVoxel = world.GetVoxel(ox - 2, oy + 1, oz + 1);
+        Assert.True(condenserVoxel.IsSolid);
+        Assert.Equal(MaterialId.RockGranite, condenserVoxel.Material);
+
+        var vatVoxel = world.GetVoxel(ox - 1, oy + 1, oz + 1);
+        Assert.True(vatVoxel.IsSolid);
+        Assert.Equal(MaterialId.WoodOak, vatVoxel.Material);
+
+        var runicHearthVoxel = world.GetVoxel(ox - 3, oy + 1, oz + 2);
+        Assert.True(runicHearthVoxel.IsSolid);
+        Assert.Equal(MaterialId.RockObsidian, runicHearthVoxel.Material);
+
+        var plumpHelmetVoxel = world.GetVoxel(ox - 2, oy + 1, oz + 2);
+        Assert.True(plumpHelmetVoxel.IsSolid);
+        Assert.Equal(MaterialId.FloraPlumpHelmet, plumpHelmetVoxel.Material);
+
+        var caveWheatVoxel = world.GetVoxel(ox - 1, oy + 1, oz + 2);
+        Assert.True(caveWheatVoxel.IsSolid);
+        Assert.Equal(MaterialId.FloraCaveWheat, caveWheatVoxel.Material);
     }
 }

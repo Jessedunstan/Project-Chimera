@@ -1,6 +1,0 @@
-﻿[gd_scene load_steps=2 format=3 uid="uid://bchimerathermal_thermodynamics"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/ThermalThermodynamicsProvingGround.cs" id="1_thermal_thermodynamics"]
-
-[node name="ThermalThermodynamicsProvingGround" type="Node3D"]
-script = ExtResource("1_thermal_thermodynamics")

@@ -713,6 +713,15 @@ public static class MaterialRegistry
             maxEdge: 0f), "Plump Helmet");
 
         Register(new RawMaterialProperties(
+            MaterialId.FloraCaveWheat, MaterialCategory.Organic,
+            solidDensity: 300f, specificHeat: 2100f, meltingPointK: 350f, boilingPointK: 400f,
+            impactYield: 400f, impactFracture: 1000f, impactStrainAtYield: 2000f,
+            compressiveYield: 400f, compressiveFracture: 1000f, compressiveStrainAtYield: 2000f,
+            tensileYield: 250f, tensileFracture: 700f, tensileStrainAtYield: 2500f,
+            shearYield: 200f, shearFracture: 500f, shearStrainAtYield: 2500f,
+            maxEdge: 0f), "Cave Wheat");
+
+        Register(new RawMaterialProperties(
             MaterialId.WoodTowerCap, MaterialCategory.Organic,
             solidDensity: 420f, specificHeat: 2500f, meltingPointK: 450f, boilingPointK: 600f,
             impactYield: 35000f, impactFracture: 60000f, impactStrainAtYield: 400f,

@@ -24,7 +24,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0000-4bb0-8000-0000cabdd836"
+      "uuid": "a821ad21-0000-4bb0-8000-0000a821ad21"
     },
     {
       "name": "voxel_1",
@@ -41,7 +41,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0001-4bb0-8000-0000cabdd837"
+      "uuid": "a821ad21-0001-4bb0-8000-0000a821ad20"
     },
     {
       "name": "voxel_2",
@@ -58,7 +58,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0002-4bb0-8000-0000cabdd834"
+      "uuid": "a821ad21-0002-4bb0-8000-0000a821ad23"
     },
     {
       "name": "voxel_3",
@@ -75,7 +75,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0003-4bb0-8000-0000cabdd835"
+      "uuid": "a821ad21-0003-4bb0-8000-0000a821ad22"
     },
     {
       "name": "voxel_4",
@@ -92,7 +92,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0004-4bb0-8000-0000cabdd832"
+      "uuid": "a821ad21-0004-4bb0-8000-0000a821ad25"
     },
     {
       "name": "voxel_5",
@@ -109,7 +109,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0005-4bb0-8000-0000cabdd833"
+      "uuid": "a821ad21-0005-4bb0-8000-0000a821ad24"
     },
     {
       "name": "voxel_6",
@@ -126,7 +126,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0006-4bb0-8000-0000cabdd830"
+      "uuid": "a821ad21-0006-4bb0-8000-0000a821ad27"
     },
     {
       "name": "voxel_7",
@@ -143,7 +143,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0007-4bb0-8000-0000cabdd831"
+      "uuid": "a821ad21-0007-4bb0-8000-0000a821ad26"
     },
     {
       "name": "voxel_8",
@@ -160,7 +160,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0008-4bb0-8000-0000cabdd83e"
+      "uuid": "a821ad21-0008-4bb0-8000-0000a821ad29"
     },
     {
       "name": "voxel_9",
@@ -177,7 +177,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0009-4bb0-8000-0000cabdd83f"
+      "uuid": "a821ad21-0009-4bb0-8000-0000a821ad28"
     },
     {
       "name": "voxel_10",
@@ -194,7 +194,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-000a-4bb0-8000-0000cabdd83c"
+      "uuid": "a821ad21-000a-4bb0-8000-0000a821ad2b"
     },
     {
       "name": "voxel_11",
@@ -211,7 +211,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-000b-4bb0-8000-0000cabdd83d"
+      "uuid": "a821ad21-000b-4bb0-8000-0000a821ad2a"
     },
     {
       "name": "voxel_12",
@@ -228,7 +228,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-000c-4bb0-8000-0000cabdd83a"
+      "uuid": "a821ad21-000c-4bb0-8000-0000a821ad2d"
     },
     {
       "name": "voxel_13",
@@ -245,7 +245,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-000d-4bb0-8000-0000cabdd83b"
+      "uuid": "a821ad21-000d-4bb0-8000-0000a821ad2c"
     },
     {
       "name": "voxel_14",
@@ -262,7 +262,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-000e-4bb0-8000-0000cabdd838"
+      "uuid": "a821ad21-000e-4bb0-8000-0000a821ad2f"
     },
     {
       "name": "voxel_15",
@@ -279,7 +279,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-000f-4bb0-8000-0000cabdd839"
+      "uuid": "a821ad21-000f-4bb0-8000-0000a821ad2e"
     },
     {
       "name": "voxel_16",
@@ -296,7 +296,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0010-4bb0-8000-0000cabdd826"
+      "uuid": "a821ad21-0010-4bb0-8000-0000a821ad31"
     },
     {
       "name": "voxel_17",
@@ -313,7 +313,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0011-4bb0-8000-0000cabdd827"
+      "uuid": "a821ad21-0011-4bb0-8000-0000a821ad30"
     },
     {
       "name": "voxel_18",
@@ -330,7 +330,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0012-4bb0-8000-0000cabdd824"
+      "uuid": "a821ad21-0012-4bb0-8000-0000a821ad33"
     },
     {
       "name": "voxel_19",
@@ -347,7 +347,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0013-4bb0-8000-0000cabdd825"
+      "uuid": "a821ad21-0013-4bb0-8000-0000a821ad32"
     },
     {
       "name": "voxel_20",
@@ -364,7 +364,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0014-4bb0-8000-0000cabdd822"
+      "uuid": "a821ad21-0014-4bb0-8000-0000a821ad35"
     },
     {
       "name": "voxel_21",
@@ -381,7 +381,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0015-4bb0-8000-0000cabdd823"
+      "uuid": "a821ad21-0015-4bb0-8000-0000a821ad34"
     },
     {
       "name": "voxel_22",
@@ -398,7 +398,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0016-4bb0-8000-0000cabdd820"
+      "uuid": "a821ad21-0016-4bb0-8000-0000a821ad37"
     },
     {
       "name": "voxel_23",
@@ -415,7 +415,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0017-4bb0-8000-0000cabdd821"
+      "uuid": "a821ad21-0017-4bb0-8000-0000a821ad36"
     },
     {
       "name": "voxel_24",
@@ -432,7 +432,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0018-4bb0-8000-0000cabdd82e"
+      "uuid": "a821ad21-0018-4bb0-8000-0000a821ad39"
     },
     {
       "name": "voxel_25",
@@ -449,7 +449,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0019-4bb0-8000-0000cabdd82f"
+      "uuid": "a821ad21-0019-4bb0-8000-0000a821ad38"
     },
     {
       "name": "voxel_26",
@@ -466,7 +466,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-001a-4bb0-8000-0000cabdd82c"
+      "uuid": "a821ad21-001a-4bb0-8000-0000a821ad3b"
     },
     {
       "name": "voxel_27",
@@ -483,7 +483,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-001b-4bb0-8000-0000cabdd82d"
+      "uuid": "a821ad21-001b-4bb0-8000-0000a821ad3a"
     },
     {
       "name": "voxel_28",
@@ -500,7 +500,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-001c-4bb0-8000-0000cabdd82a"
+      "uuid": "a821ad21-001c-4bb0-8000-0000a821ad3d"
     },
     {
       "name": "voxel_29",
@@ -517,7 +517,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-001d-4bb0-8000-0000cabdd82b"
+      "uuid": "a821ad21-001d-4bb0-8000-0000a821ad3c"
     },
     {
       "name": "voxel_30",
@@ -534,7 +534,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-001e-4bb0-8000-0000cabdd828"
+      "uuid": "a821ad21-001e-4bb0-8000-0000a821ad3f"
     },
     {
       "name": "voxel_31",
@@ -551,7 +551,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-001f-4bb0-8000-0000cabdd829"
+      "uuid": "a821ad21-001f-4bb0-8000-0000a821ad3e"
     },
     {
       "name": "voxel_32",
@@ -568,7 +568,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0020-4bb0-8000-0000cabdd816"
+      "uuid": "a821ad21-0020-4bb0-8000-0000a821ad01"
     },
     {
       "name": "voxel_33",
@@ -585,7 +585,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0021-4bb0-8000-0000cabdd817"
+      "uuid": "a821ad21-0021-4bb0-8000-0000a821ad00"
     },
     {
       "name": "voxel_34",
@@ -602,7 +602,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0022-4bb0-8000-0000cabdd814"
+      "uuid": "a821ad21-0022-4bb0-8000-0000a821ad03"
     },
     {
       "name": "voxel_35",
@@ -619,7 +619,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0023-4bb0-8000-0000cabdd815"
+      "uuid": "a821ad21-0023-4bb0-8000-0000a821ad02"
     },
     {
       "name": "voxel_36",
@@ -636,7 +636,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0024-4bb0-8000-0000cabdd812"
+      "uuid": "a821ad21-0024-4bb0-8000-0000a821ad05"
     },
     {
       "name": "voxel_37",
@@ -653,7 +653,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0025-4bb0-8000-0000cabdd813"
+      "uuid": "a821ad21-0025-4bb0-8000-0000a821ad04"
     },
     {
       "name": "voxel_38",
@@ -670,7 +670,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0026-4bb0-8000-0000cabdd810"
+      "uuid": "a821ad21-0026-4bb0-8000-0000a821ad07"
     },
     {
       "name": "voxel_39",
@@ -687,7 +687,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0027-4bb0-8000-0000cabdd811"
+      "uuid": "a821ad21-0027-4bb0-8000-0000a821ad06"
     },
     {
       "name": "voxel_40",
@@ -704,7 +704,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0028-4bb0-8000-0000cabdd81e"
+      "uuid": "a821ad21-0028-4bb0-8000-0000a821ad09"
     },
     {
       "name": "voxel_41",
@@ -721,7 +721,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0029-4bb0-8000-0000cabdd81f"
+      "uuid": "a821ad21-0029-4bb0-8000-0000a821ad08"
     },
     {
       "name": "voxel_42",
@@ -738,7 +738,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-002a-4bb0-8000-0000cabdd81c"
+      "uuid": "a821ad21-002a-4bb0-8000-0000a821ad0b"
     },
     {
       "name": "voxel_43",
@@ -755,7 +755,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-002b-4bb0-8000-0000cabdd81d"
+      "uuid": "a821ad21-002b-4bb0-8000-0000a821ad0a"
     },
     {
       "name": "voxel_44",
@@ -772,7 +772,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-002c-4bb0-8000-0000cabdd81a"
+      "uuid": "a821ad21-002c-4bb0-8000-0000a821ad0d"
     },
     {
       "name": "voxel_45",
@@ -789,7 +789,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-002d-4bb0-8000-0000cabdd81b"
+      "uuid": "a821ad21-002d-4bb0-8000-0000a821ad0c"
     },
     {
       "name": "voxel_46",
@@ -806,7 +806,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-002e-4bb0-8000-0000cabdd818"
+      "uuid": "a821ad21-002e-4bb0-8000-0000a821ad0f"
     },
     {
       "name": "voxel_47",
@@ -823,7 +823,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-002f-4bb0-8000-0000cabdd819"
+      "uuid": "a821ad21-002f-4bb0-8000-0000a821ad0e"
     },
     {
       "name": "voxel_48",
@@ -840,7 +840,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0030-4bb0-8000-0000cabdd806"
+      "uuid": "a821ad21-0030-4bb0-8000-0000a821ad11"
     },
     {
       "name": "voxel_49",
@@ -857,7 +857,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0031-4bb0-8000-0000cabdd807"
+      "uuid": "a821ad21-0031-4bb0-8000-0000a821ad10"
     },
     {
       "name": "voxel_50",
@@ -874,7 +874,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0032-4bb0-8000-0000cabdd804"
+      "uuid": "a821ad21-0032-4bb0-8000-0000a821ad13"
     },
     {
       "name": "voxel_51",
@@ -891,7 +891,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0033-4bb0-8000-0000cabdd805"
+      "uuid": "a821ad21-0033-4bb0-8000-0000a821ad12"
     },
     {
       "name": "voxel_52",
@@ -908,7 +908,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0034-4bb0-8000-0000cabdd802"
+      "uuid": "a821ad21-0034-4bb0-8000-0000a821ad15"
     },
     {
       "name": "voxel_53",
@@ -925,7 +925,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0035-4bb0-8000-0000cabdd803"
+      "uuid": "a821ad21-0035-4bb0-8000-0000a821ad14"
     },
     {
       "name": "voxel_54",
@@ -942,7 +942,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0036-4bb0-8000-0000cabdd800"
+      "uuid": "a821ad21-0036-4bb0-8000-0000a821ad17"
     },
     {
       "name": "voxel_55",
@@ -959,7 +959,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0037-4bb0-8000-0000cabdd801"
+      "uuid": "a821ad21-0037-4bb0-8000-0000a821ad16"
     },
     {
       "name": "voxel_56",
@@ -976,7 +976,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0038-4bb0-8000-0000cabdd80e"
+      "uuid": "a821ad21-0038-4bb0-8000-0000a821ad19"
     },
     {
       "name": "voxel_57",
@@ -993,7 +993,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0039-4bb0-8000-0000cabdd80f"
+      "uuid": "a821ad21-0039-4bb0-8000-0000a821ad18"
     },
     {
       "name": "voxel_58",
@@ -1010,7 +1010,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-003a-4bb0-8000-0000cabdd80c"
+      "uuid": "a821ad21-003a-4bb0-8000-0000a821ad1b"
     },
     {
       "name": "voxel_59",
@@ -1027,7 +1027,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-003b-4bb0-8000-0000cabdd80d"
+      "uuid": "a821ad21-003b-4bb0-8000-0000a821ad1a"
     },
     {
       "name": "voxel_60",
@@ -1044,7 +1044,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-003c-4bb0-8000-0000cabdd80a"
+      "uuid": "a821ad21-003c-4bb0-8000-0000a821ad1d"
     },
     {
       "name": "voxel_61",
@@ -1061,7 +1061,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-003d-4bb0-8000-0000cabdd80b"
+      "uuid": "a821ad21-003d-4bb0-8000-0000a821ad1c"
     },
     {
       "name": "voxel_62",
@@ -1078,7 +1078,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-003e-4bb0-8000-0000cabdd808"
+      "uuid": "a821ad21-003e-4bb0-8000-0000a821ad1f"
     },
     {
       "name": "voxel_63",
@@ -1095,7 +1095,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-003f-4bb0-8000-0000cabdd809"
+      "uuid": "a821ad21-003f-4bb0-8000-0000a821ad1e"
     },
     {
       "name": "voxel_64",
@@ -1112,7 +1112,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0040-4bb0-8000-0000cabdd876"
+      "uuid": "a821ad21-0040-4bb0-8000-0000a821ad61"
     },
     {
       "name": "voxel_65",
@@ -1129,7 +1129,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0041-4bb0-8000-0000cabdd877"
+      "uuid": "a821ad21-0041-4bb0-8000-0000a821ad60"
     },
     {
       "name": "voxel_66",
@@ -1146,7 +1146,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0042-4bb0-8000-0000cabdd874"
+      "uuid": "a821ad21-0042-4bb0-8000-0000a821ad63"
     },
     {
       "name": "voxel_67",
@@ -1163,7 +1163,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0043-4bb0-8000-0000cabdd875"
+      "uuid": "a821ad21-0043-4bb0-8000-0000a821ad62"
     },
     {
       "name": "voxel_68",
@@ -1180,7 +1180,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0044-4bb0-8000-0000cabdd872"
+      "uuid": "a821ad21-0044-4bb0-8000-0000a821ad65"
     },
     {
       "name": "voxel_69",
@@ -1197,7 +1197,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0045-4bb0-8000-0000cabdd873"
+      "uuid": "a821ad21-0045-4bb0-8000-0000a821ad64"
     },
     {
       "name": "voxel_70",
@@ -1214,7 +1214,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0046-4bb0-8000-0000cabdd870"
+      "uuid": "a821ad21-0046-4bb0-8000-0000a821ad67"
     },
     {
       "name": "voxel_71",
@@ -1231,7 +1231,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0047-4bb0-8000-0000cabdd871"
+      "uuid": "a821ad21-0047-4bb0-8000-0000a821ad66"
     },
     {
       "name": "voxel_72",
@@ -1248,7 +1248,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0048-4bb0-8000-0000cabdd87e"
+      "uuid": "a821ad21-0048-4bb0-8000-0000a821ad69"
     },
     {
       "name": "voxel_73",
@@ -1265,7 +1265,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0049-4bb0-8000-0000cabdd87f"
+      "uuid": "a821ad21-0049-4bb0-8000-0000a821ad68"
     },
     {
       "name": "voxel_74",
@@ -1282,7 +1282,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-004a-4bb0-8000-0000cabdd87c"
+      "uuid": "a821ad21-004a-4bb0-8000-0000a821ad6b"
     },
     {
       "name": "voxel_75",
@@ -1299,7 +1299,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-004b-4bb0-8000-0000cabdd87d"
+      "uuid": "a821ad21-004b-4bb0-8000-0000a821ad6a"
     },
     {
       "name": "voxel_76",
@@ -1316,7 +1316,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-004c-4bb0-8000-0000cabdd87a"
+      "uuid": "a821ad21-004c-4bb0-8000-0000a821ad6d"
     },
     {
       "name": "voxel_77",
@@ -1333,7 +1333,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-004d-4bb0-8000-0000cabdd87b"
+      "uuid": "a821ad21-004d-4bb0-8000-0000a821ad6c"
     },
     {
       "name": "voxel_78",
@@ -1350,7 +1350,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-004e-4bb0-8000-0000cabdd878"
+      "uuid": "a821ad21-004e-4bb0-8000-0000a821ad6f"
     },
     {
       "name": "voxel_79",
@@ -1367,7 +1367,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-004f-4bb0-8000-0000cabdd879"
+      "uuid": "a821ad21-004f-4bb0-8000-0000a821ad6e"
     },
     {
       "name": "voxel_80",
@@ -1384,7 +1384,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0050-4bb0-8000-0000cabdd866"
+      "uuid": "a821ad21-0050-4bb0-8000-0000a821ad71"
     },
     {
       "name": "voxel_81",
@@ -1401,7 +1401,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0051-4bb0-8000-0000cabdd867"
+      "uuid": "a821ad21-0051-4bb0-8000-0000a821ad70"
     },
     {
       "name": "voxel_82",
@@ -1418,7 +1418,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0052-4bb0-8000-0000cabdd864"
+      "uuid": "a821ad21-0052-4bb0-8000-0000a821ad73"
     },
     {
       "name": "voxel_83",
@@ -1435,7 +1435,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0053-4bb0-8000-0000cabdd865"
+      "uuid": "a821ad21-0053-4bb0-8000-0000a821ad72"
     },
     {
       "name": "voxel_84",
@@ -1452,7 +1452,7 @@
         "up": { "uv": [0, 0, 1, 1], "texture": null },
         "down": { "uv": [0, 0, 1, 1], "texture": null }
       },
-      "uuid": "cabdd836-0054-4bb0-8000-0000cabdd862"
+      "uuid": "a821ad21-0054-4bb0-8000-0000a821ad75"
     }
   ],
   "outliner": [
@@ -1460,107 +1460,107 @@
       "name": "GripSocket",
       "origin": [0.000, 8.000, 4.800],
       "rotation": [0.000, 0.000, 0.000],
-      "uuid": "cabdd836-2711-4bb0-8000-0000cabdff27",
+      "uuid": "a821ad21-2711-4bb0-8000-0000a8218a30",
       "children": [
-        "cabdd836-0000-4bb0-8000-0000cabdd836",
-        "cabdd836-0001-4bb0-8000-0000cabdd837",
-        "cabdd836-0002-4bb0-8000-0000cabdd834",
-        "cabdd836-0003-4bb0-8000-0000cabdd835",
-        "cabdd836-0004-4bb0-8000-0000cabdd832",
-        "cabdd836-0005-4bb0-8000-0000cabdd833",
-        "cabdd836-0006-4bb0-8000-0000cabdd830",
-        "cabdd836-0007-4bb0-8000-0000cabdd831",
-        "cabdd836-0008-4bb0-8000-0000cabdd83e",
-        "cabdd836-0009-4bb0-8000-0000cabdd83f",
-        "cabdd836-000a-4bb0-8000-0000cabdd83c",
-        "cabdd836-000b-4bb0-8000-0000cabdd83d",
-        "cabdd836-000c-4bb0-8000-0000cabdd83a",
-        "cabdd836-000d-4bb0-8000-0000cabdd83b",
-        "cabdd836-000e-4bb0-8000-0000cabdd838",
-        "cabdd836-000f-4bb0-8000-0000cabdd839",
-        "cabdd836-0010-4bb0-8000-0000cabdd826",
-        "cabdd836-0011-4bb0-8000-0000cabdd827",
-        "cabdd836-0012-4bb0-8000-0000cabdd824",
-        "cabdd836-0013-4bb0-8000-0000cabdd825",
-        "cabdd836-0014-4bb0-8000-0000cabdd822",
-        "cabdd836-0015-4bb0-8000-0000cabdd823",
-        "cabdd836-0016-4bb0-8000-0000cabdd820",
-        "cabdd836-0017-4bb0-8000-0000cabdd821",
-        "cabdd836-0018-4bb0-8000-0000cabdd82e",
-        "cabdd836-0019-4bb0-8000-0000cabdd82f",
-        "cabdd836-001a-4bb0-8000-0000cabdd82c",
-        "cabdd836-001b-4bb0-8000-0000cabdd82d",
-        "cabdd836-001c-4bb0-8000-0000cabdd82a",
-        "cabdd836-001d-4bb0-8000-0000cabdd82b",
-        "cabdd836-001e-4bb0-8000-0000cabdd828",
-        "cabdd836-001f-4bb0-8000-0000cabdd829",
-        "cabdd836-0020-4bb0-8000-0000cabdd816",
-        "cabdd836-0021-4bb0-8000-0000cabdd817",
-        "cabdd836-0022-4bb0-8000-0000cabdd814",
-        "cabdd836-0023-4bb0-8000-0000cabdd815",
-        "cabdd836-0024-4bb0-8000-0000cabdd812",
-        "cabdd836-0025-4bb0-8000-0000cabdd813",
-        "cabdd836-0026-4bb0-8000-0000cabdd810",
-        "cabdd836-0027-4bb0-8000-0000cabdd811",
-        "cabdd836-0028-4bb0-8000-0000cabdd81e",
-        "cabdd836-0029-4bb0-8000-0000cabdd81f",
-        "cabdd836-002a-4bb0-8000-0000cabdd81c",
-        "cabdd836-002b-4bb0-8000-0000cabdd81d",
-        "cabdd836-002c-4bb0-8000-0000cabdd81a",
-        "cabdd836-002d-4bb0-8000-0000cabdd81b",
-        "cabdd836-002e-4bb0-8000-0000cabdd818",
-        "cabdd836-002f-4bb0-8000-0000cabdd819",
-        "cabdd836-0030-4bb0-8000-0000cabdd806",
-        "cabdd836-0031-4bb0-8000-0000cabdd807",
-        "cabdd836-0032-4bb0-8000-0000cabdd804",
-        "cabdd836-0033-4bb0-8000-0000cabdd805",
-        "cabdd836-0034-4bb0-8000-0000cabdd802",
-        "cabdd836-0035-4bb0-8000-0000cabdd803",
-        "cabdd836-0036-4bb0-8000-0000cabdd800",
-        "cabdd836-0037-4bb0-8000-0000cabdd801",
-        "cabdd836-0038-4bb0-8000-0000cabdd80e",
-        "cabdd836-0039-4bb0-8000-0000cabdd80f",
-        "cabdd836-003a-4bb0-8000-0000cabdd80c",
-        "cabdd836-003b-4bb0-8000-0000cabdd80d",
-        "cabdd836-003c-4bb0-8000-0000cabdd80a",
-        "cabdd836-003d-4bb0-8000-0000cabdd80b",
-        "cabdd836-003e-4bb0-8000-0000cabdd808",
-        "cabdd836-003f-4bb0-8000-0000cabdd809",
-        "cabdd836-0040-4bb0-8000-0000cabdd876",
-        "cabdd836-0041-4bb0-8000-0000cabdd877",
-        "cabdd836-0042-4bb0-8000-0000cabdd874",
-        "cabdd836-0043-4bb0-8000-0000cabdd875",
-        "cabdd836-0044-4bb0-8000-0000cabdd872",
-        "cabdd836-0045-4bb0-8000-0000cabdd873",
-        "cabdd836-0046-4bb0-8000-0000cabdd870",
-        "cabdd836-0047-4bb0-8000-0000cabdd871",
-        "cabdd836-0048-4bb0-8000-0000cabdd87e",
-        "cabdd836-0049-4bb0-8000-0000cabdd87f",
-        "cabdd836-004a-4bb0-8000-0000cabdd87c",
-        "cabdd836-004b-4bb0-8000-0000cabdd87d",
-        "cabdd836-004c-4bb0-8000-0000cabdd87a",
-        "cabdd836-004d-4bb0-8000-0000cabdd87b",
-        "cabdd836-004e-4bb0-8000-0000cabdd878",
-        "cabdd836-004f-4bb0-8000-0000cabdd879",
-        "cabdd836-0050-4bb0-8000-0000cabdd866",
-        "cabdd836-0051-4bb0-8000-0000cabdd867",
-        "cabdd836-0052-4bb0-8000-0000cabdd864",
-        "cabdd836-0053-4bb0-8000-0000cabdd865",
-        "cabdd836-0054-4bb0-8000-0000cabdd862"
+        "a821ad21-0000-4bb0-8000-0000a821ad21",
+        "a821ad21-0001-4bb0-8000-0000a821ad20",
+        "a821ad21-0002-4bb0-8000-0000a821ad23",
+        "a821ad21-0003-4bb0-8000-0000a821ad22",
+        "a821ad21-0004-4bb0-8000-0000a821ad25",
+        "a821ad21-0005-4bb0-8000-0000a821ad24",
+        "a821ad21-0006-4bb0-8000-0000a821ad27",
+        "a821ad21-0007-4bb0-8000-0000a821ad26",
+        "a821ad21-0008-4bb0-8000-0000a821ad29",
+        "a821ad21-0009-4bb0-8000-0000a821ad28",
+        "a821ad21-000a-4bb0-8000-0000a821ad2b",
+        "a821ad21-000b-4bb0-8000-0000a821ad2a",
+        "a821ad21-000c-4bb0-8000-0000a821ad2d",
+        "a821ad21-000d-4bb0-8000-0000a821ad2c",
+        "a821ad21-000e-4bb0-8000-0000a821ad2f",
+        "a821ad21-000f-4bb0-8000-0000a821ad2e",
+        "a821ad21-0010-4bb0-8000-0000a821ad31",
+        "a821ad21-0011-4bb0-8000-0000a821ad30",
+        "a821ad21-0012-4bb0-8000-0000a821ad33",
+        "a821ad21-0013-4bb0-8000-0000a821ad32",
+        "a821ad21-0014-4bb0-8000-0000a821ad35",
+        "a821ad21-0015-4bb0-8000-0000a821ad34",
+        "a821ad21-0016-4bb0-8000-0000a821ad37",
+        "a821ad21-0017-4bb0-8000-0000a821ad36",
+        "a821ad21-0018-4bb0-8000-0000a821ad39",
+        "a821ad21-0019-4bb0-8000-0000a821ad38",
+        "a821ad21-001a-4bb0-8000-0000a821ad3b",
+        "a821ad21-001b-4bb0-8000-0000a821ad3a",
+        "a821ad21-001c-4bb0-8000-0000a821ad3d",
+        "a821ad21-001d-4bb0-8000-0000a821ad3c",
+        "a821ad21-001e-4bb0-8000-0000a821ad3f",
+        "a821ad21-001f-4bb0-8000-0000a821ad3e",
+        "a821ad21-0020-4bb0-8000-0000a821ad01",
+        "a821ad21-0021-4bb0-8000-0000a821ad00",
+        "a821ad21-0022-4bb0-8000-0000a821ad03",
+        "a821ad21-0023-4bb0-8000-0000a821ad02",
+        "a821ad21-0024-4bb0-8000-0000a821ad05",
+        "a821ad21-0025-4bb0-8000-0000a821ad04",
+        "a821ad21-0026-4bb0-8000-0000a821ad07",
+        "a821ad21-0027-4bb0-8000-0000a821ad06",
+        "a821ad21-0028-4bb0-8000-0000a821ad09",
+        "a821ad21-0029-4bb0-8000-0000a821ad08",
+        "a821ad21-002a-4bb0-8000-0000a821ad0b",
+        "a821ad21-002b-4bb0-8000-0000a821ad0a",
+        "a821ad21-002c-4bb0-8000-0000a821ad0d",
+        "a821ad21-002d-4bb0-8000-0000a821ad0c",
+        "a821ad21-002e-4bb0-8000-0000a821ad0f",
+        "a821ad21-002f-4bb0-8000-0000a821ad0e",
+        "a821ad21-0030-4bb0-8000-0000a821ad11",
+        "a821ad21-0031-4bb0-8000-0000a821ad10",
+        "a821ad21-0032-4bb0-8000-0000a821ad13",
+        "a821ad21-0033-4bb0-8000-0000a821ad12",
+        "a821ad21-0034-4bb0-8000-0000a821ad15",
+        "a821ad21-0035-4bb0-8000-0000a821ad14",
+        "a821ad21-0036-4bb0-8000-0000a821ad17",
+        "a821ad21-0037-4bb0-8000-0000a821ad16",
+        "a821ad21-0038-4bb0-8000-0000a821ad19",
+        "a821ad21-0039-4bb0-8000-0000a821ad18",
+        "a821ad21-003a-4bb0-8000-0000a821ad1b",
+        "a821ad21-003b-4bb0-8000-0000a821ad1a",
+        "a821ad21-003c-4bb0-8000-0000a821ad1d",
+        "a821ad21-003d-4bb0-8000-0000a821ad1c",
+        "a821ad21-003e-4bb0-8000-0000a821ad1f",
+        "a821ad21-003f-4bb0-8000-0000a821ad1e",
+        "a821ad21-0040-4bb0-8000-0000a821ad61",
+        "a821ad21-0041-4bb0-8000-0000a821ad60",
+        "a821ad21-0042-4bb0-8000-0000a821ad63",
+        "a821ad21-0043-4bb0-8000-0000a821ad62",
+        "a821ad21-0044-4bb0-8000-0000a821ad65",
+        "a821ad21-0045-4bb0-8000-0000a821ad64",
+        "a821ad21-0046-4bb0-8000-0000a821ad67",
+        "a821ad21-0047-4bb0-8000-0000a821ad66",
+        "a821ad21-0048-4bb0-8000-0000a821ad69",
+        "a821ad21-0049-4bb0-8000-0000a821ad68",
+        "a821ad21-004a-4bb0-8000-0000a821ad6b",
+        "a821ad21-004b-4bb0-8000-0000a821ad6a",
+        "a821ad21-004c-4bb0-8000-0000a821ad6d",
+        "a821ad21-004d-4bb0-8000-0000a821ad6c",
+        "a821ad21-004e-4bb0-8000-0000a821ad6f",
+        "a821ad21-004f-4bb0-8000-0000a821ad6e",
+        "a821ad21-0050-4bb0-8000-0000a821ad71",
+        "a821ad21-0051-4bb0-8000-0000a821ad70",
+        "a821ad21-0052-4bb0-8000-0000a821ad73",
+        "a821ad21-0053-4bb0-8000-0000a821ad72",
+        "a821ad21-0054-4bb0-8000-0000a821ad75"
       ]
     },
     {
       "name": "HeadSocket",
       "origin": [0.000, 14.400, 1.600],
       "rotation": [0.000, 0.000, 0.000],
-      "uuid": "cabdd836-2712-4bb0-8000-0000cabdff24",
+      "uuid": "a821ad21-2712-4bb0-8000-0000a8218a33",
       "children": []
     },
     {
       "name": "PackSocket",
       "origin": [0.000, 4.800, -3.200],
       "rotation": [0.000, 0.000, 0.000],
-      "uuid": "cabdd836-2713-4bb0-8000-0000cabdff25",
+      "uuid": "a821ad21-2713-4bb0-8000-0000a8218a32",
       "children": []
     }
   ]

@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "1036/1036",
+                             "verifiedTests":  "1051/1051",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,8 +29,8 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Priorities A-G completed: landed Tactile Mining & Voronoi Cracks, Vision Critic Tour, Troglodyte Wildlife Kinematics, Minimap Fog Bitmask, Inventory Container Storage, In-World Forge Station, and Blast Furnace Ore Smelting with Sand Mold Ingot Casting. 1036/1036 tests green across all 24 projects.",
-                                                        "currentFocus":  "Priority H: Subterranean Cavern Flora Harvesting & Physical Alembic Brewing (Plump Helmet fungi, Cave Wheat, and Runic Alembic distillation).",
+                                                        "lastActiveTurn":  "Priorities A-H and K completed: landed Tactile Mining, Vision Critic Tour, Troglodytes, Minimap, Container Storage, In-World Forge, Blast Furnace Smelting, Alembic Brewing, and Subterranean Brewery Intoxication & Colonist Pharmacokinetics. 1051/1051 tests green across all 24 projects.",
+                                                        "currentFocus":  "Mainline Milestone Completion & Roadmap Review.",
                                                         "immediateNextSteps":  [
                                                                                    "Priority H: Implement in-world harvesting of Plump Helmet fungi and Cave Wheat crops with physical drop items",
                                                                                    "Priority H: Connect Runic Alembic workstation for distillation and fermentation into Dwarven Ale and restorative tinctures",

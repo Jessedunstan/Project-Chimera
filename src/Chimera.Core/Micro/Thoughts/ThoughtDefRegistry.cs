@@ -55,7 +55,12 @@ public enum StagedThoughtDefId : ushort
     DeepTalk = 35,
     Slighted = 36,
     Insulted = 37,
-    KindWords = 38
+    KindWords = 38,
+
+    // Subterranean Pharmacological Consumables (Law I, VIII, XI)
+    HeartyDwarvenAleWarmth = 39,
+    CinderTinctureRelief = 40,
+    AlcoholHangover = 41
 }
 
 /// <summary>
@@ -147,6 +152,11 @@ public static class ThoughtDefRegistry
         StagedThoughtDefId.Slighted => new(defId, "Slighted", 0.0f, -5.0f, 20 * TicksPerDay, 10 * TicksPerDay, 10, 0.9f),
         StagedThoughtDefId.Insulted => new(defId, "Insulted", -5.0f, -15.0f, 20 * TicksPerDay, 10 * TicksPerDay, 10, 0.9f),
         StagedThoughtDefId.KindWords => new(defId, "Kind words", 5.0f, 15.0f, 20 * TicksPerDay, 10 * TicksPerDay, 10, 0.9f),
+
+        // Subterranean Pharmacological Consumables
+        StagedThoughtDefId.HeartyDwarvenAleWarmth => new(defId, "Warmth & Camaraderie", 10.0f, 5.0f, TicksPerDay / 4, TicksPerDay / 8),
+        StagedThoughtDefId.CinderTinctureRelief => new(defId, "Soothing Herbal Warmth", 6.0f, 0.0f, TicksPerDay / 6, TicksPerDay / 12),
+        StagedThoughtDefId.AlcoholHangover => new(defId, "Alcohol Hangover", -8.0f, -5.0f, TicksPerDay / 6, TicksPerDay / 12),
 
         _ => new(StagedThoughtDefId.None, "None", 0.0f, 0.0f, 0, 0)
     };

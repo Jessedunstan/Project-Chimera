@@ -9,18 +9,40 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-### [ACTIVE STRATEGIC DIRECTIVE FROM 1 - COMMANDER] -> `2 - TEST & R&D`
-- **Directive:** Purge Legacy Synthetic Labs & Establish Single-Seed Replica Engine (Seed `3249654f4f44954` / `0x03249654F4F44954`).
-- **Core Architecture Invariants:**
-  1. **Purge Synthetic Scenes:** Decommission all 22 fragmented test scenes in `src/Chimera.Presentation.Godot/Scripts/Scenes/` and 44 root `Launch_*.bat` files.
-  2. **Gates Over Guidelines:** Every recurring human correction or architectural constraint must be codified as an automated test assertion in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, NOT as loose text rules in prompt files.
-  3. **Authentic Whole-World Replication:** All future R&D testing occurs directly inside `MainWorld.cs` using `--seed 3249654f4f44954` and in-world command flags (e.g. `/test trees`, `/test magma`, `/test troglodytes`), guaranteeing 100% lighting, voxel shader, and physics parity.
-  4. **Strict Thread Decoupling:** Background worker threads (`Task.Run`) must never query Godot `Node3D` SceneTree properties (e.g. `_cameraController.HeroPosition`); all simulation queries must read unmanaged pure C# `KinematicBodyState`.
-- **Primary Launcher:** `TESTS\Launch_TestGame_Seed_3249654f4f44954.bat` (and Windows desktop shortcut `CHIMERA\TESTS\Play Test Game (Seed 3249654f4f44954).lnk`).
+*Queue Status: Idle. All active sprint hand-backs have been swept, audited, and ingested into mainline (1,046 / 1,046 tests green).*
 
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Priority H: Subterranean Cavern Flora Harvesting & Physical Alembic Brewing`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Ingested In:** Commander Autonomous Relay Checkpoint (100% Green / 1,046 Tests across all 24 projects)
+- **Summary of Verification & Breakthroughs:**
+  1. **DwarvenAlembicStation In-World Architecture (Law I, IV & VIII):** Pure C# unmanaged blittable workstation struct in `Chimera.Core.Macro.Materials` anchoring Copper Alembic Retort (`RetortX, RetortY, RetortZ`), Granite Condenser Coil (`CondenserX, CondenserY, CondenserZ`), Oak Fermentation Aging Cask (`FermentVatX, FermentVatY, FermentVatZ`), and Obsidian Runic Heat Hearth (`HearthX, HearthY, HearthZ`) into discrete shelter voxels with 0-byte steady-state GC allocation.
+  2. **Subterranean Cavern Flora & Planter Beds (Law IV, IX & XI):** Registered `MaterialId.FloraCaveWheat` (409) in `MaterialRegistry` and `VoxelColorPalette`. Constructed attached Western Brewery & Herbarium Annex in `VoxelShelterBuilder.cs` with arable mud silt beds (`MudSiltDepth.ArableSporeSoil`) populated with living `FloraPlumpHelmet` and `FloraCaveWheat` crops.
+  3. **Tactile In-World Controls & 1:1 Seed Conservation Invariant (Law VIII, IX & XI):** Left-clicking crops harvests them, stashing physical `PlumpHelmetMushroom` and `CaveWheatSheaf` items directly into `_heroBackpack`. Right-clicking Alembic components loads mash, stokes runic hearth ($10,400^\circ\text{U}$), and draws flagons of `HeartyDwarvenAle` or vials of `CinderTincture` while strictly preserving and returning crop seeds/spores 1:1.
+  4. **Hardware Eye-Verification (Law XII):** Forward+ Vulkan proof captured and eye-verified on RTX 3060 Ti ([screenshot_alembic_brewing.png](file:///c:/Users/para-/Documents/antigravity/Project%20Chimera/docs/dashboard/design_lab/testing/runic_alchemy/screenshot_alembic_brewing.png), 1,018,718 bytes), confirming first-person viewmodel, glowing purple crop beds, and live telemetry.
+  5. **100% Green Solution Tests:** 1,046 tests passing across all 24 projects in `Chimera.sln` (5 new tests in `DwarvenAlembicStationTests.cs`), 0 build errors, and 5/5 passed in `audit_tactile_and_transcript_skills.ps1`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Decommission & Purge Legacy Synthetic Labs; Enforce Single-Seed Authentic Test Engine (Seed 3249654f4f44954)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Ingested In:** Commander Autonomous Multi-Sprint Ingest Sweep (1,046 / 1,046 Tests Green)
+- **Summary of Verification & Breakthroughs:**
+  1. **Purged All 22 Legacy Scene Scripts:** Deleted all synthetic proving grounds in `src/Chimera.Presentation.Godot/Scripts/Scenes/` (including `TroglodyteProvingGround.cs` with `Math.Abs(x) == 16` synthetic box, `InfiniteSeedLabWorld.cs`, `DesignLabWorld.cs`, `FogOfWarProvingGround.cs`, etc.).
+  2. **Purged All 20 Legacy `.tscn` Files:** Cleaned `src/Chimera.Presentation.Godot/Scenes/` down to strictly canonical production scenes: `MainMenu.tscn` and `World.tscn` (`MainWorld.cs`).
+  3. **Purged Orphaned Staging Subproject:** Deleted `src/Staging/_LabPresentationSandbox/` (`Chimera.LabSandbox.csproj`, duplicate shaders, redundant scripts).
+  4. **Purged 44 Dead Root Batch Launchers:** Removed all root `Launch_DesignLab_Scenario_*.bat`, `Launch_Asset_Gallery_Viewer.bat`, etc., keeping canonical runners: `run_game.bat`, `open_editor.bat`, and `TESTS\Launch_TestGame_Seed_3249654f4f44954.bat`.
+  5. **Updated Main Engine & Protocol Router:**
+     - `GameManager.cs`: `LaunchScenario` now directly invokes `LaunchWorld` on Seed `0x03249654F4F44954` (`3249654f4f44954`).
+     - `scripts/chimera_protocol_handler.bat`: Routed all scenario launches directly to `TESTS\Launch_TestGame_Seed_3249654f4f44954.bat`.
+  6. **Automated Architectural Test Gate (Gates Over Guidelines):**
+     - Updated `src/Chimera.Tests/ContractsAndArchitectureTests.cs` with `Architecture_SyntheticProvingGrounds_AreDecommissioned_AndAuthenticSingleSeedStandardEnforced` asserting zero synthetic scenes, zero sandbox directories, presence of canonical test runner, and procedural world generation on `MainWorld.cs`.
+     - Updated Law XII and Viewmodel/Kinetic Striker tests to assert production fidelity on `VoxelWorldPresentation.cs` and `MainWorld.cs`.
+  7. **Full Solution Test Pass:** `dotnet build Chimera.sln` (0 errors), `dotnet test Chimera.sln` (100% green across all 24 projects).
+  8. **Headless Engine Verification:** Godot headless execution confirmed clean zero-crash exit on `--seed 3249654f4f44954`.
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Priority G: In-World Ore Smelting Blast Furnace & Mold Casting`

@@ -1,4 +1,5 @@
 using System;
+using Chimera.Core.Micro.Physiology;
 
 namespace Chimera.Core.Micro.Anatomy;
 
@@ -182,6 +183,40 @@ public unsafe struct PawnHealthSet
             float brainEff = GetPartEfficiency(PawnBodyPartIndex.Brain);
 
             return legsEff < 0.15f || spineEff < 0.15f || brainEff < 0.25f;
+        }
+    }
+
+    /// <summary>
+    /// Discrete 60Hz tick simulation step applying active pharmacokinetics (Cinder Tincture cellular healing & alcohol analgesia).
+    /// Pure C#, 0-byte steady-state GC allocation (Law I, Law V, Law XI).
+    /// </summary>
+    public void StepPharmacokinetics(in ColonistPharmacokineticsRecord pk, float deltaSeconds = 1.0f / 60.0f)
+    {
+        if (IsDead) return;
+
+        // 1. Analgesic Pain Dampening
+        float painDampening = pk.PainDampeningRatio;
+        if (painDampening > 0.001f)
+        {
+            // Rapidly soothes acute bodily pain
+            Pain = Math.Clamp(Pain - (painDampening * deltaSeconds * 0.50f), 0.0f, 1.0f);
+        }
+
+        // 2. Cinder Tincture Accelerated Cellular Tissue Healing
+        float healingMult = pk.CellularHealingMultiplier;
+        if (healingMult > 1.01f)
+        {
+            // Base cellular repair of 0.40 HP/sec scaled by active tincture
+            float deltaHeal = 0.40f * healingMult * deltaSeconds;
+
+            for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+            {
+                float maxHp = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i).MaxHp;
+                if (PartHealth[i] > 0.0f && PartHealth[i] < maxHp)
+                {
+                    PartHealth[i] = Math.Min(maxHp, PartHealth[i] + deltaHeal);
+                }
+            }
         }
     }
 }

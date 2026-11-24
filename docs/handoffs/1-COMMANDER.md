@@ -2,12 +2,30 @@
 Owns: src/Chimera.Core/, src/Chimera.Presentation.Godot/ (incl. MainWorld.cs), src/Chimera.Tests/, docs/MASTER_PLAN_SYNC.json. Also acts as the former "Hub": priorities, arbitration, spawning sprints.
 Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/PRD_MASTER.md, wiki/README.md, docs/CHAT_ROSTER.md, this file, then the "Stream 1" block of HANDOFF_STATE.md for history.
 
-## Status (as of 2026-11-22, verified by dotnet test Chimera.sln)
-- Tests: 100% PASSING across all 24 projects in Chimera.sln (721 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,039 verified tests.
+## Status (as of 2026-11-25, verified by dotnet test Chimera.sln)
+- Tests: 100% PASSING across all 24 projects in Chimera.sln (735 tests in Chimera.Tests, 72 in DwarfFortress.Tests, 45 in VoxelTexturing, 24 in HypergraphGenetics, 23 in AssetStudio, 21 in VoxelFracture, 18 in RimWorldPsychology, 18 in ContinuousVoxelSliders, 17 in UnifiedPhysics, 17 in ProceduralInteriors, 14 in RainWorldEcology, 11 in MacroGeometry, 10 in GranularMechanics, 9 in CavernFlora, 8 in FluvialHydrology, 8 in ThermalThermodynamics, 8 in MicroSeismicAcoustics, 6 in MinecartRail, 5 in SubterraneanFauna, 5 in FogOfWar, 5 in DualContouring, 5 in AtmosphericWeather, 4 in SynopticHistomap, 3 in GeothermalGeyser). Total: 1,051 verified tests.
 - Non-incremental build: 0 Errors across all 24 projects (`dotnet build Chimera.sln --no-incremental`).
 - Rules Diet Compliance: `AGENTS.md` is 19,947 bytes (limit 20,480 bytes) and 115 lines (limit 120 lines).
 
 ## Completed This Shift
+- **[Completed] Priority K — Subterranean Brewery Intoxication & Colonist Pharmacokinetics (Law I, IV, VIII, IX & XI):**
+  - Landed unmanaged `ColonistPharmacokineticsRecord` struct in `Chimera.Core.Micro.Physiology` (36-byte blittable struct, 0-byte steady-state GC alloc across 60Hz ticks).
+  - Implemented continuous first-order gastric absorption ODE and hepatic clearance ODE with authentic Dwarf Fortress anatomical depth (Dwarf alcohol dehydrogenase capacity is 2.5x higher than human).
+  - Modeled 5 clinical intoxication stages (`Sober`, `Tipsy`, `Inebriated`, `Stupor`, `Blackout`) with motor ataxia modifiers on locomotion, manipulation, and consciousness.
+  - Linked `HeartyDwarvenAle` to +10 (+12 for Dwarfs) "Warmth & Camaraderie" mood buff and subterranean claustrophobia / sky-deprivation suppression via `SubterraneanPsychologyEngine.ApplyPharmacologicalSuppression`.
+  - Linked `CinderTincture` to topical wound sanitization, 40% analgesic pain dampening, and +150% accelerated cellular wound healing on `PawnHealthSet.StepPharmacokinetics`.
+  - Wired First-Person tactile controls in `MainWorld.cs`: Slot 8 Right-Click quaffs ale / shares with colonist (+15 opinion); Slot 9 Right-Click applies tincture / treats wounded colonist (+20 opinion).
+  - Captured Forward+ Vulkan screenshot proof (`screenshot_pharmacokinetics.png` in `runic_alchemy` dossier) on RTX 3060 Ti.
+  - Added 5 unit tests in `ColonistPharmacokineticsTests.cs` (735 tests total in `Chimera.Tests`).
+- **[Completed] Priority H — Subterranean Cavern Flora Harvesting & Physical Alembic Brewing (Law I, IV, VIII, IX, X & XI):**
+  - Landed unmanaged `DwarvenAlembicStation` struct in `Chimera.Core.Macro.Materials` with 0-byte steady-state GC alloc across 60Hz ticks.
+  - Built physical Brewery & Flora Annex adjoining Colony Shelter with limestone floor, arable mud silt beds, and solid oak roof.
+  - Anchored physical workstation blocks: Copper Alembic Retort (`MaterialId.MetalCopper`), Granite Condenser Coil (`MaterialId.RockGranite`), Oak Fermentation Aging Cask (`MaterialId.WoodOak`), and Obsidian Runic Heat Hearth (`MaterialId.RockObsidian`).
+  - Added `MaterialId.FloraCaveWheat` (409) to `MaterialRegistry` and `VoxelColorPalette`.
+  - Implemented 4-stage subterranean flora harvesting with physical drop items: Plump Helmet mushrooms (`PlumpHelmetMushroom`) and Cave Wheat sheaves (`CaveWheatSheaf`).
+  - Implemented authentic DF brewing kinetics: fermentation into `HeartyDwarvenAle` (~10,040°U) and runic distillation into `CinderTincture` (~10,400°U) with strict 1:1 seed conservation invariant.
+  - Forward+ Vulkan screenshot proof captured (`screenshot_alembic_brewing.png` in `runic_alchemy` dossier).
+  - Added 5 unit tests in `DwarvenAlembicStationTests.cs` (728 tests total in `Chimera.Tests`).
 - **[Completed] Priority J — Cavern Layer 2 Sunken Sea Aquatic Predator AI (Giant Axolotl / Cave Olm) (Law I, IV, IX & XI):**
   - Created unmanaged `SunkenSeaAquaticPredator` struct in `Chimera.Core.Ecology` (0-byte steady-state GC alloc across 60Hz ticks).
   - Built 4-chunk segmented body chain (`SegmentedBodyChunk3D`) with anguilliform undulation and Verlet distance constraint relaxation.
@@ -52,7 +70,8 @@ Boot: AGENTS.md (read fully, sections 0, 18, 19, 20), HANDOFF_PROTOCOL.md, docs/
 - **[Completed] Priority E — Bi-directional Item Transfer & Inventory Chest Voxel Containers** (Landed in MainWorld.cs & Scenario 24 dossier)
 - **[Completed] Priority F — Physical In-World Dwarven Forge & Crafting Anvil Interaction** (Landed in MainWorld.cs & Scenario 14 proof)
 - **[Completed] Priority G — In-World Ore Smelting Blast Furnace & Mold Casting** (Landed in MainWorld.cs & Scenario 16 proof)
-- **[S = 4.35] Priority H — Subterranean Cavern Flora Harvesting & Physical Alembic Brewing:** In-world harvesting of Plump Helmet fungi and Cave Wheat crops with distillation at the Runic Alembic into Dwarven Ale and restorative tinctures.
+- **[Completed] Priority H — Subterranean Cavern Flora Harvesting & Physical Alembic Brewing** (Landed in MainWorld.cs & Runic Alchemy proof)
+- **[S = 4.30] Priority K — Subterranean Brewery Intoxication & Colonist Pharmacokinetics:** Continuous alcohol absorption, dwarven camaraderie mood buffs (+10), and restorative tincture healing kinetics.
 
 ## Inbox
 - [Processed] Continuous Voxel Sliders, Locomotion Friction & Mud Drag landed in `UnifiedHumanoidLocomotionEngine.cs` and `VoxelPathfinder.cs`.

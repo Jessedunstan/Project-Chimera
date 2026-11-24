@@ -94,6 +94,7 @@ public static class VoxelColorPalette
         Palette[(int)MaterialId.FloraVine] = new Vector3(0.22f, 0.65f, 0.42f); // Hanging sky roots & climbing vines
         Palette[(int)MaterialId.Bone] = new Vector3(0.92f, 0.90f, 0.82f); // Ivory bone
         Palette[(int)MaterialId.FloraPlumpHelmet] = new Vector3(0.52f, 0.16f, 0.58f); // Deep rich Dwarf Fortress purple plump helmet mushroom
+        Palette[(int)MaterialId.FloraCaveWheat] = new Vector3(0.85f, 0.72f, 0.32f); // Golden amber Dwarf Fortress subterranean cave wheat
         Palette[(int)MaterialId.WoodTowerCap] = new Vector3(0.88f, 0.85f, 0.78f); // Pale ivory-white DF Tower Cap fungal wood
         Palette[(int)MaterialId.FloraSporeCap] = new Vector3(0.12f, 0.75f, 0.65f); // Deep bioluminescent cyan-teal DF spore cap
         Palette[(int)MaterialId.FloraBioluminescentFungus] = new Vector3(0.20f, 0.85f, 0.40f); // Vivid emerald-cyan bioluminescent shelf fungus
