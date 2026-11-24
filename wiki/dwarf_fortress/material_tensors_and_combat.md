@@ -164,3 +164,37 @@ In Project Chimera, materials and strikers scale dynamically via continuous `Sli
 - `StrikerDragMultiplier` ($531$): Modulates aerodynamic ballistic drag ($0.2\times$ to $3.0\times$).
 - `ShrapnelDispersionMultiplier` ($532$): Modulates shrapnel fragmentation energy and speed ($0.2\times$ to $3.0\times$).
 - `MaterialMetalTensileMultiplier` ($504$): Modulates metal tensile and shear strength by $0.5\times$ to $1.5\times$.
+
+---
+
+## 7. Structural Timber Framing & Stone Arch Masonry (`StructuralTimberFramingEngine.cs`)
+
+Located in [`src/Chimera.Core/Construction/`](../../src/Chimera.Core/Construction/):
+- **Law IV & V Voxel Primacy:** Load-bearing members exist as authentic discrete voxels in `VoxelWorld` (Oak Wood `MaterialId.WoodOak`, Granite `MaterialId.RockGranite`, Limestone `MaterialId.RockLimestone`).
+- **Cantilever Beam Bending Mechanics:**
+  Maximum flexural bending moment for a horizontal beam extending from a column support:
+  $$M_{\max} = \frac{w L^2}{2} + P L$$
+  Where $w$ is self-weight per meter ($\rho A g$), $L$ is cantilever span length, and $P$ is concentrated vertical load.
+- **Diagonal Knee-Brace Moment Reduction:**
+  Integrating a $45^\circ$ diagonal knee brace effectively halves the unsupported cantilever span ($L_{\text{eff}} = \frac{L}{2}$), reducing peak bending moment by $50\%\text{ to }75\%$:
+  $$M_{\text{braced}} \le \frac{w (L/2)^2}{2} = \frac{M_{\max}}{4}$$
+  Directing vertical loads into compressive thrust along the brace axis ($F_c = \frac{P}{\sin 45^\circ}$).
+- **Granite Voussoir Arch & Keystone Thrust:**
+  A semicircular voussoir arch transforms vertical ceiling overburden into purely compressive lateral thrust lines along the parabolic catenary curve:
+  $$H = \frac{w L^2}{8 r}$$
+  Where $H$ is horizontal thrust at the abutments and $r$ is arch rise. At the central keystone voussoir, bending moment drops to **$0\text{ N}\cdot\text{m}$**, eliminating tensile stress and preventing cavern roof collapses.
+
+---
+
+## 8. Structural Crack Lattice Propagation & Griffith Energy Release (`StructuralCrackPropagationEngine.cs`)
+
+Located in [`src/Staging/StructuralCrackPropagation/`](../../src/Staging/StructuralCrackPropagation/):
+- **Griffith Energy Release Criterion:** Crack propagation occurs when the strain energy release rate $G$ exceeds critical fracture energy $G_c$:
+  $$G = \frac{\sigma^2 \pi a}{E} \ge G_c$$
+  Where $\sigma$ is applied tensile/shear stress, $a$ is half-crack length, $E$ is Young's modulus, and $G_c$ is critical energy release rate ($J/\text{m}^2$).
+- **Stress Intensity Factor ($K_I$):**
+  $$K_I = Y \sigma \sqrt{\pi a} \ge K_{Ic}$$
+  Where $Y$ is geometric boundary factor and $K_{Ic}$ is plane-strain fracture toughness.
+- **Lattice Graph Micro-Cracks:**
+  Tracks interconnected unmanaged crack nodes across discrete voxel faces. High overburden stress or kinetic strikes initiate micro-cracks ($a \approx 0.05\text{ m}$), which dynamically propagate along material grain orientations and grain boundaries until coalescing into macro-fracture faults and trigger catastrophic structural cave-ins.
+

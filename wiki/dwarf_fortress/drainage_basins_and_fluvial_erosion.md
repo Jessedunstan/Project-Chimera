@@ -47,3 +47,22 @@ where $E_{\text{rate}}$ is modulated by `FluvialErosionRateSliderId`. This formu
 |---|---|---|---|
 | `529` | `FluvialErosionRateSliderId` | `0.1x .. 5.0x` | Multiplier on bedrock incision speed, deepening canyons over geological time. |
 | `530` | `DrainageBasinThresholdSliderId` | `0.2x .. 2.0x` | Upstream catchment area needed before a trickle becomes a formal river channel. |
+
+---
+
+## 4. Fluid Slurry Alluvial Fan Erosion & Sediment Transport (`FluidSlurryErosionEngine.cs`)
+
+Located in [`src/Staging/FluidSlurryErosion/`](../../src/Staging/FluidSlurryErosion/):
+- **Shields Parameter & Incipient Motion:** Sediment entrainment threshold governed by dimensionless bed shear stress:
+  $$\theta = \frac{\tau_b}{(\rho_s - \rho_w) g D_p}$$
+  Where $\tau_b = \rho_w g R S$ is bottom shear stress, $\rho_s$ is sediment particle density ($2650\text{ kg/m}^3$), $\rho_w$ is fluid density ($1000\text{ kg/m}^3$), and $D_p$ is mean grain diameter ($0.002\text{ m}$).
+- **Erosion & Deposition Mass Exchange:**
+  - When $\theta > \theta_c$ (critical Shields value $\approx 0.045$), bedrock and soil voxels scour into fluid slurry:
+    $$\Delta m_{\text{erode}} = k_e (\theta - \theta_c)^{1.5} \Delta t$$
+  - When $\theta < \theta_c$, suspended sediment settles into alluvial fan silt layers:
+    $$\Delta m_{\text{deposit}} = w_s C_{\text{sed}} \Delta t$$
+    Where $w_s$ is settling velocity derived from Stokes' law and $C_{\text{sed}}$ is local sediment concentration.
+- **Rouse Concentration Profile:** Vertical concentration gradient across subterranean channels:
+  $$\frac{C(y)}{C_a} = \left(\frac{h - y}{y} \frac{a}{h - a}\right)^Z, \quad Z = \frac{w_s}{\kappa u_*}$$
+- **Authentic Alluvial Fan Formation:** Slurry spilling from steep cavern pipes into wide chambers decelerates rapidly ($S \downarrow, \theta < \theta_c$), depositing cone-shaped alluvial fans of arable `SoilSilt` for mushroom farming.
+

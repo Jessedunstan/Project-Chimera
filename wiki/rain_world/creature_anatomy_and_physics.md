@@ -143,3 +143,21 @@ How does a collection of 2 or 3 circles look like a continuous, organic reptilia
 | **Wall Climbing** | 2D tile surface grip | 3D multi-face normal alignment & gravity cancellation |
 | **Visual Geometry** | 2D `TriangleMesh` ribbon strip | **Phase 1:** Multi-part cubic voxel compound blocks.<br>**Phase 2:** Procedural 3D tube mesh skinned over 3D Verlet spine |
 | **Coloring / Shading** | 2D 32-color texture palette | Continuous 3D material sampling (`VoxelChromaticCamouflageEngine`) & Godot 4 shaders |
+
+---
+
+## 8. Subterranean Cavern Lizards & Verlet Drag Kinematics (`CavernLizardEcologyEngine.cs`)
+
+Located in [`src/Chimera.Core/Ecology/`](../../src/Chimera.Core/Ecology/):
+- **Unmanaged Blittable Morphology:** `CavernLizardState` is a 64-byte unmanaged struct (`LayoutKind.Sequential, Pack = 4`) holding spatial transforms, velocity vectors, target vectors, bite timers, and physical state flags.
+- **Trophic Hierarchy & Species Specialization:**
+  - **Red Apex Lizard:** Cavern Layer 2 apex predator ($1250\text{ N}$ bite force, $4.8\text{ m/s}$ sprint speed). Aggressively hunts troglodytes and pink lizards; clamps jaws and drags carcass backward.
+  - **Pink Climber Lizard:** Cavern Layer 1 wall-scaling stalker ($180\text{ N}$ bite force, $6.2\text{ m/s}$ vertical climb speed). Scales vertical granite and limestone cavern walls to ambush prey from high ceilings.
+  - **Green Armored Lizard:** Cavern Layer 1 heavy tank ($850\text{ N}$ bite force, heavy armored skull deflection). Immune to frontal bites; vulnerable from rear flank.
+- **Stiff Verlet Distance Constraint Carcass Drag:**
+  When a lizard bites and kills prey, prey entity coordinates are coupled to the predator jaws via unmanaged distance relaxation:
+  $$\Delta \vec{X} = (\vec{X}_{\text{prey}} - \vec{X}_{\text{jaws}}), \quad d = |\Delta \vec{X}|$$
+  $$\vec{X}_{\text{prey}} \leftarrow \vec{X}_{\text{jaws}} + \frac{\Delta \vec{X}}{d} \cdot L_{\text{tether}} \quad \text{for } d > L_{\text{tether}}$$
+  Eliminates spring oscillation rubber-banding and models genuine mass friction during backward carcass dragging.
+- **0-Byte Steady-State GC Allocation:** Discrete 60Hz tick evaluation operates entirely over stack spans and unmanaged pointer buffers with zero allocations.
+

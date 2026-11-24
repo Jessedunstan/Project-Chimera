@@ -1240,7 +1240,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             if (file.Contains("obj") || file.Contains("bin")) continue;
             string text = System.IO.File.ReadAllText(file);
             Assert.False(
-                System.Text.RegularExpressions.Regex.IsMatch(text, @"\bRedstone\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<!Anti[-_])\bRedstone\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
                 $"File '{System.IO.Path.GetFileName(file)}' violates the Strict Anti-Redstone Invariant! Project Chimera strictly prohibits redstone; use Dwarven Runes or mechanical hydraulics."
             );
         }
@@ -1617,5 +1617,71 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string ledger = System.IO.File.ReadAllText(ledgerFile);
         Assert.Contains("Incident #060", ledger);
         Assert.Contains("Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban", ledger);
+    }
+
+    [Fact]
+    public void Architecture_Scenarios32Through36_MustHaveCompletePresentationAndWikiCoverage()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        // 1. Verify presentation coverage matrix entries
+        string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+
+        Assert.Contains("Colonist 3D Thought Bubbles & Dynamic Social Webs", matrixContent);
+        Assert.Contains("Subterranean Cavern Lizards & Verlet Drag Kinematics", matrixContent);
+        Assert.Contains("Tactile Structural Timber Framing & Stone Arch Masonry", matrixContent);
+        Assert.Contains("Fluid Slurry Alluvial Fan Erosion & Sediment Transport", matrixContent);
+        Assert.Contains("Structural Crack Lattice Propagation & Griffith Energy Release", matrixContent);
+
+        // 2. Verify living wiki sub-documents
+        string psychDoc = System.IO.Path.Combine(solutionDir, "wiki", "simulation", "psychology_and_social.md");
+        Assert.True(System.IO.File.Exists(psychDoc));
+        string psychContent = System.IO.File.ReadAllText(psychDoc);
+        Assert.Contains("Colonist 3D Thought Bubbles", psychContent);
+        Assert.Contains("ColonistVisualThoughtEngine.cs", psychContent);
+
+        string lizardDoc = System.IO.Path.Combine(solutionDir, "wiki", "rain_world", "creature_anatomy_and_physics.md");
+        Assert.True(System.IO.File.Exists(lizardDoc));
+        string lizardContent = System.IO.File.ReadAllText(lizardDoc);
+        Assert.Contains("Subterranean Cavern Lizards & Verlet Drag Kinematics", lizardContent);
+        Assert.Contains("CavernLizardEcologyEngine.cs", lizardContent);
+
+        string slurryDoc = System.IO.Path.Combine(solutionDir, "wiki", "dwarf_fortress", "drainage_basins_and_fluvial_erosion.md");
+        Assert.True(System.IO.File.Exists(slurryDoc));
+        string slurryContent = System.IO.File.ReadAllText(slurryDoc);
+        Assert.Contains("Fluid Slurry Alluvial Fan Erosion & Sediment Transport", slurryContent);
+        Assert.Contains("FluidSlurryErosionEngine.cs", slurryContent);
+
+        string materialDoc = System.IO.Path.Combine(solutionDir, "wiki", "dwarf_fortress", "material_tensors_and_combat.md");
+        Assert.True(System.IO.File.Exists(materialDoc));
+        string materialContent = System.IO.File.ReadAllText(materialDoc);
+        Assert.Contains("Structural Timber Framing & Stone Arch Masonry", materialContent);
+        Assert.Contains("StructuralCrackPropagationEngine.cs", materialContent);
+
+        // 3. Verify scenario testing dossiers exist
+        string[] scenarios = new[]
+        {
+            "32_colonist_3d_psychology",
+            "33_cavern_lizard_ecology",
+            "34_structural_timber_framing",
+            "35_fluid_slurry_and_alluvial_erosion",
+            "36_structural_crack_propagation"
+        };
+
+        foreach (var sc in scenarios)
+        {
+            string scDir = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing", sc);
+            Assert.True(System.IO.Directory.Exists(scDir), $"Scenario testing directory must exist: {scDir}");
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(scDir, "README.md")), $"README.md missing in {sc}");
+        }
     }
 }

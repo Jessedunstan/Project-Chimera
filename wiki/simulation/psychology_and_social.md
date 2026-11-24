@@ -126,3 +126,20 @@ Located in [`src/Staging/RimWorldPsychology/Storyteller/`](../../src/Staging/Rim
 - **Raid Points & Colony Wealth Scaling:**
   $$\text{Points} = (\text{PawnCount} \times 40 + \text{ColonyWealth} \times 0.005) \times \text{Difficulty} \times \text{MoodSympathyDampener}$$
 - **Psychological Sympathy Dampening:** When colony average mood falls below $0.25$, storyteller scales down threat points by up to $50\%$ and suppresses lethal crises to avoid cascading colony doom.
+
+---
+
+## 8. Colonist 3D Thought Bubbles & Dynamic Social Webs (`ColonistVisualThoughtEngine.cs`)
+
+Located in [`src/Chimera.Core/Micro/Mental/`](../../src/Chimera.Core/Micro/Mental/):
+- **3D World-Space Head Anchoring:** Blittable unmanaged struct `ColonistVisualThoughtState` (40 bytes) tracks real-time spatial head coordinates:
+  $$\vec{X}_{\text{anchor}} = \vec{X}_{\text{pawn}} + (0, 2.2, 0)$$
+- **Continuous Need Tracking:** Monitors physiological and psychological needs across 60Hz discrete ticks:
+  - `FoodSaturation` $[0.0, 1.0]$: Depletes at $1.2 \times 10^{-5}/\text{tick}$; triggers starvation penalties when $< 0.15$.
+  - `RestEnergy` $[0.0, 1.0]$: Recovers during bed sleep; depletes during physical labor and mining.
+  - `JoyLevel` $[0.0, 1.0]$: Driven by musical performance, dwarven ale consumption, and social recreation.
+  - `AcuteClaustrophobiaSeverity` $[0.0, 1.0]$: Applied to humans/elves in low ceilings ($\le 2$ voxels); dwarfs are immune in vaulted caverns.
+- **Bilateral Social Opinion Matrix:** Pairwise opinion offsets $[-100.0, +100.0]$ dynamically adjusted by shared labor, deep conversations, dining together, or insult confrontations.
+- **Staged Mental Break Cascades:** Minor (Sad Wander, Hide in Room), Major (Food Binge, Tantrum smashing furniture), Extreme (Berserk assault, Catatonic collapse).
+- **0-Byte Steady-State GC Alloc:** All visual thought records, bubble durations, and reticle look-at vectors evaluated in unmanaged memory without heap churn.
+
