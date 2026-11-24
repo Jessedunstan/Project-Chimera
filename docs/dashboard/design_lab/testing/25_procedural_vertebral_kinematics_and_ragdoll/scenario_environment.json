@@ -1,0 +1,21 @@
+{
+  "scenario_id": "25_procedural_vertebral_kinematics_and_ragdoll",
+  "title": "Procedural Vertebral Spine & Active Kinematic Ragdoll Locomotion",
+  "world_seed": 4608385116701242168,
+  "chunk_coords": [4, -3],
+  "camera": {
+    "position": [79.0, 42.0, -41.0],
+    "pitch": -12.0,
+    "yaw": 120.0
+  },
+  "subsystems": [
+    "VertebralSpineKinematicEngine",
+    "UnifiedPhysics",
+    "AabbVoxelCollider"
+  ],
+  "invariants": {
+    "zero_steady_state_alloc": true,
+    "two_bone_ik_analytical": true,
+    "active_balance_pd_stable": true
+  }
+}
