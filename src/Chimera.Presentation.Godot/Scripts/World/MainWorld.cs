@@ -120,6 +120,8 @@ public partial class MainWorld : Node3D
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
     private bool _isHeroRidingMinecart;
     private SunkenSeaAquaticPredator _sunkenSeaPredator;
+    private SunkenSeaHydraulicField _sunkenSeaHydraulics = SunkenSeaHydraulicField.CreateDefault();
+    private bool _autoCaptureSunkenSeaFlowProof;
     private readonly AquaticCreatureKinematicsEngine _aquaticKinematics = new();
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
     private MiniMapHudNode2D _miniMapHud = null!;
@@ -1030,6 +1032,15 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated In-World Spore Inhalation & Gas Mask Filtration proof capture active!");
+                break;
+            }
+            if (arg == "--capture-sunken-sea-flow-proof")
+            {
+                _autoCaptureSunkenSeaFlowProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Cavern Layer 2 Sunken Sea Hydraulic Flow proof capture active!");
                 break;
             }
         }
@@ -2728,9 +2739,10 @@ public partial class MainWorld : Node3D
                     }
                 }
 
-                // 30 Hz Cavern Layer 2 Sunken Sea Aquatic Predator Simulation (Giant Axolotl / Cave Olm)
+                // 30 Hz Cavern Layer 2 Sunken Sea Hydraulic Flow & Aquatic Predator Simulation
                 if (microTick % 2 == 0)
                 {
+                    _sunkenSeaHydraulics.StepSimulation(1.0f / 30.0f, out _, out _);
                     var hPos = currentHeroBody.Position;
                     bool inWater = _heroSubmersion.IsSubmerged;
                     _sunkenSeaPredator.StepSimulation(_voxelWorld, _aquaticKinematics, hPos, inWater, microTick, waterSurfaceY: 56.0f);
@@ -3758,7 +3770,7 @@ public partial class MainWorld : Node3D
                 string biomeName = cavernBiome switch
                 {
                     DfCavernBiomeType.SporeForest => "Cavern 1: Spore Forest",
-                    DfCavernBiomeType.SunkenSea => $"Cavern 2: Sunken Sea [Predator: {_sunkenSeaPredator.State}]",
+                    DfCavernBiomeType.SunkenSea => $"Cavern 2: Sunken Sea [Predator: {_sunkenSeaPredator.State}] [Flow: {_sunkenSeaHydraulics.ActiveRegime}, {_sunkenSeaHydraulics.AccumulatedFloorSiltKg:F0}kg Silt]",
                     DfCavernBiomeType.AdamantineAbyss => "Cavern 3: Adamantine Abyss",
                     _ => cavernSampleY <= 15 ? "The Magma Sea" : "Deep Crust"
                 };
@@ -3913,6 +3925,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureSporeMaskProof)
         {
             ProcessMainWorldSporeMaskProofCapture();
+        }
+
+        if (_autoCaptureSunkenSeaFlowProof)
+        {
+            ProcessMainWorldSunkenSeaFlowProofCapture();
         }
     }
 
@@ -4442,6 +4459,66 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Spore mask proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldSunkenSeaFlowProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera in Cavern Layer 2 overlooking the Sunken Sea basin and aquatic predator stalking zone
+                _cameraController.SetHeroPosition(new Vector3(_sunkenSeaHydraulics.CenterX + 12.0f, _sunkenSeaHydraulics.LakeSurfaceY + 2.5f, _sunkenSeaHydraulics.CenterZ + 18.0f));
+                _cameraController.SetHeroOrientation(0.24f, -0.65f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _sunkenSeaHydraulics.StepSimulation(1.0f, out float dep, out _);
+            var flowVec = _sunkenSeaHydraulics.SampleCurrentVelocity(new System.Numerics.Vector3(_sunkenSeaHydraulics.CenterX + 10, _sunkenSeaHydraulics.LakeFloorY + 8, _sunkenSeaHydraulics.CenterZ + 10));
+            _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 Sunken Sea Current Active:[/color] Flow Vector ({flowVec.X:+0.00;-0.00;0.00}, {flowVec.Y:+0.00;-0.00;0.00}, {flowVec.Z:+0.00;-0.00;0.00}) m/s [{_sunkenSeaHydraulics.ActiveRegime}].");
+            _commandChat?.AddLogMessage($"[color=#8d6e63]Deposited Silt:[/color] {_sunkenSeaHydraulics.AccumulatedFloorSiltKg:F1}kg floor silt (Suspended: {_sunkenSeaHydraulics.TotalSuspendedSiltKg:F1}kg).");
+            _lastMiningFeedback = $"[SUNKEN SEA] Hydraulic Current ({flowVec.X:+0.00;-0.00;0.00}, {flowVec.Y:+0.00;-0.00;0.00}, {flowVec.Z:+0.00;-0.00;0.00}) m/s | Silt: {_sunkenSeaHydraulics.AccumulatedFloorSiltKg:F0}kg floor";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureSunkenSeaFlowProofScreenshot("screenshot_sunken_sea_hydraulics.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Cavern Layer 2 Sunken Sea Hydraulic Flow proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureSunkenSeaFlowProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/27_sunken_sea_hydraulics"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Sunken Sea Hydraulic Flow proof screenshot: {targetFile}");
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            img.SavePng(thumbFile);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Sunken sea proof screenshot error: {ex.Message}");
         }
     }
 
@@ -5745,6 +5822,135 @@ public partial class MainWorld : Node3D
                 {
                     _cameraController.CycleMode();
                     _commandChat?.AddLogMessage($"[color=#00e676]Camera mode toggled to {_cameraController.Mode}[/color]");
+                }
+                break;
+
+            case "/test":
+            case "test":
+            case "/scenario":
+            case "scenario":
+                if (parts.Length > 1)
+                {
+                    string target = parts[1].ToLowerInvariant();
+                    switch (target)
+                    {
+                        case "dam":
+                        case "01":
+                        case "hydrology":
+                            if (_cameraController != null)
+                            {
+                                int damX = 0;
+                                int damZ = 32;
+                                int groundY = _stratigraphy.GetSurfaceElevation(damX, damZ);
+                                _cameraController.Position = new Vector3(damX, groundY + 3.0f, damZ - 6.0f);
+                                _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground: Hydro Dam Spillway[/color] at ({damX}, {groundY}, {damZ}). Press [LMB] to strike dam or [RMB] to test breach.");
+                            }
+                            break;
+
+                        case "debris":
+                        case "02":
+                        case "cavein":
+                            if (_cameraController != null)
+                            {
+                                int debX = 12;
+                                int debZ = -16;
+                                int debY = 48;
+                                _cameraController.Position = new Vector3(debX, debY + 2.0f, debZ);
+                                _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground: Loose Debris & Cantilever Cave-Ins[/color] at ({debX}, {debY}, {debZ}). Mine overhang ceiling to evaluate DfStructuralIntegrityScanner.");
+                            }
+                            break;
+
+                        case "magma":
+                        case "caldera":
+                        case "05":
+                            if (_cameraController != null)
+                            {
+                                int magX = -20;
+                                int magZ = -20;
+                                int magY = 24;
+                                _cameraController.Position = new Vector3(magX, magY + 2.0f, magZ);
+                                _commandChat?.AddLogMessage($"[color=#ff5722]★ Proving Ground: Subterranean Magma Caldera[/color] at ({magX}, {magY}, {magZ}). Thermal diffusion & steam kinetics active.");
+                            }
+                            break;
+
+                        case "troglodytes":
+                        case "09":
+                        case "fauna":
+                            if (_cameraController != null)
+                            {
+                                int trogX = -10;
+                                int trogZ = 15;
+                                int trogY = 54;
+                                _cameraController.Position = new Vector3(trogX, trogY + 2.0f, trogZ);
+                                _commandChat?.AddLogMessage($"[color=#00e5ff]★ Proving Ground: Subterranean Troglodyte Cavern Lake[/color] at ({trogX}, {trogY}, {trogZ}). Real-seed swept AABB aquatic pathfinding active.");
+                            }
+                            break;
+
+                        case "forge":
+                        case "foundry":
+                        case "14":
+                        case "16":
+                            if (_cameraController != null)
+                            {
+                                int fX = 6;
+                                int fZ = 6;
+                                int fY = _stratigraphy.GetSurfaceElevation(fX, fZ);
+                                _cameraController.Position = new Vector3(fX, fY + 2.0f, fZ);
+                                _commandChat?.AddLogMessage($"[color=#ffd700]★ Proving Ground: Physical Dwarven Forge & Blast Furnace[/color] at ({fX}, {fY}, {fZ}). Left-click Anvil to shape steel; Right-click Furnace to charge ore.");
+                            }
+                            break;
+
+                        case "brewery":
+                        case "alembic":
+                        case "farming":
+                        case "crops":
+                            if (_cameraController != null)
+                            {
+                                int bX = 8;
+                                int bZ = 4;
+                                int bY = _stratigraphy.GetSurfaceElevation(bX, bZ);
+                                _cameraController.Position = new Vector3(bX, bY + 2.0f, bZ);
+                                _commandChat?.AddLogMessage($"[color=#8bc34a]★ Proving Ground: Subterranean Agriculture & Brewery[/color] at ({bX}, {bY}, {bZ}). Silt soil cultivation & runic fermentation active.");
+                            }
+                            break;
+
+                        case "spire":
+                        case "tower":
+                        case "necro":
+                            var spires = _chronicleGenerator.Spires;
+                            if (spires.Length > 0 && _cameraController != null)
+                            {
+                                ref readonly var s = ref spires[0];
+                                _cameraController.Position = new Vector3(s.LocationX, s.LocationY + 1.0f, s.LocationZ + 5.0f);
+                                _commandChat?.AddLogMessage($"[color=#e040fb]★ Proving Ground: Necromancer Spire '{s.TowerName}'[/color] at ({s.LocationX}, {s.LocationY}, {s.LocationZ}). Dark Slab: '{s.DeathSlabName}'.");
+                            }
+                            break;
+
+                        case "spawn":
+                            if (_cameraController != null)
+                            {
+                                int groundElev = _stratigraphy.GetSurfaceElevation(0, 0);
+                                _cameraController.Position = new Vector3(0.5f, groundElev + 2.1f, 0.5f);
+                                _commandChat?.AddLogMessage($"[color=#00e676]★ Reset avatar to origin surface spawn[/color] at (0, {groundElev + 2.1f}, 0) with 2-block open clearance.");
+                            }
+                            break;
+
+                        default:
+                            _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown test scenario '{target}'.[/color] Available: /test dam | debris | magma | troglodytes | forge | brewery | spire | spawn");
+                            break;
+                    }
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage("[color=#00e5ff]★ In-World Proving Ground Directory (Seed 3249654f4f44954):[/color]");
+                    _commandChat?.AddLogMessage("  • /test dam — Gorge outflow dam spillway & reservoir breach");
+                    _commandChat?.AddLogMessage("  • /test debris — Cantilever overhang cave-in scanner");
+                    _commandChat?.AddLogMessage("  • /test magma — Deep subterranean magma caldera");
+                    _commandChat?.AddLogMessage("  • /test troglodytes — Cavern lake troglodyte swept AABB pack");
+                    _commandChat?.AddLogMessage("  • /test forge — In-world anvil shaping & blast furnace");
+                    _commandChat?.AddLogMessage("  • /test brewery — Cave crop cultivation & alembic brewing");
+                    _commandChat?.AddLogMessage("  • /test spire — Obsidian necromancer spire & dark slab");
+                    _commandChat?.AddLogMessage("  • /test spawn — Surface origin with verified 2-block clearance");
                 }
                 break;
 

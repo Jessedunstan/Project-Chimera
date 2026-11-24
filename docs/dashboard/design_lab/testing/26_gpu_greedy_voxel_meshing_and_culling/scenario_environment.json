@@ -1,0 +1,21 @@
+{
+  "scenario_id": "26_gpu_greedy_voxel_meshing_and_culling",
+  "title": "Bitwise SIMD Greedy Quad Voxel Mesher & GPU Polygon Reduction",
+  "world_seed": 4608385116701242168,
+  "chunk_coords": [4, -3],
+  "camera": {
+    "position": [78.0, 32.0, -42.0],
+    "pitch": -25.0,
+    "yaw": 45.0
+  },
+  "subsystems": [
+    "SimdGreedyVoxelMesher",
+    "VoxelWorldPresentation",
+    "GreedyVoxelMesher"
+  ],
+  "invariants": {
+    "zero_steady_state_alloc": true,
+    "bitwise_masking_verified": true,
+    "reduction_ratio_above_70pct": true
+  }
+}

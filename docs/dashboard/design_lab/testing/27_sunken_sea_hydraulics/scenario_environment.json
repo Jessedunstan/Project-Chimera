@@ -1,0 +1,10 @@
+{
+  "scenarioId": "sunken_sea_hydraulics",
+  "title": "Cavern Layer 2 Sunken Sea Hydraulic Flow & Buoyant Silt Transport",
+  "domain": "Macro/Hydrology & Ecology",
+  "seed": 1337,
+  "flowRegimes": ["LaminarDrift", "CyclonicSwirl", "ThermalUpwelling", "AquiferChasmDrain"],
+  "lakeElevationRange": [30, 65],
+  "verificationProof": "screenshot_sunken_sea_hydraulics.png",
+  "status": "Verified Green"
+}

@@ -71,6 +71,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.AcousticWav
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.ProceduralKinematics", "src\Staging\ProceduralKinematics\Chimera.Staging.ProceduralKinematics.csproj", "{D271416E-2F87-4C16-BEAB-DA542E46E919}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.GpuVoxelPipeline", "src\Staging\GpuVoxelPipeline\Chimera.Staging.GpuVoxelPipeline.csproj", "{77D84D13-8553-4E6A-812D-9C910D7DA4B0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -200,6 +202,10 @@ Global
 		{D271416E-2F87-4C16-BEAB-DA542E46E919}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D271416E-2F87-4C16-BEAB-DA542E46E919}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D271416E-2F87-4C16-BEAB-DA542E46E919}.Release|Any CPU.Build.0 = Release|Any CPU
+		{77D84D13-8553-4E6A-812D-9C910D7DA4B0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{77D84D13-8553-4E6A-812D-9C910D7DA4B0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{77D84D13-8553-4E6A-812D-9C910D7DA4B0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{77D84D13-8553-4E6A-812D-9C910D7DA4B0}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F2D182FC-9367-4DD1-936B-9E007D67BE57} = {903728D5-C415-4663-8C57-4A5B73A71836}
@@ -233,5 +239,6 @@ Global
 		{19E0EC9A-4FB9-42B3-B5B5-348585BEA966} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{FE805C58-7B03-42C5-8BCD-1CD173147713} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{D271416E-2F87-4C16-BEAB-DA542E46E919} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{77D84D13-8553-4E6A-812D-9C910D7DA4B0} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 	EndGlobalSection
 EndGlobal
