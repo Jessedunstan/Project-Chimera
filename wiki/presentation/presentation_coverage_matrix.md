@@ -26,7 +26,7 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 28
+    "🟢 Fully Rendered & Verified" : 32
     "🟡 Core Ready (Presentation Hook In Flight)" : 0
     "⚪ Simulation Staged / Planned" : 2
 ```
@@ -82,6 +82,10 @@ pie title Presentation Actualization Status
 | **Bronze Runic Alembic Distillation Workstation** | `DwarvenAlembicStation.cs`, `SimItemInstanceRecord.cs` | `MainWorld.cs`, `DwarvenAlembicPresenter.cs` | 🟢 Fully Rendered | Dual-retort bronze workstation (`MetalBronze`) and west-wing copper boiler (`MetalCopper`). Live in-world distillation of Plump Helmet wine into Cinder Tincture and Cave Wheat into Berserker Draught; left-click crop harvesting spawns physical in-world item drops with mass and quality. |
 | **Respiratory Spore Inhalation & Gas Mask Filtration** | `SubterraneanSporeInhalationEngine.cs`, `ColonistRespiratoryState.cs` | `MainWorld.cs`, `ColonistHudNode2D.cs` | 🟢 Fully Rendered | 60Hz evaluation of airborne fungal spore density across Cavern Layer 1; models lung accumulation, bronchospasm cough audio, and 95% particulate filtration via equipped Dwarven Gas Mask. |
 | **Deterministic Headless Proof Harvester & Watchdog** | `scripts/capture_scene_proof.ps1` | `MainWorld.SafeQuitAutomatedCapture`, `World.tscn` | 🟢 Fully Rendered | Automated 1080p GPU framebuffer visual proof harvester with asynchronous file logging, watchdog timer kill, SAPI COM thread teardown rescue, and PNG magic byte validation. |
+| **Geothermal Thermocouple Magma Energy Grid** | `GeothermalThermocoupleEngine.cs`, `GeothermalThermocoupleState` | `MainWorld.cs` (Anchor at magma edge, Seebeck telemetry, grid torque) | 🟢 Fully Rendered | Blittable 52-byte unmanaged struct converting geothermal temperature gradients ($\Delta T = T_{\text{hot}} - T_{\text{cold}}$) into mechanical/runic torque via Seebeck coefficient ($\alpha = 420\,\mu\text{V/K}$) and Carnot efficiency $\eta = 1 - \frac{T_c}{T_h}$; continuous power injection into `DfMechanicalPowerGrid`. |
+| **Dwarven Hunting Crossbow & Ballistic Bolt Flight** | `CrossbowBallisticEngine.cs`, `CrossbowBoltState`, `DwarvenCrossbowDeviceState` | `MainWorld.cs` (First-person viewmodel, bolt flight vector, rock embedding) | 🟢 Fully Rendered | Pure C# unmanaged blittable structs simulating high-speed flight ($78\text{ m/s}$), continuous quadratic aerodynamic drag ($F_{\text{drag}} = \frac{1}{2}\rho v^2 C_d A$), gravity drop, swept continuous raycasting, rock face embedding, and kinetic impact sound. |
+| **Subterranean Aquifer Sluice Gate & Inverted Siphon Air-Trap** | `AquiferDrainageEngine.cs`, `SluiceGateDeviceState`, `InvertedSiphonAirTrapState` | `MainWorld.cs` (`TriggerSluiceGateInteraction`, `_targetedBlockTelemetry`), `VoxelShelterBuilder.cs` (West Drainage Flume & Inverted U-bend Hood) | 🟢 Fully Rendered | Torricelli orifice discharge ($Q = C_d A \sqrt{2 g \Delta h}$), 0-byte steady-state GC alloc, solid granite sump basin, bronze sluice gate toggle on right-click, and hydrostatic diving-bell siphon air-trap (DF Law XI). |
+| **Colonist 3D Thought Bubbles & Dynamic Social Webs** | `ColonistVisualThoughtEngine.cs`, `ColonistVisualThoughtState`, `SocialInteractionEvent` | `MainWorld.cs` (3D head-anchor tracking, reticle telemetry, `--capture-colonist-thought-proof`), `ColonistHudNode2D.cs` | 🟢 Fully Rendered | RimWorld micro-psychology anchored to 3D world space (`HeadAnchorPosition`); continuous need tracking (`FoodSaturation`, `RestEnergy`, `JoyLevel`, `AcuteClaustrophobiaSeverity`), bilateral opinion web, staged mental break cascades, and 0-byte steady-state GC alloc across 60Hz discrete ticks. |
 
 ---
 

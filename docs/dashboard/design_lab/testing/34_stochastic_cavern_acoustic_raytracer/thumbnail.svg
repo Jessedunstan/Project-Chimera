@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0f18" />
+      <stop offset="100%" stop-color="#182338" />
+    </linearGradient>
+    <radialGradient id="soundGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0.0" />
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)" />
+  <!-- Cavern Wall Boundary -->
+  <circle cx="320" cy="180" r="140" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6,4" />
+  <!-- Sound Source -->
+  <circle cx="440" cy="180" r="14" fill="url(#soundGlow)" />
+  <circle cx="440" cy="180" r="6" fill="#38bdf8" />
+  <!-- Listener Head -->
+  <circle cx="240" cy="180" r="16" fill="#1e293b" stroke="#e2e8f0" stroke-width="2" />
+  <!-- Left/Right Ears -->
+  <ellipse cx="240" cy="162" rx="4" ry="7" fill="#f43f5e" />
+  <ellipse cx="240" cy="198" rx="4" ry="7" fill="#10b981" />
+  <!-- Acoustic Rays -->
+  <path d="M 440,180 L 240,180" stroke="#38bdf8" stroke-width="2.5" />
+  <path d="M 440,180 L 390,70 L 240,170" stroke="#0ea5e9" stroke-width="1.5" stroke-dasharray="4,2" />
+  <path d="M 440,180 L 410,290 L 240,190" stroke="#0ea5e9" stroke-width="1.5" stroke-dasharray="4,2" />
+  <path d="M 440,180 L 210,60 L 235,170" stroke="#0284c7" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.7" />
+  <path d="M 440,180 L 200,300 L 235,190" stroke="#0284c7" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.7" />
+  <!-- Text HUD -->
+  <text x="32" y="44" fill="#38bdf8" font-family="monospace" font-size="20" font-weight="bold">SCENARIO 34: GPU STOCHASTIC CAVERN ACOUSTICS</text>
+  <text x="32" y="74" fill="#94a3b8" font-family="monospace" font-size="13">Binaural ITD / ILD Tracing • Fibonacci Sphere Rays • C80 Reverberant Clarity</text>
+  <text x="32" y="324" fill="#10b981" font-family="monospace" font-size="12">ITD: +0.48ms | ILD: +5.8dB | Mean Free Path: 53.0m | 0 GC Delta</text>
+</svg>

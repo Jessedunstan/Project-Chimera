@@ -136,6 +136,8 @@ public partial class MainWorld : Node3D
     private InvertedSiphonAirTrapState _siphonTrapState;
     private bool _autoCaptureDrainageProof;
     private float _sluiceTargetAperture;
+    private ColonistVisualThoughtState _colonistVisualThought;
+    private bool _autoCaptureColonistThoughtProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -662,6 +664,7 @@ public partial class MainWorld : Node3D
         _colonistHealth = PawnHealthSet.CreateFresh();
         _colonistMental = new AdvancedMentalBreakSystem();
         _colonistJobDriver = new PawnJobDriver3D();
+        _colonistVisualThought = ColonistVisualThoughtEngine.CreateDefault(201, new SVector3(shelterX + 2, shelterY + 2.2f, shelterZ + 2));
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1136,6 +1139,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Subterranean Aquifer Drainage & Siphon Air Trap proof capture active!");
+                break;
+            }
+            if (arg == "--capture-colonist-thought-proof")
+            {
+                _autoCaptureColonistThoughtProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Colonist 3D Thought Bubbles & Psychology proof capture active!");
                 break;
             }
         }
@@ -2959,6 +2972,15 @@ public partial class MainWorld : Node3D
             _creatureAgents[4].IsInMentalBreak = _colonistMental.IsInMentalBreak;
         }
 
+        var colHead = new SVector3(_creatureAgents[4].Position.X, _creatureAgents[4].Position.Y + 1.2f, _creatureAgents[4].Position.Z);
+        ColonistVisualThoughtEngine.UpdateVisualThoughtState(
+            ref _colonistVisualThought,
+            colHead,
+            _colonistNeeds,
+            _creatureAgents[4].Mood,
+            _colonistMental != null ? _colonistMental.CurrentDirective.Kind : StagedBreakKind.None,
+            1.0f / 60.0f);
+
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
         if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
@@ -4070,6 +4092,11 @@ public partial class MainWorld : Node3D
             ProcessMainWorldDrainageProofCapture();
         }
 
+        if (_autoCaptureColonistThoughtProof)
+        {
+            ProcessMainWorldColonistThoughtProofCapture();
+        }
+
         if (_autoQuitSimulation)
         {
             _autoCaptureFrameCountdown--;
@@ -4930,6 +4957,75 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Drainage proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldColonistThoughtProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null && _creatureAgents != null && _creatureAgents.Length > 4)
+            {
+                var colPos = _creatureAgents[4].Position;
+                var rigPos = new Vector3(colPos.X, colPos.Y + 1.25f, colPos.Z);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = rigPos + new Vector3(-1.8f, 0.85f, -2.0f);
+                    _cameraController.Camera.LookAt(rigPos, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(rigPos + new Vector3(-1.8f, 0.85f, -2.0f));
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#a5d6a7]🧠 Colonist Thought Bubble:[/color] Pawn #201 [b]{_colonistVisualThought.ActiveIcon}[/b] | Mood: [b]{(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}%[/b] | Break: [b]{(_colonistMental != null ? _colonistMental.CurrentDirective.Kind : StagedBreakKind.None)}[/b]");
+            _lastMiningFeedback = $"[COLONIST PSYCHOLOGY] Active Thought: {_colonistVisualThought.ActiveIcon} (Intensity: {_colonistVisualThought.ThoughtIntensity:+0.00;-0.00}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}%";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureColonistThoughtProofScreenshot("screenshot_colonist_psychology.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Colonist 3D Thought Bubbles & Psychology proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureColonistThoughtProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/32_colonist_3d_psychology"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Colonist 3D Thought Bubbles & Psychology proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Colonist psychology proof screenshot error: {ex.Message}");
         }
     }
 

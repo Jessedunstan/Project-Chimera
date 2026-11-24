@@ -77,6 +77,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.VerticalSha
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.CavernAcousticReverb", "src\Staging\CavernAcousticReverb\Chimera.Staging.CavernAcousticReverb.csproj", "{FC7B155C-D4E1-401A-B856-7B64B4124255}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.MinecartCableHoist", "src\Staging\MinecartCableHoist\Chimera.Staging.MinecartCableHoist.csproj", "{47E84EE0-49D2-4433-AF32-E885C5B61EA2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.GpuCavernAcoustics", "src\Staging\GpuCavernAcoustics\Chimera.Staging.GpuCavernAcoustics.csproj", "{DBDBD776-66C6-4C51-8871-EE2F33645D75}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -218,6 +222,14 @@ Global
 		{FC7B155C-D4E1-401A-B856-7B64B4124255}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FC7B155C-D4E1-401A-B856-7B64B4124255}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FC7B155C-D4E1-401A-B856-7B64B4124255}.Release|Any CPU.Build.0 = Release|Any CPU
+		{47E84EE0-49D2-4433-AF32-E885C5B61EA2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{47E84EE0-49D2-4433-AF32-E885C5B61EA2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{47E84EE0-49D2-4433-AF32-E885C5B61EA2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{47E84EE0-49D2-4433-AF32-E885C5B61EA2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DBDBD776-66C6-4C51-8871-EE2F33645D75}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DBDBD776-66C6-4C51-8871-EE2F33645D75}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DBDBD776-66C6-4C51-8871-EE2F33645D75}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DBDBD776-66C6-4C51-8871-EE2F33645D75}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F2D182FC-9367-4DD1-936B-9E007D67BE57} = {903728D5-C415-4663-8C57-4A5B73A71836}
@@ -254,5 +266,7 @@ Global
 		{77D84D13-8553-4E6A-812D-9C910D7DA4B0} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{9A46B898-6B8E-4BA5-8B8B-C13929577863} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{FC7B155C-D4E1-401A-B856-7B64B4124255} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{47E84EE0-49D2-4433-AF32-E885C5B61EA2} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{DBDBD776-66C6-4C51-8871-EE2F33645D75} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 	EndGlobalSection
 EndGlobal

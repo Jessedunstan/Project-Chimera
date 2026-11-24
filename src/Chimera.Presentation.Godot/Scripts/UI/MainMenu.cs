@@ -93,7 +93,7 @@ public partial class MainMenu : Control
 
             GD.Print($"[Chimera.CommandLine] Direct-launching isolated test world with seed '{targetSeed}' (0x{seed:X16}).");
             DisplayServer.WindowSetSize(new Vector2I(1280, 720));
-            GameManager.LaunchWorld(GetTree(), config, isCreative, cameraMode);
+            Callable.From(() => GameManager.LaunchWorld(GetTree(), config, isCreative, cameraMode)).CallDeferred();
             return true;
         }
 

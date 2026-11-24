@@ -2,12 +2,12 @@
     "lastUpdated":  "2026-11-25T11:01:02+13:00",
     "studioChats":  {
                         "R\u0026D: Game Tech Frontiers":  {
-                                                              "role":  "Scenarios 31 \u0026 32: Multi-Level Vertical Shaft Portal Navigation \u0026 Cavern Reverb DSP Profiling",
+                                                              "role":  "Scenarios 33 \u0026 34: Minecart Cable Hoist Winch Physics \u0026 Stochastic Cavern Acoustic Raytracer",
                                                               "status":  "Ready for Commander Ingest",
-                                                              "currentFocus":  "11/11 tests green. Multi-level vertical portal routing with gravity drop water brakes (Scenario 31) and continuous Sabine/Eyring RT60 acoustic reverb profiling (Scenario 32) verified with 0-byte GC delta.",
+                                                              "currentFocus":  "9/9 tests green. Minecart Cable Hoist dynamic tension, elastic stretch, runaway snapping and emergency arresting dogs (Scenario 33) and stochastic cavern acoustic raytracer with Fibonacci sphere rays and binaural ITD/ILD profiling (Scenario 34) verified with 0-byte GC delta.",
                                                               "activeFiles":  [
-                                                                                  "src/Staging/VerticalShaftNavigation/",
-                                                                                  "src/Staging/CavernAcousticReverb/",
+                                                                                  "src/Staging/MinecartCableHoist/",
+                                                                                  "src/Staging/GpuCavernAcoustics/",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" width="400" height="225">
+  <defs>
+    <linearGradient id="bgGrad33" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14110f"/>
+      <stop offset="100%" stop-color="#343a40"/>
+    </linearGradient>
+    <linearGradient id="woodGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8b5a2b"/>
+      <stop offset="100%" stop-color="#5c3a21"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="225" fill="url(#bgGrad33)"/>
+  <rect x="20" y="20" width="360" height="185" rx="8" fill="#1b1a17" stroke="#e0a96d" stroke-width="2"/>
+  <text x="35" y="55" fill="#e0a96d" font-family="Consolas, monospace" font-size="15" font-weight="bold">SCENARIO 33: Minecart Cable Hoist</text>
+  <text x="35" y="75" fill="#adb5bd" font-family="sans-serif" font-size="11">Hookean Elastic Tension, Yield Snapping &amp; Safety Dogs</text>
+  
+  <!-- Headframe Sheave Pulley Tower -->
+  <polygon points="120,90 145,90 155,175 110,175" fill="url(#woodGrad)" stroke="#212529" stroke-width="1.5"/>
+  <polygon points="160,90 185,90 195,175 150,175" fill="url(#woodGrad)" stroke="#212529" stroke-width="1.5"/>
+  <line x1="115" y1="130" x2="190" y2="130" stroke="#5c3a21" stroke-width="3"/>
+  <line x1="110" y1="155" x2="195" y2="155" stroke="#5c3a21" stroke-width="3"/>
+
+  <!-- Pulley Sheave Wheel -->
+  <circle cx="152" cy="90" r="14" fill="#6c757d" stroke="#ced4da" stroke-width="2"/>
+  <circle cx="152" cy="90" r="4" fill="#212529"/>
+
+  <!-- Tensioned Cable -->
+  <line x1="166" y1="90" x2="166" y2="145" stroke="#e0a96d" stroke-width="2.5"/>
+  <text x="172" y="115" fill="#e0a96d" font-family="sans-serif" font-size="8">T = 9.9 kN</text>
+
+  <!-- Minecart Cage with Ore -->
+  <rect x="150" y="145" width="32" height="22" rx="2" fill="#495057" stroke="#e0a96d" stroke-width="1.5"/>
+  <polygon points="152,145 158,138 174,138 180,145" fill="#adb5bd"/>
+  <circle cx="156" cy="168" r="3.5" fill="#212529" stroke="#adb5bd"/>
+  <circle cx="176" cy="168" r="3.5" fill="#212529" stroke="#adb5bd"/>
+
+  <!-- Counterweight -->
+  <line x1="138" y1="90" x2="138" y2="120" stroke="#ced4da" stroke-width="1.5"/>
+  <rect x="131" y="120" width="14" height="20" rx="1" fill="#343a40" stroke="#ced4da" stroke-width="1"/>
+  <text x="133" y="133" fill="#ced4da" font-family="sans-serif" font-size="6">500k</text>
+
+  <!-- Telemetry Badge -->
+  <rect x="35" y="178" width="330" height="18" rx="3" fill="#0f0e0c" stroke="#e0a96d" stroke-width="1"/>
+  <text x="42" y="191" fill="#e0a96d" font-family="Consolas, monospace" font-size="9">E=200 GPa | ΔL=9.2mm | F_arrest=18.0 kN | 0-Alloc</text>
+</svg>
