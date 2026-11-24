@@ -1,0 +1,12 @@
+{
+  "scenarioId": "magma_thermocouple_power",
+  "title": "Subterranean Magma Crucible Geothermal Power & Thermocouple Grid",
+  "domain": "Macro/Mechanisms & Thermodynamics",
+  "seed": 1337,
+  "hotJunctionTempKelvin": 1420.0,
+  "coldJunctionTempKelvin": 285.0,
+  "outputWatts": 4443.0,
+  "mechanicalGridPower": 177,
+  "verificationProof": "screenshot_magma_thermocouple.png",
+  "status": "Verified Green"
+}

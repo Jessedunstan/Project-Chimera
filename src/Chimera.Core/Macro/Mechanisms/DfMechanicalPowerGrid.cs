@@ -66,7 +66,7 @@ public sealed class DfMechanicalPowerGrid
             ref var c = ref _components[i];
 
             // Power producers
-            if (c.Type == DfMachineComponentType.Waterwheel || c.Type == DfMachineComponentType.Windmill)
+            if (c.Type == DfMachineComponentType.Waterwheel || c.Type == DfMachineComponentType.Windmill || c.Type == DfMachineComponentType.GeothermalThermocouple)
             {
                 gen += c.BasePowerProduced;
             }

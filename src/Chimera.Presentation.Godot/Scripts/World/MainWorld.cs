@@ -19,6 +19,7 @@ using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
@@ -126,6 +127,8 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureSunkenSeaFlowProof;
     private DwarvenTradeDepotState _tradeDepotState;
     private bool _autoCaptureTradeDepotProof;
+    private GeothermalThermocoupleState _thermocoupleState;
+    private bool _autoCaptureThermocoupleProof;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
     private readonly AquaticCreatureKinematicsEngine _aquaticKinematics = new();
@@ -513,6 +516,7 @@ public partial class MainWorld : Node3D
         DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.AutumnDwarves);
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.DwarvenAle, 15, 18.0f, 2.0f);
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MetalIngotBronze, 8, 22.0f, 8.8f);
+        _thermocoupleState = GeothermalThermocoupleEngine.CreateDefault(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3), gridComponentId: 200);
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -1069,6 +1073,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Surface Colony Dwarven Trade Depot proof capture active!");
+                break;
+            }
+            if (arg == "--capture-thermocouple-proof")
+            {
+                _autoCaptureThermocoupleProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Geothermal Thermocouple & Magma Crucible proof capture active!");
                 break;
             }
         }
@@ -3264,6 +3278,7 @@ public partial class MainWorld : Node3D
             _blastFurnaceStation.StepTick((float)delta);
             _alembicStation.StepTick((float)delta);
             DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, (float)delta);
+            GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
@@ -3971,6 +3986,11 @@ public partial class MainWorld : Node3D
             ProcessMainWorldTradeDepotProofCapture();
         }
 
+        if (_autoCaptureThermocoupleProof)
+        {
+            ProcessMainWorldThermocoupleProofCapture();
+        }
+
         if (_autoQuitSimulation)
         {
             _autoCaptureFrameCountdown--;
@@ -4635,6 +4655,68 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Trade Depot proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldThermocoupleProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera in shelter looking directly at the Basalt/Obsidian Magma Hearth and induction thermocouple block
+                _cameraController.SetHeroPosition(new Vector3(_thermocoupleState.AnchorPosition.X - 1.2f, _thermocoupleState.AnchorPosition.Y + 0.8f, _thermocoupleState.AnchorPosition.Z - 2.2f));
+                _cameraController.SetHeroOrientation(0.20f, -0.45f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#ff7043]🌋 Geothermal Thermocouple Online:[/color] Hot: [b]{_thermocoupleState.HotJunctionTempKelvin:F0}K[/b] (Magma) | Cold: [b]{_thermocoupleState.ColdJunctionTempKelvin:F0}K[/b] (Cavern).");
+            _commandChat?.AddLogMessage($"[color=#ffd54f]⚡ Power Generated:[/color] [b]{_thermocoupleState.OutputWatts:F0}W[/b] ([b]{_thermocoupleState.OutputGridMechanicalPower} DF Power Units[/b]) into mechanical power grid.");
+            _lastMiningFeedback = $"[THERMOCOUPLE] ΔT: {_thermocoupleState.TemperatureDeltaKelvin:F0}K | Output: {_thermocoupleState.OutputWatts:F0}W ({_thermocoupleState.OutputGridMechanicalPower} Power Units)";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureThermocoupleProofScreenshot("screenshot_magma_thermocouple.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Geothermal Thermocouple & Magma Crucible proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureThermocoupleProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/29_magma_thermocouple_power"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Geothermal Thermocouple proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Thermocouple proof screenshot error: {ex.Message}");
         }
     }
 
@@ -6419,6 +6501,10 @@ public partial class MainWorld : Node3D
             else if (MathF.Abs(hit.VoxelX - _tradeDepotState.AnchorPosition.X) <= 2 && MathF.Abs(hit.VoxelZ - _tradeDepotState.AnchorPosition.Z) <= 2 && hit.VoxelY >= _tradeDepotState.AnchorPosition.Y - 1 && hit.VoxelY <= _tradeDepotState.AnchorPosition.Y + 2)
             {
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Dwarven Trade Depot Station [{_tradeDepotState.CaravanStatus}] [Season: {_tradeDepotState.ActiveSeason}] [Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Caravan: {_tradeDepotState.TotalCaravanValue:F0}☼] [Right-Click to Trade]";
+            }
+            else if (MathF.Abs(hit.VoxelX - _thermocoupleState.AnchorPosition.X) <= 1 && MathF.Abs(hit.VoxelZ - _thermocoupleState.AnchorPosition.Z) <= 1 && hit.VoxelY >= _thermocoupleState.AnchorPosition.Y && hit.VoxelY <= _thermocoupleState.AnchorPosition.Y + 1)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Geothermal Thermocouple Generator [ΔT: {_thermocoupleState.TemperatureDeltaKelvin:F0}K] [Power: {_thermocoupleState.OutputWatts:F0}W ({_thermocoupleState.OutputGridMechanicalPower} DF Units)] [Right-Click to Inspect Grid]";
             }
             else if (hitVoxel.Material == MaterialId.FloraPlumpHelmet)
             {

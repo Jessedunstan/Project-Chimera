@@ -12,7 +12,8 @@ public enum DfMachineComponentType : byte
     VerticalAxle = 4,
     GearAssembly = 5,
     ScrewPump = 6,
-    Millstone = 7
+    Millstone = 7,
+    GeothermalThermocouple = 8
 }
 
 /// <summary>
