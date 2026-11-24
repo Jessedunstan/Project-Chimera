@@ -7,9 +7,16 @@
 
 ---
 
-## 0. Active Sprint Hand-Back Queue (File-Backed Communication Bus)
+## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-*No pending hand-backs currently in flight; all staging sprints ingested, verified, and archived.*
+### [ACTIVE STRATEGIC DIRECTIVE FROM 1 - COMMANDER] -> `2 - TEST & R&D`
+- **Directive:** Purge Legacy Synthetic Labs & Establish Single-Seed Replica Engine (Seed `3249654f4f44954` / `0x03249654F4F44954`).
+- **Core Architecture Invariants:**
+  1. **Purge Synthetic Scenes:** Decommission all 22 fragmented test scenes in `src/Chimera.Presentation.Godot/Scripts/Scenes/` and 44 root `Launch_*.bat` files.
+  2. **Gates Over Guidelines:** Every recurring human correction or architectural constraint must be codified as an automated test assertion in `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, NOT as loose text rules in prompt files.
+  3. **Authentic Whole-World Replication:** All future R&D testing occurs directly inside `MainWorld.cs` using `--seed 3249654f4f44954` and in-world command flags (e.g. `/test trees`, `/test magma`, `/test troglodytes`), guaranteeing 100% lighting, voxel shader, and physics parity.
+  4. **Strict Thread Decoupling:** Background worker threads (`Task.Run`) must never query Godot `Node3D` SceneTree properties (e.g. `_cameraController.HeroPosition`); all simulation queries must read unmanaged pure C# `KinematicBodyState`.
+- **Primary Launcher:** `TESTS\Launch_TestGame_Seed_3249654f4f44954.bat` (and Windows desktop shortcut `CHIMERA\TESTS\Play Test Game (Seed 3249654f4f44954).lnk`).
 
 ---
 

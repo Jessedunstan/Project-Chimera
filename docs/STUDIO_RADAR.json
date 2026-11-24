@@ -37,14 +37,22 @@
     "1 - COMMANDER": {
       "role": "Mainline Gatekeeper & Integrator",
       "status": "Active & Verified (1036/1036 tests green)",
-      "currentFocus": "Priorities A-G complete (Tactile Mining, Troglodytes, Vision Critic Tour, Minimap Bitmask, Voxel Chest Storage, Dwarven Forge Station & In-World Ore Smelting Blast Furnace). 1036 tests green across 24 projects.",
-      "activeFiles": ["src/Chimera.Core/Macro/Materials/DwarvenBlastFurnaceStation.cs", "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs", "docs/dashboard/design_lab/testing/16_dwarven_foundry/screenshot_smelting_blast_furnace.png"]
+      "currentFocus": "Established Authentic Single-Seed Replica pipeline (Seed 3249654f4f44954), thread safety invariant in StartSimulationWorker, and Gates-Over-Guidelines architecture tests in ContractsAndArchitectureTests. Decommissioning 22 synthetic scenes and 44 root batch files.",
+      "activeFiles": [
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
+        "src/Chimera.Tests/ContractsAndArchitectureTests.cs",
+        "TESTS/Launch_TestGame_Seed_3249654f4f44954.bat",
+        "docs/dashboard/index.html"
+      ]
     },
-    "2 - DESIGN LAB": {
-      "role": "Deep Simulation R&D & Proving Grounds",
-      "status": "Green",
-      "currentFocus": "Tree Arboretum, Real-seed Caverns, Continuous Sliders verified and compiled",
-      "activeFiles": ["src/Chimera.Presentation.Godot/Scripts/Scenes/TreeArboretumProvingGround.cs"]
+    "2 - TEST & R&D": {
+      "role": "Single-Seed Proving Grounds & Lab Decommissioning",
+      "status": "In Progress (Decommissioning Old Labs)",
+      "currentFocus": "Purging 22 obsolete synthetic proving ground scenes in src/Chimera.Presentation.Godot/Scripts/Scenes/ and 44 root batch files; routing all future testing directly through MainWorld with Seed 3249654f4f44954.",
+      "activeFiles": [
+        "src/Chimera.Presentation.Godot/Scripts/Scenes/",
+        "TESTS/Launch_TestGame_Seed_3249654f4f44954.bat"
+      ]
     },
     "3 - SKILL UP & WATCHDOG": {
       "role": "Meta Governance, Harvester, Wiki & Audit",
