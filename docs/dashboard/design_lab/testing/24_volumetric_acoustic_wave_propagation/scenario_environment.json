@@ -1,0 +1,21 @@
+{
+  "scenario_id": "24_volumetric_acoustic_wave_propagation",
+  "title": "3D Volumetric Acoustic Wave Equation & Cavern Impulse Propagation",
+  "world_seed": 4608385116701242168,
+  "chunk_coords": [4, -3],
+  "camera": {
+    "position": [78.0, 24.0, -42.0],
+    "pitch": -20.0,
+    "yaw": 30.0
+  },
+  "subsystems": [
+    "VolumetricAcousticWaveEngine",
+    "MicroSeismicAcoustics",
+    "AmbientMusicManager"
+  ],
+  "invariants": {
+    "zero_steady_state_alloc": true,
+    "cfl_condition_stable": true,
+    "wall_transmission_loss_verified": true
+  }
+}

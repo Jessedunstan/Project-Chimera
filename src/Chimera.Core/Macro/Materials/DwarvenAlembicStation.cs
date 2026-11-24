@@ -31,10 +31,14 @@ public struct DwarvenAlembicStation
     public const float BaseFermentRatePerSecond = 0.08f;  // ~12.5 seconds to complete at 1x
     public const float BaseDistillRatePerSecond = 0.15f;  // ~6.6 seconds to complete at 1x
 
-    // 1. Anchored Voxel Coordinates (Colony Shelter Brewery Wing)
+    // 1. Anchored Voxel Coordinates (Colony Shelter Main Interior & Brewery Wing)
     public int RetortX;
     public int RetortY;
     public int RetortZ;
+
+    public int BronzeRetortX;
+    public int BronzeRetortY;
+    public int BronzeRetortZ;
 
     public int CondenserX;
     public int CondenserY;
@@ -76,6 +80,11 @@ public struct DwarvenAlembicStation
             RetortY = shelterY + 1,
             RetortZ = shelterZ + 1,
 
+            // Physical Bronze Runic Alembic Workstation in Colony Shelter (Priority H: ox+1, oy+1, oz+3)
+            BronzeRetortX = shelterX + 1,
+            BronzeRetortY = shelterY + 1,
+            BronzeRetortZ = shelterZ + 3,
+
             // Granite Condenser Coil & Chilling Basin adjacent to Retort
             CondenserX = shelterX - 2,
             CondenserY = shelterY + 1,
@@ -106,10 +115,11 @@ public struct DwarvenAlembicStation
     }
 
     /// <summary>
-    /// Checks if the given voxel coordinates target the Copper Alembic Retort.
+    /// Checks if the given voxel coordinates target the Copper or Bronze Alembic Retort.
     /// </summary>
     public readonly bool IsTargetingRetort(int vx, int vy, int vz) =>
-        vx == RetortX && vy == RetortY && vz == RetortZ;
+        (vx == RetortX && vy == RetortY && vz == RetortZ) ||
+        (vx == BronzeRetortX && vy == BronzeRetortY && vz == BronzeRetortZ);
 
     /// <summary>
     /// Checks if the given voxel coordinates target the Condenser Coil.

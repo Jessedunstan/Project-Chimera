@@ -104,6 +104,8 @@ public static class MicroVoxelItemCatalog
             "crossbow" => "hunting_crossbow",
             "shield" => "round_shield",
             "feed" => "plump_helmet",
+            "mask" => "spore_gas_mask",
+            "gas_mask" => "spore_gas_mask",
             "silt_block" => "granite_block",
             _ => key
         };
@@ -183,6 +185,7 @@ public static class MicroVoxelItemCatalog
         "basalt_block" => SimItemArchetypeId.BasaltVoxelBlock,
         "limestone_block" => SimItemArchetypeId.LimestoneVoxelBlock,
         "adamantine_wafer" => SimItemArchetypeId.AdamantineWafer,
+        "spore_gas_mask" => SimItemArchetypeId.SporeFilterGasMask,
         _ => SimItemArchetypeId.None
     };
 
@@ -680,6 +683,14 @@ public static class MicroVoxelItemCatalog
             "Legendary divine metal wafer extracted from deep cavern spires. Weightless and indestructible.",
             BuildAdamantineWafer,
             "DF", "The most precious substance in the universe. Mined at the gates of the Underworld."
+        ));
+
+        Register(new ItemDefinition(
+            "spore_gas_mask", "Spore Filter Gas Mask", ItemCategory.Utility, MaterialId.MetalCopper,
+            1.20f, 0.45f, 250.0f, 1500f,
+            "Copper respirator mask with woven charcoal canister and oiled leather straps. Filters 95% of subterranean fungal spores.",
+            BuildSporeGasMask,
+            "DF / RimWorld", "Essential personal protective equipment for expedition into Cavern Layer 1 Spore Forests."
         ));
     }
 
@@ -1432,6 +1443,18 @@ public static class MicroVoxelItemCatalog
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.035f, 0), new Vector3(0.120f, 0.055f, 0.075f), 0xFF6D4C41, MaterialId.SoilSilt));
         // Flour dusting crust
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.064f, 0), new Vector3(0.105f, 0.010f, 0.065f), 0xFFD7CCC8, MaterialId.SoilSilt));
+        return voxels.ToArray();
+    }
+
+    private static ToolMicroVoxel[] BuildSporeGasMask()
+    {
+        var voxels = new List<ToolMicroVoxel>(20);
+        // Copper respirator snout
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.02f, 0.04f), new Vector3(0.06f, 0.05f, 0.05f), 0xFFD97706, MaterialId.MetalCopper));
+        // Charcoal filter canister
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, -0.01f, 0.06f), new Vector3(0.04f, 0.04f, 0.04f), 0xFF374151, MaterialId.RockBasalt));
+        // Leather face seal
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.03f, 0.01f), new Vector3(0.09f, 0.08f, 0.03f), 0xFF78350F, MaterialId.WoodOak));
         return voxels.ToArray();
     }
 }

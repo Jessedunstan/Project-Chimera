@@ -78,8 +78,8 @@ public static class VoxelShelterBuilder
         world.SetVoxel(originX + 1, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.MetalIron));
         // Northeast corner: Sandstone Grindstone for edge honing and sharpening
         world.SetVoxel(originX + 3, originY + 1, originZ + 1, Voxel.CreateSolid(MaterialId.RockSandstone));
-        // Southwest corner: Oak Wood Storage Crate for colony inventory storage and item transfer
-        world.SetVoxel(originX + 1, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.WoodOak));
+        // Southwest corner: Physical Bronze Runic Alembic Workstation (Priority H)
+        world.SetVoxel(originX + 1, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.MetalBronze));
         // Southeast corner: Basalt Forge Hearth with glowing coals for metal heating
         world.SetVoxel(originX + 3, originY + 1, originZ + 3, Voxel.CreateSolid(MaterialId.RockBasalt));
         // East wall center: Heavy Bronze Quench Trough for martensitic water hardening

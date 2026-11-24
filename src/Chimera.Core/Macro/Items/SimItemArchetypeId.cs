@@ -80,5 +80,8 @@ public enum SimItemArchetypeId : ushort
     GraniteVoxelBlock = 52,
     BasaltVoxelBlock = 53,
     LimestoneVoxelBlock = 54,
-    AdamantineWafer = 55
+    AdamantineWafer = 55,
+
+    // --- Protective Subterranean Gear (Law I, IV, VIII, IX) ---
+    SporeFilterGasMask = 56
 }

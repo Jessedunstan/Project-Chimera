@@ -103,6 +103,7 @@ public class DwarvenAlembicStationTests
         var station = DwarvenAlembicStation.CreateDefault(sx, sy, sz);
 
         Assert.True(station.IsTargetingRetort(sx - 3, sy + 1, sz + 1));
+        Assert.True(station.IsTargetingRetort(sx + 1, sy + 1, sz + 3)); // Bronze Runic Alembic Workstation (Priority H)
         Assert.True(station.IsTargetingCondenser(sx - 2, sy + 1, sz + 1));
         Assert.True(station.IsTargetingFermentVat(sx - 1, sy + 1, sz + 1));
         Assert.True(station.IsTargetingHearth(sx - 3, sy + 1, sz + 2));

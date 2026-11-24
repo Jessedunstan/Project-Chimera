@@ -111,6 +111,9 @@ public partial class MainWorld : Node3D
     private bool _autoCapturePharmacokineticsProof;
     private ColonistPharmacokineticsRecord _heroPharmacokinetics = ColonistPharmacokineticsRecord.Create(SubterraneanSpeciesKind.Dwarf);
     private ColonistPharmacokineticsRecord _colonistPharmacokinetics = ColonistPharmacokineticsRecord.Create(SubterraneanSpeciesKind.Human);
+    private bool _autoCaptureSporeMaskProof;
+    private ColonistRespiratoryState _heroRespiratory = ColonistRespiratoryState.CreateDefault();
+    private ColonistRespiratoryState _colonistRespiratory = ColonistRespiratoryState.CreateDefault();
     private DwarvenForgeStation _forgeStation;
     private DwarvenBlastFurnaceStation _blastFurnaceStation;
     private DwarvenAlembicStation _alembicStation;
@@ -288,7 +291,7 @@ public partial class MainWorld : Node3D
         string nonToolName = _activeHotbarSlot switch
         {
             5 => "Granite Bastion Block",
-            6 => "Oak Timber Block",
+            6 => "Spore Filter Gas Mask",
             7 => "Plump Helmet Spawn",
             8 => "Hearty Dwarven Ale",
             9 => "Cinder Tincture",
@@ -460,9 +463,9 @@ public partial class MainWorld : Node3D
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
 
         // 2a. Physical Colony Storage Crate & Hero Expedition Backpack (Law I, IV, VIII, IX & X)
-        int crateX = shelterX + 1;
+        int crateX = shelterX - 1;
         int crateY = shelterY + 1;
-        int crateZ = shelterZ + 3;
+        int crateZ = shelterZ + 1;
         _shelterStorageCrate = new SimItemContainer(
             containerId: 501,
             name: new FixedString64("Colony Oak Storage Crate"),
@@ -917,6 +920,10 @@ public partial class MainWorld : Node3D
         allArgs.AddRange(OS.GetCmdlineUserArgs());
         foreach (var arg in allArgs)
         {
+            if (arg.StartsWith("--capture-"))
+            {
+                _ttsAudioEnabled = false; // Suppress TTS speech during automated proof captures to prevent COM thread hangs
+            }
             if (arg == "--capture-mainworld-fow-proof")
             {
                 _autoCaptureFowProof = true;
@@ -1014,6 +1021,15 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated In-World Pharmacokinetics & Intoxication proof capture active!");
+                break;
+            }
+            if (arg == "--capture-spore-mask-proof")
+            {
+                _autoCaptureSporeMaskProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated In-World Spore Inhalation & Gas Mask Filtration proof capture active!");
                 break;
             }
         }
@@ -2037,6 +2053,11 @@ public partial class MainWorld : Node3D
                             TriggerTroglodyteBarter(_targetedEntityId);
                             return;
                         }
+                        if (_activeHotbarSlot == 6)
+                        {
+                            TriggerGiveGasMaskToColonist();
+                            return;
+                        }
                         if (_activeHotbarSlot == 8)
                         {
                             TriggerShareAleWithColonist();
@@ -2051,7 +2072,12 @@ public partial class MainWorld : Node3D
                         return;
                     }
 
-                    // Self-Consumption / Application Priority when holding Ale (Slot 8) or Tincture (Slot 9)
+                    // Self-Consumption / Equipment Priority when holding Mask (Slot 6), Ale (Slot 8) or Tincture (Slot 9)
+                    if (_activeHotbarSlot == 6)
+                    {
+                        TriggerToggleGasMask();
+                        return;
+                    }
                     if (_activeHotbarSlot == 8)
                     {
                         TriggerHeroDrinkAle();
@@ -3199,6 +3225,16 @@ public partial class MainWorld : Node3D
                 ref _colonistNeeds.SpatialComfort,
                 _colonistPharmacokinetics.ClaustrophobiaSuppression,
                 _colonistPharmacokinetics.WarmthAndCamaraderieMood);
+
+            int heroX = (int)MathF.Floor(_cameraController?.HeroPosition.X ?? 0);
+            int heroY = (int)MathF.Floor(_cameraController?.HeroPosition.Y ?? 0);
+            int heroZ = (int)MathF.Floor(_cameraController?.HeroPosition.Z ?? 0);
+            bool isSheltered = _shelterStorageCrate != null && Math.Abs(heroX - _shelterStorageCrate.VoxelX) <= 6 && Math.Abs(heroZ - _shelterStorageCrate.VoxelZ) <= 6;
+            float heroAmbientSpore = SubterraneanSporeInhalationEngine.CalculateAmbientSporeDensity(heroX, heroY, heroZ, isSheltered, isNearSporeTreeOrCrops: false);
+            _heroRespiratory.StepSimulation(heroAmbientSpore, (float)delta);
+
+            float colAmbientSpore = SubterraneanSporeInhalationEngine.CalculateAmbientSporeDensity((int)_diningTablePos.X, (int)_diningTablePos.Y, (int)_diningTablePos.Z, isInsideSealedShelter: true, isNearSporeTreeOrCrops: false);
+            _colonistRespiratory.StepSimulation(colAmbientSpore, (float)delta);
         }
     }
 
@@ -3653,7 +3689,7 @@ public partial class MainWorld : Node3D
             string h3 = _activeHotbarSlot == 3 ? "▶ [3 Hammer]" : "[3 Hammer]";
             string h4 = _activeHotbarSlot == 4 ? "▶ [4 Axe]" : "[4 Axe]";
             string h5 = _activeHotbarSlot == 5 ? "▶ [5 Fort]" : "[5 Fort]";
-            string h6 = _activeHotbarSlot == 6 ? "▶ [6 Wood]" : "[6 Wood]";
+            string h6 = _activeHotbarSlot == 6 ? "▶ [6 Mask]" : "[6 Mask]";
             string h7 = _activeHotbarSlot == 7 ? "▶ [7 Seed]" : "[7 Seed]";
             string h8 = _activeHotbarSlot == 8 ? "▶ [8 Ale]" : "[8 Ale]";
             string h9 = _activeHotbarSlot == 9 ? "▶ [9 Tincture]" : "[9 Tincture]";
@@ -3665,7 +3701,7 @@ public partial class MainWorld : Node3D
             string invPrompt = GameManager.IsCreativeMode ? "[E] Creative Palette" : "[E] Inventory";
             _minimalHotbarLabel.Text =
                 $"{h1}  {h2}  {h3}  {h4}  {h5}  {h6}  {h7}  {h8}  {h9}\n" +
-                $"Selected: {toolDesc} | [L-Click] Mine/Strike | [R-Click] Use/Drink/Apply | {invPrompt} | [V/F5] Camera ({_cameraController?.Mode}) | [F3] Debug";
+                $"Selected: {toolDesc} | [L-Click] Mine/Strike | [R-Click] Use/Mask/Drink | {invPrompt} | [V/F5] Camera ({_cameraController?.Mode}) | [F3] Debug";
         }
 
         if (_debugOverlayVisible && _hudLabel != null && _snapshotBuffer != null)
@@ -3739,7 +3775,7 @@ public partial class MainWorld : Node3D
             string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
             string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
             string h5 = _activeHotbarSlot == 5 ? ">>> [5] Granite Fort <<<" : "[5] Granite Fort";
-            string h6 = _activeHotbarSlot == 6 ? ">>> [6] Oak Wood <<<" : "[6] Oak Wood";
+            string h6 = _activeHotbarSlot == 6 ? ">>> [6] Spore Gas Mask <<<" : "[6] Spore Gas Mask";
             string h7 = _activeHotbarSlot == 7 ? ">>> [7] Plump Helmet Spawn <<<" : "[7] Plump Helmet Spawn";
             string h8 = _activeHotbarSlot == 8 ? ">>> [8] Hearty Dwarven Ale <<<" : "[8] Hearty Dwarven Ale";
             string h9 = _activeHotbarSlot == 9 ? ">>> [9] Cinder Tincture <<<" : "[9] Cinder Tincture";
@@ -3747,13 +3783,15 @@ public partial class MainWorld : Node3D
 
             string strikerTelemetry = _activeHotbarSlot <= 4
                 ? $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J"
-                : _activeHotbarSlot == 7
-                    ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
-                    : _activeHotbarSlot == 8
-                        ? $"Active Item: [8] Hearty Dwarven Ale | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
-                        : _activeHotbarSlot == 9
-                            ? $"Active Item: [9] Cinder Tincture | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal"
-                            : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
+                : _activeHotbarSlot == 6
+                    ? $"Active Item: [6] Spore Filter Gas Mask | Status: {(_heroRespiratory.IsGasMaskEquipped ? $"Sealed ({_heroRespiratory.GasMaskFilterIntegrity * 95f:F0}% Filtration)" : "Unequipped")} | [Right-Click] Toggle Mask / Equip Colonist"
+                    : _activeHotbarSlot == 7
+                        ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
+                        : _activeHotbarSlot == 8
+                            ? $"Active Item: [8] Hearty Dwarven Ale | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
+                            : _activeHotbarSlot == 9
+                                ? $"Active Item: [9] Cinder Tincture | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal"
+                                : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
 
             string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
             string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) [T to toggle weather]";
@@ -3871,6 +3909,25 @@ public partial class MainWorld : Node3D
         {
             ProcessMainWorldPharmacokineticsProofCapture();
         }
+
+        if (_autoCaptureSporeMaskProof)
+        {
+            ProcessMainWorldSporeMaskProofCapture();
+        }
+    }
+
+    private void SafeQuitAutomatedCapture(string message)
+    {
+        GD.Print(message);
+        try
+        {
+            DisplayServer.TtsStop();
+        }
+        catch
+        {
+        }
+        GetTree().Quit(0);
+        System.Environment.Exit(0);
     }
 
     private void ProcessMainWorldMatrixRelayProofCapture()
@@ -3917,8 +3974,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated 3-Milestone Matrix Relay proof captures complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated 3-Milestone Matrix Relay proof captures complete. Quitting.");
         }
     }
 
@@ -3963,8 +4019,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Hotbar items viewmodel capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Hotbar items viewmodel capture complete. Quitting.");
         }
     }
 
@@ -4004,8 +4059,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Mini-Map HUD capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Mini-Map HUD capture complete. Quitting.");
         }
     }
 
@@ -4049,8 +4103,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated In-World Container Storage proof capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated In-World Container Storage proof capture complete. Quitting.");
         }
     }
 
@@ -4112,8 +4165,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Dwarven Forge Workstation proof capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dwarven Forge Workstation proof capture complete. Quitting.");
         }
     }
 
@@ -4176,8 +4228,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Dwarven Blast Furnace Foundry proof capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dwarven Blast Furnace Foundry proof capture complete. Quitting.");
         }
     }
 
@@ -4238,8 +4289,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Subterranean Cavern Flora & Physical Alembic Brewing proof capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Subterranean Cavern Flora & Physical Alembic Brewing proof capture complete. Quitting.");
         }
     }
 
@@ -4302,8 +4352,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Pharmacokinetics & Subterranean Intoxication proof capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Pharmacokinetics & Subterranean Intoxication proof capture complete. Quitting.");
         }
     }
 
@@ -4330,6 +4379,69 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Pharmacokinetics proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldSporeMaskProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera in shelter looking toward brewery & cavern flora with gas mask equipped
+                _cameraController.SetHeroPosition(new Vector3(_alembicStation.RetortX + 1.2f, _alembicStation.RetortY + 0.5f, _alembicStation.RetortZ + 2.2f));
+                _cameraController.SetHeroOrientation(0.20f, -0.30f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _activeHotbarSlot = 6; // Spore Filter Gas Mask
+            _heroRespiratory.EquipGasMask(1.0f);
+            _heroRespiratory.PulmonarySporeLoad = 0.38f; // Show prior mild exposure being managed
+            for (int i = 0; i < 120; i++)
+            {
+                _heroRespiratory.StepSimulation(0.75f, 1.0f / 60.0f); // Breathing in dense cavern spores with 95% filtration
+            }
+            _commandChat?.AddLogMessage("[color=#81c784]🛡️ Gas Mask Sealed![/color] Copper respirator active (95% Spore Filtration, Filter: 98%).");
+            _commandChat?.AddLogMessage("[color=#aed581]💨 Cavern 1 Spore Forest:[/color] High aerosol spore density (75%). Airway protected.");
+            _lastMiningFeedback = $"[RESPIRATORY] Gas Mask Sealed! (Spore Load: {_heroRespiratory.PulmonarySporeLoad * 100f:F0}%, Filtration: 95%, Filter: {_heroRespiratory.GasMaskFilterIntegrity * 100f:F0}%)";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureSporeMaskProofScreenshot("screenshot_spore_mask.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Spore Inhalation & Gas Mask Filtration proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureSporeMaskProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/runic_alchemy"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            img.SavePng(targetFile);
+            GD.Print($"[MainWorld] Saved Spore Inhalation & Gas Mask Filtration proof screenshot: {targetFile}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Spore mask proof screenshot error: {ex.Message}");
         }
     }
 
@@ -4394,8 +4506,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated 4-Waypoint Camera Tour complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated 4-Waypoint Camera Tour complete. Quitting.");
         }
     }
 
@@ -4445,8 +4556,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated horizon mountain capture complete. Quitting.");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated horizon mountain capture complete. Quitting.");
         }
     }
 
@@ -4549,8 +4659,7 @@ public partial class MainWorld : Node3D
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            GD.Print("[MainWorld] Automated Priority A Fog of War & Esc Pause proof capture complete!");
-            GetTree().Quit(0);
+            SafeQuitAutomatedCapture("[MainWorld] Automated Priority A Fog of War & Esc Pause proof capture complete!");
         }
     }
 
@@ -5238,6 +5347,37 @@ public partial class MainWorld : Node3D
         _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Quaffed Hearty Dwarven Ale![/color] Warmth & Camaraderie fills your veins (+10 Mood)! Subterranean dread fades. (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3})");
     }
 
+    private void TriggerToggleGasMask()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        _heroRespiratory.IsGasMaskEquipped = !_heroRespiratory.IsGasMaskEquipped;
+        if (_heroRespiratory.IsGasMaskEquipped)
+        {
+            _lastMiningFeedback = $"[EQUIPMENT] Sealed Spore Filter Gas Mask! ({_heroRespiratory.GasMaskFilterIntegrity * 95f:F0}% Spore Filtration)";
+            _commandChat?.AddLogMessage($"[color=#81c784]🛡️ Gas Mask Sealed![/color] Copper respirator & charcoal canister equipped. 95% of airborne spores filtered.");
+        }
+        else
+        {
+            _lastMiningFeedback = "[EQUIPMENT] Removed Gas Mask! Airway exposed to ambient cavern atmosphere.";
+            _commandChat?.AddLogMessage("[color=#ffb74d]🛡️ Gas Mask Removed![/color] Airway unsealed.");
+        }
+    }
+
+    private void TriggerGiveGasMaskToColonist()
+    {
+        _cameraController.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+        _placementAudioPlayer?.Play();
+
+        _colonistRespiratory.EquipGasMask(1.0f);
+        _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 15.0f);
+        _lastMiningFeedback = $"[SOCIAL] Equipped colonist with Spore Filter Gas Mask! (+15 Opinion, Airway protected)";
+        _commandChat?.AddLogMessage($"[color=#81c784]🛡️ Gas Mask Gifted![/color] Handed a sealed gas mask to the colonist. \"By the ancestors, I can breathe without hacking! My thanks, Commander.\" (+15 Opinion)");
+    }
+
     private void TriggerHeroApplyTincture()
     {
         _cameraController.TriggerHeroActionSwing();
@@ -5245,8 +5385,9 @@ public partial class MainWorld : Node3D
         _placementAudioPlayer?.Play();
 
         _heroPharmacokinetics.ApplyCinderTincture(1.0f);
-        _lastMiningFeedback = $"[MEDICAL] Applied Cinder Tincture! (Active: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%, Pain: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Healing: x{_heroPharmacokinetics.CellularHealingMultiplier:F1})";
-        _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Applied Cinder Tincture![/color] Topical analgesic & antiseptic applied. Pain reduced by {_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, tissue regeneration accelerated.");
+        _heroRespiratory.ApplyAntisepticCleansing(0.80f);
+        _lastMiningFeedback = $"[MEDICAL] Applied Cinder Tincture! (Active: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%, Pain: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Cleansed Spores: {_heroRespiratory.PulmonarySporeLoad:F2})";
+        _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Applied Cinder Tincture![/color] Topical analgesic & antiseptic wash applied. Bronchial tract cleansed, pain reduced by {_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%.");
     }
 
     private void TriggerShareAleWithColonist()
@@ -5268,10 +5409,11 @@ public partial class MainWorld : Node3D
         _placementAudioPlayer?.Play();
 
         _colonistPharmacokinetics.ApplyCinderTincture(1.0f);
+        _colonistRespiratory.ApplyAntisepticCleansing(0.80f);
         _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 20.0f);
         _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, 2.0f); // Immediate acute relief
-        _lastMiningFeedback = $"[MEDICAL] Treated colonist with Cinder Tincture! (+20 Opinion, Pain: {_colonistHealth.Pain:F2}, Antiseptic: {_colonistPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%)";
-        _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Wounds Treated![/color] Applied Cinder Tincture to colonist's wounds. \"The fire burns clean! The agony is gone, Commander.\" (+20 Opinion)");
+        _lastMiningFeedback = $"[MEDICAL] Treated colonist with Cinder Tincture! (+20 Opinion, Pain: {_colonistHealth.Pain:F2}, Antiseptic: {_colonistPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%, Spores: {_colonistRespiratory.PulmonarySporeLoad:F2})";
+        _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Wounds & Lungs Treated![/color] Applied Cinder Tincture to colonist. \"The fire burns clean! The agony is gone, and my lungs are clear!\" (+20 Opinion)");
     }
 
     private bool IsTargetingStorageCrate(int vx, int vy, int vz)
@@ -5927,7 +6069,8 @@ public partial class MainWorld : Node3D
             }
             else if (_alembicStation.IsTargetingRetort(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
-                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Copper Alembic Retort [{_alembicStation.Stage}] [{_alembicStation.TemperatureUrist:F0}°U] [Mash: {_alembicStation.InputCrop} ({_alembicStation.InputCropUnits} units)] [Right-Click to Load Crop Mash]";
+                string metalName = (hit.VoxelX == _alembicStation.BronzeRetortX && hit.VoxelZ == _alembicStation.BronzeRetortZ) ? "Bronze" : "Copper";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | {metalName} Runic Alembic Workstation [{_alembicStation.Stage}] [{_alembicStation.TemperatureUrist:F0}°U] [Mash: {_alembicStation.InputCrop} ({_alembicStation.InputCropUnits} units)] [Right-Click to Load Crop Mash]";
             }
             else if (_alembicStation.IsTargetingCondenser(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
@@ -6148,7 +6291,7 @@ public partial class MainWorld : Node3D
                 return;
             }
 
-            // In-World Subterranean Cavern Flora Harvesting (Law IV, VIII, IX & X)
+            // In-World Subterranean Cavern Flora Harvesting with tools or bare hands (Law IV, VIII, IX & X)
             if (targetVoxel.Material == MaterialId.FloraPlumpHelmet)
             {
                 _cameraController.TriggerHeroActionSwing();
@@ -6156,9 +6299,18 @@ public partial class MainWorld : Node3D
                 _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
                 _needsRemesh = true;
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.PlumpHelmetMushroom, quality: SimItemQuality.Standard);
-                _heroBackpack?.TryInsertItem(ref cropItem, out _);
-                _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom & spores! Backpack: {_heroBackpack?.ItemCount}/{_heroBackpack?.Capacity} slots.";
-                _commandChat?.AddLogMessage("[color=#ba68c8]🍄 Plump Helmet Harvested![/color] Gathered fresh cavern mushroom & fungal spores.");
+                cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
+                cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
+                cropItem.MassKg = 0.45f;
+                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref cropItem, out _))
+                {
+                    _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom (0.45kg, {cropItem.Quality})! Backpack: {_heroBackpack.ItemCount}/{_heroBackpack.Capacity} slots.";
+                }
+                else
+                {
+                    _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom (0.45kg)! Dropped on ground at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).";
+                }
+                _commandChat?.AddLogMessage("[color=#ba68c8]🍄 Plump Helmet Harvested![/color] Gathered fresh cavern mushroom & fungal spores (0.45kg).");
                 _placementAudioPlayer?.Play();
                 _heroStrikeCooldownTimer = 0.25f;
                 return;
@@ -6170,9 +6322,18 @@ public partial class MainWorld : Node3D
                 _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
                 _needsRemesh = true;
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
-                _heroBackpack?.TryInsertItem(ref cropItem, out _);
-                _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf & seeds! Backpack: {_heroBackpack?.ItemCount}/{_heroBackpack?.Capacity} slots.";
-                _commandChat?.AddLogMessage("[color=#ffd54f]🌾 Cave Wheat Harvested![/color] Gathered golden subterranean wheat & viable seeds.");
+                cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
+                cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
+                cropItem.MassKg = 0.35f;
+                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref cropItem, out _))
+                {
+                    _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf (0.35kg, {cropItem.Quality})! Backpack: {_heroBackpack.ItemCount}/{_heroBackpack.Capacity} slots.";
+                }
+                else
+                {
+                    _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf (0.35kg)! Dropped on ground at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).";
+                }
+                _commandChat?.AddLogMessage("[color=#ffd54f]🌾 Cave Wheat Harvested![/color] Gathered golden subterranean wheat & viable seeds (0.35kg).");
                 _placementAudioPlayer?.Play();
                 _heroStrikeCooldownTimer = 0.25f;
                 return;
