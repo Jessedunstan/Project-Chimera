@@ -1379,4 +1379,27 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(containerVal > 0);
         Assert.True(flightVal > 0);
     }
+
+    [Fact]
+    public void Architecture_AutomatedProofCapture_MustEnforceDeterministicHardProcessExit()
+    {
+        // Locate solution directory
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        // Incident #059: MainWorld.cs must implement SafeQuitAutomatedCapture invoking DisplayServer.TtsStop() and System.Environment.Exit(0)
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("SafeQuitAutomatedCapture", mainWorld);
+        Assert.Contains("DisplayServer.TtsStop()", mainWorld);
+        Assert.Contains("System.Environment.Exit(0)", mainWorld);
+    }
 }

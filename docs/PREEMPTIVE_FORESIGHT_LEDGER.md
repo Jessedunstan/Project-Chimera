@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 57
-- **Processed by SKILL UP OPTIMIZATION:** 57
+- **Total Cataloged Incidents:** 58
+- **Processed by SKILL UP OPTIMIZATION:** 58
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 35 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18])
+- **Active Invariants Enacted:** 36 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059])
 
 ---
 
@@ -1823,6 +1823,51 @@
 2. **Immediate Chat Realignment:**
    - Active identity immediately restored to `3 - SKILL UP & WATCHDOG`.
    - Game source code editing halted; focus redirected to meta-governance, transcript harvesting (`scripts/harvest_chat_blunders.ps1`), living wiki maintenance, and rules-diet verification.
+
+### Incident #059: Headless Godot Automated Capture Process Hang & SAPI COM Thread Termination
+- **Date & Timestamp:** 2026-11-25T03:45:00+13:00
+- **Originating Workstream:** Headless Godot Visual Verification / Automated Proof Capture (`MainWorld.cs`)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #godot-mono #headless-capture #process-hang #sapi-tts #com-threads #safequit #system-exit #preemptive-foresight
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Apparent Failure:**
+   - During automated visual proof captures in headless Godot runs (e.g., `--capture-spore-mask-proof`), background tasks in the agent harness hung indefinitely without returning an exit code.
+   - The user intervened: *"this has not worked. you dont seem to be able to take a screen shot. you need to stop that now and find out what went wrong and why and how to fix it so it nevver happens again for any chat."*
+2. **The Forensic Discovery:**
+   - Godot did NOT fail to capture the screenshot. The scene booted, compiled Vulkan shaders, rendered the terrain, and wrote the valid PNG image to disk (`screenshot_spore_mask.png`).
+   - However, the script concluded with:
+     ```csharp
+     GD.Print("[MainWorld] Automated proof capture complete. Quitting.");
+     GetTree().Quit(0);
+     ```
+   - In Godot 4.7.2 Mono (C#), `GetTree().Quit(0)` merely posts a quit notification to the SceneTree main loop. It does not force-terminate background threads or unmanaged COM worker threads.
+   - During startup, `Chimera.Narrator` triggered speech synthesis via `DisplayServer.TtsSpeak` (Windows SAPI). Windows SAPI initializes unmanaged asynchronous COM streaming threads.
+   - Because those COM worker threads remained active in memory, the .NET runtime refused to terminate the process handle. The CLI process stayed alive in Windows process manager, preventing PowerShell from receiving EOF/exit code 0.
+
+#### B. Key Lessons Learned
+1. **GetTree().Quit(0) Is Not a Hard Process Exit in C#:**
+   - In Godot Mono, unmanaged background threads (especially Windows SAPI COM threads) will keep the process alive indefinitely if only `GetTree().Quit()` is called.
+2. **TTS Must Be Explicitly Halted:**
+   - `DisplayServer.TtsStop()` must be called before quitting to signal SAPI workers to abort.
+3. **Deterministic Hard Process Exit Mandate:**
+   - Automated proof capture routines running headless must execute `System.Environment.Exit(0)` immediately after `GetTree().Quit(0)` to guarantee the process handle closes and the caller receives an instantaneous exit code.
+
+#### C. Permanent Prevention System Enacted
+1. **Unified `SafeQuitAutomatedCapture` Method:**
+   - Centralized into `MainWorld.cs` and all proving grounds:
+     ```csharp
+     private void SafeQuitAutomatedCapture(string message)
+     {
+         GD.Print(message);
+         try { DisplayServer.TtsStop(); } catch { }
+         GetTree().Quit(0);
+         System.Environment.Exit(0);
+     }
+     ```
+2. **Automated Architectural Test:**
+   - Codified `Architecture_AutomatedProofCapture_MustEnforceDeterministicHardProcessExit` in `ContractsAndArchitectureTests.cs`, ensuring automated proof routines never revert to raw `GetTree().Quit(0)` without hard exit.
+
 
 
 

@@ -31,6 +31,8 @@ Boot: AGENTS.md (read fully, sections 0, 1-5), HANDOFF_PROTOCOL.md, docs/PREEMPT
 - Task 25 (Incident #058 Codification): COMPLETED. Codified Incident #058 (Blind Prompt Usurpation & Chat-Lane Amnesia) into `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (58/58 processed, 0 pending, 35 active invariants).
 - Task 26 (Rules Diet & Budget Audit): COMPLETED. Audited `AGENTS.md` (109 lines, 19,947 bytes <= 20 KB limit).
 - Task 27 (Lane Alignment & Watchdog Restoration): COMPLETED. Restored active identity to `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`. Halted out-of-lane game source edits; re-focused exclusively on meta-governance, blunder harvesting, wiki compilation, and architectural audits.
+- Task 28 (Incident #059 Codification & Automated Headless Proof Exit Gate): COMPLETED. Ingested blunder from conversation `6647a368` (headless Godot screenshot hanging bug caused by asynchronous SAPI COM threads preventing process exit on `GetTree().Quit(0)`). Codified Incident #059 into `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (58/58 processed, 36 invariants). Added automated regression test `Architecture_AutomatedProofCapture_MustEnforceDeterministicHardProcessExit` in `ContractsAndArchitectureTests.cs`. All 742 tests in `Chimera.Tests.csproj` passing green.
+
 
 ## Standing task queue
 1. [DONE] Rules codification: AGENTS.md (86 lines, 10.2 KB); full reference in docs/RULES_REFERENCE.md §4.
