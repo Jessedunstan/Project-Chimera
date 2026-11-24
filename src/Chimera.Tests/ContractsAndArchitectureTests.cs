@@ -1425,4 +1425,28 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("0x47", script); // 'G'
         Assert.Contains("Kill()", script); // Watchdog process kill
     }
+
+    [Fact]
+    public void Architecture_StudioConcurrencyAuditor_MustExistAndEnforceLaneSafety()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string scriptPath = System.IO.Path.Combine(solutionDir, "scripts", "audit_studio_concurrency.ps1");
+        Assert.True(System.IO.File.Exists(scriptPath), "scripts/audit_studio_concurrency.ps1 must exist");
+
+        string script = System.IO.File.ReadAllText(scriptPath);
+        Assert.Contains("Get-FileLaneOwner", script);
+        Assert.Contains("recentThresholdMinutes", script);
+        Assert.Contains("1 - COMMANDER", script);
+        Assert.Contains("2 - DESIGN LAB & R&D", script);
+        Assert.Contains("3 - SKILL UP & WATCHDOG", script);
+        Assert.Contains("STUDIO_RADAR.json", script);
+    }
 }

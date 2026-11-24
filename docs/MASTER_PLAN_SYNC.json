@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "2.0.2",
-    "lastUpdated":  "2026-11-22T22:38:00+13:00",
+    "version":  "2.0.3",
+    "lastUpdated":  "2026-11-25T11:00:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  9,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "1051/1051",
+                             "verifiedTests":  "1093/1093",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,12 +29,12 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Priorities A-H and K completed: landed Tactile Mining, Vision Critic Tour, Troglodytes, Minimap, Container Storage, In-World Forge, Blast Furnace Smelting, Alembic Brewing, and Subterranean Brewery Intoxication & Colonist Pharmacokinetics. 1051/1051 tests green across all 24 projects.",
-                                                        "currentFocus":  "Mainline Milestone Completion & Roadmap Review.",
+                                                        "lastActiveTurn":  "Milestones 1-5 completed on main: Landed Alembic Brewing (Priority H), Cavern Sunken Sea Hydraulics (Scenario 27 / Priority M), Surface Colony Dwarven Trade Depot (Scenario 28 / Priority N), Magma Geothermal Thermocouple Grid (Scenario 29 / Priority O), and Hunting Crossbow Ballistic Engine (Scenario 30 / Priority P). 1,093/1,093 tests green across all 24 projects.",
+                                                        "currentFocus":  "Continuous autonomous relay: Swept and archived all hand-backs in HANDOFF_STATE.md. Next milestone: Priority Q (Scenario 31: Subterranean Magma Crucible Weapon Smelting & In-World Quench Hardening).",
                                                         "immediateNextSteps":  [
-                                                                                   "Priority H: Implement in-world harvesting of Plump Helmet fungi and Cave Wheat crops with physical drop items",
-                                                                                   "Priority H: Connect Runic Alembic workstation for distillation and fermentation into Dwarven Ale and restorative tinctures",
-                                                                                   "Priority H: Verify 0-byte steady-state GC alloc and green build"
+                                                                                   "Priority Q: Implement Subterranean Magma Crucible Weapon Smelting & In-World Quench Hardening",
+                                                                                   "Priority Q: Connect metallurgical cooling kinetics, martensite crystal formation, and Rockwell hardness in unmanaged blittable struct",
+                                                                                   "Priority Q: Capture Forward+ Vulkan screenshot proof and verify 0-byte steady-state GC alloc"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
                                                     },
