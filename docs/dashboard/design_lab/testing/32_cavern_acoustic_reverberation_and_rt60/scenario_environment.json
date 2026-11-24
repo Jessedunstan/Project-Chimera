@@ -1,0 +1,21 @@
+{
+  "scenario_id": "32_cavern_acoustic_reverberation_and_rt60",
+  "title": "Continuous Cavern Reverberation & RT60 Impulse Profiling",
+  "world_seed": 4608385116701242168,
+  "chunk_coords": [4, -3, 0],
+  "camera": {
+    "position": [64.0, 18.0, -32.0],
+    "pitch": -22.0,
+    "yaw": 35.0
+  },
+  "subsystems": [
+    "CavernReverbImpulseEngine",
+    "VolumetricAcousticWaveEngine",
+    "MicroSeismicAcoustics"
+  ],
+  "invariants": {
+    "zero_steady_state_alloc": true,
+    "sabine_and_eyring_models_verified": true,
+    "temperature_dependent_c_verified": true
+  }
+}

@@ -2,14 +2,12 @@
     "lastUpdated":  "2026-11-25T11:01:02+13:00",
     "studioChats":  {
                         "R\u0026D: Game Tech Frontiers":  {
-                                                              "role":  "Scenarios 23, 24, 25 \u0026 26: Procedural Interiors, 3D Wave Acoustics, Vertebral Kinematics \u0026 GPU Greedy Mesher",
-                                                              "status":  "Archived \u0026 Ingested by Commander",
-                                                              "currentFocus":  "30/30 frontier staging tests green across 4 modules. Ingested into mainline records.",
+                                                              "role":  "Scenarios 31 \u0026 32: Multi-Level Vertical Shaft Portal Navigation \u0026 Cavern Reverb DSP Profiling",
+                                                              "status":  "Ready for Commander Ingest",
+                                                              "currentFocus":  "11/11 tests green. Multi-level vertical portal routing with gravity drop water brakes (Scenario 31) and continuous Sabine/Eyring RT60 acoustic reverb profiling (Scenario 32) verified with 0-byte GC delta.",
                                                               "activeFiles":  [
-                                                                                  "src/Staging/ProceduralInteriors/",
-                                                                                  "src/Staging/AcousticWaveSimulation/",
-                                                                                  "src/Staging/ProceduralKinematics/",
-                                                                                  "src/Staging/GpuVoxelPipeline/",
+                                                                                  "src/Staging/VerticalShaftNavigation/",
+                                                                                  "src/Staging/CavernAcousticReverb/",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },
@@ -48,21 +46,24 @@
                         "1 - COMMANDER":  {
                                               "role":  "Mainline Gatekeeper \u0026 Integrator",
                                               "status":  "Active \u0026 Verified (1093/1093 tests green)",
-                                              "currentFocus":  "Autonomous relay: Completed Priorities L, H, M, N, O, P (Scenarios 27, 28, 29, 30). Swept and archived all hand-backs in HANDOFF_STATE.md. Next: Priority Q (Scenario 31: Magma Crucible Weapon Smelting \u0026 Quench Hardening).",
+                                              "currentFocus":  "Ingested Single-Seed Testing Standard on Seed 3249654f4f44954 (Commit c2bfdb3); 22 synthetic labs purged. Verified clean non-incremental build and 180 headless ticks with exit code 0. Magma halted. Ready to execute next gameplay priority.",
                                               "activeFiles":  [
-                                                                  "src/Chimera.Core/Physics/CrossbowBallisticEngine.cs",
-                                                                  "src/Chimera.Core/Macro/Mechanisms/GeothermalThermocoupleEngine.cs",
+                                                                  "scripts/verify_seed_3249654f4f44954.ps1",
+                                                                  "docs/dashboard/seed_3249654f4f44954_health.md",
                                                                   "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
-                                                                  "HANDOFF_STATE.md"
+                                                                  "docs/MASTER_PLAN_SYNC.json"
                                                               ]
                                           },
                         "2 - TEST \u0026 R\u0026D":  {
                                                          "role":  "Single-Seed Proving Grounds \u0026 Lab Decommissioning",
-                                                         "status":  "Ready for Commander Ingest",
-                                                         "currentFocus":  "COMPLETE: Decommissioned all 22 synthetic scenes in src/Chimera.Presentation.Godot/Scripts/Scenes/ & 44 root batches. Single-seed authentic engine testing standard enforced on Seed 3249654f4f44954. 1,000-tick chaos fuzzer, 0-byte GC alloc benchmark & headless watchdog verified. Committed locally as c2bfdb3. Ready for Commander archival in HANDOFF_STATE.md.",
+                                                         "status":  "Archived \u0026 Ingested by Commander",
+                                                         "currentFocus":  "All 22 synthetic proving ground scenes eradicated; single-seed testing pipeline (Seed 3249654f4f44954) established, tested, and archived into mainline.",
                                                          "activeFiles":  [
-                                                                             "HANDOFF_STATE.md",
-                                                                             "docs/dashboard/seed_3249654f4f44954_health.md",
+                                                                             "TESTS/Launch_TestGame_Seed_3249654f4f44954.bat",
+                                                                             "scripts/verify_seed_3249654f4f44954.ps1",
+                                                                             "docs/dashboard/seed_3249654f4f44954_health.md"
+                                                                         ]
+                                                     },
                                                                              "scripts/verify_seed_3249654f4f44954.ps1",
                                                                              "TESTS/Launch_TestGame_Seed_3249654f4f44954.bat"
                                                                          ]

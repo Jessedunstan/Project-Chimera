@@ -27,7 +27,7 @@ public class StagingSteadyStateAllocationBenchmarkTests
             ambientTempK: 295.0f);
 
         // Warm up JIT
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 50; i++)
         {
             sim.StepGeneration();
         }

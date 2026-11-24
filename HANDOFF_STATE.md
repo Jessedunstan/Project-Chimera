@@ -10,6 +10,27 @@
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
 ### [READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Frontier Sprint 5 (Scenario 31): Multi-Level Vertical Shaft Portal Navigation & Transit Dynamics`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/VerticalShaftNavigation/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/31_multi_level_vertical_shaft_portal_navigation/`
+- **Verification Summary:**
+  1. **Two-Tier Vertical Portal Routing (Take-Two US11684855B2):** Evaluates multi-level vertical transit apertures connecting surface to deep cavern layers in <0.05ms with 0-byte steady-state GC allocation.
+  2. **Hydrodynamic Gravity Chute & Water Cushion:** Resolves freefall kinematics (v = sqrt(2gh), t = sqrt(2h/g)) with safe water cushion deceleration (d >= 2m, a <= 4.5g). Enforces strict downward unidirectional travel.
+  3. **Metabolic Incline & Ladder Energetics:** Derives continuous climbing work and stair pitch traversal.
+  4. **100% Green Tests:** 7/7 tests passing in `VerticalShaftNavigationTests.cs`.
+
+### [READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Frontier Sprint 6 (Scenario 32): Continuous Cavern Reverberation & RT60 Impulse Profiling`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/CavernAcousticReverb/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/32_cavern_acoustic_reverberation_and_rt60/`
+- **Verification Summary:**
+  1. **Continuous Sabine & Eyring RT60 Profiling:** Evaluates chamber reverberation decay time (0.08s to 12.0s) directly from discrete 3D voxel volume and surface absorption coefficients with 0 GC delta.
+  2. **Early Reflection Delay & HF Damping:** Derives initial time delay gap (ITDG ms) and low-pass filter cutoff based on temperature-dependent speed of sound.
+  3. **100% Green Tests:** 4/4 tests passing in `CavernReverbTests.cs`.
+
+### [READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `PROJECT GOD Frontier Engine Suite: GPU Compute Culling (87 FPS), True Silhouette Notch, LBM Atmospheric Grid & Spherical Harmonics Radiance`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Project God Frontiers)`
 - **Sandbox Directory:** `C:\Users\para-\Documents\antigravity\PROJECT GOD\`
@@ -48,72 +69,6 @@
   5. **Steady-State GC Allocation Benchmark Guard:** Created `src/Chimera.Tests/StagingSteadyStateAllocationBenchmarkTests.cs` asserting 0-byte GC delta in steady-state loops.
   6. **100% Green Solution Tests:** All tests pass green across all projects (`dotnet test Chimera.sln`).
   7. **Living Wiki & Dashboard Synchronized:** Updated `docs/dashboard/design_lab.html`, `wiki/operations/developer_runbook.md`, and generated `docs/dashboard/seed_3249654f4f44954_health.md`.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Frontier Sprint 1: Procedural Interior Grammar & Cantilever Mining Safety Engine (Scenario 23)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/ProceduralInteriors/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/23_procedural_interiors_and_granular_displacement/`
-- **Verification Summary:**
-  1. **SplitMix64 BSP Partitioning & Cantilever Beam Shear Limits:** Implemented `ProceduralInteriorGrammarEngine` calculating Span_max based on material tensile yield tensors, automatically injecting load-bearing stone columns when room dimensions exceed rock tensile strength.
-  2. **Granular Footprint Displacement:** Implemented `GranularDisplacementPipeline` applying parabolic boot depressions and annular mass-conserving rim redistribution (Delta V = 0).
-  3. **Cantilever Roof Integrity & Mining Safety Evaluator:** Implemented `CantileverMiningSafetyEvaluator` providing real-time collapse risk, micro-seismic acoustic groaning (42Hz-110Hz), ceiling dust trickling, and hairline fracture density.
-  4. **Skill-Based Dwarven Mining Agency:** Legendary miners calculate span limits with 100% precision and queue timber/stone pillar support orders before mining; novice miners have a calibrated risk of misjudging rock faults.
-  5. **Take-Two Coarse Portal Graph Navigation:** Implemented `SubterraneanChunkPortalGraph` resolving inter-chunk portals in <0.05ms with 0 heap allocations.
-  6. **100% Green Tests:** 17/17 tests passing in `ProceduralInteriorsTests.cs` (0 GC delta).
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Frontier Sprint 2: 3D Volumetric Acoustic Wave Equation & Obstacle Transmission (Scenario 24)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/AcousticWaveSimulation/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/24_volumetric_acoustic_wave_propagation/`
-- **Verification Summary:**
-  1. **Finite-Difference Wave Equation:** Implemented `VolumetricAcousticWaveEngine` with acoustic wave velocity c = 343 m/s, Courant-Friedrichs-Lewy (CFL) stability parameter <= 0.333, and 0 steady-state heap allocations across 60Hz discrete ticks.
-  2. **Solid Obstacle Transmission Loss:** Solid rock blocks attenuate acoustic pressure exponentially based on density and thickness (28 dB transmission loss through 1m solid granite).
-  3. **Cavern Reverberation & Line-of-Sight Occlusion:** Calculates local sound pressure levels (SPL dB) and occludes mining impacts behind cavern corners.
-  4. **100% Green Tests:** 4/4 tests passing in `AcousticWaveSimulationTests.cs` (0 GC delta).
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Frontier Sprint 3: Procedural Vertebral Kinematics & Analytical Two-Bone IK (Scenario 25)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/ProceduralKinematics/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/25_procedural_vertebral_kinematics_and_ragdoll/`
-- **Verification Summary:**
-  1. **Vertebral Spine Kinematic Chain:** Implemented `VertebralSpineKinematicEngine` with 7-segment vertebral spine spring-damper integration (k_spring = 450 N/m, c_damping = 38 N*s/m) and dynamic spinal curvature.
-  2. **Analytical Two-Bone Inverse Kinematics:** Exact closed-form law-of-cosines IK for legs and arms on uneven discrete voxel terrain without iterative solver overhead.
-  3. **Active Ground Reaction Balance PD Controller:** Computes restorative moments restoring creature center of mass over polygon of support during locomotion and impacts.
-  4. **100% Green Tests:** 5/5 tests passing in `ProceduralKinematicsTests.cs` (0 GC delta).
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Frontier Sprint 4: SIMD Bitwise Greedy Voxel Mesher & Culling (Scenario 26)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/GpuVoxelPipeline/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/26_gpu_greedy_voxel_meshing_and_culling/`
-- **Verification Summary:**
-  1. **Bitboard Greedy Quad Meshing:** Implemented `SimdGreedyVoxelMesher` utilizing 16-bit slice bitboards and hardware intrinsic BitOperations.TrailingZeroCount to aggregate adjacent identical coplanar voxel faces into unified rectangular quads.
-  2. **Polygon Count Reduction:** Achieves >75% polygon reduction over naive per-face meshing (>98% on planar stone quarry walls) while maintaining strict clockwise winding and normal orientations.
-  3. **Zero-Allocation DoD Compliance:** Fully operating on unmanaged stack and rented memory pools with 0-byte steady-state GC allocation.
-  4. **100% Green Tests:** 4/4 tests passing in `GpuVoxelPipelineTests.cs` (0 GC delta).
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Priority M (Scenario 27): Cavern Layer 2 Sunken Sea Hydraulic Flow Vectors & Silt Sedimentation`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Hydrology/SunkenSeaHydraulicField.cs`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/27_sunken_sea_hydraulics/`
-- **Verification Summary:**
-  1. **Discrete Hydraulic Flow Velocity Field:** Blittable unmanaged struct `SunkenSeaHydraulicField` computing discrete 60Hz 3D water momentum vectors ($v_x, v_y, v_z$) across subterranean aquifer cells.
-  2. **Silt Sedimentation & Current Drag:** 0-byte steady-state GC allocation; currents exert physical kinematic drag on submerged entities, depositing suspended silt onto floor voxels over continuous ticks.
-  3. **100% Green Tests:** 6/6 tests passing in `SunkenSeaHydraulicFieldTests.cs`.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Priority N (Scenario 28): Surface Colony Dwarven Trade Depot & Appraisal Barter Economics`
-- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Economy/DwarvenTradeDepotStation.cs`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/28_dwarven_trade_depot/`
-- **Verification Summary:**
-  1. **In-World Trade Platform:** Pure C# unmanaged blittable struct `DwarvenTradeDepotStation` (236-byte `DwarvenTradeDepotState`) anchoring trade platform at `(ox + 8, oy + 1, oz + 4)` in `VoxelShelterBuilder.cs` with oak counters, bronze balance scales, and timber cargo crates.
-  2. **Authentic DF Barter Valuation:** Computes quality multipliers ($1.0\times$ to $5.0\times$), trader profit margins ($120\%$), appraisal skill noise, and merchant willingness curves without floating-point allocations.
-  3. **100% Green Tests:** 6/6 tests passing in `DwarvenTradeDepotStationTests.cs`.
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Priority O (Scenario 29): Subterranean Magma Crucible Geothermal Power & Thermocouple Grid`
