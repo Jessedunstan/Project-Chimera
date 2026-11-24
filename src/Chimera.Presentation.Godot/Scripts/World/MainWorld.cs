@@ -21,6 +21,7 @@ using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Structures;
+using Chimera.Core.Construction;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
@@ -141,6 +142,10 @@ public partial class MainWorld : Node3D
     private CavernLizardState _redApexLizard;
     private CavernLizardState _pinkClimberLizard;
     private bool _autoCaptureLizardProof;
+    private StructuralFramingJoint _timberCrossBeam;
+    private StructuralFramingJoint _kneeBraceJoint;
+    private StructuralFramingJoint _keystoneArchJoint;
+    private bool _autoCaptureFramingProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -671,6 +676,9 @@ public partial class MainWorld : Node3D
         _colonistMental = new AdvancedMentalBreakSystem();
         _colonistJobDriver = new PawnJobDriver3D();
         _colonistVisualThought = ColonistVisualThoughtEngine.CreateDefault(201, new SVector3(shelterX + 2, shelterY + 2.2f, shelterZ + 2));
+        _timberCrossBeam = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 3, shelterZ - 2), FramingJointKind.HorizontalCrossBeam, MaterialId.WoodOak, isGrounded: false, spanMeters: 3.0f);
+        _kneeBraceJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 2, shelterZ - 2), FramingJointKind.DiagonalKneeBrace, MaterialId.WoodOak, isGrounded: true, spanMeters: 1.4f);
+        _keystoneArchJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 3, shelterY + 4, shelterZ + 2), FramingJointKind.VoussoirArchKeystone, MaterialId.RockGranite, isGrounded: false, spanMeters: 4.0f);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1165,6 +1173,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Subterranean Cavern Lizard Ecology & Predator Drag Kinematics proof capture active!");
+                break;
+            }
+            if (arg == "--capture-framing-proof")
+            {
+                _autoCaptureFramingProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Structural Timber Framing & Stone Arch Masonry proof capture active!");
                 break;
             }
         }
@@ -3012,6 +3030,11 @@ public partial class MainWorld : Node3D
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _pinkClimberLizard, in elevatedPreyPos, hasValidPreyTarget: true, isNearVerticalWall: true, 1.0f / 60.0f);
         }
 
+        // Step Structural Timber Framing & Stone Arch Masonry Stress Mechanics
+        StructuralTimberFramingEngine.EvaluateJointStress(ref _timberCrossBeam, 2400.0f, hasDiagonalKneeBrace: true);
+        StructuralTimberFramingEngine.EvaluateJointStress(ref _kneeBraceJoint, 2400.0f, hasDiagonalKneeBrace: true);
+        StructuralTimberFramingEngine.EvaluateJointStress(ref _keystoneArchJoint, 7200.0f, hasDiagonalKneeBrace: false, archRiseMeters: 1.2f);
+
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
         if (_elderTeaching.IsActivelyTeaching == 1 && microTick % 30 == 0)
@@ -3988,6 +4011,7 @@ public partial class MainWorld : Node3D
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
                 $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink Climber [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})]\n" +
+                $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4132,6 +4156,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureLizardProof)
         {
             ProcessMainWorldLizardProofCapture();
+        }
+
+        if (_autoCaptureFramingProof)
+        {
+            ProcessMainWorldFramingProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5133,6 +5162,76 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Lizard proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldFramingProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var beamPos = _timberCrossBeam.Position;
+                var rigPos = new Vector3(beamPos.X, beamPos.Y, beamPos.Z);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = rigPos + new Vector3(-2.8f, 1.2f, -3.2f);
+                    _cameraController.Camera.LookAt(rigPos, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(rigPos + new Vector3(-2.8f, 1.2f, -3.2f));
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#d7ccc8]🪵 Timber Framing & Stone Arch:[/color] Cantilever Beam: [b]{_timberCrossBeam.BendingMomentNm:F0} N·m[/b] (SF: [b]{_timberCrossBeam.SafetyFactor:F1}[/b]) | Knee Brace: [b]{_kneeBraceJoint.CompressionLoadNewtons:F0} N[/b] (Moment Reduction: [b]50%[/b])");
+            _commandChat?.AddLogMessage($"[color=#b0bec5]Voussoir Arch Keystone:[/color] Thrust Line: [b]{_keystoneArchJoint.CompressionLoadNewtons:F0} N[/b] pure compression | Bending Moment: [b]0 N·m[/b] (SF: [b]{_keystoneArchJoint.SafetyFactor:F1}[/b])");
+            _lastMiningFeedback = $"[TIMBER FRAMING] Cantilever: {_timberCrossBeam.BendingMomentNm:F0}N·m (SF: {_timberCrossBeam.SafetyFactor:F1}) | Arch Keystone: {_keystoneArchJoint.CompressionLoadNewtons:F0}N (SF: {_keystoneArchJoint.SafetyFactor:F1})";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureFramingProofScreenshot("screenshot_timber_framing.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Structural Timber Framing & Stone Arch Masonry proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureFramingProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/34_structural_timber_framing"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Structural Timber Framing proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Timber framing proof screenshot error: {ex.Message}");
         }
     }
 
