@@ -1253,4 +1253,59 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("CalculateExposedFacesMask", mainCode);
         Assert.Contains("CalculateExposedFacesMask", labCode);
     }
+
+    [Fact]
+    public void HtmlDashboards_MustNotContainDirectBatAnchorLinks()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string docsDir = System.IO.Path.Combine(solutionDir, "docs");
+        if (!System.IO.Directory.Exists(docsDir)) return;
+
+        var htmlFiles = System.IO.Directory.GetFiles(docsDir, "*.html", System.IO.SearchOption.AllDirectories);
+        var batHrefRegex = new System.Text.RegularExpressions.Regex(@"<a\s+[^>]*href\s*=\s*""[^""]*\.bat""", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        foreach (var file in htmlFiles)
+        {
+            string content = System.IO.File.ReadAllText(file);
+            var match = batHrefRegex.Match(content);
+            Assert.False(match.Success, $"HTML file '{file}' contains direct <a href=\"*.bat\"> link ('{match.Value}'). Web browsers sandbox/block .bat execution from anchor links. Use copy-command buttons, protocol handlers, or desktop shortcuts instead.");
+        }
+    }
+
+    [Fact]
+    public void MainWorld_SimulationWorker_MustNotAccessNode3DSceneTree()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+
+        string content = System.IO.File.ReadAllText(mainWorldPath);
+        int workerStart = content.IndexOf("private void StartSimulationWorker()");
+        Assert.True(workerStart > 0, "StartSimulationWorker method must exist");
+
+        int workerEnd = content.IndexOf("private void StepSubterraneanFogOfWar", workerStart);
+        if (workerEnd <= 0) workerEnd = workerStart + 4000;
+        string workerBody = content.Substring(workerStart, workerEnd - workerStart);
+
+        // Invariant: Background Task.Run worker must never access Godot SceneTree Node properties
+        Assert.DoesNotContain("_cameraController.HeroPosition", workerBody);
+        Assert.DoesNotContain("_heroAvatar.GlobalPosition", workerBody);
+        Assert.DoesNotContain("_heroArm", workerBody);
+    }
 }
