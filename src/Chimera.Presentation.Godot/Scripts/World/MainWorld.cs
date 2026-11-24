@@ -129,6 +129,10 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureTradeDepotProof;
     private GeothermalThermocoupleState _thermocoupleState;
     private bool _autoCaptureThermocoupleProof;
+    private DwarvenCrossbowDeviceState _heroCrossbow;
+    private CrossbowBoltState _activeCrossbowBolt;
+    private bool _autoCaptureCrossbowProof;
+    private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
     private readonly AquaticCreatureKinematicsEngine _aquaticKinematics = new();
@@ -517,6 +521,7 @@ public partial class MainWorld : Node3D
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.DwarvenAle, 15, 18.0f, 2.0f);
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MetalIngotBronze, 8, 22.0f, 8.8f);
         _thermocoupleState = GeothermalThermocoupleEngine.CreateDefault(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3), gridComponentId: 200);
+        _heroCrossbow = CrossbowBallisticEngine.CreateCrossbow(new SVector3(playerBaseX, groundY + 1.6f, playerBaseZ), initialBolts: 20);
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -1083,6 +1088,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Geothermal Thermocouple & Magma Crucible proof capture active!");
+                break;
+            }
+            if (arg == "--capture-crossbow-proof")
+            {
+                _autoCaptureCrossbowProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Dwarven Hunting Crossbow & Ballistic Bolt proof capture active!");
                 break;
             }
         }
@@ -3279,6 +3294,15 @@ public partial class MainWorld : Node3D
             _alembicStation.StepTick((float)delta);
             DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, (float)delta);
             GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
+            CrossbowBallisticEngine.StepCrossbowDevice(ref _heroCrossbow, (float)delta);
+            if (_activeCrossbowBolt.IsInFlight)
+            {
+                CrossbowBallisticEngine.StepBoltSimulation(ref _activeCrossbowBolt, _voxelWorld, (float)delta, out bool hitWall, out var rayHit);
+                if (hitWall)
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffb74d]🎯 Bolt Impact:[/color] Embedded into {rayHit.Voxel.Material} at ({rayHit.VoxelX}, {rayHit.VoxelY}, {rayHit.VoxelZ}) [Depth: {_activeCrossbowBolt.PenetrationDepthMm}mm].");
+                }
+            }
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
@@ -3989,6 +4013,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureThermocoupleProof)
         {
             ProcessMainWorldThermocoupleProofCapture();
+        }
+
+        if (_autoCaptureCrossbowProof)
+        {
+            ProcessMainWorldCrossbowProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -4717,6 +4746,74 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Thermocouple proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldCrossbowProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                // Position camera behind hero aiming at target cliff terrain with hunting crossbow drawn
+                _cameraController.SetHeroPosition(new Vector3(_heroCrossbow.MuzzlePosition.X - 1.2f, _heroCrossbow.MuzzlePosition.Y + 0.4f, _heroCrossbow.MuzzlePosition.Z - 2.0f));
+                _cameraController.SetHeroOrientation(0.12f, -0.40f);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _activeHotbarSlot = 4; // Select Crossbow
+            var aimDir = new SVector3(0.85f, 0.15f, -0.50f);
+            bool fired = CrossbowBallisticEngine.TryFire(ref _heroCrossbow, aimDir, _nextBoltId++, out _activeCrossbowBolt);
+            if (fired)
+            {
+                _commandChat?.AddLogMessage($"[color=#ffd54f]🏹 Crossbow Fired![/color] Steel Bodkin Bolt launched at [b]{_activeCrossbowBolt.Speed:F0} m/s[/b] ({_activeCrossbowBolt.KineticEnergyJoules:F0} Joules).");
+                _commandChat?.AddLogMessage($"[color=#81c784]Quiver Remaining:[/color] {_heroCrossbow.LoadedBoltsCount}x Steel Bodkin Bolts.");
+                _lastMiningFeedback = $"[BALLISTICS] Fired Steel Bolt! (Velocity: {_activeCrossbowBolt.Speed:F0}m/s, Energy: {_activeCrossbowBolt.KineticEnergyJoules:F0}J, Quiver: {_heroCrossbow.LoadedBoltsCount})";
+            }
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureCrossbowProofScreenshot("screenshot_crossbow_ballistics.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dwarven Hunting Crossbow & Ballistic Bolt proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureCrossbowProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/30_crossbow_ballistics"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Crossbow Ballistics proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Crossbow proof screenshot error: {ex.Message}");
         }
     }
 
