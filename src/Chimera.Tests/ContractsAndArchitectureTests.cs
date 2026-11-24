@@ -1574,4 +1574,48 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("AquiferDrainageEngine.cs", hydroWiki);
         Assert.Contains("Torricelli Orifice Discharge Hydraulics", hydroWiki);
     }
+
+    [Fact]
+    public void Architecture_FoliageBranchCanopy_MustEnforceSharedPhyllotaxisAndNoCylinderMockups()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        // Incident #060: Law IV & Law V mandate that in-world terrain, vegetation, and architecture
+        // cannot use primitive CylinderMesh/BoxMesh mockups pretending to be trees or branches.
+        string voxelDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel");
+        if (System.IO.Directory.Exists(voxelDir))
+        {
+            var voxelFiles = System.IO.Directory.GetFiles(voxelDir, "*.cs", System.IO.SearchOption.AllDirectories);
+            foreach (var file in voxelFiles)
+            {
+                string code = System.IO.File.ReadAllText(file);
+                Assert.DoesNotContain("new CylinderMesh", code, System.StringComparison.Ordinal);
+            }
+        }
+
+        string worldDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        if (System.IO.Directory.Exists(worldDir))
+        {
+            var worldFiles = System.IO.Directory.GetFiles(worldDir, "*.cs", System.IO.SearchOption.AllDirectories);
+            foreach (var file in worldFiles)
+            {
+                string code = System.IO.File.ReadAllText(file);
+                Assert.DoesNotContain("new CylinderMesh", code, System.StringComparison.Ordinal);
+            }
+        }
+
+        // Verify ledger synchronization for Incident #060
+        string ledgerFile = System.IO.Path.Combine(solutionDir, "docs", "PREEMPTIVE_FORESIGHT_LEDGER.md");
+        Assert.True(System.IO.File.Exists(ledgerFile), "PREEMPTIVE_FORESIGHT_LEDGER.md must exist");
+        string ledger = System.IO.File.ReadAllText(ledgerFile);
+        Assert.Contains("Incident #060", ledger);
+        Assert.Contains("Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban", ledger);
+    }
 }

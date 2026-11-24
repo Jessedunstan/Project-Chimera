@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c121e" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <linearGradient id="streamGrad" x1="0%" y1="0%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="50%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <radialGradient id="alluvialFan" cx="60%" cy="70%" r="50%">
+      <stop offset="0%" stop-color="#b45309" stop-opacity="0.9" />
+      <stop offset="60%" stop-color="#78350f" stop-opacity="0.6" />
+      <stop offset="100%" stop-color="#451a03" stop-opacity="0.0" />
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)" />
+  <!-- Canyon Rock Walls -->
+  <path d="M 0,40 L 220,120 L 280,180 L 180,360 L 0,360 Z" fill="#1e293b" stroke="#334155" stroke-width="2" />
+  <path d="M 640,40 L 420,120 L 360,180 L 460,360 L 640,360 Z" fill="#1e293b" stroke="#334155" stroke-width="2" />
+  <!-- Alluvial Fan Deposition Cone -->
+  <ellipse cx="320" cy="270" rx="140" ry="70" fill="url(#alluvialFan)" />
+  <!-- Water Stream Influx -->
+  <path d="M 300,100 Q 320,150 320,190 T 320,290" fill="none" stroke="url(#streamGrad)" stroke-width="18" stroke-linecap="round" />
+  <path d="M 320,190 Q 260,240 220,280" fill="none" stroke="#d97706" stroke-width="6" opacity="0.8" />
+  <path d="M 320,190 Q 380,240 420,280" fill="none" stroke="#d97706" stroke-width="6" opacity="0.8" />
+  <!-- Silt suspended particles -->
+  <circle cx="310" cy="140" r="3" fill="#fde047" opacity="0.9" />
+  <circle cx="328" cy="165" r="2.5" fill="#fde047" opacity="0.9" />
+  <circle cx="280" cy="240" r="4" fill="#fbbf24" opacity="0.8" />
+  <circle cx="360" cy="245" r="4" fill="#fbbf24" opacity="0.8" />
+  <circle cx="320" cy="310" r="5" fill="#d97706" />
+  <!-- HUD Details -->
+  <text x="32" y="44" fill="#38bdf8" font-family="monospace" font-size="20" font-weight="bold">SCENARIO 35: FLUID SLURRY &amp; ALLUVIAL FAN EROSION</text>
+  <text x="32" y="74" fill="#94a3b8" font-family="monospace" font-size="13">Einstein-Roscoe Suspension Rheology • Stokes Settling • Stream Power Sediment Transport</text>
+  <text x="32" y="324" fill="#10b981" font-family="monospace" font-size="12">Flow: 3.5m/s -> 0.25m/s | Viscosity: 0.0028 Pa*s | Soil Fertility: +2.8x | 0 GC Delta</text>
+</svg>

@@ -32,25 +32,26 @@
   4. **100% Green Tests:** 4/4 tests passing in `GpuCavernAcousticsTests.cs` (0-byte steady-state GC alloc).
 
 ### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 5 (Scenario 31): Multi-Level Vertical Shaft Portal Navigation & Transit Dynamics`
+- **Sprint Name:** `Frontier Sprint 9 (Scenario 35): Fluid Viscous Slurry, Silt Transport & Alluvial Fan Deposition`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/VerticalShaftNavigation/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/31_multi_level_vertical_shaft_portal_navigation/`
+- **Staging Directory:** `src/Staging/FluidSlurryErosion/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/35_fluid_slurry_and_alluvial_erosion/`
 - **Verification Summary:**
-  1. **Two-Tier Vertical Portal Routing (Take-Two US11684855B2):** Evaluates multi-level vertical transit apertures connecting surface to deep cavern layers in <0.05ms with 0-byte steady-state GC allocation.
-  2. **Hydrodynamic Gravity Chute & Water Cushion:** Resolves freefall kinematics (v = sqrt(2gh), t = sqrt(2h/g)) with safe water cushion deceleration (d >= 2m, a <= 4.5g). Enforces strict downward unidirectional travel.
-  3. **Metabolic Incline & Ladder Energetics:** Derives continuous climbing work and stair pitch traversal.
-  4. **100% Green Tests:** 7/7 tests passing in `VerticalShaftNavigationTests.cs`.
+  1. **Einstein-Roscoe Suspension Rheology:** Unmanaged structs (`SlurryCellState` 24B, `SlurryTelemetry` 20B, `AlluvialFanConeDescriptor` 28B) deriving dynamic fluid viscosity $\mu_{\text{slurry}} = \mu_0(1 + 2.5\phi + 10.05\phi^2)$.
+  2. **Stream Power Detachment & Stokes Settling:** Transports suspended quartz silt and precipitates alluvium when flow decelerates, strictly conserving solid mass ($\Delta M_{\text{bed}} + \Delta M_{\text{suspension}} = 0$).
+  3. **Agricultural Soil Fertility Boost:** Precipitated alluvial silt terraces provide $1.0\times \rightarrow 3.5\times$ crop growth bonuses for underground Dwarven farming.
+  4. **100% Green Tests:** 5/5 tests passing in `FluidSlurryErosionTests.cs` (0-byte steady-state GC alloc).
 
 ### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 6 (Scenario 32): Continuous Cavern Reverberation & RT60 Impulse Profiling`
+- **Sprint Name:** `Frontier Sprint 10 (Scenario 36): Structural Crack Graph, Griffith Fracture & Stress Wave Bursts`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/CavernAcousticReverb/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/32_cavern_acoustic_reverberation_and_rt60/`
+- **Staging Directory:** `src/Staging/StructuralCrackPropagation/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/36_structural_crack_propagation/`
 - **Verification Summary:**
-  1. **Continuous Sabine & Eyring RT60 Profiling:** Evaluates chamber reverberation decay time (0.08s to 12.0s) directly from discrete 3D voxel volume and surface absorption coefficients with 0 GC delta.
-  2. **Early Reflection Delay & HF Damping:** Derives initial time delay gap (ITDG ms) and low-pass filter cutoff based on temperature-dependent speed of sound.
-  3. **100% Green Tests:** 4/4 tests passing in `CavernReverbTests.cs`.
+  1. **Griffith Critical Tensile Stress & Rayleigh Wave Limit:** Unmanaged structs (`CrackLatticeNode` 32B, `CrackPropagationTelemetry` 20B, `MacroFractureFaultDescriptor` 32B) modeling brittle cleavage threshold ($\sigma_c \approx 3.38\text{ MPa}$) and dynamic crack velocity ($1650\text{ m/s}$).
+  2. **Micro-Seismic Acoustic Burst Emission:** Emits audible acoustic energy pulses ($\eta = 6\%$) during sub-critical damage creep and cleavage, acoustically warning miners before cave-ins.
+  3. **Stress Redistribution & Cascading Faults:** Automatically transfers tensile load from cleaved nodes to adjacent 6-connected structural lattice neighbors.
+  4. **100% Green Tests:** 5/5 tests passing in `StructuralCrackPropagationTests.cs` (0-byte steady-state GC alloc).
 
 ### [READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `PROJECT GOD Frontier Engine Suite: GPU Compute Culling (87 FPS), True Silhouette Notch, LBM Atmospheric Grid & Spherical Harmonics Radiance`

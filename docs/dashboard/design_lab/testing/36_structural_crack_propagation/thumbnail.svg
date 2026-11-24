@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="crackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="50%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)" />
+  <!-- Overhang Rock Arch -->
+  <path d="M 40,80 L 600,80 L 600,160 L 480,240 L 160,240 L 40,160 Z" fill="#1e293b" stroke="#334155" stroke-width="2" />
+  <!-- Crack Fault Lines -->
+  <path d="M 320,80 L 330,120 L 305,150 L 325,185 L 310,240" fill="none" stroke="url(#crackGrad)" stroke-width="4" stroke-linecap="round" />
+  <path d="M 305,150 L 260,180 L 240,210" fill="none" stroke="#f43f5e" stroke-width="2.5" stroke-dasharray="4,2" />
+  <path d="M 325,185 L 375,205 L 390,240" fill="none" stroke="#f43f5e" stroke-width="2.5" stroke-dasharray="4,2" />
+  <!-- Micro-seismic acoustic emission rings -->
+  <circle cx="305" cy="150" r="30" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.8" />
+  <circle cx="305" cy="150" r="60" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="6,4" opacity="0.5" />
+  <circle cx="305" cy="150" r="90" fill="none" stroke="#fbbf24" stroke-width="0.8" stroke-dasharray="8,6" opacity="0.3" />
+  <!-- Text HUD -->
+  <text x="32" y="44" fill="#f43f5e" font-family="monospace" font-size="20" font-weight="bold">SCENARIO 36: STRUCTURAL CRACK GRAPH &amp; STRESS WAVES</text>
+  <text x="32" y="74" fill="#94a3b8" font-family="monospace" font-size="13">Griffith Critical Stress (3.38 MPa) • Rayleigh Wave Extension (1650 m/s) • Micro-Seismic Groans</text>
+  <text x="32" y="324" fill="#10b981" font-family="monospace" font-size="12">Stress Ratio: 1.25x | Acoustic Burst: 142.5 J | Cleavage: Instantaneous | 0 GC Delta</text>
+</svg>

@@ -194,5 +194,32 @@ public static class VoxelShelterBuilder
         world.SetVoxel(originX - 4, originY + 2, originZ + 4, Voxel.CreateSolid(MaterialId.RockGranite));
         world.SetVoxel(originX - 4, originY + 3, originZ + 4, Voxel.CreateSolid(MaterialId.RockGranite));
         world.SetVoxel(originX - 4, originY + 2, originZ + 5, Voxel.CreateSolid(MaterialId.RockGranite));
+
+        // 8. Structural Timber Framing & Stone Arch Masonry Colonnade (Law IV & V)
+        // Timber Post Colonnade at (originX - 3, originY + 1..3, originZ - 2) (Oak)
+        world.SetVoxel(originX - 3, originY + 1, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(originX - 3, originY + 2, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(originX - 3, originY + 3, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+
+        // Cantilever Timber Cross-Beam spanning eastward (originX - 2..0, originY + 3, originZ - 2)
+        world.SetVoxel(originX - 2, originY + 3, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(originX - 1, originY + 3, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(originX,     originY + 3, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+
+        // Diagonal Timber Knee Brace at (originX - 2, originY + 2, originZ - 2)
+        world.SetVoxel(originX - 2, originY + 2, originZ - 2, Voxel.CreateSolid(MaterialId.WoodOak));
+
+        // Granite Voussoir Arch & Keystone Portico at (originX - 3, originY + 1..4, originZ - 3..-1)
+        // West Abutment Pier
+        world.SetVoxel(originX - 3, originY + 1, originZ - 3, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 3, originY + 2, originZ - 3, Voxel.CreateSolid(MaterialId.RockGranite));
+        // East Abutment Pier
+        world.SetVoxel(originX - 3, originY + 1, originZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 3, originY + 2, originZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        // Springing stones & Voussoirs
+        world.SetVoxel(originX - 3, originY + 3, originZ - 3, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(originX - 3, originY + 3, originZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        // Central Keystone Voussoir (transfers vertical thrust into parabolic abutment lines)
+        world.SetVoxel(originX - 3, originY + 4, originZ - 2, Voxel.CreateSolid(MaterialId.RockGranite));
     }
 }

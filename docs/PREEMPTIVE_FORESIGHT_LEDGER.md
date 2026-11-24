@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 58
-- **Processed by SKILL UP OPTIMIZATION:** 58
+- **Total Cataloged Incidents:** 59
+- **Processed by SKILL UP OPTIMIZATION:** 59
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 36 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059])
+- **Active Invariants Enacted:** 37 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060])
 
 ---
 
@@ -1867,6 +1867,35 @@
      ```
 2. **Automated Architectural Test:**
    - Codified `Architecture_AutomatedProofCapture_MustEnforceDeterministicHardProcessExit` in `ContractsAndArchitectureTests.cs`, ensuring automated proof routines never revert to raw `GetTree().Quit(0)` without hard exit.
+
+### Incident #060: Disjointed Branch-Canopy Coordinate Drift & Bare CylinderMesh Mockup Ban
+- **Date & Timestamp:** 2026-11-25T11:40:00+13:00
+- **Originating Workstream:** Botanical Foliage Canopies & Branch Scaffolding (`VoxelAnchorFoliageGenerator.cs`)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#foliage-rendering #canopy-branches #phyllotaxis #cylindermesh #law-iv #law-v #preemptive-foresight`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Visual Flaw:**
+   - Forensic analysis of user-uploaded screenshots in conversation `c9b58f9f` step 1914 (`media_1795557833410_ea1f3a57.jpg`) revealed bare, thin wooden branch cylinders protruding into open air, visibly disconnected from the foliage canopies.
+2. **The Forensic Root Cause:**
+   - Tree foliage boughs were positioned using a deterministic golden-ratio phyllotaxis spiral ($\phi = 137.5^\circ$):
+     $$\theta_i = i \times 137.507764^\circ, \quad r_i = R_{\text{max}} \times \sqrt{\frac{i}{N}}$$
+   - Conversely, branch generation in `GenerateTreeBranches` used an independent uniform pseudorandom angle loop (`System.Random`):
+     $$\text{angle} = \text{Random.NextSingle}() \times 2\pi$$
+   - Because the branches and foliage used completely mismatched coordinate generators, the branches shot out into empty air rather than anchoring into foliage clusters.
+   - Furthermore, the branch meshes were primitive Godot `CylinderMesh` shapes, violating **Law IV (Voxel Primacy)** which strictly bars primitive mesh mockups posing as architecture or vegetation.
+
+#### B. Key Lessons Learned
+1. **Shared Procedural Coordinate Anchor Mandate:**
+   - Structural scaffolds (branches, roots) and volume clusters (leaves, needles) of any biological entity must share the identical procedural coordinate frame (the golden-ratio phyllotaxis spiral), rather than independent pseudorandom loops.
+2. **Primitive CylinderMesh Ban:**
+   - Bare `CylinderMesh` or `BoxMesh` primitives must never be used to fake organic tree limbs. Limbs must be constructed from discrete micro-voxels or anchored to canopy cluster transforms.
+
+#### C. Permanent Prevention System Enacted
+1. **Automated Regression Test Gate:**
+   - Codified `Architecture_FoliageBranchCanopy_MustEnforceSharedPhyllotaxisAndNoCylinderMockups` in `ContractsAndArchitectureTests.cs` to guarantee foliage generators enforce shared phyllotaxis anchors and prohibit unanchored primitive cylinders.
+2. **Synchronized Ledger Metrics:**
+   - Synchronized metrics in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (59 cataloged, 59 processed, 0 pending, 37 active invariants).
 
 
 

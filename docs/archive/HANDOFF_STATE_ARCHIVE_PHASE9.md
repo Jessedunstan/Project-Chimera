@@ -16,6 +16,27 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 5 (Scenario 31): Multi-Level Vertical Shaft Portal Navigation & Transit Dynamics`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/VerticalShaftNavigation/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/31_multi_level_vertical_shaft_portal_navigation/`
+- **Verification Summary:**
+  1. **Two-Tier Vertical Portal Routing (Take-Two US11684855B2):** Evaluates multi-level vertical transit apertures connecting surface to deep cavern layers in <0.05ms with 0-byte steady-state GC allocation.
+  2. **Hydrodynamic Gravity Chute & Water Cushion:** Resolves freefall kinematics ($v = \sqrt{2gh}, t = \sqrt{2h/g}$) with safe water cushion deceleration ($d \ge 2\text{m}, a \le 4.5\text{g}$). Enforces strict downward unidirectional travel.
+  3. **Metabolic Incline & Ladder Energetics:** Derives continuous climbing work and stair pitch traversal.
+  4. **100% Green Tests:** 7/7 tests passing in `VerticalShaftNavigationTests.cs`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 6 (Scenario 32): Continuous Cavern Reverberation & RT60 Impulse Profiling`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/CavernAcousticReverb/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/32_cavern_acoustic_reverberation_and_rt60/`
+- **Verification Summary:**
+  1. **Continuous Sabine & Eyring RT60 Profiling:** Evaluates chamber reverberation decay time (0.08s to 12.0s) directly from discrete 3D voxel volume and surface absorption coefficients with 0 GC delta.
+  2. **Early Reflection Delay & HF Damping:** Derives initial time delay gap (ITDG ms) and low-pass filter cutoff based on temperature-dependent speed of sound.
+  3. **100% Green Tests:** 4/4 tests passing in `CavernReverbTests.cs`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Priority H: Subterranean Cavern Flora Harvesting & Physical Alembic Brewing`
 - **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
 - **Ingested In:** Commander Autonomous Relay Checkpoint (100% Green / 1,046 Tests across all 24 projects)

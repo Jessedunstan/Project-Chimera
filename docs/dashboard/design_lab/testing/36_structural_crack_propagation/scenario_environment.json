@@ -1,0 +1,17 @@
+{
+  "scenario_id": 36,
+  "slug": "36_structural_crack_propagation",
+  "name": "Structural Crack Graph & Stress Wave Propagation",
+  "category": "Structural Mechanics & Acoustics",
+  "world_seed": "1337UL",
+  "hub_coordinates": [4, -3],
+  "authoritative_subsystem": "Chimera.Staging.StructuralCrackPropagation",
+  "zero_allocation_verified": true,
+  "performance_budget_ms": 0.05,
+  "tested_clock_hz": 60,
+  "invariants": [
+    "Law I (Zero steady-state heap allocation, unmanaged blittable structs)",
+    "Law V (Deterministic Griffith critical stress & Rayleigh wave limits)",
+    "Micro-seismic strain energy acoustic emission and stress redistribution"
+  ]
+}

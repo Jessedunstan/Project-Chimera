@@ -2,12 +2,12 @@
     "lastUpdated":  "2026-11-25T11:01:02+13:00",
     "studioChats":  {
                         "R\u0026D: Game Tech Frontiers":  {
-                                                              "role":  "Scenarios 33 \u0026 34: Minecart Cable Hoist Winch Physics \u0026 Stochastic Cavern Acoustic Raytracer",
+                                                              "role":  "Scenarios 35 \u0026 36: Fluid Slurry Alluvial Fan Erosion \u0026 Structural Crack Lattice Propagation",
                                                               "status":  "Ready for Commander Ingest",
-                                                              "currentFocus":  "9/9 tests green. Minecart Cable Hoist dynamic tension, elastic stretch, runaway snapping and emergency arresting dogs (Scenario 33) and stochastic cavern acoustic raytracer with Fibonacci sphere rays and binaural ITD/ILD profiling (Scenario 34) verified with 0-byte GC delta.",
+                                                              "currentFocus":  "10/10 tests green. Multi-phase fluid-sediment transport with Einstein-Roscoe viscosity, Stokes settling and fertile alluvial fans (Scenario 35) and Griffith structural crack lattice propagation with Rayleigh crack extension and micro-seismic acoustic burst warnings (Scenario 36) verified with 0-byte GC delta.",
                                                               "activeFiles":  [
-                                                                                  "src/Staging/MinecartCableHoist/",
-                                                                                  "src/Staging/GpuCavernAcoustics/",
+                                                                                  "src/Staging/FluidSlurryErosion/",
+                                                                                  "src/Staging/StructuralCrackPropagation/",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },
