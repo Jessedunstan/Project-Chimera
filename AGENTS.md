@@ -111,5 +111,5 @@ Every assistant response across ALL chats MUST follow this exact structure (§7)
 
 ## 5. Progressive Disclosure Skill Directory
 Specialized runbooks live in `.agents/skills/<skill>/SKILL.md`:
-- **Architecture & Gates:** `chimera-invariants`, `chimera-bridge-sentinel`, `chimera-benchmark-guard`, `chimera-spatial-profiler`, `chimera-structural-guard`, `chimera-chaos-fuzzer`, `chimera-prioritizer`, `chimera-visual-sentinel`.
-- **Lifecycle & Routing:** `chimera-flow`, `chimera-do-all`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`, `chimera-best-way`, `chimera-assessor`, `chimera-ideator`, `chimera-researcher`, `chimera-core-integrator`, `chimera-tactile-parity`, `chimera-sentinel`, `chimera-toolchain`, `chimera-gap-analysis`.
+- **Architecture & Gates:** `chimera-invariants`, `chimera-bridge-sentinel`, `chimera-benchmark-guard`, `chimera-spatial-profiler`, `chimera-structural-guard`, `chimera-chaos-fuzzer`, `chimera-prioritizer`, `chimera-visual-sentinel`, `chimera-voxel-artistry`.
+- **Lifecycle & Routing:** `chimera-flow`, `chimera-do-all`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`, `chimera-best-way`, `chimera-assessor`, `chimera-ideator`, `chimera-researcher`, `chimera-core-integrator`, `chimera-tactile-parity`, `chimera-sentinel`, `chimera-toolchain`, `chimera-gap-analysis`, `chimera-voice-narrator`.

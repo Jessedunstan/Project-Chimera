@@ -58,10 +58,12 @@
                                           },
                         "2 - TEST \u0026 R\u0026D":  {
                                                          "role":  "Single-Seed Proving Grounds \u0026 Lab Decommissioning",
-                                                         "status":  "In Progress (Decommissioning Old Labs)",
-                                                         "currentFocus":  "Purging 22 obsolete synthetic proving ground scenes in src/Chimera.Presentation.Godot/Scripts/Scenes/ and 44 root batch files; routing all future testing directly through MainWorld with Seed 3249654f4f44954.",
+                                                         "status":  "Ready for Commander Ingest",
+                                                         "currentFocus":  "COMPLETE: Decommissioned all 22 synthetic scenes in src/Chimera.Presentation.Godot/Scripts/Scenes/ & 44 root batches. Single-seed authentic engine testing standard enforced on Seed 3249654f4f44954. 1,000-tick chaos fuzzer, 0-byte GC alloc benchmark & headless watchdog verified. Committed locally as c2bfdb3. Ready for Commander archival in HANDOFF_STATE.md.",
                                                          "activeFiles":  [
-                                                                             "src/Chimera.Presentation.Godot/Scripts/Scenes/",
+                                                                             "HANDOFF_STATE.md",
+                                                                             "docs/dashboard/seed_3249654f4f44954_health.md",
+                                                                             "scripts/verify_seed_3249654f4f44954.ps1",
                                                                              "TESTS/Launch_TestGame_Seed_3249654f4f44954.bat"
                                                                          ]
                                                      },

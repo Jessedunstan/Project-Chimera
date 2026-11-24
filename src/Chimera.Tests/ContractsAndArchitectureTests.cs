@@ -410,6 +410,31 @@ public class ContractsAndArchitectureTests
     }
 
     [Fact]
+    public void WorkspaceSkills_AllSkillsInDirectory_MustBeCatalogedInAgentsMdWithExactParity()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string skillsDir = System.IO.Path.Combine(solutionDir, ".agents", "skills");
+        string agentsPath = System.IO.Path.Combine(solutionDir, "AGENTS.md");
+
+        Assert.True(System.IO.Directory.Exists(skillsDir), ".agents/skills/ directory must exist.");
+        Assert.True(System.IO.File.Exists(agentsPath), "AGENTS.md must exist.");
+
+        string agentsContent = System.IO.File.ReadAllText(agentsPath);
+        var skillDirs = System.IO.Directory.GetDirectories(skillsDir);
+        Assert.Equal(27, skillDirs.Length);
+
+        foreach (var dir in skillDirs)
+        {
+            string skillName = System.IO.Path.GetFileName(dir);
+            string skillFile = System.IO.Path.Combine(dir, "SKILL.md");
+            Assert.True(System.IO.File.Exists(skillFile), $"Skill directory {skillName} must contain SKILL.md");
+
+            // Invariant: Every workspace skill must be cataloged in AGENTS.md Section 5 for progressive disclosure
+            Assert.Contains($"`{skillName}`", agentsContent, System.StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void VoxelTerrainShader_MustUseCullBackAndDepthDrawOpaque()
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));

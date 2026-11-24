@@ -39,7 +39,11 @@ $requiredSkills = @(
     "chimera-chaos-fuzzer",
     "chimera-researcher",
     "chimera-prioritizer",
-    "chimera-visual-sentinel"
+    "chimera-visual-sentinel",
+    "chimera-best-way",
+    "chimera-do-all",
+    "chimera-voice-narrator",
+    "chimera-voxel-artistry"
 )
 
 foreach ($s in $requiredSkills) {
@@ -222,5 +226,5 @@ if ($failures -gt 0) {
     Write-Error "Audit failed with $failures error(s)."
     exit 1
 }
-Write-Host "`n[PASS] All 23 workspace skills, tactile parity, and scenario dossier gates verified (0 errors)." -ForegroundColor Green
+Write-Host "`n[PASS] All $($requiredSkills.Count) workspace skills, tactile parity, and scenario dossier gates verified (0 errors)." -ForegroundColor Green
 exit 0
