@@ -20,6 +20,7 @@ using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
+using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Construction;
 using Chimera.Core.Micro.AI;
@@ -158,6 +159,8 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureSporeLightProof;
     private RunicInscriptionState _anvilInscription;
     private bool _autoCaptureRunesmithingProof;
+    private MinecartTrackSwitchState _shelterTrackSwitch;
+    private bool _autoCaptureMinecartSwitchProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -741,6 +744,9 @@ public partial class MainWorld : Node3D
         RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 160.0f);
         RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 150.0f);
         RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 165.0f);
+        _shelterTrackSwitch = MinecartTrackSwitchingEngine.CreateSwitch(shelterX + 4, shelterY, shelterZ + 6, TrackSwitchDirection.TurnoutDivergent, BrakeRailKind.FrictionBrakeHeavy, linkedDeviceId: 2);
+        var testCart = new DfMinecart(1, 100, emptyMassKg: 250.0f, cargoMassKg: 50.0f, new SVector3(shelterX + 4, shelterY, shelterZ + 6), new SVector3(6.0f, 0.0f, 0.0f));
+        MinecartTrackSwitchingEngine.ApplyBrakeRailRetardation(ref _shelterTrackSwitch, ref testCart, 0.4f);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1275,6 +1281,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dwarven Runic Anvil Inscription & Runesmithing proof capture active!");
+                break;
+            }
+            if (arg == "--capture-minecart-switch-proof")
+            {
+                _autoCaptureMinecartSwitchProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Subterranean Minecart Track Switching & Braking proof capture active!");
                 break;
             }
         }
@@ -4134,6 +4150,7 @@ public partial class MainWorld : Node3D
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: Plump Helmet [6.5 Lux, 505nm Cyan] | Cave Wheat [2.4 Lux, Amber] | RH: 88% | Spore Cloud: Active (Beer-Lambert)\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
+                $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4298,6 +4315,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureRunesmithingProof)
         {
             ProcessMainWorldRunesmithingProofCapture();
+        }
+
+        if (_autoCaptureMinecartSwitchProof)
+        {
+            ProcessMainWorldMinecartSwitchProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5581,6 +5603,77 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Runesmithing proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldMinecartSwitchProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var switchPos = new Vector3(_shelterTrackSwitch.VoxelX, _shelterTrackSwitch.VoxelY, _shelterTrackSwitch.VoxelZ);
+                var focusTarget = switchPos + new Vector3(0.0f, 0.4f, 0.0f);
+                var camPos = switchPos + new Vector3(2.0f, 1.5f, -2.5f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#80cbc4]🚂 Subterranean Minecart Track Switch:[/color] Alignment: [b]{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT MAINLINE" : "TURNOUT DIVERGENT")}[/b] (Linked Lever: [b]#{_shelterTrackSwitch.LinkedDeviceId}[/b])");
+            _commandChat?.AddLogMessage($"[color=#4db6ac]Kinetic Brake Rail:[/color] Mode: [b]{_shelterTrackSwitch.ActiveBraking}[/b] | Energy Dissipated: [b]{_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0} J[/b] | Brake Shoe Temp: [b]{_shelterTrackSwitch.BrakeShoeTemperatureK:F1} K[/b]");
+            _lastMiningFeedback = $"[MINECART SWITCH] Alignment: {(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")} | Brake: {_shelterTrackSwitch.ActiveBraking} | Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureMinecartSwitchProofScreenshot("screenshot_minecart_switch.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Minecart Track Switching & Braking proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureMinecartSwitchProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/38_minecart_track_switching"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Minecart Track Switch proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Minecart track switch proof screenshot error: {ex.Message}");
         }
     }
 

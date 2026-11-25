@@ -330,6 +330,11 @@ if /i "%KEY%"=="runic_anvil_smithing" (
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-runesmithing-proof
     exit /b 0
 )
+if /i "%KEY%"=="minecart_track_switching" (
+    echo [Chimera] Booting Scenario 38: Subterranean Minecart Track Switching
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-minecart-switch-proof
+    exit /b 0
+)
 
 :: Loud Failure: Never silently boot Scenario 01!
 echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")
