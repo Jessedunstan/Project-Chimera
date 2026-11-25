@@ -1684,4 +1684,27 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             Assert.True(System.IO.File.Exists(System.IO.Path.Combine(scDir, "README.md")), $"README.md missing in {sc}");
         }
     }
+
+    [Fact]
+    public void Architecture_Scenarios36And37_MustHaveWikiAndDossierCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string metal = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "metallurgy_and_alloy_reactions.md"));
+        Assert.Contains("RunicAnvilInscriptionEngine.cs", metal);
+        string flora = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "subterranean_flora_and_spore_ecosystem.md"));
+        Assert.Contains("SporeBioluminescenceEngine.cs", flora);
+        string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Runic Anvil Inscription", matrix);
+        Assert.Contains("Spore Bioluminescence", matrix);
+
+        foreach (var sc in new[] { "36_spore_bioluminescence", "37_runic_anvil_smithing" })
+        {
+            string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", sc);
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), sc + " README missing");
+        }
+    }
 }

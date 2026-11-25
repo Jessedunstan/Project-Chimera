@@ -78,3 +78,13 @@ Where:
 - $\mu_{\text{flux}}$: Flux purity coefficient ($1.0$ for marble/calcite, $0.85$ for dolomite).
 - $S_{\text{smelt}}$: Continuous slider `SmeltingReactionRateModifier` (`SliderId.SmeltingReactionRateModifier = 534`).
 - Upon reaching $\xi \ge 1.0$, reagents are consumed, slag mass is separated, and pure alloy bars are yielded into inventory.
+
+
+---
+
+## 5. Dwarven Runic Anvil Inscription & Runesmithing Kinetics (`RunicAnvilInscriptionEngine.cs`)
+
+Located in [`src/Chimera.Core/Macro/Materials/`](../../src/Chimera.Core/Macro/Materials/) (Scenario 37):
+- **Kinetic Work Transfer:** Runes are carved by four discrete hammer blows on a physical anvil voxel. A blow counts only if impact energy  = \frac{1}{2}mv^2 \ge 120\text{ J}$; each valid blow advances inscription by 25%.
+- **Permanent Alterations:** Cleaving (tip area to \text{ mm}^2$, sharpness +0.35), Endurance (+60% durability, -50% wear), Weightlessness (-15% mass), Igneous Ward (oxidation limit \text{ K}$).
+- **Invariants:** Pure C# Core, 60Hz discrete ticks, 0-byte steady-state GC across 1,000 strikes. Dossier: `docs/dashboard/design_lab/testing/37_runic_anvil_smithing/`.

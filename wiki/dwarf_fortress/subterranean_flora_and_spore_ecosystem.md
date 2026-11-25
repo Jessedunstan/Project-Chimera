@@ -122,3 +122,14 @@ Cavern Layer 1 spore clouds pose continuous physiological hazards to human and e
 - **Active Filtration:** Equipping a Dwarven Gas Mask reduces inhaled spore mass by $95\%$.
 - **Dwarven Immunity Invariant:** Dwarves possess natural subterranean respiratory tolerance, experiencing $75\%$ slower spore accumulation and zero lethal bronchospasms in vaulted cavern chambers.
 
+
+
+---
+
+## 8. Spore Bioluminescence & Dynamic Cave Lighting (`SporeBioluminescenceEngine.cs`)
+
+Located in [`src/Chimera.Core/Macro/Flora/`](../../src/Chimera.Core/Macro/Flora/) (Scenario 36):
+- **Enzymatic Activation:** Light is suppressed at RH <= 0.40; above it f(RH) = ((RH-0.40)/0.50)^1.5, peaking at RH = 0.90.
+- **Aerosol Extinction:** E(r) = I * exp(-mu r) / (1 + kappa r^2) with mu = 0.14 per m, kappa = 0.35.
+- **Spectra:** Plump Helmet teal-cyan (505 nm, 6.5 Lux), Cave Wheat amber (580 nm, 2.4 Lux), Tower Cap ghost-green (525 nm, 18 Lux), Nether Cap azure (460 nm, 9.2 Lux).
+- **Invariants:** 256-tick breathing cycle, 60Hz discrete ticks, 0-byte steady-state GC. Dossier: `docs/dashboard/design_lab/testing/36_spore_bioluminescence/`.
