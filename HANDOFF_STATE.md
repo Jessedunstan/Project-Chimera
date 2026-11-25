@@ -24,6 +24,20 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Ghost Gap Closure Sprint: 100% Elimination of Partial/Ghost Gaps (AssetStudio, ContinuousVoxelSliders, GranularAvalanche, GranularMechanics, HypergraphGenetics)`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
+- **Target Subsystem:** `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs` & `src/Chimera.Core/`
+- **Ingestion Status:** Ingested into MainWorld 60Hz loop and player action handlers. 867/867 tests passing. Partial/Ghost gap count reduced to 0 (16 Live in MainWorld).
+- **Commit:** `d22adb3`
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `CavernFlora Gap G2 Closure & Subterranean Crop Harvesting`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Flora/` & `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
+- **Ingestion Status:** Ingested into Core and Mainline. 867/867 solution tests green, 0 GC delta.
+- **Commit:** `2971e26`
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Procedural Rivers, Fluvial Drainage & Continuous Smooth SDF Canyon Incision (Scenario 13 & 15)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/WorldGen/MacroGeometry/` & `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
