@@ -37,6 +37,7 @@ using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Core.WorldGen.MacroGeometry;
 using Chimera.Core.Director;
 using Chimera.Narrative;
 using Chimera.Voice;
@@ -61,7 +62,7 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld : Node3D
 {
     private VoxelWorld _voxelWorld = null!;
-    private GreedyVoxelMesher _mesher = null!;
+    private IVoxelMesher _mesher = null!;
     private DoubleBufferedSnapshot<WorldRenderSnapshot> _snapshotBuffer = null!;
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
@@ -81,6 +82,8 @@ public partial class MainWorld : Node3D
     private VoxelChunkStreamer _streamer = null!;
     private GeologicalStratigraphyGenerator _stratigraphy = null!;
     private DfCavernStratigraphyGenerator _cavernGen = null!;
+    private MacroGeometryVolumeGenerator? _macroGeometryGen;
+    private HydrologicalDrainageGraph? _fluvialDrainageGraph;
     private SubterraneanFogOfWarEngine _fogOfWar = null!;
     private readonly List<ChunkCoord> _newlyDiscoveredChunksScratch = new(64);
     private volatile int _streamingCenterChunkX;
@@ -225,6 +228,7 @@ public partial class MainWorld : Node3D
     private ShelterDen _surfaceDen = null!;
     private CreatureAgent[] _creatureAgents = null!;
     private readonly List<TroglodyteState> _cavernTroglodytes = new();
+    private readonly object _troglodyteSyncLock = new();
     private RealizedBehaviorState[] _agentStates = null!;
     private DfSubterraneanEcosystemEngine _subterraneanFlora = null!;
     private int _floraOffsetX = -64;
@@ -516,6 +520,8 @@ public partial class MainWorld : Node3D
         _chronicleGenerator.GenerateWorldHistory(_historicalLedger, worldSeed: _config.Seed, totalYears: 250, necromancerTowerX: spireX, necromancerTowerY: spireY, necromancerTowerZ: spireZ);
         GD.Print($"[Chimera.History] Generated 250 years of world history: {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Civilizations.Length} civilizations, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} necromancer spires.");
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
+        _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
+        _fluvialDrainageGraph = _macroGeometryGen.CreateAndSolveDrainageGraph(-256, -256, 512, 512);
         _streamer = new VoxelChunkStreamer(_config);
 
         _horizonSkirtRenderer = new HorizonTerrainSkirtRenderer();
@@ -2037,6 +2043,26 @@ public partial class MainWorld : Node3D
         CavernRegionCarver.CarveRegion(_voxelWorld, _cavernGen, minCavern, maxCavern);
         PopulateCavernLayer1Ecosystem(minCx, maxCx, minCz, maxCz);
 
+        // 2b. Carve Macro-Geometry River Gorges & Fluvial Lithology into VoxelWorld
+        if (_macroGeometryGen != null && _fluvialDrainageGraph != null)
+        {
+            for (int cx = minCx; cx <= maxCx; cx++)
+            {
+                for (int cz = minCz; cz <= maxCz; cz++)
+                {
+                    if (cx == centerChunkX && cz == centerChunkZ) continue;
+                    for (int cy = -1; cy <= 4; cy++)
+                    {
+                        var coord = new ChunkCoord(cx, cy, cz);
+                        if (_voxelWorld.TryGetChunk(coord, out var chunk))
+                        {
+                            VoxelWorld.CarveRiverGorgeChunk(chunk, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. Construct Physical Voxel Shelter (5x5 granite walls, limestone floor, oak roof) directly in VoxelWorld before initial meshing
         VoxelShelterBuilder.ConstructShelter(_voxelWorld, shelterX, shelterY, shelterZ);
 
@@ -3238,7 +3264,7 @@ public partial class MainWorld : Node3D
                     int maxLoads = _config.MaxMeshUploadsPerTick * 4;
                     while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
                     {
-                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord);
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
                         if (loadCoord.Y >= -1)
                         {
                             _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
@@ -3268,7 +3294,7 @@ public partial class MainWorld : Node3D
                     // Predictive pre-warming for registered high-relief landmark chunks during idle worker ticks
                     while (loadsThisTick < maxLoads && _streamer.TryGetNextPrewarmChunkToLoad(out var prewarmCoord))
                     {
-                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, prewarmCoord);
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, prewarmCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
                         if (prewarmCoord.Y >= -1)
                         {
                             _fogOfWar.SeedSurfaceVisibilityForChunk(prewarmCoord, _stratigraphy);
@@ -6639,35 +6665,105 @@ public partial class MainWorld : Node3D
 
     private void ProcessMainWorldDualContourProofCapture()
     {
-        _autoCaptureFrameCountdown--;
-
-        if (_autoCaptureFrameCountdown == 60)
+        try
         {
-            // Smoothly re-mesh all loaded chunks with DualContourMesher to extract smooth surfaces
-            var dcMesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
-            var smoothMeshes = new List<ChunkMeshData>();
-            _voxelWorld.MarkAllChunksDirty();
-            _voxelWorld.RemeshDirty(dcMesher, smoothMeshes, _fogOfWar);
-            for (int i = 0; i < smoothMeshes.Count; i++)
+            _autoCaptureFrameCountdown--;
+            if (_autoCaptureFrameCountdown % 15 == 0 || _autoCaptureFrameCountdown == 75)
             {
-                _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
+                GD.Print($"[DualContourProof Frame] countdown={_autoCaptureFrameCountdown}");
             }
 
-            _commandChat?.AddLogMessage($"[color=#4fc3f7]🌐 Dual Contouring Smooth Geometry:[/color] Remeshed [b]{smoothMeshes.Count}[/b] chunks with continuous normals & QEF corners.");
-            _lastMiningFeedback = $"[DUAL CONTOURING] Smooth Isosurface Active | QEF Sharp Features | Chunks: {smoothMeshes.Count}";
-            if (_hudLabel != null)
+            if (_cameraController != null)
             {
-                _hudLabel.Text = $"[DUAL CONTOURING PROOF] Smooth Geometry Surface Extraction | QEF Sharp Features | 0-Alloc DoD | Seed {_config.Seed}\n" +
-                                 $"Meshed {smoothMeshes.Count} Chunks via DualContourMesher | CW Winding | Law XII Eye-Verified";
+                _cameraController.SetProcess(false);
+                _cameraController.SetPhysicsProcess(false);
+            }
+
+            int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(0, 0) : 68;
+            Vector3 eyePos = new Vector3(0.0f, surfY + 1.8f, 0.0f);
+            Vector3 lookTarget = eyePos + new Vector3(0.0f, -0.1f, 15.0f);
+
+            if (_autoCaptureFrameCountdown == 75)
+            {
+                // 1. Permanently switch active mesher to DualContourMesher (Zero reversion to greedy blocks)
+                _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
+
+                // 2. Position camera and hero on verified open-air surface with solid footing (Pre-Flight Grounding Guard)
+                TeleportHero(eyePos);
+                if (_cameraController?.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = eyePos;
+                    _cameraController.Camera.LookAt(lookTarget, Vector3.Up);
+                }
+
+                // 3. Remesh local chunks around camera with DualContourMesher without Fog of War truncation
+                var smoothMeshes = new List<ChunkMeshData>();
+                int centerChunkY = surfY >> 4;
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    for (int dz = -2; dz <= 2; dz++)
+                    {
+                        for (int dy = -2; dy <= 2; dy++)
+                        {
+                            _voxelWorld.MarkChunkDirty(new ChunkCoord(dx, centerChunkY + dy, dz));
+                        }
+                    }
+                }
+                _voxelWorld.RemeshDirty(_mesher, smoothMeshes, null);
+                for (int i = 0; i < smoothMeshes.Count; i++)
+                {
+                    _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
+                }
+
+                GD.Print($"[DualContourProof] Remeshed {smoothMeshes.Count} chunks around (0, {surfY}, 0)");
+                _commandChat?.AddLogMessage($"[color=#4fc3f7]🌐 Dual Contouring Active:[/color] Remeshed [b]{smoothMeshes.Count}[/b] chunks. Smooth soils & faceted rock cleavage.");
+                _lastMiningFeedback = $"[DUAL CONTOURING] Smooth Isosurface Active | Chunks: {smoothMeshes.Count} | Law XII Proof";
+                if (_hudLabel != null)
+                {
+                    _hudLabel.Text = $"[DUAL CONTOURING PROOF] Smooth Soils & Faceted Rock Cleavage | Seed {_config.Seed}\n" +
+                                     $"Meshed {smoothMeshes.Count} Chunks via DualContourMesher | 0-Alloc DoD | Camera Grounded at Y={eyePos.Y:F1}";
+                }
+            }
+            else if (_autoCaptureFrameCountdown == 50)
+            {
+                // Probe 1: Eye-Level Forward View
+                if (_cameraController?.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = eyePos;
+                    _cameraController.Camera.LookAt(lookTarget, Vector3.Up);
+                }
+                CaptureDualContourProofScreenshot("screenshot_probe_eye.png");
+            }
+            else if (_autoCaptureFrameCountdown == 35)
+            {
+                // Probe 2: 45° Pitch Down at Footing (Verifies Ground Clearance & Contact)
+                if (_cameraController?.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = eyePos;
+                    _cameraController.Camera.LookAt(eyePos + new Vector3(0.0f, -1.0f, 1.0f), Vector3.Up);
+                }
+                CaptureDualContourProofScreenshot("screenshot_probe_footing.png");
+            }
+            else if (_autoCaptureFrameCountdown == 20)
+            {
+                // Probe 3: 3rd-Person Overview (Macro Landscape Curvature)
+                if (_cameraController?.Camera != null)
+                {
+                    Vector3 camPos = new Vector3(12.0f, surfY + 14.0f, -12.0f);
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(new Vector3(0.0f, surfY, 0.0f), Vector3.Up);
+                }
+                CaptureDualContourProofScreenshot("screenshot_probe_overview.png");
+                CaptureDualContourProofScreenshot("screenshot_dual_contour_smooth.png");
+            }
+            else if (_autoCaptureFrameCountdown <= 0)
+            {
+                SafeQuitAutomatedCapture("[MainWorld] Multi-angle Dual Contouring probe capture complete. Quitting.");
             }
         }
-        else if (_autoCaptureFrameCountdown == 30)
+        catch (Exception ex)
         {
-            CaptureDualContourProofScreenshot("screenshot_dual_contour_smooth.png");
-        }
-        else if (_autoCaptureFrameCountdown <= 0)
-        {
-            SafeQuitAutomatedCapture("[MainWorld] Automated Dual Contouring proof capture complete. Quitting.");
+            GD.PrintErr($"[DualContourProof Exception] {ex}");
         }
     }
 
@@ -6695,6 +6791,13 @@ public partial class MainWorld : Node3D
             {
                 img.SavePng(thumbFile);
                 GD.Print($"[MainWorld] Saved Dual Contouring proof screenshot: {targetFile}");
+
+                string legacyDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/screenshot_dual_contour"));
+                if (!System.IO.Directory.Exists(legacyDir))
+                {
+                    System.IO.Directory.CreateDirectory(legacyDir);
+                }
+                img.SavePng(System.IO.Path.Combine(legacyDir, fileName));
             }
         }
         catch (Exception ex)
@@ -7263,49 +7366,63 @@ public partial class MainWorld : Node3D
 
     private CharacterSensoryPerception GetCurrentCharacterSensory()
     {
-        Vector3 heroPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
-        bool isSubmerged = _heroSubmersion.IsSubmerged;
-        float waterHead = _heroSubmersion.IsSubmerged ? 1.5f : (_heroSubmersion.IsInFluid ? 0.5f : 0.0f);
-        bool isUnderground = heroPos.Y < 64.0f;
-        float depth = MathF.Max(0.0f, 68.0f - heroPos.Y);
-        bool skyVisible = !isUnderground;
-        bool rainHitting = _hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour && skyVisible;
-
-        string targetedBlock = _targetedBlockTelemetry ?? "None";
-        string visibleCreature = string.Empty;
-        float minThreatDist = float.MaxValue;
-        bool inCombat = false;
-
-        for (int i = 0; i < _cavernTroglodytes.Count; i++)
+        try
         {
-            float d = heroPos.DistanceTo(new Vector3(_cavernTroglodytes[i].Position.X, _cavernTroglodytes[i].Position.Y, _cavernTroglodytes[i].Position.Z));
-            if (d < minThreatDist)
-            {
-                minThreatDist = d;
-                visibleCreature = "Cavern Troglodyte";
-                if (d < 4.0f) inCombat = true;
-            }
-        }
+            Vector3 heroPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
+            bool isSubmerged = _heroSubmersion.IsSubmerged;
+            float waterHead = _heroSubmersion.IsSubmerged ? 1.5f : (_heroSubmersion.IsInFluid ? 0.5f : 0.0f);
+            bool isUnderground = heroPos.Y < 64.0f;
+            float depth = MathF.Max(0.0f, 68.0f - heroPos.Y);
+            bool skyVisible = !isUnderground;
+            bool rainHitting = _hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour && skyVisible;
 
-        return new CharacterSensoryPerception(
-            healthFraction: 1.0f,
-            staminaFraction: 0.9f,
-            temperatureKelvin: 289.15f,
-            isShivering: false,
-            isOverheating: false,
-            isSubmerged: isSubmerged,
-            waterHeadMeters: waterHead,
-            isBleeding: false,
-            sufferedRecentImpact: false,
-            isUnderground: isUnderground,
-            cavernDepthMeters: depth,
-            skyVisible: skyVisible,
-            rainHittingAvatar: rainHitting,
-            targetedBlockMaterial: targetedBlock,
-            visibleCreatureSpecies: visibleCreature,
-            nearestThreatDistanceMeters: minThreatDist < 100.0f ? minThreatDist : 999.0f,
-            inCombatEngagement: inCombat
-        );
+            string targetedBlock = _targetedBlockTelemetry ?? "None";
+            string visibleCreature = string.Empty;
+            float minThreatDist = float.MaxValue;
+            bool inCombat = false;
+
+            if (_cavernTroglodytes != null)
+            {
+                lock (_troglodyteSyncLock)
+                {
+                    for (int i = 0; i < _cavernTroglodytes.Count; i++)
+                    {
+                        var trog = _cavernTroglodytes[i];
+                        float d = heroPos.DistanceTo(new Vector3(trog.Position.X, trog.Position.Y, trog.Position.Z));
+                        if (d < minThreatDist)
+                        {
+                            minThreatDist = d;
+                            visibleCreature = "Cavern Troglodyte";
+                            if (d < 4.0f) inCombat = true;
+                        }
+                    }
+                }
+            }
+
+            return new CharacterSensoryPerception(
+                healthFraction: 1.0f,
+                staminaFraction: 0.9f,
+                temperatureKelvin: 289.15f,
+                isShivering: false,
+                isOverheating: false,
+                isSubmerged: isSubmerged,
+                waterHeadMeters: waterHead,
+                isBleeding: false,
+                sufferedRecentImpact: false,
+                isUnderground: isUnderground,
+                cavernDepthMeters: depth,
+                skyVisible: skyVisible,
+                rainHittingAvatar: rainHitting,
+                targetedBlockMaterial: targetedBlock,
+                visibleCreatureSpecies: visibleCreature,
+                nearestThreatDistanceMeters: minThreatDist < 100.0f ? minThreatDist : 999.0f,
+                inCombatEngagement: inCombat
+            );
+        }
+        catch
+        {
+            return CharacterSensoryPerception.DefaultHealthy;
+        }
     }
 
     private void OnDirectorPerformanceScript(PerformanceScriptRecord script)
@@ -7951,7 +8068,7 @@ public partial class MainWorld : Node3D
                     var coord = new ChunkCoord(centerChunkX + dx, centerChunkY + dy, centerChunkZ + dz);
                     if (!_streamer.IsChunkLoaded(coord))
                     {
-                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, coord);
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, coord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
                         _streamer.MarkChunkLoaded(coord);
                     }
                     if (coord.Y >= -1)

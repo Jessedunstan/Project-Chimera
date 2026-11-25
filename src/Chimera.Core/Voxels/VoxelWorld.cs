@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structures;
+using Chimera.Core.WorldGen.MacroGeometry;
 
 namespace Chimera.Core.Voxels;
 
@@ -532,6 +533,100 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
+    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns,
+    /// macro-geometry fluvial river incision, and procedural structures.
+    /// </summary>
+    public VoxelChunk GenerateSingleChunk(
+        GeologicalStratigraphyGenerator stratigraphy,
+        DfCavernStratigraphyGenerator cavernGen,
+        ChunkCoord coord,
+        MacroGeometryVolumeGenerator? macroGen,
+        HydrologicalDrainageGraph? drainageGraph,
+        int graphOriginX = 0,
+        int graphOriginZ = 0)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        ArgumentNullException.ThrowIfNull(cavernGen);
+
+        var chunk = GetOrCreateChunk(coord);
+        chunk.PopulateFromStratigraphy(stratigraphy);
+        if (coord.Y <= 0)
+        {
+            CavernRegionCarver.CarveChunk(
+                chunk,
+                cavernGen,
+                CavernRegionCarver.DefaultCavernDepthOffset,
+                CavernRegionCarver.DefaultDeepCrustMaxWorldY);
+        }
+
+        // Apply Macro-Geometry River Gorge Incision if present
+        if (macroGen != null && coord.Y >= -1 && coord.Y <= 4)
+        {
+            CarveRiverGorgeChunk(chunk, macroGen, drainageGraph, graphOriginX, graphOriginZ);
+        }
+
+        // Procedural structure placement check on surface slice
+        if (coord.Y == 0)
+        {
+            ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
+        }
+
+        // Dirty resident neighbors
+        MarkDirtyIfPresent(coord.Step(-1, 0, 0));
+        MarkDirtyIfPresent(coord.Step(1, 0, 0));
+        MarkDirtyIfPresent(coord.Step(0, -1, 0));
+        MarkDirtyIfPresent(coord.Step(0, 1, 0));
+        MarkDirtyIfPresent(coord.Step(0, 0, -1));
+        MarkDirtyIfPresent(coord.Step(0, 0, 1));
+
+        return chunk;
+    }
+
+    /// <summary>
+    /// Carves continuous smooth parabolic river gorges and places liquid water into the specified chunk
+    /// based on the solved hydrological drainage graph.
+    /// </summary>
+    public static void CarveRiverGorgeChunk(
+        VoxelChunk chunk,
+        MacroGeometryVolumeGenerator macroGen,
+        HydrologicalDrainageGraph? graph,
+        int graphOriginX,
+        int graphOriginZ)
+    {
+        int originX = chunk.Coord.X * VoxelChunk.SizeX;
+        int originY = chunk.Coord.Y * VoxelChunk.SizeY;
+        int originZ = chunk.Coord.Z * VoxelChunk.SizeZ;
+
+        for (int y = 0; y < VoxelChunk.SizeY; y++)
+        {
+            int wy = originY + y;
+            if (wy <= 1) continue; // Bedrock anchor foundation preserved
+
+            for (int z = 0; z < VoxelChunk.SizeZ; z++)
+            {
+                int wz = originZ + z;
+                for (int x = 0; x < VoxelChunk.SizeX; x++)
+                {
+                    int wx = originX + x;
+                    Voxel generated = macroGen.GenerateVoxelAt(wx, wy, wz, graph, graphOriginX, graphOriginZ);
+                    if (generated.Material != MaterialId.None)
+                    {
+                        Voxel current = chunk.GetVoxel(x, y, z);
+                        if (current.IsSolid && !generated.IsSolid)
+                        {
+                            chunk.SetVoxel(x, y, z, generated);
+                        }
+                        else if (!current.IsSolid && generated.IsFluid)
+                        {
+                            chunk.SetVoxel(x, y, z, generated);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Populates every chunk in the inclusive box [<paramref name="minChunk"/>, <paramref name="maxChunk"/>] from the
     /// geological stratigraphy generator and evaluates procedural structures. Existing resident face-neighbors outside the box are marked dirty because
     /// their boundary faces may change. Returns the number of chunks generated.
@@ -630,6 +725,14 @@ public sealed class VoxelWorld : IVoxelVolume
     /// <returns>Number of chunks re-meshed.</returns>
     public int RemeshDirty(GreedyVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar = null)
     {
+        return RemeshDirty((IVoxelMesher)mesher, output, fogOfWar);
+    }
+
+    /// <summary>
+    /// Re-meshes every dirty chunk using any <see cref="IVoxelMesher"/> (e.g. GreedyVoxelMesher or DualContourMesher).
+    /// </summary>
+    public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar = null)
+    {
         ArgumentNullException.ThrowIfNull(mesher);
         ArgumentNullException.ThrowIfNull(output);
 
@@ -702,6 +805,18 @@ public sealed class VoxelWorld : IVoxelVolume
     public void MarkChunkDirty(ChunkCoord coord)
     {
         MarkDirtyIfPresent(coord);
+    }
+
+    /// <summary>Marks all resident chunks dirty (e.g. for complete remeshing under a new mesher).</summary>
+    public void MarkAllChunksDirty()
+    {
+        lock (_chunkSyncLock)
+        {
+            foreach (VoxelChunk chunk in _chunks.Values)
+            {
+                chunk.IsDirty = true;
+            }
+        }
     }
 
     /// <summary>Counts chunks currently flagged dirty.</summary>

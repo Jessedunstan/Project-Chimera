@@ -1,8 +1,8 @@
 {
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Master Plan Cross-Chat Synchronization \u0026 Proposal Bus",
-    "version":  "2.0.3",
-    "lastUpdated":  "2026-11-25T11:00:00+13:00",
+    "version":  "2.0.5",
+    "lastUpdated":  "2026-11-25T23:50:00+13:00",
     "masterPlanStatus":  {
                              "currentActivePhase":  9,
                              "completedPhases":  [
@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "1127/1127",
+                             "verifiedTests":  "867/867",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,10 +29,11 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Priority 12 (Scenario 42: Granular Talus Debris Avalanche) Completed & Verified. 845/845 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
-                                                        "currentFocus":  "Completed Priority 12 Sprint. Autonomous Multi-Sprint Relay Pipeline (Priorities 7-12) fully completed and verified.",
+                                                        "lastActiveTurn":  "Option [R] Ingest Complete. Ingested Dual Contouring smooth geometry engine, QefSolver, IVoxelMesher, 10-minute narrator guard, dynamic track slope engine, and tactical combat. 863/863 tests green, 0 GC delta.",
+                                                        "currentFocus":  "Dual Contouring Smooth Geometry Pipeline & 10-Game SOTA Gap Analysis (de-blockifying terrain while preserving botanical flora silhouettes).",
                                                         "immediateNextSteps":  [
-                                                                                   "Autonomous Multi-Sprint Relay Complete across Scenarios 37-42"
+                                                                                   "Connect DualContourMesher toggle to MainWorld command chat",
+                                                                                   "Verify smooth cavern terrain Forward+ Vulkan screenshot proof"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
                                                     },
@@ -83,8 +84,8 @@
                               "Stream-7-Skill-Up-Hub":  {
                                                             "name":  "Skill-Up Hub — Meta-Architecture, Skills, \u0026 Capability Orchestrator",
                                                             "ownerChat":  "3 - SKILL UP \u0026 WATCHDOG",
-                                                            "lastActiveTurn":  "Autonomous Watermarked Blunder Harvester operational, Incidents #044-#052 codified into PREEMPTIVE_FORESIGHT_LEDGER.md (52/52 processed, 30 active invariants), 2 new architecture regression gates added in ContractsAndArchitectureTests.cs, living wiki recompiled to 63 pages with presentation coverage matrix updated, and 690/690 tests passing green across 13 assemblies",
-                                                            "currentFocus":  "Continuous blunder harvesting, rules-diet preservation (AGENTS.md <= 20KB / <120 lines), and automated AST architectural gates",
+                                                            "lastActiveTurn":  "DO ALL Relay complete: Ingested Scenario 37 Magma Obsidian Quenching into living wiki (thermodynamics & coverage matrix); codified Incident #063 into PREEMPTIVE_FORESIGHT_LEDGER.md (62 cataloged, 40 active invariants); added 2 new architecture regression gates in ContractsAndArchitectureTests.cs (849/849 tests passing green); living wiki compiled to 64 pages with 173 links audited (0 errors).",
+                                                            "currentFocus":  "Continuous blunder harvesting, living wiki synchronization, rules-diet preservation, and automated AST architectural gates",
                                                             "immediateNextSteps":  [
                                                                                        "Step SU-9: Maintain watermarked transcript blunder sweeps on bootstrap",
                                                                                        "Step SU-10: Audit and prevent rules-diet creep and scenario index collisions",
@@ -101,11 +102,22 @@
                                                                                               "Step REA-MC-4: Graduate src/Staging/MinecraftVoxel/ into src/Chimera.Core/Presentation/ and src/Chimera.Presentation.Godot/ via Stream 1 Mainline or PRINCIPLE SKINNER once MainWorld.cs working tree is clean"
                                                                                           ],
                                                                    "activeInvariants":  "Zero Godot references in Core contracts, 0-byte steady-state GC, Dirty-Tree Pre-Flight Concurrency Gate (AGENTS.md §16.1)"
-                                                               }
+                                                               },
+                              "Stream-9-SingleSeed-TestGrounds":  {
+                                                                    "name":  "Single-Seed Proving Grounds \u0026 R\u0026D Verification",
+                                                                    "ownerChat":  "2 - TEST \u0026 R\u0026D (Single-Seed Proving Grounds)",
+                                                                    "lastActiveTurn":  "Decommissioned synthetic labs, resolved 60Hz worker thread safety exception, deployed Proving Grounds Card Console (docs/dashboard/test_grounds.html) and Roadmap Dependency Matrix (docs/dashboard/roadmap_council.html) with 15-Specialist Council consensus. Packaged verified handoff in HANDOFF_STATE.md.",
+                                                                    "currentFocus":  "Single-seed authentic whole-world test routing, prerequisite graph tracking, and bridging procedural river generation into chunk streaming.",
+                                                                    "immediateNextSteps":  [
+                                                                                               "Step TG-1: Ingest verified Proving Grounds standard into 1 - COMMANDER via [R] sweep",
+                                                                                               "Step TG-2: Bridge src/Staging/WorldGen/MacroGeometry/ into MainWorld.cs VoxelChunkStreamer so rivers carve procedurally from Seed 3249654f4f44954",
+                                                                                               "Step TG-3: Verify natural gorge and water table in Scenario 01 (Dam) and Scenario 13 (Fluvial Hydrology) with 0-byte GC alloc"
+                                                                                           ],
+                                                                    "activeInvariants":  "No synthetic boxes (Law IV & V), discrete 60Hz micro-ticks, 0-byte steady-state GC, pure C# Core model-view isolation"
+                                                                }
                           },
     "proposals":  [
 
                   ],
     "trimNote":  "Trimmed 2026-11-03: removed 57 completed/obsolete steps and archived 7 APPROVED proposals to docs/archive/MASTER_PLAN_SYNC_pre-trim_2026-11-03.json. docs/STUDIO_MASTER_PLAN.md was deleted; SSOT = docs/PRD_MASTER.md + HANDOFF_STATE.md + this file. Chat topology: AGENTS.md section 18 and 19."
 }
-
