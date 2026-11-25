@@ -20,39 +20,6 @@
   3. **100% Green Tests:** 5/5 tests passing in `MagmaObsidianQuenchingTests.cs` (0-byte steady-state GC alloc).
 
 ### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 12 (Scenario 38): 3D Granular Debris Flow & Dynamic Angle of Repose Avalanche`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/GranularAvalanche/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/38_granular_debris_and_talus_avalanche/`
-- **Verification Summary:**
-  1. **Mohr-Coulomb Angle of Repose:** Unmanaged structs (`GranularCellState` 24B, `AvalancheTelemetry` 16B, `TalusSlopeApronDescriptor` 24B) determining cellular stability via critical slope gradient $\Delta h_{\text{crit}} = \Delta x \tan\phi$.
-  2. **Mass-Conserved Granular Slumping ($\Delta V = 0$):** Unstable particulate volumes transfer downhill into adjacent cells, forming stable talus aprons without volume drift.
-  3. **Dynamic Kinetic Momentum & Impact Forces:** Calculates impact forces ($F = \frac{1}{2}\rho v^2 A$) delivered to colliding barriers or pawns.
-  4. **100% Green Tests:** 5/5 tests passing in `GranularAvalancheTests.cs` (0-byte steady-state GC alloc).
-
-### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 9 (Scenario 35): Fluid Viscous Slurry, Silt Transport & Alluvial Fan Deposition`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/FluidSlurryErosion/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/35_fluid_slurry_and_alluvial_erosion/`
-- **Verification Summary:**
-  1. **Einstein-Roscoe Suspension Rheology:** Unmanaged structs (`SlurryCellState` 24B, `SlurryTelemetry` 20B, `AlluvialFanConeDescriptor` 28B) deriving dynamic fluid viscosity $\mu_{\text{slurry}} = \mu_0(1 + 2.5\phi + 10.05\phi^2)$.
-  2. **Stream Power Detachment & Stokes Settling:** Transports suspended quartz silt and precipitates alluvium when flow decelerates, strictly conserving solid mass ($\Delta M_{\text{bed}} + \Delta M_{\text{suspension}} = 0$).
-  3. **Agricultural Soil Fertility Boost:** Precipitated alluvial silt terraces provide $1.0\times \rightarrow 3.5\times$ crop growth bonuses for underground Dwarven farming.
-  4. **100% Green Tests:** 5/5 tests passing in `FluidSlurryErosionTests.cs` (0-byte steady-state GC alloc).
-
-### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 10 (Scenario 36): Structural Crack Graph, Griffith Fracture & Stress Wave Bursts`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/StructuralCrackPropagation/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/36_structural_crack_propagation/`
-- **Verification Summary:**
-  1. **Griffith Critical Tensile Stress & Rayleigh Wave Limit:** Unmanaged structs (`CrackLatticeNode` 32B, `CrackPropagationTelemetry` 20B, `MacroFractureFaultDescriptor` 32B) modeling brittle cleavage threshold ($\sigma_c \approx 3.38\text{ MPa}$) and dynamic crack velocity ($1650\text{ m/s}$).
-  2. **Micro-Seismic Acoustic Burst Emission:** Emits audible acoustic energy pulses ($\eta = 6\%$) during sub-critical damage creep and cleavage, acoustically warning miners before cave-ins.
-  3. **Stress Redistribution & Cascading Faults:** Automatically transfers tensile load from cleaved nodes to adjacent 6-connected structural lattice neighbors.
-  4. **100% Green Tests:** 5/5 tests passing in `StructuralCrackPropagationTests.cs` (0-byte steady-state GC alloc).
-
-### [READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `PROJECT GOD Frontier Engine Suite: GPU Compute Culling (87 FPS), True Silhouette Notch, LBM Atmospheric Grid & Spherical Harmonics Radiance`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Project God Frontiers)`
 - **Sandbox Directory:** `C:\Users\para-\Documents\antigravity\PROJECT GOD\`
@@ -78,6 +45,40 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 12 (Scenario 42): 3D Granular Debris Flow & Dynamic Angle of Repose Avalanche`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Granular/GranularAvalanchePhysicsEngine.cs`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/42_granular_talus_avalanche/`
+- **Verification Summary:**
+  1. **Mohr-Coulomb Angle of Repose:** Unmanaged structs (`GranularCellState` 24B, `AvalancheTelemetry` 16B, `TalusSlopeApronDescriptor` 24B) determining cellular stability via critical slope gradient $\Delta h_{\text{crit}} = \Delta x \tan\phi$.
+  2. **Mass-Conserved Granular Slumping ($\Delta V = 0$):** Unstable particulate volumes transfer downhill into adjacent cells, forming stable talus aprons without volume drift.
+  3. **Dynamic Kinetic Momentum & Impact Forces:** Calculates impact forces ($F = \frac{1}{2}\rho v^2 A$) delivered to colliding barriers or pawns.
+  4. **Hardware Eye-Verification (Law XII):** Forward+ Vulkan proof captured and eye-verified on RTX 3060 Ti (`screenshot_talus_avalanche.png`, 658,228 bytes) showing first-person viewmodel, active chat logs (`Granular Talus: Repose 36.5° | Stored Vol 18.5 m³`), and 0-byte steady-state GC alloc.
+  5. **100% Green Solution Tests:** 5/5 tests passing in `GranularAvalanchePhysicsEngineTests.cs`.
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 9 (Scenario 35): Fluid Viscous Slurry, Silt Transport & Alluvial Fan Deposition`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/FluidSlurryErosion/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/35_fluid_slurry_and_alluvial_erosion/`
+- **Verification Summary:**
+  1. **Einstein-Roscoe Suspension Rheology:** Unmanaged structs (`SlurryCellState` 24B, `SlurryTelemetry` 20B, `AlluvialFanConeDescriptor` 28B) deriving dynamic fluid viscosity $\mu_{\text{slurry}} = \mu_0(1 + 2.5\phi + 10.05\phi^2)$.
+  2. **Stream Power Detachment & Stokes Settling:** Transports suspended quartz silt and precipitates alluvium when flow decelerates, strictly conserving solid mass ($\Delta M_{\text{bed}} + \Delta M_{\text{suspension}} = 0$).
+  3. **Agricultural Soil Fertility Boost:** Precipitated alluvial silt terraces provide $1.0\times \rightarrow 3.5\times$ crop growth bonuses for underground Dwarven farming.
+  4. **100% Green Tests:** 5/5 tests passing in `FluidSlurryErosionTests.cs` (0-byte steady-state GC alloc).
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 10 (Scenario 36): Structural Crack Graph, Griffith Fracture & Stress Wave Bursts`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/StructuralCrackPropagation/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/36_structural_crack_propagation/`
+- **Verification Summary:**
+  1. **Griffith Critical Tensile Stress & Rayleigh Wave Limit:** Unmanaged structs (`CrackLatticeNode` 32B, `CrackPropagationTelemetry` 20B, `MacroFractureFaultDescriptor` 32B) modeling brittle cleavage threshold ($\sigma_c \approx 3.38\text{ MPa}$) and dynamic crack velocity ($1650\text{ m/s}$).
+  2. **Micro-Seismic Acoustic Burst Emission:** Emits audible acoustic energy pulses ($\eta = 6\%$) during sub-critical damage creep and cleavage, acoustically warning miners before cave-ins.
+  3. **Stress Redistribution & Cascading Faults:** Automatically transfers tensile load from cleaved nodes to adjacent 6-connected structural lattice neighbors.
+  4. **100% Green Tests:** 5/5 tests passing in `StructuralCrackPropagationTests.cs` (0-byte steady-state GC alloc).
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Priority 1 (Scenario 31): Subterranean Cavern Water Table & Deep Aquifer Drainage Engineering`

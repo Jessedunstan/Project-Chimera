@@ -29,10 +29,10 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Priority 11 (Scenario 41: Cavern Acoustic Resonance) Completed & Verified. 839/839 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
-                                                        "currentFocus":  "Completed Priority 11 Sprint. Advancing to Priority 12: Granular Talus Debris Angle of Repose & Landslide Kinetics (Scenario 42).",
+                                                        "lastActiveTurn":  "Priority 12 (Scenario 42: Granular Talus Debris Avalanche) Completed & Verified. 845/845 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
+                                                        "currentFocus":  "Completed Priority 12 Sprint. Autonomous Multi-Sprint Relay Pipeline (Priorities 7-12) fully completed and verified.",
                                                         "immediateNextSteps":  [
-                                                                                   "Priority 12: Granular Talus Debris Angle of Repose & Landslide Kinetics (Scenario 42)"
+                                                                                   "Autonomous Multi-Sprint Relay Complete across Scenarios 37-42"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
                                                     },

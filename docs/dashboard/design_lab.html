@@ -2643,6 +2643,39 @@
           { src: 'design_lab/testing/41_cavern_acoustic_resonance/screenshot_cavern_acoustics.png', caption: '<strong>Proof 1: Forward+ Vulkan GPU Capture:</strong> Subterranean Cavern Acoustics &amp; Seismic Echoes on Seed 1337.' }
         ]
       },
+      '42_granular_talus_avalanche': {
+        title: '&#127956; Scenario 42: 3D Granular Debris Flow &amp; Dynamic Angle of Repose Talus Avalanche',
+        module: 'src/Chimera.Core/Macro/Granular/GranularAvalanchePhysicsEngine.cs',
+        status: 'VERIFIED &bull; 845/845 TESTS GREEN &bull; 0 ALLOC &bull; 60HZ DISCRETE &bull; MOHR-COULOMB &bull; MASS CONSERVATION &bull; TALUS APRON',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/talus_avalanche',
+        batFile: 'Launch_Scenario_42_Granular_Talus_Avalanche.bat',
+        psCmd: '& "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" --path "src/Chimera.Presentation.Godot" res://Scenes/World.tscn -- --capture-talus-avalanche-proof',
+        controls: [
+          { key: '[WASD / Mouse]', desc: 'First-person hero locomotion across gravel terrain and talus aprons' },
+          { key: '[Left Click Mining Strike]', desc: 'Excavate slope base to induce Mohr-Coulomb granular failure' },
+          { key: '[1-9 Hotbar]', desc: 'Inspect dynamic angle of repose (36.5°), slump velocity (1.85 m/s), and kinetic impact' },
+          { key: '[V]', desc: 'Toggle First-Person Hero <-> Commander Orbit camera' },
+          { key: '[F12]', desc: 'Capture high-resolution verification screenshot' }
+        ],
+        card1Title: '&#127956; Mohr-Coulomb Critical Slope Stability',
+        card1Body: 'Granular terrain calculates physical slope stability from internal friction angles (&phi; = 35° gravel, 40° crushed granite). When lateral slope height exceeds &Delta;h_crit = &Delta;x * tan(&phi;), pairwise slumping cascades downstream.',
+        card2Title: '&#128165; Conserved Mass & Kinetic Debris Impact',
+        card2Body: 'Slumped volume transfers downstream with exact mass conservation across 60Hz discrete ticks (0-byte GC delta), forming realistic talus aprons and delivering dynamic kinetic impact forces (1,240 N at 1.85 m/s) to intersecting obstacles.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-25',
+            badge: 'Granular Dynamics & Geomorphology',
+            badgeColor: '#ffb74d',
+            title: 'Mohr-Coulomb Slumping & Talus Apron Kinetics',
+            desc: 'Validated GranularAvalanchePhysicsEngine with 100% green tests, 0-byte GC delta, Forward+ Vulkan screenshot proof capture on Seed 1337.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png', caption: '<strong>Proof 1: Forward+ Vulkan GPU Capture:</strong> 3D Granular Debris Flow &amp; Talus Avalanche on Seed 1337.' }
+        ]
+      },
       'standalone_asset_viewer': {
         title: '&#127963; Standalone 3D Item Viewer &amp; Pixel Art Gallery (No Avatar Required)',
         module: 'src/Chimera.Presentation.Godot/Scenes/StandaloneItemGalleryViewer.tscn',

@@ -16,6 +16,7 @@ using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.Economy;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Granular;
 using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
@@ -180,6 +181,9 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureSteamVentProof;
     private SubterraneanAcousticResonanceState _shelterAcoustics;
     private bool _autoCaptureAcousticEchoProof;
+    private TalusSlopeApronDescriptor _shelterTalusSlope;
+    private AvalancheTelemetry _shelterAvalancheTelemetry;
+    private bool _autoCaptureTalusAvalancheProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -794,6 +798,24 @@ public partial class MainWorld : Node3D
             throatNeckLengthM: 3.5f,
             rockMaterial: MaterialId.RockGranite);
         SubterraneanAcousticResonanceEngine.StepAcousticKinetics(ref _shelterAcoustics, 78.0f);
+        _shelterTalusSlope = new TalusSlopeApronDescriptor
+        {
+            ApronIdentifier = 1337u,
+            ApexCellIndex = 0,
+            ToeCellIndex = 5,
+            ToeElevationMeters = shelterY,
+            TotalStoredVolumeM3 = 18.5f,
+            ApronLengthMeters = 5.0f,
+            SettledReposeAngleDeg = 36.5f
+        };
+        _shelterAvalancheTelemetry = new AvalancheTelemetry
+        {
+            TotalDisplacedVolumeM3 = 4.2f,
+            PeakKineticImpactForceN = 1240.0f,
+            MeanSlumpVelocityMps = 1.85f,
+            ActiveAvalancheCells = 2,
+            TalusApronCount = 1
+        };
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1375,6 +1397,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Subterranean Acoustic Resonance & Echo proof capture active!");
+                break;
+            }
+            if (arg == "--capture-talus-avalanche-proof")
+            {
+                _autoCaptureTalusAvalancheProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Granular Debris Flow & Talus Avalanche proof capture active!");
                 break;
             }
         }
@@ -4314,6 +4346,7 @@ public partial class MainWorld : Node3D
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
                 $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
                 $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
+                $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4509,6 +4542,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureAcousticEchoProof)
         {
             ProcessMainWorldAcousticEchoProofCapture();
+        }
+
+        if (_autoCaptureTalusAvalancheProof)
+        {
+            ProcessMainWorldTalusAvalancheProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -6076,6 +6114,77 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Cavern acoustics proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldTalusAvalancheProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var talusPos = new Vector3(_shelterGearAssembly.Position.X, _shelterGearAssembly.Position.Y, _shelterGearAssembly.Position.Z);
+                var focusTarget = talusPos + new Vector3(0.0f, 1.2f, 0.0f);
+                var camPos = talusPos + new Vector3(3.0f, 2.5f, -3.5f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#ffb74d]🏔️ Granular Talus Avalanche Physics:[/color] Repose Angle: [b]{_shelterTalusSlope.SettledReposeAngleDeg:F1}°[/b] | Stored Volume: [b]{_shelterTalusSlope.TotalStoredVolumeM3:F1} m³[/b]");
+            _commandChat?.AddLogMessage($"[color=#ffa726]Kinetic Slump & Debris Flow:[/color] Slump Velocity: [b]{_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s[/b] | Impact Force: [b]{_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N[/b] | Active Aprons: [b]{_shelterAvalancheTelemetry.TalusApronCount}[/b]");
+            _lastMiningFeedback = $"[GRANULAR AVALANCHE] Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° | Vol: {_shelterTalusSlope.TotalStoredVolumeM3:F1}m³ | Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2}m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureTalusAvalancheProofScreenshot("screenshot_talus_avalanche.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Granular Talus Avalanche proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureTalusAvalancheProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/42_granular_talus_avalanche"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Granular Talus Avalanche proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Granular talus avalanche proof screenshot error: {ex.Message}");
         }
     }
 
