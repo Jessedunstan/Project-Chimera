@@ -1,0 +1,18 @@
+{
+  "scenario_id": 37,
+  "slug": "37_magma_obsidian_quenching",
+  "name": "Magma Solidification & Obsidian Quenching",
+  "category": "Thermodynamics & Phase Transition",
+  "world_seed": "1337UL",
+  "hub_coordinates": [4, -3],
+  "authoritative_subsystem": "Chimera.Staging.MagmaObsidianQuenching",
+  "zero_allocation_verified": true,
+  "performance_budget_ms": 0.05,
+  "tested_clock_hz": 60,
+  "invariants": [
+    "Law I (Zero steady-state heap allocation, unmanaged blittable structs)",
+    "Law V (Deterministic glass transition kinetics, zero magic constants)",
+    "Dwarf Fortress authentic magma-water interaction and steam expansion",
+    "Conchoidal nanometer razor edge obsidian vs crystalline basalt"
+  ]
+}

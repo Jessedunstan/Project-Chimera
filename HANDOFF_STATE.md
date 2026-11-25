@@ -10,26 +10,25 @@
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
 ### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 7 (Scenario 33): Minecart Cable Hoist, Incline Winch & Emergency Arresting Dog Physics`
+- **Sprint Name:** `Frontier Sprint 11 (Scenario 37): Thermodynamic Magma Solidification & Obsidian Glass Quenching`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/MinecartCableHoist/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/33_minecart_cable_hoist_and_winch_physics/`
+- **Staging Directory:** `src/Staging/MagmaObsidianQuenching/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/37_magma_obsidian_quenching/`
 - **Verification Summary:**
-  1. **Dynamic Cable Tension & Elastic Stretch:** Unmanaged structs (`CableHoistDescriptor` 32B, `CableHoistRuntimeState` 44B, `CableHoistTickTelemetry` 20B) evaluating $T = M_{\text{net}}(g\sin\theta + a) + F_{\text{fric}}$ and Hookean stretch $\Delta L = \frac{TL}{AE}$.
-  2. **Tensile Yield Snapping & Runaway Physics:** Simulates snap when $T \ge T_{\text{yield}}$ with runaway downhill acceleration ($a = g(\sin\theta - \mu\cos\theta)$).
-  3. **Emergency Mechanical Arresting Dogs:** Deploys spring-loaded ratchet dogs exerting 18,000 N counter-force to halt runaway minecarts safely on steep 45° inclines.
-  4. **100% Green Tests:** 5/5 tests passing in `MinecartCableHoistTests.cs` (0-byte steady-state GC alloc).
+  1. **Thermodynamic Contact & Flash Steam Phase Change:** Evaluates boiling heat flux ($15,000\text{ W/(m}^2\cdot\text{K)}$) and latent vaporization ($2.26\text{ MJ/kg}$) at $1:1600$ volumetric steam expansion with unmanaged structs (`MagmaThermalCellState` 24B, `QuenchTelemetry` 16B, `SolidifiedRockDescriptor` 20B).
+  2. **Glass Transition Kinetics & Vitrification:** When quench rate $\frac{dT}{dt} \ge 45\text{ K/s}$, molten magma vitrifies into amorphous `MaterialId.RockObsidian` with $4.2\text{nm}$ scalpel-edge conchoidal sharpness; slow cooling forms crystalline `MaterialId.RockBasalt`.
+  3. **100% Green Tests:** 5/5 tests passing in `MagmaObsidianQuenchingTests.cs` (0-byte steady-state GC alloc).
 
 ### [READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Frontier Sprint 8 (Scenario 34): Stochastic Cavern Acoustic Raytracer & Binaural Audio Profile`
+- **Sprint Name:** `Frontier Sprint 12 (Scenario 38): 3D Granular Debris Flow & Dynamic Angle of Repose Avalanche`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
-- **Staging Directory:** `src/Staging/GpuCavernAcoustics/`
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/34_stochastic_cavern_acoustic_raytracer/`
+- **Staging Directory:** `src/Staging/GranularAvalanche/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/38_granular_debris_and_talus_avalanche/`
 - **Verification Summary:**
-  1. **Deterministic Fibonacci Sphere Rays (Law V):** Generates uniform acoustic rays via trigonometric bitboard spiral, avoiding magic lookup tables.
-  2. **Monte Carlo Cavern Reflection & Boundary Absorption:** Traces 3D specular bounces against geological boundaries (granite $\alpha = 0.05$) with atmospheric damping.
-  3. **Woodworth-Schlosser Binaural Profiling:** Derives ITD ($\pm 0.7\text{ms}$), ILD ear gains, dominant azimuth angle, and early-to-late clarity ratio ($C_{80}\text{ dB}$) for presentation audio bus.
-  4. **100% Green Tests:** 4/4 tests passing in `GpuCavernAcousticsTests.cs` (0-byte steady-state GC alloc).
+  1. **Mohr-Coulomb Angle of Repose:** Unmanaged structs (`GranularCellState` 24B, `AvalancheTelemetry` 16B, `TalusSlopeApronDescriptor` 24B) determining cellular stability via critical slope gradient $\Delta h_{\text{crit}} = \Delta x \tan\phi$.
+  2. **Mass-Conserved Granular Slumping ($\Delta V = 0$):** Unstable particulate volumes transfer downhill into adjacent cells, forming stable talus aprons without volume drift.
+  3. **Dynamic Kinetic Momentum & Impact Forces:** Calculates impact forces ($F = \frac{1}{2}\rho v^2 A$) delivered to colliding barriers or pawns.
+  4. **100% Green Tests:** 5/5 tests passing in `GranularAvalancheTests.cs` (0-byte steady-state GC alloc).
 
 ### [READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Frontier Sprint 9 (Scenario 35): Fluid Viscous Slurry, Silt Transport & Alluvial Fan Deposition`

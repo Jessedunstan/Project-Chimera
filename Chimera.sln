@@ -85,6 +85,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.FluidSlurry
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.StructuralCrackPropagation", "src\Staging\StructuralCrackPropagation\Chimera.Staging.StructuralCrackPropagation.csproj", "{F6652DFF-55D3-48B4-A615-E089CC01D3A9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.MagmaObsidianQuenching", "src\Staging\MagmaObsidianQuenching\Chimera.Staging.MagmaObsidianQuenching.csproj", "{6DF0FC0D-42D1-4D92-839D-009E29F98CD1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.GranularAvalanche", "src\Staging\GranularAvalanche\Chimera.Staging.GranularAvalanche.csproj", "{D4B2AD2E-46B3-4220-905A-C056D656B6BD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -242,6 +246,14 @@ Global
 		{F6652DFF-55D3-48B4-A615-E089CC01D3A9}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F6652DFF-55D3-48B4-A615-E089CC01D3A9}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F6652DFF-55D3-48B4-A615-E089CC01D3A9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6DF0FC0D-42D1-4D92-839D-009E29F98CD1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6DF0FC0D-42D1-4D92-839D-009E29F98CD1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6DF0FC0D-42D1-4D92-839D-009E29F98CD1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6DF0FC0D-42D1-4D92-839D-009E29F98CD1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F2D182FC-9367-4DD1-936B-9E007D67BE57} = {903728D5-C415-4663-8C57-4A5B73A71836}
@@ -282,5 +294,7 @@ Global
 		{DBDBD776-66C6-4C51-8871-EE2F33645D75} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{414206A6-0243-47D7-9625-B0F66ED47704} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{F6652DFF-55D3-48B4-A615-E089CC01D3A9} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{6DF0FC0D-42D1-4D92-839D-009E29F98CD1} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{D4B2AD2E-46B3-4220-905A-C056D656B6BD} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 	EndGlobalSection
 EndGlobal

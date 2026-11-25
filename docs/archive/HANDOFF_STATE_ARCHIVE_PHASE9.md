@@ -16,6 +16,28 @@
 ## 1. Completed & Archived Sprints (Ingested by Commander)
 
 ### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 7 (Scenario 33): Minecart Cable Hoist, Incline Winch & Emergency Arresting Dog Physics`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/MinecartCableHoist/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/33_minecart_cable_hoist_and_winch_physics/`
+- **Verification Summary:**
+  1. **Dynamic Cable Tension & Elastic Stretch:** Unmanaged structs (`CableHoistDescriptor` 32B, `CableHoistRuntimeState` 44B, `CableHoistTickTelemetry` 20B) evaluating $T = M_{\text{net}}(g\sin\theta + a) + F_{\text{fric}}$ and Hookean stretch $\Delta L = \frac{TL}{AE}$.
+  2. **Tensile Yield Snapping & Runaway Physics:** Simulates snap when $T \ge T_{\text{yield}}$ with runaway downhill acceleration ($a = g(\sin\theta - \mu\cos\theta)$).
+  3. **Emergency Mechanical Arresting Dogs:** Deploys spring-loaded ratchet dogs exerting 18,000 N counter-force to halt runaway minecarts safely on steep 45° inclines.
+  4. **100% Green Tests:** 5/5 tests passing in `MinecartCableHoistTests.cs` (0-byte steady-state GC alloc).
+
+### [ARCHIVED & INGESTED BY COMMANDER]
+- **Sprint Name:** `Frontier Sprint 8 (Scenario 34): Stochastic Cavern Acoustic Raytracer & Binaural Audio Profile`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
+- **Staging Directory:** `src/Staging/GpuCavernAcoustics/`
+- **Showcase Dossier:** `docs/dashboard/design_lab/testing/34_stochastic_cavern_acoustic_raytracer/`
+- **Verification Summary:**
+  1. **Deterministic Fibonacci Sphere Rays (Law V):** Generates uniform acoustic rays via trigonometric bitboard spiral, avoiding magic lookup tables.
+  2. **Monte Carlo Cavern Reflection & Boundary Absorption:** Traces 3D specular bounces against geological boundaries (granite $\alpha = 0.05$) with atmospheric damping.
+  3. **Woodworth-Schlosser Binaural Profiling:** Derives ITD ($\pm 0.7\text{ms}$), ILD ear gains, dominant azimuth angle, and early-to-late clarity ratio ($C_{80}\text{ dB}$) for presentation audio bus.
+  4. **100% Green Tests:** 4/4 tests passing in `GpuCavernAcousticsTests.cs` (0-byte steady-state GC alloc).
+
+### [ARCHIVED & INGESTED BY COMMANDER]
 - **Sprint Name:** `Frontier Sprint 5 (Scenario 31): Multi-Level Vertical Shaft Portal Navigation & Transit Dynamics`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Frontiers & Deep-Sim)`
 - **Staging Directory:** `src/Staging/VerticalShaftNavigation/`

@@ -2,12 +2,12 @@
     "lastUpdated":  "2026-11-25T11:01:02+13:00",
     "studioChats":  {
                         "R\u0026D: Game Tech Frontiers":  {
-                                                              "role":  "Scenarios 35 \u0026 36: Fluid Slurry Alluvial Fan Erosion \u0026 Structural Crack Lattice Propagation",
+                                                              "role":  "Scenarios 37 \u0026 38: Magma Obsidian Quenching \u0026 Granular Talus Avalanche",
                                                               "status":  "Ready for Commander Ingest",
-                                                              "currentFocus":  "10/10 tests green. Multi-phase fluid-sediment transport with Einstein-Roscoe viscosity, Stokes settling and fertile alluvial fans (Scenario 35) and Griffith structural crack lattice propagation with Rayleigh crack extension and micro-seismic acoustic burst warnings (Scenario 36) verified with 0-byte GC delta.",
+                                                              "currentFocus":  "10/10 tests green. Thermodynamic magma-water quench kinetics producing 4.2nm obsidian scalpel edges and flash steam (Scenario 37) and Mohr-Coulomb angle of repose granular avalanche debris flow with mass conservation and dynamic impact forces (Scenario 38) verified with 0-byte GC delta.",
                                                               "activeFiles":  [
-                                                                                  "src/Staging/FluidSlurryErosion/",
-                                                                                  "src/Staging/StructuralCrackPropagation/",
+                                                                                  "src/Staging/MagmaObsidianQuenching/",
+                                                                                  "src/Staging/GranularAvalanche/",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },

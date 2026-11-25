@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0505" />
+      <stop offset="100%" stop-color="#1c1018" />
+    </linearGradient>
+    <linearGradient id="magmaGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="40%" stop-color="#f97316" />
+      <stop offset="70%" stop-color="#fde047" />
+    </linearGradient>
+    <linearGradient id="waterGrad" x1="100%" y1="0%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="60%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#e0f2fe" />
+    </linearGradient>
+    <radialGradient id="steamGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9" />
+      <stop offset="60%" stop-color="#cbd5e1" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#64748b" stop-opacity="0.0" />
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)" />
+  <!-- Left: Molten Magma Flow -->
+  <path d="M 0,100 L 260,100 L 280,260 L 0,260 Z" fill="url(#magmaGrad)" />
+  <!-- Center: Quenched Obsidian Wall -->
+  <polygon points="260,80 320,80 340,280 280,280" fill="#0f172a" stroke="#334155" stroke-width="3" />
+  <!-- Conchoidal Glass Facets on Obsidian -->
+  <path d="M 285,110 L 305,140 L 290,175 L 315,220" fill="none" stroke="#64748b" stroke-width="2" />
+  <path d="M 275,130 L 295,160" fill="none" stroke="#94a3b8" stroke-width="1.5" />
+  <circle cx="295" cy="160" r="3" fill="#e2e8f0" />
+  <!-- Right: Subterranean Water Table -->
+  <path d="M 320,100 L 640,100 L 640,260 L 340,260 Z" fill="url(#waterGrad)" opacity="0.85" />
+  <!-- Flash Steam Plume -->
+  <ellipse cx="300" cy="80" rx="90" ry="50" fill="url(#steamGlow)" />
+  <circle cx="280" cy="60" r="30" fill="url(#steamGlow)" />
+  <circle cx="330" cy="50" r="40" fill="url(#steamGlow)" />
+  <!-- HUD Text -->
+  <text x="32" y="44" fill="#f97316" font-family="monospace" font-size="20" font-weight="bold">SCENARIO 37: THERMODYNAMIC MAGMA QUENCH &amp; OBSIDIAN</text>
+  <text x="32" y="74" fill="#94a3b8" font-family="monospace" font-size="13">1200°C Magma + 20°C Water • Flash Steam (1:1600x) • 4.2nm Conchoidal Razor Edge</text>
+  <text x="32" y="324" fill="#10b981" font-family="monospace" font-size="12">Cooling Rate: 84.6 K/s (Critical >= 45 K/s) | Obsidian Vitrification: 100% | 0 GC Delta</text>
+</svg>

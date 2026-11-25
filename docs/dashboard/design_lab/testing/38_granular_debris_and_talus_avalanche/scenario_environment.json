@@ -1,0 +1,18 @@
+{
+  "scenario_id": 38,
+  "slug": "38_granular_debris_and_talus_avalanche",
+  "name": "Granular Debris Flow & Talus Avalanche",
+  "category": "Granular Mechanics & Kinematics",
+  "world_seed": "1337UL",
+  "hub_coordinates": [4, -3],
+  "authoritative_subsystem": "Chimera.Staging.GranularAvalanche",
+  "zero_allocation_verified": true,
+  "performance_budget_ms": 0.05,
+  "tested_clock_hz": 60,
+  "invariants": [
+    "Law I (Zero steady-state heap allocation, unmanaged blittable structs)",
+    "Law V (Deterministic Mohr-Coulomb angle of repose, zero magic constants)",
+    "Strict volumetric mass conservation (Delta V = 0) during granular cascades",
+    "Dynamic kinetic momentum transfer and blunt barrier impact forces"
+  ]
+}
