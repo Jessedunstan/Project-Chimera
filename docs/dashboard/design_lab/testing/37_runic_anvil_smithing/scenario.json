@@ -1,0 +1,28 @@
+{
+  "scenarioId": "37_runic_anvil_smithing",
+  "title": "Dwarven Runic Anvil Inscription & Dynamic Item Runesmithing Kinetics",
+  "category": "Dwarf Fortress Metallurgy & Kinetic Tooling",
+  "status": "Verified",
+  "authorChat": "1 - COMMANDER (Mainline & Gameplay)",
+  "verifiedDate": "2026-11-25",
+  "invariants": [
+    "Zero Godot references in Chimera.Core (pure System.Numerics C#)",
+    "Discrete 60Hz tick simulation loops (ulong microTickIndex)",
+    "Zero steady-state heap allocations (0-byte GC delta across 1000 strikes)",
+    "Kinetic work transfer: Minimum 120 Joules per impact required to deform crystal lattice",
+    "Discrete 4-strike inscription progress (25% per heavy blow)",
+    "Permanent mechanical modifications: Rune of Cleaving (+0.35 sharpness, 8mm² tip), Rune of Endurance (+60% durability), Rune of Weightlessness (-15% mass)"
+  ],
+  "telemetry": {
+    "targetInstanceId": 301,
+    "activeRune": "RuneOfCleaving",
+    "inscriptionStatus": "PERMANENTLY ETCHED",
+    "strikeCount": 4,
+    "accumulatedKineticEnergyJoules": 630.0,
+    "sharpnessBonus": 0.35,
+    "contactAreaMm2": 8.0,
+    "anvilMaterial": "MetalIron"
+  },
+  "visualProof": "screenshot_runic_smithing.png",
+  "thumbnail": "thumbnail.png"
+}

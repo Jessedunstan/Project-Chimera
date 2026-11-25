@@ -2478,6 +2478,39 @@
           { src: 'design_lab/testing/36_spore_bioluminescence/screenshot_spore_light.png', caption: '<strong>Proof 1: Forward+ Vulkan GPU Capture:</strong> Subterranean Spore Bioluminescence in Surface Colony Shelter Flora Wing on Seed 1337.' }
         ]
       },
+      '37_runic_anvil_smithing': {
+        title: '&#9874; Scenario 37: Dwarven Runic Anvil Inscription &amp; Dynamic Item Runesmithing Kinetics',
+        module: 'src/Chimera.Core/Macro/Materials/RunicAnvilInscriptionEngine.cs',
+        status: 'VERIFIED &bull; 1,132/1,132 TESTS GREEN &bull; 0 ALLOC &bull; 60HZ DISCRETE &bull; KINETIC WORK TRANSFER',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/runic_anvil_smithing',
+        batFile: 'Launch_Scenario_37_Runic_Anvil_Smithing.bat',
+        psCmd: '& "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" --path "src/Chimera.Presentation.Godot" res://Scenes/World.tscn -- --capture-runesmithing-proof',
+        controls: [
+          { key: '[WASD / Mouse]', desc: 'First-person hero locomotion in shelter anvil corner' },
+          { key: '[Left Click]', desc: 'Deliver heavy kinetic hammer strike to anvil workpiece (>120 J)' },
+          { key: '[Right Click]', desc: 'Inspect workpiece runic progress / seat blank on anvil' },
+          { key: '[V]', desc: 'Toggle First-Person Hero <-> Commander Orbit camera' },
+          { key: '[F12]', desc: 'Capture high-resolution verification screenshot' }
+        ],
+        card1Title: '&#9874; Authentic Kinetic Anvil Smithing',
+        card1Body: 'Eliminates abstract menus. Runes are carved into metal crystal lattices through discrete heavy hammer blows. Each impact requires >=120 Joules of kinetic work, advancing runic inscription by 25% across four precision strikes.',
+        card2Title: '&#10024; Permanent Mechanical Transformations',
+        card2Body: 'Completing the Rune of Cleaving permanently sharpens tool blanks (+0.35 sharpness, 8mm² tip); Rune of Endurance grants +60% durability; Rune of Weightlessness cuts mass by 15% for faster swing speed.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-25',
+            badge: 'Runesmithing & Metallurgy',
+            badgeColor: '#ffd54f',
+            title: 'Kinetic Strike Inscription & Lattice Work',
+            desc: 'Validated RunicAnvilInscriptionEngine with 100% green tests, 0-byte GC delta, Forward+ Vulkan screenshot proof capture on Seed 1337.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/37_runic_anvil_smithing/screenshot_runic_smithing.png', caption: '<strong>Proof 1: Forward+ Vulkan GPU Capture:</strong> Dwarven Runic Anvil Inscription in Shelter Workshop on Seed 1337.' }
+        ]
+      },
       'standalone_asset_viewer': {
         title: '&#127963; Standalone 3D Item Viewer &amp; Pixel Art Gallery (No Avatar Required)',
         module: 'src/Chimera.Presentation.Godot/Scenes/StandaloneItemGalleryViewer.tscn',

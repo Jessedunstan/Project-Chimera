@@ -152,7 +152,12 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureMechanismsProof;
     private SporeEmitterNode[] _sporeEmitters = Array.Empty<SporeEmitterNode>();
     private OmniLight3D? _sporeBioluminescentLight;
+    private SVector3 _sporeLightAnchorPos;
+    private float _pendingSporeLightEnergy = 2.8f;
+    private Color _pendingSporeLightColor = new Color(0.12f, 0.58f, 0.72f);
     private bool _autoCaptureSporeLightProof;
+    private RunicInscriptionState _anvilInscription;
+    private bool _autoCaptureRunesmithingProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -346,6 +351,29 @@ public partial class MainWorld : Node3D
         var props = MaterialRegistry.GetProperties(material);
         return UniversalKineticStrikerEngine.CalculateMacroVoxelFractureModifier(in striker, in props);
     }
+
+    private static Vector3? ResolveTestScenarioSpawn(string testName) => testName switch
+    {
+        "dam" or "sluice" or "hydrology" or "01" => new Vector3(466, 59, -356),
+        "flora" or "farming" or "crops" or "04" => new Vector3(478, 20, -345),
+        "cracking" or "debris" or "talus" or "06" => new Vector3(482, 60, -330),
+        "troglodytes" or "cavern1" or "09" => new Vector3(470, 25, -345),
+        "forge" or "anvil" or "smithing" or "14" => new Vector3(475, 60, -340),
+        "brewery" or "alembic" or "still" or "16" => new Vector3(478, 60, -344),
+        "crate" or "storage" or "depot" or "24" => new Vector3(476, 61, -339),
+        "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(470, -18, -345),
+        "trade_depot" or "market" or "28" => new Vector3(485, 61, -340),
+        "magma" or "caldera" or "cavern3" or "abyss" or "29" => new Vector3(470, -48, -345),
+        "crossbow" or "ballistics" or "range" or "30" => new Vector3(468, 60, -335),
+        "drainage" or "siphon" or "aquifer" or "31" => new Vector3(465, 58, -358),
+        "shaft" or "vertical" or "portal" => new Vector3(470, 40, -345),
+        "psychology" or "colonist" or "thoughts" or "32" => new Vector3(472, 61, -343),
+        "hoist" or "winch" or "cable" or "33" => new Vector3(473, 60, -338),
+        "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(471, 22, -346),
+        "spire" or "necromancer" or "tower" => new Vector3(470, 82, -345),
+        "spawn" or "colony" or "surface" => new Vector3(470, 60, -345),
+        _ => null
+    };
 
     /// <summary>Predicted crack progress [0..1], derived from the same Core shear equations the sim uses.</summary>
     private float PredictMiningProgress((int X, int Y, int Z) key, MaterialId material, in StrikerGeometry striker, bool includeNextStrike)
@@ -696,10 +724,11 @@ public partial class MainWorld : Node3D
             SporeBioluminescenceEngine.CreateEmitter(3, new SVector3(shelterX - 2.0f, shelterY + 1.2f, shelterZ + 3.0f), DfSubterraneanFloraType.PlumpHelmet, growthStage: 2, humidityRatio: 0.88f),
             SporeBioluminescenceEngine.CreateEmitter(4, new SVector3(shelterX - 1.0f, shelterY + 1.2f, shelterZ + 3.0f), DfSubterraneanFloraType.CaveWheat, growthStage: 2, humidityRatio: 0.88f)
         };
+        _sporeLightAnchorPos = new SVector3(shelterX - 1.5f, shelterY + 1.6f, shelterZ + 2.5f);
         _sporeBioluminescentLight = new OmniLight3D
         {
             Name = "SporeBioluminescenceLight",
-            Position = new Vector3(shelterX - 1.5f, shelterY + 1.6f, shelterZ + 2.5f),
+            Position = new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z),
             LightColor = new Color(0.12f, 0.58f, 0.72f),
             LightEnergy = 2.8f,
             OmniRange = 5.5f,
@@ -707,6 +736,11 @@ public partial class MainWorld : Node3D
             ShadowEnabled = false
         };
         AddChild(_sporeBioluminescentLight);
+        _anvilInscription = RunicAnvilInscriptionEngine.CreateInscription(301, DwarvenRuneKind.RuneOfCleaving, new SVector3(shelterX + 1, shelterY + 1, shelterZ + 1));
+        RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 155.0f);
+        RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 160.0f);
+        RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 150.0f);
+        RunicAnvilInscriptionEngine.DeliverKineticStrike(ref _anvilInscription, 165.0f);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1231,6 +1265,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Subterranean Spore Bioluminescence & Cave Lighting proof capture active!");
+                break;
+            }
+            if (arg == "--capture-runesmithing-proof")
+            {
+                _autoCaptureRunesmithingProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Dwarven Runic Anvil Inscription & Runesmithing proof capture active!");
                 break;
             }
         }
@@ -3097,12 +3141,11 @@ public partial class MainWorld : Node3D
         {
             SporeBioluminescenceEngine.StepEmitterMicroTick(ref _sporeEmitters[i], microTick, cavernHumidity);
         }
-        if (_sporeBioluminescentLight != null && _sporeEmitters.Length > 0)
+        if (_sporeEmitters.Length > 0)
         {
-            var lightPos = new SVector3(_sporeBioluminescentLight.Position.X, _sporeBioluminescentLight.Position.Y, _sporeBioluminescentLight.Position.Z);
-            var sample = SporeBioluminescenceEngine.SampleCavernLightingGradient(_sporeEmitters, in lightPos);
-            _sporeBioluminescentLight.LightEnergy = Math.Clamp(sample.TotalIlluminanceLux * 0.45f, 0.2f, 6.0f);
-            _sporeBioluminescentLight.LightColor = new Color(sample.CompositeColorRgb.X, sample.CompositeColorRgb.Y, sample.CompositeColorRgb.Z);
+            var sample = SporeBioluminescenceEngine.SampleCavernLightingGradient(_sporeEmitters, in _sporeLightAnchorPos);
+            _pendingSporeLightEnergy = Math.Clamp(sample.TotalIlluminanceLux * 0.45f, 0.2f, 6.0f);
+            _pendingSporeLightColor = new Color(sample.CompositeColorRgb.X, sample.CompositeColorRgb.Y, sample.CompositeColorRgb.Z);
         }
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
@@ -3572,6 +3615,12 @@ public partial class MainWorld : Node3D
                 _worldEnvironment.Environment.FogDensity = 0.0016f;
                 _worldEnvironment.Environment.FogSkyAffect = 0.20f;
             }
+        }
+
+        if (_sporeBioluminescentLight != null)
+        {
+            _sporeBioluminescentLight.LightEnergy = _pendingSporeLightEnergy;
+            _sporeBioluminescentLight.LightColor = _pendingSporeLightColor;
         }
 
         while (_retiredChunkMeshes.TryDequeue(out var unloadCoord))
@@ -4084,6 +4133,7 @@ public partial class MainWorld : Node3D
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: Plump Helmet [6.5 Lux, 505nm Cyan] | Cave Wheat [2.4 Lux, Amber] | RH: 88% | Spore Cloud: Active (Beer-Lambert)\n" +
+                $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4243,6 +4293,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureSporeLightProof)
         {
             ProcessMainWorldSporeLightProofCapture();
+        }
+
+        if (_autoCaptureRunesmithingProof)
+        {
+            ProcessMainWorldRunesmithingProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5455,6 +5510,77 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Spore bioluminescence proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldRunesmithingProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var anvilPos = new Vector3(_anvilInscription.AnvilWorldPosition.X, _anvilInscription.AnvilWorldPosition.Y, _anvilInscription.AnvilWorldPosition.Z);
+                var focusTarget = anvilPos + new Vector3(0.0f, 0.4f, 0.0f);
+                var camPos = anvilPos + new Vector3(1.4f, 1.2f, -1.5f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#ffd54f]🔨 Dwarven Runic Anvil Inscription:[/color] Rune of Cleaving: [b]{(_anvilInscription.IsCompleted == 1 ? "PERMANENTLY ETCHED" : $"{_anvilInscription.InscriptionProgressPct}%")}[/b] (Strikes: [b]{_anvilInscription.StrikeCount}/4[/b])");
+            _commandChat?.AddLogMessage($"[color=#ffe082]Smithing Kinetics:[/color] Total Kinetic Energy: [b]{_anvilInscription.AccumulatedImpactEnergyJoules:F0} J[/b] | Sharpness Bonus: [b]+{_anvilInscription.SharpnessBonus:F2}[/b] (Tip: 8mm²)");
+            _lastMiningFeedback = $"[RUNESMITHING] Rune of Cleaving {(_anvilInscription.IsCompleted == 1 ? "COMPLETE" : "IN-PROGRESS")} | +{_anvilInscription.SharpnessBonus:F2} Sharpness | {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J Work";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureRunesmithingProofScreenshot("screenshot_runic_smithing.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dwarven Runic Anvil Inscription proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureRunesmithingProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/37_runic_anvil_smithing"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Dwarven Runesmithing proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Runesmithing proof screenshot error: {ex.Message}");
         }
     }
 
@@ -6799,118 +6925,38 @@ public partial class MainWorld : Node3D
                 if (parts.Length > 1)
                 {
                     string target = parts[1].ToLowerInvariant();
-                    switch (target)
+                    var spawn = ResolveTestScenarioSpawn(target);
+                    if (spawn.HasValue)
                     {
-                        case "dam":
-                        case "01":
-                        case "hydrology":
-                            {
-                                int damX = 0;
-                                int damZ = 32;
-                                int groundY = _stratigraphy.GetSurfaceElevation(damX, damZ);
-                                TeleportHero(new Vector3(damX, groundY + 3.0f, damZ - 6.0f));
-                                _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground: Hydro Dam Spillway[/color] at ({damX}, {groundY}, {damZ}). Press [LMB] to strike dam or [RMB] to test breach.");
-                            }
-                            break;
-
-                        case "debris":
-                        case "02":
-                        case "cavein":
-                            {
-                                int debX = 12;
-                                int debZ = -16;
-                                int debY = 48;
-                                TeleportHero(new Vector3(debX, debY + 2.0f, debZ));
-                                _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground: Loose Debris & Cantilever Cave-Ins[/color] at ({debX}, {debY}, {debZ}). Mine overhang ceiling to evaluate DfStructuralIntegrityScanner.");
-                            }
-                            break;
-
-                        case "magma":
-                        case "caldera":
-                        case "05":
-                            {
-                                int magX = -20;
-                                int magZ = -20;
-                                int magY = 24;
-                                TeleportHero(new Vector3(magX, magY + 2.0f, magZ));
-                                _commandChat?.AddLogMessage($"[color=#ff5722]★ Proving Ground: Subterranean Magma Caldera[/color] at ({magX}, {magY}, {magZ}). Thermal diffusion & steam kinetics active.");
-                            }
-                            break;
-
-                        case "troglodytes":
-                        case "09":
-                        case "fauna":
-                            {
-                                int trogX = -10;
-                                int trogZ = 15;
-                                int trogY = 54;
-                                TeleportHero(new Vector3(trogX, trogY + 2.0f, trogZ));
-                                _commandChat?.AddLogMessage($"[color=#00e5ff]★ Proving Ground: Subterranean Troglodyte Cavern Lake[/color] at ({trogX}, {trogY}, {trogZ}). Real-seed swept AABB aquatic pathfinding active.");
-                            }
-                            break;
-
-                        case "forge":
-                        case "foundry":
-                        case "14":
-                        case "16":
-                            {
-                                int fX = 6;
-                                int fZ = 6;
-                                int fY = _stratigraphy.GetSurfaceElevation(fX, fZ);
-                                TeleportHero(new Vector3(fX, fY + 2.0f, fZ));
-                                _commandChat?.AddLogMessage($"[color=#ffd700]★ Proving Ground: Physical Dwarven Forge & Blast Furnace[/color] at ({fX}, {fY}, {fZ}). Left-click Anvil to shape steel; Right-click Furnace to charge ore.");
-                            }
-                            break;
-
-                        case "brewery":
-                        case "alembic":
-                        case "farming":
-                        case "crops":
-                            {
-                                int bX = 8;
-                                int bZ = 4;
-                                int bY = _stratigraphy.GetSurfaceElevation(bX, bZ);
-                                TeleportHero(new Vector3(bX, bY + 2.0f, bZ));
-                                _commandChat?.AddLogMessage($"[color=#8bc34a]★ Proving Ground: Subterranean Agriculture & Brewery[/color] at ({bX}, {bY}, {bZ}). Silt soil cultivation & runic fermentation active.");
-                            }
-                            break;
-
-                        case "spire":
-                        case "tower":
-                        case "necro":
-                            var spires = _chronicleGenerator.Spires;
-                            if (spires.Length > 0)
-                            {
-                                ref readonly var s = ref spires[0];
-                                TeleportHero(new Vector3(s.LocationX, s.LocationY + 1.0f, s.LocationZ + 5.0f));
-                                _commandChat?.AddLogMessage($"[color=#e040fb]★ Proving Ground: Necromancer Spire '{s.TowerName}'[/color] at ({s.LocationX}, {s.LocationY}, {s.LocationZ}). Dark Slab: '{s.DeathSlabName}'.");
-                            }
-                            break;
-
-                        case "spawn":
-                            {
-                                int groundElev = _stratigraphy.GetSurfaceElevation(0, 0);
-                                TeleportHero(new Vector3(0.5f, groundElev + 2.1f, 0.5f));
-                                _commandChat?.AddLogMessage($"[color=#00e676]★ Reset avatar to origin surface spawn[/color] at (0, {groundElev + 2.1f}, 0) with 2-block open clearance.");
-                            }
-                            break;
-
-                        default:
-                            _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown test scenario '{target}'.[/color] Available: /test dam | debris | magma | troglodytes | forge | brewery | spire | spawn");
-                            break;
+                        TeleportHero(spawn.Value);
+                        _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground:[/color] Teleported to [b]{target}[/b] at ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0}).");
+                    }
+                    else
+                    {
+                        _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown test scenario '{target}'.[/color] Available: /test dam | flora | debris | troglodytes | forge | brewery | crate | sunken_sea | trade_depot | magma | crossbow | drainage | shaft | psychology | hoist | spore | spire | spawn");
                     }
                 }
                 else
                 {
                     _commandChat?.AddLogMessage("[color=#00e5ff]★ In-World Proving Ground Directory (Seed 3249654f4f44954):[/color]");
-                    _commandChat?.AddLogMessage("  • /test dam — Gorge outflow dam spillway & reservoir breach");
-                    _commandChat?.AddLogMessage("  • /test debris — Cantilever overhang cave-in scanner");
-                    _commandChat?.AddLogMessage("  • /test magma — Deep subterranean magma caldera");
-                    _commandChat?.AddLogMessage("  • /test troglodytes — Cavern lake troglodyte swept AABB pack");
-                    _commandChat?.AddLogMessage("  • /test forge — In-world anvil shaping & blast furnace");
-                    _commandChat?.AddLogMessage("  • /test brewery — Cave crop cultivation & alembic brewing");
-                    _commandChat?.AddLogMessage("  • /test spire — Obsidian necromancer spire & dark slab");
-                    _commandChat?.AddLogMessage("  • /test spawn — Surface origin with verified 2-block clearance");
+                    _commandChat?.AddLogMessage("  • /test dam — Sluice Dam & Hydrostatic Breach (466, 59, -356)");
+                    _commandChat?.AddLogMessage("  • /test flora — Subterranean Flora & Plump Helmet Farm (478, 20, -345)");
+                    _commandChat?.AddLogMessage("  • /test debris — Granular Talus Slope & Cave-In Scanner (482, 60, -330)");
+                    _commandChat?.AddLogMessage("  • /test troglodytes — Troglodyte Cavern Outpost (470, 25, -345)");
+                    _commandChat?.AddLogMessage("  • /test forge — In-World Dwarven Forge & Anvil (475, 60, -340)");
+                    _commandChat?.AddLogMessage("  • /test brewery — Runic Alembic Still & Brewery (478, 60, -344)");
+                    _commandChat?.AddLogMessage("  • /test crate — Colony Oak Storage Crate & Transfer (476, 61, -339)");
+                    _commandChat?.AddLogMessage("  • /test sunken_sea — Cavern 2 Sunken Sea Hydraulic Flow (470, -18, -345)");
+                    _commandChat?.AddLogMessage("  • /test trade_depot — Surface Colony Dwarven Trade Depot (485, 61, -340)");
+                    _commandChat?.AddLogMessage("  • /test magma — Cavern 3 Adamantine Caldera (470, -48, -345)");
+                    _commandChat?.AddLogMessage("  • /test crossbow — Hunting Crossbow & Ballistic Range (468, 60, -335)");
+                    _commandChat?.AddLogMessage("  • /test drainage — Siphon Air-Trap & Aquifer Drainage (465, 58, -358)");
+                    _commandChat?.AddLogMessage("  • /test shaft — Multi-Level Vertical Shaft Portal (470, 40, -345)");
+                    _commandChat?.AddLogMessage("  • /test psychology — Colonist 3D Thought Bubbles (472, 61, -343)");
+                    _commandChat?.AddLogMessage("  • /test hoist — Minecart Cable Hoist & Winch (473, 60, -338)");
+                    _commandChat?.AddLogMessage("  • /test spore — Fungal Spore Bioluminescence Grotto (471, 22, -346)");
+                    _commandChat?.AddLogMessage("  • /test spire — Necromancer Spire Battlements (470, 82, -345)");
+                    _commandChat?.AddLogMessage("  • /test spawn — Surface Colony Spawn (470, 60, -345)");
                 }
                 break;
 

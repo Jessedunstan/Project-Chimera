@@ -325,6 +325,11 @@ if /i "%KEY%"=="spore_bioluminescence" (
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-spore-light-proof
     exit /b 0
 )
+if /i "%KEY%"=="runic_anvil_smithing" (
+    echo [Chimera] Booting Scenario 37: Dwarven Runic Anvil Inscription
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-runesmithing-proof
+    exit /b 0
+)
 
 :: Loud Failure: Never silently boot Scenario 01!
 echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")
