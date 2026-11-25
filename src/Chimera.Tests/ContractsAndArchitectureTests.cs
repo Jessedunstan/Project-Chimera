@@ -1769,4 +1769,23 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("Geothermal Steam Vent", matrix);
         Assert.Contains("Subterranean Acoustic Resonance", matrix);
     }
+
+    [Fact]
+    public void Architecture_Scenario42_MustHaveWikiAndPresentationCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string drainage = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "drainage_basins_and_fluvial_erosion.md"));
+        Assert.Contains("GranularAvalanchePhysicsEngine.cs", drainage);
+
+        string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Granular Debris Flow", matrix);
+        Assert.Contains("42_granular_talus_avalanche", matrix);
+
+        string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "42_granular_talus_avalanche");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), "42_granular_talus_avalanche README missing");
+    }
 }

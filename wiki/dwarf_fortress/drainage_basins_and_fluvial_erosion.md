@@ -68,17 +68,18 @@ Located in [`src/Staging/FluidSlurryErosion/`](../../src/Staging/FluidSlurryEros
 
 ---
 
-## 5. Granular Debris Flow & Dynamic Angle of Repose Avalanche (Scenario 38, GranularAvalanchePhysicsEngine.cs)
+## 5. 3D Granular Debris Flow & Dynamic Angle of Repose Talus Avalanche (Scenario 42)
 
-Located in [`src/Staging/GranularAvalanche/`](../../src/Staging/GranularAvalanche/):
+Located in [`src/Chimera.Core/Macro/Granular/GranularAvalanchePhysicsEngine.cs`](../../src/Chimera.Core/Macro/Granular/GranularAvalanchePhysicsEngine.cs):
 - **Mohr-Coulomb Angle of Repose Stability:** Loose particulate piles remain stable strictly below material internal friction limits:
   $$\tan\theta \le \tan\phi_{\text{repose}}$$
-  Where $\phi = 32^\circ$ for dry sand, $38^\circ$ for loose gravel, and $45^\circ$ for angular blasted granite rubble.
-- **Critical Slip Threshold & Cellular Mass Cascades:** When excavation, mining, or cave-ins produce over-steepening ($\Delta h > \Delta x \tan\phi$), loose particulate volumes dynamically cascade downhill.
+  Where $\phi = 32^\circ$ for dry sand, $35^\circ$ for bulk gravel, and $40^\circ$ to $45^\circ$ for angular blasted granite scree.
+- **Critical Slip Threshold & Pairwise Mass Slumping:** When excavation, mining, or cave-ins produce over-steepening ($\Delta h > \Delta h_{crit} = \Delta x \tan\phi$), loose particulate volumes dynamically cascade downstream:
+  $$V_{\text{slump}} = \frac{1}{2} (\Delta h - \Delta h_{crit}) \cdot \Delta x^2$$
 - **Downhill Kinetic Acceleration:** Sliding particulate mass accelerates according to:
   $$a = g(\sin\theta - \tan\phi \cos\theta)$$
 - **Dynamic Kinetic Impact Forces:** Cascading debris imposes dynamic impact pressure against structural supports or mining colonists:
   $$F_{\text{impact}} = \frac{1}{2}\rho_{\text{bulk}} v^2 A$$
-  Capable of damaging unbraced wooden posts or throwing dwarves down shafts.
+  Delivering $1,240\text{ N}$ at $1.85\text{ m/s}$, capable of damaging unbraced wooden posts or knocking back miners.
 - **Strict Mass Conservation & Zero GC Allocation:** Cellular transfer maintains total material volume ($\Delta V = 0$), depositing natural talus aprons with 0-byte steady-state GC allocation across 60Hz discrete tick evaluations.
 
