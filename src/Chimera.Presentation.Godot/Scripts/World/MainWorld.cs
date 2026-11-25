@@ -191,6 +191,7 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureTalusAvalancheProof;
     private bool _autoCaptureDualContourProof;
     private bool _autoCaptureMagicSlidersProof;
+    private readonly CavernFloraSimEngine _cavernFloraEngine = new();
     private ArcaneHotbarController? _arcaneHotbarController;
     private SpellcraftingMatrixModal? _spellcraftingModal;
     private Vector3 _shelterCenterPos;
@@ -3483,6 +3484,9 @@ public partial class MainWorld : Node3D
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
                 StepTroglodyteMicroTick(microTick);
+
+                // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
+                _cavernFloraEngine.StepTick(_voxelWorld, microTick, 1.0f / 60.0f);
 
                 // Authoritative Hero Kinematics state stepped at 60Hz in _PhysicsProcess
                 KinematicBodyState currentHeroBody;
@@ -7868,8 +7872,12 @@ public partial class MainWorld : Node3D
     {
         if (_voxelWorld.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir)
         {
-            // Silt bed sowing
-            _voxelWorld.SetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
+            // Silt bed sowing via 60Hz CavernFloraSimEngine
+            bool planted = _cavernFloraEngine.PlantCrop(hit.PlaceX, hit.PlaceY, hit.PlaceZ, _voxelWorld);
+            if (!planted)
+            {
+                _voxelWorld.SetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
+            }
             _needsRemesh = true;
             _lastMiningFeedback = $"[FARMING] Sowed Plump Helmet spores onto arable mud silt bed at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})!";
             _commandChat?.AddLogMessage("[color=#ce93d8]🌱 Spores Sowed![/color] Planted subterranean crop in fertile mud silt.");
@@ -8983,6 +8991,7 @@ public partial class MainWorld : Node3D
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
+                _cavernFloraEngine.HarvestCrop(hit.VoxelX, hit.VoxelY, hit.VoxelZ, _voxelWorld, out _);
                 _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
                 _needsRemesh = true;
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.PlumpHelmetMushroom, quality: SimItemQuality.Standard);
