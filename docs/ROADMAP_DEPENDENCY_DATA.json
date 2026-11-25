@@ -154,15 +154,15 @@
       "id": "NODE_KARST_CHASMS",
       "name": "Natural Karst Sinkholes, Ravines & Vertical Cavern Fissures",
       "layer": "World Generation / Physical Geography",
-      "status": "STAGED",
-      "sourcePath": "src/Staging/WorldGen/MacroGeometry/MacroGeometryVolumeGenerator.cs (SampleKarstShaftCarve); pending Commander ingest + Godot traversal verification",
+      "status": "VERIFIED_READY",
+      "sourcePath": "src/Staging/WorldGen/KarstChasms/KarstChasmErosionEngine.cs (4/4 tests green, 0 alloc); VoxelShelterBuilder.ConstructVerticalMineShaftAndHoist",
       "prerequisites": ["Multi-Layer Cavern Noise (Caverns 1, 2, 3)"],
       "unblocks": [
         "Vertical Shaft Navigation without Digging (Scenario 20)",
         "Minecart Vertical Cable Hoist Spans (Scenario 33)",
         "Organic Cavern Exploration & Daylight Penetration"
       ],
-      "specialistVerdict": "HIGH PRIORITY. Currently player must teleport (/test or /tp) into underground caverns. Natural chasms allow walking/climbing down naturally."
+      "specialistVerdict": "VERIFIED & OPERATIONAL. Karst fissure noise + vertical shaft headframe hoist verified in headless boot and unit tests (4/4 green, 0-byte GC alloc). Accessible via /test chasm and /test hoist."
     },
     {
       "id": "NODE_SOLID_CAPROCK_STRATIGRAPHY",

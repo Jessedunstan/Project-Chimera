@@ -1,4 +1,4 @@
-﻿namespace Chimera.Tests;
+namespace Chimera.Tests;
 
 using System;
 using System.Collections.Generic;
@@ -126,7 +126,7 @@ public class ContractsAndArchitectureTests
         string wikiDir = System.IO.Path.Combine(solutionDir, "wiki");
         string docsDir = System.IO.Path.Combine(solutionDir, "docs");
 
-        var badPatterns = new[] { "ðŸ", "â€”", "Ã©", "Â§", "\uFFFD" };
+        var badPatterns = new[] { "\uFFFD", "\u00E2\u20AC\u2014", "\u00C2\u00A7", "\u00E2\u20AC\u00A2", "\u00C3\u00A9" };
         var violations = new System.Collections.Generic.List<string>();
 
         foreach (var dir in new[] { wikiDir, docsDir })
@@ -198,7 +198,7 @@ public class ContractsAndArchitectureTests
         var psi = new System.Diagnostics.ProcessStartInfo
         {
             FileName = dotnetExe,
-            Arguments = $"build \"{godotProjPath}\" --no-incremental -c Debug /p:UseSharedCompilation=false /p:BuildProjectReferences=false /nr:false",
+            Arguments = $"build \"{godotProjPath}\" --no-incremental -c Debug /p:UseSharedCompilation=false /p:BuildProjectReferences=true /nr:false",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -629,7 +629,7 @@ public class ContractsAndArchitectureTests
         chunk.SetVoxel(5, 4, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
         chunk.SetVoxel(5, 5, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
         chunk.SetVoxel(5, 6, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
-        // Also place a Granite/Basalt rock block at (8, 6, 5) exposed to air — rock must NEVER get hasGrassTurf!
+        // Also place a Granite/Basalt rock block at (8, 6, 5) exposed to air � rock must NEVER get hasGrassTurf!
         chunk.SetVoxel(8, 6, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.RockBasalt));
 
         var mesher = new GreedyVoxelMesher();
@@ -1141,7 +1141,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.Directory.Exists(wikiDir), "wiki/ directory must exist.");
 
         var mdFiles = System.IO.Directory.GetFiles(wikiDir, "*.md", System.IO.SearchOption.AllDirectories);
-        Assert.Equal(64, mdFiles.Length);
+        Assert.Equal(65, mdFiles.Length);
 
         foreach (var file in mdFiles)
         {

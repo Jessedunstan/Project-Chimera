@@ -186,6 +186,10 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureRunesmithingProof;
     private MinecartTrackSwitchState _shelterTrackSwitch;
     private bool _autoCaptureMinecartSwitchProof;
+    private CableHoistDescriptor _shelterCableHoist;
+    private CableHoistRuntimeState _shelterCableHoistState;
+    private CableHoistTickTelemetry _shelterCableHoistTelemetry;
+    private bool _autoCaptureCableHoistProof;
     private DwarvenGearAssemblyState _shelterGearAssembly;
     private bool _autoCaptureGearAssemblyProof;
     private GeothermalSteamVentState _shelterSteamVent;
@@ -200,6 +204,7 @@ public partial class MainWorld : Node3D
     private readonly CavernFloraSimEngine _cavernFloraEngine = new();
     private ArcaneHotbarController? _arcaneHotbarController;
     private SpellcraftingMatrixModal? _spellcraftingModal;
+    private UniversalArcaneParticleEmitter? _arcaneParticleEmitter;
     private SpellcraftingMasteryRecord _spellMasteryRecord = SpellcraftingMasteryRecord.CreateNovice();
     private float _heroManaCurrent = 100.0f;
     private float _heroManaMax = 100.0f;
@@ -428,11 +433,13 @@ public partial class MainWorld : Node3D
             "trade_depot" or "market" or "28" => new Vector3(sx + 5.0f, sy + 1.2f, sz + 5.0f),
             "crossbow" or "ballistics" or "range" or "30" => new Vector3(sx, sy + 1.2f, sz - 5.0f),
             "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
-            "hoist" or "winch" or "cable" or "33" => new Vector3(sx + 1.0f, sy + 1.2f, sz - 3.0f),
+            "hoist" or "winch" or "cable" or "33" or "shaft" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 1.5f),
+            "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
+            "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
             "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
-            "minecart" or "track" or "switch" or "38" => new Vector3(sx + 4.0f, sy + 0.5f, sz + 4.5f),
-            "gear" or "torque" or "axle" or "39" => new Vector3(sx + 3.0f, sy + 1.2f, sz + 3.0f),
-            "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 4.0f),
+            "minecart" or "track" or "switch" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
+            "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
+            "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
             "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
             "smooth" or "dualcontour" or "dc" or "mesher" or "44" => new Vector3(sx, sy + 1.8f, sz),
@@ -821,6 +828,28 @@ public partial class MainWorld : Node3D
         _shelterTrackSwitch = MinecartTrackSwitchingEngine.CreateSwitch(shelterX + 4, shelterY, shelterZ + 6, TrackSwitchDirection.TurnoutDivergent, BrakeRailKind.FrictionBrakeHeavy, linkedDeviceId: 2);
         var testCart = new DfMinecart(1, 100, emptyMassKg: 250.0f, cargoMassKg: 50.0f, new SVector3(shelterX + 4, shelterY, shelterZ + 6), new SVector3(6.0f, 0.0f, 0.0f));
         MinecartTrackSwitchingEngine.ApplyBrakeRailRetardation(ref _shelterTrackSwitch, ref testCart, 0.4f);
+
+        _shelterCableHoist = new CableHoistDescriptor
+        {
+            HoistId = 1,
+            HeadframeSheavePos = new SVector3(shelterX + 4, shelterY + 8, shelterZ + 6),
+            DrumRadiusMeters = 0.45f,
+            MaxCableLengthMeters = 120.0f,
+            CounterweightMassKg = 150.0f,
+            CableMaterial = CableMaterialKind.BraidedSteelWire,
+            CrossSectionDiameterMm = 18,
+            GearRatio = 12
+        };
+        _shelterCableHoistState = new CableHoistRuntimeState
+        {
+            HoistId = 1,
+            AttachedCartId = 101,
+            ActiveCableLengthMeters = 15.0f,
+            CurrentSpeedMps = 0.0f,
+            CableTensionNewtons = 2450.0f,
+            BrakeState = HoistBrakeState.Disengaged,
+            SafetyDogsArmed = 1
+        };
         _shelterGearAssembly = DwarvenGearAssemblyEngine.CreateAssembly(
             new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3),
             gearRatio: 2.5f,
@@ -830,7 +859,7 @@ public partial class MainWorld : Node3D
             startEngaged: true);
         DwarvenGearAssemblyEngine.StepGearKinetics(ref _shelterGearAssembly, 120.0f, 350.0f);
         _shelterSteamVent = GeothermalSteamVentEngine.CreateVent(
-            new SVector3(shelterX + 5, shelterY, shelterZ + 3),
+            new SVector3(shelterX + 5, shelterY, shelterZ - 4),
             initialPressureKPa: 1840.0f,
             temperatureKelvin: 480.0f,
             reliefThresholdKPa: 2000.0f,
@@ -889,56 +918,6 @@ public partial class MainWorld : Node3D
         // AssetStudio: AnatomicalContracts verification on pawn baseline
         var rootTorsoPart = AnatomicalContracts.GetPart(AnatomicalPartId.Torso);
         var morphedHeadV = ContinuousMorphEvaluator.DeformVertex(new SVector3(0, 0.1f, 0), AnatomicalPartId.Head, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f);
-
-        // Spawn authentic in-world physical excavation rubble & loose stone drops (Law IV Voxel Primacy)
-        var rubbleRoot = new Node3D { Name = "ShelterQuarryRubbleCluster" };
-        var graniteRubbleMat = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.50f, 0.54f), Roughness = 0.88f };
-        var oreRubbleMat = new StandardMaterial3D { AlbedoColor = new Color(0.85f, 0.72f, 0.28f), Metallic = 0.75f, Roughness = 0.35f };
-        var darkSlateMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.30f, 0.35f), Roughness = 0.92f };
-
-        Vector3[] rubbleOffsets = new Vector3[]
-        {
-            new Vector3(-2.8f, 0.14f, -1.8f),
-            new Vector3(-3.2f, 0.10f, -2.2f),
-            new Vector3(-2.5f, 0.18f, -2.5f),
-            new Vector3(-3.5f, 0.12f, -1.5f),
-            new Vector3(-2.2f, 0.15f, -2.0f),
-            new Vector3(-3.0f, 0.22f, -2.7f)
-        };
-        Vector3[] rubbleSizes = new Vector3[]
-        {
-            new Vector3(0.38f, 0.28f, 0.34f),
-            new Vector3(0.24f, 0.20f, 0.26f),
-            new Vector3(0.42f, 0.32f, 0.36f),
-            new Vector3(0.28f, 0.22f, 0.30f),
-            new Vector3(0.32f, 0.25f, 0.28f),
-            new Vector3(0.45f, 0.35f, 0.40f)
-        };
-        for (int i = 0; i < rubbleOffsets.Length; i++)
-        {
-            var chunkMesh = new MeshInstance3D
-            {
-                Name = $"RubbleChunk_{i}",
-                Mesh = new BoxMesh { Size = rubbleSizes[i] },
-                Position = new Vector3(shelterX + rubbleOffsets[i].X, shelterY + rubbleOffsets[i].Y, shelterZ + rubbleOffsets[i].Z),
-                Rotation = new Vector3(0.1f * i, 0.45f * i, -0.15f * i),
-                MaterialOverride = (i == 2 || i == 5) ? oreRubbleMat : (i % 2 == 0 ? graniteRubbleMat : darkSlateMat)
-            };
-            rubbleRoot.AddChild(chunkMesh);
-        }
-        var rubbleLabel = new Label3D
-        {
-            Name = "RubbleClusterLabel",
-            Position = new Vector3(shelterX - 2.8f, shelterY + 1.25f, shelterZ - 2.0f),
-            PixelSize = 0.0075f,
-            FontSize = 26,
-            OutlineSize = 6,
-            Modulate = new Color(0.85f, 0.90f, 0.95f),
-            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            Text = "⛏️ Physical Granite Rubble & Loose Ore Drops"
-        };
-        rubbleRoot.AddChild(rubbleLabel);
-        AddChild(rubbleRoot);
 
         _colonistProfile = new TraitPsychologyProfile
         {
@@ -1560,6 +1539,16 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Subterranean Acoustic Resonance & Echo proof capture active!");
                 break;
             }
+            if (arg == "--capture-cable-hoist-proof" || arg == "--capture-hoist-proof")
+            {
+                _autoCaptureCableHoistProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Minecart Cable Hoist & Winch Physics proof capture active!");
+                break;
+            }
             if (arg == "--capture-talus-avalanche-proof")
             {
                 _autoCaptureTalusAvalancheProof = true;
@@ -1589,6 +1578,41 @@ public partial class MainWorld : Node3D
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Continuous Magic Sliders & Spellcrafting proof capture active!");
                 break;
+            }
+        }
+
+        // Process direct test scenario and spawn routing arguments
+        for (int i = 0; i < allArgs.Count; i++)
+        {
+            string a = allArgs[i];
+            if (a.StartsWith("--scenario=", StringComparison.OrdinalIgnoreCase))
+            {
+                string scen = a["--scenario=".Length..];
+                var sp = ResolveTestScenarioSpawn(scen);
+                if (sp.HasValue)
+                {
+                    TeleportHero(sp.Value);
+                    GD.Print($"[MainWorld.CommandLine] Spawned hero at scenario '{scen}' ({sp.Value.X:F1}, {sp.Value.Y:F1}, {sp.Value.Z:F1})");
+                }
+            }
+            else if ((a.Equals("--scenario", StringComparison.OrdinalIgnoreCase) || a.Equals("--test", StringComparison.OrdinalIgnoreCase)) && i + 1 < allArgs.Count)
+            {
+                string scen = allArgs[++i];
+                var sp = ResolveTestScenarioSpawn(scen);
+                if (sp.HasValue)
+                {
+                    TeleportHero(sp.Value);
+                    GD.Print($"[MainWorld.CommandLine] Spawned hero at scenario '{scen}' ({sp.Value.X:F1}, {sp.Value.Y:F1}, {sp.Value.Z:F1})");
+                }
+            }
+            else if (a.StartsWith("--spawn=", StringComparison.OrdinalIgnoreCase))
+            {
+                string[] parts = a["--spawn=".Length..].Split(',');
+                if (parts.Length == 3 && float.TryParse(parts[0], out float x) && float.TryParse(parts[1], out float y) && float.TryParse(parts[2], out float z))
+                {
+                    TeleportHero(new Vector3(x, y, z));
+                    GD.Print($"[MainWorld.CommandLine] Spawned hero at coordinates ({x:F1}, {y:F1}, {z:F1})");
+                }
             }
         }
     }
@@ -1813,6 +1837,10 @@ public partial class MainWorld : Node3D
         _spellcraftingModal = new SpellcraftingMatrixModal();
         _spellcraftingModal.ConnectArcaneController(_arcaneHotbarController);
         canvas.AddChild(_spellcraftingModal);
+
+        // Universal Slider-Driven Arcane Particle Emitter
+        _arcaneParticleEmitter = new UniversalArcaneParticleEmitter();
+        AddChild(_arcaneParticleEmitter);
 
         // 5. Tactical Radar Mini-Map HUD Overlay (Top-Right)
         _miniMapHud = new MiniMapHudNode2D();
@@ -2842,16 +2870,37 @@ public partial class MainWorld : Node3D
                                 plX, plY, plZ,
                                 in _arcaneHotbarController.ActiveSpellTensor);
 
+                            // Trigger Universal Slider-Driven GPU Particle Burst
+                            Vector3 hitWorldPos = new Vector3(arcHit.VoxelX + 0.5f, arcHit.VoxelY + 0.5f, arcHit.VoxelZ + 0.5f);
+                            Vector3 godotDir = new Vector3(dir.X, dir.Y, dir.Z);
+                            _arcaneParticleEmitter?.TriggerSpellBurst(hitWorldPos, godotDir, in activeSpell);
+
                             if (impact.DidMutateVoxel)
                             {
                                 _needsRemesh = true;
                                 _placementAudioPlayer?.Play();
                                 _lastMiningFeedback = impact.NarrativeFeedback;
+
+                                // Concussive screen trauma for high-overpressure blasts and meteor impacts
+                                if (impact.Effect == ArcaneVoxelImpactEffect.RadialShockwaveExcavation ||
+                                    impact.Effect == ArcaneVoxelImpactEffect.CelestialMeteorCrater ||
+                                    activeSpell.DestructiveYieldOverpressureKpa >= 4800.0f)
+                                {
+                                    _cameraController?.AddTrauma(0.55f);
+                                }
+
                                 TriggerAlertBanner(impact.NarrativeFeedback, 3.5f, new Color(0.2f, 0.9f, 1.0f));
                                 _commandChat?.AddLogMessage($"[color=#00e5ff]✨ Arcane Impact:[/color] {impact.NarrativeFeedback}");
                                 GetViewport().SetInputAsHandled();
                                 return;
                             }
+                        }
+                        else
+                        {
+                            // Open-air spellcast burst
+                            Vector3 airPos = new Vector3(origin.X + dir.X * 16.0f, origin.Y + dir.Y * 16.0f, origin.Z + dir.Z * 16.0f);
+                            Vector3 godotDir = new Vector3(dir.X, dir.Y, dir.Z);
+                            _arcaneParticleEmitter?.TriggerSpellBurst(airPos, godotDir, in activeSpell);
                         }
 
                         _lastMiningFeedback = $"[CAST {_arcaneHotbarController.ActiveSpellTensor.SubstanceCore}] Thrust: {tel.KineticThrustNewtons:F1}N | Phase: {tel.PhaseState} | Exp: {tel.ThermalExpansionRatio:F1}x | Mass: {tel.TotalMassManifestedKg:F2}kg";
@@ -3513,6 +3562,15 @@ public partial class MainWorld : Node3D
                                 activeCaveIns.Add(caveInEvents[i]);
                             }
                             TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
+                            var dropArchetype = MapMaterialToMinedItemArchetype(minedMaterial);
+                            if (dropArchetype != SimItemArchetypeId.None)
+                            {
+                                var minedDrop = SimItemOwnershipEngine.CreateInstance(dropArchetype, quality: SimItemQuality.Standard);
+                                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref minedDrop, out _))
+                                {
+                                    _lastMiningFeedback = $"Fractured {minedMaterial}! Collected {dropArchetype} -> Backpack ({_heroBackpack.ItemCount}/{_heroBackpack.Capacity})";
+                                }
+                            }
                         }
                         else
                         {
@@ -4320,6 +4378,14 @@ public partial class MainWorld : Node3D
                     _commandChat?.AddLogMessage($"[color=#ffb74d]🎯 Bolt Impact:[/color] Embedded into {rayHit.Voxel.Material} at ({rayHit.VoxelX}, {rayHit.VoxelY}, {rayHit.VoxelZ}) [Depth: {_activeCrossbowBolt.PenetrationDepthMm}mm].");
                 }
             }
+            MinecartCableHoistPhysicsEngine.StepHoistSimulation(
+                in _shelterCableHoist,
+                ref _shelterCableHoistState,
+                totalCartMassKg: 350.0f,
+                trackInclineAngleRad: 0.785398f,
+                (float)delta,
+                out _shelterCableHoistTelemetry);
+
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
@@ -4982,6 +5048,7 @@ public partial class MainWorld : Node3D
                 $"Spore Lighting: Plump Helmet [6.5 Lux, 505nm Cyan] | Cave Wheat [2.4 Lux, Amber] | RH: 88% | Spore Cloud: Active (Beer-Lambert)\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
+                $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
                 $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
                 $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
@@ -5186,6 +5253,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureAcousticEchoProof)
         {
             ProcessMainWorldAcousticEchoProofCapture();
+        }
+
+        if (_autoCaptureCableHoistProof)
+        {
+            ProcessMainWorldCableHoistProofCapture();
         }
 
         if (_autoCaptureTalusAvalancheProof)
@@ -6559,6 +6631,69 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldCableHoistProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var hoistPos = new Vector3(_shelterCableHoist.HeadframeSheavePos.X, _shelterCableHoist.HeadframeSheavePos.Y - 4.0f, _shelterCableHoist.HeadframeSheavePos.Z);
+                var focusTarget = hoistPos + new Vector3(0.0f, 1.2f, 0.0f);
+                var camPos = hoistPos + new Vector3(3.5f, 2.0f, -3.5f);
+                _cameraController.SetExplicitCameraView(camPos, focusTarget);
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _shelterCableHoistState.CurrentSpeedMps = 1.2f; // lowering cart down shaft
+            _commandChat?.AddLogMessage($"[color=#80cbc4]🏗️ Minecart Cable Hoist:[/color] Spool: [b]{_shelterCableHoistState.ActiveCableLengthMeters:F1}m[/b] | Tension: [b]{_shelterCableHoistState.CableTensionNewtons:F0} N[/b] (Yield: [b]{_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%[/b]) | Speed: [b]{_shelterCableHoistState.CurrentSpeedMps:F2} m/s[/b]");
+            _lastMiningFeedback = $"[HOIST] Cable: {_shelterCableHoistState.ActiveCableLengthMeters:F1}m | Tension: {_shelterCableHoistState.CableTensionNewtons:F0}N | Brake: {_shelterCableHoistState.BrakeState}";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureCableHoistProofScreenshot("screenshot_minecart_cable_hoist.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Minecart Cable Hoist proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureCableHoistProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/33_minecart_cable_hoist_and_winch_physics"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Minecart Cable Hoist proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Cable hoist proof screenshot error: {ex.Message}");
+        }
+    }
+
     private void ProcessMainWorldGearAssemblyProofCapture()
     {
         _autoCaptureFrameCountdown--;
@@ -6772,31 +6907,51 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private int _avalancheCliffX = 12;
+    private int _avalancheCliffZ = 12;
+    private int _avalancheCliffBaseY = 60;
+
     private void ProcessMainWorldTalusAvalancheProofCapture()
     {
         _autoCaptureFrameCountdown--;
 
-        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        if (_autoCaptureFrameCountdown == 80)
         {
-            if (_cameraController != null)
+            if (_stratigraphy != null && _voxelWorld != null)
             {
-                var talusPos = new Vector3(_shelterGearAssembly.Position.X, _shelterGearAssembly.Position.Y, _shelterGearAssembly.Position.Z);
-                var focusTarget = talusPos + new Vector3(0.0f, 1.2f, 0.0f);
-                var camPos = talusPos + new Vector3(3.0f, 2.5f, -3.5f);
-                if (_cameraController.Camera != null)
+                _avalancheCliffX = 12;
+                _avalancheCliffZ = 12;
+                int groundY = _stratigraphy.GetSurfaceElevation(_avalancheCliffX, _avalancheCliffZ);
+                _avalancheCliffBaseY = groundY + 1;
+
+                // Build authentic overhung granite cliff face
+                for (int y = _avalancheCliffBaseY; y <= _avalancheCliffBaseY + 6; y++)
                 {
-                    _cameraController.Camera.GlobalPosition = camPos;
-                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                    _voxelWorld.SetVoxel(_avalancheCliffX + 1, y, _avalancheCliffZ, new Chimera.Core.Voxels.Voxel(MaterialId.RockGranite));
+                    _voxelWorld.SetVoxel(_avalancheCliffX + 1, y, _avalancheCliffZ + 1, new Chimera.Core.Voxels.Voxel(MaterialId.RockGranite));
                 }
-                else
-                {
-                    _cameraController.SetHeroPosition(camPos);
-                }
+                // Base block to be excavated and vertical overhang directly above
+                _voxelWorld.SetVoxel(_avalancheCliffX, _avalancheCliffBaseY, _avalancheCliffZ, new Chimera.Core.Voxels.Voxel(MaterialId.RockGranite));
+                _voxelWorld.SetVoxel(_avalancheCliffX, _avalancheCliffBaseY + 1, _avalancheCliffZ, new Chimera.Core.Voxels.Voxel(MaterialId.RockGranite));
+                _voxelWorld.SetVoxel(_avalancheCliffX, _avalancheCliffBaseY + 2, _avalancheCliffZ, new Chimera.Core.Voxels.Voxel(MaterialId.RockGranite));
+
+                // Position camera with open line-of-sight facing the granite cliff
+                Vector3 camPos = new Vector3(_avalancheCliffX - 4.5f, _avalancheCliffBaseY + 2.5f, _avalancheCliffZ - 3.5f);
+                Vector3 lookTarget = new Vector3(_avalancheCliffX + 0.5f, _avalancheCliffBaseY + 2.0f, _avalancheCliffZ + 0.5f);
+                _cameraController?.SetExplicitCameraView(camPos, lookTarget);
+                _needsRemesh = true;
             }
         }
-
-        if (_autoCaptureFrameCountdown == 60)
+        else if (_autoCaptureFrameCountdown == 60)
         {
+            // Mine the base granite block of the unstable cliff to trigger slope-aware cascade!
+            if (_voxelWorld != null)
+            {
+                _voxelWorld.SetVoxel(_avalancheCliffX, _avalancheCliffBaseY, _avalancheCliffZ, Chimera.Core.Voxels.Voxel.Air);
+                TriggerGranularAvalancheFromMining(_avalancheCliffX, _avalancheCliffBaseY, _avalancheCliffZ, MaterialId.RockGranite);
+                _needsRemesh = true;
+            }
+
             _commandChat?.AddLogMessage($"[color=#ffb74d]🏔️ Granular Talus Avalanche Physics:[/color] Repose Angle: [b]{_shelterTalusSlope.SettledReposeAngleDeg:F1}°[/b] | Stored Volume: [b]{_shelterTalusSlope.TotalStoredVolumeM3:F1} m³[/b]");
             _commandChat?.AddLogMessage($"[color=#ffa726]Kinetic Slump & Debris Flow:[/color] Slump Velocity: [b]{_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s[/b] | Impact Force: [b]{_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N[/b] | Active Aprons: [b]{_shelterAvalancheTelemetry.TalusApronCount}[/b]");
             _lastMiningFeedback = $"[GRANULAR AVALANCHE] Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° | Vol: {_shelterTalusSlope.TotalStoredVolumeM3:F1}m³ | Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2}m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N";
@@ -6847,78 +7002,44 @@ public partial class MainWorld : Node3D
     {
         if (_voxelWorld == null) return;
 
-        // Check if there is an unstable rock/talus/soil cliff face or slope above or adjacent to mined voxel
         Span<GranularCellState> slope = stackalloc GranularCellState[5];
         Span<TalusSlopeApronDescriptor> aprons = stackalloc TalusSlopeApronDescriptor[2];
 
-        // Sample a 5-cell downhill profile from (x, y+1, z) downward along steep incline
-        bool hasOverburden = false;
-
-        for (int i = 0; i < 5; i++)
-        {
-            int cx = x + i;
-            int cz = z;
-            int surfaceY = y;
-            for (int sy = y + 3; sy >= y - 3; sy--)
-            {
-                var v = _voxelWorld.GetVoxel(cx, sy, cz);
-                if (v.IsSolid)
-                {
-                    surfaceY = sy;
-                    break;
-                }
-            }
-
-            float elevation = surfaceY;
-            float volume = (surfaceY >= y) ? (surfaceY - y + 1) * 0.8f : 0.0f;
-            if (i == 0 && surfaceY > y) hasOverburden = true;
-
-            float friction = minedMaterial switch
-            {
-                MaterialId.RockGranite => 38.0f,
-                MaterialId.RockBasalt => 39.0f,
-                MaterialId.SoilLoam or MaterialId.SoilClay => 32.0f,
-                _ => 36.5f
-            };
-
-            slope[i] = new GranularCellState
-            {
-                SurfaceElevationMeters = elevation,
-                GranularVolumeM3 = volume,
-                InternalFrictionDeg = friction,
-                FlowVelocityMps = 0.0f,
-                IsInMotion = 0
-            };
-        }
-
-        // Simulate 60Hz cascade with zero GC allocation
-        GranularAvalanchePhysicsEngine.SimulateGranularCascade(
+        bool avalanched = GranularAvalanchePhysicsEngine.StepSlopeAwareMultiDirectionalVoxelCascade(
+            _voxelWorld,
+            x, y, z,
+            minedMaterial,
             slope,
-            1.0f / 60.0f,
             aprons,
             out int apronCount,
-            out var telemetry);
+            out var telemetry,
+            out int displacedCount);
 
-        if (telemetry.TotalDisplacedVolumeM3 > 0.05f || hasOverburden)
+        if (avalanched || displacedCount > 0)
         {
             _shelterAvalancheTelemetry = telemetry;
             if (apronCount > 0)
             {
                 _shelterTalusSlope = aprons[0];
             }
+            _needsRemesh = true;
 
-            // Real physical voxel displacement: if block directly above was solid rock/soil, slump into the newly cleared voxel
-            var aboveVoxel = _voxelWorld.GetVoxel(x, y + 1, z);
-            if (aboveVoxel.IsSolid && !aboveVoxel.IsAir)
-            {
-                _voxelWorld.SetVoxel(x, y + 1, z, Chimera.Core.Voxels.Voxel.Air);
-                _voxelWorld.SetVoxel(x, y, z, aboveVoxel);
-                _needsRemesh = true;
-            }
-
-            _commandChat?.AddLogMessage($"[color=#ffb74d]⛰️ Talus Slump:[/color] Mining triggered cliff avalanche! Displaced {_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1} m³ talus rubble (Peak Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N).");
-            _lastMiningFeedback = $"[AVALANCHE] Slumped {_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1}m³ talus debris down slope ({_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N impact)!";
+            _commandChat?.AddLogMessage($"[color=#ffb74d]⛰️ Multi-Direction Talus Avalanche:[/color] Mining triggered cliff cascade! Displaced {displacedCount} voxels ({_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1} m³ talus rubble, Peak Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N).");
+            _lastMiningFeedback = $"[AVALANCHE] Slumped {displacedCount} voxels down slope ({_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N impact)!";
         }
+    }
+
+    private static SimItemArchetypeId MapMaterialToMinedItemArchetype(MaterialId material)
+    {
+        return material switch
+        {
+            MaterialId.RockGranite => SimItemArchetypeId.GraniteVoxelBlock,
+            MaterialId.RockBasalt or MaterialId.RockObsidian => SimItemArchetypeId.BasaltVoxelBlock,
+            MaterialId.RockLimestone or MaterialId.RockSandstone or MaterialId.RockDolomite or MaterialId.RockChalk => SimItemArchetypeId.LimestoneVoxelBlock,
+            MaterialId.MetalAdamantine => SimItemArchetypeId.AdamantineWafer,
+            MaterialId.FloraPlumpHelmet => SimItemArchetypeId.PlumpHelmetMushroom,
+            _ => SimItemArchetypeId.None
+        };
     }
 
     private void ProcessMainWorldDualContourProofCapture()
@@ -6937,32 +7058,23 @@ public partial class MainWorld : Node3D
                 _cameraController.SetPhysicsProcess(false);
             }
 
-            // Find a scenic crest/ridge with clear open line-of-sight in front (No dirt wall 1m away)
-            int bestX = 0;
-            int bestZ = 0;
-            int surfY = 68;
-            if (_stratigraphy != null)
+            int bestX = 16;
+            int bestZ = 16;
+            int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(bestX, bestZ) : 60;
+
+            if (_voxelWorld != null)
             {
-                int bestElev = int.MinValue;
-                for (int rx = -20; rx <= 20; rx += 5)
+                // Guarantee clear open air column for camera and forward view
+                for (int dy = 1; dy <= 4; dy++)
                 {
-                    for (int rz = -20; rz <= 20; rz += 5)
-                    {
-                        int elev = _stratigraphy.GetSurfaceElevation(rx, rz);
-                        int forwardElev = _stratigraphy.GetSurfaceElevation(rx, rz + 12);
-                        if (elev > forwardElev + 2 && elev > bestElev)
-                        {
-                            bestElev = elev;
-                            bestX = rx;
-                            bestZ = rz;
-                        }
-                    }
+                    _voxelWorld.SetVoxel(bestX, surfY + dy, bestZ, Chimera.Core.Voxels.Voxel.Air);
+                    _voxelWorld.SetVoxel(bestX, surfY + dy, bestZ + 1, Chimera.Core.Voxels.Voxel.Air);
+                    _voxelWorld.SetVoxel(bestX, surfY + dy, bestZ + 2, Chimera.Core.Voxels.Voxel.Air);
                 }
-                surfY = bestElev > int.MinValue ? bestElev : _stratigraphy.GetSurfaceElevation(0, 0);
             }
 
             Vector3 eyePos = new Vector3(bestX, surfY + 1.8f, bestZ);
-            Vector3 lookTarget = new Vector3(bestX, surfY - 1.5f, bestZ + 25.0f);
+            Vector3 lookTarget = new Vector3(bestX, surfY + 0.5f, bestZ + 18.0f);
 
             if (_autoCaptureFrameCountdown == 75)
             {
@@ -6971,11 +7083,7 @@ public partial class MainWorld : Node3D
 
                 // 2. Position camera and hero on verified open-air surface with solid footing (Pre-Flight Grounding Guard)
                 TeleportHero(eyePos);
-                if (_cameraController?.Camera != null)
-                {
-                    _cameraController.Camera.GlobalPosition = eyePos;
-                    _cameraController.Camera.LookAt(lookTarget, Vector3.Up);
-                }
+                _cameraController?.SetExplicitCameraView(eyePos, lookTarget);
 
                 // 3. Remesh local chunks around camera with DualContourMesher without Fog of War truncation
                 var smoothMeshes = new List<ChunkMeshData>();
@@ -7010,32 +7118,22 @@ public partial class MainWorld : Node3D
             else if (_autoCaptureFrameCountdown == 50)
             {
                 // Probe 1: Eye-Level Forward View
-                if (_cameraController?.Camera != null)
-                {
-                    _cameraController.Camera.GlobalPosition = eyePos;
-                    _cameraController.Camera.LookAt(lookTarget, Vector3.Up);
-                }
+                _cameraController?.SetExplicitCameraView(eyePos, lookTarget);
                 CaptureDualContourProofScreenshot("screenshot_probe_eye.png");
             }
             else if (_autoCaptureFrameCountdown == 35)
             {
                 // Probe 2: 45° Pitch Down at Footing (Verifies Ground Clearance & Contact)
-                if (_cameraController?.Camera != null)
-                {
-                    _cameraController.Camera.GlobalPosition = eyePos;
-                    _cameraController.Camera.LookAt(eyePos + new Vector3(0.0f, -1.0f, 1.5f), Vector3.Up);
-                }
+                Vector3 footTarget = new Vector3(bestX, surfY - 0.2f, bestZ + 1.5f);
+                _cameraController?.SetExplicitCameraView(eyePos, footTarget);
                 CaptureDualContourProofScreenshot("screenshot_probe_footing.png");
             }
             else if (_autoCaptureFrameCountdown == 20)
             {
                 // Probe 3: 3rd-Person Overview (Macro Landscape Curvature)
-                if (_cameraController?.Camera != null)
-                {
-                    Vector3 camPos = eyePos + new Vector3(12.0f, 12.0f, -12.0f);
-                    _cameraController.Camera.GlobalPosition = camPos;
-                    _cameraController.Camera.LookAt(eyePos, Vector3.Up);
-                }
+                Vector3 camPos = new Vector3(bestX - 8.0f, surfY + 7.0f, bestZ - 8.0f);
+                Vector3 overviewTarget = new Vector3(bestX + 4.0f, surfY + 1.0f, bestZ + 4.0f);
+                _cameraController?.SetExplicitCameraView(camPos, overviewTarget);
                 CaptureDualContourProofScreenshot("screenshot_probe_overview.png");
                 CaptureDualContourProofScreenshot("screenshot_dual_contour_smooth.png");
             }
@@ -8297,6 +8395,32 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera.Mechanisms] Player toggled Gear Assembly Clutch -> {statusStr}");
     }
 
+    private void ToggleCableHoistWinch()
+    {
+        _cameraController?.TriggerHeroActionSwing();
+        _heroArm?.TriggerSwing(0.20f);
+
+        if (_shelterCableHoistState.BrakeState == HoistBrakeState.Disengaged)
+        {
+            _shelterCableHoistState.BrakeState = HoistBrakeState.ServiceBraking;
+            _shelterCableHoistState.CurrentSpeedMps = 0.0f;
+            _shelterCableHoistState.MechanicalBrakeTorqueNm = 600.0f;
+            _shelterCableHoistState.MotorDriveTorqueNm = 0.0f;
+        }
+        else
+        {
+            _shelterCableHoistState.BrakeState = HoistBrakeState.Disengaged;
+            _shelterCableHoistState.MechanicalBrakeTorqueNm = 0.0f;
+            _shelterCableHoistState.MotorDriveTorqueNm = 450.0f;
+            _shelterCableHoistState.CurrentSpeedMps = _shelterCableHoistState.CurrentSpeedMps <= 0.0f ? 1.5f : -1.5f;
+        }
+
+        string modeStr = _shelterCableHoistState.BrakeState == HoistBrakeState.ServiceBraking ? "BRAKED (Holding Position)" : (_shelterCableHoistState.CurrentSpeedMps > 0 ? "LOWERING" : "RAISING");
+        _lastMiningFeedback = $"Cable Hoist Winch: {modeStr}";
+        _commandChat?.AddLogMessage($"[color=#80cbc4]🏗️ Cable Winch:[/color] Mode: [b]{modeStr}[/b] (Spool: {_shelterCableHoistState.ActiveCableLengthMeters:F1}m, Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N)");
+        GD.Print($"[Chimera.CableHoist] Player toggled winch -> {modeStr}");
+    }
+
     private void TriggerToggleMinecartRide()
     {
         if (_mechanicalPresenter == null) return;
@@ -8476,6 +8600,13 @@ public partial class MainWorld : Node3D
             case "/minecart":
             case "minecart":
                 TriggerToggleMinecartRide();
+                break;
+
+            case "/hoist":
+            case "hoist":
+            case "/winch":
+            case "winch":
+                ToggleCableHoistWinch();
                 break;
 
             case "/teach":

@@ -115,5 +115,28 @@ public class VoxelShelterBuilderTests
         var caveWheatVoxel = world.GetVoxel(ox - 1, oy + 1, oz + 2);
         Assert.True(caveWheatVoxel.IsSolid);
         Assert.Equal(MaterialId.FloraCaveWheat, caveWheatVoxel.Material);
+
+        // 11. Multi-Level Vertical Mine Shaft & Headframe Cable Hoist (Scenario 33)
+        int shaftX = ox + 2;
+        int shaftZ = oz - 3;
+        // Central column must be Air descending down to bottom
+        Assert.True(world.GetVoxel(shaftX, oy, shaftZ).IsAir, "Shaft portal at surface must be Air!");
+        Assert.True(world.GetVoxel(shaftX, oy - 1, shaftZ).IsAir, "Shaft interior must be Air!");
+        // Guide timber on west face
+        Assert.Equal(MaterialId.WoodOak, world.GetVoxel(shaftX - 1, oy - 1, shaftZ).Material);
+        // Headframe sheave pulley atop crown
+        Assert.Equal(MaterialId.MetalIron, world.GetVoxel(shaftX, oy + 4, shaftZ).Material);
+        // Surface winch spool
+        Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(shaftX - 1, oy + 1, shaftZ).Material);
+
+        // 12. Geothermal Steam Vent & Turbine (Scenario 40)
+        int ventX = ox + 5;
+        int ventZ = oz - 4;
+        Assert.True(world.GetVoxel(ventX, oy, ventZ).IsAir, "Steam vent throat must be open Air!");
+        Assert.Equal(MaterialId.RockBasalt, world.GetVoxel(ventX - 1, oy, ventZ).Material);
+        Assert.Equal(MaterialId.RockBasalt, world.GetVoxel(ventX + 1, oy, ventZ).Material);
+        Assert.Equal(MaterialId.LiquidMagma, world.GetVoxel(ventX, oy - 1, ventZ).Material);
+        Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(ventX + 1, oy + 1, ventZ).Material);
+        Assert.Equal(MaterialId.MetalSteel, world.GetVoxel(ventX, oy + 1, ventZ - 1).Material);
     }
 }

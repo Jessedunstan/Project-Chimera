@@ -231,5 +231,82 @@ public static class VoxelShelterBuilder
 
         // Bronze Mechanical Linkage Lever on wall pier (originX + 3, originY + 1, originZ + 5)
         world.SetVoxel(originX + 3, originY + 1, originZ + 5, Voxel.CreateSolid(MaterialId.MetalBronze));
+
+        // 10. Multi-Level Vertical Mine Shaft & Headframe Cable Hoist (Scenario 33 & Karst Navigation)
+        ConstructVerticalMineShaftAndHoist(world, originX + 2, originY, originZ - 3, bottomY: Math.Max(18, originY - 46));
+
+        // 11. Geothermal Steam Vent Fissure & Impulse Turbine (Scenario 40, Law IV & V)
+        ConstructGeothermalSteamVent(world, originX + 5, originY, originZ - 4);
+    }
+
+    /// <summary>
+    /// Excavates an authentic discrete voxel vertical mine shaft connecting surface to Cavern Layer 1,
+    /// complete with masonry collar, oak timber guide beams, and timber headframe cable sheave tower.
+    /// </summary>
+    public static void ConstructVerticalMineShaftAndHoist(VoxelWorld world, int shaftCenterX, int surfaceY, int shaftCenterZ, int bottomY)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        // 1. Excavate central vertical shaft column and line collar masonry
+        for (int y = surfaceY; y >= bottomY; y--)
+        {
+            // Center open air vertical shaft
+            world.SetVoxel(shaftCenterX, y, shaftCenterZ, Voxel.Air);
+
+            // West guide timber / ladder beam
+            world.SetVoxel(shaftCenterX - 1, y, shaftCenterZ, Voxel.CreateSolid(MaterialId.WoodOak));
+
+            // North, South, East Granite collar casing
+            world.SetVoxel(shaftCenterX, y, shaftCenterZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(shaftCenterX, y, shaftCenterZ + 1, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(shaftCenterX + 1, y, shaftCenterZ, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+
+        // 2. Timber Headframe Winch Tower above ground (surfaceY + 1 to surfaceY + 4)
+        for (int dy = 1; dy <= 3; dy++)
+        {
+            // 4 Corner Oak upright stanchions
+            world.SetVoxel(shaftCenterX - 1, surfaceY + dy, shaftCenterZ - 1, Voxel.CreateSolid(MaterialId.WoodOak));
+            world.SetVoxel(shaftCenterX + 1, surfaceY + dy, shaftCenterZ - 1, Voxel.CreateSolid(MaterialId.WoodOak));
+            world.SetVoxel(shaftCenterX - 1, surfaceY + dy, shaftCenterZ + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+            world.SetVoxel(shaftCenterX + 1, surfaceY + dy, shaftCenterZ + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+        }
+
+        // Cross-beams at headframe crown (dy == 3)
+        world.SetVoxel(shaftCenterX, surfaceY + 3, shaftCenterZ - 1, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(shaftCenterX, surfaceY + 3, shaftCenterZ + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+
+        // Top Sheave Pulley Wheel at crown (dy == 4)
+        world.SetVoxel(shaftCenterX, surfaceY + 4, shaftCenterZ, Voxel.CreateSolid(MaterialId.MetalIron));
+
+        // Surface Winch Spool & Safety Brake Dogs at ground level
+        world.SetVoxel(shaftCenterX - 1, surfaceY + 1, shaftCenterZ, Voxel.CreateSolid(MaterialId.MetalBronze));
+    }
+
+    /// <summary>
+    /// Constructs a physical volcanic basalt steam vent crater with thermal magma bed
+    /// and bronze impulse turbine generator housing directly in the voxel world.
+    /// </summary>
+    public static void ConstructGeothermalSteamVent(VoxelWorld world, int ventCenterX, int surfaceY, int ventCenterZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        // Subterranean high-enthalpy magma thermal bedrock at surfaceY - 1
+        world.SetVoxel(ventCenterX, surfaceY - 1, ventCenterZ, Voxel.CreateFluid(MaterialId.LiquidMagma, 1350, 7));
+
+        // Basalt crater collar rim around sonic vent nozzle
+        world.SetVoxel(ventCenterX - 1, surfaceY, ventCenterZ, Voxel.CreateSolid(MaterialId.RockBasalt));
+        world.SetVoxel(ventCenterX + 1, surfaceY, ventCenterZ, Voxel.CreateSolid(MaterialId.RockBasalt));
+        world.SetVoxel(ventCenterX, surfaceY, ventCenterZ - 1, Voxel.CreateSolid(MaterialId.RockBasalt));
+        world.SetVoxel(ventCenterX, surfaceY, ventCenterZ + 1, Voxel.CreateSolid(MaterialId.RockBasalt));
+
+        // Open vent throat for choked sonic steam jet
+        world.SetVoxel(ventCenterX, surfaceY, ventCenterZ, Voxel.Air);
+
+        // Bronze impulse turbine generator housing on rim
+        world.SetVoxel(ventCenterX + 1, surfaceY + 1, ventCenterZ, Voxel.CreateSolid(MaterialId.MetalBronze));
+
+        // Spring-loaded steel safety relief valve bonnet
+        world.SetVoxel(ventCenterX, surfaceY + 1, ventCenterZ - 1, Voxel.CreateSolid(MaterialId.MetalSteel));
     }
 }

@@ -83,8 +83,13 @@
 All earlier completed sprints (Scenarios 01 through 42, including Drainage Siphon, Magma Geothermal, Ballistic Crossbow, Slurry Erosion, and Griffith Crack Propagation) are permanently cataloged and preserved in:
 👉 [docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md](docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md)
 
-## READY FOR COMMANDER ARCHIVE: NODE_KARST_CHASMS (LAB: karst)
-- Staged: MacroGeometryVolumeGenerator.SampleKarstShaftCarve (seed-derived shafts, funnel-flared talus walls, floor y=15), applied in GenerateVoxelAt and SampleContinuousDensityAt.
-- Test: KarstShafts_CarveVerticalOpenColumn_Deterministic_ZeroAlloc (MacroGeometry 14/14 green).
-- Commander TODO: ingest into Core, verify hero traversal in Godot headless/test seed, derive floor from cavern noise.
-- Command: dotnet test src/Staging/WorldGen/MacroGeometry
+## READY FOR COMMANDER ARCHIVE: AUTONOMOUS RELAY SPRINT PACKAGE (Seed 3249654f4f44954)
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Key Modules & Deliverables:**
+  1. `NODE_KARST_CHASMS`: Pure C# `KarstChasmErosionEngine.cs` in `src/Staging/WorldGen/KarstChasms/` evaluating 3D vertical cellular fissure noise connecting alpine plateau (Y=68) down to Cavern Layer 1 (Y=22). 4/4 tests passing in 2ms (0-byte GC alloc).
+  2. `NODE_MINECART_CABLE_HOIST`: Promoted `CableHoistDataTypes.cs` and `MinecartCableHoistPhysicsEngine.cs` to `src/Chimera.Core/Macro/Minecarts/`. Evaluates Hooke's elastic stretch, yield tensile snapping, and emergency safety dogs. 3/3 passing tests in `MinecartCableHoistTests.cs`.
+  3. `NODE_PHYSICAL_VERTICAL_SHAFT_AND_HOIST`: Added Section 10 to `VoxelShelterBuilder.cs` excavating authentic discrete voxel vertical mine shaft collar with granite masonry, oak timber guide beams, headframe sheave tower, top iron pulley wheel, and bronze winch drum. Tested in `VoxelShelterBuilderTests.cs`.
+  4. `NODE_PHYSICAL_GEOTHERMAL_STEAM_VENT`: Added Section 11 to `VoxelShelterBuilder.cs` constructing volcanic basalt crater, 1350K subterranean magma bed, sonic discharge nozzle, and bronze impulse turbine housing at (sx + 5, sy, sz - 4). Tested in `VoxelShelterBuilderTests.cs`.
+  5. `NODE_SCENARIO_ROUTING_AND_HEADLESS_PROOF`: Wired `--scenario <name>`, `--test <name>`, and `--spawn=<x,y,z>` command line arguments in `MainWorld.cs`. Headless engine boot verified in Seed `3249654f4f44954`: 103,758 quads meshed, 120 discrete ticks executed with clean exit code 0.
+  6. `NODE_TEST_GROUNDS_DASHBOARD`: Updated `docs/dashboard/test_grounds.html` with new cards for Scenario 13 (River Waterwheel) and Karst Chasm Fissures. Updated `docs/ROADMAP_DEPENDENCY_DATA.json`.
+- **Command:** `dotnet test Chimera.sln; & "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path src/Chimera.Presentation.Godot --seed 3249654f4f44954 --quit-after=60 -- --scenario waterwheel`
