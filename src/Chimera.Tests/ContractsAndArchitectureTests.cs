@@ -1707,4 +1707,29 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), sc + " README missing");
         }
     }
+
+    [Fact]
+    public void Architecture_Scenario38_MustHaveWikiAndDossierCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string rails = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "minecart_physics_and_rail_dynamics.md"));
+        Assert.Contains("MinecartTrackSwitchingEngine.cs", rails);
+
+        string drainage = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "drainage_basins_and_fluvial_erosion.md"));
+        Assert.Contains("GranularAvalanchePhysicsEngine.cs", drainage);
+
+        string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Minecart Track Switching", matrix);
+        Assert.Contains("Granular Debris Flow", matrix);
+
+        foreach (var sc in new[] { "38_minecart_track_switching", "38_granular_debris_and_talus_avalanche" })
+        {
+            string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", sc);
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), sc + " README missing");
+        }
+    }
 }

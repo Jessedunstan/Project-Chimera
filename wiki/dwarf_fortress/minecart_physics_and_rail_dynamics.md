@@ -96,3 +96,20 @@ Track rollers are mechanical devices installed directly onto rail voxels:
 - `RailFrictionCoefficientSliderId` ($271$): Scales track rolling resistance ($0.1\times$ to $3.0\times$).
 - `DerailmentSpeedThresholdSliderId` ($272$): Tunes turn flange grip ($0.5\times$ to $2.0\times$).
 - `MinecartElasticitySliderId` ($273$): Adjusts restitution coefficient during bounces.
+
+---
+
+## 6. Subterranean Minecart Track Switching & Kinetic Braking (Scenario 38)
+
+Located in [`src/Chimera.Core/Macro/Minecarts/MinecartTrackSwitchingEngine.cs`](../../src/Chimera.Core/Macro/Minecarts/MinecartTrackSwitchingEngine.cs):
+- **Momentum-Conserving Turnout Routing:** Evaluates mechanical track switch frog alignment (`TrackSwitchDirection.Straight` vs `TrackSwitchDirection.TurnoutDivergent`). When set to divergent, minecart forward velocity vector redirects into the turnout tangent while conserving absolute speed magnitude with zero lost energy.
+- **Dwarven Mechanical Network Lever Interlocking:** Track switch state is stored in an unmanaged 28-byte struct (`MinecartTrackSwitchState`, Pack = 4) and links into Dwarven linkage networks (`IsMechanicallyLinked`, `LinkedDeviceId`), allowing remote lever actuation.
+- **Frictional Retarder Brake Rail Shoes (`ApplyBrakeRailRetardation`):**
+  - **Free Rolling:** $\mu = 0.005$ (standard iron-on-steel rolling friction).
+  - **Friction Brake Light:** $\mu = 0.25$ (spring-loaded retarder shoe).
+  - **Friction Brake Heavy:** $\mu = 0.85$ (heavy cast-iron clasp brake).
+  - **Emergency Arrestor:** $\mu = 2.50$ (sand trough arrestor shoe).
+- **Thermal Heat Dissipation:** Kinetic energy loss is converted directly to thermal energy dissipated into the cast-iron brake shoe:
+  $$E_k = \frac{1}{2} M (v_{\text{initial}}^2 - v_{\text{final}}^2), \quad \Delta T = \frac{E_k}{M_{\text{shoe}} \cdot c_{\text{iron}}}$$
+  Where $M_{\text{shoe}} = 12.0\text{ kg}$ and $c_{\text{iron}} = 450.0\text{ J/(kg K)}$.
+- **Zero-Allocation Invariant:** 0-byte steady-state GC allocation across 60Hz discrete tick loops.

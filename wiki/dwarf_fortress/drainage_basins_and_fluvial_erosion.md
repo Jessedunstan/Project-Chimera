@@ -66,3 +66,19 @@ Located in [`src/Staging/FluidSlurryErosion/`](../../src/Staging/FluidSlurryEros
   $$\frac{C(y)}{C_a} = \left(\frac{h - y}{y} \frac{a}{h - a}\right)^Z, \quad Z = \frac{w_s}{\kappa u_*}$$
 - **Authentic Alluvial Fan Formation:** Slurry spilling from steep cavern pipes into wide chambers decelerates rapidly ($S \downarrow, \theta < \theta_c$), depositing cone-shaped alluvial fans of arable `SoilSilt` for mushroom farming.
 
+---
+
+## 5. Granular Debris Flow & Dynamic Angle of Repose Avalanche (Scenario 38, GranularAvalanchePhysicsEngine.cs)
+
+Located in [`src/Staging/GranularAvalanche/`](../../src/Staging/GranularAvalanche/):
+- **Mohr-Coulomb Angle of Repose Stability:** Loose particulate piles remain stable strictly below material internal friction limits:
+  $$\tan\theta \le \tan\phi_{\text{repose}}$$
+  Where $\phi = 32^\circ$ for dry sand, $38^\circ$ for loose gravel, and $45^\circ$ for angular blasted granite rubble.
+- **Critical Slip Threshold & Cellular Mass Cascades:** When excavation, mining, or cave-ins produce over-steepening ($\Delta h > \Delta x \tan\phi$), loose particulate volumes dynamically cascade downhill.
+- **Downhill Kinetic Acceleration:** Sliding particulate mass accelerates according to:
+  $$a = g(\sin\theta - \tan\phi \cos\theta)$$
+- **Dynamic Kinetic Impact Forces:** Cascading debris imposes dynamic impact pressure against structural supports or mining colonists:
+  $$F_{\text{impact}} = \frac{1}{2}\rho_{\text{bulk}} v^2 A$$
+  Capable of damaging unbraced wooden posts or throwing dwarves down shafts.
+- **Strict Mass Conservation & Zero GC Allocation:** Cellular transfer maintains total material volume ($\Delta V = 0$), depositing natural talus aprons with 0-byte steady-state GC allocation across 60Hz discrete tick evaluations.
+

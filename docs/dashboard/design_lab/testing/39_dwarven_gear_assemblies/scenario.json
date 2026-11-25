@@ -1,0 +1,29 @@
+{
+  "scenarioId": "39_dwarven_gear_assemblies",
+  "title": "Dwarven Mechanical Gear Assemblies & Axle Torque Transmission",
+  "category": "Dwarf Fortress Engineering & Rotational Kinetics",
+  "status": "Verified",
+  "authorChat": "1 - COMMANDER (Mainline & Gameplay)",
+  "verifiedDate": "2026-11-25",
+  "invariants": [
+    "Zero Godot references in Chimera.Core (pure System.Numerics C#)",
+    "Discrete 60Hz tick simulation loops (ulong microTickIndex)",
+    "Zero steady-state heap allocations (0-byte GC delta across 1000 gear kinetics evaluations)",
+    "Anti-Redstone Law: physical continuous kinetics, involute tooth meshing efficiency, torsional shaft shear stress",
+    "Mechanical clutch dog isolation: disengaged clutch completely isolates downstream load and stops rotation",
+    "Conservation of mechanical energy: P_loss = P_in * (1 - eta) accounts for frictional heat dissipation"
+  ],
+  "telemetry": {
+    "gearRatio": 2.5,
+    "inputRpm": 120.0,
+    "inputTorqueNm": 350.0,
+    "outputRpm": 48.0,
+    "outputTorqueNm": 857.5,
+    "meshingEfficiency": 0.98,
+    "axleDiameterMm": 50.0,
+    "torsionalStressMpa": 34.9,
+    "clutchState": "Engaged"
+  },
+  "visualProof": "screenshot_gear_assembly.png",
+  "thumbnail": "thumbnail.png"
+}
