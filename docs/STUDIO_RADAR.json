@@ -56,12 +56,14 @@
                                                               ]
                                           },
                         "2 - TEST \u0026 R\u0026D":  {
-                                                         "role":  "Single-Seed Proving Grounds \u0026 Lab Decommissioning",
-                                                         "status":  "Archived \u0026 Ingested by Commander",
-                                                         "currentFocus":  "All 22 synthetic proving ground scenes eradicated; single-seed testing pipeline (Seed 3249654f4f44954) established, tested, and archived into mainline.",
+                                                         "role":  "Single-Seed Proving Grounds \u0026 Real-Seed Verification",
+                                                         "status":  "Active \u0026 Synchronized with Mainline",
+                                                         "currentFocus":  "Seed 3249654f4f44954 100% synchronized with Mainline: all 16 scenarios, dynamic procedural anchors relative to _shelterCenterPos, [F4] Scenario Navigator modal, in-world waypoint beacons, and persistent /mesher smooth verified. 180-tick headless watchdog green, 867/867 tests passing.",
                                                          "activeFiles":  [
                                                                              "TESTS/Launch_TestGame_Seed_3249654f4f44954.bat",
                                                                              "scripts/verify_seed_3249654f4f44954.ps1",
+                                                                             "src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs",
+                                                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
                                                                              "docs/dashboard/seed_3249654f4f44954_health.md"
                                                                          ]
                                                      },

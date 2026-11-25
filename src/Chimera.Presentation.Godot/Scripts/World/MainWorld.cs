@@ -200,6 +200,11 @@ public partial class MainWorld : Node3D
     private readonly CavernFloraSimEngine _cavernFloraEngine = new();
     private ArcaneHotbarController? _arcaneHotbarController;
     private SpellcraftingMatrixModal? _spellcraftingModal;
+    private SpellcraftingMasteryRecord _spellMasteryRecord = SpellcraftingMasteryRecord.CreateNovice();
+    private float _heroManaCurrent = 100.0f;
+    private float _heroManaMax = 100.0f;
+    private float _heroStaminaCurrent = 100.0f;
+    private float _heroStaminaMax = 100.0f;
     private Vector3 _shelterCenterPos;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
@@ -2801,12 +2806,54 @@ public partial class MainWorld : Node3D
                     _cameraController.TriggerHeroActionSwing();
                     _heroArm?.TriggerSwing(0.18f);
 
-                    // Arcane Spellcasting Priority: When Arcane Hotbar is active, Right-Click evaluates continuous spell physics
+                    // Arcane Spellcasting Priority: When Arcane Hotbar is active, Right-Click evaluates continuous spell physics & voxel impact
                     if (_arcaneHotbarController != null && _arcaneHotbarController.IsArcaneModeActive)
                     {
+                        ref readonly var activeSpell = ref _arcaneHotbarController.ActiveSpellTensor;
+                        ContinuousMagicSliderEngine.CalculateResourceCosts(in activeSpell, out float manaCost, out float stamCost);
+
+                        if (_heroManaCurrent < manaCost * 0.15f)
+                        {
+                            _lastMiningFeedback = $"[MANA DEPLETED] Required: {manaCost:F1} | Current: {_heroManaCurrent:F1}";
+                            TriggerAlertBanner($"⚡ Insufficient Mana ({_heroManaCurrent:F0}/{_heroManaMax:F0}) to cast {activeSpell.SubstanceCore}!", 1.5f, new Color(1.0f, 0.35f, 0.35f));
+                            GetViewport().SetInputAsHandled();
+                            return;
+                        }
+
+                        // Deduct Authoritative Mana & Stamina
+                        _heroManaCurrent = Math.Max(0.0f, _heroManaCurrent - manaCost * 0.20f);
+                        _heroStaminaCurrent = Math.Max(0.0f, _heroStaminaCurrent - stamCost * 0.15f);
+
+                        // Record Experiential Mastery Ladder
+                        _spellMasteryRecord.RecordChanneledTick(activeSpell.SubstanceCore, activeSpell.MassFlowRateKgPerSec);
+                        _spellMasteryRecord.TotalSpellsCast++;
+
                         float ambientTemp = 293.15f;
                         float ambientHum = 0.75f;
                         var tel = _arcaneHotbarController.CastActiveSpell(ambientTemp, ambientHum, 1.0f / 60.0f);
+
+                        // Gap G7 / NODE_DYNAMIC_ARCANE_VOXEL_IMPACT: Evaluate CPU integer DDA raycast for voxel interaction & phase transmutations
+                        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 32.0f, out var arcHit, hitFluids: true))
+                        {
+                            var (plX, plY, plZ) = arcHit.PlacementVoxel;
+                            var impact = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(
+                                _voxelWorld,
+                                arcHit.VoxelX, arcHit.VoxelY, arcHit.VoxelZ,
+                                plX, plY, plZ,
+                                in _arcaneHotbarController.ActiveSpellTensor);
+
+                            if (impact.DidMutateVoxel)
+                            {
+                                _needsRemesh = true;
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = impact.NarrativeFeedback;
+                                TriggerAlertBanner(impact.NarrativeFeedback, 3.5f, new Color(0.2f, 0.9f, 1.0f));
+                                _commandChat?.AddLogMessage($"[color=#00e5ff]✨ Arcane Impact:[/color] {impact.NarrativeFeedback}");
+                                GetViewport().SetInputAsHandled();
+                                return;
+                            }
+                        }
+
                         _lastMiningFeedback = $"[CAST {_arcaneHotbarController.ActiveSpellTensor.SubstanceCore}] Thrust: {tel.KineticThrustNewtons:F1}N | Phase: {tel.PhaseState} | Exp: {tel.ThermalExpansionRatio:F1}x | Mass: {tel.TotalMassManifestedKg:F2}kg";
                         _placementAudioPlayer?.Play();
                         GetViewport().SetInputAsHandled();
@@ -2878,7 +2925,8 @@ public partial class MainWorld : Node3D
                         return;
                     }
 
-                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
+                    bool hitFluids = heldKey == "water_bucket" || heldKey == "magma_crucible";
+                    if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit, hitFluids: hitFluids))
                     {
                         // In-World Dark Slab Reading Priority (Law IV & XI)
                         if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var matchedSpire))
@@ -3034,6 +3082,15 @@ public partial class MainWorld : Node3D
                         {
                             var targetV = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                             var placeV = _voxelWorld.GetVoxel(placeX, placeY, placeZ);
+
+                            if (targetV.Material == MaterialId.LiquidWater)
+                            {
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = "💧 BUCKET FILLED: Scooped fresh subterranean spring water into bucket!";
+                                TriggerAlertBanner("💧 BUCKET FILLED: Spring water scooped into bucket!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
+                                _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Bucket Refilled:[/color] Scooped water from source pool at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).");
+                                return;
+                            }
 
                             if (targetV.Material == MaterialId.LiquidMagma)
                             {
@@ -3310,8 +3367,9 @@ public partial class MainWorld : Node3D
                     if (isHeroUnderground)
                     {
                         int playerChunkY = (int)MathF.Floor(_heroKinematicBody.Position.Y / 16.0f);
-                        minBandY = Math.Max(-6, playerChunkY - 2);
-                        maxBandY = Math.Min((int)MathF.Floor((heroSurfY - 6.0f) / 16.0f), playerChunkY + 2);
+                        minBandY = Math.Max(-6, playerChunkY - 4);
+                        maxBandY = Math.Min((int)MathF.Floor((heroSurfY - 4.0f) / 16.0f) - 1, playerChunkY + 4);
+                        if (maxBandY < minBandY) maxBandY = minBandY;
                     }
 
                     _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: minBandY, maxChunkY: maxBandY);
@@ -3395,6 +3453,7 @@ public partial class MainWorld : Node3D
                                 _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.Air);
                                 _needsRemesh = true;
                                 _accumulatedMiningDamage.Remove(key);
+                                TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, targetVoxel.Material);
                                 bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                                 bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                                 bool breachedFluid = breachedHydrology || breachedLocal;
@@ -3453,6 +3512,7 @@ public partial class MainWorld : Node3D
                             {
                                 activeCaveIns.Add(caveInEvents[i]);
                             }
+                            TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
                         }
                         else
                         {
@@ -4263,10 +4323,13 @@ public partial class MainWorld : Node3D
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
-            SubterraneanPsychologyEngine.ApplyPharmacologicalSuppression(
-                ref _colonistNeeds.SpatialComfort,
-                _colonistPharmacokinetics.ClaustrophobiaSuppression,
-                _colonistPharmacokinetics.WarmthAndCamaraderieMood);
+            if (_colonistNeeds != null)
+            {
+                SubterraneanPsychologyEngine.ApplyPharmacologicalSuppression(
+                    ref _colonistNeeds.SpatialComfort,
+                    _colonistPharmacokinetics.ClaustrophobiaSuppression,
+                    _colonistPharmacokinetics.WarmthAndCamaraderieMood);
+            }
 
             int heroX = (int)MathF.Floor(_cameraController?.HeroPosition.X ?? 0);
             int heroY = (int)MathF.Floor(_cameraController?.HeroPosition.Y ?? 0);
@@ -4277,6 +4340,10 @@ public partial class MainWorld : Node3D
 
             float colAmbientSpore = SubterraneanSporeInhalationEngine.CalculateAmbientSporeDensity((int)_diningTablePos.X, (int)_diningTablePos.Y, (int)_diningTablePos.Z, isInsideSealedShelter: true, isNearSporeTreeOrCrops: false);
             _colonistRespiratory.StepSimulation(colAmbientSpore, (float)delta);
+
+            // Continuous Hero Mana & Stamina Regeneration ODE
+            _heroManaCurrent = Math.Min(_heroManaMax, _heroManaCurrent + 6.0f * (float)delta);
+            _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
         }
     }
 
@@ -4869,8 +4936,8 @@ public partial class MainWorld : Node3D
                 ref readonly var activeSpell = ref _arcaneHotbarController.ActiveSpellTensor;
                 var spellTel = ContinuousMagicSliderEngine.EvaluateTick(in activeSpell, 293.15f, 0.70f, 1f / 60f);
                 ContinuousMagicSliderEngine.CalculateResourceCosts(in activeSpell, out float manaCost, out float stamCost);
-                hotbarStr = $"Arcane Spell Matrix [Active]: Slot {_arcaneHotbarController.ActiveSpellNumber} armed | Core: {activeSpell.SubstanceCore} | Temp: {activeSpell.TemperatureKelvin:F0}K ({spellTel.PhaseState}) | Vel: {activeSpell.MuzzleVelocityMps:F0}m/s | AoE: {activeSpell.AreaOfEffectRadiusM:F1}m\n[Q] Swap to Physical Tools | [M] Open Spellcrafting Lattice | Thrust: {spellTel.KineticThrustNewtons:F0}N | Mana: {manaCost:F1} | Stam: {stamCost:F1}";
-                strikerTelemetry = $"Arcane Caster: Runic Sigil Active | Discipline: {activeSpell.SourceDiscipline} | Mass Flow: {activeSpell.MassFlowRateKgPerSec:F1}kg/s | Jet Power: {spellTel.KineticEnergyJoulesPerSec / 1000f:F1}kW | Brittleness Mod: {activeSpell.BrittlenessModifier:F3}";
+                hotbarStr = $"Arcane Spell Matrix [Active]: Slot {_arcaneHotbarController.ActiveSpellNumber} armed | Core: {activeSpell.SubstanceCore} | Temp: {activeSpell.TemperatureKelvin:F0}K ({spellTel.PhaseState}) | Vel: {activeSpell.MuzzleVelocityMps:F0}m/s | AoE: {activeSpell.AreaOfEffectRadiusM:F1}m\n[Q] Swap to Physical Tools | [M] Open Spellcrafting Lattice | Thrust: {spellTel.KineticThrustNewtons:F0}N | Mana: {_heroManaCurrent:F0}/{_heroManaMax:F0} (Cost: {manaCost:F1}) | Stam: {_heroStaminaCurrent:F0}/{_heroStaminaMax:F0}";
+                strikerTelemetry = $"Arcane Caster: Runic Sigil Active | Discipline: {activeSpell.SourceDiscipline} | Mass Flow: {activeSpell.MassFlowRateKgPerSec:F1}kg/s | Jet Power: {spellTel.KineticEnergyJoulesPerSec / 1000f:F1}kW | Mastery: H:{_spellMasteryRecord.HydromancyMastery:P0} P:{_spellMasteryRecord.PyromancyMastery:P0} G:{_spellMasteryRecord.GeomancyMastery:P0} A:{_spellMasteryRecord.AeromancyMastery:P0}";
             }
             else
             {
@@ -6774,6 +6841,84 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Granular talus avalanche proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void TriggerGranularAvalancheFromMining(int x, int y, int z, MaterialId minedMaterial)
+    {
+        if (_voxelWorld == null) return;
+
+        // Check if there is an unstable rock/talus/soil cliff face or slope above or adjacent to mined voxel
+        Span<GranularCellState> slope = stackalloc GranularCellState[5];
+        Span<TalusSlopeApronDescriptor> aprons = stackalloc TalusSlopeApronDescriptor[2];
+
+        // Sample a 5-cell downhill profile from (x, y+1, z) downward along steep incline
+        bool hasOverburden = false;
+
+        for (int i = 0; i < 5; i++)
+        {
+            int cx = x + i;
+            int cz = z;
+            int surfaceY = y;
+            for (int sy = y + 3; sy >= y - 3; sy--)
+            {
+                var v = _voxelWorld.GetVoxel(cx, sy, cz);
+                if (v.IsSolid)
+                {
+                    surfaceY = sy;
+                    break;
+                }
+            }
+
+            float elevation = surfaceY;
+            float volume = (surfaceY >= y) ? (surfaceY - y + 1) * 0.8f : 0.0f;
+            if (i == 0 && surfaceY > y) hasOverburden = true;
+
+            float friction = minedMaterial switch
+            {
+                MaterialId.RockGranite => 38.0f,
+                MaterialId.RockBasalt => 39.0f,
+                MaterialId.SoilLoam or MaterialId.SoilClay => 32.0f,
+                _ => 36.5f
+            };
+
+            slope[i] = new GranularCellState
+            {
+                SurfaceElevationMeters = elevation,
+                GranularVolumeM3 = volume,
+                InternalFrictionDeg = friction,
+                FlowVelocityMps = 0.0f,
+                IsInMotion = 0
+            };
+        }
+
+        // Simulate 60Hz cascade with zero GC allocation
+        GranularAvalanchePhysicsEngine.SimulateGranularCascade(
+            slope,
+            1.0f / 60.0f,
+            aprons,
+            out int apronCount,
+            out var telemetry);
+
+        if (telemetry.TotalDisplacedVolumeM3 > 0.05f || hasOverburden)
+        {
+            _shelterAvalancheTelemetry = telemetry;
+            if (apronCount > 0)
+            {
+                _shelterTalusSlope = aprons[0];
+            }
+
+            // Real physical voxel displacement: if block directly above was solid rock/soil, slump into the newly cleared voxel
+            var aboveVoxel = _voxelWorld.GetVoxel(x, y + 1, z);
+            if (aboveVoxel.IsSolid && !aboveVoxel.IsAir)
+            {
+                _voxelWorld.SetVoxel(x, y + 1, z, Chimera.Core.Voxels.Voxel.Air);
+                _voxelWorld.SetVoxel(x, y, z, aboveVoxel);
+                _needsRemesh = true;
+            }
+
+            _commandChat?.AddLogMessage($"[color=#ffb74d]⛰️ Talus Slump:[/color] Mining triggered cliff avalanche! Displaced {_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1} m³ talus rubble (Peak Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N).");
+            _lastMiningFeedback = $"[AVALANCHE] Slumped {_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1}m³ talus debris down slope ({_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N impact)!";
         }
     }
 

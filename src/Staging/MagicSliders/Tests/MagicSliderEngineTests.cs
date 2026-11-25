@@ -1,4 +1,6 @@
 using System;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 using Xunit;
 
 namespace Chimera.Staging.MagicSliders.Tests;
@@ -148,5 +150,87 @@ public class MagicSliderEngineTests
 
         // Yield strength should drop from 4,800 kPa down to ~200 kPa
         Assert.InRange(tel.EffectiveYieldStrengthKpa, 190.0f, 210.0f);
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_CryoLance_FreezesWaterToGlacialIce()
+    {
+        var world = new VoxelWorld();
+        int x = 10, y = 20, z = 30;
+        world.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidWater, 280, 7));
+
+        var cryoTensor = SpellTensorDescriptor.CreateDefaultCryoCrystallineLance(); // 180K
+        var result = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, x, y, z, x, y + 1, z, in cryoTensor);
+
+        Assert.True(result.DidMutateVoxel);
+        Assert.Equal(MaterialId.SolidIce, result.NewMaterial);
+        Assert.Equal(ArcaneVoxelImpactEffect.FreezeWaterToIce, result.Effect);
+        Assert.True(world.GetVoxel(x, y, z).Material == MaterialId.SolidIce);
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_CryoLance_QuenchesMagmaToObsidian()
+    {
+        var world = new VoxelWorld();
+        int x = 15, y = 25, z = 35;
+        world.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidMagma, 1400, 7));
+
+        var cryoTensor = SpellTensorDescriptor.CreateDefaultCryoCrystallineLance(); // 180K
+        var result = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, x, y, z, x, y + 1, z, in cryoTensor);
+
+        Assert.True(result.DidMutateVoxel);
+        Assert.Equal(MaterialId.RockObsidian, result.NewMaterial);
+        Assert.Equal(ArcaneVoxelImpactEffect.QuenchMagmaToObsidian, result.Effect);
+        Assert.True(world.GetVoxel(x, y, z).Material == MaterialId.RockObsidian);
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_ThermalHydroJet_MeltsIceAndScoursSoil()
+    {
+        var world = new VoxelWorld();
+        int x1 = 20, y1 = 20, z1 = 20;
+        int x2 = 25, y2 = 25, z2 = 25;
+        world.SetVoxel(x1, y1, z1, Voxel.CreateSolid(MaterialId.SolidIce, 250));
+        world.SetVoxel(x2, y2, z2, Voxel.CreateSolid(MaterialId.SoilSilt, 295));
+
+        var steamTensor = SpellTensorDescriptor.CreateDefaultScaldingSteamSurge(); // 480K
+
+        // 1. Melts Ice to Water
+        var resultMelt = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, x1, y1, z1, x1, y1 + 1, z1, in steamTensor);
+        Assert.True(resultMelt.DidMutateVoxel);
+        Assert.Equal(MaterialId.LiquidWater, resultMelt.NewMaterial);
+        Assert.Equal(ArcaneVoxelImpactEffect.MeltIceToWater, resultMelt.Effect);
+
+        // 2. Scours Soil to Air
+        var resultScour = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, x2, y2, z2, x2, y2 + 1, z2, in steamTensor);
+        Assert.True(resultScour.DidMutateVoxel);
+        Assert.Equal(MaterialId.None, resultScour.NewMaterial);
+        Assert.Equal(ArcaneVoxelImpactEffect.ScourSoil, resultScour.Effect);
+        Assert.True(world.GetVoxel(x2, y2, z2).IsAir);
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_TerraManifestation_CreatesGraniteBarrier()
+    {
+        var world = new VoxelWorld();
+        int hitX = 30, hitY = 30, hitZ = 30;
+        int placeX = 30, placeY = 31, placeZ = 30;
+        world.SetVoxel(hitX, hitY, hitZ, Voxel.CreateSolid(MaterialId.RockBasalt, 295));
+        world.SetVoxel(placeX, placeY, placeZ, Voxel.Air);
+
+        var earthTensor = new SpellTensorDescriptor
+        {
+            SubstanceCore = MagicSubstanceCore.Granite,
+            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
+            MassFlowRateKgPerSec = 20.0f,
+            MuzzleVelocityMps = 10.0f,
+            TemperatureKelvin = 295.0f
+        };
+
+        var result = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, hitX, hitY, hitZ, placeX, placeY, placeZ, in earthTensor);
+        Assert.True(result.DidMutateVoxel);
+        Assert.Equal(MaterialId.RockGranite, result.NewMaterial);
+        Assert.Equal(ArcaneVoxelImpactEffect.ManifestStoneBarrier, result.Effect);
+        Assert.Equal(MaterialId.RockGranite, world.GetVoxel(placeX, placeY, placeZ).Material);
     }
 }
