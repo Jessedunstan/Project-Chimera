@@ -196,6 +196,10 @@ public partial class SpellcraftingMatrixModal : Control
         saveBtn.Pressed += OnSaveButtonPressed;
         btnRow.AddChild(saveBtn);
 
+        var newSpellBtn = new Button { Text = "✨ + Create New Spell", Modulate = new Color(0.85f, 0.65f, 1.0f) };
+        newSpellBtn.Pressed += OnCreateNewSpellPressed;
+        btnRow.AddChild(newSpellBtn);
+
         var closeBtn = new Button { Text = "✖ Close" };
         closeBtn.Pressed += CloseModal;
         btnRow.AddChild(closeBtn);
@@ -280,11 +284,8 @@ public partial class SpellcraftingMatrixModal : Control
         _subViewport.AddChild(_previewWorld);
 
         // Preview Camera
-        var cam = new Camera3D
-        {
-            Position = new Vector3(0.0f, 0.5f, 3.2f)
-        };
-        cam.LookAt(new Vector3(0.0f, 0.0f, 0.0f), Vector3.Up);
+        var cam = new Camera3D();
+        cam.LookAtFromPosition(new Vector3(0.0f, 0.5f, 3.2f), Vector3.Zero, Vector3.Up);
         _previewWorld.AddChild(cam);
 
         // Preview Environment Light
@@ -405,6 +406,13 @@ public partial class SpellcraftingMatrixModal : Control
             $"• Mod. Ground Friction: {tel.EffectiveSurfaceFriction:F2}\n" +
             $"• Mod. Gravity Accel: {tel.EffectiveGravityAccelMps2:F1} m/s²\n" +
             $"• Mana Cost / Tick: [color=#b388ff]{mana:F1}[/color] | Stamina: {stam:F1}";
+    }
+
+    private void OnCreateNewSpellPressed()
+    {
+        _workingTensor = SpellTensorDescriptor.CreateDefaultWaterJet();
+        _spellNameInput.Text = "Custom Arcane Spell";
+        UpdateAllValuesFromTensor();
     }
 
     private void OnSaveButtonPressed()

@@ -402,19 +402,21 @@ public partial class MainWorld : Node3D
         return UniversalKineticStrikerEngine.CalculateMacroVoxelFractureModifier(in striker, in props);
     }
 
-    private Vector3? ResolveTestScenarioSpawn(string testName)
+    public Vector3? ResolveTestScenarioSpawn(string testName)
     {
         float sx = _shelterCenterPos.X;
         float sy = _shelterCenterPos.Y;
         float sz = _shelterCenterPos.Z;
 
-        return testName switch
+        return testName.ToLowerInvariant() switch
         {
             "dam" or "sluice" or "hydrology" or "drainage" or "siphon" or "aquifer" or "01" or "31" => new Vector3(sx - 4.0f, sy + 1.2f, sz + 4.0f),
-            "flora" or "farming" or "crops" or "wheat" or "04" => new Vector3(sx - 2.0f, sy + 1.2f, sz + 2.0f),
+            "flora" or "farming" or "crops" or "wheat" or "plump_helmet" or "04" => new Vector3(sx - 2.0f, sy + 1.2f, sz + 2.0f),
+            "magma" or "lava" or "caldera" or "05" or "37" => new Vector3(sx, sy - 65.0f, sz),
             "cracking" or "debris" or "talus" or "avalanche" or "06" or "42" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
             "troglodytes" or "cavern1" or "09" => new Vector3(sx, sy - 25.0f, sz),
-            "forge" or "anvil" or "smithing" or "14" or "37" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 1.0f),
+            "river" or "canyon" or "gorge" or "fluvial" or "13" or "15" => new Vector3(sx - 32.0f, sy + 1.5f, sz - 32.0f),
+            "forge" or "anvil" or "smithing" or "14" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 1.0f),
             "brewery" or "alembic" or "still" or "16" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 3.0f),
             "crate" or "storage" or "depot" or "24" => new Vector3(sx - 1.0f, sy + 1.2f, sz + 1.0f),
             "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(sx, sy - 50.0f, sz),
@@ -427,6 +429,8 @@ public partial class MainWorld : Node3D
             "gear" or "torque" or "axle" or "39" => new Vector3(sx + 3.0f, sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 4.0f),
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
+            "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
+            "smooth" or "dualcontour" or "dc" or "mesher" or "44" => new Vector3(sx, sy + 1.8f, sz),
             "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
             "tree_notch" or "notch" => new Vector3(sx - 8.0f, sy + 1.2f, sz - 6.0f),
             "gaussian_foliage" or "foliage" => new Vector3(sx - 10.0f, sy + 1.2f, sz - 4.0f),
@@ -564,7 +568,7 @@ public partial class MainWorld : Node3D
         SetupAudio();
 
         _voxelWorld = new VoxelWorld();
-        _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
+        _mesher = new GreedyVoxelMesher();
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
         _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger);
@@ -613,6 +617,7 @@ public partial class MainWorld : Node3D
         int shelterZ = playerBaseZ + 6;
         int shelterY = _stratigraphy.GetSurfaceElevation(shelterX, shelterZ);
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
+        RefreshDynamicScenarioAnchorsAndBeacons();
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
 
         // 2a. Physical Colony Storage Crate & Hero Expedition Backpack (Law I, IV, VIII, IX & X)
@@ -1169,6 +1174,22 @@ public partial class MainWorld : Node3D
             _activeHotbarSlot = slot;
             SyncHeroArmEquippedTool();
             _lastMiningFeedback = $"Selected Hotbar Slot [{slot}] via Character Sheet";
+        };
+        _heroInventoryMenu.OnArmorSlotChanged += (slotKey, itemText) =>
+        {
+            if (slotKey == "Head")
+            {
+                bool isMask = itemText.Contains("Mask");
+                _heroRespiratory.IsGasMaskEquipped = isMask;
+                string status = isMask ? "Sealed! Airway filtered against toxic spores." : "Unsealed! Standard airway.";
+                _commandChat?.AddLogMessage($"[color=#81d4fa]🤿 Equipment:[/color] Head slot equipped with [b]{itemText}[/b]. ({status})");
+                TriggerAlertBanner($"Head Slot: {itemText}", 2.0f, new Color(0.3f, 0.8f, 1.0f));
+            }
+            else
+            {
+                _commandChat?.AddLogMessage($"[color=#ffd700]🥋 Equipment:[/color] {slotKey} slot equipped with [b]{itemText}[/b].");
+                TriggerAlertBanner($"{slotKey}: {itemText}", 2.0f, new Color(0.9f, 0.8f, 0.4f));
+            }
         };
         AddChild(_heroInventoryMenu);
 
@@ -1830,16 +1851,31 @@ public partial class MainWorld : Node3D
         _beaconManager = new InWorldWaypointBeaconManager { Name = "InWorldWaypointBeaconManager" };
         AddChild(_beaconManager);
 
-        _beaconManager.RegisterOrUpdateBeacon("shelter", "🏰 DWARVEN SHELTER", _shelterCenterPos + new Vector3(0, 1.2f, 0), new Color(1.0f, 0.78f, 0.15f));
-        _beaconManager.RegisterOrUpdateBeacon("dam", "🌊 HYDRAULIC DAM", new Vector3(_shelterCenterPos.X - 4.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 4.0f), new Color(0.0f, 0.85f, 1.0f));
-        _beaconManager.RegisterOrUpdateBeacon("talus", "⛰️ TALUS AVALANCHE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.45f, 0.25f));
-        _beaconManager.RegisterOrUpdateBeacon("forge", "⚒️ FORGE & ANVIL", new Vector3(_shelterCenterPos.X + 1.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 1.0f), new Color(1.0f, 0.15f, 0.25f));
-        _beaconManager.RegisterOrUpdateBeacon("shaft", "🌀 VERTICAL SHAFT", new Vector3(470, 40, -345), new Color(0.85f, 0.2f, 1.0f));
-        _beaconManager.RegisterOrUpdateBeacon("cavern1", "🍄 FUNGAL GROTTO", new Vector3(471, 22, -346), new Color(0.2f, 0.95f, 0.45f));
-        _beaconManager.RegisterOrUpdateBeacon("cavern2", "🌊 SUNKEN SEA", new Vector3(470, -18, -345), new Color(0.25f, 0.65f, 1.0f));
-        _beaconManager.RegisterOrUpdateBeacon("cavern3", "🌋 MAGMA CALDERA", new Vector3(470, -48, -345), new Color(1.0f, 0.35f, 0.05f));
-
         AddChild(canvas);
+
+        // 9. Initial Proving Ground Engine Banner & Hotkey Guide (Law VIII & XII)
+        TriggerAlertBanner($"⚔️ Project Chimera Test Bed: All 16 Subsystems Active! [F4] Scenario Navigator | [Q] Arcane Hotbar | [M] Spell Matrix | /mesher smooth", 6.0f, new Color(0.20f, 0.85f, 1.0f));
+        _commandChat?.AddLogMessage($"[color=#00e5ff]★ Project Chimera Test Bed Active (Seed: {_config.SeedString})[/color] [b][F4][/b] Scenario Navigator | [b][Q][/b] Arcane Hotbar | [b][M][/b] Spell Matrix | [b][V][/b] Camera Mode | [b][B][/b] Waypoint Beacons | Type [b]/help[/b] or [b]/test[/b] for scenario warps.");
+    }
+
+    private void RefreshDynamicScenarioAnchorsAndBeacons()
+    {
+        _scenarioNavigator?.ConfigureDynamicSpawns(ResolveTestScenarioSpawn);
+
+        if (_beaconManager != null)
+        {
+            _beaconManager.RegisterOrUpdateBeacon("shelter", "🏰 DWARVEN SHELTER", _shelterCenterPos + new Vector3(0, 1.2f, 0), new Color(1.0f, 0.78f, 0.15f));
+            _beaconManager.RegisterOrUpdateBeacon("dam", "🌊 HYDRAULIC DAM", new Vector3(_shelterCenterPos.X - 4.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 4.0f), new Color(0.0f, 0.85f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("talus", "⛰️ TALUS AVALANCHE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.45f, 0.25f));
+            _beaconManager.RegisterOrUpdateBeacon("forge", "⚒️ FORGE & ANVIL", new Vector3(_shelterCenterPos.X + 1.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 1.0f), new Color(1.0f, 0.15f, 0.25f));
+            _beaconManager.RegisterOrUpdateBeacon("shaft", "🌀 VERTICAL SHAFT", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z - 3.0f), new Color(0.85f, 0.2f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("cavern1", "🍄 FUNGAL GROTTO", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 25.0f, _shelterCenterPos.Z), new Color(0.2f, 0.95f, 0.45f));
+            _beaconManager.RegisterOrUpdateBeacon("cavern2", "🌊 SUNKEN SEA", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 50.0f, _shelterCenterPos.Z), new Color(0.25f, 0.65f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("cavern3", "🌋 MAGMA CALDERA", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 65.0f, _shelterCenterPos.Z), new Color(1.0f, 0.35f, 0.05f));
+            _beaconManager.RegisterOrUpdateBeacon("magic", "✨ ARCANE MATRIX", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z - 2.0f), new Color(0.85f, 0.45f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("smooth", "🌐 DUAL CONTOURING", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y + 1.8f, _shelterCenterPos.Z), new Color(0.35f, 0.95f, 0.65f));
+            _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
+        }
     }
 
     private void SetupPauseMenu()
@@ -2268,8 +2304,8 @@ public partial class MainWorld : Node3D
             return;
         }
 
-        // 0c. Open Menus via Key E
-        if (@event is InputEventKey eKey && eKey.Pressed && !eKey.Echo && eKey.Keycode == Key.E)
+        // 0c. Open Inventory via Key I or Key E (Law VIII & Survival Standard)
+        if (@event is InputEventKey invKey && invKey.Pressed && !invKey.Echo && (invKey.Keycode == Key.I || invKey.Keycode == Key.E))
         {
             if (GameManager.IsCreativeMode)
             {
@@ -4047,14 +4083,18 @@ public partial class MainWorld : Node3D
     {
         if (_voxelWorld == null) return;
 
-        // Candidate trunk root positions for wild Tower Cap groves in Cavern Layer 1
+        int sx = (int)MathF.Floor(_shelterCenterPos.X);
+        int sy = (int)MathF.Floor(_shelterCenterPos.Y);
+        int sz = (int)MathF.Floor(_shelterCenterPos.Z);
+
+        // Candidate trunk root positions for wild Tower Cap groves in Cavern Layer 1 centered beneath shelter
         (int X, int Z)[] groveRoots = new[]
         {
-            (-10, -10),
-            (-16, -6),
-            (-4, -18),
-            (12, -14),
-            (-8, 14)
+            (sx - 10, sz - 10),
+            (sx - 16, sz - 6),
+            (sx - 4, sz - 18),
+            (sx + 12, sz - 14),
+            (sx - 8, sz + 14)
         };
 
         for (int g = 0; g < groveRoots.Length; g++)
@@ -4062,9 +4102,11 @@ public partial class MainWorld : Node3D
             int gx = groveRoots[g].X;
             int gz = groveRoots[g].Z;
 
-            // Search for cavern floor in Cavern Layer 1 (Y between -5 and 15)
+            // Search for cavern floor in Cavern Layer 1 beneath shelter
+            int searchMaxY = sy - 15;
+            int searchMinY = sy - 40;
             int floorY = int.MinValue;
-            for (int y = 16; y >= -8; y--)
+            for (int y = searchMaxY; y >= searchMinY; y--)
             {
                 var v = _voxelWorld.GetVoxel(gx, y, gz);
                 var above = _voxelWorld.GetVoxel(gx, y + 1, gz);
@@ -4075,7 +4117,7 @@ public partial class MainWorld : Node3D
                 }
             }
 
-            if (floorY == int.MinValue) floorY = 8; // Fallback cavern floor
+            if (floorY == int.MinValue) floorY = sy - 28; // Fallback cavern floor beneath shelter
 
             // 1. Plant Arable Silt Bed and Plump Helmets at base
             for (int dx = -2; dx <= 2; dx++)
@@ -5110,6 +5152,15 @@ public partial class MainWorld : Node3D
         try
         {
             DisplayServer.TtsStop();
+        }
+        catch
+        {
+        }
+        _isPaused = true;
+        _simCts?.Cancel();
+        try
+        {
+            _simTask?.Wait(200);
         }
         catch
         {
@@ -6879,13 +6930,6 @@ public partial class MainWorld : Node3D
             {
                 img.SavePng(thumbFile);
                 GD.Print($"[MainWorld] Saved Dual Contouring proof screenshot: {targetFile}");
-
-                string legacyDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/screenshot_dual_contour"));
-                if (!System.IO.Directory.Exists(legacyDir))
-                {
-                    System.IO.Directory.CreateDirectory(legacyDir);
-                }
-                img.SavePng(System.IO.Path.Combine(legacyDir, fileName));
             }
         }
         catch (Exception ex)
@@ -8236,10 +8280,10 @@ public partial class MainWorld : Node3D
             case "mesher":
                 if (parts.Length > 1 && parts[1].Equals("smooth", StringComparison.OrdinalIgnoreCase))
                 {
-                    var dcMesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
+                    _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
                     var smoothMeshes = new List<ChunkMeshData>();
                     _voxelWorld.MarkAllChunksDirty();
-                    _voxelWorld.RemeshDirty(dcMesher, smoothMeshes, _fogOfWar);
+                    _voxelWorld.RemeshDirty(_mesher, smoothMeshes, _fogOfWar);
                     for (int i = 0; i < smoothMeshes.Count; i++)
                     {
                         _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
@@ -8249,6 +8293,7 @@ public partial class MainWorld : Node3D
                 }
                 else if (parts.Length > 1 && parts[1].Equals("blocky", StringComparison.OrdinalIgnoreCase))
                 {
+                    _mesher = new GreedyVoxelMesher();
                     var blockyMeshes = new List<ChunkMeshData>();
                     _voxelWorld.MarkAllChunksDirty();
                     _voxelWorld.RemeshDirty(_mesher, blockyMeshes, _fogOfWar);

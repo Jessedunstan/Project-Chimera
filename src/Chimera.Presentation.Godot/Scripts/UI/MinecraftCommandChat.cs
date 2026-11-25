@@ -45,27 +45,32 @@ public partial class MinecraftCommandChat : Control
     private readonly List<CommandItemView> _visibleCommandViews = new();
 
     private readonly List<string> _history = new();
-    private const int MaxHistoryLines = 8;
+    private const int MaxHistoryLines = 32;
     private bool _isOpen = false;
 
     public bool IsOpen => _isOpen;
 
     public event Action<string>? OnCommandExecuted;
+    public event Action<bool>? OnChatToggled;
 
     // Master Catalog of Categorized Commands
     private static readonly List<CommandDescriptor> MasterCommands = new()
     {
         // 🌍 World & Geology
+        new("/teleport", "/teleport <x y z | gear | steam | talus | pawn | dam | shelter>", "Teleport hero to coordinates or directly beside a simulation installation", "🌍 World & Geology", "/teleport shelter"),
+        new("/tp", "/tp <x y z | gear | steam | talus | pawn | dam | shelter>", "Short alias for /teleport", "🌍 World & Geology", "/tp gear"),
         new("/seed", "/seed [number|text]", "Inspect or switch procedural world seed across 64-bit space", "🌍 World & Geology", "/seed 1337"),
         new("/formation", "/formation <lake|canyon|cavern|aquifer|caldera|spire>", "Teleport to authentic geological formation in Seed 1337UL", "🌍 World & Geology", "/formation lake"),
         new("/macro", "/macro", "Inspect Continentalness, Erosion, and Relief noise", "🌍 World & Geology"),
+        new("/mesher", "/mesher <smooth|blocky>", "Toggle between Dual Contouring (smooth isosurfaces) and Greedy Voxel Mesher (blocky)", "🌍 World & Geology", "/mesher smooth"),
         new("/slice", "/slice <height>", "Set Dwarf Fortress Z-level slicing cutaway plane", "🌍 World & Geology", "/slice 64"),
         new("/spillway", "/spillway", "Highlight depression lake saddle pass spillway breach", "🌍 World & Geology"),
         new("/time", "/time <day|noon|sunset|night>", "Advance world sun angle and day/night cycle", "🌍 World & Geology", "/time noon"),
 
         // 🧪 Proving Ground Scenarios (Design Lab & Sovereign R&D)
-        new("/test", "/test <dam|debris|magma|troglodytes|forge|brewery|farming|spire>", "Execute authentic in-world proving ground scenario on dedicated test seed", "🧪 Proving Grounds", "/test dam"),
-        new("/scenario", "/scenario <01..15>", "Switch active 3D Proving Ground in infinite real-seed world", "🧪 Proving Grounds", "/scenario 01_hydrology"),
+        new("/test", "/test <dam|magma|debris|troglodytes|magic|smooth|river|forge|brewery|farming|spire>", "Execute authentic in-world proving ground scenario on dedicated test seed", "🧪 Proving Grounds", "/test magic"),
+        new("/scenario", "/scenario", "Open the visual Proving Ground Scenario Navigator [F4]", "🧪 Proving Grounds"),
+        new("/magic", "/magic", "Open the interactive Spellcrafting Matrix modal lattice [M]", "✨ Magic & Arcana"),
         new("/dam", "/dam", "Spawn/reset authentic dual-material dam across gorge lake outflow", "🧪 Proving Grounds"),
         new("/breach", "/breach", "Mine breach channel through dam to trigger continuous lake flood", "🧪 Proving Grounds"),
 
@@ -96,6 +101,7 @@ public partial class MinecraftCommandChat : Control
         new("/vectors", "/vectors", "Toggle hydrological drainage runoff vector lines [F2]", "👁️ Visuals & Overlays"),
         new("/lithology", "/lithology", "Toggle geological lithology & talus angle-of-repose tint [F3]", "👁️ Visuals & Overlays"),
         new("/fow", "/fow", "Toggle subterranean Fog of War & memory culling", "👁️ Visuals & Overlays"),
+        new("/beacons", "/beacons", "Toggle floating in-world 3D waypoint beacon pillars [B]", "👁️ Visuals & Overlays"),
 
         // ⚙️ System & Lab Controls
         new("/help", "/help [category]", "Print full categorized command dictionary into log", "⚙️ System & Lab Controls", "/help world"),
@@ -107,32 +113,37 @@ public partial class MinecraftCommandChat : Control
 
     public override void _Ready()
     {
-        // Anchor to bottom-left
+        // Anchor to bottom-left with generous width
         AnchorLeft = 0.0f;
         AnchorRight = 0.0f;
         AnchorTop = 1.0f;
         AnchorBottom = 1.0f;
 
-        OffsetLeft = 16f;
+        OffsetLeft = 20f;
         OffsetBottom = -84f;
 
         // 1. History Log Panel
         _historyPanel = new PanelContainer
         {
-            Position = new Vector2(0, -180),
-            Size = new Vector2(460, 140)
+            Position = new Vector2(0, -220),
+            Size = new Vector2(580, 175)
         };
         var historyStyle = new StyleBoxFlat
         {
-            BgColor = new Color(0.04f, 0.06f, 0.09f, 0.70f),
-            CornerRadiusBottomLeft = 4,
-            CornerRadiusBottomRight = 4,
-            CornerRadiusTopLeft = 4,
-            CornerRadiusTopRight = 4,
-            ContentMarginLeft = 8,
-            ContentMarginRight = 8,
-            ContentMarginTop = 6,
-            ContentMarginBottom = 6
+            BgColor = new Color(0.04f, 0.06f, 0.10f, 0.88f),
+            BorderWidthBottom = 1,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            BorderWidthTop = 1,
+            BorderColor = new Color(0.20f, 0.50f, 0.80f, 0.40f),
+            CornerRadiusBottomLeft = 6,
+            CornerRadiusBottomRight = 6,
+            CornerRadiusTopLeft = 6,
+            CornerRadiusTopRight = 6,
+            ContentMarginLeft = 10,
+            ContentMarginRight = 10,
+            ContentMarginTop = 8,
+            ContentMarginBottom = 8
         };
         _historyPanel.AddThemeStyleboxOverride("panel", historyStyle);
         AddChild(_historyPanel);
@@ -142,41 +153,41 @@ public partial class MinecraftCommandChat : Control
             BbcodeEnabled = true,
             FitContent = true,
             ScrollActive = false,
-            CustomMinimumSize = new Vector2(444, 128)
+            CustomMinimumSize = new Vector2(560, 160)
         };
-        _historyLabel.AddThemeFontSizeOverride("normal_font_size", 12);
+        _historyLabel.AddThemeFontSizeOverride("normal_font_size", 13);
         _historyPanel.AddChild(_historyLabel);
 
         // 2. Categorized Command Palette Popup (Above Input Bar)
         _palettePanel = new PanelContainer
         {
-            Position = new Vector2(0, -290),
-            Size = new Vector2(460, 248),
+            Position = new Vector2(0, -320),
+            Size = new Vector2(580, 275),
             Visible = false
         };
         var paletteStyle = new StyleBoxFlat
         {
-            BgColor = new Color(0.06f, 0.09f, 0.14f, 0.94f),
+            BgColor = new Color(0.06f, 0.09f, 0.15f, 0.98f),
             BorderWidthBottom = 2,
             BorderWidthLeft = 2,
             BorderWidthRight = 2,
             BorderWidthTop = 2,
-            BorderColor = new Color(0.18f, 0.65f, 0.95f, 0.85f),
-            CornerRadiusBottomLeft = 6,
-            CornerRadiusBottomRight = 6,
-            CornerRadiusTopLeft = 6,
-            CornerRadiusTopRight = 6,
-            ContentMarginLeft = 8,
-            ContentMarginRight = 8,
-            ContentMarginTop = 8,
-            ContentMarginBottom = 8
+            BorderColor = new Color(0.18f, 0.70f, 0.95f, 0.95f),
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            ContentMarginLeft = 10,
+            ContentMarginRight = 10,
+            ContentMarginTop = 10,
+            ContentMarginBottom = 10
         };
         _palettePanel.AddThemeStyleboxOverride("panel", paletteStyle);
         AddChild(_palettePanel);
 
         _paletteScroll = new ScrollContainer
         {
-            CustomMinimumSize = new Vector2(444, 232),
+            CustomMinimumSize = new Vector2(560, 255),
             HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever
         };
         _palettePanel.AddChild(_paletteScroll);
@@ -187,40 +198,40 @@ public partial class MinecraftCommandChat : Control
         // 3. Input Line Panel
         _inputPanel = new PanelContainer
         {
-            Position = new Vector2(0, -36),
-            Size = new Vector2(460, 32),
+            Position = new Vector2(0, -40),
+            Size = new Vector2(580, 36),
             Visible = false
         };
         var inputStyle = new StyleBoxFlat
         {
-            BgColor = new Color(0.08f, 0.12f, 0.18f, 0.96f),
+            BgColor = new Color(0.08f, 0.12f, 0.18f, 0.98f),
             BorderWidthBottom = 2,
             BorderWidthLeft = 2,
             BorderWidthRight = 2,
             BorderWidthTop = 2,
-            BorderColor = new Color(0.25f, 0.55f, 0.95f, 0.9f),
-            CornerRadiusBottomLeft = 4,
-            CornerRadiusBottomRight = 4,
-            CornerRadiusTopLeft = 4,
-            CornerRadiusTopRight = 4,
-            ContentMarginLeft = 6,
-            ContentMarginRight = 6
+            BorderColor = new Color(0.25f, 0.65f, 1.0f, 0.95f),
+            CornerRadiusBottomLeft = 6,
+            CornerRadiusBottomRight = 6,
+            CornerRadiusTopLeft = 6,
+            CornerRadiusTopRight = 6,
+            ContentMarginLeft = 8,
+            ContentMarginRight = 8
         };
         _inputPanel.AddThemeStyleboxOverride("panel", inputStyle);
         AddChild(_inputPanel);
 
         _inputEdit = new LineEdit
         {
-            PlaceholderText = "Type command (/help, or press [↓ Down Arrow] for organized menu)...",
-            CustomMinimumSize = new Vector2(444, 28)
+            PlaceholderText = "Type command (/test, /help, or press [↓] for menu)...",
+            CustomMinimumSize = new Vector2(560, 32)
         };
-        _inputEdit.AddThemeFontSizeOverride("font_size", 12);
+        _inputEdit.AddThemeFontSizeOverride("font_size", 13);
         _inputEdit.TextSubmitted += OnTextSubmitted;
         _inputEdit.TextChanged += OnInputTextChanged;
         _inputEdit.GuiInput += OnInputEditGuiInput;
         _inputPanel.AddChild(_inputEdit);
 
-        AddLogMessage("[color=#00e5ff][System][/color] Command Chat online. Press [b][T][/b] or [b][/][/b], then hit [b][↓ Down Arrow][/b] for categorized command menu.");
+        AddLogMessage("[color=#00e5ff][System][/color] Command Chat online. Press [b][T][/b] or [b][/][/b] to chat, [b][F4][/b] for Scenarios.");
     }
 
     public override void _Input(InputEvent @event)
@@ -326,6 +337,7 @@ public partial class MinecraftCommandChat : Control
 
         // Release mouse capture for typing
         Input.MouseMode = Input.MouseModeEnum.Visible;
+        OnChatToggled?.Invoke(true);
 
         // If opened with '/', immediately open palette
         if (initialText == "/")
@@ -348,6 +360,7 @@ public partial class MinecraftCommandChat : Control
 
         // Recapture mouse for hero walking
         Input.MouseMode = Input.MouseModeEnum.Captured;
+        OnChatToggled?.Invoke(false);
     }
 
     private void OpenPalette()
@@ -458,6 +471,13 @@ public partial class MinecraftCommandChat : Control
         _inputEdit.CaretColumn = fill.Length;
         ClosePalette();
         _inputEdit.GrabFocus();
+    }
+
+    public void ExecuteDirectly(string cmd)
+    {
+        CloseChat();
+        AddLogMessage($"[color=#ffd700]>[/color] {cmd}");
+        OnCommandExecuted?.Invoke(cmd);
     }
 
     private void OnTextSubmitted(string text)
@@ -608,7 +628,14 @@ public partial class MinecraftCommandChat : Control
         {
             if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
             {
-                _parent.AutoCompleteCommand(Descriptor);
+                if (string.IsNullOrEmpty(Descriptor.Example) || Descriptor.Example == Descriptor.Command)
+                {
+                    _parent.ExecuteDirectly(Descriptor.Command);
+                }
+                else
+                {
+                    _parent.AutoCompleteCommand(Descriptor);
+                }
             }
         }
     }

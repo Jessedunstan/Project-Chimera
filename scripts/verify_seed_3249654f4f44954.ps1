@@ -13,7 +13,7 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $DotnetPath = "C:\Users\para-\chimera_tools\dotnet"
-$GodotExe = "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
+$GodotExe = "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
 $PresentationDir = "$RepoRoot\src\Chimera.Presentation.Godot"
 $HealthReport = "$RepoRoot\docs\dashboard\seed_3249654f4f44954_health.md"
 
