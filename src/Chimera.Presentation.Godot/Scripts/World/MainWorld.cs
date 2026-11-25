@@ -184,6 +184,7 @@ public partial class MainWorld : Node3D
     private TalusSlopeApronDescriptor _shelterTalusSlope;
     private AvalancheTelemetry _shelterAvalancheTelemetry;
     private bool _autoCaptureTalusAvalancheProof;
+    private Vector3 _shelterCenterPos;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -256,7 +257,8 @@ public partial class MainWorld : Node3D
     private NarrativeEventSink _narrativeEventSink = null!;
     private DirectorOrchestrator _directorOrchestrator = null!;
     private readonly NarrativeDirectiveRecord[] _drainedDirectives = new NarrativeDirectiveRecord[16];
-    private volatile string _lastNarratorNarration = "The morning frost glistens upon the desolate ridges.";
+    private readonly NarratorDeduplicationAndSensoryGuard _narratorGuard = new();
+    private volatile string _lastNarratorNarration = "Granite dust hangs in the damp air as you step onto the cavern threshold.";
     private volatile string _lastNarratorEmotion = "somber";
     private ulong _lastDirectorEvaluationTick = 0;
 
@@ -280,6 +282,7 @@ public partial class MainWorld : Node3D
     private ArchitectMenu _architectMenu = null!;
     private MinecraftCommandChat _commandChat = null!;
     private ScenarioNavigatorModal _scenarioNavigator = null!;
+    private InWorldWaypointBeaconManager? _beaconManager;
     private Button _scenarioNavButton = null!;
     private Label _landmarkCompassLabel = null!;
     private MaterialId _creativeEquippedMaterial = MaterialId.None;
@@ -381,28 +384,42 @@ public partial class MainWorld : Node3D
         return UniversalKineticStrikerEngine.CalculateMacroVoxelFractureModifier(in striker, in props);
     }
 
-    private static Vector3? ResolveTestScenarioSpawn(string testName) => testName switch
+    private Vector3? ResolveTestScenarioSpawn(string testName)
     {
-        "dam" or "sluice" or "hydrology" or "01" => new Vector3(466, 59, -356),
-        "flora" or "farming" or "crops" or "04" => new Vector3(478, 20, -345),
-        "cracking" or "debris" or "talus" or "06" => new Vector3(482, 60, -330),
-        "troglodytes" or "cavern1" or "09" => new Vector3(470, 25, -345),
-        "forge" or "anvil" or "smithing" or "14" => new Vector3(475, 60, -340),
-        "brewery" or "alembic" or "still" or "16" => new Vector3(478, 60, -344),
-        "crate" or "storage" or "depot" or "24" => new Vector3(476, 61, -339),
-        "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(470, -18, -345),
-        "trade_depot" or "market" or "28" => new Vector3(485, 61, -340),
-        "magma" or "caldera" or "cavern3" or "abyss" or "29" => new Vector3(470, -48, -345),
-        "crossbow" or "ballistics" or "range" or "30" => new Vector3(468, 60, -335),
-        "drainage" or "siphon" or "aquifer" or "31" => new Vector3(465, 58, -358),
-        "shaft" or "vertical" or "portal" => new Vector3(470, 40, -345),
-        "psychology" or "colonist" or "thoughts" or "32" => new Vector3(472, 61, -343),
-        "hoist" or "winch" or "cable" or "33" => new Vector3(473, 60, -338),
-        "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(471, 22, -346),
-        "spire" or "necromancer" or "tower" => new Vector3(470, 82, -345),
-        "spawn" or "colony" or "surface" => new Vector3(470, 60, -345),
-        _ => null
-    };
+        float sx = _shelterCenterPos.X;
+        float sy = _shelterCenterPos.Y;
+        float sz = _shelterCenterPos.Z;
+
+        return testName switch
+        {
+            "dam" or "sluice" or "hydrology" or "drainage" or "siphon" or "aquifer" or "01" or "31" => new Vector3(sx - 4.0f, sy + 1.2f, sz + 4.0f),
+            "flora" or "farming" or "crops" or "wheat" or "04" => new Vector3(sx - 2.0f, sy + 1.2f, sz + 2.0f),
+            "cracking" or "debris" or "talus" or "avalanche" or "06" or "42" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
+            "troglodytes" or "cavern1" or "09" => new Vector3(sx, sy - 25.0f, sz),
+            "forge" or "anvil" or "smithing" or "14" or "37" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 1.0f),
+            "brewery" or "alembic" or "still" or "16" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 3.0f),
+            "crate" or "storage" or "depot" or "24" => new Vector3(sx - 1.0f, sy + 1.2f, sz + 1.0f),
+            "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(sx, sy - 50.0f, sz),
+            "trade_depot" or "market" or "28" => new Vector3(sx + 5.0f, sy + 1.2f, sz + 5.0f),
+            "crossbow" or "ballistics" or "range" or "30" => new Vector3(sx, sy + 1.2f, sz - 5.0f),
+            "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
+            "hoist" or "winch" or "cable" or "33" => new Vector3(sx + 1.0f, sy + 1.2f, sz - 3.0f),
+            "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
+            "minecart" or "track" or "switch" or "38" => new Vector3(sx + 4.0f, sy + 0.5f, sz + 4.5f),
+            "gear" or "torque" or "axle" or "39" => new Vector3(sx + 3.0f, sy + 1.2f, sz + 3.0f),
+            "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 4.0f),
+            "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
+            "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
+            "tree_notch" or "notch" => new Vector3(sx - 8.0f, sy + 1.2f, sz - 6.0f),
+            "gaussian_foliage" or "foliage" => new Vector3(sx - 10.0f, sy + 1.2f, sz - 4.0f),
+            "lbm_wind" or "wind" => new Vector3(sx, sy + 3.0f, sz),
+            "sh_radiance" or "radiance" => new Vector3(sx, sy + 1.2f, sz),
+            "seismic_shock" or "shock" => new Vector3(sx, sy + 1.2f, sz),
+            "spire" or "necromancer" or "tower" => _chronicleGenerator.Spires != null && _chronicleGenerator.Spires.Length > 0 ? new Vector3(_chronicleGenerator.Spires[0].LocationX, _chronicleGenerator.Spires[0].LocationY + 1.0f, _chronicleGenerator.Spires[0].LocationZ + 5.0f) : new Vector3(sx, sy + 20.0f, sz),
+            "spawn" or "colony" or "surface" or "shelter" => new Vector3(sx, sy + 1.2f, sz),
+            _ => null
+        };
+    }
 
     /// <summary>Predicted crack progress [0..1], derived from the same Core shear equations the sim uses.</summary>
     private float PredictMiningProgress((int X, int Y, int Z) key, MaterialId material, in StrikerGeometry striker, bool includeNextStrike)
@@ -575,6 +592,7 @@ public partial class MainWorld : Node3D
         int shelterX = playerBaseX + 6;
         int shelterZ = playerBaseZ + 6;
         int shelterY = _stratigraphy.GetSurfaceElevation(shelterX, shelterZ);
+        _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
 
         // 2a. Physical Colony Storage Crate & Hero Expedition Backpack (Law I, IV, VIII, IX & X)
@@ -816,6 +834,57 @@ public partial class MainWorld : Node3D
             ActiveAvalancheCells = 2,
             TalusApronCount = 1
         };
+
+        // Spawn authentic in-world physical excavation rubble & loose stone drops (Law IV Voxel Primacy)
+        var rubbleRoot = new Node3D { Name = "ShelterQuarryRubbleCluster" };
+        var graniteRubbleMat = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.50f, 0.54f), Roughness = 0.88f };
+        var oreRubbleMat = new StandardMaterial3D { AlbedoColor = new Color(0.85f, 0.72f, 0.28f), Metallic = 0.75f, Roughness = 0.35f };
+        var darkSlateMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.30f, 0.35f), Roughness = 0.92f };
+
+        Vector3[] rubbleOffsets = new Vector3[]
+        {
+            new Vector3(-2.8f, 0.14f, -1.8f),
+            new Vector3(-3.2f, 0.10f, -2.2f),
+            new Vector3(-2.5f, 0.18f, -2.5f),
+            new Vector3(-3.5f, 0.12f, -1.5f),
+            new Vector3(-2.2f, 0.15f, -2.0f),
+            new Vector3(-3.0f, 0.22f, -2.7f)
+        };
+        Vector3[] rubbleSizes = new Vector3[]
+        {
+            new Vector3(0.38f, 0.28f, 0.34f),
+            new Vector3(0.24f, 0.20f, 0.26f),
+            new Vector3(0.42f, 0.32f, 0.36f),
+            new Vector3(0.28f, 0.22f, 0.30f),
+            new Vector3(0.32f, 0.25f, 0.28f),
+            new Vector3(0.45f, 0.35f, 0.40f)
+        };
+        for (int i = 0; i < rubbleOffsets.Length; i++)
+        {
+            var chunkMesh = new MeshInstance3D
+            {
+                Name = $"RubbleChunk_{i}",
+                Mesh = new BoxMesh { Size = rubbleSizes[i] },
+                Position = new Vector3(shelterX + rubbleOffsets[i].X, shelterY + rubbleOffsets[i].Y, shelterZ + rubbleOffsets[i].Z),
+                Rotation = new Vector3(0.1f * i, 0.45f * i, -0.15f * i),
+                MaterialOverride = (i == 2 || i == 5) ? oreRubbleMat : (i % 2 == 0 ? graniteRubbleMat : darkSlateMat)
+            };
+            rubbleRoot.AddChild(chunkMesh);
+        }
+        var rubbleLabel = new Label3D
+        {
+            Name = "RubbleClusterLabel",
+            Position = new Vector3(shelterX - 2.8f, shelterY + 1.25f, shelterZ - 2.0f),
+            PixelSize = 0.0075f,
+            FontSize = 26,
+            OutlineSize = 6,
+            Modulate = new Color(0.85f, 0.90f, 0.95f),
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Text = "⛏️ Physical Granite Rubble & Loose Ore Drops"
+        };
+        rubbleRoot.AddChild(rubbleLabel);
+        AddChild(rubbleRoot);
+
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1089,7 +1158,28 @@ public partial class MainWorld : Node3D
 
         // 8b. Initialize DF Mechanical Power Grid & Minecart Circuit + Apex Ecology Multi-Limb Rigs + Runic Grafts
         int mechY = _stratigraphy.GetSurfaceElevation(playerBaseX - 8, playerBaseZ + 4) + 1;
+
+        // Level & excavate solid stone ballast trench for the 8x8 railway circuit (headroom clearance = 3 voxels)
+        int trackMinX = playerBaseX - 8 - 1;
+        int trackMaxX = playerBaseX - 8 + 7;
+        int trackMinZ = playerBaseZ + 4 - 1;
+        int trackMaxZ = playerBaseZ + 4 + 7;
+        for (int tx = trackMinX; tx <= trackMaxX; tx++)
+        {
+            for (int tz = trackMinZ; tz <= trackMaxZ; tz++)
+            {
+                // Solid stone foundation beneath tracks
+                _voxelWorld.SetVoxel(tx, mechY - 1, tz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockGranite));
+                // Excavate 3 open-air clearance voxels above ballast bed
+                for (int ty = mechY; ty <= mechY + 3; ty++)
+                {
+                    _voxelWorld.SetVoxel(tx, ty, tz, default(Chimera.Core.Voxels.Voxel));
+                }
+            }
+        }
+
         _mechanicalPresenter = new MechanicalAndMinecartPresenter { Name = "MechanicalAndMinecartPresenter" };
+        _mechanicalPresenter.VoxelWorld = _voxelWorld;
         AddChild(_mechanicalPresenter);
         _mechanicalPresenter.InitializeAtPosition(new Vector3(playerBaseX - 8, mechY, playerBaseZ + 4));
 
@@ -1648,6 +1738,19 @@ public partial class MainWorld : Node3D
         };
         canvas.AddChild(_scenarioNavigator);
 
+        // 8. Floating In-World 3D Waypoint Beacons & Glowing Landmark Pillars (User Mandate [3])
+        _beaconManager = new InWorldWaypointBeaconManager { Name = "InWorldWaypointBeaconManager" };
+        AddChild(_beaconManager);
+
+        _beaconManager.RegisterOrUpdateBeacon("shelter", "🏰 DWARVEN SHELTER", _shelterCenterPos + new Vector3(0, 1.2f, 0), new Color(1.0f, 0.78f, 0.15f));
+        _beaconManager.RegisterOrUpdateBeacon("dam", "🌊 HYDRAULIC DAM", new Vector3(_shelterCenterPos.X - 4.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 4.0f), new Color(0.0f, 0.85f, 1.0f));
+        _beaconManager.RegisterOrUpdateBeacon("talus", "⛰️ TALUS AVALANCHE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.45f, 0.25f));
+        _beaconManager.RegisterOrUpdateBeacon("forge", "⚒️ FORGE & ANVIL", new Vector3(_shelterCenterPos.X + 1.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 1.0f), new Color(1.0f, 0.15f, 0.25f));
+        _beaconManager.RegisterOrUpdateBeacon("shaft", "🌀 VERTICAL SHAFT", new Vector3(470, 40, -345), new Color(0.85f, 0.2f, 1.0f));
+        _beaconManager.RegisterOrUpdateBeacon("cavern1", "🍄 FUNGAL GROTTO", new Vector3(471, 22, -346), new Color(0.2f, 0.95f, 0.45f));
+        _beaconManager.RegisterOrUpdateBeacon("cavern2", "🌊 SUNKEN SEA", new Vector3(470, -18, -345), new Color(0.25f, 0.65f, 1.0f));
+        _beaconManager.RegisterOrUpdateBeacon("cavern3", "🌋 MAGMA CALDERA", new Vector3(470, -48, -345), new Color(1.0f, 0.35f, 0.05f));
+
         AddChild(canvas);
     }
 
@@ -1921,7 +2024,14 @@ public partial class MainWorld : Node3D
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
                     _streamer.MarkChunkLoaded(coord);
-                    _fogOfWar.SeedSurfaceVisibilityForChunk(coord, stratigraphy);
+                    if (cy >= -1)
+                    {
+                        _fogOfWar.SeedSurfaceVisibilityForChunk(coord, stratigraphy);
+                    }
+                    else
+                    {
+                        _fogOfWar.SeedCavernVisibilityForChunk(coord, _voxelWorld);
+                    }
                 }
             }
         }
@@ -2113,6 +2223,16 @@ public partial class MainWorld : Node3D
                 }
                 GetViewport().SetInputAsHandled();
                 return;
+            }
+            else if (hotbarKey.Keycode == Key.B)
+            {
+                if (_beaconManager != null)
+                {
+                    _beaconManager.BeaconsVisible = !_beaconManager.BeaconsVisible;
+                    TriggerAlertBanner(_beaconManager.BeaconsVisible ? "📍 Waypoint Beacons: Visible" : "📍 Waypoint Beacons: Hidden", 2.0f, new Color(0.2f, 0.9f, 1.0f));
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
             }
             else if (hotbarKey.Keycode >= Key.Key1 && hotbarKey.Keycode <= Key.Key9)
             {
@@ -2491,6 +2611,8 @@ public partial class MainWorld : Node3D
 
                     // Social Interaction, Medical Treatment & Tribal Barter Priority: If targeting an entity within 4m
                     bool isTroglodyte = _targetedEntityId >= 301 && _targetedEntityId <= 303;
+                    string heldKey = _tactileHotbarHud != null ? _tactileHotbarHud.ActiveItem.Key : "";
+
                     if ((_targetedEntityIsPawn || isTroglodyte) && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
                     {
                         if (isTroglodyte)
@@ -2498,17 +2620,17 @@ public partial class MainWorld : Node3D
                             TriggerTroglodyteBarter(_targetedEntityId);
                             return;
                         }
-                        if (_activeHotbarSlot == 6)
+                        if (heldKey == "gas_mask")
                         {
                             TriggerGiveGasMaskToColonist();
                             return;
                         }
-                        if (_activeHotbarSlot == 8)
+                        if (heldKey == "ale")
                         {
                             TriggerShareAleWithColonist();
                             return;
                         }
-                        if (_activeHotbarSlot == 9)
+                        if (heldKey == "tincture")
                         {
                             TriggerTreatColonistWithTincture();
                             return;
@@ -2517,18 +2639,18 @@ public partial class MainWorld : Node3D
                         return;
                     }
 
-                    // Self-Consumption / Equipment Priority when holding Mask (Slot 6), Ale (Slot 8) or Tincture (Slot 9)
-                    if (_activeHotbarSlot == 6)
+                    // Self-Consumption / Equipment Priority when holding Mask, Ale or Tincture
+                    if (heldKey == "gas_mask")
                     {
                         TriggerToggleGasMask();
                         return;
                     }
-                    if (_activeHotbarSlot == 8)
+                    if (heldKey == "ale")
                     {
                         TriggerHeroDrinkAle();
                         return;
                     }
-                    if (_activeHotbarSlot == 9)
+                    if (heldKey == "tincture")
                     {
                         TriggerHeroApplyTincture();
                         return;
@@ -2699,7 +2821,87 @@ public partial class MainWorld : Node3D
                             return;
                         }
 
-                        if (_activeHotbarSlot == 7) // Plump Helmet Spores
+                        // Water Bucket with Authentic DF Thermal Quenching (Water + Magma -> Obsidian)
+                        if (heldKey == "water_bucket")
+                        {
+                            var targetV = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                            var placeV = _voxelWorld.GetVoxel(placeX, placeY, placeZ);
+
+                            if (targetV.Material == MaterialId.LiquidMagma)
+                            {
+                                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockObsidian, 320));
+                                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.RockObsidian, IsMine: false));
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = "🌋 RAPID THERMAL QUENCH! Liquid Magma flash-quenched into Volcanic Obsidian!";
+                                TriggerAlertBanner("🌋 RAPID THERMAL QUENCH! Magma solidified into Volcanic Obsidian!", 4.0f, new Color(0.85f, 0.4f, 1.0f));
+                                _commandChat?.AddLogMessage("[color=#ba68c8]🌋 Rapid Thermal Quench![/color] Pressurized water met boiling magma -> Volcanic Obsidian formed!");
+                                _needsRemesh = true;
+                                return;
+                            }
+                            if (placeV.Material == MaterialId.LiquidMagma)
+                            {
+                                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockObsidian, 320));
+                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.RockObsidian, IsMine: false));
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = "🌋 RAPID THERMAL QUENCH! Liquid Magma flash-quenched into Volcanic Obsidian!";
+                                TriggerAlertBanner("🌋 RAPID THERMAL QUENCH! Magma solidified into Volcanic Obsidian!", 4.0f, new Color(0.85f, 0.4f, 1.0f));
+                                _commandChat?.AddLogMessage("[color=#ba68c8]🌋 Rapid Thermal Quench![/color] Pressurized water met boiling magma -> Volcanic Obsidian formed!");
+                                _needsRemesh = true;
+                                return;
+                            }
+
+                            // Normal Water Placement: 1000L pressurized subterranean fluid (Level 7)
+                            _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, 285, 7));
+                            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.LiquidWater, IsMine: false));
+                            _placementAudioPlayer?.Play();
+                            _lastMiningFeedback = $"💧 Water Discharged: 1000L pressurized water flowing at ({placeX}, {placeY}, {placeZ})";
+                            TriggerAlertBanner("💧 Water Discharged: 1000L pressurized water flowing!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
+                            _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Water Discharged:[/color] 1000L pressurized subterranean water flowing at ({placeX}, {placeY}, {placeZ}).");
+                            _needsRemesh = true;
+                            return;
+                        }
+
+                        // Magma Crucible with Authentic DF Thermal Quenching (Magma + Water -> Basalt)
+                        if (heldKey == "magma_crucible")
+                        {
+                            var targetV = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                            var placeV = _voxelWorld.GetVoxel(placeX, placeY, placeZ);
+
+                            if (targetV.Material == MaterialId.LiquidWater)
+                            {
+                                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockBasalt, 380));
+                                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.RockBasalt, IsMine: false));
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = "🔥 RAPID THERMAL QUENCH! Boiling lava quenched water into Volcanic Basalt!";
+                                TriggerAlertBanner("🔥 RAPID THERMAL QUENCH! Magma met water -> Volcanic Basalt formed!", 4.0f, new Color(1.0f, 0.5f, 0.2f));
+                                _commandChat?.AddLogMessage("[color=#ff7043]🔥 Rapid Thermal Quench![/color] 1350K basalt lava met water -> Volcanic Basalt formed!");
+                                _needsRemesh = true;
+                                return;
+                            }
+                            if (placeV.Material == MaterialId.LiquidWater)
+                            {
+                                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockBasalt, 380));
+                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.RockBasalt, IsMine: false));
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = "🔥 RAPID THERMAL QUENCH! Boiling lava quenched water into Volcanic Basalt!";
+                                TriggerAlertBanner("🔥 RAPID THERMAL QUENCH! Magma met water -> Volcanic Basalt formed!", 4.0f, new Color(1.0f, 0.5f, 0.2f));
+                                _commandChat?.AddLogMessage("[color=#ff7043]🔥 Rapid Thermal Quench![/color] 1350K basalt lava met water -> Volcanic Basalt formed!");
+                                _needsRemesh = true;
+                                return;
+                            }
+
+                            // Normal Magma Placement: 1350K basalt lava fluid (Level 7)
+                            _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidMagma, 1350, 7));
+                            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.LiquidMagma, IsMine: false));
+                            _placementAudioPlayer?.Play();
+                            _lastMiningFeedback = $"🌋 Magma Poured: 1350K basalt lava flowing at ({placeX}, {placeY}, {placeZ})";
+                            TriggerAlertBanner("🌋 Magma Poured: 1350K basalt lava flowing!", 3.0f, new Color(1.0f, 0.4f, 0.1f));
+                            _commandChat?.AddLogMessage($"[color=#ff5722]🌋 Magma Poured:[/color] 1350K basalt lava placed at ({placeX}, {placeY}, {placeZ}).");
+                            _needsRemesh = true;
+                            return;
+                        }
+
+                        if (heldKey == "plump_helmet" || heldKey == "feed") // Plump Helmet Spores
                         {
                             // Validate subterranean agriculture requirements:
                             // Check floor voxel directly beneath placement coordinate (placeY - 1)
@@ -2721,20 +2923,18 @@ public partial class MainWorld : Node3D
                                 _lastMiningFeedback = $"Cannot plant Plump Helmet: Floor ({floorMatName}) lacks mud silt or soil! Underground crops require silt or soil.";
                                 GD.Print($"[Chimera.Agriculture] Planting failed at ({placeX},{placeY},{placeZ}): floor is {floorMatName} with 0 mud silt.");
                             }
+                            return;
                         }
                         else
                         {
-                            // Select construction material based on active hotbar slot
-                            MaterialId buildMat = _activeHotbarSlot switch
+                            // Select construction material based on active item key (Law V & Law VIII Data-Driven Standard)
+                            MaterialId buildMat = heldKey switch
                             {
-                                1 => MaterialId.RockLimestone,  // Heavy Pickaxe -> Limestone fort block
-                                2 => MaterialId.RockSandstone,  // Chisel -> Carved Sandstone block
-                                3 => MaterialId.RockGranite,    // Warhammer -> Heavy Granite bastion block
-                                4 => MaterialId.RockBasalt,     // Battleaxe -> Volcanic Basalt palisade block
-                                5 => MaterialId.RockGranite,    // Dedicated Granite Bastion Block
-                                6 => MaterialId.WoodOak,        // Dedicated Oak Timber Wood Block
-                                8 => MaterialId.SoilLoam,       // Dedicated Fertile Loam Soil Block
-                                _ => MaterialId.RockLimestone
+                                "granite_block" => MaterialId.RockGranite,
+                                "basalt_block" => MaterialId.RockBasalt,
+                                "limestone_block" => MaterialId.RockLimestone,
+                                "silt_block" => MaterialId.SoilSilt,
+                                _ => MaterialId.RockGranite
                             };
 
                             _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
@@ -2892,7 +3092,21 @@ public partial class MainWorld : Node3D
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)
                 if (_streamer != null && microTick % 2 == 0)
                 {
-                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: -6, maxChunkY: 14);
+                    int heroCellX = (int)MathF.Floor(_heroKinematicBody.Position.X);
+                    int heroCellZ = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+                    int heroSurfY = _stratigraphy.GetSurfaceElevation(heroCellX, heroCellZ);
+                    bool isHeroUnderground = _heroKinematicBody.Position.Y < (heroSurfY - 6.0f);
+
+                    int minBandY = -6;
+                    int maxBandY = 14;
+                    if (isHeroUnderground)
+                    {
+                        int playerChunkY = (int)MathF.Floor(_heroKinematicBody.Position.Y / 16.0f);
+                        minBandY = Math.Max(-6, playerChunkY - 2);
+                        maxBandY = Math.Min((int)MathF.Floor((heroSurfY - 6.0f) / 16.0f), playerChunkY + 2);
+                    }
+
+                    _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: minBandY, maxChunkY: maxBandY);
 
                     int unloadsThisTick = 0;
                     int maxUnloads = _config.MaxMeshUploadsPerTick * 4;
@@ -2912,7 +3126,14 @@ public partial class MainWorld : Node3D
                     while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
                     {
                         _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord);
-                        _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
+                        if (loadCoord.Y >= -1)
+                        {
+                            _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
+                        }
+                        else
+                        {
+                            _fogOfWar.SeedCavernVisibilityForChunk(loadCoord, _voxelWorld);
+                        }
                         _streamer.MarkChunkLoaded(loadCoord);
 
                         // If chunk is at surface elevation level, attempt procedural structure and flora generation
@@ -2935,7 +3156,14 @@ public partial class MainWorld : Node3D
                     while (loadsThisTick < maxLoads && _streamer.TryGetNextPrewarmChunkToLoad(out var prewarmCoord))
                     {
                         _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, prewarmCoord);
-                        _fogOfWar.SeedSurfaceVisibilityForChunk(prewarmCoord, _stratigraphy);
+                        if (prewarmCoord.Y >= -1)
+                        {
+                            _fogOfWar.SeedSurfaceVisibilityForChunk(prewarmCoord, _stratigraphy);
+                        }
+                        else
+                        {
+                            _fogOfWar.SeedCavernVisibilityForChunk(prewarmCoord, _voxelWorld);
+                        }
                         _streamer.MarkChunkLoaded(prewarmCoord);
                         loadsThisTick++;
                     }
@@ -3097,8 +3325,14 @@ public partial class MainWorld : Node3D
 
                 }
 
+                int checkHeroX = (int)MathF.Floor(_heroKinematicBody.Position.X);
+                int checkHeroZ = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+                int checkSurfY = _stratigraphy.GetSurfaceElevation(checkHeroX, checkHeroZ);
+                bool heroDeepUnderground = _heroKinematicBody.Position.Y < (checkSurfY - 6.0f);
+
                 // 60 Hz Micro-tick continuous ecology evaluation with 3D VoxelPathfinder obstacle avoidance
-                _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, _pathfinder);
+                // User Mandate: When hero is deep underground, distant surface creatures step simulation without full 3D A* pathfinder
+                _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, heroDeepUnderground ? null : _pathfinder);
 
                 // Drain pending Commander Architect designations into PawnJobDriver3D (zero steady-state allocation)
                 while (_pendingArchitectOrders.TryDequeue(out var archOrder))
@@ -3143,7 +3377,8 @@ public partial class MainWorld : Node3D
                 if (microTick % 6 == 0)
                 {
                     var heroPos = _heroKinematicBody.Position;
-                    _fogOfWar.SetHeroSight((int)MathF.Floor(heroPos.X), (int)MathF.Floor(heroPos.Y) + 1, (int)MathF.Floor(heroPos.Z), radius: 14);
+                    int sightRadius = heroDeepUnderground ? 36 : 20;
+                    _fogOfWar.SetHeroSight((int)MathF.Floor(heroPos.X), (int)MathF.Floor(heroPos.Y) + 1, (int)MathF.Floor(heroPos.Z), radius: sightRadius);
                     if (_creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
                     {
                         var colPos = _creatureAgents[4].Position;
@@ -3508,6 +3743,50 @@ public partial class MainWorld : Node3D
         }
         _creatureAgents[4].LegSwingAngleRad = legSwing;
         _creatureAgents[4].ArmSwingAngleRad = armSwing;
+
+        // 4. Tactical Combat Reaction & Armor Deflection against Cavern Troglodytes (Phase 9 Shift 11)
+        if (_cavernTroglodytes != null && _cavernTroglodytes.Count > 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
+        {
+            for (int t = 0; t < _cavernTroglodytes.Count; t++)
+            {
+                var trogPos = _cavernTroglodytes[t].Position;
+                float distToTrog = SVector3.Distance(_creatureAgents[4].Position, trogPos);
+                if (distToTrog <= Chimera.Core.Micro.Combat.ColonistTacticalCombatEngine.MeleeEngagementDistanceMeters)
+                {
+                    var stance = Chimera.Core.Micro.Combat.ColonistTacticalCombatEngine.EvaluateStance(
+                        _creatureAgents[4].Position,
+                        trogPos,
+                        hasEquippedWeapon: true,
+                        hasEquippedShield: true,
+                        colonistHealthFraction: _colonistHealth.GetOverallHealthFraction());
+
+                    if (stance is Chimera.Core.Micro.Combat.CombatStance.DefensiveShieldBrace or Chimera.Core.Micro.Combat.CombatStance.MeleeCounterStrike)
+                    {
+                        var defenseOutcome = Chimera.Core.Micro.Combat.ColonistTacticalCombatEngine.ResolveTroglodyteClawStrike(
+                            isWearingArmor: true,
+                            isBracingWithShield: stance == Chimera.Core.Micro.Combat.CombatStance.DefensiveShieldBrace,
+                            strikingAngleRelativeYaw: 0.1f);
+
+                        var counterStrike = Chimera.Core.Micro.Combat.ColonistTacticalCombatEngine.ResolveColonistMeleeStrike(
+                            weaponMassKg: 2.4f,
+                            weaponVelocityMps: 10.5f,
+                            weaponSharpness: 0.95f,
+                            contactAreaMm2: 18.0f);
+
+                        _creatureAgents[4].ArmSwingAngleRad = -1.25f; // Counter-strike arm swing
+
+                        if (microTick % 120 == 0) // Periodic combat feedback
+                        {
+                            _lastMiningFeedback = defenseOutcome.IsDeflected
+                                ? $"[COMBAT] Colonist Kael: Bronze Armor/Shield DEFLECTED Troglodyte Claw! Counter-Strike dealt {counterStrike.HealthDamageDealt:F0} DMG."
+                                : $"[COMBAT] Troglodyte Claw wounded Colonist: -{defenseOutcome.HealthDamageDealt:F0} HP!";
+                            _commandChat?.AddLogMessage($"[color=#ff8a80]⚔️ Melee Clash:[/color] {_lastMiningFeedback}");
+                        }
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     private void StepTroglodyteMicroTick(ulong microTick)
@@ -3778,42 +4057,78 @@ public partial class MainWorld : Node3D
             _horizonSkirtRenderer?.UpdateCenter(centerPos);
         }
 
+        // Floating In-World 3D Waypoint Beacons Update
+        if (_cameraController != null && _beaconManager != null)
+        {
+            _beaconManager.UpdateBeacons(_cameraController.HeroPosition, (float)delta);
+        }
+
         // Dynamic Horizon Distance Fog & Diluvian Storm Atmospheric Density
         if (_worldEnvironment?.Environment != null)
         {
-            var env = _snapshotBuffer?.Current.Environment;
-            if (env.HasValue && env.Value.LethalCrushingRainActive)
+            var hPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
+            int hCellX = (int)MathF.Floor(hPos.X);
+            int hCellZ = (int)MathF.Floor(hPos.Z);
+            int hSurfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(hCellX, hCellZ) : 60;
+            bool isHeroUnderground = hPos.Y < (hSurfY - 6.0f);
+
+            if (isHeroUnderground)
             {
-                // Violent crushing downpour: dense dark slate storm fog (view distance drops to 18-24m)
+                // Subterranean Cavern Atmosphere: Pitch black darkness, zero sky leaking, dense dark cavern depth
+                _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Color;
+                _worldEnvironment.Environment.BackgroundColor = new Color(0.005f, 0.008f, 0.012f, 1.0f);
+                _worldEnvironment.Environment.AmbientLightColor = new Color(0.02f, 0.025f, 0.035f, 1.0f);
+                _worldEnvironment.Environment.AmbientLightEnergy = 0.35f;
                 _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(0.22f, 0.26f, 0.34f);
-                _worldEnvironment.Environment.FogDensity = 0.038f;
-                _worldEnvironment.Environment.FogSkyAffect = 0.85f;
-            }
-            else if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
-            {
-                // Pre-flood accumulation storm: gray overcast fog
-                _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(0.42f, 0.48f, 0.58f);
+                _worldEnvironment.Environment.FogLightColor = new Color(0.01f, 0.015f, 0.025f);
                 _worldEnvironment.Environment.FogDensity = 0.012f;
-                _worldEnvironment.Environment.FogSkyAffect = 0.60f;
-            }
-            else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
-            {
-                float dist = _cameraController.CommanderDistance;
-                float density = Mathf.Clamp(0.0035f + (dist / 160.0f) * 0.0055f, 0.0030f, 0.0090f);
-                _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(0.70f, 0.80f, 0.90f);
-                _worldEnvironment.Environment.FogDensity = density;
-                _worldEnvironment.Environment.FogSkyAffect = 0.50f;
+                _worldEnvironment.Environment.FogSkyAffect = 0.0f;
+                if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = false;
+                if (_sunLight != null) _sunLight.Visible = false;
+                if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = false;
             }
             else
             {
-                // Hero mode: atmospheric mountain haze that preserves sky vibrant clarity
-                _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(0.68f, 0.78f, 0.90f);
-                _worldEnvironment.Environment.FogDensity = 0.0016f;
-                _worldEnvironment.Environment.FogSkyAffect = 0.20f;
+                _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
+                _worldEnvironment.Environment.AmbientLightEnergy = 1.0f;
+                if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
+                if (_sunLight != null) _sunLight.Visible = true;
+                if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = true;
+
+                var env = _snapshotBuffer?.Current.Environment;
+                if (env.HasValue && env.Value.LethalCrushingRainActive)
+                {
+                    // Violent crushing downpour: dense dark slate storm fog (view distance drops to 18-24m)
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.22f, 0.26f, 0.34f);
+                    _worldEnvironment.Environment.FogDensity = 0.038f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.85f;
+                }
+                else if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+                {
+                    // Pre-flood accumulation storm: gray overcast fog
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.42f, 0.48f, 0.58f);
+                    _worldEnvironment.Environment.FogDensity = 0.012f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.60f;
+                }
+                else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
+                {
+                    float dist = _cameraController.CommanderDistance;
+                    float density = Mathf.Clamp(0.0035f + (dist / 160.0f) * 0.0055f, 0.0030f, 0.0090f);
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.70f, 0.80f, 0.90f);
+                    _worldEnvironment.Environment.FogDensity = density;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.50f;
+                }
+                else
+                {
+                    // Hero mode: atmospheric mountain haze that preserves sky vibrant clarity
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.68f, 0.78f, 0.90f);
+                    _worldEnvironment.Environment.FogDensity = 0.0016f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.20f;
+                }
             }
         }
 
@@ -3853,6 +4168,19 @@ public partial class MainWorld : Node3D
                     _voxelPresentation.EnqueueMeshUpload(immediateMeshBatch[i]);
                 }
                 _voxelPresentation.ProcessQueuedMeshUploads();
+            }
+        }
+
+        // Update 3D Pawn & Creature Render Projector in VoxelWorldPresentation (Law III & Law VIII)
+        if (_voxelPresentation != null && _snapshotBuffer != null)
+        {
+            _voxelPresentation.UpdateFromSnapshot(_snapshotBuffer.Current);
+            if (_voxelPresentation.TryGetPawnRig(201, out var rig) && rig != null)
+            {
+                float colMood = _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Mood : 0.75f;
+                bool colBreak = _colonistMental != null && _colonistMental.IsInMentalBreak;
+                string jobStr = _colonistJobDriver?.CurrentJob.ToString() ?? "Resting";
+                rig.UpdateThoughtBubble(_colonistVisualThought.ActiveIcon.ToString(), jobStr, colMood, colBreak);
             }
         }
 
@@ -4217,24 +4545,10 @@ public partial class MainWorld : Node3D
 
         if (_minimalHotbarLabel != null)
         {
-            string h1 = _activeHotbarSlot == 1 ? "▶ [1 Pickaxe]" : "[1 Pickaxe]";
-            string h2 = _activeHotbarSlot == 2 ? "▶ [2 Chisel]" : "[2 Chisel]";
-            string h3 = _activeHotbarSlot == 3 ? "▶ [3 Hammer]" : "[3 Hammer]";
-            string h4 = _activeHotbarSlot == 4 ? "▶ [4 Axe]" : "[4 Axe]";
-            string h5 = _activeHotbarSlot == 5 ? "▶ [5 Fort]" : "[5 Fort]";
-            string h6 = _activeHotbarSlot == 6 ? "▶ [6 Mask]" : "[6 Mask]";
-            string h7 = _activeHotbarSlot == 7 ? "▶ [7 Seed]" : "[7 Seed]";
-            string h8 = _activeHotbarSlot == 8 ? "▶ [8 Ale]" : "[8 Ale]";
-            string h9 = _activeHotbarSlot == 9 ? "▶ [9 Tincture]" : "[9 Tincture]";
-
-            string toolDesc = _activeHotbarSlot <= 4
-                ? $"{activeName} ({condPct:F0}% Cond)"
-                : activeName;
-
+            string itemDesc = _tactileHotbarHud != null ? $"{_tactileHotbarHud.ActiveItem.Name} ({_tactileHotbarHud.ActiveItem.Description})" : activeName;
             string invPrompt = GameManager.IsCreativeMode ? "[E] Creative Palette" : "[E] Inventory";
             _minimalHotbarLabel.Text =
-                $"{h1}  {h2}  {h3}  {h4}  {h5}  {h6}  {h7}  {h8}  {h9}\n" +
-                $"Selected: {toolDesc} | [L-Click] Mine/Strike | [R-Click] Use/Mask/Drink | {invPrompt} | [V/F5] Camera ({_cameraController?.Mode}) | [F3] Debug";
+                $"Selected: [{_activeHotbarSlot}] {itemDesc} | [L-Click] Strike/Mine | [R-Click] Place/Use | {invPrompt} | [V/F5] Camera | [B] Beacons | [F4] Scenarios";
         }
 
         if (_debugOverlayVisible && _hudLabel != null && _snapshotBuffer != null)
@@ -4365,11 +4679,16 @@ public partial class MainWorld : Node3D
         if (_landmarkCompassLabel != null && _cameraController != null)
         {
             Vector3 heroPos = _cameraController.HeroPosition;
-            float distDam = heroPos.DistanceTo(new Vector3(466, 59, -356));
-            float distTalus = heroPos.DistanceTo(new Vector3(482, 60, -330));
-            float distShelter = heroPos.DistanceTo(new Vector3(476, 60, -339));
-            float distForge = heroPos.DistanceTo(new Vector3(475, 60, -340));
-            float distShaft = heroPos.DistanceTo(new Vector3(470, 40, -345));
+            Vector3 shelterTarget = _shelterCenterPos;
+            Vector3 damTarget = ResolveTestScenarioSpawn("dam") ?? _shelterCenterPos;
+            Vector3 talusTarget = ResolveTestScenarioSpawn("talus") ?? _shelterCenterPos;
+            Vector3 forgeTarget = ResolveTestScenarioSpawn("forge") ?? _shelterCenterPos;
+            Vector3 shaftTarget = ResolveTestScenarioSpawn("shaft") ?? _shelterCenterPos;
+            float distDam = heroPos.DistanceTo(damTarget);
+            float distTalus = heroPos.DistanceTo(talusTarget);
+            float distShelter = heroPos.DistanceTo(shelterTarget);
+            float distForge = heroPos.DistanceTo(forgeTarget);
+            float distShaft = heroPos.DistanceTo(shaftTarget);
             _landmarkCompassLabel.Text = $"🧭 Pos: ({heroPos.X:F0}, {heroPos.Y:F0}, {heroPos.Z:F0}) | 🏠 Shelter: {distShelter:F0}m | 🌊 Dam: {distDam:F0}m | 🏔️ Talus: {distTalus:F0}m | ⚒️ Forge: {distForge:F0}m | 🕳️ Shaft: {distShaft:F0}m | [F4] Scenarios";
         }
 
@@ -5422,15 +5741,12 @@ public partial class MainWorld : Node3D
             {
                 var colPos = _creatureAgents[4].Position;
                 var rigPos = new Vector3(colPos.X, colPos.Y + 1.25f, colPos.Z);
-                if (_cameraController.Camera != null)
-                {
-                    _cameraController.Camera.GlobalPosition = rigPos + new Vector3(-1.8f, 0.85f, -2.0f);
-                    _cameraController.Camera.LookAt(rigPos, Vector3.Up);
-                }
-                else
-                {
-                    _cameraController.SetHeroPosition(rigPos + new Vector3(-1.8f, 0.85f, -2.0f));
-                }
+                Vector3 heroStandPos = new Vector3(colPos.X - 2.2f, colPos.Y, colPos.Z - 2.2f);
+                _cameraController.SetHeroPosition(heroStandPos);
+                Vector3 toPawn = (rigPos - (heroStandPos + new Vector3(0f, 1.62f, 0f))).Normalized();
+                float yaw = MathF.Atan2(-toPawn.X, -toPawn.Z);
+                float pitch = MathF.Asin(toPawn.Y);
+                _cameraController.SetHeroOrientation(yaw, pitch);
             }
         }
 
@@ -5843,16 +6159,12 @@ public partial class MainWorld : Node3D
             {
                 var switchPos = new Vector3(_shelterTrackSwitch.VoxelX, _shelterTrackSwitch.VoxelY, _shelterTrackSwitch.VoxelZ);
                 var focusTarget = switchPos + new Vector3(0.0f, 0.4f, 0.0f);
-                var camPos = switchPos + new Vector3(2.0f, 1.5f, -2.5f);
-                if (_cameraController.Camera != null)
-                {
-                    _cameraController.Camera.GlobalPosition = camPos;
-                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
-                }
-                else
-                {
-                    _cameraController.SetHeroPosition(camPos);
-                }
+                var camPos = switchPos + new Vector3(2.0f, 0.2f, -2.5f);
+                _cameraController.SetHeroPosition(camPos);
+                Vector3 toTarget = (focusTarget - (camPos + new Vector3(0f, 1.62f, 0f))).Normalized();
+                float yaw = MathF.Atan2(-toTarget.X, -toTarget.Z);
+                float pitch = MathF.Asin(toTarget.Y);
+                _cameraController.SetHeroOrientation(yaw, pitch);
             }
         }
 
@@ -6680,8 +6992,88 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private CharacterSensoryPerception GetCurrentCharacterSensory()
+    {
+        Vector3 heroPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
+        bool isSubmerged = _heroSubmersion.IsSubmerged;
+        float waterHead = _heroSubmersion.IsSubmerged ? 1.5f : (_heroSubmersion.IsInFluid ? 0.5f : 0.0f);
+        bool isUnderground = heroPos.Y < 64.0f;
+        float depth = MathF.Max(0.0f, 68.0f - heroPos.Y);
+        bool skyVisible = !isUnderground;
+        bool rainHitting = _hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour && skyVisible;
+
+        string targetedBlock = _targetedBlockTelemetry ?? "None";
+        string visibleCreature = string.Empty;
+        float minThreatDist = float.MaxValue;
+        bool inCombat = false;
+
+        for (int i = 0; i < _cavernTroglodytes.Count; i++)
+        {
+            float d = heroPos.DistanceTo(new Vector3(_cavernTroglodytes[i].Position.X, _cavernTroglodytes[i].Position.Y, _cavernTroglodytes[i].Position.Z));
+            if (d < minThreatDist)
+            {
+                minThreatDist = d;
+                visibleCreature = "Cavern Troglodyte";
+                if (d < 4.0f) inCombat = true;
+            }
+        }
+
+        return new CharacterSensoryPerception(
+            healthFraction: 1.0f,
+            staminaFraction: 0.9f,
+            temperatureKelvin: 289.15f,
+            isShivering: false,
+            isOverheating: false,
+            isSubmerged: isSubmerged,
+            waterHeadMeters: waterHead,
+            isBleeding: false,
+            sufferedRecentImpact: false,
+            isUnderground: isUnderground,
+            cavernDepthMeters: depth,
+            skyVisible: skyVisible,
+            rainHittingAvatar: rainHitting,
+            targetedBlockMaterial: targetedBlock,
+            visibleCreatureSpecies: visibleCreature,
+            nearestThreatDistanceMeters: minThreatDist < 100.0f ? minThreatDist : 999.0f,
+            inCombatEngagement: inCombat
+        );
+    }
+
     private void OnDirectorPerformanceScript(PerformanceScriptRecord script)
     {
+        ulong currentTick = _snapshotBuffer?.Current?.MicroTickIndex ?? 0;
+        string themeKey = script.EmotionTag ?? "General";
+
+        // User Mandate: Narrator needs a cooldown of at least 10 minutes (36,000 micro-ticks)
+        // and must only be in direct reference to what your character sees or feels.
+        if (!_narratorGuard.IsOffCooldown(themeKey, script.DialogueText, currentTick))
+        {
+            GD.Print($"[Chimera.Narrator] Suppressed narration on 10-minute cooldown: \"{script.DialogueText}\"");
+            return;
+        }
+
+        var sensory = GetCurrentCharacterSensory();
+        if (!_narratorGuard.ValidateSensoryGrounding(themeKey, in sensory, out string groundedObservation))
+        {
+            if (!string.IsNullOrWhiteSpace(groundedObservation))
+            {
+                script = new PerformanceScriptRecord(
+                    script.SpeakerRoleOrId,
+                    script.VoiceProfile,
+                    groundedObservation,
+                    script.EmotionTag,
+                    script.SpeechRate,
+                    script.PitchScale,
+                    script.IsSpatial3D);
+            }
+            else
+            {
+                GD.Print($"[Chimera.Narrator] Suppressed ungrounded narration not seen or felt by avatar: \"{script.DialogueText}\"");
+                return;
+            }
+        }
+
+        _narratorGuard.RecordSpoken(themeKey, script.DialogueText, currentTick);
         _lastNarratorNarration = $"[{script.SpeakerRoleOrId}] \"{script.DialogueText}\"";
         _lastNarratorEmotion = script.EmotionTag;
         GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");
@@ -7310,6 +7702,17 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/beacons":
+            case "beacons":
+                if (_beaconManager != null)
+                {
+                    _beaconManager.BeaconsVisible = !_beaconManager.BeaconsVisible;
+                    string stateStr = _beaconManager.BeaconsVisible ? "Visible" : "Hidden";
+                    _commandChat?.AddLogMessage($"[color=#00e5ff]📍 Waypoint Beacons:[/color] {stateStr} (Press [B] to toggle).");
+                    TriggerAlertBanner($"📍 Waypoint Beacons: {stateStr}", 2.0f, new Color(0.2f, 0.9f, 1.0f));
+                }
+                break;
+
             case "/clutch":
             case "clutch":
             case "/gear":
@@ -7457,27 +7860,36 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/teleport":
+            case "teleport":
+            case "/goto":
+            case "goto":
             case "/tp":
             case "tp":
-                if (parts.Length > 1 && (parts[1].Equals("spire", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("tower", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("necro", StringComparison.OrdinalIgnoreCase)))
-                {
-                    var spires = _chronicleGenerator.Spires;
-                    if (spires.Length > 0 && _cameraController != null)
-                    {
-                        ref readonly var s = ref spires[0];
-                        TeleportHero(new Vector3(s.LocationX, s.LocationY + 1.0f, s.LocationZ + 5.0f));
-                        _commandChat?.AddLogMessage($"[color=#e040fb]Teleported to {s.TowerName} at ({s.LocationX}, {s.LocationY + 1}, {s.LocationZ + 5})[/color]");
-                        PlaySpeechAudioForBubble($"Warped to {s.TowerName}.", "Insult");
-                    }
-                }
-                else if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
+                if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
                 {
                     TeleportHero(new Vector3(tx, ty, tz));
-                    _commandChat?.AddLogMessage($"[color=#00e676]Teleported to ({tx:F1}, {ty:F1}, {tz:F1})[/color]");
+                    _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to ({tx:F1}, {ty:F1}, {tz:F1})[/color]");
+                    TriggerAlertBanner($"★ Teleported to ({tx:F0}, {ty:F0}, {tz:F0})", 3.0f, new Color(0.18f, 0.85f, 1.0f));
+                }
+                else if (parts.Length > 1)
+                {
+                    string targetName = parts[1].ToLowerInvariant();
+                    var spawn = ResolveTestScenarioSpawn(targetName);
+                    if (spawn.HasValue)
+                    {
+                        TeleportHero(spawn.Value);
+                        _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {targetName.ToUpperInvariant()} at ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0})[/color]");
+                        TriggerAlertBanner($"★ Teleported to {targetName.ToUpperInvariant()}", 3.0f, new Color(0.18f, 0.85f, 1.0f));
+                    }
+                    else
+                    {
+                        _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown destination '{targetName}'. Usage: /teleport <x y z> OR /teleport <gear|steam|talus|pawn|acoustics|dam|shelter|spire>[/color]");
+                    }
                 }
                 else
                 {
-                    _commandChat?.AddLogMessage("[color=#ff5252]Usage: /tp <x> <y> <z> OR /tp spire[/color]");
+                    _commandChat?.AddLogMessage("[color=#ffeb3b]Usage: /teleport <x> <y> <z> OR /teleport <gear|steam|talus|pawn|acoustics|dam|shelter|spire>[/color]");
                 }
                 break;
 
@@ -7970,7 +8382,8 @@ public partial class MainWorld : Node3D
                 bool overlapsHero = VoxelPlacementRules.CellOverlapsBody(px, py, pz, heroBounds.Min, heroBounds.Max);
                 bool invalidTarget = VoxelPlacementRules.ValidateTarget(_voxelWorld, in hit) != VoxelPlacementRules.PlacementVerdict.Valid;
 
-                bool isSeed = _activeHotbarSlot == 7;
+                string previewKey = _tactileHotbarHud != null ? _tactileHotbarHud.ActiveItem.Key : "";
+                bool isSeed = previewKey == "plump_helmet" || previewKey == "feed";
                 bool invalidSubstrate = false;
                 if (isSeed)
                 {

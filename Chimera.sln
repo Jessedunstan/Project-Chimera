@@ -89,6 +89,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.MagmaObsidi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.GranularAvalanche", "src\Staging\GranularAvalanche\Chimera.Staging.GranularAvalanche.csproj", "{D4B2AD2E-46B3-4220-905A-C056D656B6BD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Chimera.Staging.MagicSliders", "src\Staging\MagicSliders\Chimera.Staging.MagicSliders.csproj", "{BBA8F9B5-529E-4E72-A2C6-FC8FBEFE5C7D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -254,6 +256,10 @@ Global
 		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D4B2AD2E-46B3-4220-905A-C056D656B6BD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BBA8F9B5-529E-4E72-A2C6-FC8FBEFE5C7D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BBA8F9B5-529E-4E72-A2C6-FC8FBEFE5C7D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BBA8F9B5-529E-4E72-A2C6-FC8FBEFE5C7D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BBA8F9B5-529E-4E72-A2C6-FC8FBEFE5C7D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F2D182FC-9367-4DD1-936B-9E007D67BE57} = {903728D5-C415-4663-8C57-4A5B73A71836}
@@ -296,5 +302,6 @@ Global
 		{F6652DFF-55D3-48B4-A615-E089CC01D3A9} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{6DF0FC0D-42D1-4D92-839D-009E29F98CD1} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 		{D4B2AD2E-46B3-4220-905A-C056D656B6BD} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
+		{BBA8F9B5-529E-4E72-A2C6-FC8FBEFE5C7D} = {F407FBEE-44BD-4B64-AFA9-CD4F272C1A02}
 	EndGlobalSection
 EndGlobal

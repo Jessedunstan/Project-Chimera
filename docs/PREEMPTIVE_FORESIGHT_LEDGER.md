@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 61
-- **Processed by SKILL UP OPTIMIZATION:** 61
+- **Total Cataloged Incidents:** 63
+- **Processed by SKILL UP OPTIMIZATION:** 63
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 39 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062])
+- **Active Invariants Enacted:** 41 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064])
 
 ---
 
@@ -1953,6 +1953,68 @@
    - Total Cataloged Incidents: 61, Processed: 61, Pending: 0, Active Invariants: 39 (adding Proactive Scenario Dossier Scaffolding Invariant).
 3. **Appended to Lessons Bank:**
    - Appended lesson to `C:\Users\para-\.gemini\config\lessons.md`.
+
+---
+
+### Incident #063: Cross-Thread Scene Tree Mutation in 60Hz Worker Threads & Dashboard Copy Path Amnesia
+- **Date & Timestamp:** 2026-11-25T23:15:00+13:00
+- **Originating Workstream:** MainWorld Presentation & Proving Grounds Dashboard (`MainWorld.cs`, `test_grounds.html`, `index.html`)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#thread-safety #godot4-worker-thread #main-thread-mutation #copy-path #dashboard #incident-063`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Godot 4 Thread-Safety Crash:**
+   - User screenshots in conversation `612cc209` revealed a Godot 4 engine error crashing during subterranean spore illumination:
+     `ERROR: Condition "!is_inside_tree()" is true. Returned: Transform3D()`
+     `at: get_global_transform (scene/3d/node_3d.cpp)`
+   - Analysis revealed that the 60Hz background simulation worker thread in `MainWorld.cs` was directly querying and mutating Godot presentation properties (`_sporeLight.Position = ...`, `_sporeLight.Color = ...`).
+   - In Godot 4, scene tree nodes are strictly thread-affine; modifying or querying Node3D properties from background threads triggers undefined behavior and crashes.
+2. **Dashboard Copy Path Amnesia:**
+   - User encountered terminal errors when clicking dashboard copy-to-clipboard buttons: `Cannot find path 'TESTS/Launch_TestGame_Seed_3249654f4f44954.bat'` because the user's PowerShell terminal was navigated into a child directory (`scripts/` or `tools/`).
+
+#### B. Key Lessons Learned
+1. **Main-Thread Presentation Mutation Invariant:**
+   - Background 60Hz worker threads must NEVER call Godot scene tree mutations (`get_position()`, `set_color()`, `AddChild()`). Worker threads write exclusively to pure C# unmanaged state (e.g. `_sporeLightAnchorPos`, `_pendingSporeLightEnergy`, `_pendingSporeLightColor`); presentation synchronization occurs exclusively during `_Process` on the main UI thread.
+2. **Auto-Prepended Project Path Standard:**
+   - Dashboard copy-to-clipboard commands must automatically prepend `cd "C:\Users\para-\Documents\antigravity\Project Chimera"; ` to eliminate terminal path mismatch exceptions permanently.
+
+#### C. Permanent Prevention System Enacted
+1. **Thread-Safety Invariant in MainWorld:**
+   - Extracted spore light calculations into unmanaged float/Vector3 buffers, updating `_sporeLight` exclusively on `_Process` in `MainWorld.cs`.
+2. **Updated Dashboard Clipboard Routine:**
+   - Upgraded `copyText()` in `docs/dashboard/index.html` and `docs/dashboard/test_grounds.html` to auto-prepend repository root navigation.
+3. **Synchronized Ledger Metrics:**
+   - Total Cataloged Incidents: 64, Processed: 64, Pending: 0, Active Invariants: 41 (adding Adversarial Panel of Experts & Anti-Rubber-Stamping Invariant).
+
+---
+
+### Incident #064: Passive Expert Rubber-Stamping Fallacy & Physical Absurdity Blindness (1000L Bucket Trap)
+- **Date & Timestamp:** 2026-11-25T23:30:00+13:00
+- **Originating Workstream:** Physics & Gameplay Architecture (`MainWorld.cs`, 5-Seat Panel of Experts)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#panel-of-experts #rubber-stamping #physics-specialist #conservation-of-mass #adversarial-review #incident-064`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Passive Review Trap:**
+   - In earlier sprints, the 5-Seat Panel of Experts acted as a passive post-hoc justification mechanism (e.g. praising a 1000L infinite handheld water bucket) instead of actively challenging physical contradictions.
+   - A handheld 12L bucket creating 1,000 liters (1 metric ton / 1 cubic meter) of water without an authentic physical reservoir or fluid source violates conservation of mass and Dwarf Fortress simulation invariants.
+   - The user rightly called this out: *"this guy should have caught this out and said no to it! we need to make it so he will do this type of thing in the future as well as all the other experts... they need to be catching and recommending things or better ways or at least disagreeing if necessary."*
+
+#### B. Key Lessons Learned
+1. **The Adversarial Expert Duty:**
+   - Experts are not cheerleaders. The Physics & Kinetics Specialist MUST catch conservation-of-mass breaches, ungrounded magic constants, and impossible physical mechanics and explicitly say NO before code merges.
+   - The Subterranean Geology Expert must flag synthetic boxes and stratum contradictions.
+   - The Gameplay Auditor must flag clunky keymaps, hidden hardcoded slots, and missing tactile feedback.
+   - The Performance Engineer must flag stealth allocations and frame budget leaks.
+   - The Architectural Sentinel must flag leaky boundaries and hardcoded branches.
+
+#### C. Permanent Prevention System Enacted
+1. **Codified Invariant in AGENTS.md:**
+   - Enacted the **Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant** across all chats.
+2. **Mandatory Dissent Protocol:**
+   - In every turn, if an implementation violates physical realism, conservation of mass, or architectural rules, the appropriate expert MUST explicitly dissent, state the contradiction, and mandate the superior alternative.
+3. **Synchronized Ledger Metrics:**
+   - Total Cataloged Incidents: 64, Processed: 64, Pending: 0, Active Invariants: 41.
 
 
 

@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Staging\AssetStudio\Chimera.Staging.AssetStudio.csproj" />
     <ProjectReference Include="..\Staging\WorldGen\MacroGeometry\Chimera.Staging.MacroGeometry.csproj" />
     <ProjectReference Include="..\Staging\HypergraphGenetics\Chimera.Staging.HypergraphGenetics.csproj" />
+    <ProjectReference Include="..\Staging\MagicSliders\Chimera.Staging.MagicSliders.csproj" />
   </ItemGroup>
 
   <ItemGroup>

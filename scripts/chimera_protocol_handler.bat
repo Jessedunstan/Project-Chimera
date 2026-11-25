@@ -355,6 +355,11 @@ if /i "%KEY%"=="talus_avalanche" (
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-talus-avalanche-proof
     exit /b 0
 )
+if /i "%KEY%"=="magic_sliders" (
+    echo [Chimera] Booting Scenario 43: DF-Style Continuous Magic Slider Spellcrafting
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-magic-sliders-proof
+    exit /b 0
+)
 
 :: Loud Failure: Never silently boot Scenario 01!
 echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")
