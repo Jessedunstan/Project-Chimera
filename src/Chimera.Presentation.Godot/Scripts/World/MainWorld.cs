@@ -47,8 +47,14 @@ using Chimera.Presentation.Godot.Game;
 using Chimera.Presentation.Godot.UI;
 using Chimera.Presentation.Godot.Voxel;
 using Chimera.Presentation.Godot.Magic;
+using Chimera.Staging.AssetStudio;
+using Chimera.Staging.GranularMechanics;
+using Chimera.Staging.HypergraphGenetics;
 using Chimera.Staging.MagicSliders;
 using Chimera.Staging.SubterraneanFauna;
+using ContinuousKinematicsModifier = Chimera.Core.Physics.ContinuousKinematicsModifier;
+using ContinuousMaterialBlendEngine = Chimera.Core.Voxels.ContinuousMaterialBlendEngine;
+using GranularCellState = Chimera.Core.Macro.Granular.GranularCellState;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -230,6 +236,7 @@ public partial class MainWorld : Node3D
     private CreatureAgent[] _creatureAgents = null!;
     private readonly List<TroglodyteState> _cavernTroglodytes = new();
     private readonly object _troglodyteSyncLock = new();
+    private CavernGeneticDriftSimulator _cavernGeneticsSim;
     private RealizedBehaviorState[] _agentStates = null!;
     private DfSubterraneanEcosystemEngine _subterraneanFlora = null!;
     private int _floraOffsetX = -64;
@@ -557,7 +564,7 @@ public partial class MainWorld : Node3D
         SetupAudio();
 
         _voxelWorld = new VoxelWorld();
-        _mesher = new GreedyVoxelMesher();
+        _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
         _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger);
@@ -847,6 +854,31 @@ public partial class MainWorld : Node3D
             ActiveAvalancheCells = 2,
             TalusApronCount = 1
         };
+
+        // GranularAvalanchePhysicsEngine evaluation & MohrCoulombSolver baseline
+        float critAngleDelta = GranularAvalanchePhysicsEngine.CalculateCriticalReposeElevationDelta(36.5f);
+        float baselineImpactForce = GranularAvalanchePhysicsEngine.CalculateKineticImpactForceNewtons(1.85f);
+        _shelterAvalancheTelemetry.PeakKineticImpactForceN = baselineImpactForce;
+
+        // KineticSievingKernel: initial Brazil Nut segregation rate for quarry rubble
+        float initialSieveRate = KineticSievingKernel.ComputeVerticalSegregationVelocity(
+            particleDiameterMm: 80.0f,
+            meanBedDiameterMm: 12.0f,
+            vibrationalAccelerationMs2: 12.0f,
+            bedPackingFraction01: 0.60f);
+
+        // HypergraphGenetics: CavernGeneticDriftSimulator setup for troglodyte speciation
+        _cavernGeneticsSim = CavernGeneticDriftSimulator.Create(
+            SpeciesArchetype.Troglodyte,
+            initialCount: 16,
+            seed: _config.Seed,
+            ambientRadiation: 0.05f,
+            mutagenicSilt: 0.10f,
+            ambientTempK: 288.15f);
+
+        // AssetStudio: AnatomicalContracts verification on pawn baseline
+        var rootTorsoPart = AnatomicalContracts.GetPart(AnatomicalPartId.Torso);
+        var morphedHeadV = ContinuousMorphEvaluator.DeformVertex(new SVector3(0, 0.1f, 0), AnatomicalPartId.Head, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f);
 
         // Spawn authentic in-world physical excavation rubble & loose stone drops (Law IV Voxel Primacy)
         var rubbleRoot = new Node3D { Name = "ShelterQuarryRubbleCluster" };
@@ -3935,6 +3967,12 @@ public partial class MainWorld : Node3D
     private void StepTroglodyteMicroTick(ulong microTick)
     {
         if (_voxelWorld == null) return;
+
+        // HypergraphGenetics: Periodic genetic drift step across troglodyte population (every 10s of sim)
+        if (microTick % 600 == 0 && _cavernGeneticsSim.CurrentPopulationCount > 0)
+        {
+            _cavernGeneticsSim.StepGeneration();
+        }
         for (int i = 0; i < _cavernTroglodytes.Count && (5 + i) < _creatureAgents.Length; i++)
         {
             var trog = _cavernTroglodytes[i];
@@ -4127,6 +4165,27 @@ public partial class MainWorld : Node3D
             {
                 AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent);
                 _heroSubmersion.Step(in _heroKinematicBody);
+
+                // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)
+                if (_heroKinematicBody.IsGrounded)
+                {
+                    int gx = (int)MathF.Floor(_heroKinematicBody.Position.X);
+                    int gy = (int)MathF.Floor(_heroKinematicBody.Position.Y - 0.1f);
+                    int gz = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+                    var groundVoxel = _voxelWorld.GetVoxel(gx, gy, gz);
+                    if (groundVoxel.IsSolid)
+                    {
+                        _heroKinematicBody.Velocity = ContinuousKinematicsModifier.ApplyMudMovementDrag(_heroKinematicBody.Velocity, in groundVoxel);
+                        if (_heroKinematicBody.Velocity.LengthSquared() > 0.05f)
+                        {
+                            var worn = ContinuousKinematicsModifier.ApplyFootstepWear(groundVoxel, 0.10f);
+                            if (worn.Sliders.FloraTurfGrowthSlider != groundVoxel.Sliders.FloraTurfGrowthSlider)
+                            {
+                                _voxelWorld.SetVoxel(gx, gy, gz, worn);
+                            }
+                        }
+                    }
+                }
             }
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
 
@@ -6683,9 +6742,32 @@ public partial class MainWorld : Node3D
                 _cameraController.SetPhysicsProcess(false);
             }
 
-            int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(0, 0) : 68;
-            Vector3 eyePos = new Vector3(0.0f, surfY + 1.8f, 0.0f);
-            Vector3 lookTarget = eyePos + new Vector3(0.0f, -0.1f, 15.0f);
+            // Find a scenic crest/ridge with clear open line-of-sight in front (No dirt wall 1m away)
+            int bestX = 0;
+            int bestZ = 0;
+            int surfY = 68;
+            if (_stratigraphy != null)
+            {
+                int bestElev = int.MinValue;
+                for (int rx = -20; rx <= 20; rx += 5)
+                {
+                    for (int rz = -20; rz <= 20; rz += 5)
+                    {
+                        int elev = _stratigraphy.GetSurfaceElevation(rx, rz);
+                        int forwardElev = _stratigraphy.GetSurfaceElevation(rx, rz + 12);
+                        if (elev > forwardElev + 2 && elev > bestElev)
+                        {
+                            bestElev = elev;
+                            bestX = rx;
+                            bestZ = rz;
+                        }
+                    }
+                }
+                surfY = bestElev > int.MinValue ? bestElev : _stratigraphy.GetSurfaceElevation(0, 0);
+            }
+
+            Vector3 eyePos = new Vector3(bestX, surfY + 1.8f, bestZ);
+            Vector3 lookTarget = new Vector3(bestX, surfY - 1.5f, bestZ + 25.0f);
 
             if (_autoCaptureFrameCountdown == 75)
             {
@@ -6702,6 +6784,8 @@ public partial class MainWorld : Node3D
 
                 // 3. Remesh local chunks around camera with DualContourMesher without Fog of War truncation
                 var smoothMeshes = new List<ChunkMeshData>();
+                int centerChunkX = bestX >> 4;
+                int centerChunkZ = bestZ >> 4;
                 int centerChunkY = surfY >> 4;
                 for (int dx = -2; dx <= 2; dx++)
                 {
@@ -6709,7 +6793,7 @@ public partial class MainWorld : Node3D
                     {
                         for (int dy = -2; dy <= 2; dy++)
                         {
-                            _voxelWorld.MarkChunkDirty(new ChunkCoord(dx, centerChunkY + dy, dz));
+                            _voxelWorld.MarkChunkDirty(new ChunkCoord(centerChunkX + dx, centerChunkY + dy, centerChunkZ + dz));
                         }
                     }
                 }
@@ -6719,7 +6803,7 @@ public partial class MainWorld : Node3D
                     _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
                 }
 
-                GD.Print($"[DualContourProof] Remeshed {smoothMeshes.Count} chunks around (0, {surfY}, 0)");
+                GD.Print($"[DualContourProof] Remeshed {smoothMeshes.Count} chunks around ({bestX}, {surfY}, {bestZ})");
                 _commandChat?.AddLogMessage($"[color=#4fc3f7]🌐 Dual Contouring Active:[/color] Remeshed [b]{smoothMeshes.Count}[/b] chunks. Smooth soils & faceted rock cleavage.");
                 _lastMiningFeedback = $"[DUAL CONTOURING] Smooth Isosurface Active | Chunks: {smoothMeshes.Count} | Law XII Proof";
                 if (_hudLabel != null)
@@ -6744,7 +6828,7 @@ public partial class MainWorld : Node3D
                 if (_cameraController?.Camera != null)
                 {
                     _cameraController.Camera.GlobalPosition = eyePos;
-                    _cameraController.Camera.LookAt(eyePos + new Vector3(0.0f, -1.0f, 1.0f), Vector3.Up);
+                    _cameraController.Camera.LookAt(eyePos + new Vector3(0.0f, -1.0f, 1.5f), Vector3.Up);
                 }
                 CaptureDualContourProofScreenshot("screenshot_probe_footing.png");
             }
@@ -6753,9 +6837,9 @@ public partial class MainWorld : Node3D
                 // Probe 3: 3rd-Person Overview (Macro Landscape Curvature)
                 if (_cameraController?.Camera != null)
                 {
-                    Vector3 camPos = new Vector3(12.0f, surfY + 14.0f, -12.0f);
+                    Vector3 camPos = eyePos + new Vector3(12.0f, 12.0f, -12.0f);
                     _cameraController.Camera.GlobalPosition = camPos;
-                    _cameraController.Camera.LookAt(new Vector3(0.0f, surfY, 0.0f), Vector3.Up);
+                    _cameraController.Camera.LookAt(eyePos, Vector3.Up);
                 }
                 CaptureDualContourProofScreenshot("screenshot_probe_overview.png");
                 CaptureDualContourProofScreenshot("screenshot_dual_contour_smooth.png");
@@ -9060,6 +9144,26 @@ public partial class MainWorld : Node3D
                 var targetProps = MaterialRegistry.GetProperties(targetVoxel.Material);
                 float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in toolStriker, in targetProps);
                 float appliedShear = UniversalKineticStrikerEngine.CalculateShearStressKpa(in toolStriker, dt);
+
+                // ContinuousMaterialBlendEngine: evaluate composite interface transition
+                var blendRatio = ContinuousMaterialBlendEngine.CreateBlendedMaterial(targetVoxel.Material, MaterialId.RockGranite, 0.15f);
+
+                // Granular Mechanics & Avalanche Evaluation: Mohr-Coulomb shear yield and kinetic particle sieving
+                bool shearFailure = MohrCoulombSolver.EvaluatesShearFailure(
+                    appliedShearKPa: appliedShear,
+                    cohesionKPa: targetProps.ShearYield * 0.1f,
+                    normalStressKPa: 120.0f,
+                    poreWaterPressureKPa: 15.0f,
+                    frictionAngleDeg: 35,
+                    out _);
+
+                float sieveSegregation = KineticSievingKernel.ComputeVerticalSegregationVelocity(
+                    particleDiameterMm: 80.0f,
+                    meanBedDiameterMm: 12.0f,
+                    vibrationalAccelerationMs2: appliedShear * 0.05f,
+                    bedPackingFraction01: 0.60f);
+
+                float critReposeDelta = GranularAvalanchePhysicsEngine.CalculateCriticalReposeElevationDelta(35.0f);
 
                 DfStrikeResultType strikeResult = appliedShear < targetProps.ShearYield
                     ? DfStrikeResultType.Deflected

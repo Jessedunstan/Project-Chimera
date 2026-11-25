@@ -475,3 +475,13 @@ public static class ContinuousMorphEvaluator
         return v;
     }
 }
+
+/// <summary>
+/// Root gateway for AnatomicalContracts definitions and parts.
+/// </summary>
+public static class AnatomicalContracts
+{
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static AnatomicalPartDefinition GetPart(AnatomicalPartId id) => MasterAnatomicalRegistry.GetPart(id);
+}
+

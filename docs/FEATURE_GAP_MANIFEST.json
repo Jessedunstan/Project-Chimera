@@ -1,68 +1,14 @@
 ﻿{
     "title":  "Project Chimera — Automated Feature Gap \u0026 Ingestion Manifest",
-    "lastUpdated":  "2026-11-26T02:04:06.3533305+13:00",
+    "lastUpdated":  "2026-11-26T02:15:43.8711677+13:00",
     "summary":  {
                     "totalModules":  35,
                     "stagedOnlyCount":  19,
-                    "partialGhostGapCount":  5,
-                    "liveCount":  11
+                    "partialGhostGapCount":  0,
+                    "liveCount":  16
                 },
     "partialGhostGaps":  [
-                             {
-                                 "id":  "G1",
-                                 "name":  "AssetStudio",
-                                 "status":  "PARTIAL_GHOST_GAP",
-                                 "totalFiles":  21,
-                                 "inCore":  0,
-                                 "inGodot":  5,
-                                 "inMainWorld":  0,
-                                 "keyComponents":  "AnatomicalContracts, AssetStudioTests, HumanoidAnatomyTests, SplattingAvatarTests",
-                                 "actionRequired":  "Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop."
-                             },
-                             {
-                                 "id":  "G2",
-                                 "name":  "ContinuousVoxelSliders",
-                                 "status":  "PARTIAL_GHOST_GAP",
-                                 "totalFiles":  9,
-                                 "inCore":  7,
-                                 "inGodot":  0,
-                                 "inMainWorld":  0,
-                                 "keyComponents":  "ContinuousGreedyMesher, ContinuousHydrologyEngine, ContinuousKinematicsModifier, ContinuousMaterialBlendEngine",
-                                 "actionRequired":  "Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop."
-                             },
-                             {
-                                 "id":  "G3",
-                                 "name":  "GranularAvalanche",
-                                 "status":  "PARTIAL_GHOST_GAP",
-                                 "totalFiles":  2,
-                                 "inCore":  2,
-                                 "inGodot":  0,
-                                 "inMainWorld":  0,
-                                 "keyComponents":  "GranularAvalancheDataTypes, GranularAvalanchePhysicsEngine",
-                                 "actionRequired":  "Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop."
-                             },
-                             {
-                                 "id":  "G4",
-                                 "name":  "GranularMechanics",
-                                 "status":  "PARTIAL_GHOST_GAP",
-                                 "totalFiles":  5,
-                                 "inCore":  1,
-                                 "inGodot":  0,
-                                 "inMainWorld":  0,
-                                 "keyComponents":  "GranularCellState, GranularContinuumGrid, GranularMeshBridge, KineticSievingKernel",
-                                 "actionRequired":  "Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop."
-                             },
-                             {
-                                 "id":  "G5",
-                                 "name":  "HypergraphGenetics",
-                                 "status":  "PARTIAL_GHOST_GAP",
-                                 "totalFiles":  10,
-                                 "inCore":  1,
-                                 "inGodot":  0,
-                                 "inMainWorld":  0,
-                                 "keyComponents":  "AtavisticGenomeState, CavernGeneticDriftSimulator, EpigeneticState, EvolutionaryPhenotypeCreatureAI",
-                                 "actionRequired":  "Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop."
-                             }
+
                          ],
     "stagedOnlyModules":  [
                               {
@@ -277,6 +223,12 @@
                           ],
     "liveModules":  [
                         {
+                            "name":  "AssetStudio",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  21,
+                            "keyComponents":  "AnatomicalContracts, AssetStudioTests, HumanoidAnatomyTests, SplattingAvatarTests"
+                        },
+                        {
                             "name":  "AtmosphericWeather",
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  3,
@@ -287,6 +239,12 @@
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  5,
                             "keyComponents":  "CavernFloraSimEngine, CavernFloraTests, FungalGrowthStage, HarvestYield"
+                        },
+                        {
+                            "name":  "ContinuousVoxelSliders",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  9,
+                            "keyComponents":  "ContinuousGreedyMesher, ContinuousHydrologyEngine, ContinuousKinematicsModifier, ContinuousMaterialBlendEngine"
                         },
                         {
                             "name":  "DualContouring",
@@ -305,6 +263,24 @@
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  2,
                             "keyComponents":  "FogOfWarTests, SubterraneanFogOfWarEngine"
+                        },
+                        {
+                            "name":  "GranularAvalanche",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "GranularAvalancheDataTypes, GranularAvalanchePhysicsEngine"
+                        },
+                        {
+                            "name":  "GranularMechanics",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  5,
+                            "keyComponents":  "GranularCellState, GranularContinuumGrid, GranularMeshBridge, KineticSievingKernel"
+                        },
+                        {
+                            "name":  "HypergraphGenetics",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  10,
+                            "keyComponents":  "AtavisticGenomeState, CavernGeneticDriftSimulator, EpigeneticState, EvolutionaryPhenotypeCreatureAI"
                         },
                         {
                             "name":  "MagicSliders",

@@ -21,6 +21,8 @@
     <ProjectReference Include="..\Staging\WorldGen\MacroGeometry\Chimera.Staging.MacroGeometry.csproj" />
     <ProjectReference Include="..\Staging\HypergraphGenetics\Chimera.Staging.HypergraphGenetics.csproj" />
     <ProjectReference Include="..\Staging\MagicSliders\Chimera.Staging.MagicSliders.csproj" />
+    <ProjectReference Include="..\Staging\GranularMechanics\Chimera.Staging.GranularMechanics.csproj" />
+    <ProjectReference Include="..\Staging\ContinuousVoxelSliders\Chimera.Staging.ContinuousVoxelSliders.csproj" />
   </ItemGroup>
 
   <ItemGroup>

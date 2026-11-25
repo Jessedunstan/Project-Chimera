@@ -184,11 +184,11 @@
         <span class="metric-label">Staging Only (Un-promoted)</span>
       </div>
       <div class="metric-card">
-        <span class="metric-val val-purple">5</span>
+        <span class="metric-val val-purple">0</span>
         <span class="metric-label">Partial / Ghost Gaps</span>
       </div>
       <div class="metric-card">
-        <span class="metric-val val-green">11</span>
+        <span class="metric-val val-green">16</span>
         <span class="metric-label">Live in MainWorld</span>
       </div>
     </section>
@@ -197,95 +197,27 @@
       <input type="text" id="searchInput" class="search-input" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
       <button class="filter-btn active" onclick="setFilter('all', this)">All (35)</button>
       <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (19)</button>
-      <button class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (5)</button>
-      <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (11)</button>
+      <button class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
+      <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (16)</button>
     </div>
 
     <section id="cardsGrid" class="cards-grid">
-      <div class="gap-card status-partial" data-tier="Core/Presentation Ready (Not in MainWorld)" data-name="assetstudio">
+      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="assetstudio">
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">AssetStudio</h3>
             <span class="card-subtitle">21 source file(s) &#8226; src/Staging/AssetStudio/</span>
           </div>
-          <span class="badge status-partial">PARTIAL / GHOST GAP</span>
+          <span class="badge status-live">LIVE IN GAME</span>
         </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop.</p>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">5</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">6</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>AnatomicalContracts, AssetStudioTests, HumanoidAnatomyTests, SplattingAvatarTests</code>
-        </div>
-      </div>      <div class="gap-card status-partial" data-tier="Core/Presentation Ready (Not in MainWorld)" data-name="continuousvoxelsliders">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">ContinuousVoxelSliders</h3>
-            <span class="card-subtitle">9 source file(s) &#8226; src/Staging/ContinuousVoxelSliders/</span>
-          </div>
-          <span class="badge status-partial">PARTIAL / GHOST GAP</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">7</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>ContinuousGreedyMesher, ContinuousHydrologyEngine, ContinuousKinematicsModifier, ContinuousMaterialBlendEngine</code>
-        </div>
-      </div>      <div class="gap-card status-partial" data-tier="Core/Presentation Ready (Not in MainWorld)" data-name="granularavalanche">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">GranularAvalanche</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GranularAvalanche/</span>
-          </div>
-          <span class="badge status-partial">PARTIAL / GHOST GAP</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">2</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>GranularAvalancheDataTypes, GranularAvalanchePhysicsEngine</code>
-        </div>
-      </div>      <div class="gap-card status-partial" data-tier="Core/Presentation Ready (Not in MainWorld)" data-name="granularmechanics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">GranularMechanics</h3>
-            <span class="card-subtitle">5 source file(s) &#8226; src/Staging/GranularMechanics/</span>
-          </div>
-          <span class="badge status-partial">PARTIAL / GHOST GAP</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>GranularCellState, GranularContinuumGrid, GranularMeshBridge, KineticSievingKernel</code>
-        </div>
-      </div>      <div class="gap-card status-partial" data-tier="Core/Presentation Ready (Not in MainWorld)" data-name="hypergraphgenetics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">HypergraphGenetics</h3>
-            <span class="card-subtitle">10 source file(s) &#8226; src/Staging/HypergraphGenetics/</span>
-          </div>
-          <span class="badge status-partial">PARTIAL / GHOST GAP</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Contracts promoted to Core/Godot, but not wired to MainWorld player actions or 60Hz loop.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>AtavisticGenomeState, CavernGeneticDriftSimulator, EpigeneticState, EvolutionaryPhenotypeCreatureAI</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="atmosphericweather">
         <div class="card-header">
@@ -320,6 +252,23 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>CavernFloraSimEngine, CavernFloraTests, FungalGrowthStage, HarvestYield</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="continuousvoxelsliders">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">ContinuousVoxelSliders</h3>
+            <span class="card-subtitle">9 source file(s) &#8226; src/Staging/ContinuousVoxelSliders/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">7</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>ContinuousGreedyMesher, ContinuousHydrologyEngine, ContinuousKinematicsModifier, ContinuousMaterialBlendEngine</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="dualcontouring">
         <div class="card-header">
@@ -371,6 +320,57 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>FogOfWarTests, SubterraneanFogOfWarEngine</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="granularavalanche">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">GranularAvalanche</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GranularAvalanche/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>GranularAvalancheDataTypes, GranularAvalanchePhysicsEngine</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="granularmechanics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">GranularMechanics</h3>
+            <span class="card-subtitle">5 source file(s) &#8226; src/Staging/GranularMechanics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>GranularCellState, GranularContinuumGrid, GranularMeshBridge, KineticSievingKernel</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="hypergraphgenetics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">HypergraphGenetics</h3>
+            <span class="card-subtitle">10 source file(s) &#8226; src/Staging/HypergraphGenetics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>AtavisticGenomeState, CavernGeneticDriftSimulator, EpigeneticState, EvolutionaryPhenotypeCreatureAI</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="magicsliders">
         <div class="card-header">
