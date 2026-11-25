@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 59
-- **Processed by SKILL UP OPTIMIZATION:** 59
+- **Total Cataloged Incidents:** 60
+- **Processed by SKILL UP OPTIMIZATION:** 60
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 37 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060])
+- **Active Invariants Enacted:** 38 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061])
 
 ---
 
@@ -1896,6 +1896,35 @@
    - Codified `Architecture_FoliageBranchCanopy_MustEnforceSharedPhyllotaxisAndNoCylinderMockups` in `ContractsAndArchitectureTests.cs` to guarantee foliage generators enforce shared phyllotaxis anchors and prohibit unanchored primitive cylinders.
 2. **Synchronized Ledger Metrics:**
    - Synchronized metrics in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (59 cataloged, 59 processed, 0 pending, 37 active invariants).
+
+### Incident #061: Negative Architectural Keyword Boundary Traps & Deep Worldgen Proof Timeout Headroom
+- **Date & Timestamp:** 2026-11-25T14:50:00+13:00
+- **Originating Workstream:** Test Automation & Universal Scene Proof Harvester (`ContractsAndArchitectureTests.cs` & `capture_scene_proof.ps1`)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#regex #word-boundary #lookbehind #headless-proof #watchdog-timeout #worldgen-headroom #preemptive-foresight`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The Invariant Assertion Trip:**
+   - `Architecture_MustNeverContainRedstone_UseRunesOrHydraulics` failed across pure C# Core files due to finding the term in a documentation comment explicitly declaring compliance (`// Anti-Redstone Invariant`).
+   - The test used a naive regex `\bRedstone\b`. Because hyphens are punctuation/non-word characters (`\W`), the boundary `\b` matched immediately before `Redstone` in `Anti-Redstone`, triggering a false-positive test failure on compliant code.
+2. **The Headless Proof Watchdog Timeout:**
+   - Automated proof capture executions on full procedural scenes (`res://Scenes/World.tscn`) were terminated by the 30-second watchdog before capturing screenshots.
+   - Initializing an infinite procedural voxel world with 250 years of chronicle events, 4 civilizations, 16 artifacts, and 464 landmark formations requires 20–25 seconds of CPU/GPU startup before the 90-frame capture countdown begins. A 30s timeout left near-zero margin for capture.
+
+#### B. Key Lessons Learned
+1. **Negative Keyword Lookbehind Requirement:**
+   - Tests enforcing negative architectural invariants must use negative lookbehinds (e.g. `(?<!Anti[-_])\bRedstone\b`) to prevent false-positive failures when comments or docs cite the invariant itself.
+2. **Deep Procedural Worldgen Headroom:**
+   - Universal proof harvesters executing full-world scenes must afford at least 60 seconds of execution timeout (`-TimeoutSeconds 60`) to accommodate complex procedural history generation without watchdog thrashing.
+
+#### C. Permanent Prevention System Enacted
+1. **Hardened Test Assertion:**
+   - Updated `Architecture_MustNeverContainRedstone_UseRunesOrHydraulics` in `ContractsAndArchitectureTests.cs` with `(?<!Anti[-_])\bRedstone\b`.
+2. **Documented Watchdog Parameter Standard:**
+   - Codified 60s timeout standard in `scripts/capture_scene_proof.ps1` documentation and `lessons.md`.
+3. **Synchronized Ledger Metrics:**
+   - Synchronized metrics in `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (60 cataloged, 60 processed, 0 pending, 38 active invariants).
+
 
 
 
