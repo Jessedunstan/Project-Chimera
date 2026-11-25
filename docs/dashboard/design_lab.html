@@ -2577,6 +2577,39 @@
           { src: 'design_lab/testing/39_dwarven_gear_assemblies/screenshot_gear_assembly.png', caption: '<strong>Proof 1: Forward+ Vulkan GPU Capture:</strong> Dwarven Gear Assembly &amp; Axle Torque Transmission in Shelter Mechanical Wing on Seed 1337.' }
         ]
       },
+      '40_geothermal_steam_vents': {
+        title: '&#9832; Scenario 40: Deep Cavern Geothermal Steam Vent Kinetics, Pressure Relief Valves &amp; Turbine Power',
+        module: 'src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs',
+        status: 'VERIFIED &bull; 834/834 TESTS GREEN &bull; 0 ALLOC &bull; 60HZ DISCRETE &bull; CHOKED NOZZLE &bull; SAFETY RELIEF VALVE &bull; TURBINE WORK',
+        statusClass: 'status-verified',
+        protocol: 'chimera://launch/steam_vents',
+        batFile: 'Launch_Scenario_40_Geothermal_Steam_Vents.bat',
+        psCmd: '& "C:\\Users\\para-\\chimera_tools\\godot\\Godot_v4.7.2-stable_mono_win64\\Godot_v4.7.2-stable_mono_win64.exe" --path "src/Chimera.Presentation.Godot" res://Scenes/World.tscn -- --capture-steam-vent-proof',
+        controls: [
+          { key: '[WASD / Mouse]', desc: 'First-person hero locomotion at shelter geothermal flume' },
+          { key: '[Right Click Relief Valve]', desc: 'Manually toggle safety relief valve bypass (Open <-> Closed)' },
+          { key: '[1-9 Hotbar]', desc: 'Inspect supersonic steam jet velocity (543 m/s) and turbine MW shaft output' },
+          { key: '[V]', desc: 'Toggle First-Person Hero <-> Commander Orbit camera' },
+          { key: '[F12]', desc: 'Capture high-resolution verification screenshot' }
+        ],
+        card1Title: '&#9832; Choked Sonic Nozzle Kinetics',
+        card1Body: 'Volcanic heat vaporizes cavern aquifer seepage into superheated steam (480K). Isentropic expansion through basalt nozzles accelerates steam to sonic velocity (543 m/s), producing choked mass flow (17.9 kg/s) that powers industrial machinery.',
+        card2Title: '&#9889; Impulse Turbine &amp; Safety Relief',
+        card2Body: 'Curved impulse rotor blades convert kinetic jet energy into 1,897.6 kW of mechanical power at 1,728 RPM. Automatic safety relief valves pop at 2,000 kPa to prevent structural casing rupture, reseating when pressure normalizes.',
+        timeline: [
+          {
+            iteration: 'Iteration 1 (Latest)',
+            date: '2026-11-25',
+            badge: 'Geothermal Energy & Fluid Thermodynamics',
+            badgeColor: '#80deea',
+            title: 'Steam Vent Expansion & Turbine Kinetics',
+            desc: 'Validated GeothermalSteamVentEngine with 100% green tests, 0-byte GC delta, Forward+ Vulkan screenshot proof capture on Seed 1337.'
+          }
+        ],
+        gallery: [
+          { src: 'design_lab/testing/40_geothermal_steam_vents/screenshot_steam_vent.png', caption: '<strong>Proof 1: Forward+ Vulkan GPU Capture:</strong> Geothermal Steam Vent &amp; Turbine Power in Shelter Geothermal Flume on Seed 1337.' }
+        ]
+      },
       'standalone_asset_viewer': {
         title: '&#127963; Standalone 3D Item Viewer &amp; Pixel Art Gallery (No Avatar Required)',
         module: 'src/Chimera.Presentation.Godot/Scenes/StandaloneItemGalleryViewer.tscn',

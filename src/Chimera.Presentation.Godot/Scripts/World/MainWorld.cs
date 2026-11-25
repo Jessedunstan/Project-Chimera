@@ -163,6 +163,8 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureMinecartSwitchProof;
     private DwarvenGearAssemblyState _shelterGearAssembly;
     private bool _autoCaptureGearAssemblyProof;
+    private GeothermalSteamVentState _shelterSteamVent;
+    private bool _autoCaptureSteamVentProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -757,6 +759,14 @@ public partial class MainWorld : Node3D
             efficiency: 0.98f,
             startEngaged: true);
         DwarvenGearAssemblyEngine.StepGearKinetics(ref _shelterGearAssembly, 120.0f, 350.0f);
+        _shelterSteamVent = GeothermalSteamVentEngine.CreateVent(
+            new SVector3(shelterX + 5, shelterY, shelterZ + 3),
+            initialPressureKPa: 1840.0f,
+            temperatureKelvin: 480.0f,
+            reliefThresholdKPa: 2000.0f,
+            material: MaterialId.RockBasalt,
+            connectTurbine: true);
+        GeothermalSteamVentEngine.StepSteamKinetics(ref _shelterSteamVent, rechargePressureRateKPaPerSec: 60.0f);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1311,6 +1321,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dwarven Gear Assembly & Axle Torque Transmission proof capture active!");
+                break;
+            }
+            if (arg == "--capture-steam-vent-proof")
+            {
+                _autoCaptureSteamVentProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Geothermal Steam Vent & Turbine Power proof capture active!");
                 break;
             }
         }
@@ -4172,6 +4192,7 @@ public partial class MainWorld : Node3D
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
+                $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4346,6 +4367,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureGearAssemblyProof)
         {
             ProcessMainWorldGearAssemblyProofCapture();
+        }
+
+        if (_autoCaptureSteamVentProof)
+        {
+            ProcessMainWorldSteamVentProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5771,6 +5797,77 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Gear assembly proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldSteamVentProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var ventPos = new Vector3(_shelterSteamVent.Position.X, _shelterSteamVent.Position.Y, _shelterSteamVent.Position.Z);
+                var focusTarget = ventPos + new Vector3(0.0f, 0.6f, 0.0f);
+                var camPos = ventPos + new Vector3(2.2f, 1.6f, -2.5f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#80deea]♨️ Geothermal Steam Vent:[/color] Reservoir Pressure: [b]{_shelterSteamVent.ReservoirPressureKPa:F0} kPa[/b] | Superheated Steam: [b]{_shelterSteamVent.SteamTemperatureKelvin:F0} K[/b]");
+            _commandChat?.AddLogMessage($"[color=#4dd0e1]Impulse Turbine Work:[/color] Sonic Jet Velocity: [b]{_shelterSteamVent.JetVelocityMps:F0} m/s[/b] -> Rotor: [b]{_shelterSteamVent.TurbineRpm:F0} RPM[/b] | Power: [b]{_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW[/b]");
+            _lastMiningFeedback = $"[STEAM VENT] Pressure: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa | Relief: {(_shelterSteamVent.IsVenting ? "OPEN" : "CLOSED")} | Turbine: {_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW ({_shelterSteamVent.TurbineRpm:F0} RPM)";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureSteamVentProofScreenshot("screenshot_steam_vent.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Geothermal Steam Vent & Turbine Power proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureSteamVentProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/40_geothermal_steam_vents"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Steam Vent proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Steam vent proof screenshot error: {ex.Message}");
         }
     }
 

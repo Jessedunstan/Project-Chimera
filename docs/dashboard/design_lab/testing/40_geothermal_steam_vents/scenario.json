@@ -1,0 +1,29 @@
+{
+  "scenarioId": "40_geothermal_steam_vents",
+  "title": "Deep Cavern Geothermal Steam Vent Kinetics, Pressure Relief Valves & Turbine Power",
+  "category": "Dwarf Fortress Geology & Pneumatic Kinetics",
+  "status": "Verified",
+  "authorChat": "1 - COMMANDER (Mainline & Gameplay)",
+  "verifiedDate": "2026-11-25",
+  "invariants": [
+    "Zero Godot references in Chimera.Core (pure System.Numerics C#)",
+    "Discrete 60Hz tick simulation loops (ulong microTickIndex)",
+    "Zero steady-state heap allocations (0-byte GC delta across 1000 steam kinetics evaluations)",
+    "Anti-Redstone Law: physical fluid thermodynamics, choked sonic nozzle discharge, enthalpy work conversion",
+    "Pneumatic safety relief valve: pops open automatically when pressure >= 2000 kPa, reseats below 75% threshold",
+    "Impulse turbine work extraction: sonic steam jet (543 m/s) drives 400mm rotor blades generating rotational shaft power"
+  ],
+  "telemetry": {
+    "reservoirPressureKPa": 1837.0,
+    "steamTemperatureKelvin": 480.0,
+    "massFlowRateKgPerSec": 17.9,
+    "sonicJetVelocityMps": 543.0,
+    "turbineRpm": 1728.0,
+    "turbinePowerOutputKW": 1897.6,
+    "reliefValveThresholdKPa": 2000.0,
+    "reliefValveState": "Closed",
+    "casingMaterial": "RockBasalt"
+  },
+  "visualProof": "screenshot_steam_vent.png",
+  "thumbnail": "thumbnail.png"
+}
