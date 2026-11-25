@@ -310,6 +310,22 @@ public partial class ArcaneHotbarController : Control
         _runicHandRig.Visible = false;
     }
 
+    public Node3D? RunicHandRig => _runicHandRig;
+
+    public void AttachToCamera(Camera3D camera)
+    {
+        if (_runicHandRig != null)
+        {
+            if (_runicHandRig.GetParent() != null)
+            {
+                _runicHandRig.GetParent().RemoveChild(_runicHandRig);
+            }
+            camera.AddChild(_runicHandRig);
+            _runicHandRig.Position = new Vector3(0.24f, -0.18f, -0.32f);
+            _runicHandRig.Visible = _isArcaneModeActive;
+        }
+    }
+
     /// <summary>
     /// Toggles between Mundane Physical Hotbar and Arcane Spell Hotbar.
     /// Triggered exclusively by standard [Q] key.

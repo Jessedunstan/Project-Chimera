@@ -1,0 +1,7 @@
+{
+  "scenario_id": "44_dual_contour_smooth",
+  "title": "Dual Contouring Smooth Geometry Proving Ground",
+  "category": "Meshing & Geometry",
+  "description": "Smooth isosurface voxel extraction via Dual Contouring and Particle Swarm QEF optimization.",
+  "command": "Launch_DesignLab_Scenario_DualContour.bat"
+}

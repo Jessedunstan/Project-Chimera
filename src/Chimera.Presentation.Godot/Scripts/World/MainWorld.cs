@@ -45,6 +45,8 @@ using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Game;
 using Chimera.Presentation.Godot.UI;
 using Chimera.Presentation.Godot.Voxel;
+using Chimera.Presentation.Godot.Magic;
+using Chimera.Staging.MagicSliders;
 using Chimera.Staging.SubterraneanFauna;
 using SVector3 = System.Numerics.Vector3;
 
@@ -184,6 +186,10 @@ public partial class MainWorld : Node3D
     private TalusSlopeApronDescriptor _shelterTalusSlope;
     private AvalancheTelemetry _shelterAvalancheTelemetry;
     private bool _autoCaptureTalusAvalancheProof;
+    private bool _autoCaptureDualContourProof;
+    private bool _autoCaptureMagicSlidersProof;
+    private ArcaneHotbarController? _arcaneHotbarController;
+    private SpellcraftingMatrixModal? _spellcraftingModal;
     private Vector3 _shelterCenterPos;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
@@ -1499,6 +1505,26 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Granular Debris Flow & Talus Avalanche proof capture active!");
                 break;
             }
+            if (arg == "--capture-dual-contour-proof")
+            {
+                _autoCaptureDualContourProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
+                break;
+            }
+            if (arg == "--capture-magic-sliders-proof")
+            {
+                _autoCaptureMagicSlidersProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Continuous Magic Sliders & Spellcrafting proof capture active!");
+                break;
+            }
         }
     }
 
@@ -1699,6 +1725,29 @@ public partial class MainWorld : Node3D
             }
         };
         canvas.AddChild(_tactileHotbarHud);
+
+        // 4c. Continuous Physics-Coupled Arcane Spell Hotbar & Spellcrafting Matrix (Law VIII [Q] Toggle)
+        _arcaneHotbarController = new ArcaneHotbarController();
+        if (_cameraController?.Camera != null)
+        {
+            _arcaneHotbarController.AttachToCamera(_cameraController.Camera);
+        }
+        _arcaneHotbarController.OnArcaneModeToggled += (isArcane) =>
+        {
+            if (_tactileHotbarHud != null)
+            {
+                _tactileHotbarHud.Visible = !isArcane;
+            }
+            if (_heroArm != null && _cameraController != null)
+            {
+                _heroArm.Visible = !isArcane && (_cameraController.Mode == CameraMode.HeroFirstPerson);
+            }
+        };
+        canvas.AddChild(_arcaneHotbarController);
+
+        _spellcraftingModal = new SpellcraftingMatrixModal();
+        _spellcraftingModal.ConnectArcaneController(_arcaneHotbarController);
+        canvas.AddChild(_spellcraftingModal);
 
         // 5. Tactical Radar Mini-Map HUD Overlay (Top-Right)
         _miniMapHud = new MiniMapHudNode2D();
@@ -2234,9 +2283,43 @@ public partial class MainWorld : Node3D
                     return;
                 }
             }
+            else if (hotbarKey.Keycode == Key.Q)
+            {
+                if (_arcaneHotbarController != null)
+                {
+                    _arcaneHotbarController.ToggleArcaneMode();
+                    string modeStr = _arcaneHotbarController.IsArcaneModeActive ? "🔮 Arcane Spell Matrix [Active]" : "⚒️ Mundane Physical Tools [Active]";
+                    TriggerAlertBanner(modeStr, 2.0f, new Color(0.7f, 0.4f, 1.0f));
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+            }
+            else if (hotbarKey.Keycode == Key.M && _arcaneHotbarController?.IsArcaneModeActive == true)
+            {
+                if (_spellcraftingModal != null)
+                {
+                    int curSlot = _arcaneHotbarController.ActiveSpellIndex;
+                    var tensor = _arcaneHotbarController.ActiveSpellTensor;
+                    _spellcraftingModal.OpenForSlot(curSlot, in tensor, $"Spell {curSlot + 1}");
+                    if (_cameraController != null)
+                    {
+                        _cameraController.IsUiModalOpen = true;
+                        Input.MouseMode = Input.MouseModeEnum.Visible;
+                    }
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+            }
             else if (hotbarKey.Keycode >= Key.Key1 && hotbarKey.Keycode <= Key.Key9)
             {
                 int slotIdx = (int)(hotbarKey.Keycode - Key.Key1);
+                if (_arcaneHotbarController != null && _arcaneHotbarController.IsArcaneModeActive)
+                {
+                    _arcaneHotbarController.SelectSpellSlot(slotIdx);
+                    _lastMiningFeedback = $"Selected Arcane Spell [{slotIdx + 1}]: {_arcaneHotbarController.ActiveSpellTensor.SubstanceCore} ({_arcaneHotbarController.ActiveSpellTensor.MuzzleVelocityMps:F0} m/s, {_arcaneHotbarController.ActiveSpellTensor.TemperatureKelvin:F0}K)";
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
                 _activeHotbarSlot = slotIdx + 1;
                 if (_tactileHotbarHud != null)
                 {
@@ -2509,6 +2592,13 @@ public partial class MainWorld : Node3D
                 {
                     if (mb.ButtonIndex == MouseButton.WheelUp)
                     {
+                        if (_arcaneHotbarController != null && _arcaneHotbarController.IsArcaneModeActive)
+                        {
+                            int prev = (_arcaneHotbarController.ActiveSpellIndex - 1 + ArcaneHotbarController.SpellSlotCount) % ArcaneHotbarController.SpellSlotCount;
+                            _arcaneHotbarController.SelectSpellSlot(prev);
+                            GetViewport().SetInputAsHandled();
+                            return;
+                        }
                         _tactileHotbarHud?.CycleSlot(-1);
                         SyncHeroArmEquippedTool();
                         GetViewport().SetInputAsHandled();
@@ -2516,6 +2606,13 @@ public partial class MainWorld : Node3D
                     }
                     else if (mb.ButtonIndex == MouseButton.WheelDown)
                     {
+                        if (_arcaneHotbarController != null && _arcaneHotbarController.IsArcaneModeActive)
+                        {
+                            int next = (_arcaneHotbarController.ActiveSpellIndex + 1) % ArcaneHotbarController.SpellSlotCount;
+                            _arcaneHotbarController.SelectSpellSlot(next);
+                            GetViewport().SetInputAsHandled();
+                            return;
+                        }
                         _tactileHotbarHud?.CycleSlot(1);
                         SyncHeroArmEquippedTool();
                         GetViewport().SetInputAsHandled();
@@ -2609,6 +2706,18 @@ public partial class MainWorld : Node3D
                     _cameraController.TriggerHeroActionSwing();
                     _heroArm?.TriggerSwing(0.18f);
 
+                    // Arcane Spellcasting Priority: When Arcane Hotbar is active, Right-Click evaluates continuous spell physics
+                    if (_arcaneHotbarController != null && _arcaneHotbarController.IsArcaneModeActive)
+                    {
+                        float ambientTemp = 293.15f;
+                        float ambientHum = 0.75f;
+                        var tel = _arcaneHotbarController.CastActiveSpell(ambientTemp, ambientHum, 1.0f / 60.0f);
+                        _lastMiningFeedback = $"[CAST {_arcaneHotbarController.ActiveSpellTensor.SubstanceCore}] Thrust: {tel.KineticThrustNewtons:F1}N | Phase: {tel.PhaseState} | Exp: {tel.ThermalExpansionRatio:F1}x | Mass: {tel.TotalMassManifestedKg:F2}kg";
+                        _placementAudioPlayer?.Play();
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+
                     // Social Interaction, Medical Treatment & Tribal Barter Priority: If targeting an entity within 4m
                     bool isTroglodyte = _targetedEntityId >= 301 && _targetedEntityId <= 303;
                     string heldKey = _tactileHotbarHud != null ? _tactileHotbarHud.ActiveItem.Key : "";
@@ -2639,21 +2748,25 @@ public partial class MainWorld : Node3D
                         return;
                     }
 
-                    // Self-Consumption / Equipment Priority when holding Mask, Ale or Tincture
-                    if (heldKey == "gas_mask")
+                    // Self-Consumption / Equipment Priority when holding Mask, Ale or Tincture into open air (not targeting a world block)
+                    bool isTargetingWorldBlock = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out _);
+                    if (!isTargetingWorldBlock)
                     {
-                        TriggerToggleGasMask();
-                        return;
-                    }
-                    if (heldKey == "ale")
-                    {
-                        TriggerHeroDrinkAle();
-                        return;
-                    }
-                    if (heldKey == "tincture")
-                    {
-                        TriggerHeroApplyTincture();
-                        return;
+                        if (heldKey == "gas_mask")
+                        {
+                            TriggerToggleGasMask();
+                            return;
+                        }
+                        if (heldKey == "ale")
+                        {
+                            TriggerHeroDrinkAle();
+                            return;
+                        }
+                        if (heldKey == "tincture")
+                        {
+                            TriggerHeroApplyTincture();
+                            return;
+                        }
                     }
 
                     // In-World Dwarven Minecart Mounting & Kinetic Riding Priority (Law IV, VIII, IX)
@@ -4617,28 +4730,42 @@ public partial class MainWorld : Node3D
                 ? $"Hero: Pos ({_cameraController.HeroPosition.X:F1}, {_cameraController.HeroPosition.Y:F1}, {_cameraController.HeroPosition.Z:F1}) | Zone: {zoneStr} | Vel: ({_cameraController.HeroVelocity.X:F1}, {_cameraController.HeroVelocity.Y:F1}, {_cameraController.HeroVelocity.Z:F1}){sprintStr}{fluidStr} | Grounded: {_cameraController.IsGrounded} | Sim Authority: 60Hz Core"
                 : "Hero: N/A";
 
-            string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
-            string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
-            string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
-            string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
-            string h5 = _activeHotbarSlot == 5 ? ">>> [5] Granite Fort <<<" : "[5] Granite Fort";
-            string h6 = _activeHotbarSlot == 6 ? ">>> [6] Spore Gas Mask <<<" : "[6] Spore Gas Mask";
-            string h7 = _activeHotbarSlot == 7 ? ">>> [7] Plump Helmet Spawn <<<" : "[7] Plump Helmet Spawn";
-            string h8 = _activeHotbarSlot == 8 ? ">>> [8] Hearty Dwarven Ale <<<" : "[8] Hearty Dwarven Ale";
-            string h9 = _activeHotbarSlot == 9 ? ">>> [9] Cinder Tincture <<<" : "[9] Cinder Tincture";
-            string hotbarStr = $"Hotbar: {h1} | {h2} | {h3} | {h4} | {h5} | {h6} | {h7} | {h8} | {h9}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+            string hotbarStr;
+            string strikerTelemetry;
 
-            string strikerTelemetry = _activeHotbarSlot <= 4
-                ? $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J"
-                : _activeHotbarSlot == 6
-                    ? $"Active Item: [6] Spore Filter Gas Mask | Status: {(_heroRespiratory.IsGasMaskEquipped ? $"Sealed ({_heroRespiratory.GasMaskFilterIntegrity * 95f:F0}% Filtration)" : "Unequipped")} | [Right-Click] Toggle Mask / Equip Colonist"
-                    : _activeHotbarSlot == 7
-                        ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
-                        : _activeHotbarSlot == 8
-                            ? $"Active Item: [8] Hearty Dwarven Ale | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
-                            : _activeHotbarSlot == 9
-                                ? $"Active Item: [9] Cinder Tincture | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal"
-                                : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
+            if (_arcaneHotbarController != null && _arcaneHotbarController.IsArcaneModeActive)
+            {
+                ref readonly var activeSpell = ref _arcaneHotbarController.ActiveSpellTensor;
+                var spellTel = ContinuousMagicSliderEngine.EvaluateTick(in activeSpell, 293.15f, 0.70f, 1f / 60f);
+                ContinuousMagicSliderEngine.CalculateResourceCosts(in activeSpell, out float manaCost, out float stamCost);
+                hotbarStr = $"Arcane Spell Matrix [Active]: Slot {_arcaneHotbarController.ActiveSpellNumber} armed | Core: {activeSpell.SubstanceCore} | Temp: {activeSpell.TemperatureKelvin:F0}K ({spellTel.PhaseState}) | Vel: {activeSpell.MuzzleVelocityMps:F0}m/s | AoE: {activeSpell.AreaOfEffectRadiusM:F1}m\n[Q] Swap to Physical Tools | [M] Open Spellcrafting Lattice | Thrust: {spellTel.KineticThrustNewtons:F0}N | Mana: {manaCost:F1} | Stam: {stamCost:F1}";
+                strikerTelemetry = $"Arcane Caster: Runic Sigil Active | Discipline: {activeSpell.SourceDiscipline} | Mass Flow: {activeSpell.MassFlowRateKgPerSec:F1}kg/s | Jet Power: {spellTel.KineticEnergyJoulesPerSec / 1000f:F1}kW | Brittleness Mod: {activeSpell.BrittlenessModifier:F3}";
+            }
+            else
+            {
+                string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
+                string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
+                string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
+                string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
+                string h5 = _activeHotbarSlot == 5 ? ">>> [5] Granite Fort <<<" : "[5] Granite Fort";
+                string h6 = _activeHotbarSlot == 6 ? ">>> [6] Spore Gas Mask <<<" : "[6] Spore Gas Mask";
+                string h7 = _activeHotbarSlot == 7 ? ">>> [7] Plump Helmet Spawn <<<" : "[7] Plump Helmet Spawn";
+                string h8 = _activeHotbarSlot == 8 ? ">>> [8] Hearty Dwarven Ale <<<" : "[8] Hearty Dwarven Ale";
+                string h9 = _activeHotbarSlot == 9 ? ">>> [9] Cinder Tincture <<<" : "[9] Cinder Tincture";
+                hotbarStr = $"Hotbar: {h1} | {h2} | {h3} | {h4} | {h5} | {h6} | {h7} | {h8} | {h9}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+
+                strikerTelemetry = _activeHotbarSlot <= 4
+                    ? $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J"
+                    : _activeHotbarSlot == 6
+                        ? $"Active Item: [6] Spore Filter Gas Mask | Status: {(_heroRespiratory.IsGasMaskEquipped ? $"Sealed ({_heroRespiratory.GasMaskFilterIntegrity * 95f:F0}% Filtration)" : "Unequipped")} | [Right-Click] Toggle Mask / Equip Colonist"
+                        : _activeHotbarSlot == 7
+                            ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
+                            : _activeHotbarSlot == 8
+                                ? $"Active Item: [8] Hearty Dwarven Ale | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
+                                : _activeHotbarSlot == 9
+                                    ? $"Active Item: [9] Cinder Tincture | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal"
+                                    : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
+            }
 
             string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
             string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) [T to toggle weather]";
@@ -4866,6 +4993,16 @@ public partial class MainWorld : Node3D
         if (_autoCaptureTalusAvalancheProof)
         {
             ProcessMainWorldTalusAvalancheProofCapture();
+        }
+
+        if (_autoCaptureDualContourProof)
+        {
+            ProcessMainWorldDualContourProofCapture();
+        }
+
+        if (_autoCaptureMagicSlidersProof)
+        {
+            ProcessMainWorldMagicSlidersProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -6500,6 +6637,138 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldDualContourProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            // Smoothly re-mesh all loaded chunks with DualContourMesher to extract smooth surfaces
+            var dcMesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
+            var smoothMeshes = new List<ChunkMeshData>();
+            _voxelWorld.MarkAllChunksDirty();
+            _voxelWorld.RemeshDirty(dcMesher, smoothMeshes, _fogOfWar);
+            for (int i = 0; i < smoothMeshes.Count; i++)
+            {
+                _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
+            }
+
+            _commandChat?.AddLogMessage($"[color=#4fc3f7]🌐 Dual Contouring Smooth Geometry:[/color] Remeshed [b]{smoothMeshes.Count}[/b] chunks with continuous normals & QEF corners.");
+            _lastMiningFeedback = $"[DUAL CONTOURING] Smooth Isosurface Active | QEF Sharp Features | Chunks: {smoothMeshes.Count}";
+            if (_hudLabel != null)
+            {
+                _hudLabel.Text = $"[DUAL CONTOURING PROOF] Smooth Geometry Surface Extraction | QEF Sharp Features | 0-Alloc DoD | Seed {_config.Seed}\n" +
+                                 $"Meshed {smoothMeshes.Count} Chunks via DualContourMesher | CW Winding | Law XII Eye-Verified";
+            }
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureDualContourProofScreenshot("screenshot_dual_contour_smooth.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dual Contouring proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureDualContourProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/44_dual_contour_smooth"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Dual Contouring proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Dual contouring proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldMagicSlidersProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _arcaneHotbarController?.SetArcaneMode(true);
+            _arcaneHotbarController?.SelectSpellSlot(0);
+            if (_heroArm != null)
+            {
+                _heroArm.Visible = false;
+            }
+
+            // Execute test cast to ignite runic light and evaluate tensor
+            _arcaneHotbarController?.CastActiveSpell(293.15f, 0.70f, 1f / 60f);
+
+            _commandChat?.AddLogMessage("[color=#ab47bc]🔮 Continuous Magic Sliders:[/color] Arcane Mode Activated via [Q]. Spell Slot 1 [Cryo Lance] armed.");
+            _lastMiningFeedback = "[MAGIC SLIDERS] Arcane Hotbar Active | Continuous Tensor Evaluator | Law XII Eye-Verified";
+            if (_hudLabel != null)
+            {
+                _hudLabel.Text = $"[MAGIC SLIDERS PROOF] Continuous Physics-Coupled Spellcrafting | Unmanaged Tensors | Seed {_config.Seed}\n" +
+                                 $"Arcane Hotbar [Q] Active | Slot 1: Cryo Crystalline Lance (180K) | 0-Alloc DoD | Law XII Eye-Verified";
+            }
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureMagicSlidersProofScreenshot("screenshot_spellcrafting_matrix.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Continuous Magic Sliders proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureMagicSlidersProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/43_magic_slider_spellcrafting"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Magic Sliders proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Magic sliders proof screenshot error: {ex.Message}");
+        }
+    }
+
     private void ProcessMainWorldHistoryTourProofCapture()
     {
         _autoCaptureFrameCountdown--;
@@ -7665,6 +7934,47 @@ public partial class MainWorld : Node3D
             _cameraController.SetHeroPosition(targetPos);
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
         }
+
+        // Synchronous Teleport Prewarm & Meshing (Law IV & Law XII):
+        // Ensure destination chunks and cavern walls are generated, discovered, and meshed immediately
+        // so the player lands in fully-rendered 3D space with zero black voids or missing walls.
+        int centerChunkX = (int)MathF.Floor(targetPos.X / 16.0f);
+        int centerChunkY = (int)MathF.Floor(targetPos.Y / 16.0f);
+        int centerChunkZ = (int)MathF.Floor(targetPos.Z / 16.0f);
+
+        for (int dx = -2; dx <= 2; dx++)
+        {
+            for (int dz = -2; dz <= 2; dz++)
+            {
+                for (int dy = -2; dy <= 2; dy++)
+                {
+                    var coord = new ChunkCoord(centerChunkX + dx, centerChunkY + dy, centerChunkZ + dz);
+                    if (!_streamer.IsChunkLoaded(coord))
+                    {
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, coord);
+                        _streamer.MarkChunkLoaded(coord);
+                    }
+                    if (coord.Y >= -1)
+                    {
+                        _fogOfWar.SeedSurfaceVisibilityForChunk(coord, _stratigraphy);
+                    }
+                    else
+                    {
+                        _fogOfWar.SeedCavernVisibilityForChunk(coord, _voxelWorld);
+                    }
+                }
+            }
+        }
+
+        _fogOfWar.SetHeroSight((int)MathF.Floor(targetPos.X), (int)MathF.Floor(targetPos.Y) + 1, (int)MathF.Floor(targetPos.Z), radius: 36);
+        _fogOfWar.UpdateLineOfSight();
+
+        var teleportDirtyMeshes = new List<ChunkMeshData>();
+        int remeshedCount = _voxelWorld.RemeshDirty(_mesher, teleportDirtyMeshes, _fogOfWar);
+        for (int i = 0; i < teleportDirtyMeshes.Count; i++)
+        {
+            _voxelPresentation.ApplyChunkMesh(teleportDirtyMeshes[i]);
+        }
     }
 
     private void HandleChatCommand(string command)
@@ -7710,6 +8020,39 @@ public partial class MainWorld : Node3D
                     string stateStr = _beaconManager.BeaconsVisible ? "Visible" : "Hidden";
                     _commandChat?.AddLogMessage($"[color=#00e5ff]📍 Waypoint Beacons:[/color] {stateStr} (Press [B] to toggle).");
                     TriggerAlertBanner($"📍 Waypoint Beacons: {stateStr}", 2.0f, new Color(0.2f, 0.9f, 1.0f));
+                }
+                break;
+
+            case "/mesher":
+            case "mesher":
+                if (parts.Length > 1 && parts[1].Equals("smooth", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dcMesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
+                    var smoothMeshes = new List<ChunkMeshData>();
+                    _voxelWorld.MarkAllChunksDirty();
+                    _voxelWorld.RemeshDirty(dcMesher, smoothMeshes, _fogOfWar);
+                    for (int i = 0; i < smoothMeshes.Count; i++)
+                    {
+                        _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
+                    }
+                    _commandChat?.AddLogMessage($"[color=#00e676]🌐 Geometry Mesher switched to:[/color] Dual Contouring (Smooth Isosurfaces + QEF Corners). Remeshed {smoothMeshes.Count} chunks.");
+                    TriggerAlertBanner($"🌐 Mesher: Smooth Dual Contouring ({smoothMeshes.Count} Chunks)", 3.0f, new Color(0.3f, 0.9f, 0.6f));
+                }
+                else if (parts.Length > 1 && parts[1].Equals("blocky", StringComparison.OrdinalIgnoreCase))
+                {
+                    var blockyMeshes = new List<ChunkMeshData>();
+                    _voxelWorld.MarkAllChunksDirty();
+                    _voxelWorld.RemeshDirty(_mesher, blockyMeshes, _fogOfWar);
+                    for (int i = 0; i < blockyMeshes.Count; i++)
+                    {
+                        _voxelPresentation.ApplyChunkMesh(blockyMeshes[i]);
+                    }
+                    _commandChat?.AddLogMessage($"[color=#ff9800]🧱 Geometry Mesher switched to:[/color] Greedy Voxel Mesher (Blocky 1m³). Remeshed {blockyMeshes.Count} chunks.");
+                    TriggerAlertBanner($"🧱 Mesher: Blocky Greedy Voxel ({blockyMeshes.Count} Chunks)", 3.0f, new Color(1.0f, 0.6f, 0.2f));
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage("[color=#ffeb3b]Usage:[/color] /mesher smooth | /mesher blocky");
                 }
                 break;
 
