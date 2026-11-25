@@ -345,6 +345,11 @@ if /i "%KEY%"=="steam_vents" (
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-steam-vent-proof
     exit /b 0
 )
+if /i "%KEY%"=="cavern_acoustics" (
+    echo [Chimera] Booting Scenario 41: Subterranean Cavern Acoustics
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-acoustic-echo-proof
+    exit /b 0
+)
 
 :: Loud Failure: Never silently boot Scenario 01!
 echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")

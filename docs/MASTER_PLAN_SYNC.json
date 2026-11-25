@@ -29,10 +29,9 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Priority 9 (Scenario 39: Dwarven Gear Assemblies) & Priority 10 (Scenario 40: Geothermal Steam Vents) Completed & Verified. 834/834 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
-                                                        "currentFocus":  "Completed Priority 9 and Priority 10 autonomous sprints via chimera-do-all. Next: Priority 11 (Subterranean Acoustic Resonance & Seismic Cavern Echoes).",
+                                                        "lastActiveTurn":  "Priority 11 (Scenario 41: Cavern Acoustic Resonance) Completed & Verified. 839/839 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
+                                                        "currentFocus":  "Completed Priority 11 Sprint. Advancing to Priority 12: Granular Talus Debris Angle of Repose & Landslide Kinetics (Scenario 42).",
                                                         "immediateNextSteps":  [
-                                                                                   "Priority 11: Subterranean Acoustic Resonance & Seismic Cavern Echoes (Scenario 41)",
                                                                                    "Priority 12: Granular Talus Debris Angle of Repose & Landslide Kinetics (Scenario 42)"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"

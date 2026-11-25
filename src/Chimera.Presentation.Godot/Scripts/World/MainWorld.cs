@@ -9,6 +9,7 @@ using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.Ecology.Realization;
+using Chimera.Core.Macro.Acoustics;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Diplomacy;
@@ -83,6 +84,18 @@ public partial class MainWorld : Node3D
     private volatile int _streamingCenterChunkY = 3;
     private volatile int _streamingCenterChunkZ;
     private volatile int _loadedChunkCount;
+    private float _alertBannerTimer = 0f;
+
+    private void TriggerAlertBanner(string message, float durationSeconds, Color color)
+    {
+        if (_alertBanner != null)
+        {
+            _alertBanner.Visible = true;
+            _alertBanner.Text = message;
+            _alertBanner.AddThemeColorOverride("font_color", color);
+            _alertBannerTimer = durationSeconds;
+        }
+    }
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkCoord> _retiredChunkMeshes = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkMeshData> _completedChunkMeshes = new();
     private readonly struct SpeechBubbleEvent
@@ -165,6 +178,8 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureGearAssemblyProof;
     private GeothermalSteamVentState _shelterSteamVent;
     private bool _autoCaptureSteamVentProof;
+    private SubterraneanAcousticResonanceState _shelterAcoustics;
+    private bool _autoCaptureAcousticEchoProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -260,6 +275,9 @@ public partial class MainWorld : Node3D
     private HeroInventoryMenu _heroInventoryMenu = null!;
     private ArchitectMenu _architectMenu = null!;
     private MinecraftCommandChat _commandChat = null!;
+    private ScenarioNavigatorModal _scenarioNavigator = null!;
+    private Button _scenarioNavButton = null!;
+    private Label _landmarkCompassLabel = null!;
     private MaterialId _creativeEquippedMaterial = MaterialId.None;
 
     // Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
@@ -767,6 +785,15 @@ public partial class MainWorld : Node3D
             material: MaterialId.RockBasalt,
             connectTurbine: true);
         GeothermalSteamVentEngine.StepSteamKinetics(ref _shelterSteamVent, rechargePressureRateKPaPerSec: 60.0f);
+        _shelterAcoustics = SubterraneanAcousticResonanceEngine.CreateChamber(
+            new SVector3(shelterX, shelterY, shelterZ),
+            volumeM3: 1450.0f,
+            boundaryAreaM2: 820.0f,
+            nearestWallDistanceM: 22.0f,
+            throatAreaM2: 5.5f,
+            throatNeckLengthM: 3.5f,
+            rockMaterial: MaterialId.RockGranite);
+        SubterraneanAcousticResonanceEngine.StepAcousticKinetics(ref _shelterAcoustics, 78.0f);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1019,6 +1046,13 @@ public partial class MainWorld : Node3D
         // 6b. Minecraft-Style Command Chat (Law VIII)
         _commandChat = new MinecraftCommandChat { Name = "MinecraftCommandChat" };
         _commandChat.OnCommandExecuted += HandleChatCommand;
+        _commandChat.OnChatToggled += (isOpen) =>
+        {
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = isOpen || _isPaused;
+            }
+        };
         AddChild(_commandChat);
 
         // 7. Initialize Narrative Director Event Sink & Orchestrator
@@ -1333,6 +1367,16 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Geothermal Steam Vent & Turbine Power proof capture active!");
                 break;
             }
+            if (arg == "--capture-acoustic-echo-proof")
+            {
+                _autoCaptureAcousticEchoProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Subterranean Acoustic Resonance & Echo proof capture active!");
+                break;
+            }
         }
     }
 
@@ -1431,10 +1475,39 @@ public partial class MainWorld : Node3D
     {
         var canvas = new CanvasLayer();
 
+        // 0. Proving Grounds Quick-Access Button [F4] (Top-Left)
+        _scenarioNavButton = new Button
+        {
+            Position = new Vector2(20, 20),
+            Text = " 🧭 Scenarios [F4] "
+        };
+        _scenarioNavButton.AddThemeFontSizeOverride("font_size", 12);
+        _scenarioNavButton.Pressed += () => _scenarioNavigator?.Toggle();
+        canvas.AddChild(_scenarioNavButton);
+
+        // 0b. Persistent Compass & Proximity Navigation Ribbon (Top-Center)
+        _landmarkCompassLabel = new Label
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0.0f,
+            AnchorBottom = 0.0f,
+            OffsetLeft = -450,
+            OffsetRight = 450,
+            OffsetTop = 16,
+            OffsetBottom = 44,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visible = true
+        };
+        _landmarkCompassLabel.AddThemeFontSizeOverride("font_size", 12);
+        _landmarkCompassLabel.AddThemeColorOverride("font_color", new Color(0.85f, 0.92f, 1.0f, 0.95f));
+        canvas.AddChild(_landmarkCompassLabel);
+
         // 1. Diagnostic F3 Overlay (hidden by default like Minecraft)
         _hudLabel = new Label
         {
-            Position = new Vector2(20, 20),
+            Position = new Vector2(20, 56),
             Text = "Project Chimera Voxel Engine",
             Visible = false
         };
@@ -1445,7 +1518,7 @@ public partial class MainWorld : Node3D
         // 2. Tactical Emergency Alert Banner (Top-Center)
         _alertBanner = new Label
         {
-            Position = new Vector2(240, 20),
+            Position = new Vector2(240, 48),
             Size = new Vector2(800, 32),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1525,6 +1598,23 @@ public partial class MainWorld : Node3D
             _placementAudioPlayer?.Play();
         };
         canvas.AddChild(_containerStorageMenu);
+
+        // 7. Visual Scenario Navigator Modal [F4]
+        _scenarioNavigator = new ScenarioNavigatorModal();
+        _scenarioNavigator.OnScenarioTeleportRequested += (pos, title) =>
+        {
+            TeleportHero(pos);
+            TriggerAlertBanner($"★ Teleported to {title} ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
+            _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {title} at ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0}).[/color]");
+        };
+        _scenarioNavigator.OnModalToggled += (isOpen) =>
+        {
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = isOpen || _isPaused;
+            }
+        };
+        canvas.AddChild(_scenarioNavigator);
 
         AddChild(canvas);
     }
@@ -1856,6 +1946,20 @@ public partial class MainWorld : Node3D
         {
             if (modalKey.Keycode == Key.Escape || modalKey.Keycode == Key.E)
             {
+                if (_scenarioNavigator != null && _scenarioNavigator.IsOpen)
+                {
+                    _scenarioNavigator.Close();
+                    if (_cameraController != null)
+                    {
+                        _cameraController.IsUiModalOpen = _isPaused;
+                        if (_cameraController.Mode != CameraMode.CommanderOrbit)
+                        {
+                            Input.MouseMode = Input.MouseModeEnum.Captured;
+                        }
+                    }
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
                 if (_creativeMenu != null && _creativeMenu.IsOpen)
                 {
                     _creativeMenu.Close();
@@ -1898,6 +2002,14 @@ public partial class MainWorld : Node3D
         if (_isPaused)
         {
             return; // Inhibit game interactions while paused
+        }
+
+        // 0a-2. Visual Scenario Navigator Modal Toggle [F4]
+        if (@event is InputEventKey f4Key && f4Key.Pressed && !f4Key.Echo && f4Key.Keycode == Key.F4)
+        {
+            _scenarioNavigator?.Toggle();
+            GetViewport().SetInputAsHandled();
+            return;
         }
 
         // 0b. Universal Dwarf Fortress Z-Level Slicing (Ctrl+Wheel, PageUp/Down, Q/E in Commander, Ctrl+Q/E in Hero)
@@ -3974,7 +4086,15 @@ public partial class MainWorld : Node3D
                     _alertBanner.AddThemeColorOverride("font_color", new Color(0.2f, 0.85f, 0.95f));
                     break;
                 default:
-                    _alertBanner.Visible = false;
+                    if (_alertBannerTimer > 0f)
+                    {
+                        _alertBannerTimer -= (float)delta;
+                        _alertBanner.Visible = true;
+                    }
+                    else
+                    {
+                        _alertBanner.Visible = false;
+                    }
                     break;
             }
         }
@@ -4193,6 +4313,7 @@ public partial class MainWorld : Node3D
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
                 $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
+                $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4206,6 +4327,17 @@ public partial class MainWorld : Node3D
                 $"Actions: [Esc] Pause Menu | [F3] Toggle Diagnostics | [1-8] Hotbar | [Right-Click Anvil/Grindstone] Maintenance | [T / /] Command Chat | [Left-Click] Strike/Mine | [Right-Click] Place/Plant Seed\n" +
                 $"Commander: WASD Pan | Q/E or Ctrl+Wheel Z-Slice | Scroll Zoom | Right-Drag Orbit\n" +
                 $"Hero: Mouse Look | WASD Move | Space Jump | Shift Sprint (60Hz Swept AABB Physics)";
+        }
+
+        if (_landmarkCompassLabel != null && _cameraController != null)
+        {
+            Vector3 heroPos = _cameraController.HeroPosition;
+            float distDam = heroPos.DistanceTo(new Vector3(466, 59, -356));
+            float distTalus = heroPos.DistanceTo(new Vector3(482, 60, -330));
+            float distShelter = heroPos.DistanceTo(new Vector3(476, 60, -339));
+            float distForge = heroPos.DistanceTo(new Vector3(475, 60, -340));
+            float distShaft = heroPos.DistanceTo(new Vector3(470, 40, -345));
+            _landmarkCompassLabel.Text = $"🧭 Pos: ({heroPos.X:F0}, {heroPos.Y:F0}, {heroPos.Z:F0}) | 🏠 Shelter: {distShelter:F0}m | 🌊 Dam: {distDam:F0}m | 🏔️ Talus: {distTalus:F0}m | ⚒️ Forge: {distForge:F0}m | 🕳️ Shaft: {distShaft:F0}m | [F4] Scenarios";
         }
 
         if (_cameraController != null && _miniMapHud != null)
@@ -4372,6 +4504,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureSteamVentProof)
         {
             ProcessMainWorldSteamVentProofCapture();
+        }
+
+        if (_autoCaptureAcousticEchoProof)
+        {
+            ProcessMainWorldAcousticEchoProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5871,6 +6008,77 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldAcousticEchoProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var cavernPos = new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y, _shelterAcoustics.ChamberCenter.Z);
+                var focusTarget = cavernPos + new Vector3(0.0f, 1.2f, 0.0f);
+                var camPos = cavernPos + new Vector3(2.5f, 1.8f, -3.0f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#b39ddb]🔊 Subterranean Cavern Acoustics:[/color] Volume: [b]{_shelterAcoustics.ChamberVolumeM3:F0} m³[/b] | Sabine RT60: [b]{_shelterAcoustics.ReverberationTimeRt60Sec:F1} s[/b]");
+            _commandChat?.AddLogMessage($"[color=#9575cd]Seismic Echo & Cavity Resonance:[/color] Helmholtz: [b]{_shelterAcoustics.HelmholtzResonanceHz:F1} Hz[/b] | Echo Round-Trip: [b]{_shelterAcoustics.EchoDelayMs:F0} ms[/b] (Nearest Wall: [b]{_shelterAcoustics.NearestBoundaryDistanceM:F0} m[/b])");
+            _lastMiningFeedback = $"[CAVERN ACOUSTICS] RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo: {_shelterAcoustics.EchoDelayMs:F0} ms | Status: {(_shelterAcoustics.IsActive ? "RESONATING" : "QUIET")}";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureAcousticEchoProofScreenshot("screenshot_cavern_acoustics.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Subterranean Cavern Acoustics proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureAcousticEchoProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/41_cavern_acoustic_resonance"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Cavern Acoustics proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Cavern acoustics proof screenshot error: {ex.Message}");
+        }
+    }
+
     private void ProcessMainWorldHistoryTourProofCapture()
     {
         _autoCaptureFrameCountdown--;
@@ -7216,34 +7424,19 @@ public partial class MainWorld : Node3D
                     if (spawn.HasValue)
                     {
                         TeleportHero(spawn.Value);
+                        TriggerAlertBanner($"★ Teleported to {target.ToUpperInvariant()} ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
                         _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground:[/color] Teleported to [b]{target}[/b] at ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0}).");
                     }
                     else
                     {
-                        _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown test scenario '{target}'.[/color] Available: /test dam | flora | debris | troglodytes | forge | brewery | crate | sunken_sea | trade_depot | magma | crossbow | drainage | shaft | psychology | hoist | spore | spire | spawn");
+                        _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown test scenario '{target}'.[/color] Opening Visual Scenario Navigator [F4]...");
+                        _scenarioNavigator?.Open();
                     }
                 }
                 else
                 {
-                    _commandChat?.AddLogMessage("[color=#00e5ff]★ In-World Proving Ground Directory (Seed 3249654f4f44954):[/color]");
-                    _commandChat?.AddLogMessage("  • /test dam — Sluice Dam & Hydrostatic Breach (466, 59, -356)");
-                    _commandChat?.AddLogMessage("  • /test flora — Subterranean Flora & Plump Helmet Farm (478, 20, -345)");
-                    _commandChat?.AddLogMessage("  • /test debris — Granular Talus Slope & Cave-In Scanner (482, 60, -330)");
-                    _commandChat?.AddLogMessage("  • /test troglodytes — Troglodyte Cavern Outpost (470, 25, -345)");
-                    _commandChat?.AddLogMessage("  • /test forge — In-World Dwarven Forge & Anvil (475, 60, -340)");
-                    _commandChat?.AddLogMessage("  • /test brewery — Runic Alembic Still & Brewery (478, 60, -344)");
-                    _commandChat?.AddLogMessage("  • /test crate — Colony Oak Storage Crate & Transfer (476, 61, -339)");
-                    _commandChat?.AddLogMessage("  • /test sunken_sea — Cavern 2 Sunken Sea Hydraulic Flow (470, -18, -345)");
-                    _commandChat?.AddLogMessage("  • /test trade_depot — Surface Colony Dwarven Trade Depot (485, 61, -340)");
-                    _commandChat?.AddLogMessage("  • /test magma — Cavern 3 Adamantine Caldera (470, -48, -345)");
-                    _commandChat?.AddLogMessage("  • /test crossbow — Hunting Crossbow & Ballistic Range (468, 60, -335)");
-                    _commandChat?.AddLogMessage("  • /test drainage — Siphon Air-Trap & Aquifer Drainage (465, 58, -358)");
-                    _commandChat?.AddLogMessage("  • /test shaft — Multi-Level Vertical Shaft Portal (470, 40, -345)");
-                    _commandChat?.AddLogMessage("  • /test psychology — Colonist 3D Thought Bubbles (472, 61, -343)");
-                    _commandChat?.AddLogMessage("  • /test hoist — Minecart Cable Hoist & Winch (473, 60, -338)");
-                    _commandChat?.AddLogMessage("  • /test spore — Fungal Spore Bioluminescence Grotto (471, 22, -346)");
-                    _commandChat?.AddLogMessage("  • /test spire — Necromancer Spire Battlements (470, 82, -345)");
-                    _commandChat?.AddLogMessage("  • /test spawn — Surface Colony Spawn (470, 60, -345)");
+                    _scenarioNavigator?.Open();
+                    _commandChat?.AddLogMessage("[color=#00e5ff]★ Opening Visual Scenario Navigator [F4]... Click any card to teleport directly![/color]");
                 }
                 break;
 

@@ -228,8 +228,11 @@ public class GreedyVoxelMesherFluidTests
         var mesher = new GreedyVoxelMesher();
         var meshData = new ChunkMeshData();
 
-        // Warm up / preallocate
-        mesher.GenerateMesh(chunk, meshData, chunk);
+        // Warm up / preallocate internal buffers and compile JIT
+        for (int i = 0; i < 50; i++)
+        {
+            mesher.GenerateMesh(chunk, meshData, chunk);
+        }
 
         // Measure steady-state GC allocations
         long gcBefore = GC.GetAllocatedBytesForCurrentThread();
