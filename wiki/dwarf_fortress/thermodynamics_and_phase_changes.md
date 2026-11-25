@@ -91,3 +91,17 @@ stateDiagram-v2
 - `GeothermalGradientSliderId` ($259$): Scales geothermal temperature gradient from $0.5\times$ to $2.0\times$.
 - `AtmosphericConductionSliderId` ($264$): Adjusts speed of ambient air heat dissipation ($0.2\times$ to $2.2\times$).
 - `FireSpreadRateSliderId`: Governs thermal radiant ignition probability.
+
+---
+
+## 6. Deep Cavern Geothermal Steam Vent Kinetics & Turbine Power (Scenario 40)
+
+Located in [`src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs`](../../src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs):
+- **Choked Supersonic Nozzle Flow:** Models choked thermodynamic steam expansion across volcanic rock nozzles:
+  $$v_{\text{jet}} = \sqrt{\frac{2 \gamma}{\gamma - 1} R T_0 \left(1 - \left(\frac{P_a}{P_0}\right)^{\frac{\gamma-1}{\gamma}}\right)}$$
+  Reaching choked supersonic jet velocities ($v_{\text{jet}} \approx 543\text{ m/s}$) when pressure exceeds the critical pressure ratio ($P_{\text{chamber}} > 1.89 \cdot P_{\text{ambient}}$).
+- **Automatic Pop-Action Pressure Relief Valve:** Safety valve automatically trips open at $2,000\text{ kPa}$ chamber pressure, venting excess steam to prevent catastrophic geothermal cavern wall rupture.
+- **Impulse Steam Turbine Power Conversion:**
+  $$P_{\text{shaft}} = \dot{m} \cdot v_{\text{jet}} \cdot u_{\text{blade}} \cdot (1 - \cos\beta) \cdot \eta_{\text{turbine}}$$
+  Generating continuous mechanical power ($1,897.6\text{ kW}$ at $1,728\text{ RPM}$) injected directly into Dwarven machine power grids.
+- **Zero-Allocation Blittable Struct:** State is stored in an unmanaged 44-byte struct (`GeothermalSteamVentState`, Pack = 4) with zero steady-state GC allocations across 60Hz discrete ticks.

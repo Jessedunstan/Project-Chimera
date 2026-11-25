@@ -91,3 +91,23 @@ At the deepest layer of the world lies the ultimate reward and greatest danger o
 - `MineralVeinAbundanceSliderId` ($261$): Scales frequency and thickness of ore veins ($0\times$ to $2.5\times$).
 - `CavernFrequencySliderId` ($262$): Adjusts subterranean void volume and open cavern heights ($0.2\times$ to $2.0\times$).
 - `TectonicActivitySliderId` ($257$): Increases volcanic extrusion and fault-line fracturing.
+
+---
+
+## 6. Subterranean Acoustic Resonance & Seismic Cavern Echoes (Scenario 41)
+
+Located in [`src/Chimera.Core/Macro/Acoustics/SubterraneanAcousticResonanceEngine.cs`](../../src/Chimera.Core/Macro/Acoustics/SubterraneanAcousticResonanceEngine.cs):
+- **Sabine Reverberation Equation (RT60):** Models the duration required for reflected acoustic sound energy to decay by $60\text{ dB}$:
+  $$\text{RT60} = \frac{0.161 \cdot V}{A \cdot \alpha}$$
+  Where $V$ is cavern chamber air volume ($\text{m}^3$), $A$ is boundary wall surface area ($\text{m}^2$), and $\alpha$ is rock acoustic absorption.
+- **Rock Acoustic Absorption Coefficients:**
+  - **Granite:** $\alpha = 0.015$ (highly reflective stone).
+  - **Basalt:** $\alpha = 0.020$.
+  - **Limestone:** $\alpha = 0.025$.
+  - **Porous Soil/Clay:** $\alpha = 0.080$.
+- **Helmholtz Cavern Resonator Frequency:** Natural cavity acoustic resonance is derived continuously from throat geometry:
+  $$f_H = \frac{c}{2\pi} \sqrt{\frac{A_{\text{throat}}}{V \cdot L_{\text{neck}}}}$$
+  Where $c = 343\text{ m/s}$ is the speed of sound in subterranean air.
+- **Seismic Round-Trip Echo Delay:**
+  $$t_{\text{echo}} = \frac{2 \cdot d_{\text{wall}}}{c} \times 1000\text{ ms}$$
+- **Zero-Allocation Blittable Struct:** State is tracked in an unmanaged 44-byte struct (`SubterraneanAcousticResonanceState`, Pack = 4) with 0-byte steady-state GC allocation across 60Hz discrete ticks.

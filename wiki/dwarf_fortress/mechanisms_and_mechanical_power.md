@@ -71,3 +71,19 @@ The Dwarf Fortress **Screw Pump** is an Archimedes screw capable of lifting flui
 - `MechanicalFrictionSliderId` ($269$): Scales axle and gear power transmission drag ($0.2\times$ to $2.5\times$).
 - `FluidPumpCapacitySliderId` ($270$): Modulates volumetric throughput per stroke ($0.5\times$ to $2.0\times$).
 - `MachineFailureThresholdSliderId`: Tunes overload stall tolerance.
+
+---
+
+## 6. Dwarven Mechanical Gear Assemblies & Axle Torque Transmission (Scenario 39)
+
+Located in [`src/Chimera.Core/Macro/Mechanisms/DwarvenGearAssemblyEngine.cs`](../../src/Chimera.Core/Macro/Mechanisms/DwarvenGearAssemblyEngine.cs):
+- **Involute Gear Ratio Kinetics:** Evaluates mechanical advantage and reduction ratios ($R = \frac{N_2}{N_1}$) across discrete 60Hz micro-ticks. Output RPM and torque follow:
+  $$\text{OutputRpm} = \frac{\text{InputRpm}}{R}, \quad \text{OutputTorque} = \text{InputTorque} \cdot R \cdot \eta_{\text{mesh}}$$
+  Where $\eta_{\text{mesh}} = 0.98$ for precision lubricated brass gear teeth.
+- **Tooth Friction & Frictional Heat Loss:** Mechanical power dissipation into heat is continuously computed:
+  $$P_{\text{in}} = \tau_{\text{in}} \cdot \omega_{\text{in}}, \quad P_{\text{loss}} = P_{\text{in}} \cdot (1 - \eta_{\text{mesh}})$$
+- **Axle Torsional Shear Stress Limits:** Solid drive shafts experience torsional shear stress evaluated continuously:
+  $$\tau_{\text{stress}} = \frac{16 \cdot T_{\text{out}}}{\pi d^3}$$
+  Where $d$ is output axle diameter (e.g. $0.05\text{ m}$ = $50\text{ mm}$). Evaluated against material shear yield thresholds ($120\text{ MPa}$ for cast bronze, $210\text{ MPa}$ for forged iron) via safety factor $S_f = \frac{\tau_{\text{yield}}}{\tau_{\text{stress}}}$.
+- **Mechanical Clutch Dog Isolation (`ToggleClutch`):** Toggling the dog clutch physically disengages downstream power, dropping output speed, torque, and stress to zero ($0\text{ RPM}$, $0\text{ N m}$).
+- **Zero-Allocation Blittable Struct:** State is stored in an unmanaged 52-byte struct (`DwarvenGearAssemblyState`, Pack = 4) with 0-byte steady-state GC allocation across inner loops.

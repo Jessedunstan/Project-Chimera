@@ -1732,4 +1732,41 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), sc + " README missing");
         }
     }
+
+    [Fact]
+    public void Architecture_Scenario39_MustHaveWikiAndDossierCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string mech = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "mechanisms_and_mechanical_power.md"));
+        Assert.Contains("DwarvenGearAssemblyEngine.cs", mech);
+
+        string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Dwarven Mechanical Gear Assemblies", matrix);
+
+        string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "39_dwarven_gear_assemblies");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), "39_dwarven_gear_assemblies README missing");
+    }
+
+    [Fact]
+    public void Architecture_Scenarios40And41_MustHaveWikiAndPresentationCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string thermo = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "thermodynamics_and_phase_changes.md"));
+        Assert.Contains("GeothermalSteamVentEngine.cs", thermo);
+
+        string acoustics = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "stratigraphy_caverns_and_mineralogy.md"));
+        Assert.Contains("SubterraneanAcousticResonanceEngine.cs", acoustics);
+
+        string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Geothermal Steam Vent", matrix);
+        Assert.Contains("Subterranean Acoustic Resonance", matrix);
+    }
 }
