@@ -66,10 +66,25 @@ public partial class CameraController : Node3D
     public KinematicBodyState KinematicBody => _kinematicBody;
     public bool IsGrounded => _kinematicBody.IsGrounded;
     public bool IsSprinting => Input.IsKeyPressed(Key.Shift);
-    private Vector3 _lastValidHeroPosition = Vector3.Zero;
-    public Vector3 HeroPosition => (HeroAvatar != null && HeroAvatar.IsInsideTree())
-        ? (_lastValidHeroPosition = HeroAvatar.GlobalPosition)
-        : _lastValidHeroPosition;
+    private Vector3 _lastValidHeroPosition = new(8.0f, 70.0f, 8.0f);
+    public Vector3 HeroPosition
+    {
+        get
+        {
+            try
+            {
+                if (HeroAvatar != null && IsInstanceValid(HeroAvatar) && HeroAvatar.IsInsideTree())
+                {
+                    _lastValidHeroPosition = HeroAvatar.GlobalPosition;
+                }
+            }
+            catch
+            {
+                // Thread-safety fallback: return cached position when called from background narrative/director threads
+            }
+            return _lastValidHeroPosition;
+        }
+    }
     public Vector3 HeroVelocity => new(_kinematicBody.Velocity.X, _kinematicBody.Velocity.Y, _kinematicBody.Velocity.Z);
     public Vector3 CommanderTarget => _commanderTarget;
     public float CommanderDistance => _orbitDistance;

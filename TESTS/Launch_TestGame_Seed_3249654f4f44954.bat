@@ -23,4 +23,4 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo [2/2] Launching Godot 3D Simulation for Isolated Seed 3249654f4f44954...
-"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path . -- --seed 3249654f4f44954
+"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path . -- --seed 3249654f4f44954 %*

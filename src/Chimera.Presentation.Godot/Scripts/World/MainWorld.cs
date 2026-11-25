@@ -5233,7 +5233,6 @@ public partial class MainWorld : Node3D
         {
         }
         GetTree().Quit(0);
-        System.Environment.Exit(0);
     }
 
     private void ProcessMainWorldMatrixRelayProofCapture()

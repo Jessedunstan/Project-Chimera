@@ -20,6 +20,7 @@ public partial class HeroInventoryMenu : Control
     public event Action? OnHoneRequested;
     public event Action? OnReforgeRequested;
     public event Action<int>? OnHotbarSlotSelected;
+    public event Action<string, string>? OnArmorSlotChanged; // (slotName, itemKey)
     public event Action? OnMenuClosed;
 
     public bool IsOpen => Visible;
@@ -29,7 +30,15 @@ public partial class HeroInventoryMenu : Control
     private Label _toolConditionLabel = null!;
     private Button _honeButton = null!;
     private Button _reforgeButton = null!;
-    private readonly Button[] _hotbarButtons = new Button[8];
+    private readonly Button[] _hotbarButtons = new Button[9];
+
+    // Minecraft & DF Equipment Slots
+    private Button _headSlotBtn = null!;
+    private Button _torsoSlotBtn = null!;
+    private Button _legsSlotBtn = null!;
+    private Button _feetSlotBtn = null!;
+    private Button _mainHandSlotBtn = null!;
+    private Button _offHandSlotBtn = null!;
 
     public override void _Ready()
     {
@@ -120,38 +129,50 @@ public partial class HeroInventoryMenu : Control
         col1Title.AddThemeColorOverride("font_color", new GColor(0.8f, 0.9f, 1.0f));
         col1.AddChild(col1Title);
 
-        // 3x9 Storage Grid
+        // 3x9 Storage Grid (Backpack & Storage)
         var grid = new GridContainer { Columns = 9 };
         grid.AddThemeConstantOverride("h_separation", 4);
         grid.AddThemeConstantOverride("v_separation", 4);
+
+        string[] backpackItems = {
+            "⛏ Pick", "⚒ Chisel", "🔨 Warham", "🪓 Axe", "🧱 Bastion", "🤿 Mask", "🍞 Bread", "🍺 Ale", "🧪 Tinct",
+            "🪖 Helm", "🥋 Mail", "🛡️ Greaves", "🥾 Boots", "🛡️ Shield", "🪙 Fe Ingot", "🪙 Cu Ingot", "🪵 Timber", "🪵 Timber",
+            "🍄 Spores", "🌱 Loam", "🪨 Basalt", "🪨 Granite", "🔦 Torch", "🏹 Bow", "🎯 Bolts", "🧵 Tail", "🪣 Bucket"
+        };
+
         for (int i = 0; i < 27; i++)
         {
+            string itemText = i < backpackItems.Length ? backpackItems[i] : "";
             var slotBtn = new Button
             {
-                CustomMinimumSize = new Vector2(30, 30),
-                Text = "",
-                TooltipText = $"Backpack Slot {i + 1}"
+                CustomMinimumSize = new Vector2(32, 32),
+                Text = itemText,
+                TooltipText = $"Backpack Slot {i + 1}: {itemText}"
             };
+            slotBtn.AddThemeFontSizeOverride("font_size", 9);
+            int capturedIdx = i;
+            slotBtn.Pressed += () => HandleBackpackItemClick(capturedIdx, itemText);
             grid.AddChild(slotBtn);
         }
         col1.AddChild(grid);
 
-        var hotbarLabel = new Label { Text = "Equipped Hotbar (Slots 1-8):" };
+        var hotbarLabel = new Label { Text = "Equipped Hotbar (Slots 1-9):" };
         hotbarLabel.AddThemeFontSizeOverride("font_size", 12);
         col1.AddChild(hotbarLabel);
 
         var hotbarRow = new HBoxContainer();
         hotbarRow.AddThemeConstantOverride("separation", 4);
-        string[] hotbarDefaults = { "⛏ Pick", "⚒ Chisel", "🔨 Hammer", "🪓 Axe", "🧱 Bastion", "🪵 Oak", "🍄 Spores", "🌱 Loam" };
-        for (int i = 0; i < 8; i++)
+        string[] hotbarDefaults = { "⛏ Pick", "⚒ Chisel", "🔨 Hammer", "🪓 Axe", "🧱 Bastion", "🤿 Mask", "🍄 Spores", "🍺 Ale", "🧪 Tincture" };
+        for (int i = 0; i < 9; i++)
         {
             int slotIdx = i + 1;
             var btn = new Button
             {
-                CustomMinimumSize = new Vector2(34, 34),
+                CustomMinimumSize = new Vector2(32, 32),
                 Text = hotbarDefaults[i],
-                TooltipText = $"Hotbar Slot [{slotIdx}]"
+                TooltipText = $"Hotbar Slot [{slotIdx}]: {hotbarDefaults[i]}"
             };
+            btn.AddThemeFontSizeOverride("font_size", 9);
             btn.Pressed += () => OnHotbarSlotSelected?.Invoke(slotIdx);
             _hotbarButtons[i] = btn;
             hotbarRow.AddChild(btn);
@@ -178,22 +199,47 @@ public partial class HeroInventoryMenu : Control
         toolBtnRow.AddChild(_reforgeButton);
         col1.AddChild(toolBtnRow);
 
-        // --- Column 2: DF Anatomical Doll & Health ---
-        var col2 = new VBoxContainer { CustomMinimumSize = new Vector2(240, 360) };
-        col2.AddThemeConstantOverride("separation", 8);
+        // --- Column 2: Minecraft Paper-Doll Equipment & DF Anatomical Health ---
+        var col2 = new VBoxContainer { CustomMinimumSize = new Vector2(250, 360) };
+        col2.AddThemeConstantOverride("separation", 6);
         columns.AddChild(col2);
 
-        var col2Title = new Label { Text = "🩺 Dwarf Fortress Anatomical Doll" };
+        var col2Title = new Label { Text = "🥋 Equipment Paper-Doll & DF Anatomy" };
         col2Title.AddThemeFontSizeOverride("font_size", 14);
         col2Title.AddThemeColorOverride("font_color", new GColor(0.8f, 0.9f, 1.0f));
         col2.AddChild(col2Title);
+
+        // Paper-Doll Equipment Slots
+        var equipGrid = new GridContainer { Columns = 2 };
+        equipGrid.AddThemeConstantOverride("h_separation", 6);
+        equipGrid.AddThemeConstantOverride("v_separation", 4);
+
+        _headSlotBtn = CreateEquipSlotButton("🤿 Head", "🤿 Copper Respirator", "Head");
+        _torsoSlotBtn = CreateEquipSlotButton("🥋 Torso", "🥋 Steel Mail", "Torso");
+        _legsSlotBtn = CreateEquipSlotButton("🛡️ Legs", "🛡️ Iron Greaves", "Legs");
+        _feetSlotBtn = CreateEquipSlotButton("🥾 Feet", "🥾 High Boots", "Feet");
+        _mainHandSlotBtn = CreateEquipSlotButton("🗡️ Main", "⛏ Heavy Pickaxe", "MainHand");
+        _offHandSlotBtn = CreateEquipSlotButton("🛡️ Off", "🛡️ Round Shield", "OffHand");
+
+        equipGrid.AddChild(_headSlotBtn);
+        equipGrid.AddChild(_torsoSlotBtn);
+        equipGrid.AddChild(_legsSlotBtn);
+        equipGrid.AddChild(_feetSlotBtn);
+        equipGrid.AddChild(_mainHandSlotBtn);
+        equipGrid.AddChild(_offHandSlotBtn);
+        col2.AddChild(equipGrid);
+
+        var dfHeader = new Label { Text = "🩺 DF Tissue Layers & Organ Status:" };
+        dfHeader.AddThemeFontSizeOverride("font_size", 11);
+        dfHeader.AddThemeColorOverride("font_color", new GColor(0.7f, 0.9f, 1.0f));
+        col2.AddChild(dfHeader);
 
         _healthTelemetryLabel = new Label
         {
             Text = "• Head: Pristine [Skull, Brain, Eyes, Jaw]\n• Neck & Throat: Intact\n• Torso: Pristine [Spine, Ribs, Heart, Lungs]\n• Left Arm: Pristine [Humerus, Hand]\n• Right Arm: Pristine (Holding Pickaxe)\n• Left Leg: Pristine [Femur, Foot]\n• Right Leg: Pristine [Femur, Foot]\n\nCapacities:\n  Consciousness: 100%\n  Manipulation: 100%\n  Moving: 100%\n  Pain: 0% | Blood: 100%",
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        _healthTelemetryLabel.AddThemeFontSizeOverride("font_size", 11);
+        _healthTelemetryLabel.AddThemeFontSizeOverride("font_size", 10);
         _healthTelemetryLabel.AddThemeColorOverride("font_color", new GColor(0.7f, 0.9f, 0.6f));
         col2.AddChild(_healthTelemetryLabel);
 
@@ -248,6 +294,59 @@ public partial class HeroInventoryMenu : Control
         if (!string.IsNullOrEmpty(needsTelemetry) && _needsTelemetryLabel != null)
         {
             _needsTelemetryLabel.Text = needsTelemetry;
+        }
+    }
+
+    private Button CreateEquipSlotButton(string slotTitle, string defaultItem, string slotKey)
+    {
+        var btn = new Button
+        {
+            CustomMinimumSize = new Vector2(115, 32),
+            Text = $"{defaultItem}",
+            TooltipText = $"{slotTitle} Slot: {defaultItem} (Click to toggle/swap)"
+        };
+        btn.AddThemeFontSizeOverride("font_size", 9);
+        btn.Pressed += () =>
+        {
+            OnArmorSlotChanged?.Invoke(slotKey, btn.Text);
+        };
+        return btn;
+    }
+
+    private void HandleBackpackItemClick(int slotIndex, string itemText)
+    {
+        if (string.IsNullOrWhiteSpace(itemText)) return;
+
+        // Auto-route equipment items to appropriate paper-doll slots
+        if (itemText.Contains("Mask") || itemText.Contains("Helm"))
+        {
+            _headSlotBtn.Text = itemText;
+            OnArmorSlotChanged?.Invoke("Head", itemText);
+        }
+        else if (itemText.Contains("Mail"))
+        {
+            _torsoSlotBtn.Text = itemText;
+            OnArmorSlotChanged?.Invoke("Torso", itemText);
+        }
+        else if (itemText.Contains("Greaves"))
+        {
+            _legsSlotBtn.Text = itemText;
+            OnArmorSlotChanged?.Invoke("Legs", itemText);
+        }
+        else if (itemText.Contains("Boots"))
+        {
+            _feetSlotBtn.Text = itemText;
+            OnArmorSlotChanged?.Invoke("Feet", itemText);
+        }
+        else if (itemText.Contains("Shield"))
+        {
+            _offHandSlotBtn.Text = itemText;
+            OnArmorSlotChanged?.Invoke("OffHand", itemText);
+        }
+        else if (itemText.Contains("Pick") || itemText.Contains("Chisel") || itemText.Contains("Warham") || itemText.Contains("Axe") || itemText.Contains("Bow"))
+        {
+            _mainHandSlotBtn.Text = itemText;
+            OnArmorSlotChanged?.Invoke("MainHand", itemText);
         }
     }
 }

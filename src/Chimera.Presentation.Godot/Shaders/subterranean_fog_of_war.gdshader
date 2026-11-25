@@ -55,16 +55,17 @@ void fragment() {
     // Base albedo from vertex color RGB
     vec3 base_color = v_vertex_color.rgb;
 
-    // Tactile Voxel Shading: Chamfer Bevels and Grout Seams
-    vec2 block_uv = fract(v_uv);
-    vec2 edge_dist = min(block_uv, 1.0 - block_uv);
-    float min_edge = min(edge_dist.x, edge_dist.y);
+    // Tactile Voxel Shading: Apply chamfer bevels and grout seams ONLY to worked masonry or structural blocks
+    // Natural soil, clay, sediment, and smooth dual contoured terrain preserve continuous albedo
+    if (abs(v_normal.y) > 0.95 || abs(v_normal.x) > 0.95 || abs(v_normal.z) > 0.95) {
+        vec2 block_uv = fract(v_uv);
+        vec2 edge_dist = min(block_uv, 1.0 - block_uv);
+        float min_edge = min(edge_dist.x, edge_dist.y);
 
-    // Outer grout seam & chamfer bevel
-    float grout = smoothstep(0.0, 0.045, min_edge);
-    base_color *= mix(0.72, 1.0, grout);
-    float bevel_shade = smoothstep(0.045, 0.16, min_edge);
-    base_color *= mix(0.85, 1.0, bevel_shade);
+        // Subtle grout seam on strict planar faces
+        float grout = smoothstep(0.0, 0.035, min_edge);
+        base_color *= mix(0.85, 1.0, grout);
+    }
 
     // Natural rock strata striations
     if (abs(v_normal.y) < 0.7) {

@@ -206,6 +206,92 @@ public sealed class SubterraneanFogOfWarEngine
     }
 
     /// <summary>
+    /// Discovers open cavern void spaces and surrounding rock surfaces for subterranean chunks (coord.Y &lt; 0),
+    /// guaranteeing that cavern chambers and their boundary walls mesh immediately upon chunk streaming
+    /// without requiring the player to walk into melee range of every distant wall.
+    /// </summary>
+    public void SeedCavernVisibilityForChunk(ChunkCoord coord, IVoxelVolume volume)
+    {
+        if (volume == null) return;
+
+        int baseWx = coord.X * ChunkDiscoveryMask.ChunkSize;
+        int baseWy = coord.Y * ChunkDiscoveryMask.ChunkSize;
+        int baseWz = coord.Z * ChunkDiscoveryMask.ChunkSize;
+
+        ChunkDiscoveryMask mask = new ChunkDiscoveryMask();
+        bool anyAirOrFluid = false;
+        bool touchNegX = false, touchPosX = false;
+        bool touchNegY = false, touchPosY = false;
+        bool touchNegZ = false, touchPosZ = false;
+
+        for (int lz = 0; lz < ChunkDiscoveryMask.ChunkSize; lz++)
+        {
+            int wz = baseWz + lz;
+            for (int ly = 0; ly < ChunkDiscoveryMask.ChunkSize; ly++)
+            {
+                int wy = baseWy + ly;
+                for (int lx = 0; lx < ChunkDiscoveryMask.ChunkSize; lx++)
+                {
+                    int wx = baseWx + lx;
+                    var voxel = volume.GetVoxel(wx, wy, wz);
+                    if (!voxel.IsSolid)
+                    {
+                        mask.SetState(lx, ly, lz, DiscoveryState.ExploredFog);
+                        anyAirOrFluid = true;
+                        if (lx == 0) touchNegX = true;
+                        if (lx == 15) touchPosX = true;
+                        if (ly == 0) touchNegY = true;
+                        if (ly == 15) touchPosY = true;
+                        if (lz == 0) touchNegZ = true;
+                        if (lz == 15) touchPosZ = true;
+                    }
+                    else
+                    {
+                        // Solid rock in a cavern chunk forms walls/floor/ceiling: mark as ExploredFog so boundary quads render
+                        mask.SetState(lx, ly, lz, DiscoveryState.ExploredFog);
+                    }
+                }
+            }
+        }
+
+        if (anyAirOrFluid)
+        {
+            lock (_syncLock)
+            {
+                _discoveryMasks[coord] = mask;
+
+                // Ensure neighboring solid border chunks get discovered so their boundary wall faces are meshed
+                if (touchNegX) DiscoverBorderChunk(coord.Step(-1, 0, 0));
+                if (touchPosX) DiscoverBorderChunk(coord.Step(1, 0, 0));
+                if (touchNegY) DiscoverBorderChunk(coord.Step(0, -1, 0));
+                if (touchPosY) DiscoverBorderChunk(coord.Step(0, 1, 0));
+                if (touchNegZ) DiscoverBorderChunk(coord.Step(0, 0, -1));
+                if (touchPosZ) DiscoverBorderChunk(coord.Step(0, 0, 1));
+            }
+        }
+    }
+
+    private void DiscoverBorderChunk(ChunkCoord neighbor)
+    {
+        if (!_discoveryMasks.ContainsKey(neighbor))
+        {
+            var borderMask = new ChunkDiscoveryMask();
+            for (int z = 0; z < ChunkDiscoveryMask.ChunkSize; z++)
+            {
+                for (int y = 0; y < ChunkDiscoveryMask.ChunkSize; y++)
+                {
+                    for (int x = 0; x < ChunkDiscoveryMask.ChunkSize; x++)
+                    {
+                        borderMask.SetState(x, y, z, DiscoveryState.ExploredFog);
+                    }
+                }
+            }
+            _discoveryMasks[neighbor] = borderMask;
+            _newlyDiscoveredChunks.Add(neighbor);
+        }
+    }
+
+    /// <summary>
     /// Updates line-of-sight and fog-of-war states at 10Hz.
     /// Demotes previous ActiveLineOfSight to ExploredFog, then casts 3D rays from all active sources.
     /// Allocates 0 bytes on the managed heap.

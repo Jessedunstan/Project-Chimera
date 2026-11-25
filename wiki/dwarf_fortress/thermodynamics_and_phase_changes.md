@@ -105,3 +105,19 @@ Located in [`src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs`](..
   $$P_{\text{shaft}} = \dot{m} \cdot v_{\text{jet}} \cdot u_{\text{blade}} \cdot (1 - \cos\beta) \cdot \eta_{\text{turbine}}$$
   Generating continuous mechanical power ($1,897.6\text{ kW}$ at $1,728\text{ RPM}$) injected directly into Dwarven machine power grids.
 - **Zero-Allocation Blittable Struct:** State is stored in an unmanaged 44-byte struct (`GeothermalSteamVentState`, Pack = 4) with zero steady-state GC allocations across 60Hz discrete ticks.
+
+---
+
+## 7. Thermodynamic Magma Solidification & Obsidian Glass Quenching (Scenario 37)
+
+Located in [`src/Staging/MagmaObsidianQuenching/MagmaObsidianQuenchingEngine.cs`](../../src/Staging/MagmaObsidianQuenching/MagmaObsidianQuenchingEngine.cs):
+- **Thermodynamic Contact & Flash Steam Phase Change:** Evaluates boiling convective heat flux ($h = 15,000\text{ W/(m}^2\cdot\text{K)}$) and latent heat of vaporization ($L_v = 2.26\text{ MJ/kg}$) during violent molten magma ($T_{\text{magma}} \approx 1,473\text{ K}$) and pressurized water ($T_{\text{water}} \approx 293\text{ K}$) contact. Generates explosive $1:1600$ volumetric steam vapor expansion ($V_{\text{vapor}} = 1600 \cdot V_{\text{liquid}}$) and rapid thermal equilibration.
+- **Glass Transition Kinetics & Vitrification Gradient:**
+  $$\frac{dT}{dt} = \frac{h \cdot A \cdot (T_{\text{magma}} - T_{\text{water}})}{\rho \cdot c_p \cdot V}$$
+  - **Amorphous Volcanic Glass (Obsidian):** When the instantaneous quench cooling rate $\frac{dT}{dt} \ge 45\text{ K/s}$, molten silicate freezes before mineral crystallization can occur, vitrifying into amorphous volcanic glass (`MaterialId.RockObsidian`) with extreme atomic-scale conchoidal fracture sharpness ($r_{\text{tip}} \approx 3.0\text{ to }10.0\text{ nm}$).
+  - **Crystalline Igneous Rock (Basalt):** When the cooling rate is slow ($\frac{dT}{dt} < 45\text{ K/s}$), mineral nucleation and grain growth proceed, yielding dense crystalline basalt (`MaterialId.RockBasalt`) with standard blunt fracture edges ($r_{\text{tip}} \approx 500\text{ nm}$).
+- **Unmanaged Memory Layout & DoD Compliance:**
+  - `MagmaThermalCellState`: 24-byte unmanaged struct (`Pack = 4`) tracking temperatures, liquid/vapor volumes, cooling rates, and phase states.
+  - `QuenchTelemetry`: 16-byte unmanaged struct (`Pack = 4`) reporting cumulative energy exchange and formed voxel counts.
+  - `SolidifiedRockDescriptor`: 20-byte unmanaged struct (`Pack = 4`) recording conchoidal edge sharpness ($3.0\text{--}10.0\text{ nm}$), fracture toughness $K_{IC}$, and 3D spatial voxel coordinates.
+- **Invariants:** Pure C# simulation engine, discrete 60Hz tick loop, 0-byte steady-state GC allocation delta across continuous multi-tick quenching. Dossier: `docs/dashboard/design_lab/testing/37_magma_obsidian_quenching/`.

@@ -46,6 +46,7 @@ public partial class MechanicalAndMinecartPresenter : Node3D
     public DfMinecart ActiveCart => _activeCart;
     public DfMinecartKinematicsEngine KinematicsEngine => _kinematics;
     public bool IsClutchDisengaged => _clutchDisengaged;
+    public Chimera.Core.Voxels.VoxelWorld? VoxelWorld { get; set; }
 
     public void InitializeAtPosition(GVector3 worldAnchor)
     {
@@ -247,6 +248,21 @@ public partial class MechanicalAndMinecartPresenter : Node3D
 
     private void StepMinecartOnCircuit()
     {
+        // Continuous Swept Voxel Collision: never clip through solid granite/dirt walls
+        if (VoxelWorld != null)
+        {
+            float dt = 1.0f / 60.0f;
+            int cartWorldX = (int)MathF.Round(_anchorOrigin.X + _activeCart.Position.X + (_activeCart.Velocity.X * dt));
+            int cartWorldY = (int)MathF.Round(_anchorOrigin.Y + _activeCart.Position.Y + 0.35f);
+            int cartWorldZ = (int)MathF.Round(_anchorOrigin.Z + _activeCart.Position.Z + (_activeCart.Velocity.Z * dt));
+
+            if (VoxelWorld.GetVoxel(cartWorldX, cartWorldY, cartWorldZ).IsSolid)
+            {
+                // Solid obstacle encountered: kinetic rebound & stop phasing
+                _activeCart.Velocity = new NVector3(-_activeCart.Velocity.X * 0.4f, 0.0f, -_activeCart.Velocity.Z * 0.4f);
+            }
+        }
+
         int gx = Math.Clamp((int)MathF.Round(_activeCart.Position.X), 0, 6);
         int gz = Math.Clamp((int)MathF.Round(_activeCart.Position.Z), 0, 6);
         DfTrackType track = _trackGrid[gx, gz];

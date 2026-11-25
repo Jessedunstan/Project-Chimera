@@ -82,3 +82,9 @@
 ## 2. Historical Archived Sprints (Prior to Phase 9 Shift 10)
 All earlier completed sprints (Scenarios 01 through 42, including Drainage Siphon, Magma Geothermal, Ballistic Crossbow, Slurry Erosion, and Griffith Crack Propagation) are permanently cataloged and preserved in:
 👉 [docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md](docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md)
+
+## READY FOR COMMANDER ARCHIVE: NODE_KARST_CHASMS (LAB: karst)
+- Staged: MacroGeometryVolumeGenerator.SampleKarstShaftCarve (seed-derived shafts, funnel-flared talus walls, floor y=15), applied in GenerateVoxelAt and SampleContinuousDensityAt.
+- Test: KarstShafts_CarveVerticalOpenColumn_Deterministic_ZeroAlloc (MacroGeometry 14/14 green).
+- Commander TODO: ingest into Core, verify hero traversal in Godot headless/test seed, derive floor from cavern noise.
+- Command: dotnet test src/Staging/WorldGen/MacroGeometry

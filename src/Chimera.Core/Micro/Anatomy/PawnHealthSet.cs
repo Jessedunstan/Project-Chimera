@@ -32,6 +32,11 @@ public unsafe struct PawnHealthSet
     }
 
     /// <summary>
+    /// Computes overall normalized body health fraction [0.0..1.0] taking blood loss, pain, and death into account.
+    /// </summary>
+    public readonly float GetOverallHealthFraction() => IsDead ? 0.0f : Math.Clamp(1.0f - (BloodLoss * 0.7f + Pain * 0.3f), 0.0f, 1.0f);
+
+    /// <summary>
     /// Inflicts damage onto a specific body part.
     /// Returns true if the part was destroyed or severed by this damage.
     /// </summary>

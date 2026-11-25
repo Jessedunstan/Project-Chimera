@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Project Chimera — Visual Recognition Review & Calibration Suite</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: #121826;
+      --border: #23304a;
+      --accent: #00e5ff;
+      --success: #00e676;
+      --warning: #ffb300;
+      --danger: #ff5252;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 24px; font-weight: 700; color: var(--accent); }
+    .subtitle { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+    .btn {
+      background: #1f6feb;
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s ease;
+    }
+    .btn:hover { background: #388bfd; }
+    .btn-success { background: #238636; }
+    .btn-success:hover { background: #2ea043; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: var(--border); }
+    
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 24px;
+      margin-bottom: 30px;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-header {
+      padding: 14px 18px;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-title { font-size: 16px; font-weight: 600; }
+    .tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(0, 229, 255, 0.3);
+    }
+    .card-img-container {
+      position: relative;
+      background: #000;
+      height: 240px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .card-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.2s ease;
+    }
+    .card-img:hover { transform: scale(1.02); }
+    .card-body { padding: 18px; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    
+    .prediction-box {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 13px;
+    }
+    .pred-row { display: flex; margin-bottom: 6px; }
+    .pred-row:last-child { margin-bottom: 0; }
+    .pred-label { width: 110px; color: var(--text-muted); font-weight: 500; }
+    .pred-val { flex: 1; color: var(--text); }
+    
+    .feedback-section {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+    .options-title { font-size: 12px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px; letter-spacing: 0.5px; }
+    .option-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .option-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid transparent;
+    }
+    .option-item:hover { background: rgba(255, 255, 255, 0.05); }
+    .option-item input[type="radio"], .option-item input[type="checkbox"] { cursor: pointer; accent-color: var(--accent); }
+    .option-item.correct { color: var(--success); }
+    .option-item.error { color: var(--danger); }
+    .option-item.warning { color: var(--warning); }
+    
+    textarea {
+      width: 100%;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: #fff;
+      padding: 8px 10px;
+      font-size: 12px;
+      resize: vertical;
+      min-height: 48px;
+      font-family: inherit;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    
+    .bottom-bar {
+      position: sticky;
+      bottom: 16px;
+      background: rgba(18, 24, 38, 0.95);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .copy-banner { font-size: 13px; color: var(--text-muted); }
+    .toast {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      background: var(--success);
+      color: #000;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+      display: none;
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>Visual Recognition Calibration & Feedback Suite</h1>
+      <div class="subtitle">Human-in-the-Loop Vision Verification for Project Chimera (Law XII Multi-Probe Standard)</div>
+    </div>
+    <div style="display:flex; gap:12px;">
+      <a href="test_grounds.html" class="btn btn-outline">← Back to Test Grounds</a>
+      <button class="btn btn-success" onclick="exportFeedback()">💾 Export & Copy Feedback</button>
+    </div>
+  </header>
+
+  <div class="grid" id="probesGrid">
+    <!-- Probe 1 -->
+    <div class="card" id="card-probe-eye">
+      <div class="card-header">
+        <span class="card-title">Probe 1: Eye-Level Forward View</span>
+        <span class="tag">Hero First-Person</span>
+      </div>
+      <div class="card-img-container" onclick="openFull('design_lab/testing/44_dual_contour_smooth/screenshot_probe_eye.png')">
+        <img class="card-img" src="design_lab/testing/44_dual_contour_smooth/screenshot_probe_eye.png" alt="Probe 1 Eye-Level" onerror="this.onerror=null; this.src='design_lab/testing/44_dual_contour_smooth/screenshot_dual_contour_smooth.png';">
+      </div>
+      <div class="card-body">
+        <div class="prediction-box">
+          <div class="pred-row"><span class="pred-label">Clearance:</span><span class="pred-val">Hero Eye Level (Y=59.8m) looking forward.</span></div>
+          <div class="pred-row"><span class="pred-label">Topology:</span><span class="pred-val">Smooth Dual Contouring loam surface.</span></div>
+          <div class="pred-row"><span class="pred-label">Horizon:</span><span class="pred-val">Waypoints & sky visible in upper quadrant.</span></div>
+        </div>
+        <div class="feedback-section">
+          <div class="options-title">Your Verdict (Select One)</div>
+          <div class="option-list">
+            <label class="option-item correct"><input type="radio" name="verdict-probe-eye" value="verified_correct"> ✅ View is Open & Correct</label>
+            <label class="option-item error"><input type="radio" name="verdict-probe-eye" value="in_wall" checked> ❌ Inside Wall / Facing Loam Hill 1m Away</label>
+            <label class="option-item warning"><input type="radio" name="verdict-probe-eye" value="artifacted"> ⚠️ Geometry Artifacted / Jagged Slivers</label>
+            <label class="option-item warning"><input type="radio" name="verdict-probe-eye" value="blocky"> ⚠️ Blocky Step Staircase (Not Smooth)</label>
+          </div>
+          <textarea id="notes-probe-eye" placeholder="Additional notes or guidance..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Probe 2 -->
+    <div class="card" id="card-probe-footing">
+      <div class="card-header">
+        <span class="card-title">Probe 2: 45° Pitch Down at Footing</span>
+        <span class="tag">Ground Clearance</span>
+      </div>
+      <div class="card-img-container" onclick="openFull('design_lab/testing/44_dual_contour_smooth/screenshot_probe_footing.png')">
+        <img class="card-img" src="design_lab/testing/44_dual_contour_smooth/screenshot_probe_footing.png" alt="Probe 2 Footing" onerror="this.onerror=null; this.src='design_lab/testing/44_dual_contour_smooth/screenshot_dual_contour_smooth.png';">
+      </div>
+      <div class="card-body">
+        <div class="prediction-box">
+          <div class="pred-row"><span class="pred-label">Clearance:</span><span class="pred-val">Pitch -45° downward at feet contact plane.</span></div>
+          <div class="pred-row"><span class="pred-label">Grounding:</span><span class="pred-val">Solid contact with continuous loam mesh.</span></div>
+          <div class="pred-row"><span class="pred-label">Texturing:</span><span class="pred-val">Moisture & pebble aggregate shading active.</span></div>
+        </div>
+        <div class="feedback-section">
+          <div class="options-title">Your Verdict (Select One)</div>
+          <div class="option-list">
+            <label class="option-item correct"><input type="radio" name="verdict-probe-footing" value="verified_correct" checked> ✅ Footing Grounded & Open</label>
+            <label class="option-item error"><input type="radio" name="verdict-probe-footing" value="in_wall"> ❌ Embedded Inside Ground Geometry</label>
+            <label class="option-item warning"><input type="radio" name="verdict-probe-footing" value="floating"> ⚠️ Floating in Thin Air (Hollow Seam)</label>
+          </div>
+          <textarea id="notes-probe-footing" placeholder="Additional notes or guidance..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Probe 3 -->
+    <div class="card" id="card-probe-overview">
+      <div class="card-header">
+        <span class="card-title">Probe 3: 3rd-Person Macro Overhead</span>
+        <span class="tag">Landscape Curvature</span>
+      </div>
+      <div class="card-img-container" onclick="openFull('design_lab/testing/44_dual_contour_smooth/screenshot_probe_overview.png')">
+        <img class="card-img" src="design_lab/testing/44_dual_contour_smooth/screenshot_probe_overview.png" alt="Probe 3 Overview" onerror="this.onerror=null; this.src='design_lab/testing/44_dual_contour_smooth/screenshot_dual_contour_smooth.png';">
+      </div>
+      <div class="card-body">
+        <div class="prediction-box">
+          <div class="pred-row"><span class="pred-label">Clearance:</span><span class="pred-val">Overhead 3rd-person isometric camera.</span></div>
+          <div class="pred-row"><span class="pred-label">Curvature:</span><span class="pred-val">Continuous smooth diagonal ridges and slopes.</span></div>
+          <div class="pred-row"><span class="pred-label">Artifacts:</span><span class="pred-val">Stretched boundary quads / timber framing.</span></div>
+        </div>
+        <div class="feedback-section">
+          <div class="options-title">Your Verdict (Select One)</div>
+          <div class="option-list">
+            <label class="option-item correct"><input type="radio" name="verdict-probe-overview" value="verified_correct"> ✅ Macro Curvature Verified Smooth</label>
+            <label class="option-item warning"><input type="radio" name="verdict-probe-overview" value="artifacted" checked> ⚠️ Artifacted: Stretched Shards / Sky Ribbons</label>
+            <label class="option-item error"><input type="radio" name="verdict-probe-overview" value="blocky"> ❌ Blocky Step Staircases Present</label>
+          </div>
+          <textarea id="notes-probe-overview" placeholder="Additional notes or guidance..."></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="copy-banner">
+      <strong>Feedback Output:</strong> Clicking "Export & Copy" generates <code>docs/vision_eval/CALIBRATION_FEEDBACK.json</code> and copies the 1-line summary to your clipboard.
+    </div>
+    <button class="btn btn-success" onclick="exportFeedback()">💾 Export & Copy Feedback</button>
+  </div>
+
+  <div class="toast" id="toast">Feedback Copied to Clipboard!</div>
+
+  <script>
+    function openFull(url) {
+      window.open(url, '_blank');
+    }
+
+    function exportFeedback() {
+      const probes = ['probe-eye', 'probe-footing', 'probe-overview'];
+      const data = {
+        timestamp: new Date().toISOString(),
+        probes: {}
+      };
+      let summaryText = "[FEEDBACK] ";
+
+      probes.forEach(p => {
+        const selected = document.querySelector(`input[name="verdict-${p}"]:checked`);
+        const val = selected ? selected.value : 'unrated';
+        const notes = document.getElementById(`notes-${p}`).value.trim();
+        data.probes[p] = { verdict: val, notes: notes };
+        summaryText += `${p.replace('probe-', '').toUpperCase()}: ${val} ${notes ? '(' + notes + ')' : ''} | `;
+      });
+
+      summaryText = summaryText.replace(/\|\s*$/, '').trim();
+
+      // Copy to clipboard
+      navigator.clipboard.writeText(summaryText).then(() => {
+        const toast = document.getElementById('toast');
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 2500);
+      });
+
+      // Save to localStorage
+      localStorage.setItem('chimera_vision_feedback', JSON.stringify(data));
+      console.log("Saved feedback:", data);
+    }
+  </script>
+</body>
+</html>

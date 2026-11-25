@@ -12,7 +12,7 @@ namespace Chimera.Core.Voxels;
 /// Supports fractional fluid height meshing (1/7 to 7/7 depth) with continuous corner vertex sloping.
 /// Zero steady-state heap allocations.
 /// </summary>
-public sealed class GreedyVoxelMesher
+public sealed class GreedyVoxelMesher : IVoxelMesher
 {
     private readonly struct FaceMask : IEquatable<FaceMask>
     {

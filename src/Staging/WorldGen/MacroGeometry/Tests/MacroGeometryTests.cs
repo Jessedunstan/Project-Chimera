@@ -299,4 +299,104 @@ public class MacroGeometryTests
 
         Assert.True(tested, "Must have tested at least one sub-sea-level oceanic basin coordinate");
     }
+
+    [Fact]
+    public void MacroGeometry_ContinuousSdfRiverIncision_SmoothParabolicCurvature()
+    {
+        var generator = new MacroGeometryVolumeGenerator(1337UL);
+        var graph = new HydrologicalDrainageGraph(16, 16);
+        graph.InitializeElevations((x, z) => 60.0f - z * 0.5f); // Inclined slope
+        graph.SolveHydrology();
+
+        // Find a cell with active incision
+        int testX = -1;
+        int testZ = -1;
+        for (int z = 1; z < 15; z++)
+        {
+            for (int x = 1; x < 15; x++)
+            {
+                if (graph.GetCell(x, z).IncisionDepth > 0.1f)
+                {
+                    testX = x;
+                    testZ = z;
+                    break;
+                }
+            }
+            if (testX >= 0) break;
+        }
+
+        Assert.True(testX >= 0, "Must have found an incised drainage cell");
+
+        float surfaceY = graph.GetCell(testX, testZ).BedrockElevation;
+        float centerDensity = generator.SampleContinuousDensityAt(testX + 0.5f, surfaceY, testZ + 0.5f, graph, 0, 0);
+        float bankDensity = generator.SampleContinuousDensityAt(testX + 3.5f, surfaceY, testZ + 0.5f, graph, 0, 0);
+
+        // Center of gorge must be more excavated/negative (air) than the valley bank
+        Assert.True(centerDensity < bankDensity, $"Center density ({centerDensity}) should be lower than bank density ({bankDensity}) due to river incision");
+
+        // Verify sub-voxel continuous curvature: fine steps across gorge must be continuous without discrete jumps
+        float prevDensity = generator.SampleContinuousDensityAt(testX - 2.0f, surfaceY, testZ + 0.5f, graph, 0, 0);
+        for (float dx = -1.9f; dx <= 2.0f; dx += 0.1f)
+        {
+            float currDensity = generator.SampleContinuousDensityAt(testX + dx, surfaceY, testZ + 0.5f, graph, 0, 0);
+            float stepDelta = MathF.Abs(currDensity - prevDensity);
+            Assert.True(stepDelta < 1.0f, $"Step at dx={dx} had discontinuous jump {stepDelta}");
+            prevDensity = currDensity;
+        }
+    }
+
+    [Fact]
+    public void MacroGeometry_ContinuousSdf_ZeroAllocation()
+    {
+        var generator = new MacroGeometryVolumeGenerator(1337UL);
+        var graph = generator.CreateAndSolveDrainageGraph(0, 0, 16, 16);
+
+        // Warm up JIT
+        for (int i = 0; i < 20; i++)
+        {
+            _ = generator.SampleContinuousDensityAt(4.5f, 50.0f, 4.5f, graph, 0, 0);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 1000; i++)
+        {
+            float x = (i % 16) + 0.35f;
+            float y = ((i / 16) % 64) + 0.5f;
+            float z = ((i / 64) % 16) + 0.72f;
+            _ = generator.SampleContinuousDensityAt(x, y, z, graph, 0, 0);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long deltaAlloc = afterAlloc - beforeAlloc;
+
+        Assert.Equal(0L, deltaAlloc);
+    }
+
+    [Fact]
+    public void KarstShafts_CarveVerticalOpenColumn_Deterministic_ZeroAlloc()
+    {
+        var gen = new MacroGeometryVolumeGenerator(1337UL);
+        // Locate a shaft centre by scanning for a negative carve value.
+        float fx = 0, fz = 0; bool found = false;
+        for (int z = -400; z <= 400 && !found; z += 2)
+            for (int x = -400; x <= 400 && !found; x += 2)
+                if (gen.SampleKarstShaftCarve(x, 40f, z, 70f) < -2.0f) { fx = x; fz = z; found = true; }
+        Assert.True(found, "No karst sinkhole found within 400m");
+        for (float y = MacroGeometryVolumeGenerator.KarstFloorElevation; y <= 70f; y += 5f)
+            Assert.True(gen.SampleKarstShaftCarve(fx, y, fz, 70f) < 0f);
+        Assert.True(gen.SampleKarstShaftCarve(fx, 5f, fz, 70f) > 0f); // below floor stays solid
+        Assert.Equal(gen.SampleKarstShaftCarve(fx, 40f, fz, 70f),
+            new MacroGeometryVolumeGenerator(1337UL).SampleKarstShaftCarve(fx, 40f, fz, 70f));
+
+        GC.Collect(); long before = GC.GetAllocatedBytesForCurrentThread();
+        float acc = 0;
+        for (int i = 0; i < 10000; i++) acc += gen.SampleKarstShaftCarve(i, 30f, i * 3, 70f);
+        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.False(float.IsNaN(acc));
+    }
 }

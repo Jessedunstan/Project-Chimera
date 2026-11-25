@@ -141,14 +141,14 @@ public sealed class VoxelChunkStreamer
         int unloadR = _config.UnloadDistanceChunks;
         int unloadRSq = unloadR * unloadR;
 
-        // 1. Identify chunks to unload (distance > UnloadDistance)
+        // 1. Identify chunks to unload (distance > UnloadDistance OR outside vertical focus band)
         _unloadQueue.Clear();
         foreach (var coord in _loadedChunks)
         {
             int dx = coord.X - CurrentCenter.X;
             int dz = coord.Z - CurrentCenter.Z;
             int distSq = (dx * dx) + (dz * dz);
-            if (distSq > unloadRSq)
+            if (distSq > unloadRSq || coord.Y < minChunkY || coord.Y > maxChunkY)
             {
                 _unloadQueue.Enqueue(coord);
             }

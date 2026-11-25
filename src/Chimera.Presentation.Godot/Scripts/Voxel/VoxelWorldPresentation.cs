@@ -216,10 +216,29 @@ public partial class VoxelWorldPresentation : Node3D
         IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
         if (pawns != null)
         {
+            var heroPos = snapshot.HeroKinematicState.Position;
             _activePawnIds.Clear();
             for (int i = 0; i < pawns.Count; i++)
             {
                 var p = pawns[i];
+
+                // User Mandate: Creatures outside active layer (e.g. surface creatures when player is underground)
+                // run purely on simulation and do NOT render visual meshes.
+                float dy = MathF.Abs(p.Position.Y - heroPos.Y);
+                float dx = p.Position.X - heroPos.X;
+                float dz = p.Position.Z - heroPos.Z;
+                float distSq = dx * dx + dz * dz;
+
+                bool shouldRender = (dy <= 20.0f) && (distSq <= 45.0f * 45.0f);
+                if (!shouldRender)
+                {
+                    if (_pawnNodes.TryGetValue(p.EntityId, out Node3D? hiddenNode))
+                    {
+                        hiddenNode.Visible = false;
+                    }
+                    continue;
+                }
+
                 _activePawnIds.Add(p.EntityId);
 
                 if (p.IsHumanoid)
@@ -243,6 +262,7 @@ public partial class VoxelWorldPresentation : Node3D
                         _pawnNodes[p.EntityId] = humanoidRig;
                     }
 
+                    humanoidRig.Visible = true;
                     humanoidRig.UpdateFromRenderState(in p);
                 }
                 else
@@ -263,6 +283,7 @@ public partial class VoxelWorldPresentation : Node3D
                         _pawnNodes[p.EntityId] = pawnMesh;
                     }
 
+                    pawnMesh.Visible = true;
                     pawnMesh.Position = new global::Godot.Vector3(p.Position.X, p.Position.Y, p.Position.Z);
                     pawnMesh.Rotation = new global::Godot.Vector3(p.RotationEuler.X, p.RotationEuler.Y, p.RotationEuler.Z);
                     pawnMesh.Scale = new global::Godot.Vector3(p.Scale.X, p.Scale.Y, p.Scale.Z);
@@ -385,6 +406,36 @@ public partial class VoxelWorldPresentation : Node3D
             }
         }
 
+        // Subterranean Depth Layer Culling (User Mandate & Law IV / Law II):
+        // When hero is underground (heroPos.Y <= 10.0f), cull chunk meshes far above the hero (surface mountains, sky islands)
+        // so that only the cave walls around the player are rendered, eliminating sky bleed & draw call waste.
+        var playerPos = snapshot.HeroKinematicState.Position;
+        bool isHeroUnderground = playerPos.Y <= 10.0f;
+        int heroChunkY = (int)MathF.Floor(playerPos.Y / 16.0f);
+
+        foreach (var kvp in _chunkNodes)
+        {
+            var coord = kvp.Key;
+            var chunkNode = kvp.Value;
+            if (isHeroUnderground)
+            {
+                // In subterranean mode, only chunks within [heroChunkY - 3, heroChunkY + 2] are drawn.
+                // Surface chunks (coord.Y >= 2 or far above) are hidden.
+                bool inVerticalRange = coord.Y >= (heroChunkY - 3) && coord.Y <= (heroChunkY + 2);
+                if (chunkNode.Visible != inVerticalRange)
+                {
+                    chunkNode.Visible = inVerticalRange;
+                }
+            }
+            else
+            {
+                if (!chunkNode.Visible)
+                {
+                    chunkNode.Visible = true;
+                }
+            }
+        }
+
         _lastRenderedMicroTick = snapshot.MicroTickIndex;
     }
 
@@ -434,6 +485,78 @@ public partial class VoxelWorldPresentation : Node3D
         var bubble = new UI.SocialSpeechBubbleNode3D();
         bubble.Setup(text, tone, duration);
         pawnNode.AddChild(bubble);
+    }
+
+    /// <summary>
+    /// Explicitly updates humanoid and creature rigs from the latest published render snapshot.
+    /// Guarantees that active colony pawns and speech/thought billboard rigs are materialized.
+    /// </summary>
+    public void UpdateFromSnapshot(WorldRenderSnapshot snapshot)
+    {
+        if (snapshot == null) return;
+        IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
+        if (pawns == null) return;
+
+        var heroPos = snapshot.HeroKinematicState.Position;
+        _activePawnIds.Clear();
+        for (int i = 0; i < pawns.Count; i++)
+        {
+            var p = pawns[i];
+            if (p.EntityId == 0) continue;
+
+            float dy = MathF.Abs(p.Position.Y - heroPos.Y);
+            float dx = p.Position.X - heroPos.X;
+            float dz = p.Position.Z - heroPos.Z;
+            float distSq = dx * dx + dz * dz;
+
+            bool shouldRender = (dy <= 35.0f) && (distSq <= 65.0f * 65.0f);
+            if (!shouldRender)
+            {
+                if (_pawnNodes.TryGetValue(p.EntityId, out Node3D? hiddenNode))
+                {
+                    hiddenNode.Visible = false;
+                }
+                continue;
+            }
+
+            _activePawnIds.Add(p.EntityId);
+
+            if (p.IsHumanoid)
+            {
+                if (!_pawnNodes.TryGetValue(p.EntityId, out Node3D? node) || node is not HumanoidVoxelRigNode humanoidRig)
+                {
+                    if (node != null)
+                    {
+                        node.QueueFree();
+                        _pawnNodes.Remove(p.EntityId);
+                    }
+                    humanoidRig = new HumanoidVoxelRigNode
+                    {
+                        Name = $"Humanoid_{p.EntityId}"
+                    };
+                    AddChild(humanoidRig);
+                    humanoidRig.ApplyRunicGraftAndAlchemy(
+                        RunicAugmentationKind.DwarvenClockworkArm,
+                        FantasySubstanceKind.CinderTincture,
+                        0.82f);
+                    _pawnNodes[p.EntityId] = humanoidRig;
+                }
+
+                humanoidRig.Visible = true;
+                humanoidRig.UpdateFromRenderState(in p);
+            }
+        }
+    }
+
+    public bool TryGetPawnRig(ulong entityId, out HumanoidVoxelRigNode? rig)
+    {
+        if (_pawnNodes.TryGetValue(entityId, out var node) && node is HumanoidVoxelRigNode hRig)
+        {
+            rig = hRig;
+            return true;
+        }
+        rig = null;
+        return false;
     }
 
     /// <summary>

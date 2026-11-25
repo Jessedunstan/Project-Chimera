@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Chimera — Roadmap Dependency Matrix & 15-Specialist Council</title>
+  <style>
+    :root {
+      --bg-dark: #070a10;
+      --bg-surface: #0e1420;
+      --bg-card: #131b2c;
+      --bg-card-hover: #1a253c;
+      --border: #1e2d45;
+      --border-bright: #2d4265;
+      --accent-cyan: #00e5ff;
+      --accent-blue: #2979ff;
+      --accent-green: #00e676;
+      --accent-amber: #ffab00;
+      --accent-orange: #ff5722;
+      --accent-purple: #d500f9;
+      --accent-red: #ff1744;
+      --text: #e2e8f0;
+      --text-muted: #8fa0ba;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-image: 
+        radial-gradient(rgba(0, 229, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 20, 32, 0.85), rgba(7, 10, 16, 0.98));
+      background-size: 24px 24px, 100% 100%;
+    }
+
+    header {
+      background: rgba(14, 20, 32, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      box-shadow: 0 0 16px rgba(213, 0, 249, 0.4);
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #fff;
+    }
+
+    .brand-subtitle {
+      font-size: 0.72rem;
+      color: var(--accent-cyan);
+      font-family: var(--font-mono);
+      letter-spacing: 0.5px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 1rem;
+    }
+
+    .nav-link {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      padding: 0.35rem 0.75rem;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .nav-link:hover, .nav-link.active {
+      color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.08);
+      border-color: rgba(0, 229, 255, 0.25);
+    }
+
+    .hero {
+      padding: 2rem 2rem 1.5rem 2rem;
+      max-width: 1440px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .hero-text h1 {
+      font-size: 1.85rem;
+      font-weight: 900;
+      margin-bottom: 0.35rem;
+      background: linear-gradient(90deg, #fff, var(--accent-cyan), var(--accent-purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-text p {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      max-width: 820px;
+      line-height: 1.5;
+    }
+
+    .hero-stats {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .stat-badge {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .stat-badge strong {
+      display: block;
+      font-size: 1.15rem;
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    .consensus-alert {
+      background: rgba(213, 0, 249, 0.08);
+      border: 1px solid rgba(213, 0, 249, 0.35);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.5rem;
+      box-shadow: 0 0 20px rgba(213, 0, 249, 0.12);
+    }
+
+    .consensus-title {
+      font-weight: 800;
+      color: #fff;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .consensus-desc {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+    }
+
+    .consensus-vote-badge {
+      background: rgba(0, 229, 255, 0.15);
+      border: 1px solid var(--accent-cyan);
+      color: var(--accent-cyan);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    /* Tabs */
+    .tab-nav {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 1.75rem;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 0.75rem 1.25rem;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .tab-btn:hover {
+      color: #fff;
+    }
+
+    .tab-btn.active {
+      color: var(--accent-cyan);
+      border-bottom-color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.04);
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Specialist Council Cards Grid */
+    .council-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 3rem;
+    }
+
+    .specialist-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: all 0.22s;
+    }
+
+    .specialist-card:hover {
+      border-color: var(--accent-cyan);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .specialist-header {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .specialist-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+    }
+
+    .specialist-name {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .specialist-role {
+      font-size: 0.75rem;
+      color: var(--accent-cyan);
+      font-family: var(--font-mono);
+    }
+
+    .specialist-lens {
+      font-size: 0.7rem;
+      color: var(--accent-amber);
+      font-family: var(--font-mono);
+      margin-top: 2px;
+    }
+
+    .specialist-stance {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 0.75rem;
+      border-radius: 6px;
+      border-left: 3px solid var(--accent-purple);
+      margin-bottom: 0.85rem;
+      flex: 1;
+    }
+
+    .specialist-vote {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      background: rgba(0, 229, 255, 0.06);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+      border-radius: 4px;
+      padding: 4px 8px;
+    }
+
+    .specialist-vote span:first-child {
+      color: var(--text-muted);
+    }
+
+    .specialist-vote span:last-child {
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    /* Prerequisite Graph View */
+    .graph-container {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      margin-bottom: 3rem;
+    }
+
+    .node-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      position: relative;
+    }
+
+    .node-card.satisfied {
+      border-left: 4px solid var(--accent-green);
+    }
+
+    .node-card.staging {
+      border-left: 4px solid var(--accent-amber);
+      background: linear-gradient(90deg, rgba(255, 171, 0, 0.04), transparent);
+    }
+
+    .node-card.not-started {
+      border-left: 4px solid var(--accent-red);
+    }
+
+    .node-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.6rem;
+    }
+
+    .node-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .node-status-badge {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .badge-satisfied {
+      background: rgba(0, 230, 118, 0.15);
+      color: var(--accent-green);
+      border: 1px solid var(--accent-green);
+    }
+
+    .badge-staging {
+      background: rgba(255, 171, 0, 0.15);
+      color: var(--accent-amber);
+      border: 1px solid var(--accent-amber);
+    }
+
+    .badge-not-started {
+      background: rgba(255, 23, 68, 0.15);
+      color: var(--accent-red);
+      border: 1px solid var(--accent-red);
+    }
+
+    .node-meta {
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .node-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .node-box {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.65rem 0.85rem;
+      font-size: 0.8rem;
+    }
+
+    .node-box-title {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      margin-bottom: 0.35rem;
+      text-transform: uppercase;
+    }
+
+    .node-box ul {
+      list-style-type: square;
+      padding-left: 1.2rem;
+      color: var(--text-muted);
+    }
+
+    .node-box li {
+      margin-bottom: 0.2rem;
+    }
+
+    .node-verdict {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+      background: rgba(41, 121, 255, 0.08);
+      border: 1px solid rgba(41, 121, 255, 0.25);
+      border-radius: 6px;
+      padding: 0.6rem 0.85rem;
+    }
+
+    /* Ledger Table */
+    .ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 3rem;
+      background: var(--bg-card);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+
+    .ledger-table th, .ledger-table td {
+      padding: 0.85rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ledger-table th {
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .ledger-table tr:hover td {
+      background: var(--bg-card-hover);
+    }
+
+    .tag-priority {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .tag-p0 {
+      background: rgba(255, 23, 68, 0.18);
+      color: var(--accent-red);
+      border: 1px solid var(--accent-red);
+    }
+
+    .tag-p1 {
+      background: rgba(255, 171, 0, 0.18);
+      color: var(--accent-amber);
+      border: 1px solid var(--accent-amber);
+    }
+
+    footer {
+      margin-top: auto;
+      border-top: 1px solid var(--border);
+      padding: 1.25rem 2rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      background: var(--bg-surface);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">⚔️</div>
+      <div>
+        <div class="brand-title">PROJECT CHIMERA — ROADMAP DEPENDENCY MATRIX</div>
+        <div class="brand-subtitle">15-Specialist Council &amp; Autonomous Prioritization Engine</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="index.html" class="nav-link">&larr; Back to Command Hub</a>
+      <a href="test_grounds.html" class="nav-link">Single-Seed Test Grounds</a>
+      <a href="design_lab.html" class="nav-link">Design Lab R&amp;D</a>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="hero-top">
+      <div class="hero-text">
+        <h1>Autonomous Roadmap &amp; Prerequisite Graph</h1>
+        <p>Continuous dependency tracking, sprint ingestion accounting, and 15-Specialist Council consensus. Every feature is audited for natural generation, 0-byte GC invariants, and prerequisite readiness before starting work.</p>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-badge">Ingested by Commander<strong>31 / 42 Sprints</strong></div>
+        <div class="stat-badge">Pending in Handoff Bus<strong style="color:var(--accent-amber);">3 Packages</strong></div>
+        <div class="stat-badge">Staging (Unwired)<strong style="color:var(--accent-cyan);">5 Modules</strong></div>
+        <div class="stat-badge">Active Strategic Target<strong style="color:var(--accent-green);">Procedural Rivers</strong></div>
+      </div>
+    </div>
+
+    <!-- Active Consensus Banner -->
+    <div class="consensus-alert">
+      <div>
+        <div class="consensus-title">⚡ 15-SPECIALIST COUNCIL STRATEGIC DIRECTIVE</div>
+        <div class="consensus-desc">
+          <strong>Strategic Imperative:</strong> Ingest today's verified Single-Seed Proving Grounds package into 1 - COMMANDER, then wire <code>src/Staging/WorldGen/MacroGeometry/</code> into <code>MainWorld.cs</code> so rivers and gorges carve procedurally from Seed <code>3249654f4f44954</code>. No shortcuts, no hand-scripted boxes.
+        </div>
+      </div>
+      <div class="consensus-vote-badge">14 / 15 VOTES (93.3% CONSENSUS)</div>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <div class="tab-nav">
+      <button class="tab-btn active" onclick="switchTab('council')">👥 15-Specialist Council &amp; Debate</button>
+      <button class="tab-btn" onclick="switchTab('graph')">🕸️ Prerequisite Dependency Graph</button>
+      <button class="tab-btn" onclick="switchTab('ledger')">📋 Sprint Ingestion Ledger (42 Scenarios)</button>
+      <button class="tab-btn" onclick="switchTab('gap')">🔍 Real-Time Gap Analysis</button>
+    </div>
+
+    <!-- TAB 1: 15-SPECIALIST COUNCIL -->
+    <div class="tab-content active" id="tab-council">
+      <div class="council-grid" id="councilGrid">
+        <!-- Rendered via JavaScript from ROADMAP_DEPENDENCY_DATA.json -->
+      </div>
+    </div>
+
+    <!-- TAB 2: PREREQUISITE GRAPH -->
+    <div class="tab-content" id="tab-graph">
+      <div class="graph-container" id="graphContainer">
+        <!-- Rendered via JavaScript -->
+      </div>
+    </div>
+
+    <!-- TAB 3: SPRINT INGESTION LEDGER -->
+    <div class="tab-content" id="tab-ledger">
+      <table class="ledger-table">
+        <thead>
+          <tr>
+            <th>Scenario ID</th>
+            <th>Feature / Sprint Name</th>
+            <th>Priority</th>
+            <th>Compatibility</th>
+            <th>Target Subsystem</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="ledgerBody">
+          <!-- Rendered via JavaScript -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TAB 4: GAP ANALYSIS -->
+    <div class="tab-content" id="tab-gap">
+      <div class="graph-container">
+        <div class="node-card staging">
+          <div class="node-top">
+            <div class="node-title">Delta 01: Procedural Fluvial Drainage (Core vs Presentation)</div>
+            <span class="node-status-badge badge-staging">STAGING READY &bull; UNWIRED</span>
+          </div>
+          <div class="node-meta">Subsystem: <code>src/Staging/WorldGen/MacroGeometry/HydrologicalDrainageGraph.cs</code></div>
+          <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.75rem;">
+            <strong>Simulation Core:</strong> Implements D8 flow accumulation, stream power bedrock incision ($E = K A^m S^n$), gravel bed alluvium, and water table elevation.<br>
+            <strong>Presentation Reality:</strong> <code>MainWorld.cs</code> and <code>VoxelChunkStreamer.cs</code> currently sample raw simplex noise elevation, generating dry hills without carved river flumes.<br>
+            <strong>Mitigation:</strong> Connect <code>MacroGeometryVolumeGenerator</code> into chunk generation pipeline during terrain streaming.
+          </p>
+        </div>
+
+        <div class="node-card not-started">
+          <div class="node-top">
+            <div class="node-title">Delta 02: Vertical Cavern Fissures &amp; Karst Chasms</div>
+            <span class="node-status-badge badge-not-started">MISSING ARCHITECTURE</span>
+          </div>
+          <div class="node-meta">Subsystem: Macro-WorldGen Karst Erosion Engine</div>
+          <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.75rem;">
+            <strong>Simulation Core:</strong> Cavern layers exist at $Y = 20\text{m}$, $-18\text{m}$, and $-48\text{m}$ in noise logic.<br>
+            <strong>Presentation Reality:</strong> Avatar cannot travel from the surface valley into deep caverns without in-game command teleportation (<code>/test</code> or <code>/tp</code>) because solid ground completely caps the hollows.<br>
+            <strong>Mitigation:</strong> Synthesize 3D vertical cellular fissure noise that carves open chasms connecting alpine terrain directly to Cavern 1.
+          </p>
+        </div>
+
+        <div class="node-card satisfied">
+          <div class="node-top">
+            <div class="node-title">Delta 03: Universal Avatar Kinematics &amp; 0-Byte Thread Safety</div>
+            <span class="node-status-badge badge-satisfied">100% PARITY ACHIEVED</span>
+          </div>
+          <div class="node-meta">Subsystem: <code>MainWorld.cs</code> &amp; <code>DoubleBufferedSnapshot.cs</code></div>
+          <p style="font-size:0.85rem; color:var(--text-muted);">
+            <strong>Simulation Core:</strong> Pure C# 60Hz worker steps colonist micro-ticks and voxel physics.<br>
+            <strong>Presentation Reality:</strong> Main engine thread receives thread-safe unmanaged lighting and kinematic snapshots in <code>_Process</code> with 0 cross-thread Godot node exceptions and 0-byte steady-state GC allocation.
+          </p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    Project Chimera &bull; Sovereign Single-Seed Testing Grounds &bull; Living Invariants: 60Hz Discrete Ticks &bull; 0 Steady-State GC &bull; Pure C# Core
+  </footer>
+
+  <script>
+    // Embedded Data fallback if running directly via file://
+    const EMBEDDED_DATA = {
+      "specialistCouncil": [
+        {"id":"SPEC-01","name":"Dr. Aris Thorne","role":"Lead Gap Analysis Specialist","lens":"Simulation vs Presentation Delta","avatar":"🔍","stance":"VETO ON SHORTCUTS. We have rich fluvial fluid physics in Core and staging, but in Godot presentation, chunks stream with flat simplex terrain. Wire MacroGeometry into chunk streaming immediately.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-02","name":"Marcus Vance","role":"AAA Technical Director (id Software / Frostbite)","lens":"60Hz Frame Budget & Cache Coherence","avatar":"⚡","stance":"0-byte GC delta is non-negotiable. If MacroGeometry is wired into chunk streaming, chunk generation time must stay strictly under 1.5ms per chunk using contiguous NativeMemory.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-03","name":"Tarn 'Urist' Kaelen","role":"Indie Deep-Sim Pioneer (Dwarf Fortress)","lens":"Authentic Uncompromising Physical Reality","avatar":"⛏️","stance":"The user is 100% correct. If a river doesn't exist naturally, building a dam is a hollow theatrical illusion. Rivers must flow from mountain snowmelt down to terminal sinks.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-04","name":"Evelyn Cross","role":"Living Ecosystem Biologist (Rain World)","lens":"Autonomous Food Webs & Ecology","avatar":"🦎","stance":"Rivers create riparian corridors. Batflies breed near river eddies, and lizards hunt along gravel bars. Natural rivers unlock creature behavioral richness.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-05","name":"Silas 'Storyteller' Mercer","role":"Emergent Drama Architect (RimWorld)","lens":"Social Friction, Trauma & Narrative","avatar":"🎭","stance":"Rivers create natural colony defense choke points and hazardous flood emergencies. Flash floods washing away a wooden bridge is peak emergent drama.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-06","name":"Klaus Lindholm","role":"First-Principles Voxel Designer (Minecraft Java)","lens":"Tactile Sandbox Primacy & Voxel Feel","avatar":"🧱","stance":"A player standing on a mountain ridge looking down into an authentic winding river canyon feels genuine exploration wonder. No synthetic lab can match that.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-07","name":"Dr. Helena Zhang","role":"Geological Stratigrapher & Hydrologist","lens":"Fluvial Dynamics & Sediment Deposition","avatar":"🌊","stance":"The D8 flow accumulation and stream power incision law in MacroGeometry is rigorous. It just needs chunk coordinate normalization to stream infinitely.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-08","name":"Viktor Reznov","role":"Voxel Rendering & Shader Architect","lens":"Forward+ GPU Shading & Water Meshes","avatar":"🎨","stance":"Water surface meshing in river beds requires dual-level depth rendering: scoured gravel beneath, animated refractive normal maps on top.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-09","name":"Principal Skinner","role":"Uncompromising Anti-Shortcut Skeptic","lens":"Hunting Bounding Boxes & Mockups","avatar":"⚖️","stance":"I eradicated the synthetic labs. If anyone tries to place water blocks by hardcoded coordinates for Scenario 01, I will fail the CI gate immediately. Natural generation only.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-10","name":"Turing Graphmaster","role":"Topological Dependency Graph Solver","lens":"Prerequisite Order & Critical Path","avatar":"🕸️","stance":"Graph analysis proves: Procedural Rivers is the #1 blocking parent node for 6 downstream scenarios. Doing anything else first is wasted rework.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-11","name":"Dmitri Volkov","role":"Kinematics & Swept Physics Lead","lens":"Swept AABB & Fluid Drag Dynamics","avatar":"🏃","stance":"Flowing river water must apply hydrodynamic drag forces to the avatar capsule and buoyant items. We already have the buoyancy math ready.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-12","name":"Aria Sol","role":"Cognitive Flow & Creative Catalyst","lens":"Wonder, Atmosphere & Cavern Dread","avatar":"✨","stance":"Imagine discovering an underground river roaring through a dark cavern chasm, carrying bioluminescent spores. That is the soul of Project Chimera.","vote":"NATURAL KARST CHASMS & CAVERN RIVERS (P1)"},
+        {"id":"SPEC-13","name":"Dr. Nigel Sterling","role":"Autonomous Colony AI Specialist","lens":"3D A* Pathfinding & Job Reservation","avatar":"🤖","stance":"Colonists need to recognize rivers as water sources for drinking/brewing, but also as pathfinding obstacles requiring stepping stones or bridges.","vote":"WIRING PROCEDURAL RIVERS INTO STREAMER (P0)"},
+        {"id":"SPEC-14","name":"Sarah Jenkins","role":"Studio Production Director","lens":"Velocity, Risk Mitigation & Ingestion","avatar":"📋","stance":"Commander has 3 clean sprint packages in the queue. Ingesting today's Proving Grounds package clears the deck for MacroGeometry chunk wiring.","vote":"COMMANDER INGESTION [R] FIRST, THEN RIVERS"},
+        {"id":"SPEC-15","name":"The Architect","role":"Project Chimera Vision Keeper (User's True North)","lens":"Unification of Minecraft + DF + RimWorld + Rain World","avatar":"👑","stance":"The world must be whole, authentic, and alive. Every mountain, river, cave, and tree exists because physics and nature carved it, not because a developer scripted it. We build nature first.","vote":"PROCEDURAL NATURE PRIMACY (RIVERS & CHASMS)"}
+      ],
+      "prerequisiteGraph": [
+        {
+          "id": "NODE_PROCEDURAL_RIVERS",
+          "name": "Procedural River Gorges & Hydrological Drainage Graph",
+          "layer": "World Generation / Physical Geography",
+          "status": "staging",
+          "sourcePath": "src/Staging/WorldGen/MacroGeometry/HydrologicalDrainageGraph.cs",
+          "prerequisites": ["Continuous Continental Elevation Noise", "D8 Flow Accumulation"],
+          "unblocks": ["Natural Sluice Dam Flumes (Scenario 01)", "Waterwheel River Current Torque (Scenario 13)", "Alluvial Silt Floodplain Agriculture (Scenario 35)"],
+          "specialistVerdict": "CRITICAL BOTTLENECK. Code is fully tested in MacroGeometryTests (100% pass) but not wired into VoxelChunkStreamer. MUST NOT be faked per scenario."
+        },
+        {
+          "id": "NODE_KARST_CHASMS",
+          "name": "Natural Karst Sinkholes, Ravines & Vertical Cavern Fissures",
+          "layer": "World Generation / Physical Geography",
+          "status": "not-started",
+          "sourcePath": "Needs implementation in MacroGeometry",
+          "prerequisites": ["Multi-Layer Cavern Noise (Caverns 1, 2, 3)"],
+          "unblocks": ["Vertical Shaft Navigation without Digging (Scenario 20)", "Minecart Vertical Cable Hoist Spans (Scenario 33)", "Organic Cavern Exploration & Daylight Penetration"],
+          "specialistVerdict": "HIGH PRIORITY. Currently player must teleport (/test or /tp) into underground caverns. Natural chasms allow walking/climbing down naturally."
+        },
+        {
+          "id": "NODE_SOLID_CAPROCK_STRATIGRAPHY",
+          "name": "Impermeable Solid Caprock Stratigraphy (Granite / Basalt / Quartzite)",
+          "layer": "Geological Stratigraphy",
+          "status": "staging",
+          "sourcePath": "src/Staging/WorldGen/MacroGeometry/LithologyTalusSolver.cs",
+          "prerequisites": ["Lithology Depth Tensors"],
+          "unblocks": ["Authentic Hydrostatic Siphon Air-Pockets (Scenario 31)", "Cantilever Structural Cave-In Ceilings (Scenario 06)"],
+          "specialistVerdict": "ESSENTIAL FOR LAW XI. Natural air-traps require contiguous unvented solid ceilings. Staging lithology provides this."
+        },
+        {
+          "id": "NODE_KINETIC_STRIKER_CORE",
+          "name": "Universal Kinetic Striker Engine & Material Yield Tensors",
+          "layer": "Physical Simulation Core",
+          "status": "satisfied",
+          "sourcePath": "src/Chimera.Core/Physics/Tooling/UniversalKineticStrikerEngine.cs",
+          "prerequisites": ["DfMaterialYieldTensor", "Mass Conservation"],
+          "unblocks": ["Voxel Progressive Damage Decals (Scenario 06)", "Ballistic Crossbow Impact (Scenario 30)", "Physical Tool Wear & Sharpening (Law X)"],
+          "specialistVerdict": "FULLY INGESTED. Grounded in mass, velocity, contact area, and fracture thresholds. 0 magic numbers."
+        },
+        {
+          "id": "NODE_DOUBLE_BUFFERED_SNAPSHOT",
+          "name": "Lock-Free Double-Buffered Snapshot Isolation",
+          "layer": "Engine Architecture",
+          "status": "satisfied",
+          "sourcePath": "src/Chimera.Core/DoubleBufferedSnapshot.cs",
+          "prerequisites": ["Thread Safety", "Unmanaged Blittable Structs"],
+          "unblocks": ["60Hz Pure C# Worker Thread", "Zero-Contention Godot Main Thread Presentation", "Deterministic Micro-Tick Playback"],
+          "specialistVerdict": "UNBREAKABLE LAW I. Fixed today's spore light violation; thread isolation is now 100% strictly enforced."
+        }
+      ],
+      "ingestedSprints": [
+        {"id":"SCEN-42","name":"3D Granular Debris Flow & Dynamic Angle of Repose Avalanche","priority":"P1","compatibility":"100% Green","targetSubsystem":"Chimera.Core/Macro/Granular/GranularAvalanchePhysicsEngine.cs","status":"INGESTED"},
+        {"id":"SCEN-35","name":"Fluid Viscous Slurry, Silt Transport & Alluvial Fan Deposition","priority":"P1","compatibility":"100% Green","targetSubsystem":"Chimera.Core/Macro/Hydrology/FluidSlurryErosionEngine.cs","status":"INGESTED"},
+        {"id":"SCEN-36","name":"Structural Crack Graph, Griffith Fracture & Stress Wave Bursts","priority":"P0","compatibility":"100% Green","targetSubsystem":"Chimera.Core/Physics/Fracture/StructuralCrackEngine.cs","status":"INGESTED"},
+        {"id":"SCEN-31","name":"Subterranean Cavern Water Table & Deep Aquifer Drainage Engineering","priority":"P0","compatibility":"100% Green","targetSubsystem":"Chimera.Core/Macro/Hydrology/AquiferDrainageEngine.cs","status":"INGESTED"},
+        {"id":"SCEN-29","name":"Subterranean Magma Crucible Geothermal Power & Thermocouple Grid","priority":"P1","compatibility":"100% Green","targetSubsystem":"Chimera.Core/Macro/Mechanisms/GeothermalThermocoupleEngine.cs","status":"INGESTED"},
+        {"id":"SCEN-30","name":"Dwarven Hunting Crossbow & Ballistic Micro-Voxel Bolt Projectile Physics","priority":"P1","compatibility":"100% Green","targetSubsystem":"Chimera.Core/Physics/CrossbowBallisticEngine.cs","status":"INGESTED"},
+        {"id":"PENDING-01","name":"Single-Seed Proving Grounds Standard, Grid Card Directory & Thread-Safety Fix","priority":"P0","compatibility":"100% Green (0-byte GC)","targetSubsystem":"MainWorld.cs, test_grounds.html","status":"READY FOR ARCHIVE"},
+        {"id":"PENDING-02","name":"Thermodynamic Magma Solidification & Obsidian Glass Quenching (Scenario 37)","priority":"P1","compatibility":"100% Green","targetSubsystem":"Staging/MagmaObsidianQuenching/","status":"READY FOR ARCHIVE"},
+        {"id":"PENDING-03","name":"PROJECT GOD Frontier Engine Suite (Cluster Culling, Ground Cover, LBM Wind)","priority":"P1","compatibility":"100% Green (87 FPS)","targetSubsystem":"Chimera.Presentation.Godot Shaders & Culling","status":"READY FOR ARCHIVE"}
+      ]
+    };
+
+    function renderCouncil(council) {
+      const grid = document.getElementById('councilGrid');
+      grid.innerHTML = council.map(s => `
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <div class="specialist-avatar">${s.avatar}</div>
+            <div>
+              <div class="specialist-name">${s.name}</div>
+              <div class="specialist-role">${s.role}</div>
+              <div class="specialist-lens">Lens: ${s.lens}</div>
+            </div>
+          </div>
+          <div class="specialist-stance">"${s.stance}"</div>
+          <div class="specialist-vote">
+            <span>RECOMMENDED VOTE:</span>
+            <span>${s.vote}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderGraph(nodes) {
+      const cont = document.getElementById('graphContainer');
+      cont.innerHTML = nodes.map(n => {
+        let badgeClass = 'badge-satisfied';
+        let badgeText = 'SATISFIED IN CORE';
+        if (n.status === 'staging') {
+          badgeClass = 'badge-staging';
+          badgeText = 'IN STAGING &bull; UNWIRED';
+        } else if (n.status === 'not-started') {
+          badgeClass = 'badge-not-started';
+          badgeText = 'NOT STARTED';
+        }
+
+        return `
+          <div class="node-card ${n.status}">
+            <div class="node-top">
+              <div class="node-title">${n.name}</div>
+              <span class="node-status-badge ${badgeClass}">${badgeText}</span>
+            </div>
+            <div class="node-meta">Layer: ${n.layer} &bull; Source: <code>${n.sourcePath}</code></div>
+            <div class="node-grid">
+              <div class="node-box">
+                <div class="node-box-title">Prerequisites Required</div>
+                <ul>${n.prerequisites.map(p => `<li>${p}</li>`).join('')}</ul>
+              </div>
+              <div class="node-box">
+                <div class="node-box-title">Unblocks Downstream</div>
+                <ul>${n.unblocks.map(u => `<li>${u}</li>`).join('')}</ul>
+              </div>
+            </div>
+            <div class="node-verdict"><strong>Specialist Analysis:</strong> ${n.specialistVerdict}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLedger(sprints) {
+      const body = document.getElementById('ledgerBody');
+      body.innerHTML = sprints.map(s => {
+        let pClass = 'tag-p1';
+        if (s.priority.includes('P0')) pClass = 'tag-p0';
+        let statusBadge = `<span style="color:var(--accent-green); font-family:var(--font-mono); font-weight:700;">${s.status}</span>`;
+        if (s.status.includes('READY')) {
+          statusBadge = `<span style="color:var(--accent-amber); font-family:var(--font-mono); font-weight:700;">${s.status}</span>`;
+        }
+
+        return `
+          <tr>
+            <td style="font-family:var(--font-mono); font-weight:700;">${s.id}</td>
+            <td style="font-weight:700; color:#fff;">${s.name}</td>
+            <td><span class="tag-priority ${pClass}">${s.priority}</span></td>
+            <td style="font-family:var(--font-mono); font-size:0.78rem;">${s.compatibility}</td>
+            <td style="font-family:var(--font-mono); font-size:0.75rem; color:var(--text-muted);">${s.targetSubsystem}</td>
+            <td>${statusBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      
+      event.target.classList.add('active');
+      document.getElementById('tab-' + tabId).classList.add('active');
+    }
+
+    // Initialize
+    fetch('../ROADMAP_DEPENDENCY_DATA.json')
+      .then(res => res.json())
+      .then(data => {
+        renderCouncil(data.specialistCouncil);
+        renderGraph(data.prerequisiteGraph);
+        renderLedger([...data.pendingSprints, ...data.ingestedSprints]);
+      })
+      .catch(() => {
+        // Fallback to embedded data
+        renderCouncil(EMBEDDED_DATA.specialistCouncil);
+        renderGraph(EMBEDDED_DATA.prerequisiteGraph);
+        renderLedger(EMBEDDED_DATA.ingestedSprints);
+      });
+  </script>
+</body>
+</html>

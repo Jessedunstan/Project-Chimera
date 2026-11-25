@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Chimera — Single-Seed Test Grounds (Seed 3249654f4f44954)</title>
+  <style>
+    :root {
+      --bg-dark: #070a10;
+      --bg-surface: #0e1420;
+      --bg-card: #131b2c;
+      --bg-card-hover: #1a253c;
+      --border: #1e2d45;
+      --border-bright: #2d4265;
+      --accent-cyan: #00e5ff;
+      --accent-blue: #2979ff;
+      --accent-green: #00e676;
+      --accent-amber: #ffab00;
+      --accent-orange: #ff5722;
+      --accent-purple: #d500f9;
+      --text: #e2e8f0;
+      --text-muted: #8fa0ba;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-image: 
+        radial-gradient(rgba(0, 229, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 20, 32, 0.8), rgba(7, 10, 16, 0.98));
+      background-size: 24px 24px, 100% 100%;
+    }
+
+    header {
+      background: rgba(14, 20, 32, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #000;
+      font-family: var(--font-mono);
+      font-size: 1.2rem;
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.4);
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #fff;
+    }
+
+    .brand-subtitle {
+      font-size: 0.72rem;
+      color: var(--accent-cyan);
+      font-family: var(--font-mono);
+      letter-spacing: 0.5px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 1rem;
+    }
+
+    .nav-link {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .nav-link:hover {
+      color: #fff;
+      border-color: var(--border-bright);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .hero-banner {
+      padding: 2rem;
+      background: linear-gradient(180deg, rgba(0, 229, 255, 0.08) 0%, transparent 100%);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-title {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 0.4rem;
+    }
+
+    .hero-desc {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      max-width: 900px;
+      line-height: 1.5;
+      margin-bottom: 1rem;
+    }
+
+    .hero-stats {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .stat-badge {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    .stat-badge strong {
+      color: var(--accent-cyan);
+    }
+
+    .filter-container {
+      padding: 1rem 2rem;
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      background: rgba(14, 20, 32, 0.5);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .filter-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 0.4rem 0.9rem;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-pill:hover, .filter-pill.active {
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
+    }
+
+    .cards-grid {
+      padding: 2rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 1.5rem;
+      flex: 1;
+    }
+
+    .test-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: all 0.25s;
+    }
+
+    .test-card:hover {
+      border-color: var(--accent-cyan);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(0, 229, 255, 0.15);
+    }
+
+    .card-thumb-wrap {
+      width: 100%;
+      height: 190px;
+      background: #000;
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-thumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.3s;
+    }
+
+    .test-card:hover .card-thumb {
+      transform: scale(1.04);
+    }
+
+    .card-badge-pos {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(7, 10, 16, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--accent-cyan);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    .card-badge-layer {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(7, 10, 16, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #fff;
+    }
+
+    .card-body {
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 0.4rem;
+    }
+
+    .card-coords {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent-amber);
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .card-desc {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 1rem;
+      flex: 1;
+    }
+
+    .history-box {
+      background: rgba(0, 0, 0, 0.3);
+      border-left: 3px solid var(--accent-blue);
+      padding: 0.6rem 0.8rem;
+      margin-bottom: 1rem;
+      border-radius: 0 4px 4px 0;
+      font-size: 0.75rem;
+    }
+
+    .history-title {
+      font-weight: 700;
+      color: #93c5fd;
+      margin-bottom: 0.2rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .history-text {
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: auto;
+    }
+
+    .btn-launch {
+      flex: 1;
+      background: linear-gradient(135deg, #00b0ff, #00e5ff);
+      color: #000;
+      font-weight: 800;
+      border: none;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      transition: all 0.2s;
+    }
+
+    .btn-launch:hover {
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.5);
+      transform: translateY(-1px);
+    }
+
+    .btn-cmd {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-cmd:hover {
+      color: #fff;
+      border-color: var(--border-bright);
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    /* Toast */
+    #toastMsg {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #00e5ff;
+      color: #000;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      padding: 10px 18px;
+      border-radius: 8px;
+      box-shadow: 0 6px 20px rgba(0, 229, 255, 0.4);
+      display: none;
+      z-index: 1000;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">⚔</div>
+      <div>
+        <div class="brand-title">Project Chimera — Test Grounds Console</div>
+        <div class="brand-subtitle">DEDICATED IMMUTABLE BENCHMARK SEED: 3249654f4f44954 (0x03249654F4F44954)</div>
+      </div>
+    </div>
+    <nav class="nav-links">
+      <a href="index.html" class="nav-link">← Executive Hub</a>
+      <a href="vision_review.html" class="nav-link" style="color:#00e5ff; border-color:rgba(0,229,255,0.4)">👁️ Vision Review</a>
+      <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
+      <a href="design_lab.html" class="nav-link">Design Lab R&amp;D</a>
+      <a href="../PRD_MASTER.md" target="_blank" class="nav-link">PRD Master</a>
+    </nav>
+  </header>
+
+  <div class="hero-banner">
+    <div class="hero-title">🏛️ Co-Existing Single-Seed Proving Grounds</div>
+    <div class="hero-desc">
+      All legacy synthetic test chambers (<code>Math.Abs(x) == 16</code>) have been decommissioned. Every test scenario now co-exists organically inside the authentic, infinite chunk-streamed world engine under continuous 60Hz physics. Click any card to copy the exact launch command to spawn beside that test, or use in-game chat <code>/test &lt;id&gt;</code>.
+    </div>
+    <div class="hero-stats">
+      <div class="stat-badge">Target Seed: <strong>3249654f4f44954</strong></div>
+      <div class="stat-badge">Co-Existing Test Scenarios: <strong>16 Zones</strong></div>
+      <div class="stat-badge">Depth Range: <strong>-48m (Abyss) to +82m (Spire)</strong></div>
+      <div class="stat-badge">Physics Frame Budget: <strong>60Hz (0-byte GC alloc)</strong></div>
+    </div>
+  </div>
+
+  <div class="filter-container">
+    <button class="filter-pill active" onclick="filterCards('all')">All Tests</button>
+    <button class="filter-pill" onclick="filterCards('surface')">Surface Colony</button>
+    <button class="filter-pill" onclick="filterCards('cavern1')">Cavern Layer 1 (Spore Forest)</button>
+    <button class="filter-pill" onclick="filterCards('cavern2')">Cavern Layer 2 (Sunken Sea)</button>
+    <button class="filter-pill" onclick="filterCards('cavern3')">Cavern Layer 3 (Adamantine Abyss)</button>
+    <button class="filter-pill" onclick="filterCards('crafting')">Physical Crafting &amp; Industry</button>
+    <button class="filter-pill" onclick="filterCards('god')" style="border-color: rgba(213,0,249,0.5); color: #ea80fc;">⚡ Project God Frontiers</button>
+    <button class="filter-pill" onclick="filterCards('archive')" style="border-color: rgba(142,160,186,0.5); color: #8fa0ba;">📦 Archived Historical Labs (Records)</button>
+  </div>
+
+  <main class="cards-grid" id="cardsGrid">
+
+    <!-- Scenario 01: Dam & Sluice -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/31_aquifer_drainage_and_siphon/screenshot_drainage_siphon.png" alt="Sluice Dam">
+        <span class="card-badge-pos">SCENARIO 01</span>
+        <span class="card-badge-layer">Surface Basin (59m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Sluice Dam &amp; Hydrostatic Breach</div>
+        <div class="card-coords">📍 (466, 59, -356) • Depth: 59m (Surface Gorge)</div>
+        <div class="card-desc">
+          Continuous Dwarf Fortress 0–7 pressurized hydrology reservoir. Operates an authentic mechanical sluice gate, Torricelli upward fountain orifice discharge, and uncompacted dirt dam breach mechanics.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Replaced synthetic box with natural gorge drainage flume; added live sluice aperture slider and hydrostatic yield tensors.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test dam')">▶ Launch at Dam</button>
+          <button class="btn-cmd" onclick="copyText('/test dam', 'Copied in-game chat command: /test dam')">/test dam</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 04: Subterranean Flora & Plump Helmet Farm -->
+    <div class="test-card" data-category="cavern1">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/04_cavern_flora_farming/screenshot_cavern_flora.png" alt="Cavern Flora">
+        <span class="card-badge-pos">SCENARIO 04</span>
+        <span class="card-badge-layer">Cavern Layer 1 (20m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Cavern Flora &amp; Plump Helmet Farm</div>
+        <div class="card-coords">📍 (478, 20, -345) • Cavern Layer 1 Spore Forest</div>
+        <div class="card-desc">
+          Subterranean agricultural beds in natural silt soil. Simulates continuous spore germination, Tower Cap tree growth stages, and manual harvesting of Plump Helmets and Cave Wheat into player inventory.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Integrated mass-conserving 0.45kg item drops directly into physical backpack storage; added subterranean moisture tracking.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test flora')">▶ Launch at Farm</button>
+          <button class="btn-cmd" onclick="copyText('/test flora', 'Copied in-game chat command: /test flora')">/test flora</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 06: Structural Cracking & Cantilever Overhangs -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/06_voxel_damage_cracking/screenshot_voxel_cracking.png" alt="Voxel Cracking">
+        <span class="card-badge-pos">SCENARIO 06</span>
+        <span class="card-badge-layer">Surface Talus (60m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Voxel Cracking &amp; Talus Cave-Ins</div>
+        <div class="card-coords">📍 (482, 60, -330) • Surface Rock Outcrop</div>
+        <div class="card-desc">
+          Universal kinetic striker engine evaluating tool mass, velocity, and material yield tensors. Features 10-stage progressive crack decals and Dwarf Fortress structural integrity cantilever overhang scanning.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Fixed negative subterranean buffer count in DfStructuralIntegrityScanner; added 0-byte steady-state allocation benchmark.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test debris')">▶ Launch at Talus</button>
+          <button class="btn-cmd" onclick="copyText('/test debris', 'Copied in-game chat command: /test debris')">/test debris</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 09: Troglodyte Cavern Outpost -->
+    <div class="test-card" data-category="cavern1">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/09_subterranean_troglodytes/screenshot_troglodyte_cavern.png" alt="Troglodytes">
+        <span class="card-badge-pos">SCENARIO 09</span>
+        <span class="card-badge-layer">Cavern Layer 1 (25m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Troglodyte Cavern Lake Outpost</div>
+        <div class="card-coords">📍 (470, 25, -345) • Cavern Layer 1 Lake Basin</div>
+        <div class="card-desc">
+          Autonomous troglodyte pack AI evaluating Rain World trophic foraging, swept AABB aquatic kinematics, and hazard-evacuation when subterranean water levels rise.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Permanently purged synthetic 33x33 perimeter walls; troglodytes now roam infinite continuous cavern terrain.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test troglodytes')">▶ Launch at Outpost</button>
+          <button class="btn-cmd" onclick="copyText('/test troglodytes', 'Copied in-game chat command: /test troglodytes')">/test troglodytes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 14: In-World Dwarven Forge & Crafting Anvil -->
+    <div class="test-card" data-category="crafting">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/14_dwarven_forge/screenshot_forge_station.png" alt="Dwarven Forge">
+        <span class="card-badge-pos">SCENARIO 14</span>
+        <span class="card-badge-layer">Surface Colony (60m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Dwarven Forge &amp; Crafting Anvil</div>
+        <div class="card-coords">📍 (475, 60, -340) • Colony Artisan Quarter</div>
+        <div class="card-desc">
+          Physical in-world crafting without 2D popup menus (Law VIII &amp; IX). Left-click anvil with smithing hammer to hammer heated ingots into micro-voxel steel battleaxes and armor plates.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Wired kinetic striker contact animations and acoustic anvil reverberation DSP directly to in-world striking.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test forge')">▶ Launch at Forge</button>
+          <button class="btn-cmd" onclick="copyText('/test forge', 'Copied in-game chat command: /test forge')">/test forge</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 16: Runic Alembic Brewery & Mash Fermentation -->
+    <div class="test-card" data-category="crafting">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/runic_alchemy/screenshot_runic_alembic.png" alt="Runic Alembic">
+        <span class="card-badge-pos">SCENARIO 16</span>
+        <span class="card-badge-layer">Surface Colony (60m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Runic Alembic Brewery &amp; Mash</div>
+        <div class="card-coords">📍 (478, 60, -344) • Colony Brewhouse</div>
+        <div class="card-desc">
+          Multi-phase fermentation and distillation workstation. Load Cave Wheat mash and Plump Helmet mash into bronze retorts, maintain 180°U brewing temperature, and dispense flagons of Hearty Dwarven Ale.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Tied alcohol consumption directly to SubterraneanPsychologyEngine to dampen colonist claustrophobia panic.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test brewery')">▶ Launch at Brewery</button>
+          <button class="btn-cmd" onclick="copyText('/test brewery', 'Copied in-game chat command: /test brewery')">/test brewery</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 24: Colony Storage Crate & Backpack Item Transfer -->
+    <div class="test-card" data-category="crafting">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/24_container_storage_and_item_transfer/screenshot_container_storage.png" alt="Storage Crate">
+        <span class="card-badge-pos">SCENARIO 24</span>
+        <span class="card-badge-layer">Colony Shelter (61m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Oak Storage Crate &amp; Backpack Transfer</div>
+        <div class="card-coords">📍 (476, 61, -339) • In-World Colony Shelter</div>
+        <div class="card-desc">
+          Physical item container storage (501) with unmanaged 64-bit instance IDs, individual item mass conservation ($m = \sum V_i \rho_i$), and seamless hotbar drag-transfer.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Enforced strict Dual-Registry bidirectional parity between Core SimItemArchetype and Godot MicroVoxelItemCatalog.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test crate')">▶ Launch at Crate</button>
+          <button class="btn-cmd" onclick="copyText('/test crate', 'Copied in-game chat command: /test crate')">/test crate</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 27: Cavern Layer 2 Sunken Sea Hydraulic Flow -->
+    <div class="test-card" data-category="cavern2">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/phase9_living_history/screenshot_cavern_layer1.png" alt="Sunken Sea">
+        <span class="card-badge-pos">SCENARIO 27</span>
+        <span class="card-badge-layer">Cavern Layer 2 (-18m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Sunken Sea Cyclonic Hydraulic Flow</div>
+        <div class="card-coords">📍 (470, -18, -345) • Depth: 78m below surface</div>
+        <div class="card-desc">
+          Vast subterranean water ocean at $Y = -18\text{m}$. Features pressurized fluid vortexes, white marble rock columns, and acoustic cavern reverberation.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Synchronized authoritative hero kinematics with camera during teleportation to eliminate camera snap-back.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test sunken_sea')">▶ Launch at Sea</button>
+          <button class="btn-cmd" onclick="copyText('/test sunken_sea', 'Copied in-game chat command: /test sunken_sea')">/test sunken_sea</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 28: Surface Colony Dwarven Trade Depot -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/28_dwarven_trade_depot/thumbnail.png" alt="Trade Depot">
+        <span class="card-badge-pos">SCENARIO 28</span>
+        <span class="card-badge-layer">Surface Colony (61m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Dwarven Trade Depot &amp; Outpost</div>
+        <div class="card-coords">📍 (485, 61, -340) • Colony Outpost Perimeter</div>
+        <div class="card-desc">
+          Physical merchant exchange hub evaluating diplomatic barter vectors, caravan arrival paths, and unmanaged inventory item valuation.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Completed Scenario 28 dossier and integrated full bilateral trade barter transactions.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test trade_depot')">▶ Launch at Depot</button>
+          <button class="btn-cmd" onclick="copyText('/test trade_depot', 'Copied in-game chat command: /test trade_depot')">/test trade_depot</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 29: Cavern Layer 3 Adamantine Caldera & Magma Crucible -->
+    <div class="test-card" data-category="cavern3">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/phase9_living_history/screenshot_magma_caldera.png" alt="Magma Caldera">
+        <span class="card-badge-pos">SCENARIO 29</span>
+        <span class="card-badge-layer">Cavern Layer 3 (-48m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Adamantine Abyss Magma Caldera</div>
+        <div class="card-coords">📍 (470, -48, -345) • Depth: 108m below surface</div>
+        <div class="card-desc">
+          Deepest subterranean realm featuring boiling liquid magma ($T = 1,350\text{ K}$), basalt conduits, hydrothermal flash steam, and adamantine ore veins.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Eye-verified Forward+ Vulkan rendering with 0-byte GC alloc across 1,000 continuous thermal ticks.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test magma')">▶ Launch at Caldera</button>
+          <button class="btn-cmd" onclick="copyText('/test magma', 'Copied in-game chat command: /test magma')">/test magma</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 30: Dwarven Hunting Crossbow Range -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/30_crossbow_ballistics/screenshot_crossbow_ballistics.png" alt="Crossbow Range">
+        <span class="card-badge-pos">SCENARIO 30</span>
+        <span class="card-badge-layer">Surface Range (60m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Hunting Crossbow Ballistics Range</div>
+        <div class="card-coords">📍 (468, 60, -335) • Colony Defensive Perimeter</div>
+        <div class="card-desc">
+          Discrete 60Hz projectile ballistics with drag, gravity, draw tension ($F_{\text{draw}} = 650\text{ N}$), and physical bolt penetration into target voxels.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Embedded bolt retrieval and damage yield tensor calculations into UniversalKineticStrikerEngine.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test crossbow')">▶ Launch at Range</button>
+          <button class="btn-cmd" onclick="copyText('/test crossbow', 'Copied in-game chat command: /test crossbow')">/test crossbow</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 31: Siphon Air-Trap & Aquifer Drainage Flume -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/31_aquifer_drainage_and_siphon/screenshot_drainage_siphon.png" alt="Siphon Trap">
+        <span class="card-badge-pos">SCENARIO 31</span>
+        <span class="card-badge-layer">Deep Drainage Flume (58m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Siphon Air-Trap &amp; Aquifer Drainage</div>
+        <div class="card-coords">📍 (465, 58, -358) • West Flume Outflow</div>
+        <div class="card-desc">
+          Dwarf Fortress Law XI inverted U-bend siphon air pocket and aquifer drainage channel. Air pockets stay dry via hydrostatic equilibrium and unvented solid ceilings without fake exclusion boxes.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Landed in commit cab5cc7; added live trapped air pressure Pa readout and sluice gate flow rate.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test drainage')">▶ Launch at Siphon</button>
+          <button class="btn-cmd" onclick="copyText('/test drainage', 'Copied in-game chat command: /test drainage')">/test drainage</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 31b: Multi-Level Vertical Shaft Portal Navigation -->
+    <div class="test-card" data-category="cavern1">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/31_multi_level_vertical_shaft_portal_navigation/screenshot_vertical_shaft_navigation.png" alt="Vertical Shaft">
+        <span class="card-badge-pos">SCENARIO 31b</span>
+        <span class="card-badge-layer">Subterranean Shaft (40m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Multi-Level Vertical Shaft Portal</div>
+        <div class="card-coords">📍 (470, 40, -345) • Fortress Central Chasm</div>
+        <div class="card-desc">
+          Authentic vertical transit connecting Surface Colony ($Y=60$) to Cavern 1 ($Y=25$), Cavern 2 ($Y=-18$), and Cavern 3 ($Y=-48$) without teleports.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Eliminated player falling hazards with swept AABB ladder rungs and intermediate landings.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test shaft')">▶ Launch at Shaft</button>
+          <button class="btn-cmd" onclick="copyText('/test shaft', 'Copied in-game chat command: /test shaft')">/test shaft</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 32: Colonist 3D Thought Bubbles & Psychology -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/32_colonist_3d_psychology/screenshot_colonist_psychology.png" alt="Colonist Psychology">
+        <span class="card-badge-pos">SCENARIO 32</span>
+        <span class="card-badge-layer">Surface Colony (61m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Colonist 3D Thought Bubbles</div>
+        <div class="card-coords">📍 (472, 61, -343) • Colony Common Room</div>
+        <div class="card-desc">
+          RimWorld micro-psychology in physical 3D space. Dynamic floating thought bubbles display real-time pawn needs (Hunger, Exhaustion, Claustrophobia, Joy) and mental break warnings.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Resolved thread-safety and StagedBreakKind integration; 0-byte steady state heap allocations.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test psychology')">▶ Launch at Colonist</button>
+          <button class="btn-cmd" onclick="copyText('/test psychology', 'Copied in-game chat command: /test psychology')">/test psychology</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 33: Minecart Cable Hoist & Winch Physics -->
+    <div class="test-card" data-category="crafting">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/33_minecart_cable_hoist_and_winch_physics/screenshot_minecart_cable_hoist.png" alt="Cable Hoist">
+        <span class="card-badge-pos">SCENARIO 33</span>
+        <span class="card-badge-layer">Headframe Station (60m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Minecart Cable Hoist &amp; Winch</div>
+        <div class="card-coords">📍 (473, 60, -338) • Vertical Shaft Headframe</div>
+        <div class="card-desc">
+          Physical headframe cable winch with dynamic elastic cable stretch, tensile tension monitoring, mechanical friction brake, and automatic emergency safety dogs.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Validated 44-byte unmanaged CableHoistRuntimeState packing and 60Hz discrete hoist simulation loop.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test hoist')">▶ Launch at Hoist</button>
+          <button class="btn-cmd" onclick="copyText('/test hoist', 'Copied in-game chat command: /test hoist')">/test hoist</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 36: Fungal Spore Bioluminescence Grotto -->
+    <div class="test-card" data-category="cavern1">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/36_spore_bioluminescence/screenshot_spore_bioluminescence.png" alt="Spore Grotto">
+        <span class="card-badge-pos">SCENARIO 36</span>
+        <span class="card-badge-layer">Cavern Layer 1 Grotto (22m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Spore Bioluminescence Grotto</div>
+        <div class="card-coords">📍 (471, 22, -346) • Subterranean Fungal Grotto</div>
+        <div class="card-desc">
+          Bioluminescent fungal emitter network with dynamic cave lighting gradients. Shifting spore color temperatures and humidity-driven lux emission.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Eliminated background thread-safety violation in SporeBioluminescenceLight; 100% clean 60Hz main-thread light updates.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test spore')">▶ Launch at Grotto</button>
+          <button class="btn-cmd" onclick="copyText('/test spore', 'Copied in-game chat command: /test spore')">/test spore</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Necromancer Spire Battlements -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/phase9_living_history/screenshot_necromancer_spire.png" alt="Necromancer Spire">
+        <span class="card-badge-pos">LANDMARK</span>
+        <span class="card-badge-layer">Spire Pinnacle (82m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Necromancer Spire &amp; Dark Slab</div>
+        <div class="card-coords">📍 (470, 82, -345) • Pinnacle Elevation: 82m</div>
+        <div class="card-desc">
+          Towering volcanic glass spire housing procedural chronicle artifacts and dark death slabs generated from 250 years of simulated world history.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Integrated with chronicle generator civil war history and micro-voxel viewmodel canted grip inspection.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test spire')">▶ Launch at Spire</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -254 82 484', 'Copied in-game teleport: /teleport -254 82 484')">📋 /teleport -254 82 484</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 39: Dwarven Gear Assemblies & Axle Torque -->
+    <div class="test-card" data-category="crafting">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/39_dwarven_gear_assemblies/screenshot_gear_assembly.png" alt="Dwarven Gear Assembly">
+        <span class="card-badge-pos">SCENARIO 39</span>
+        <span class="card-badge-layer">Shelter Mechanical Wing</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Dwarven Mechanical Gear Assemblies &amp; Axle Torque</div>
+        <div class="card-coords">📍 (-251, 68, 487) • Ratio 2.5:1 • 98% Efficiency</div>
+        <div class="card-desc">
+          Mechanical gear reduction step transmission (R=2.5:1, 120 RPM -&gt; 48 RPM, 857.5 N·m torque), 34.9 MPa torsional shear stress on 50mm bronze axle, and interactive dog clutch isolation.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Engineering Derivation</div>
+          <div class="history-text">Pure C# unmanaged struct DwarvenGearAssemblyState (52B), 0-byte steady-state GC alloc, live clutch toggle.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test gear')">▶ Launch at Gears</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -251 68 487', 'Copied in-game teleport: /teleport -251 68 487')">📋 /teleport -251 68 487</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 40: Geothermal Steam Vent Kinetics -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/40_geothermal_steam_vents/screenshot_steam_vent.png" alt="Geothermal Steam Vent">
+        <span class="card-badge-pos">SCENARIO 40</span>
+        <span class="card-badge-layer">Surface Colony Perimeter</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Geothermal Steam Vent Kinetics &amp; Turbine Power</div>
+        <div class="card-coords">📍 (-248, 68, 490) • 1,837 kPa • 1,897 kW Turbine</div>
+        <div class="card-desc">
+          Choked sonic nozzle gas discharge (543 m/s), automatic spring-loaded safety relief valve popping at &gt;=2,000 kPa, and 1,897 kW impulse turbine generation at 1,728 RPM.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Engineering Derivation</div>
+          <div class="history-text">GeothermalSteamVentState (44B unmanaged struct), 0-byte GC alloc, live HUD pressure telemetry.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test steam')">▶ Launch at Vent</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -248 68 490', 'Copied in-game teleport: /teleport -248 68 490')">📋 /teleport -248 68 490</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 41: Subterranean Cavern Acoustics -->
+    <div class="test-card" data-category="cavern1">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/41_cavern_acoustic_resonance/screenshot_cavern_acoustics.png" alt="Cavern Acoustics">
+        <span class="card-badge-pos">SCENARIO 41</span>
+        <span class="card-badge-layer">Resonant Cavern Vault</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Subterranean Cavern Acoustics &amp; Seismic Echoes</div>
+        <div class="card-coords">📍 (-248, 45, 490) • RT60: 14.2s • Helmholtz: 1.6 Hz</div>
+        <div class="card-desc">
+          Sabine room reverberation formula (RT60 = 0.161*V / A*alpha) with granite absorption alpha=0.02, low-frequency 1.6 Hz Helmholtz standing wave infrasound rumbles, and 128ms round-trip rock face echoes.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Engineering Derivation</div>
+          <div class="history-text">SubterraneanAcousticResonanceState (44B), 0-byte GC delta, modulated acoustic feedback.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test acoustics')">▶ Launch at Cavern</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -248 45 490', 'Copied in-game teleport: /teleport -248 45 490')">📋 /teleport -248 45 490</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 42: 3D Granular Talus Avalanche -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="Talus Avalanche">
+        <span class="card-badge-pos">SCENARIO 42</span>
+        <span class="card-badge-layer">Cliffside Embankment</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">3D Granular Debris Flow &amp; Talus Avalanche</div>
+        <div class="card-coords">📍 (-254, 68, 484) • Repose: 36.5° • Impact: 1240 N</div>
+        <div class="card-desc">
+          Continuous Mohr-Coulomb angle of repose stability (delta_h_crit = delta_x * tan(phi)), mass-conserved cellular slumping, realistic talus apron geomorphology, and 1,240 N kinetic impact force.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Engineering Derivation</div>
+          <div class="history-text">GranularCellState &amp; AvalancheTelemetry, 0-byte steady-state GC alloc across 60Hz discrete loops.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test talus')">▶ Launch at Talus</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -254 68 484', 'Copied in-game teleport: /teleport -254 68 484')">📋 /teleport -254 68 484</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT GOD FRONTIER 1: Compute Cluster Culling -->
+    <div class="test-card" data-category="god">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="Compute Culling">
+        <span class="card-badge-pos" style="background:#d500f9;">PROJECT GOD</span>
+        <span class="card-badge-layer">GPU Compute Pipeline</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">GPU Compute Cluster Culling (87 FPS)</div>
+        <div class="card-coords">📍 (-254, 75, 484) • 244,000 Clusters • 9.38ms Latency</div>
+        <div class="card-desc">
+          Indirect GPU compute cluster culling pipeline rendering 244,000 instanced foliage and mesh clusters at 78–87 FPS with sub-10ms GPU culling latency.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Project God Frontier Engine</div>
+          <div class="history-text">ComputeClusterCullingProvingGround.cs, zero CPU mesh draw calls, high-throughput GPU buffers.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test compute_cull')">▶ Launch Culling</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -254 75 484', 'Copied in-game teleport: /teleport -254 75 484')">📋 /teleport -254 75 484</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT GOD FRONTIER 2: Tree Silhouette Notching -->
+    <div class="test-card" data-category="god">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="Tree Notch">
+        <span class="card-badge-pos" style="background:#d500f9;">PROJECT GOD</span>
+        <span class="card-badge-layer">Physical Forestry</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">True Silhouette Notched Trunk &amp; Holding Hinge</div>
+        <div class="card-coords">📍 (-250, 68, 480) • 40cm Geometric Void • Cantilever Lean</div>
+        <div class="card-desc">
+          Authentic forestry felling mechanics: 40cm wedge notch cut, dynamic holding hinge wood fiber tension, and directional cantilever micro-lean prior to felling.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Project God Frontier Engine</div>
+          <div class="history-text">ActiveNotchedTrunkNode.cs, eliminates primitive cylindrical cuts with authentic directional felling hinges.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test tree_notch')">▶ Launch Notch</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -250 68 480', 'Copied in-game teleport: /teleport -250 68 480')">📋 /teleport -250 68 480</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT GOD FRONTIER 3: Botanical Gaussian Splats -->
+    <div class="test-card" data-category="god">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="Gaussian Foliage">
+        <span class="card-badge-pos" style="background:#d500f9;">PROJECT GOD</span>
+        <span class="card-badge-layer">Foliage Synthesis</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Botanical Gaussian Splat Leaflet Synthesis</div>
+        <div class="card-coords">📍 (-256, 68, 480) • Golden Ratio Phi: 137.5° • Radial Needles</div>
+        <div class="card-desc">
+          Eliminates concentric sinusoidal ring artifacts using golden-ratio phyllotaxis and radial botanical needle sprig cutouts in Forward+ Vulkan shaders.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Project God Frontier Engine</div>
+          <div class="history-text">foliage_gaussian_splat.gdshader &amp; VoxelAnchorFoliageGenerator.cs for realistic drooping conifer boughs.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test gaussian_foliage')">▶ Launch Foliage</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -256 68 480', 'Copied in-game teleport: /teleport -256 68 480')">📋 /teleport -256 68 480</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT GOD FRONTIER 4: Lattice-Boltzmann Wind Grid -->
+    <div class="test-card" data-category="god">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="LBM Wind">
+        <span class="card-badge-pos" style="background:#d500f9;">PROJECT GOD</span>
+        <span class="card-badge-layer">Atmospheric Aerodynamics</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Lattice-Boltzmann Cellular Wind Grid (D3Q7)</div>
+        <div class="card-coords">📍 (-254, 70, 484) • 9,216 Cells • Boussinesq Updrafts</div>
+        <div class="card-desc">
+          Continuous atmospheric fluid dynamics: D3Q7 unmanaged cellular wind lattice computing obstacle deflection, aerodynamic gusting, and convective heat plumes from torches.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Project God Frontier Engine</div>
+          <div class="history-text">LatticeBoltzmannWindGrid.cs with 0-byte steady-state GC alloc across 60Hz discrete loops.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test lbm_wind')">▶ Launch Wind</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -254 70 484', 'Copied in-game teleport: /teleport -254 70 484')">📋 /teleport -254 70 484</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT GOD FRONTIER 5: Spherical Harmonics Radiance -->
+    <div class="test-card" data-category="god">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="SH Radiance">
+        <span class="card-badge-pos" style="background:#d500f9;">PROJECT GOD</span>
+        <span class="card-badge-layer">Directional Lighting</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Spherical Harmonics Radiance Field (L2)</div>
+        <div class="card-coords">📍 (-254, 68, 484) • 82,944 Coeffs • Diffuse Ground Bounce</div>
+        <div class="card-desc">
+          9-coefficient L2 directional ambient irradiance grid providing smooth subterranean light occlusion, ground bounce coloration, and dynamic point probe injection.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Project God Frontier Engine</div>
+          <div class="history-text">SphericalHarmonicsRadianceField.cs, evaluates real-time directional GI without expensive raytracing.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test sh_radiance')">▶ Launch Radiance</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -254 68 484', 'Copied in-game teleport: /teleport -254 68 484')">📋 /teleport -254 68 484</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT GOD FRONTIER 6: Micro-Seismic Shockwaves -->
+    <div class="test-card" data-category="god">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/42_granular_talus_avalanche/screenshot_talus_avalanche.png" alt="Micro-Seismic Shock">
+        <span class="card-badge-pos" style="background:#d500f9;">PROJECT GOD</span>
+        <span class="card-badge-layer">Acoustic Geophysics</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Micro-Seismic Rankine-Hugoniot Shockwave Solver</div>
+        <div class="card-coords">📍 (-254, 68, 484) • Anelastic Dissipation • Real Ground Impulse</div>
+        <div class="card-desc">
+          Physical wave propagation: replaces arbitrary camera screen shake with Rankine-Hugoniot shockwave attenuation scaled to rock yield tensors and mining blast energy.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Project God Frontier Engine</div>
+          <div class="history-text">MicroSeismicShockwaveSolver.cs with strict zero-allocation 60Hz kinetic impulse integration.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test seismic_shock')">▶ Launch Shock</button>
+          <button class="btn-cmd" onclick="copyText('/teleport -254 68 484', 'Copied in-game teleport: /teleport -254 68 484')">📋 /teleport -254 68 484</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARCHIVED HISTORICAL LABS (Scenarios 01-24 Records) -->
+    <div class="test-card" data-category="archive" style="border-color: rgba(142,160,186,0.3); background: rgba(14,20,32,0.6);">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/31_aquifer_drainage_and_siphon/screenshot_drainage_siphon.png" alt="Archived Labs">
+        <span class="card-badge-pos" style="background:#546e7a;">ARCHIVED</span>
+        <span class="card-badge-layer">Scenarios 01–24 (Records)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Historical Design Labs &amp; Prototypes (Records Only)</div>
+        <div class="card-coords">📁 docs/archive/HANDOFF_STATE_ARCHIVE_PHASE9.md</div>
+        <div class="card-desc">
+          Permanent records of Scenarios 01 through 24 (Synoptic Histomap, Hypergraph Genetics, Dwarven Foundry, Container Storage, etc.). Preserved for architectural reference and regression baselines.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Archival &amp; Governance Status</div>
+          <div class="history-text">Synthetic boxes eradicated; all active gameplay mechanics unified into single-seed whole-world terrain.</div>
+        </div>
+        <div class="card-actions">
+          <a href="../archive/HANDOFF_STATE_ARCHIVE_PHASE9.md" target="_blank" class="btn-cmd" style="text-decoration:none; text-align:center;">📖 View Historical Records</a>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <div id="toastMsg">Command Copied!</div>
+
+  <script>
+    const REPO_ROOT = "C:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
+
+    function copyText(text, msg) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast(msg || 'Copied to clipboard!');
+      }).catch(() => {
+        showToast('Copied!');
+      });
+    }
+
+    function copyLaunch(testArg) {
+      const fullCmd = `cd "${REPO_ROOT}"; .\\TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat ${testArg}`;
+      copyText(fullCmd, `Copied launch command for ${testArg}! Paste into PowerShell or CMD to run.`);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toastMsg');
+      toast.innerText = msg;
+      toast.style.display = 'block';
+      setTimeout(() => {
+        toast.style.display = 'none';
+      }, 3500);
+    }
+
+    function filterCards(category) {
+      const pills = document.querySelectorAll('.filter-pill');
+      pills.forEach(p => p.classList.remove('active'));
+      event.target.classList.add('active');
+
+      const cards = document.querySelectorAll('.test-card');
+      cards.forEach(card => {
+        if (category === 'all' || card.getAttribute('data-category') === category) {
+          card.style.display = 'flex';
+        } else {
+          card.style.display = 'none';
+        }
+      });
+    }
+  </script>
+
+</body>
+</html>

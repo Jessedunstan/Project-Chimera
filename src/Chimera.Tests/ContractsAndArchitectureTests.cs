@@ -421,7 +421,7 @@ public class ContractsAndArchitectureTests
 
         string agentsContent = System.IO.File.ReadAllText(agentsPath);
         var skillDirs = System.IO.Directory.GetDirectories(skillsDir);
-        Assert.Equal(27, skillDirs.Length);
+        Assert.Equal(28, skillDirs.Length);
 
         foreach (var dir in skillDirs)
         {
@@ -1478,7 +1478,9 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
         Assert.Contains("SafeQuitAutomatedCapture", mainWorld);
         Assert.Contains("DisplayServer.TtsStop()", mainWorld);
-        Assert.Contains("System.Environment.Exit(0)", mainWorld);
+        // Lesson 2026-11-26: Environment.Exit(0) after GetTree().Quit(0) caused 0xC0000409; graceful Quit is verified exit 0.
+        Assert.Contains("GetTree().Quit(0)", mainWorld);
+        Assert.DoesNotContain("System.Environment.Exit(0)", mainWorld);
     }
 
     [Fact]

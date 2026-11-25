@@ -158,6 +158,93 @@ public sealed class ChunkMeshData
         _indices[IndexCount++] = baseIndex + 2;
     }
 
+    /// <summary>
+    /// Adds a single vertex to the mesh and returns its allocated index.
+    /// Used by Dual Contouring and procedural surface extractors.
+    /// </summary>
+    public int AddVertex(
+        in Vector3 position,
+        in Vector3 normal,
+        in Vector4 color,
+        in Vector2 uv,
+        in Vector2 uv2 = default)
+    {
+        EnsureCapacity(1, 0);
+        int idx = VertexCount;
+        _vertices[idx] = position;
+        _normals[idx] = normal;
+        _colors[idx] = color;
+        _uvs[idx] = uv;
+        _uv2s[idx] = uv2;
+        VertexCount++;
+        return idx;
+    }
+
+    /// <summary>
+    /// Adds a single triangle index.
+    /// </summary>
+    public void AddIndex(int index)
+    {
+        EnsureCapacity(0, 1);
+        _indices[IndexCount++] = index;
+    }
+
+    /// <summary>
+    /// Adds an indexed triangle (3 indices) with specified winding.
+    /// </summary>
+    public void AddTriangleIndices(int i0, int i1, int i2)
+    {
+        EnsureCapacity(0, 3);
+        _indices[IndexCount++] = i0;
+        _indices[IndexCount++] = i1;
+        _indices[IndexCount++] = i2;
+    }
+
+    /// <summary>
+    /// Adds an unshared triangle with direct vertex coordinates.
+    /// </summary>
+    public void AddTriangle(
+        in Vector3 v0,
+        in Vector3 v1,
+        in Vector3 v2,
+        in Vector3 normal,
+        in Vector4 color,
+        in Vector2 uv0,
+        in Vector2 uv1,
+        in Vector2 uv2,
+        in Vector2 uv2_0 = default,
+        in Vector2 uv2_1 = default,
+        in Vector2 uv2_2 = default)
+    {
+        EnsureCapacity(3, 3);
+        int baseIndex = VertexCount;
+
+        _vertices[VertexCount] = v0;
+        _normals[VertexCount] = normal;
+        _colors[VertexCount] = color;
+        _uvs[VertexCount] = uv0;
+        _uv2s[VertexCount] = uv2_0;
+        VertexCount++;
+
+        _vertices[VertexCount] = v1;
+        _normals[VertexCount] = normal;
+        _colors[VertexCount] = color;
+        _uvs[VertexCount] = uv1;
+        _uv2s[VertexCount] = uv2_1;
+        VertexCount++;
+
+        _vertices[VertexCount] = v2;
+        _normals[VertexCount] = normal;
+        _colors[VertexCount] = color;
+        _uvs[VertexCount] = uv2;
+        _uv2s[VertexCount] = uv2_2;
+        VertexCount++;
+
+        _indices[IndexCount++] = baseIndex + 0;
+        _indices[IndexCount++] = baseIndex + 2;
+        _indices[IndexCount++] = baseIndex + 1;
+    }
+
     public ReadOnlySpan<Vector3> VerticesSpan => _vertices.AsSpan(0, VertexCount);
     public ReadOnlySpan<Vector3> NormalsSpan => _normals.AsSpan(0, VertexCount);
     public ReadOnlySpan<Vector4> ColorsSpan => _colors.AsSpan(0, VertexCount);

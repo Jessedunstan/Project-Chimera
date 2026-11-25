@@ -154,8 +154,8 @@
       "id": "NODE_KARST_CHASMS",
       "name": "Natural Karst Sinkholes, Ravines & Vertical Cavern Fissures",
       "layer": "World Generation / Physical Geography",
-      "status": "NOT_STARTED",
-      "sourcePath": "Needs implementation in MacroGeometry",
+      "status": "STAGED",
+      "sourcePath": "src/Staging/WorldGen/MacroGeometry/MacroGeometryVolumeGenerator.cs (SampleKarstShaftCarve); pending Commander ingest + Godot traversal verification",
       "prerequisites": ["Multi-Layer Cavern Noise (Caverns 1, 2, 3)"],
       "unblocks": [
         "Vertical Shaft Navigation without Digging (Scenario 20)",

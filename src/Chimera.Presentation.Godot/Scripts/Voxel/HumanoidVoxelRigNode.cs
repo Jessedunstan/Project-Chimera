@@ -686,4 +686,34 @@ public partial class HumanoidVoxelRigNode : Node3D
             $"[SURGICAL THEATRE: {graftDef.Name} ({surgeryEngine.ActiveSurgery.ResultingPartEfficiency * 100f:F0}% Eff)]\n" +
             $"Alchemy: {alchDef.Name} (C_p: {plasmaConcentration:F2} mg/L) | Flasks: Cinder (+680°C) & Firefoam Ready";
     }
+
+    private Label3D? _thoughtBubbleLabel;
+
+    /// <summary>
+    /// Renders an in-world 3D billboard thought bubble floating over the pawn's head.
+    /// Actualizes RimWorld micro-psychology thought states and social mood.
+    /// </summary>
+    public void UpdateThoughtBubble(string icon, string thoughtText, float moodNormalized, bool isInMentalBreak)
+    {
+        if (_thoughtBubbleLabel == null)
+        {
+            _thoughtBubbleLabel = new Label3D
+            {
+                Name = "PawnThoughtBubbleLabel",
+                Position = new GVector3(0.0f, 2.15f, 0.0f),
+                PixelSize = 0.0075f,
+                FontSize = 26,
+                OutlineSize = 6,
+                Modulate = new GColor(1.0f, 0.95f, 0.82f),
+                OutlineModulate = new GColor(0.12f, 0.12f, 0.18f, 0.95f),
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                NoDepthTest = true
+            };
+            AddChild(_thoughtBubbleLabel);
+        }
+
+        string moodEmoji = moodNormalized > 0.65f ? "😊" : (moodNormalized > 0.35f ? "😐" : "😡");
+        string breakWarning = isInMentalBreak ? " [⚠️ MENTAL BREAK!]" : "";
+        _thoughtBubbleLabel.Text = $"💭 {icon} {thoughtText} ({moodEmoji} {moodNormalized * 100:F0}%){breakWarning}";
+    }
 }
