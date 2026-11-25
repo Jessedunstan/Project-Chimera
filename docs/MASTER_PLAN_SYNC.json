@@ -29,12 +29,10 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Priority 7 (Scenario 37: Runic Anvil Inscription) & Priority 8 (Scenario 38: Minecart Track Switching & Kinetic Braking) Completed & Verified. 822/822 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
-                                                        "currentFocus":  "Completed Priorities 7 & 8. Ready for Option 3 Interactive Playable Session briefing and next gameplay sprint sequence.",
+                                                        "lastActiveTurn":  "Priority 9 (Scenario 39: Dwarven Gear Assemblies & Axle Torque Transmission) Completed & Verified. 828/828 tests green, 0 GC delta, Forward+ Vulkan screenshot proof on Seed 1337.",
+                                                        "currentFocus":  "Completed Priority 9 Sprint. Advancing to Priority 10: Deep Cavern Geothermal Steam Vent Kinetics (Scenario 40).",
                                                         "immediateNextSteps":  [
-                                                                                   "Option 3: Interactive Playable Session on Seed 1337",
-                                                                                   "Priority 9: Dwarven Mechanical Gear Assemblies & Axle Torque Transmission",
-                                                                                   "Priority 10: Deep Cavern Geothermal Steam Vent Kinetics"
+                                                                                   "Priority 10: Deep Cavern Geothermal Steam Vent Kinetics, Pressure Relief Valves & Turbine Power"
                                                                                ],
                                                         "activeInvariants":  "Zero Godot in Core, 60Hz discrete ticks, 0 GC allocations, lock-free double buffering"
                                                     },

@@ -335,6 +335,11 @@ if /i "%KEY%"=="minecart_track_switching" (
     start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-minecart-switch-proof
     exit /b 0
 )
+if /i "%KEY%"=="gear_assemblies" (
+    echo [Chimera] Booting Scenario 39: Dwarven Mechanical Gear Assemblies
+    start "" "%GODOT_EXE%" --path "%PROJECT_DIR%" res://Scenes/World.tscn -- --capture-gear-assembly-proof
+    exit /b 0
+)
 
 :: Loud Failure: Never silently boot Scenario 01!
 echo [Chimera Error] Unknown scenario key: "%KEY%" (from "%RAW_URI%")

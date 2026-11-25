@@ -161,6 +161,8 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureRunesmithingProof;
     private MinecartTrackSwitchState _shelterTrackSwitch;
     private bool _autoCaptureMinecartSwitchProof;
+    private DwarvenGearAssemblyState _shelterGearAssembly;
+    private bool _autoCaptureGearAssemblyProof;
     private uint _nextBoltId = 1;
     private bool _autoQuitSimulation;
     private int _autoQuitAfterFrames;
@@ -747,6 +749,14 @@ public partial class MainWorld : Node3D
         _shelterTrackSwitch = MinecartTrackSwitchingEngine.CreateSwitch(shelterX + 4, shelterY, shelterZ + 6, TrackSwitchDirection.TurnoutDivergent, BrakeRailKind.FrictionBrakeHeavy, linkedDeviceId: 2);
         var testCart = new DfMinecart(1, 100, emptyMassKg: 250.0f, cargoMassKg: 50.0f, new SVector3(shelterX + 4, shelterY, shelterZ + 6), new SVector3(6.0f, 0.0f, 0.0f));
         MinecartTrackSwitchingEngine.ApplyBrakeRailRetardation(ref _shelterTrackSwitch, ref testCart, 0.4f);
+        _shelterGearAssembly = DwarvenGearAssemblyEngine.CreateAssembly(
+            new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3),
+            gearRatio: 2.5f,
+            material: MaterialId.MetalBronze,
+            axleDiameterM: 0.05f,
+            efficiency: 0.98f,
+            startEngaged: true);
+        DwarvenGearAssemblyEngine.StepGearKinetics(ref _shelterGearAssembly, 120.0f, 350.0f);
         _colonistProfile = new TraitPsychologyProfile
         {
             Traits = PawnTraitFlags.None,
@@ -1291,6 +1301,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Subterranean Minecart Track Switching & Braking proof capture active!");
+                break;
+            }
+            if (arg == "--capture-gear-assembly-proof")
+            {
+                _autoCaptureGearAssemblyProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Dwarven Gear Assembly & Axle Torque Transmission proof capture active!");
                 break;
             }
         }
@@ -4151,6 +4171,7 @@ public partial class MainWorld : Node3D
                 $"Spore Lighting: Plump Helmet [6.5 Lux, 505nm Cyan] | Cave Wheat [2.4 Lux, Amber] | RH: 88% | Spore Cloud: Active (Beer-Lambert)\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
+                $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -4320,6 +4341,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureMinecartSwitchProof)
         {
             ProcessMainWorldMinecartSwitchProofCapture();
+        }
+
+        if (_autoCaptureGearAssemblyProof)
+        {
+            ProcessMainWorldGearAssemblyProofCapture();
         }
 
         if (_autoQuitSimulation)
@@ -5674,6 +5700,77 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Minecart track switch proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldGearAssemblyProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 60)
+        {
+            if (_cameraController != null)
+            {
+                var gearPos = new Vector3(_shelterGearAssembly.Position.X, _shelterGearAssembly.Position.Y, _shelterGearAssembly.Position.Z);
+                var focusTarget = gearPos + new Vector3(0.0f, 0.5f, 0.0f);
+                var camPos = gearPos + new Vector3(1.8f, 1.4f, -2.2f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            _commandChat?.AddLogMessage($"[color=#ffd54f]⚙️ Dwarven Gear Assembly:[/color] Ratio: [b]{_shelterGearAssembly.GearRatio:F1}:1[/b] | Meshing Efficiency: [b]{_shelterGearAssembly.MeshingEfficiency * 100:F0}%[/b]");
+            _commandChat?.AddLogMessage($"[color=#ffb74d]Axle Torque Kinetics:[/color] Input: [b]{_shelterGearAssembly.InputRpm:F0} RPM ({_shelterGearAssembly.InputTorqueNm:F0} N·m)[/b] -> Output: [b]{_shelterGearAssembly.OutputRpm:F0} RPM ({_shelterGearAssembly.OutputTorqueNm:F1} N·m)[/b]");
+            _lastMiningFeedback = $"[GEAR ASSEMBLY] Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")} | Ratio: {_shelterGearAssembly.GearRatio:F1}:1 | Out: {_shelterGearAssembly.OutputTorqueNm:F1} N·m | Stress: {_shelterGearAssembly.TorsionalStressPa / 1_000_000.0f:F1} MPa";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureGearAssemblyProofScreenshot("screenshot_gear_assembly.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Dwarven Gear Assembly & Axle Torque proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureGearAssemblyProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/39_dwarven_gear_assemblies"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Gear Assembly proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Gear assembly proof screenshot error: {ex.Message}");
         }
     }
 
