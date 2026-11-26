@@ -1,0 +1,451 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Project Chimera — Living Neural Hypergraph Topology & Relational Cognition Tensor",
+  "version": "1.0.0",
+  "lastUpdated": "2026-11-27T01:10:00+13:00",
+  "engine": "Autonomous Differential Hypergraph Engine (ADHE)",
+  "mathematicalFormalism": {
+    "comparativeMetric": "Delta(A, B) = D_code + lambda1*D_sim + lambda2*D_visual + lambda3*D_control",
+    "tensionEquation": "tau = clamp(0.25*D_code + 0.25*D_sim + 0.25*D_visual + 0.25*D_control, 0.0, 1.0)",
+    "hebbianUpdate": "W_e(t+1) = (1 - gamma) * W_e(t) + eta * exp(-tau^2 / (2 * sigma^2)) * R_verified"
+  },
+  "summary": {
+    "totalNodes": 24,
+    "totalHyperedges": 12,
+    "highTensionGaps": 6,
+    "equilibriumBridges": 6,
+    "meanNetworkTension": 0.482
+  },
+  "nodes": [
+    {
+      "id": "node_voxel_world",
+      "label": "VoxelWorld (Sparse 16x16x16 Chunks)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Voxels/VoxelWorld.cs",
+      "weight": 0.98,
+      "activationLevel": 1.0
+    },
+    {
+      "id": "node_greedy_mesher",
+      "label": "GreedyVoxelMesher (Quad Reduction)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Voxels/GreedyVoxelMesher.cs",
+      "weight": 0.95,
+      "activationLevel": 0.9
+    },
+    {
+      "id": "node_dual_contour_mesher",
+      "label": "DualContourMesher (Smooth QEF Geometry)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Voxels/DualContouring/DualContourMesher.cs",
+      "weight": 0.88,
+      "activationLevel": 0.85
+    },
+    {
+      "id": "node_granular_avalanche",
+      "label": "GranularAvalanchePhysicsEngine (Mohr-Coulomb)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Macro/Drainage/GranularAvalanchePhysicsEngine.cs",
+      "weight": 0.82,
+      "activationLevel": 0.7
+    },
+    {
+      "id": "node_magma_quenching",
+      "label": "MagmaObsidianQuenchingEngine (Flash Steam & Vitrification)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Staging/MagmaObsidianQuenching/MagmaObsidianQuenchingEngine.cs",
+      "weight": 0.75,
+      "activationLevel": 0.65
+    },
+    {
+      "id": "node_dwarf_genetics",
+      "label": "DwarfGenome & EvolutionaryLevelTester",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Micro/Psychology/DwarfGenome.cs",
+      "weight": 0.80,
+      "activationLevel": 0.6
+    },
+    {
+      "id": "node_dwarven_gears",
+      "label": "DwarvenGearAssemblyEngine (Axle Torque)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Macro/Mechanisms/DwarvenGearAssemblyEngine.cs",
+      "weight": 0.78,
+      "activationLevel": 0.55
+    },
+    {
+      "id": "node_geothermal_steam",
+      "label": "GeothermalSteamVentEngine (Choked Nozzle Flow)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs",
+      "weight": 0.76,
+      "activationLevel": 0.5
+    },
+    {
+      "id": "node_fluid_slurry",
+      "label": "FluidSlurryErosionEngine (Viscous Sediment)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Staging/FluidSlurryErosion/FluidSlurryErosionEngine.cs",
+      "weight": 0.65,
+      "activationLevel": 0.4
+    },
+    {
+      "id": "node_structural_cracks",
+      "label": "StructuralCrackPropagationEngine (Stress Graphs)",
+      "category": "SimulationCore",
+      "authorityFile": "src/Staging/StructuralCrackPropagation/StructuralCrackPropagationEngine.cs",
+      "weight": 0.62,
+      "activationLevel": 0.4
+    },
+    {
+      "id": "node_main_world_presentation",
+      "label": "MainWorld.cs (Godot Production Scene)",
+      "category": "PresentationGodot",
+      "authorityFile": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
+      "weight": 1.0,
+      "activationLevel": 1.0
+    },
+    {
+      "id": "node_terrain_shader",
+      "label": "voxel_terrain.gdshader (Burley & Masonry)",
+      "category": "PresentationGodot",
+      "authorityFile": "src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader",
+      "weight": 0.92,
+      "activationLevel": 0.95
+    },
+    {
+      "id": "node_fluid_shader",
+      "label": "voxel_fluid.gdshader (Dynamic Water/Magma)",
+      "category": "PresentationGodot",
+      "authorityFile": "src/Chimera.Presentation.Godot/Shaders/voxel_fluid.gdshader",
+      "weight": 0.90,
+      "activationLevel": 0.92
+    },
+    {
+      "id": "node_fog_of_war_shader",
+      "label": "subterranean_fog_of_war.gdshader (3D Occlusion)",
+      "category": "PresentationGodot",
+      "authorityFile": "src/Chimera.Presentation.Godot/Shaders/subterranean_fog_of_war.gdshader",
+      "weight": 0.88,
+      "activationLevel": 0.88
+    },
+    {
+      "id": "node_tactile_hotbar",
+      "label": "TactileHotbarHud & MinecraftCommandChat",
+      "category": "TactileGameplay",
+      "authorityFile": "src/Chimera.Presentation.Godot/Scripts/UI/MinecraftCommandChat.cs",
+      "weight": 0.91,
+      "activationLevel": 0.90
+    },
+    {
+      "id": "node_kinetic_pickaxe",
+      "label": "UniversalKineticStriker (Pickaxe Mining & Wear)",
+      "category": "TactileGameplay",
+      "authorityFile": "src/Chimera.Core/Macro/Mechanisms/UniversalKineticStrikerEngine.cs",
+      "weight": 0.94,
+      "activationLevel": 0.95
+    },
+    {
+      "id": "node_player_locomotion",
+      "label": "AabbVoxelCollider & CameraController",
+      "category": "TactileGameplay",
+      "authorityFile": "src/Chimera.Presentation.Godot/Scripts/Camera/CameraController.cs",
+      "weight": 0.96,
+      "activationLevel": 0.98
+    },
+    {
+      "id": "node_law_model_view",
+      "label": "Law I: Model-View Isolation (Zero Godot in Core)",
+      "category": "ArchitecturalInvariant",
+      "authorityFile": "AGENTS.md",
+      "weight": 1.0,
+      "activationLevel": 1.0
+    },
+    {
+      "id": "node_law_voxel_primacy",
+      "label": "Law IV: Voxel Primacy & Ground Clearance",
+      "category": "ArchitecturalInvariant",
+      "authorityFile": "AGENTS.md",
+      "weight": 1.0,
+      "activationLevel": 1.0
+    },
+    {
+      "id": "node_law_main_thread_mutation",
+      "label": "Incident #063: Main-Thread Mutation Invariant",
+      "category": "ArchitecturalInvariant",
+      "authorityFile": "docs/PREEMPTIVE_FORESIGHT_LEDGER.md",
+      "weight": 1.0,
+      "activationLevel": 1.0
+    },
+    {
+      "id": "node_wiki_block_diagram",
+      "label": "application_block_diagram.md (C4 Architecture)",
+      "category": "LivingWiki",
+      "authorityFile": "wiki/architecture/application_block_diagram.md",
+      "weight": 0.89,
+      "activationLevel": 0.8
+    },
+    {
+      "id": "node_wiki_coverage_matrix",
+      "label": "presentation_coverage_matrix.md (Living Matrix)",
+      "category": "LivingWiki",
+      "authorityFile": "wiki/presentation/presentation_coverage_matrix.md",
+      "weight": 0.93,
+      "activationLevel": 0.9
+    },
+    {
+      "id": "node_test_grounds_console",
+      "label": "Single-Seed Test Grounds (Seed 3249654f4f44954)",
+      "category": "TactileGameplay",
+      "authorityFile": "docs/dashboard/test_grounds.html",
+      "weight": 0.87,
+      "activationLevel": 0.85
+    },
+    {
+      "id": "node_feature_gap_tracker",
+      "label": "Feature Gap & Capabilities Radar",
+      "category": "LivingWiki",
+      "authorityFile": "docs/dashboard/feature_gap_tracker.html",
+      "weight": 0.90,
+      "activationLevel": 0.90
+    }
+  ],
+  "hyperedges": [
+    {
+      "id": "hyperedge_solid_terrain_pipeline",
+      "name": "Solid Voxel Meshing & Shading Pipeline",
+      "nodes": [
+        "node_voxel_world",
+        "node_greedy_mesher",
+        "node_main_world_presentation",
+        "node_terrain_shader",
+        "node_law_model_view",
+        "node_law_voxel_primacy"
+      ],
+      "tension": 0.05,
+      "weight": 0.96,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.0,
+        "controlGap": 0.0
+      },
+      "status": "RESOLVED_EQUILIBRIUM",
+      "description": "Standard greedy meshed solid terrain rendering via Forward+ shaders with CW culling."
+    },
+    {
+      "id": "hyperedge_dual_contour_pipeline",
+      "name": "Continuous Dual Contouring Smooth Surface Pipeline",
+      "nodes": [
+        "node_voxel_world",
+        "node_dual_contour_mesher",
+        "node_main_world_presentation",
+        "node_terrain_shader"
+      ],
+      "tension": 0.15,
+      "weight": 0.88,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.2,
+        "controlGap": 0.1
+      },
+      "status": "RESOLVED_EQUILIBRIUM",
+      "description": "Unmanaged QEF surface extraction with anti-sliver distance guards and hybrid material masking."
+    },
+    {
+      "id": "hyperedge_pickaxe_mining_break",
+      "name": "Tactile Kinetic Pickaxe Block Excavation",
+      "nodes": [
+        "node_kinetic_pickaxe",
+        "node_voxel_world",
+        "node_player_locomotion",
+        "node_main_world_presentation"
+      ],
+      "tension": 0.08,
+      "weight": 0.94,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.1,
+        "controlGap": 0.0
+      },
+      "status": "RESOLVED_EQUILIBRIUM",
+      "description": "Newtonian kinetic striker impact evaluation against rock yield tensors with progressive cracking."
+    },
+    {
+      "id": "hyperedge_thread_safety_guard",
+      "name": "Main-Thread Presentation Mutation Decoupling",
+      "nodes": [
+        "node_main_world_presentation",
+        "node_law_main_thread_mutation",
+        "node_wiki_block_diagram"
+      ],
+      "tension": 0.02,
+      "weight": 0.99,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.0,
+        "controlGap": 0.0
+      },
+      "status": "RESOLVED_EQUILIBRIUM",
+      "description": "Background 60Hz worker thread writes unmanaged primitive buffers; Node3D properties updated in _Process."
+    },
+    {
+      "id": "hyperedge_granular_avalanche_gap",
+      "name": "Granular Talus Avalanche Scree Collapse Gap",
+      "nodes": [
+        "node_granular_avalanche",
+        "node_voxel_world",
+        "node_kinetic_pickaxe",
+        "node_main_world_presentation"
+      ],
+      "tension": 0.78,
+      "weight": 0.65,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.4,
+        "controlGap": 0.9
+      },
+      "status": "TENSE_GAP",
+      "description": "Core engine verified; missing in-world pickaxe trigger hook in MainWorld.cs to initiate scree slides."
+    },
+    {
+      "id": "hyperedge_magma_quenching_gap",
+      "name": "Thermodynamic Magma-Water Flash Quenching Gap",
+      "nodes": [
+        "node_magma_quenching",
+        "node_voxel_world",
+        "node_fluid_shader",
+        "node_main_world_presentation"
+      ],
+      "tension": 0.82,
+      "weight": 0.58,
+      "gapVector": {
+        "syntacticGap": 0.6,
+        "simGap": 0.0,
+        "visualGap": 0.8,
+        "controlGap": 0.9
+      },
+      "status": "TENSE_GAP",
+      "description": "Staged in src/Staging/; pending Commander promotion into src/Chimera.Core and MainWorld fluid loops."
+    },
+    {
+      "id": "hyperedge_dwarf_genetics_gap",
+      "name": "Dwarf Genome & Evolutionary Psychology Embodiment Gap",
+      "nodes": [
+        "node_dwarf_genetics",
+        "node_main_world_presentation",
+        "node_player_locomotion"
+      ],
+      "tension": 0.85,
+      "weight": 0.52,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.8,
+        "controlGap": 1.0
+      },
+      "status": "TENSE_GAP",
+      "description": "52-byte unmanaged genome & meiosis live in Core; spawned colonist humanoid rigs do not express or mutate them."
+    },
+    {
+      "id": "hyperedge_dwarven_gears_gap",
+      "name": "Dwarven Gear Assemblies In-World Placement Gap",
+      "nodes": [
+        "node_dwarven_gears",
+        "node_tactile_hotbar",
+        "node_main_world_presentation"
+      ],
+      "tension": 0.72,
+      "weight": 0.68,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.5,
+        "controlGap": 0.9
+      },
+      "status": "TENSE_GAP",
+      "description": "Axle torque transmission tested in Core; gear mechanism item lacks in-world placement stamping."
+    },
+    {
+      "id": "hyperedge_geothermal_steam_gap",
+      "name": "Geothermal Steam Vent Cavern Procedural Spawning Gap",
+      "nodes": [
+        "node_geothermal_steam",
+        "node_voxel_world",
+        "node_main_world_presentation"
+      ],
+      "tension": 0.70,
+      "weight": 0.62,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.6,
+        "controlGap": 0.8
+      },
+      "status": "TENSE_GAP",
+      "description": "Choked nozzle math & relief valves tested in Core; procedural cavern carver does not instantiate active vents."
+    },
+    {
+      "id": "hyperedge_slurry_erosion_gap",
+      "name": "Viscous Hydraulic Slurry Erosion Suspension Gap",
+      "nodes": [
+        "node_fluid_slurry",
+        "node_voxel_world",
+        "node_fluid_shader"
+      ],
+      "tension": 0.88,
+      "weight": 0.45,
+      "gapVector": {
+        "syntacticGap": 0.9,
+        "simGap": 0.0,
+        "visualGap": 0.9,
+        "controlGap": 0.9
+      },
+      "status": "TENSE_GAP",
+      "description": "Staged in src/Staging/; awaiting Commander promotion and coupling with SubterraneanHydrologyCoupler."
+    },
+    {
+      "id": "hyperedge_structural_cracks_gap",
+      "name": "Stress Network Crack Propagation & Faulting Gap",
+      "nodes": [
+        "node_structural_cracks",
+        "node_voxel_world",
+        "node_terrain_shader"
+      ],
+      "tension": 0.84,
+      "weight": 0.48,
+      "gapVector": {
+        "syntacticGap": 0.8,
+        "simGap": 0.0,
+        "visualGap": 0.8,
+        "controlGap": 0.9
+      },
+      "status": "TENSE_GAP",
+      "description": "Staged in src/Staging/; cave-in system currently triggers discrete block drops rather than continuous fault propagation."
+    },
+    {
+      "id": "hyperedge_governance_radar_bridge",
+      "name": "Living Wiki & Dashboard Automated Synchronization Bridge",
+      "nodes": [
+        "node_wiki_block_diagram",
+        "node_wiki_coverage_matrix",
+        "node_test_grounds_console",
+        "node_feature_gap_tracker"
+      ],
+      "tension": 0.04,
+      "weight": 0.97,
+      "gapVector": {
+        "syntacticGap": 0.0,
+        "simGap": 0.0,
+        "visualGap": 0.0,
+        "controlGap": 0.0
+      },
+      "status": "RESOLVED_EQUILIBRIUM",
+      "description": "Sub-second offline PowerShell scanners keep living wiki (64 pages) and HTML dashboards perpetually synchronized."
+    }
+  ]
+}

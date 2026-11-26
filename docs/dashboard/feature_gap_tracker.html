@@ -180,7 +180,7 @@
         <span class="metric-label">Total Staging Modules</span>
       </div>
       <div class="metric-card">
-        <span class="metric-val val-amber">19</span>
+        <span class="metric-val val-amber">18</span>
         <span class="metric-label">Staging Only (Un-promoted)</span>
       </div>
       <div class="metric-card">
@@ -188,7 +188,7 @@
         <span class="metric-label">Partial / Ghost Gaps</span>
       </div>
       <div class="metric-card">
-        <span class="metric-val val-green">16</span>
+        <span class="metric-val val-green">17</span>
         <span class="metric-label">Live in MainWorld</span>
       </div>
     </section>
@@ -196,9 +196,9 @@
     <div class="controls">
       <input type="text" id="searchInput" class="search-input" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
       <button class="filter-btn active" onclick="setFilter('all', this)">All (35)</button>
-      <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (19)</button>
+      <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (18)</button>
       <button class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
-      <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (16)</button>
+      <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (17)</button>
     </div>
 
     <section id="cardsGrid" class="cards-grid">
@@ -376,18 +376,35 @@
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">MagicSliders</h3>
-            <span class="card-subtitle">3 source file(s) &#8226; src/Staging/MagicSliders/</span>
+            <span class="card-subtitle">4 source file(s) &#8226; src/Staging/MagicSliders/</span>
           </div>
           <span class="badge status-live">LIVE IN GAME</span>
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>ContinuousMagicSliderEngine, DynamicArcaneVoxelImpactEngine, SpellMasteryTracker, SpellTensorDescriptor</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="minecartcablehoist">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">MinecartCableHoist</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/MinecartCableHoist/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
           <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
         </div>
         <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>ContinuousMagicSliderEngine, SpellMasteryTracker, SpellTensorDescriptor</code>
+          <span class="meta-label">Key Components:</span> <code>CableHoistDataTypes, MinecartCableHoistPhysicsEngine</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="minecraftvoxel">
         <div class="card-header">
@@ -461,7 +478,7 @@
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">WorldGen</h3>
-            <span class="card-subtitle">6 source file(s) &#8226; src/Staging/WorldGen/</span>
+            <span class="card-subtitle">8 source file(s) &#8226; src/Staging/WorldGen/</span>
           </div>
           <span class="badge status-live">LIVE IN GAME</span>
         </div>
@@ -472,7 +489,7 @@
           <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
         </div>
         <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>ContinentalNoiseEngine, HydrologicalDrainageGraph, LithologyTalusSolver, MacroGeometryVolumeGenerator</code>
+          <span class="meta-label">Key Components:</span> <code>KarstChasmDataTypes, KarstChasmErosionEngine, ContinentalNoiseEngine, HydrologicalDrainageGraph</code>
         </div>
       </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="acousticwavesimulation">
         <div class="card-header">
@@ -626,23 +643,6 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>MicroSeismicAcousticsEngine, MicroSeismicAcousticsProvingGround</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="minecartcablehoist">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">MinecartCableHoist</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/MinecartCableHoist/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>CableHoistDataTypes, MinecartCableHoistPhysicsEngine</code>
         </div>
       </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="minecartrail">
         <div class="card-header">

@@ -15,7 +15,7 @@
                                                      7,
                                                      8
                                                  ],
-                             "verifiedTests":  "867/867",
+                             "verifiedTests":  "873/873",
                              "invariantsVerified":  true,
                              "singleSourceOfTruth":  "docs/PRD_MASTER.md"
                          },
@@ -29,7 +29,7 @@
                               "Stream-1-Mainline":  {
                                                         "name":  "Mainline Core \u0026 Godot Presentation",
                                                         "ownerChat":  "1 - COMMANDER (Mainline & Gameplay)",
-                                                        "lastActiveTurn":  "Option [R] Ingest Complete. Ingested Dual Contouring smooth geometry engine, QefSolver, IVoxelMesher, 10-minute narrator guard, dynamic track slope engine, and tactical combat. 863/863 tests green, 0 GC delta.",
+                                                        "lastActiveTurn":  "Option [R] Ingest Complete. Ingested slope-aware Granular Avalanche Mohr-Coulomb cascade, Minecart Cable Hoist 60Hz loop, Karst Chasm erosion, and Universal Continuous Magic Slider continuum. All 873/873 tests green, 0 GC delta, headless boot verified.",
                                                         "currentFocus":  "Dual Contouring Smooth Geometry Pipeline & 10-Game SOTA Gap Analysis (de-blockifying terrain while preserving botanical flora silhouettes).",
                                                         "immediateNextSteps":  [
                                                                                    "Connect DualContourMesher toggle to MainWorld command chat",
