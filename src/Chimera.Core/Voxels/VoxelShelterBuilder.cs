@@ -243,6 +243,9 @@ public static class VoxelShelterBuilder
 
         // 13. Alluvial Silt Floodplain Agriculture & Riparian Terrace (Scenario 35, Law IV, V & XI)
         ConstructAlluvialFloodplainFarm(world, originX - 8, originY, originZ + 4);
+
+        // 14. Physical Overshot Timber Waterwheel & Transverse Workshop Axle Line (Scenario 39, Law IV, VIII & IX)
+        ConstructOvershotWaterwheelAndAxleLine(world, originX - 7, originY, originZ + 4);
     }
 
     /// <summary>
@@ -389,5 +392,53 @@ public static class VoxelShelterBuilder
         world.SetVoxel(farmX, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 4));
         world.SetVoxel(farmX - 1, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 3));
         world.SetVoxel(farmX - 2, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 2));
+    }
+
+    /// <summary>
+    /// Constructs a physical Dwarf Fortress mechanical overshot waterwheel over the oak flume chute,
+    /// complete with stanchion bearing piers, paddle rotor, transverse transmission axle line,
+    /// gear assembly box, and workshop mechanical millstone (Scenario 39, Law IV, VIII & IX).
+    /// </summary>
+    public static void ConstructOvershotWaterwheelAndAxleLine(VoxelWorld world, int wheelCenterX, int surfaceY, int wheelCenterZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        // 1. Granite Bearing Stanchion Piers (North and South flanks of the flume chute)
+        world.SetVoxel(wheelCenterX, surfaceY, wheelCenterZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ - 1, Voxel.CreateSolid(MaterialId.MetalIron)); // Iron pillow block bearing
+
+        world.SetVoxel(wheelCenterX, surfaceY, wheelCenterZ + 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ + 1, Voxel.CreateSolid(MaterialId.MetalIron)); // Iron pillow block bearing
+
+        // 2. Waterwheel Hub & Axle Spanning Flume Chute
+        world.SetVoxel(wheelCenterX, surfaceY + 2, wheelCenterZ - 1, Voxel.CreateSolid(MaterialId.WoodOak));
+        world.SetVoxel(wheelCenterX, surfaceY + 2, wheelCenterZ,     Voxel.CreateSolid(MaterialId.MetalBronze)); // Central Bronze Axle Hub
+        world.SetVoxel(wheelCenterX, surfaceY + 2, wheelCenterZ + 1, Voxel.CreateSolid(MaterialId.WoodOak));
+
+        // 3. Radial Oak Paddle Blades & Bucket Rim around Hub (dy + 2)
+        world.SetVoxel(wheelCenterX,     surfaceY + 3, wheelCenterZ, Voxel.CreateSolid(MaterialId.WoodOak)); // Top crown paddle
+        world.SetVoxel(wheelCenterX + 1, surfaceY + 2, wheelCenterZ, Voxel.CreateSolid(MaterialId.WoodOak)); // Upstream paddle
+        world.SetVoxel(wheelCenterX - 1, surfaceY + 2, wheelCenterZ, Voxel.CreateSolid(MaterialId.WoodOak)); // Downstream paddle
+
+        // 4. Transverse Transmission Axle Line Spanning Southward into Workshop (dz = -2 to -4)
+        for (int dz = -2; dz >= -4; dz--)
+        {
+            int az = wheelCenterZ + dz;
+            // Granite support pier foundation
+            world.SetVoxel(wheelCenterX, surfaceY,     az, Voxel.CreateSolid(MaterialId.RockGranite));
+            // Granite pier post
+            world.SetVoxel(wheelCenterX, surfaceY + 1, az, Voxel.CreateSolid(MaterialId.RockGranite));
+            // Horizontal oak drive shaft axle
+            world.SetVoxel(wheelCenterX, surfaceY + 2, az, Voxel.CreateSolid(MaterialId.WoodOak));
+        }
+
+        // 5. Workshop Mechanical Gearbox Assembly & Clutch at wheelCenterZ - 4
+        world.SetVoxel(wheelCenterX, surfaceY + 2, wheelCenterZ - 4, Voxel.CreateSolid(MaterialId.MetalBronze)); // Bronze Gearbox housing
+        world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ - 4, Voxel.CreateSolid(MaterialId.MetalIron));   // Clutch lever dog
+
+        // 6. Workshop Mechanical Millstone at wheelCenterZ - 5
+        world.SetVoxel(wheelCenterX, surfaceY,     wheelCenterZ - 5, Voxel.CreateSolid(MaterialId.RockGranite)); // Millstone foundation bed
+        world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ - 5, Voxel.CreateSolid(MaterialId.RockGranite)); // Lower bedstone
+        world.SetVoxel(wheelCenterX, surfaceY + 2, wheelCenterZ - 5, Voxel.CreateSolid(MaterialId.RockGranite)); // Rotating runner stone with grain eye
     }
 }

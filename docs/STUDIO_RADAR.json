@@ -16,14 +16,14 @@
                                                           },
                         "2 - TEST & R&D (Single-Seed Proving Grounds)":  {
                                                               "role":  "Single-Seed Proving Grounds & Autonomous Multi-Sprint Relay",
-                                                              "status":  "Autonomous Sprints 35 & 01 Complete / 100% Green (908/908 tests)",
-                                                              "currentFocus":  "Implemented TorricelliSluiceFlumeEngine in Core; wired right-click valve blade actuation, dynamic oak flume flow, and downstream alluvial silt farm irrigation into MainWorld. 908/908 tests green, 0 GC alloc delta, headless Godot exit code 0. Ready for Commander Archive.",
+                                                              "status":  "Autonomous Sprints 35, 01 & 39 Complete / 100% Green",
+                                                              "currentFocus":  "Completed OvershotWaterwheelKineticsEngine (Scenario 39). Wired flume efflux hydrodynamic torque into timber waterwheel, southward transverse drive axle line into colony workshop, bronze gearbox clutch, and granite millstone. 100 DF power grid coupling, 0-byte steady-state GC alloc, ready for Commander Archive.",
                                                               "activeFiles":  [
-                                                                                  "src/Chimera.Core/Macro/Hydrology/TorricelliSluiceFlumeEngine.cs",
-                                                                                  "src/Chimera.Core/Macro/Hydrology/FluidSlurryErosionEngine.cs",
+                                                                                  "src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs",
                                                                                   "src/Chimera.Core/Voxels/VoxelShelterBuilder.cs",
+                                                                                  "src/Chimera.Presentation.Godot/Scripts/Voxel/MechanicalAndMinecartPresenter.cs",
                                                                                   "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
-                                                                                  "src/Chimera.Tests/TorricelliSluiceFlumeTests.cs",
+                                                                                  "src/Chimera.Tests/OvershotWaterwheelKineticsTests.cs",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },
@@ -95,8 +95,8 @@
                                                      },
                         "3 - SKILL UP \u0026 WATCHDOG":  {
                                                              "role":  "Meta Governance, Harvester, Wiki \u0026 Audit",
-                                                             "status":  "Active \u0026 Verified (34 Nodes / 17 Hyperedges Live)",
-                                                             "currentFocus":  "Expanded Epistemic Neural Hypergraph with 10 biological \u0026 social nodes (Rain World trophic web, procedural IK, scavenger economy, RimWorld trauma \u0026 rituals); 34 nodes, 17 hyperedges (12 equilibrium bridges, 5 tense gaps, mean tension 0.185); interactive visualizer in feature_gap_tracker.html refreshed; 897/897 tests green (100%); 65 wiki pages (175 links) verified.",
+                                                             "status":  "Active \u0026 Verified (36 Nodes / 19 Hyperedges Live)",
+                                                             "currentFocus":  "Promoted Core nodes \u0026 expanded Epistemic Neural Hypergraph to 36 subsystem nodes, 19 cognitive hyperedges (15 equilibrium bridges, 4 tense gaps, mean tension 0.164); interactive visualizer in feature_gap_tracker.html refreshed; 65 wiki pages (176 links) verified; 918/918 tests green (100%).",
                                                              "activeFiles":  [
                                                                                  "docs/NEURAL_HYPERGRAPH_TOPOLOGY.json",
                                                                                  "docs/dashboard/feature_gap_tracker.html",

@@ -50,9 +50,10 @@ public static class SimItemArchetypeRegistry
         float sharpness,
         float contactAreaMm2,
         float yieldKpa,
-        SimItemClassification classification)
+        SimItemClassification classification,
+        SimItemCapabilityFlags capabilities = SimItemCapabilityFlags.None)
     {
-        var def = new SimItemArchetypeDefinition(id, material, massKg, sharpness, contactAreaMm2, yieldKpa, classification);
+        var def = new SimItemArchetypeDefinition(id, material, massKg, sharpness, contactAreaMm2, yieldKpa, classification, capabilities);
         ushort idx = (ushort)id;
         Table[idx] = def;
         NameLookup[canonicalKey] = id;
@@ -132,5 +133,9 @@ public static class SimItemArchetypeRegistry
         Register(SimItemArchetypeId.BasaltVoxelBlock, "basalt_block", MaterialId.RockBasalt, 29.5f, 0.12f, 400.0f, 6200f, SimItemClassification.SolidVoxelBlock);
         Register(SimItemArchetypeId.LimestoneVoxelBlock, "limestone_block", MaterialId.RockLimestone, 24.0f, 0.05f, 400.0f, 2200f, SimItemClassification.SolidVoxelBlock);
         Register(SimItemArchetypeId.AdamantineWafer, "adamantine_wafer", MaterialId.MetalAdamantine, 0.50f, 1.00f, 150.0f, 95000f, SimItemClassification.SolidVoxelBlock);
+
+        // 9. Protective Subterranean Gear & Runic Artifacts (Law I, IV, VIII, IX)
+        Register(SimItemArchetypeId.SporeFilterGasMask, "spore_gas_mask", MaterialId.MetalBronze, 1.20f, 0.00f, 150.0f, 3200f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel | SimItemCapabilityFlags.RespiratoryApparatus);
+        Register(SimItemArchetypeId.RunicSpringBucket, "runic_spring_bucket", MaterialId.MetalSteel, 3.80f, 0.00f, 300.0f, 5400f, SimItemClassification.Tool, SimItemCapabilityFlags.FluidContainer | SimItemCapabilityFlags.RunicTransducer);
     }
 }

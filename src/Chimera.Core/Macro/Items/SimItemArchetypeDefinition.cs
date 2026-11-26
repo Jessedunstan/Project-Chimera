@@ -39,6 +39,7 @@ public readonly struct SimItemArchetypeDefinition : IEquatable<SimItemArchetypeD
     public float BaseContactAreaMm2 { get; }
     public float YieldStressKpa { get; }
     public SimItemClassification Classification { get; }
+    public SimItemCapabilityFlags Capabilities { get; }
 
     public SimItemArchetypeDefinition(
         SimItemArchetypeId archetypeId,
@@ -47,7 +48,8 @@ public readonly struct SimItemArchetypeDefinition : IEquatable<SimItemArchetypeD
         float baseSharpnessRatio,
         float baseContactAreaMm2,
         float yieldStressKpa,
-        SimItemClassification classification)
+        SimItemClassification classification,
+        SimItemCapabilityFlags capabilities = SimItemCapabilityFlags.None)
     {
         ArchetypeId = archetypeId;
         DefaultMaterial = defaultMaterial;
@@ -56,6 +58,25 @@ public readonly struct SimItemArchetypeDefinition : IEquatable<SimItemArchetypeD
         BaseContactAreaMm2 = baseContactAreaMm2;
         YieldStressKpa = yieldStressKpa;
         Classification = classification;
+        Capabilities = capabilities != SimItemCapabilityFlags.None
+            ? capabilities
+            : DeriveDefaultCapabilities(archetypeId, classification);
+    }
+
+    public static SimItemCapabilityFlags DeriveDefaultCapabilities(SimItemArchetypeId id, SimItemClassification classification)
+    {
+        var caps = SimItemCapabilityFlags.None;
+        if ((classification & SimItemClassification.Tool) != 0) caps |= SimItemCapabilityFlags.StrikingTool;
+        if ((classification & SimItemClassification.WeaponEdged) != 0) caps |= SimItemCapabilityFlags.WeaponEdged;
+        if ((classification & SimItemClassification.WeaponBlunt) != 0) caps |= SimItemCapabilityFlags.WeaponBlunt;
+        if ((classification & SimItemClassification.BallisticMissile) != 0) caps |= SimItemCapabilityFlags.BallisticMissile;
+        if ((classification & SimItemClassification.SolidVoxelBlock) != 0) caps |= SimItemCapabilityFlags.VoxelPlacer;
+        if ((classification & SimItemClassification.AlchemicalConsumable) != 0 || (classification & SimItemClassification.CropOrFood) != 0) caps |= SimItemCapabilityFlags.ConsumableIngest;
+        if (id == SimItemArchetypeId.SporeFilterGasMask) caps |= SimItemCapabilityFlags.WearableApparel | SimItemCapabilityFlags.RespiratoryApparatus;
+        if (id == SimItemArchetypeId.IronBandedWaterBucket || id == SimItemArchetypeId.VolcanicMagmaCrucible) caps |= SimItemCapabilityFlags.FluidContainer;
+        if (id == SimItemArchetypeId.RunicSpringBucket) caps |= SimItemCapabilityFlags.FluidContainer | SimItemCapabilityFlags.RunicTransducer;
+        if (id == SimItemArchetypeId.RunicMoodResonator || id == SimItemArchetypeId.MythrilRunicSpine) caps |= SimItemCapabilityFlags.ArcaneFocus | SimItemCapabilityFlags.RunicTransducer;
+        return caps;
     }
 
     public bool Equals(SimItemArchetypeDefinition other) => ArchetypeId == other.ArchetypeId;

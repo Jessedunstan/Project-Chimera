@@ -166,6 +166,7 @@ public partial class MainWorld : Node3D
     private byte _lastFlumeBladeLifted;
     private bool _autoCaptureDrainageProof;
     private float _sluiceTargetAperture;
+    private OvershotWaterwheelState _waterwheelState;
     private ColonistVisualThoughtState _colonistVisualThought;
     private bool _autoCaptureColonistThoughtProof;
     private CavernLizardState _redApexLizard;
@@ -260,6 +261,10 @@ public partial class MainWorld : Node3D
     private FluidSubmersionState _heroSubmersion = FluidSubmersionState.CreateDefault();
     private KinematicInput _heroInput = KinematicInput.Idle;
     private readonly object _heroInputLock = new();
+
+    // Finite Fluid Container State Records (12L Mass Conservation & Law XI)
+    private FluidContainerStateRecord _heroWaterBucketState = FluidContainerStateRecord.CreateFullWaterBucket();
+    private FluidContainerStateRecord _heroMagmaCrucibleState = FluidContainerStateRecord.CreateFullMagmaCrucible();
 
     // Z-Level Slicing & Focus Cutaway Uniforms
     private float _currentSliceY = 256.0f;
@@ -720,6 +725,7 @@ public partial class MainWorld : Node3D
             _flumeSegments[i].IsActive = 0;
             _flumeSegments[i].IsAlluvialDelivery = (byte)(i == 2 ? 1 : 0);
         }
+        _waterwheelState = OvershotWaterwheelKineticsEngine.CreateDefault(new SVector3(shelterX - 7, shelterY + 2, shelterZ + 4));
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -3022,51 +3028,55 @@ public partial class MainWorld : Node3D
                     // Social Interaction, Medical Treatment & Tribal Barter Priority: If targeting an entity within 4m
                     bool isTroglodyte = _targetedEntityId >= 301 && _targetedEntityId <= 303;
                     string heldKey = _tactileHotbarHud != null ? _tactileHotbarHud.ActiveItem.Key : "";
+                    var heldArchetype = GetActiveHeldSimItemArchetype();
 
                     if ((_targetedEntityIsPawn || isTroglodyte) && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
                     {
-                        if (isTroglodyte)
+                        var entityAction = SimItemActionDispatcher.EvaluateEntityTargetAction(heldArchetype, isTroglodyte);
+                        if (entityAction.Handled)
                         {
-                            TriggerTroglodyteBarter(_targetedEntityId);
-                            return;
-                        }
-                        if (heldKey == "gas_mask")
-                        {
-                            TriggerGiveGasMaskToColonist();
-                            return;
-                        }
-                        if (heldKey == "ale")
-                        {
-                            TriggerShareAleWithColonist();
-                            return;
-                        }
-                        if (heldKey == "tincture")
-                        {
-                            TriggerTreatColonistWithTincture();
-                            return;
+                            switch (entityAction.Outcome)
+                            {
+                                case SimItemActionDispatcher.ItemActionOutcomeKind.BarterOffer:
+                                    TriggerTroglodyteBarter(_targetedEntityId);
+                                    return;
+                                case SimItemActionDispatcher.ItemActionOutcomeKind.ColonistHeal:
+                                    if (heldArchetype == SimItemArchetypeId.SporeFilterGasMask) TriggerGiveGasMaskToColonist();
+                                    else if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) TriggerShareAleWithColonist();
+                                    else if (heldArchetype == SimItemArchetypeId.CinderTincture) TriggerTreatColonistWithTincture();
+                                    return;
+                            }
                         }
                         TriggerColonistDialogue(_targetedEntityId);
                         return;
                     }
 
-                    // Self-Consumption / Equipment Priority when holding Mask, Ale or Tincture into open air (not targeting a world block)
+                    // Self-Consumption / Equipment Priority via Unmanaged Dispatcher into open air (not targeting a world block)
                     bool isTargetingWorldBlock = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out _);
                     if (!isTargetingWorldBlock)
                     {
-                        if (heldKey == "gas_mask")
+                        var openAirAction = SimItemActionDispatcher.EvaluateOpenAirAction(heldArchetype, in _heroWaterBucketState);
+                        if (openAirAction.Handled)
                         {
-                            TriggerToggleGasMask();
-                            return;
-                        }
-                        if (heldKey == "ale")
-                        {
-                            TriggerHeroDrinkAle();
-                            return;
-                        }
-                        if (heldKey == "tincture")
-                        {
-                            TriggerHeroApplyTincture();
-                            return;
+                            switch (openAirAction.Outcome)
+                            {
+                                case SimItemActionDispatcher.ItemActionOutcomeKind.EquipApparel:
+                                    TriggerToggleGasMask();
+                                    return;
+                                case SimItemActionDispatcher.ItemActionOutcomeKind.ConsumeIngest:
+                                    if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) TriggerHeroDrinkAle();
+                                    else if (heldArchetype == SimItemArchetypeId.CinderTincture) TriggerHeroApplyTincture();
+                                    else
+                                    {
+                                        _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + openAirAction.StatDelta);
+                                        TriggerAlertBanner(openAirAction.FeedbackMessage, 2.5f, new Color(0.4f, 0.9f, 0.4f));
+                                    }
+                                    return;
+                                case SimItemActionDispatcher.ItemActionOutcomeKind.FluidHandle:
+                                    TriggerAlertBanner(openAirAction.FeedbackMessage, 2.5f, new Color(0.4f, 0.8f, 1.0f));
+                                    _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Fluid Telemetry:[/color] {openAirAction.FeedbackMessage}");
+                                    return;
+                            }
                         }
                     }
 
@@ -3084,7 +3094,9 @@ public partial class MainWorld : Node3D
                         return;
                     }
 
-                    bool hitFluids = heldKey == "water_bucket" || heldKey == "magma_crucible";
+                    bool hitFluids = heldArchetype == SimItemArchetypeId.IronBandedWaterBucket ||
+                                     heldArchetype == SimItemArchetypeId.VolcanicMagmaCrucible ||
+                                     heldArchetype == SimItemArchetypeId.RunicSpringBucket;
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit, hitFluids: hitFluids))
                     {
                         // In-World Dark Slab Reading Priority (Law IV & XI)
@@ -3165,6 +3177,12 @@ public partial class MainWorld : Node3D
                             TriggerSluiceGateInteraction();
                             return;
                         }
+                        if ((MathF.Abs(hit.VoxelX - _waterwheelState.Position.X) <= 1 && MathF.Abs(hit.VoxelZ - _waterwheelState.Position.Z) <= 1 && hit.VoxelY >= _waterwheelState.Position.Y - 1 && hit.VoxelY <= _waterwheelState.Position.Y + 2) ||
+                            (hit.VoxelX == (int)_waterwheelState.Position.X && hit.VoxelY >= (int)_waterwheelState.Position.Y - 1 && hit.VoxelY <= (int)_waterwheelState.Position.Y + 1 && hit.VoxelZ >= (int)_waterwheelState.Position.Z - 5 && hit.VoxelZ <= (int)_waterwheelState.Position.Z))
+                        {
+                            TriggerWaterwheelClutchInteraction();
+                            return;
+                        }
                         var targetStationVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                         if (targetStationVoxel.Material == MaterialId.SoilSilt)
                         {
@@ -3236,18 +3254,39 @@ public partial class MainWorld : Node3D
                             return;
                         }
 
-                        // Water Bucket with Authentic DF Thermal Quenching (Water + Magma -> Obsidian)
-                        if (heldKey == "water_bucket")
+                        // Water Bucket / Runic Spring Bucket with Authentic DF Thermal Quenching (Water + Magma -> Obsidian) and 12L Mass Conservation
+                        if (heldArchetype == SimItemArchetypeId.IronBandedWaterBucket || heldArchetype == SimItemArchetypeId.RunicSpringBucket)
                         {
                             var targetV = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                             var placeV = _voxelWorld.GetVoxel(placeX, placeY, placeZ);
 
                             if (targetV.Material == MaterialId.LiquidWater)
                             {
-                                _placementAudioPlayer?.Play();
-                                _lastMiningFeedback = "💧 BUCKET FILLED: Scooped fresh subterranean spring water into bucket!";
-                                TriggerAlertBanner("💧 BUCKET FILLED: Spring water scooped into bucket!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
-                                _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Bucket Refilled:[/color] Scooped water from source pool at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).");
+                                if (_heroWaterBucketState.IsFull)
+                                {
+                                    TriggerAlertBanner("💧 BUCKET FULL: 12.0L capacity reached (14.50 kg gross mass)!", 2.5f, new Color(0.4f, 0.8f, 1.0f));
+                                    return;
+                                }
+
+                                if (_heroWaterBucketState.TryScoopFluid(MaterialId.LiquidWater, 285.0f))
+                                {
+                                    _placementAudioPlayer?.Play();
+                                    _lastMiningFeedback = $"💧 BUCKET FILLED: Scooped {_heroWaterBucketState.CurrentFluidVolumeLiters:F1}L spring water (Gross: {_heroWaterBucketState.TotalMassKg:F2} kg)!";
+                                    TriggerAlertBanner($"💧 BUCKET FILLED: {_heroWaterBucketState.CurrentFluidVolumeLiters:F1}L water (Gross: {_heroWaterBucketState.TotalMassKg:F2} kg)!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
+                                    _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Bucket Refilled:[/color] Scooped {_heroWaterBucketState.CurrentFluidVolumeLiters:F1}L water at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).");
+                                }
+                                return;
+                            }
+
+                            if (_heroWaterBucketState.IsEmpty)
+                            {
+                                TriggerAlertBanner("💧 BUCKET EMPTY: Container holds 0.0L water! Scoop from a subterranean water pool first.", 2.5f, new Color(1.0f, 0.4f, 0.4f));
+                                _lastMiningFeedback = "💧 BUCKET EMPTY: Cannot pour with an empty bucket.";
+                                return;
+                            }
+
+                            if (!_heroWaterBucketState.TryDischargeFluid(out var dischargedMat, out float dischargedLiters, out float dischargedTempK))
+                            {
                                 return;
                             }
 
@@ -3261,8 +3300,8 @@ public partial class MainWorld : Node3D
                                 };
                                 Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
                                     ref magmaCell,
-                                    waterVolumeM3: 1.0f,
-                                    waterTemperatureKelvin: 285.0f,
+                                    waterVolumeM3: dischargedLiters / 1000.0f,
+                                    waterTemperatureKelvin: dischargedTempK,
                                     contactAreaM2: 1.0f,
                                     dtSeconds: 1.0f / 60.0f,
                                     out float heatJoules,
@@ -3292,8 +3331,8 @@ public partial class MainWorld : Node3D
                                 };
                                 Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
                                     ref magmaCell,
-                                    waterVolumeM3: 1.0f,
-                                    waterTemperatureKelvin: 285.0f,
+                                    waterVolumeM3: dischargedLiters / 1000.0f,
+                                    waterTemperatureKelvin: dischargedTempK,
                                     contactAreaM2: 1.0f,
                                     dtSeconds: 1.0f / 60.0f,
                                     out float heatJoules,
@@ -3314,29 +3353,59 @@ public partial class MainWorld : Node3D
                                 return;
                             }
 
-                            // Normal Water Placement: 1000L pressurized subterranean fluid (Level 7)
+                            // Normal Water Placement: 12L poured creates level 7 water cell
                             _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, 285, 7));
                             _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.LiquidWater, IsMine: false));
                             _placementAudioPlayer?.Play();
-                            _lastMiningFeedback = $"💧 Water Discharged: 1000L pressurized water flowing at ({placeX}, {placeY}, {placeZ})";
-                            TriggerAlertBanner("💧 Water Discharged: 1000L pressurized water flowing!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
-                            _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Water Discharged:[/color] 1000L pressurized subterranean water flowing at ({placeX}, {placeY}, {placeZ}).");
+                            _lastMiningFeedback = $"💧 Water Discharged: {dischargedLiters:F1}L subterranean water poured at ({placeX}, {placeY}, {placeZ})";
+                            TriggerAlertBanner($"💧 Water Discharged: {dischargedLiters:F1}L water poured!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
+                            _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Water Discharged:[/color] {dischargedLiters:F1}L subterranean water at ({placeX}, {placeY}, {placeZ}).");
                             _needsRemesh = true;
                             return;
                         }
 
-                        // Magma Crucible with Authentic DF Thermal Quenching (Magma + Water -> Basalt)
-                        if (heldKey == "magma_crucible")
+                        // Magma Crucible with Authentic DF Thermal Quenching (Magma + Water -> Basalt) and 12L Mass Conservation
+                        if (heldArchetype == SimItemArchetypeId.VolcanicMagmaCrucible)
                         {
                             var targetV = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                             var placeV = _voxelWorld.GetVoxel(placeX, placeY, placeZ);
+
+                            if (targetV.Material == MaterialId.LiquidMagma)
+                            {
+                                if (_heroMagmaCrucibleState.IsFull)
+                                {
+                                    TriggerAlertBanner("🔥 CRUCIBLE FULL: 12.0L capacity reached (34.90 kg gross mass)!", 2.5f, new Color(1.0f, 0.5f, 0.2f));
+                                    return;
+                                }
+
+                                if (_heroMagmaCrucibleState.TryScoopFluid(MaterialId.LiquidMagma, 1350.0f))
+                                {
+                                    _placementAudioPlayer?.Play();
+                                    _lastMiningFeedback = $"🔥 CRUCIBLE FILLED: Scooped {_heroMagmaCrucibleState.CurrentFluidVolumeLiters:F1}L molten basalt lava (Gross: {_heroMagmaCrucibleState.TotalMassKg:F2} kg)!";
+                                    TriggerAlertBanner($"🔥 CRUCIBLE FILLED: {_heroMagmaCrucibleState.CurrentFluidVolumeLiters:F1}L magma (Gross: {_heroMagmaCrucibleState.TotalMassKg:F2} kg)!", 3.0f, new Color(1.0f, 0.5f, 0.2f));
+                                    _commandChat?.AddLogMessage($"[color=#ff7043]🔥 Crucible Refilled:[/color] Scooped {_heroMagmaCrucibleState.CurrentFluidVolumeLiters:F1}L molten lava at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).");
+                                }
+                                return;
+                            }
+
+                            if (_heroMagmaCrucibleState.IsEmpty)
+                            {
+                                TriggerAlertBanner("🔥 CRUCIBLE EMPTY: Holds 0.0L magma! Scoop from a subterranean magma pool first.", 2.5f, new Color(1.0f, 0.4f, 0.4f));
+                                _lastMiningFeedback = "🔥 CRUCIBLE EMPTY: Cannot pour with an empty crucible.";
+                                return;
+                            }
+
+                            if (!_heroMagmaCrucibleState.TryDischargeFluid(out var dischargedMat, out float dischargedLiters, out float dischargedTempK))
+                            {
+                                return;
+                            }
 
                             if (targetV.Material == MaterialId.LiquidWater)
                             {
                                 var magmaCell = new Chimera.Core.Macro.Thermodynamics.MagmaThermalCellState
                                 {
-                                    TemperatureKelvin = 1350.0f,
-                                    FluidVolumeM3 = 1.0f,
+                                    TemperatureKelvin = dischargedTempK,
+                                    FluidVolumeM3 = dischargedLiters / 1000.0f,
                                     PhaseState = 0
                                 };
                                 Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
@@ -3366,8 +3435,8 @@ public partial class MainWorld : Node3D
                             {
                                 var magmaCell = new Chimera.Core.Macro.Thermodynamics.MagmaThermalCellState
                                 {
-                                    TemperatureKelvin = 1350.0f,
-                                    FluidVolumeM3 = 1.0f,
+                                    TemperatureKelvin = dischargedTempK,
+                                    FluidVolumeM3 = dischargedLiters / 1000.0f,
                                     PhaseState = 0
                                 };
                                 Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
@@ -3394,18 +3463,18 @@ public partial class MainWorld : Node3D
                                 return;
                             }
 
-                            // Normal Magma Placement: 1350K basalt lava fluid (Level 7)
+                            // Normal Magma Placement: 12L basalt lava fluid (Level 7)
                             _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidMagma, 1350, 7));
                             _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.LiquidMagma, IsMine: false));
                             _placementAudioPlayer?.Play();
-                            _lastMiningFeedback = $"🌋 Magma Poured: 1350K basalt lava flowing at ({placeX}, {placeY}, {placeZ})";
-                            TriggerAlertBanner("🌋 Magma Poured: 1350K basalt lava flowing!", 3.0f, new Color(1.0f, 0.4f, 0.1f));
-                            _commandChat?.AddLogMessage($"[color=#ff5722]🌋 Magma Poured:[/color] 1350K basalt lava placed at ({placeX}, {placeY}, {placeZ}).");
+                            _lastMiningFeedback = $"🌋 Magma Poured: {dischargedLiters:F1}L basalt lava flowing at ({placeX}, {placeY}, {placeZ})";
+                            TriggerAlertBanner($"🌋 Magma Poured: {dischargedLiters:F1}L basalt lava flowing!", 3.0f, new Color(1.0f, 0.4f, 0.1f));
+                            _commandChat?.AddLogMessage($"[color=#ff5722]🌋 Magma Poured:[/color] {dischargedLiters:F1}L basalt lava placed at ({placeX}, {placeY}, {placeZ}).");
                             _needsRemesh = true;
                             return;
                         }
 
-                        if (heldKey == "plump_helmet" || heldKey == "feed") // Plump Helmet Spores
+                        if (heldArchetype == SimItemArchetypeId.PlumpHelmetMushroom) // Plump Helmet Spores
                         {
                             // Validate subterranean agriculture requirements:
                             // Check floor voxel directly beneath placement coordinate (placeY - 1)
@@ -3431,14 +3500,18 @@ public partial class MainWorld : Node3D
                         }
                         else
                         {
-                            // Select construction material based on active item key (Law V & Law VIII Data-Driven Standard)
-                            MaterialId buildMat = heldKey switch
+                            // Select construction material based on active item archetype (Law V & Law VIII Data-Driven Standard)
+                            MaterialId buildMat = heldArchetype switch
                             {
-                                "granite_block" => MaterialId.RockGranite,
-                                "basalt_block" => MaterialId.RockBasalt,
-                                "limestone_block" => MaterialId.RockLimestone,
-                                "silt_block" => MaterialId.SoilSilt,
-                                _ => MaterialId.RockGranite
+                                SimItemArchetypeId.GraniteVoxelBlock => MaterialId.RockGranite,
+                                SimItemArchetypeId.BasaltVoxelBlock => MaterialId.RockBasalt,
+                                SimItemArchetypeId.LimestoneVoxelBlock => MaterialId.RockLimestone,
+                                SimItemArchetypeId.AdamantineWafer => MaterialId.MetalAdamantine,
+                                _ => heldKey switch
+                                {
+                                    "silt_block" => MaterialId.SoilSilt,
+                                    _ => MaterialId.RockGranite
+                                }
                             };
 
                             _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
@@ -4560,6 +4633,17 @@ public partial class MainWorld : Node3D
             DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, (float)delta);
             GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
             AquiferDrainageEngine.StepSluiceGateMechanics(ref _sluiceGateState, _sluiceTargetAperture, 0.5f, (float)delta);
+
+            // Runic Spring Moisture Phase Transduction (Law XI & Classical Thermodynamics)
+            var activeHeld = GetActiveHeldSimItemArchetype();
+            if (activeHeld == SimItemArchetypeId.RunicSpringBucket && !_heroWaterBucketState.IsFull)
+            {
+                float relHumidity = 0.75f;
+                if (_heroWaterBucketState.StepRunicTransduction(relHumidity, (float)delta, out float manaSpent))
+                {
+                    _heroManaCurrent = Math.Max(0.0f, _heroManaCurrent - manaSpent * 0.1f);
+                }
+            }
             AquiferDrainageEngine.StepSiphonAirTrapEquilibrium(ref _siphonTrapState, isSolidRoofIntact: true, 4.5f, (float)delta);
             _flumeEngineState.ApertureFraction = _sluiceGateState.ApertureFraction;
             TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, (float)delta);
@@ -4574,6 +4658,10 @@ public partial class MainWorld : Node3D
                 TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
                 _needsRemesh = true;
             }
+            float wheelInflowQ = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].VolumetricFlowM3S : 0.0f;
+            float wheelImpactV = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].FlowVelocityMetersPerSecond : 0.0f;
+            OvershotWaterwheelKineticsEngine.StepWaterwheelKinetics(ref _waterwheelState, wheelInflowQ, wheelImpactV, loadTorqueNm: 20.0f, (float)delta);
+            _mechanicalPresenter?.UpdateWaterwheelState(_waterwheelState.AngularVelocityRadS, _waterwheelState.DfMechanicalPowerUnits, _waterwheelState.IsOperational != 0);
             CrossbowBallisticEngine.StepCrossbowDevice(ref _heroCrossbow, (float)delta);
             if (_activeCrossbowBolt.IsInFlight)
             {
@@ -5242,28 +5330,46 @@ public partial class MainWorld : Node3D
             }
             else
             {
-                string h1 = _activeHotbarSlot == 1 ? ">>> [1] Pickaxe <<<" : "[1] Pickaxe";
-                string h2 = _activeHotbarSlot == 2 ? ">>> [2] Chisel <<<" : "[2] Chisel";
-                string h3 = _activeHotbarSlot == 3 ? ">>> [3] Warhammer <<<" : "[3] Warhammer";
-                string h4 = _activeHotbarSlot == 4 ? ">>> [4] Battleaxe <<<" : "[4] Battleaxe";
-                string h5 = _activeHotbarSlot == 5 ? ">>> [5] Granite Fort <<<" : "[5] Granite Fort";
-                string h6 = _activeHotbarSlot == 6 ? ">>> [6] Spore Gas Mask <<<" : "[6] Spore Gas Mask";
-                string h7 = _activeHotbarSlot == 7 ? ">>> [7] Plump Helmet Spawn <<<" : "[7] Plump Helmet Spawn";
-                string h8 = _activeHotbarSlot == 8 ? ">>> [8] Hearty Dwarven Ale <<<" : "[8] Hearty Dwarven Ale";
-                string h9 = _activeHotbarSlot == 9 ? ">>> [9] Cinder Tincture <<<" : "[9] Cinder Tincture";
-                hotbarStr = $"Hotbar: {h1} | {h2} | {h3} | {h4} | {h5} | {h6} | {h7} | {h8} | {h9}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+                var heldArch = GetActiveHeldSimItemArchetype();
+                var def = SimItemArchetypeRegistry.GetDefinition(heldArch);
+                string activeDisplayName = _tactileHotbarHud?.ActiveItem.Name ?? activeName;
 
-                strikerTelemetry = _activeHotbarSlot <= 4
+                if (_tactileHotbarHud != null)
+                {
+                    var sb = new System.Text.StringBuilder("Hotbar: ");
+                    for (int i = 0; i < TactileHotbarHud.SlotCount; i++)
+                    {
+                        int slotNum = i + 1;
+                        var slotItem = _tactileHotbarHud.GetSlotItem(i);
+                        if (slotNum == _activeHotbarSlot)
+                            sb.Append($">>> [{slotNum}] {slotItem.Name} <<< | ");
+                        else
+                            sb.Append($"[{slotNum}] {slotItem.Name} | ");
+                    }
+                    if (sb.Length > 3) sb.Length -= 3;
+                    sb.Append($"\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)");
+                    hotbarStr = sb.ToString();
+                }
+                else
+                {
+                    hotbarStr = $"Hotbar Slot [{_activeHotbarSlot}]: {activeDisplayName}\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)";
+                }
+
+                strikerTelemetry = def.Capabilities.HasFlag(SimItemCapabilityFlags.StrikingTool) && _activeHotbarSlot <= 4
                     ? $"Active Tool: {activeName} | Condition: {condPct:F1}% (S={activeStriker.SharpnessRatio:F3}/{pristineSharpness:F2}) | Mass: {activeStriker.MassKg:F3}kg ({massPct:F1}% of {pristineMass:F2}kg) | Vel: {activeStriker.VelocityMs:F1}m/s | Tip: {activeStriker.ContactAreaMm2:F1}mm² | Mom: {activeStriker.Momentum:F1} N·s | Energy: {activeStriker.KineticEnergyJoules:F1} J"
-                    : _activeHotbarSlot == 6
-                        ? $"Active Item: [6] Spore Filter Gas Mask | Status: {(_heroRespiratory.IsGasMaskEquipped ? $"Sealed ({_heroRespiratory.GasMaskFilterIntegrity * 95f:F0}% Filtration)" : "Unequipped")} | [Right-Click] Toggle Mask / Equip Colonist"
-                        : _activeHotbarSlot == 7
-                            ? $"Active Item: [7] Plump Helmet Spawn (Fungal Seed) | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
-                            : _activeHotbarSlot == 8
-                                ? $"Active Item: [8] Hearty Dwarven Ale | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
-                                : _activeHotbarSlot == 9
-                                    ? $"Active Item: [9] Cinder Tincture | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal"
-                                    : $"Active Item: [{_activeHotbarSlot}] {activeName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
+                    : def.Capabilities.HasFlag(SimItemCapabilityFlags.WearableApparel) || def.Capabilities.HasFlag(SimItemCapabilityFlags.RespiratoryApparatus)
+                        ? $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Status: {(_heroRespiratory.IsGasMaskEquipped ? $"Sealed ({_heroRespiratory.GasMaskFilterIntegrity * 95f:F0}% Filtration)" : "Unequipped")} | [Right-Click] Toggle Mask / Equip Colonist"
+                        : heldArch == SimItemArchetypeId.PlumpHelmetMushroom
+                            ? $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Requires: Floor with Mud Silt >= LightDust or Soil | [Right-Click] Silt Bed Sow | [Left-Click] Strike/Harvest"
+                            : def.Capabilities.HasFlag(SimItemCapabilityFlags.ConsumableIngest)
+                                ? (heldArch == SimItemArchetypeId.HeartyDwarvenAle
+                                    ? $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Stage: {_heroPharmacokinetics.IntoxicationStage} (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}) | [Right-Click] Quaff / Share"
+                                    : $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Antiseptic: {_heroPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}% (Pain Dampening: -{_heroPharmacokinetics.PainDampeningRatio * 100f:F0}%, Heal: x{_heroPharmacokinetics.CellularHealingMultiplier:F1}) | [Right-Click] Apply / Heal")
+                                : def.Capabilities.HasFlag(SimItemCapabilityFlags.FluidContainer)
+                                    ? (heldArch == SimItemArchetypeId.VolcanicMagmaCrucible
+                                        ? $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Fluid: {_heroMagmaCrucibleState.CurrentFluidVolumeLiters:F1}/12.0L ({_heroMagmaCrucibleState.ContainedMaterial}) | Gross: {_heroMagmaCrucibleState.TotalMassKg:F2}kg | [Right-Click] Scoop / Pour"
+                                        : $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Fluid: {_heroWaterBucketState.CurrentFluidVolumeLiters:F1}/12.0L ({_heroWaterBucketState.ContainedMaterial}) | Gross: {_heroWaterBucketState.TotalMassKg:F2}kg | [Right-Click] Scoop / Pour")
+                                    : $"Active Item: [{_activeHotbarSlot}] {activeDisplayName} | Action: [Right-Click] Place Block | [Left-Click] Strike/Mine";
             }
 
             string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
@@ -8765,6 +8871,15 @@ public partial class MainWorld : Node3D
         _placementAudioPlayer?.Play();
     }
 
+    private void TriggerWaterwheelClutchInteraction()
+    {
+        _mechanicalPresenter?.ToggleGearClutch();
+        bool disengaged = _mechanicalPresenter?.IsClutchDisengaged ?? false;
+        _commandChat?.AddLogMessage($"[color=#ffd54f]⚙ Mechanical Axle Line Clutch:[/color] Workshop Drive Clutch [b]{(disengaged ? "DISENGAGED (Idling)" : "ENGAGED (Driving Millstone)")}[/b].");
+        _lastMiningFeedback = $"[AXLE CLUTCH] Waterwheel: {_waterwheelState.AngularVelocityRadS * 9.5493f:F1} RPM ({_waterwheelState.DfMechanicalPowerUnits} DF) | Clutch: {(disengaged ? "DISENGAGED" : "ENGAGED")}";
+        _placementAudioPlayer?.Play();
+    }
+
     private void TriggerCropPlantingInteraction(in VoxelRaycastHit hit)
     {
         if (_voxelWorld.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir)
@@ -9712,6 +9827,14 @@ public partial class MainWorld : Node3D
                     _flumeEngineState.ReservoirHeadMeters,
                     _flumeEngineState.DischargeCoefficient);
                 _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Torricelli Sluice Dam [{_sluiceGateState.GateState}] [Aperture: {_sluiceGateState.ApertureFraction * 100:F0}%] [Jet: {_flumeEngineState.JetEffluxVelocity:F1} m/s] [Flux: {dischargeQ:F1} m³/s ({dischargeQ * 1000f:F0} L/s)] [Head: {_flumeEngineState.ReservoirHeadMeters:F2}m] [Right-Click to Actuate Valve]";
+            }
+            else if (MathF.Abs(hit.VoxelX - _waterwheelState.Position.X) <= 1 && MathF.Abs(hit.VoxelZ - _waterwheelState.Position.Z) <= 1 && hit.VoxelY >= _waterwheelState.Position.Y - 1 && hit.VoxelY <= _waterwheelState.Position.Y + 2)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Overshot Timber Waterwheel [Speed: {_waterwheelState.AngularVelocityRadS * 9.5493f:F1} RPM] [Torque: {_waterwheelState.HydrodynamicTorqueNm:F0} N·m] [Power: {_waterwheelState.DfMechanicalPowerUnits} DF Units ({_waterwheelState.MechanicalPowerWatts:F0}W)] [Status: {(_waterwheelState.IsOperational != 0 ? "DRIVING" : "STALLED")}]";
+            }
+            else if (hit.VoxelX == (int)_waterwheelState.Position.X && hit.VoxelY >= (int)_waterwheelState.Position.Y - 1 && hit.VoxelY <= (int)_waterwheelState.Position.Y + 1 && hit.VoxelZ >= (int)_waterwheelState.Position.Z - 5 && hit.VoxelZ < (int)_waterwheelState.Position.Z)
+            {
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Mechanical Workshop Drive Axle & Millstone [Grid: {_waterwheelState.DfMechanicalPowerUnits} DF Units] [Clutch: {(_mechanicalPresenter != null && !_mechanicalPresenter.IsClutchDisengaged ? "ENGAGED" : "DISENGAGED")}] [Right-Click to Toggle Clutch]";
             }
             else if (MathF.Abs(hit.VoxelX - _thermocoupleState.AnchorPosition.X) <= 1 && MathF.Abs(hit.VoxelZ - _thermocoupleState.AnchorPosition.Z) <= 1 && hit.VoxelY >= _thermocoupleState.AnchorPosition.Y && hit.VoxelY <= _thermocoupleState.AnchorPosition.Y + 1)
             {

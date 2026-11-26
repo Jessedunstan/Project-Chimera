@@ -157,5 +157,15 @@ public class VoxelShelterBuilderTests
         Assert.Equal(MaterialId.FloraPlumpHelmet, world.GetVoxel(farmX - 1, oy + 1, farmZ - 1).Material);
         Assert.Equal(MaterialId.FloraCaveWheat, world.GetVoxel(farmX - 1, oy + 1, farmZ + 1).Material);
         Assert.Equal(MaterialId.LiquidWater, world.GetVoxel(farmX - 1, oy + 1, farmZ).Material);
+
+        // 15. Physical Overshot Waterwheel & Workshop Axle Line (Scenario 39)
+        int wheelX = ox - 7;
+        int wheelZ = oz + 4;
+        Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(wheelX, oy + 2, wheelZ).Material); // Bronze Hub
+        Assert.Equal(MaterialId.WoodOak, world.GetVoxel(wheelX, oy + 3, wheelZ).Material); // Crown paddle
+        Assert.Equal(MaterialId.MetalIron, world.GetVoxel(wheelX, oy + 1, wheelZ - 1).Material); // Pillow block
+        Assert.Equal(MaterialId.WoodOak, world.GetVoxel(wheelX, oy + 2, wheelZ - 3).Material); // Horizontal drive shaft
+        Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(wheelX, oy + 2, wheelZ - 4).Material); // Gearbox
+        Assert.Equal(MaterialId.RockGranite, world.GetVoxel(wheelX, oy + 2, wheelZ - 5).Material); // Millstone runner
     }
 }

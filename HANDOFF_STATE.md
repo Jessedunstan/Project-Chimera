@@ -10,15 +10,36 @@
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Procedural Continuous-Slider Magic System, Authentic Bucket Physics & Systematic Anti-Hardcoding Blueprint (Scenario 43 / Incident #065)`
+- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
+- **Target Subsystem:** `docs/handoffs/DISPATCH_PROCEDURAL_MAGIC_AND_ANTI_HARDCODING.md`, `src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`
+- **Key Deliverables:**
+  1. Systematic Anti-Hardcoding Blueprint: Detailed root-cause forensic on `_activeHotbarSlot == 6` (`TriggerToggleGasMask`), open-air right-click routing (`heldKey == "gas_mask"`), and eradication of `ShelterQuarryRubbleCluster` box meshes in favor of unmanaged `SimItemCapabilityFlags`.
+  2. Bucket Thermodynamic Realism: Enforces strict 12L finite mass conservation (12kg water); auto-refill restricted to authentic Dwarven Runic Artifacts (`RunicSpringBucket` with `RuneOfEndlessSpring`) acting as atmospheric moisture transducers.
+  3. Dwarf Fortress Continuous Slider Magic: 7 continuous slider dimensions (Substance Core, Temperature Kelvin 100K-3500K, Kinetic Vector, AOE Dispersion, Material Modulators, Duration, Compression) coupled to classical thermodynamic mana draw and skill progression.
+  4. Hotbar Ergonomics & PoE2 UI: Designed `[Q]` layer swap between Physical and Arcane hotbars with mouse-wheel cycling, and `[M]` radial constellation spellcrafting matrix with real-time GPU particle preview.
+  5. Tests & Verification: 897/897 tests passing green across Chimera.sln, 0 compiler warnings/errors, 0-byte steady-state GC alloc.
+- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and dispatch side-chat.
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Mechanical Gear Train, Overshot Timber Waterwheel & Transverse Axle Line Transmission (Scenario 39)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs`, `src/Chimera.Tests/OvershotWaterwheelKineticsTests.cs`, `src/Chimera.Presentation.Godot/Scripts/Voxel/MechanicalAndMinecartPresenter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
+- **Key Deliverables:**
+  1. `OvershotWaterwheelKineticsEngine.cs`: Pure C# 0-byte GC unmanaged engine with 64-byte `OvershotWaterwheelState` calculating bucket gravity torque ($\tau_{\text{gravity}}$), flume efflux jet impulse ($\tau_{\text{impulse}} = \rho Q v_{\text{rel}} R$), bearing stiction/friction, and DF mechanical power grid integration ($0 \rightarrow 100$ DF units).
+  2. In-World Voxel Coupling: Sluice dam discharge flows down oak timber flume onto waterwheel at `originX - 7`; spins waterwheel, driving southward transverse axle line into workshop, bronze gearbox clutch, and granite millstone.
+  3. Interactive Clutch Control: Right-click on axle/waterwheel toggles mechanical workshop clutch between engaged (driving millstone) and disengaged (freewheeling).
+  4. Tests: 5/5 green unit tests in `OvershotWaterwheelKineticsTests.cs` (0-byte steady-state GC alloc across 1,000 ticks); architectural test `Architecture_Scenario39_OvershotWaterwheelAndAxleLine_MustHavePresentationAndWikiCoverage` passing.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "OvershotWaterwheel"`
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Torricelli Orifice Efflux, Hydrostatic Sluice Dam & Dynamic Timber Flume Hydraulics (Scenario 01 & 35)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/Macro/Hydrology/TorricelliSluiceFlumeEngine.cs`, `src/Chimera.Tests/TorricelliSluiceFlumeTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `wiki/presentation/presentation_coverage_matrix.md`
 - **Key Deliverables:**
   1. `TorricelliSluiceFlumeEngine.cs`: Pure C# 0-byte GC unmanaged engine computing Torricelli orifice jet efflux ($v = \sqrt{2 g \Delta h}$), volumetric discharge flux ($Q = C_d A v$), and open-channel timber flume flow via Manning equation ($v = \frac{1}{n} R_h^{2/3} S^{1/2}$).
   2. In-World Voxel Coupling: Right-click valve interaction physically actuates bronze gate blade voxel between solid sealed down and raised fluid water, flowing water down the 3-meter oak timber flume chute into the downstream alluvial farm canal and irrigating fertile silt beds.
-  3. Tests: 10/10 green unit tests in `TorricelliSluiceFlumeTests.cs` (0-byte steady-state GC alloc across 1,000 ticks). 908/908 solution tests green.
-  4. Headless Godot checks: Verified clean 60-tick execution for `--scenario dam` and `--scenario alluvial` in Seed `3249654f4f44954` (exit code 0).
-- **Ingestion Status:** Tested and verified green in MainWorld.
+  3. Tests: 10/10 green unit tests in `TorricelliSluiceFlumeTests.cs` (0-byte steady-state GC alloc across 1,000 ticks).
 - **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "TorricelliSluiceFlumeTests"`
 
 ### [ACTIVE MAINLINE SPRINT]

@@ -83,5 +83,8 @@ public enum SimItemArchetypeId : ushort
     AdamantineWafer = 55,
 
     // --- Protective Subterranean Gear (Law I, IV, VIII, IX) ---
-    SporeFilterGasMask = 56
+    SporeFilterGasMask = 56,
+
+    // --- Runic Artifacts & Atmospheric Moisture Transducers (Law XI & Scenario 37/35) ---
+    RunicSpringBucket = 57
 }

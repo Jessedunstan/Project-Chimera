@@ -1620,6 +1620,50 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_Scenario39_OvershotWaterwheelAndAxleLine_MustHavePresentationAndWikiCoverage()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        // Invariant 1: Core unmanaged blittable structs and 0-byte GC alloc (Law I & XI)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Mechanisms.OvershotWaterwheelState>());
+        Assert.Equal(64, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Mechanisms.OvershotWaterwheelState>());
+
+        // Invariant 2: Presentation Actualization in MainWorld.cs, MechanicalAndMinecartPresenter.cs & VoxelShelterBuilder.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("_waterwheelState", mainWorld);
+        Assert.Contains("OvershotWaterwheelKineticsEngine.StepWaterwheelKinetics", mainWorld);
+        Assert.Contains("UpdateWaterwheelState", mainWorld);
+        Assert.Contains("TriggerWaterwheelClutchInteraction", mainWorld);
+
+        string presenterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "MechanicalAndMinecartPresenter.cs");
+        Assert.True(System.IO.File.Exists(presenterPath), "MechanicalAndMinecartPresenter.cs must exist");
+        string presenter = System.IO.File.ReadAllText(presenterPath);
+        Assert.Contains("UpdateWaterwheelState", presenter);
+        Assert.Contains("_waterwheelAngularVelocity", presenter);
+
+        string shelterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
+        Assert.True(System.IO.File.Exists(shelterPath), "VoxelShelterBuilder.cs must exist");
+        string shelter = System.IO.File.ReadAllText(shelterPath);
+        Assert.Contains("ConstructOvershotWaterwheelAndAxleLine", shelter);
+
+        // Invariant 3: Living Wiki Coverage in Presentation Matrix (Doc-Code Parity)
+        string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrix = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Overshot Timber Waterwheel & Transverse Drive Axle Line", matrix);
+        Assert.Contains("OvershotWaterwheelKineticsEngine.cs", matrix);
+    }
+
+    [Fact]
     public void Architecture_FoliageBranchCanopy_MustEnforceSharedPhyllotaxisAndNoCylinderMockups()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;

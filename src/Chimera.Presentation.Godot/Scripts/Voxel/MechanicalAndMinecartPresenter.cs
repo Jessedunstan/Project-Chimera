@@ -41,12 +41,25 @@ public partial class MechanicalAndMinecartPresenter : Node3D
     private readonly DfTrackType[,] _trackGrid = new DfTrackType[TrackGridSize, TrackGridSize];
     private GVector3 _anchorOrigin;
     private bool _clutchDisengaged;
+    private float _waterwheelAngularVelocity;
 
     public DfMechanicalPowerGrid PowerGrid => _powerGrid;
     public DfMinecart ActiveCart => _activeCart;
     public DfMinecartKinematicsEngine KinematicsEngine => _kinematics;
     public bool IsClutchDisengaged => _clutchDisengaged;
     public Chimera.Core.Voxels.VoxelWorld? VoxelWorld { get; set; }
+
+    public void UpdateWaterwheelState(float angularVelocityRadS, int dfPowerUnits, bool isFlowing)
+    {
+        _waterwheelAngularVelocity = angularVelocityRadS;
+        if (_powerGrid.ComponentCount > 0)
+        {
+            ref var wheel = ref _powerGrid.GetComponent(0);
+            wheel.IsInFlowingWater = isFlowing;
+            wheel.BasePowerProduced = dfPowerUnits;
+            _powerGrid.EvaluatePowerGrid();
+        }
+    }
 
     public void InitializeAtPosition(GVector3 worldAnchor)
     {
@@ -216,8 +229,10 @@ public partial class MechanicalAndMinecartPresenter : Node3D
         bool powered = _powerGrid.IsGridOperational && !_clutchDisengaged;
         float angularSpeed = powered ? 2.8f : 0.0f;
 
-        // 1. Spin Waterwheel (always spins in river current)
-        if (_waterwheelRotor != null)
+        // 1. Spin Waterwheel (hydrodynamic kinetics from flume chute or default)
+        if (_waterwheelRotor != null && _waterwheelAngularVelocity > 0.01f)
+            _waterwheelRotor.RotateZ(-_waterwheelAngularVelocity * dt);
+        else if (_waterwheelRotor != null && _powerGrid.IsGridOperational && _waterwheelAngularVelocity <= 0.0f)
             _waterwheelRotor.RotateZ(-2.4f * dt);
 
         // 2. Spin Horizontal Axle, Gear Assembly & Screw Pump if clutch engaged
