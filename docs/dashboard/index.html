@@ -633,6 +633,20 @@
         </div>
       </a>
 
+      <!-- Strategic Roadmap, Ingestion Ledger & 15-Specialist Council -->
+      <a href="roadmap_matrix.html" class="shortcut-card" style="border-color: rgba(213, 0, 249, 0.5); box-shadow: 0 0 20px rgba(213, 0, 249, 0.18); text-decoration: none;" target="_blank">
+        <div class="card-top">
+          <div class="card-icon-wrap" style="color:var(--accent-purple);">&#128506;&#65039;</div>
+          <span class="card-badge badge-live" style="background:rgba(213, 0, 249, 0.15); color:var(--accent-purple); border-color:rgba(213, 0, 249, 0.4);">15-SPECIALIST COUNCIL</span>
+        </div>
+        <div class="card-title">Roadmap &amp; Ingestion Ledger</div>
+        <div class="card-desc">Tracks which sprints are fully ingested by Commander (37/43), which are in staging/handoff, and what can/cannot be done next without prerequisites. Features real-time 15-specialist deliberation and voting.</div>
+        <div class="card-action-bar">
+          <span style="color:var(--text-muted);">docs/dashboard/roadmap_matrix.html</span>
+          <span class="action-btn" style="background:var(--accent-purple); color:#fff; font-weight:800;">Open Roadmap Matrix &rarr;</span>
+        </div>
+      </a>
+
       <!-- Vision Review & Calibration Suite -->
       <a href="vision_review.html" class="shortcut-card" style="border-color: rgba(0, 230, 118, 0.5); box-shadow: 0 0 20px rgba(0, 230, 118, 0.18); text-decoration: none;" target="_blank">
         <div class="card-top">
@@ -829,16 +843,20 @@
     const REPO_ROOT = "C:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
 
     function copyText(text, msg) {
-      let runCmd = text;
-      // Prepend repo directory switch if relative script
-      if ((runCmd.startsWith('.\\') || runCmd.startsWith('TESTS\\') || runCmd.endsWith('.bat')) && !runCmd.startsWith('cd ')) {
+      let runCmd = text.trim();
+      // Prepend repo directory switch if relative script or bat
+      if (!runCmd.toLowerCase().startsWith('cd ') && !runCmd.toLowerCase().startsWith('set-location')) {
         runCmd = `cd "${REPO_ROOT}"; ` + runCmd;
       }
       navigator.clipboard.writeText(runCmd).then(() => {
-        showToast(msg || 'Copied run command to clipboard!');
+        showToast(msg || 'Copied run command to clipboard! (Works from any directory)');
       }).catch(() => {
         showToast('Copied!');
       });
+    }
+
+    function openTestsFolder() {
+      copyText('explorer.exe "C:\\Users\\para-\\Desktop\\CHIMERA\\TESTS"', 'Copied open TESTS folder command! Paste into terminal.');
     }
 
     function copyLaunchCommand(cmd, msg) {

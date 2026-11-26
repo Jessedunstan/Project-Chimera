@@ -196,6 +196,12 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureSteamVentProof;
     private SubterraneanAcousticResonanceState _shelterAcoustics;
     private bool _autoCaptureAcousticEchoProof;
+    private VolumetricAcousticWaveEngine _volumetricAcoustics = new(16, 16, 16, cellSizeMeters: 1.0f);
+    private AcousticListenerSample _heroAcousticSample;
+    private int _lastSoundSourceGridX = 8;
+    private int _lastSoundSourceGridY = 8;
+    private int _lastSoundSourceGridZ = 8;
+    private bool _autoCaptureVolumetricAcousticsProof;
     private TalusSlopeApronDescriptor _shelterTalusSlope;
     private AvalancheTelemetry _shelterAvalancheTelemetry;
     private bool _autoCaptureTalusAvalancheProof;
@@ -420,7 +426,8 @@ public partial class MainWorld : Node3D
 
         return testName.ToLowerInvariant() switch
         {
-            "dam" or "sluice" or "hydrology" or "drainage" or "siphon" or "aquifer" or "01" or "31" => new Vector3(sx - 4.0f, sy + 1.2f, sz + 4.0f),
+            "dam" or "sluice" or "hydrology" or "drainage" or "siphon" or "aquifer" or "01" or "31" => new Vector3(sx - 5.0f, sy + 1.2f, sz + 4.0f),
+            "alluvial" or "floodplain" or "silt" or "agriculture" or "riparian" or "35" => new Vector3(sx - 8.0f, sy + 1.2f, sz + 4.0f),
             "flora" or "farming" or "crops" or "wheat" or "plump_helmet" or "04" => new Vector3(sx - 2.0f, sy + 1.2f, sz + 2.0f),
             "magma" or "lava" or "caldera" or "05" or "37" => new Vector3(sx, sy - 65.0f, sz),
             "cracking" or "debris" or "talus" or "avalanche" or "06" or "42" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
@@ -875,6 +882,24 @@ public partial class MainWorld : Node3D
             throatNeckLengthM: 3.5f,
             rockMaterial: MaterialId.RockGranite);
         SubterraneanAcousticResonanceEngine.StepAcousticKinetics(ref _shelterAcoustics, 78.0f);
+        _volumetricAcoustics = new VolumetricAcousticWaveEngine(16, 16, 16, cellSizeMeters: 1.0f);
+        for (int vy = 0; vy < 16; vy++)
+        {
+            for (int vz = 0; vz < 16; vz++)
+            {
+                _volumetricAcoustics.SetSolidObstacle(0, vy, vz, mediumType: 1, absorptionCoeff: 0.02f, materialId: (ushort)MaterialId.RockGranite);
+                _volumetricAcoustics.SetSolidObstacle(15, vy, vz, mediumType: 1, absorptionCoeff: 0.02f, materialId: (ushort)MaterialId.RockGranite);
+            }
+        }
+        for (int vx = 0; vx < 16; vx++)
+        {
+            for (int vz = 0; vz < 16; vz++)
+            {
+                _volumetricAcoustics.SetSolidObstacle(vx, 0, vz, mediumType: 1, absorptionCoeff: 0.02f, materialId: (ushort)MaterialId.RockGranite);
+                _volumetricAcoustics.SetSolidObstacle(vx, 15, vz, mediumType: 1, absorptionCoeff: 0.02f, materialId: (ushort)MaterialId.RockGranite);
+            }
+        }
+        _volumetricAcoustics.InjectImpulse(8, 8, 8, amplitudePa: 60.0f);
         _shelterTalusSlope = new TalusSlopeApronDescriptor
         {
             ApronIdentifier = 1337u,
@@ -1537,6 +1562,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Subterranean Acoustic Resonance & Echo proof capture active!");
+                break;
+            }
+            if (arg == "--capture-volumetric-acoustics-proof" || arg == "--capture-acoustic-wave-proof")
+            {
+                _autoCaptureVolumetricAcousticsProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated 3D Volumetric Acoustic Wave Simulation proof capture active!");
                 break;
             }
             if (arg == "--capture-cable-hoist-proof" || arg == "--capture-hoist-proof")
@@ -3143,23 +3178,63 @@ public partial class MainWorld : Node3D
 
                             if (targetV.Material == MaterialId.LiquidMagma)
                             {
-                                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockObsidian, 320));
-                                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.RockObsidian, IsMine: false));
+                                var magmaCell = new Chimera.Core.Macro.Thermodynamics.MagmaThermalCellState
+                                {
+                                    TemperatureKelvin = 1350.0f,
+                                    FluidVolumeM3 = 1.0f,
+                                    PhaseState = 0
+                                };
+                                Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
+                                    ref magmaCell,
+                                    waterVolumeM3: 1.0f,
+                                    waterTemperatureKelvin: 285.0f,
+                                    contactAreaM2: 1.0f,
+                                    dtSeconds: 1.0f / 60.0f,
+                                    out float heatJoules,
+                                    out float steamM3);
+
+                                MaterialId solidMat = magmaCell.SolidificationMaterial == (ushort)MaterialId.RockObsidian
+                                    ? MaterialId.RockObsidian
+                                    : MaterialId.RockBasalt;
+
+                                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320));
+                                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, solidMat, IsMine: false));
                                 _placementAudioPlayer?.Play();
-                                _lastMiningFeedback = "🌋 RAPID THERMAL QUENCH! Liquid Magma flash-quenched into Volcanic Obsidian!";
-                                TriggerAlertBanner("🌋 RAPID THERMAL QUENCH! Magma solidified into Volcanic Obsidian!", 4.0f, new Color(0.85f, 0.4f, 1.0f));
-                                _commandChat?.AddLogMessage("[color=#ba68c8]🌋 Rapid Thermal Quench![/color] Pressurized water met boiling magma -> Volcanic Obsidian formed!");
+                                _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1.0f, hit.VoxelZ + 0.5f), steamM3);
+                                _lastMiningFeedback = $"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat} ({steamM3:F1} m³ flash steam)!";
+                                TriggerAlertBanner($"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat}!", 4.0f, new Color(0.85f, 0.4f, 1.0f));
+                                _commandChat?.AddLogMessage($"[color=#ba68c8]🌋 Rapid Thermal Quench![/color] {solidMat} formed, {steamM3:F1} m³ flash steam generated ({heatJoules / 1e6f:F1} MJ exchanged)!");
                                 _needsRemesh = true;
                                 return;
                             }
                             if (placeV.Material == MaterialId.LiquidMagma)
                             {
-                                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockObsidian, 320));
-                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.RockObsidian, IsMine: false));
+                                var magmaCell = new Chimera.Core.Macro.Thermodynamics.MagmaThermalCellState
+                                {
+                                    TemperatureKelvin = 1350.0f,
+                                    FluidVolumeM3 = 1.0f,
+                                    PhaseState = 0
+                                };
+                                Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
+                                    ref magmaCell,
+                                    waterVolumeM3: 1.0f,
+                                    waterTemperatureKelvin: 285.0f,
+                                    contactAreaM2: 1.0f,
+                                    dtSeconds: 1.0f / 60.0f,
+                                    out float heatJoules,
+                                    out float steamM3);
+
+                                MaterialId solidMat = magmaCell.SolidificationMaterial == (ushort)MaterialId.RockObsidian
+                                    ? MaterialId.RockObsidian
+                                    : MaterialId.RockBasalt;
+
+                                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320));
+                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, solidMat, IsMine: false));
                                 _placementAudioPlayer?.Play();
-                                _lastMiningFeedback = "🌋 RAPID THERMAL QUENCH! Liquid Magma flash-quenched into Volcanic Obsidian!";
-                                TriggerAlertBanner("🌋 RAPID THERMAL QUENCH! Magma solidified into Volcanic Obsidian!", 4.0f, new Color(0.85f, 0.4f, 1.0f));
-                                _commandChat?.AddLogMessage("[color=#ba68c8]🌋 Rapid Thermal Quench![/color] Pressurized water met boiling magma -> Volcanic Obsidian formed!");
+                                _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(placeX + 0.5f, placeY + 1.0f, placeZ + 0.5f), steamM3);
+                                _lastMiningFeedback = $"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat} ({steamM3:F1} m³ flash steam)!";
+                                TriggerAlertBanner($"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat}!", 4.0f, new Color(0.85f, 0.4f, 1.0f));
+                                _commandChat?.AddLogMessage($"[color=#ba68c8]🌋 Rapid Thermal Quench![/color] {solidMat} formed, {steamM3:F1} m³ flash steam generated ({heatJoules / 1e6f:F1} MJ exchanged)!");
                                 _needsRemesh = true;
                                 return;
                             }
@@ -3183,23 +3258,63 @@ public partial class MainWorld : Node3D
 
                             if (targetV.Material == MaterialId.LiquidWater)
                             {
-                                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockBasalt, 380));
-                                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.RockBasalt, IsMine: false));
+                                var magmaCell = new Chimera.Core.Macro.Thermodynamics.MagmaThermalCellState
+                                {
+                                    TemperatureKelvin = 1350.0f,
+                                    FluidVolumeM3 = 1.0f,
+                                    PhaseState = 0
+                                };
+                                Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
+                                    ref magmaCell,
+                                    waterVolumeM3: 1.0f,
+                                    waterTemperatureKelvin: 285.0f,
+                                    contactAreaM2: 0.8f,
+                                    dtSeconds: 1.0f / 60.0f,
+                                    out float heatJoules,
+                                    out float steamM3);
+
+                                MaterialId solidMat = magmaCell.SolidificationMaterial == (ushort)MaterialId.RockObsidian
+                                    ? MaterialId.RockObsidian
+                                    : MaterialId.RockBasalt;
+
+                                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380));
+                                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, solidMat, IsMine: false));
                                 _placementAudioPlayer?.Play();
-                                _lastMiningFeedback = "🔥 RAPID THERMAL QUENCH! Boiling lava quenched water into Volcanic Basalt!";
-                                TriggerAlertBanner("🔥 RAPID THERMAL QUENCH! Magma met water -> Volcanic Basalt formed!", 4.0f, new Color(1.0f, 0.5f, 0.2f));
-                                _commandChat?.AddLogMessage("[color=#ff7043]🔥 Rapid Thermal Quench![/color] 1350K basalt lava met water -> Volcanic Basalt formed!");
+                                _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1.0f, hit.VoxelZ + 0.5f), steamM3);
+                                _lastMiningFeedback = $"🔥 RAPID THERMAL QUENCH! Molten lava met water -> {solidMat} formed ({steamM3:F1} m³ flash steam)!";
+                                TriggerAlertBanner($"🔥 RAPID THERMAL QUENCH! Magma met water -> {solidMat} formed!", 4.0f, new Color(1.0f, 0.5f, 0.2f));
+                                _commandChat?.AddLogMessage($"[color=#ff7043]🔥 Rapid Thermal Quench![/color] 1350K basalt lava met water -> {solidMat} solidified ({steamM3:F1} m³ steam produced)!");
                                 _needsRemesh = true;
                                 return;
                             }
                             if (placeV.Material == MaterialId.LiquidWater)
                             {
-                                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockBasalt, 380));
-                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.RockBasalt, IsMine: false));
+                                var magmaCell = new Chimera.Core.Macro.Thermodynamics.MagmaThermalCellState
+                                {
+                                    TemperatureKelvin = 1350.0f,
+                                    FluidVolumeM3 = 1.0f,
+                                    PhaseState = 0
+                                };
+                                Chimera.Core.Macro.Thermodynamics.MagmaObsidianQuenchingEngine.StepThermalContact(
+                                    ref magmaCell,
+                                    waterVolumeM3: 1.0f,
+                                    waterTemperatureKelvin: 285.0f,
+                                    contactAreaM2: 0.8f,
+                                    dtSeconds: 1.0f / 60.0f,
+                                    out float heatJoules,
+                                    out float steamM3);
+
+                                MaterialId solidMat = magmaCell.SolidificationMaterial == (ushort)MaterialId.RockObsidian
+                                    ? MaterialId.RockObsidian
+                                    : MaterialId.RockBasalt;
+
+                                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380));
+                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, solidMat, IsMine: false));
                                 _placementAudioPlayer?.Play();
-                                _lastMiningFeedback = "🔥 RAPID THERMAL QUENCH! Boiling lava quenched water into Volcanic Basalt!";
-                                TriggerAlertBanner("🔥 RAPID THERMAL QUENCH! Magma met water -> Volcanic Basalt formed!", 4.0f, new Color(1.0f, 0.5f, 0.2f));
-                                _commandChat?.AddLogMessage("[color=#ff7043]🔥 Rapid Thermal Quench![/color] 1350K basalt lava met water -> Volcanic Basalt formed!");
+                                _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(placeX + 0.5f, placeY + 1.0f, placeZ + 0.5f), steamM3);
+                                _lastMiningFeedback = $"🔥 RAPID THERMAL QUENCH! Molten lava met water -> {solidMat} formed ({steamM3:F1} m³ flash steam)!";
+                                TriggerAlertBanner($"🔥 RAPID THERMAL QUENCH! Magma met water -> {solidMat} formed!", 4.0f, new Color(1.0f, 0.5f, 0.2f));
+                                _commandChat?.AddLogMessage($"[color=#ff7043]🔥 Rapid Thermal Quench![/color] 1350K basalt lava met water -> {solidMat} solidified ({steamM3:F1} m³ steam produced)!");
                                 _needsRemesh = true;
                                 return;
                             }
@@ -3503,6 +3618,7 @@ public partial class MainWorld : Node3D
                                 _needsRemesh = true;
                                 _accumulatedMiningDamage.Remove(key);
                                 TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, targetVoxel.Material);
+                                TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, targetVoxel.Material);
                                 bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                                 bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                                 bool breachedFluid = breachedHydrology || breachedLocal;
@@ -3562,6 +3678,7 @@ public partial class MainWorld : Node3D
                                 activeCaveIns.Add(caveInEvents[i]);
                             }
                             TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
+                            TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, minedMaterial);
                             var dropArchetype = MapMaterialToMinedItemArchetype(minedMaterial);
                             if (dropArchetype != SimItemArchetypeId.None)
                             {
@@ -4386,6 +4503,18 @@ public partial class MainWorld : Node3D
                 (float)delta,
                 out _shelterCableHoistTelemetry);
 
+            if (_volumetricAcoustics != null)
+            {
+                _volumetricAcoustics.StepSimulation((float)delta);
+                int hx = (int)MathF.Floor(_cameraController?.HeroPosition.X ?? 0);
+                int hy = (int)MathF.Floor(_cameraController?.HeroPosition.Y ?? 0);
+                int hz = (int)MathF.Floor(_cameraController?.HeroPosition.Z ?? 0);
+                int hgx = Math.Clamp(hx - (int)_shelterCenterPos.X + 8, 0, _volumetricAcoustics.DimX - 1);
+                int hgy = Math.Clamp(hy - (int)_shelterCenterPos.Y + 8, 0, _volumetricAcoustics.DimY - 1);
+                int hgz = Math.Clamp(hz - (int)_shelterCenterPos.Z + 8, 0, _volumetricAcoustics.DimZ - 1);
+                _volumetricAcoustics.SampleListener(hgx, hgy, hgz, _lastSoundSourceGridX, _lastSoundSourceGridY, _lastSoundSourceGridZ, out _heroAcousticSample);
+            }
+
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
@@ -5052,6 +5181,7 @@ public partial class MainWorld : Node3D
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
                 $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
                 $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
+                $"Volumetric Wave Acoustics: SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa | Reverb Energy: {_heroAcousticSample.ReverberationEnergy:F2} (Grid: {_volumetricAcoustics.DimX}x{_volumetricAcoustics.DimY}x{_volumetricAcoustics.DimZ})\n" +
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
@@ -5253,6 +5383,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureAcousticEchoProof)
         {
             ProcessMainWorldAcousticEchoProofCapture();
+        }
+
+        if (_autoCaptureVolumetricAcousticsProof)
+        {
+            ProcessMainWorldVolumetricAcousticsProofCapture();
         }
 
         if (_autoCaptureCableHoistProof)
@@ -6907,6 +7042,82 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldVolumetricAcousticsProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown >= 30 && _autoCaptureFrameCountdown <= 70)
+        {
+            if (_cameraController != null)
+            {
+                var cavernPos = new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y, _shelterAcoustics.ChamberCenter.Z);
+                var focusTarget = cavernPos + new Vector3(0.0f, 1.0f, 0.0f);
+                var camPos = cavernPos + new Vector3(2.0f, 1.6f, -3.2f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+        }
+
+        if (_autoCaptureFrameCountdown == 60)
+        {
+            if (_volumetricAcoustics != null)
+            {
+                _volumetricAcoustics.InjectImpulse(8, 8, 8, amplitudePa: 120.0f);
+                _volumetricAcoustics.SampleListener(10, 8, 8, 8, 8, 8, out _heroAcousticSample);
+            }
+            _commandChat?.AddLogMessage($"[color=#b39ddb]🔊 Volumetric Acoustic Wave Simulation (3D FDTD):[/color] SPL: [b]{_heroAcousticSample.PerceivedDecibelsSpl:F1} dB[/b] | Occlusion: [b]{_heroAcousticSample.OcclusionFactor * 100.0f:F0}%[/b] | RMS: [b]{_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa[/b]");
+            _commandChat?.AddLogMessage($"[color=#9575cd]Wave Equation Propagation & Barrier Absorption:[/color] Speed: [b]343 m/s[/b] | Energy: [b]{_heroAcousticSample.ReverberationEnergy:F2}[/b] | Grid: [b]16x16x16[/b] (0-Byte Steady-State GC)");
+            _lastMiningFeedback = $"[VOLUMETRIC ACOUSTICS] SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa";
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureVolumetricAcousticsProofScreenshot("screenshot_automated_proof.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated 3D Volumetric Acoustic Wave Simulation proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureVolumetricAcousticsProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/24_volumetric_acoustic_wave_propagation"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Volumetric Acoustics proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Volumetric acoustics proof screenshot error: {ex.Message}");
+        }
+    }
+
     private int _avalancheCliffX = 12;
     private int _avalancheCliffZ = 12;
     private int _avalancheCliffBaseY = 60;
@@ -7026,6 +7237,33 @@ public partial class MainWorld : Node3D
 
             _commandChat?.AddLogMessage($"[color=#ffb74d]⛰️ Multi-Direction Talus Avalanche:[/color] Mining triggered cliff cascade! Displaced {displacedCount} voxels ({_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1} m³ talus rubble, Peak Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N).");
             _lastMiningFeedback = $"[AVALANCHE] Slumped {displacedCount} voxels down slope ({_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N impact)!";
+        }
+    }
+
+    private void TriggerVolumetricAcousticImpulse(int worldX, int worldY, int worldZ, MaterialId minedMaterial)
+    {
+        if (_volumetricAcoustics == null) return;
+
+        int gx = worldX - (int)_shelterCenterPos.X + 8;
+        int gy = worldY - (int)_shelterCenterPos.Y + 8;
+        int gz = worldZ - (int)_shelterCenterPos.Z + 8;
+
+        if (gx >= 0 && gx < _volumetricAcoustics.DimX && gy >= 0 && gy < _volumetricAcoustics.DimY && gz >= 0 && gz < _volumetricAcoustics.DimZ)
+        {
+            _lastSoundSourceGridX = gx;
+            _lastSoundSourceGridY = gy;
+            _lastSoundSourceGridZ = gz;
+
+            float impulseAmplitude = minedMaterial switch
+            {
+                MaterialId.RockGranite => 92.0f,
+                MaterialId.RockBasalt or MaterialId.RockObsidian => 98.0f,
+                MaterialId.RockLimestone => 78.0f,
+                MaterialId.SoilSilt or MaterialId.SoilClay => 35.0f,
+                _ => 55.0f
+            };
+
+            _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulseAmplitude);
         }
     }
 

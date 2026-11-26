@@ -94,6 +94,21 @@ public sealed class CavernFloraSimEngine
     }
 
     /// <summary>
+    /// Sets or updates the alluvial sediment fertility multiplier for a crop at (x, y, z).
+    /// Typically derived from FluidSlurryErosionEngine's AlluvialFanConeDescriptor (1.0x to 3.5x).
+    /// </summary>
+    public bool SetAlluvialFertility(int x, int y, int z, float fertilityMultiplier)
+    {
+        int idx = FindCropIndex(x, y, z);
+        if (idx >= 0)
+        {
+            _crops[idx].AlluvialFertilityMultiplier = Math.Clamp(fertilityMultiplier, 1.0f, 3.5f);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Harvests a mature Plump Helmet crop at (x, y, z).
     /// Returns 1 Plump Helmet and 1-2 Spores, then resets the bed to Air (or Harvested stub).
     /// </summary>
@@ -230,8 +245,9 @@ public sealed class CavernFloraSimEngine
                 continue;
             }
 
-            // Advance growth progress
-            crop.GrowthProgress = Math.Min(1.0f, crop.GrowthProgress + step * crop.MoistureMultiplier);
+            // Advance growth progress accelerated by moisture and mineral-rich alluvial silt
+            float effectiveStep = step * crop.MoistureMultiplier * Math.Max(1.0f, crop.AlluvialFertilityMultiplier);
+            crop.GrowthProgress = Math.Min(1.0f, crop.GrowthProgress + effectiveStep);
 
             FungalGrowthStage previousStage = crop.Stage;
             crop.Stage = crop.GrowthProgress switch

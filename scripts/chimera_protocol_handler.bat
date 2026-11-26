@@ -20,11 +20,43 @@ echo [Chimera Protocol] Parsed Key: "%KEY%" from Raw URI: "%RAW_URI%"
 
 cd /d "%REPO_ROOT%"
 
-if /i "%KEY%"=="01_dam" (
-    echo [Chimera] Booting Scenario 01: Dual Dam Blowout
-    start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
-    exit /b 0
-)
+:: Scenario key aliases for protocol routing
+set "SCEN_ARG=%KEY%"
+if /i "%KEY%"=="01_dam" set "SCEN_ARG=dam"
+if /i "%KEY%"=="01_utube" set "SCEN_ARG=dam"
+if /i "%KEY%"=="01_siltfarm" set "SCEN_ARG=alluvial"
+if /i "%KEY%"=="02_debris" set "SCEN_ARG=debris"
+if /i "%KEY%"=="03_hazard" set "SCEN_ARG=cracking"
+if /i "%KEY%"=="03_hazards" set "SCEN_ARG=cracking"
+if /i "%KEY%"=="04_flora" set "SCEN_ARG=flora"
+if /i "%KEY%"=="05_magma" set "SCEN_ARG=magma"
+if /i "%KEY%"=="06_fracture" set "SCEN_ARG=cracking"
+if /i "%KEY%"=="07_fogofwar" set "SCEN_ARG=troglodytes"
+if /i "%KEY%"=="08_psychology" set "SCEN_ARG=psychology"
+if /i "%KEY%"=="09_troglodytes" set "SCEN_ARG=troglodytes"
+if /i "%KEY%"=="13_waterwheel" set "SCEN_ARG=waterwheel"
+if /i "%KEY%"=="14_forge" set "SCEN_ARG=forge"
+if /i "%KEY%"=="16_brewery" set "SCEN_ARG=brewery"
+if /i "%KEY%"=="24_depot" set "SCEN_ARG=crate"
+if /i "%KEY%"=="27_sunken_sea" set "SCEN_ARG=sunken_sea"
+if /i "%KEY%"=="28_trade_depot" set "SCEN_ARG=trade_depot"
+if /i "%KEY%"=="30_crossbow" set "SCEN_ARG=crossbow"
+if /i "%KEY%"=="32_psychology" set "SCEN_ARG=psychology"
+if /i "%KEY%"=="33_cable_hoist" set "SCEN_ARG=hoist"
+if /i "%KEY%"=="33_hoist" set "SCEN_ARG=hoist"
+if /i "%KEY%"=="35_alluvial_silt" set "SCEN_ARG=alluvial"
+if /i "%KEY%"=="35_floodplain" set "SCEN_ARG=alluvial"
+if /i "%KEY%"=="36_spore_bioluminescence" set "SCEN_ARG=spore"
+if /i "%KEY%"=="37_magma" set "SCEN_ARG=steam"
+if /i "%KEY%"=="38_minecart" set "SCEN_ARG=minecart"
+if /i "%KEY%"=="39_gears" set "SCEN_ARG=gear"
+if /i "%KEY%"=="40_steam" set "SCEN_ARG=steam"
+if /i "%KEY%"=="42_avalanche" set "SCEN_ARG=avalanche"
+if /i "%KEY%"=="karst_chasm" set "SCEN_ARG=chasm"
+
+echo [Chimera Protocol] Launching Single-Seed Test Game (Seed 3249654f4f44954) at scenario: %SCEN_ARG%
+start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat" --scenario %SCEN_ARG%
+exit /b 0
 if /i "%KEY%"=="01_utube" (
     echo [Chimera] Booting Scenario 01: U-Tube Siphon Fountain
     start "" /d "%REPO_ROOT%" "%REPO_ROOT%\TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"

@@ -138,5 +138,24 @@ public class VoxelShelterBuilderTests
         Assert.Equal(MaterialId.LiquidMagma, world.GetVoxel(ventX, oy - 1, ventZ).Material);
         Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(ventX + 1, oy + 1, ventZ).Material);
         Assert.Equal(MaterialId.MetalSteel, world.GetVoxel(ventX, oy + 1, ventZ - 1).Material);
+
+        // 13. Hydrostatic Sluice Dam & Pressure Flume (Scenario 01)
+        int damX = ox - 5;
+        int damZ = oz + 4;
+        Assert.Equal(MaterialId.RockGranite, world.GetVoxel(damX, oy, damZ).Material);
+        Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(damX, oy + 1, damZ).Material);
+        Assert.Equal(MaterialId.MetalSteel, world.GetVoxel(damX, oy + 2, damZ).Material);
+        Assert.Equal(MaterialId.LiquidWater, world.GetVoxel(damX + 1, oy + 1, damZ).Material);
+        Assert.Equal(MaterialId.WoodOak, world.GetVoxel(damX - 1, oy, damZ).Material);
+
+        // 14. Alluvial Silt Floodplain Agriculture & Riparian Terrace (Scenario 35)
+        int farmX = ox - 8;
+        int farmZ = oz + 4;
+        var siltVoxel = world.GetVoxel(farmX - 1, oy, farmZ - 1);
+        Assert.Equal(MaterialId.SoilSilt, siltVoxel.Material);
+        Assert.Equal(MudSiltDepth.ArableSporeSoil, siltVoxel.CustomData.MudSilt);
+        Assert.Equal(MaterialId.FloraPlumpHelmet, world.GetVoxel(farmX - 1, oy + 1, farmZ - 1).Material);
+        Assert.Equal(MaterialId.FloraCaveWheat, world.GetVoxel(farmX - 1, oy + 1, farmZ + 1).Material);
+        Assert.Equal(MaterialId.LiquidWater, world.GetVoxel(farmX - 1, oy + 1, farmZ).Material);
     }
 }

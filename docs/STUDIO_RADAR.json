@@ -1,15 +1,29 @@
 ﻿{
-    "lastUpdated":  "2026-11-26T04:34:00+13:00",
+    "lastUpdated":  "2026-11-27T01:36:00+13:00",
     "studioChats":  {
+                        "2 - DESIGN LAB & R&D (Isolated Deep-Sim)":  {
+                                                              "role":  "Thermodynamic Magma-Water Quenching, Flash Steam & Arcane Sliders",
+                                                              "status":  "Active / Verified Green",
+                                                              "currentFocus":  "Promoted MagmaObsidianQuenching into Chimera.Core.Macro.Thermodynamics and wired into MainWorld.cs with UniversalArcaneParticleEmitter flash-steam bursts. 888/888 tests green, headless seed boot 180 ticks green, 0-byte GC alloc.",
+                                                              "activeFiles":  [
+                                                                                  "src/Chimera.Core/Macro/Thermodynamics/MagmaObsidianQuenchingEngine.cs",
+                                                                                  "src/Chimera.Core/Macro/Thermodynamics/MagmaThermalDataTypes.cs",
+                                                                                  "src/Chimera.Tests/MagmaObsidianQuenchingCoreTests.cs",
+                                                                                  "src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs",
+                                                                                  "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
+                                                                                  "HANDOFF_STATE.md"
+                                                                              ]
+                                                          },
                         "2 - TEST & R&D (Single-Seed Proving Grounds)":  {
                                                               "role":  "Single-Seed Proving Grounds & Autonomous Multi-Sprint Relay",
-                                                              "status":  "Autonomous Relay Complete (Seed 3249654f4f44954)",
-                                                              "currentFocus":  "Karst chasm fissures, cable hoist winch, river waterwheel & steam vent testbed operational in Seed 3249654f4f44954. Headless 120-tick boot verified (103,758 quads meshed, 0-byte GC alloc, exit 0). 873/873 tests green. Ready for Commander Archive.",
+                                                              "status":  "Autonomous Sprints 35 & 01 Complete",
+                                                              "currentFocus":  "Promoted FluidSlurryErosion to Core; coupled alluvial silt to CavernFlora (1.0x-3.5x boost); built physical Sluice Dam & Alluvial Farm in Seed 3249654f4f44954. Built 15-Specialist Strategic Roadmap Tool. 888/888 tests green, headless exit 0. Ready for Commander Archive.",
                                                               "activeFiles":  [
-                                                                                  "src/Staging/WorldGen/KarstChasms/",
-                                                                                  "src/Chimera.Core/Macro/Minecarts/",
+                                                                                  "src/Chimera.Core/Macro/Hydrology/FluidSlurryErosionEngine.cs",
+                                                                                  "src/Chimera.Core/Macro/Flora/CavernFloraSimEngine.cs",
                                                                                   "src/Chimera.Core/Voxels/VoxelShelterBuilder.cs",
                                                                                   "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
+                                                                                  "docs/dashboard/roadmap_matrix.html",
                                                                                   "docs/dashboard/test_grounds.html",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
@@ -82,14 +96,14 @@
                                                      },
                         "3 - SKILL UP \u0026 WATCHDOG":  {
                                                              "role":  "Meta Governance, Harvester, Wiki \u0026 Audit",
-                                                             "status":  "Active \u0026 Verified (DO ALL Relay Green)",
-                                                             "currentFocus":  "DO ALL Relay complete: Ingested Scenario 37 Magma Obsidian Quenching into living wiki and matrix; codified Incident #063 into foresight ledger (62 cataloged, 40 active invariants); added 2 new architectural gates (849/849 tests green); compiled living wiki viewer with 0 errors across 64 pages (173 links).",
+                                                             "status":  "Active \u0026 Verified (Epistemic Visualizer Live)",
+                                                             "currentFocus":  "Interactive Epistemic Neural Hypergraph visualizer live in docs/dashboard/feature_gap_tracker.html; dual view switching between 35 Feature Modules and 24 Nodes / 12 Hyperedges; canvas force-directed dynamics, centroid tension hubs, and 4-way gap vector inspector active; 888/888 tests green (100%); 65 wiki pages (173 links) verified.",
                                                              "activeFiles":  [
-                                                                                 "src/Chimera.Tests/ContractsAndArchitectureTests.cs",
-                                                                                 "docs/PREEMPTIVE_FORESIGHT_LEDGER.md",
-                                                                                 "wiki/dwarf_fortress/thermodynamics_and_phase_changes.md",
-                                                                                 "wiki/presentation/presentation_coverage_matrix.md",
-                                                                                 "wiki/architecture/application_block_diagram.md"
+                                                                                 "docs/dashboard/feature_gap_tracker.html",
+                                                                                 "scripts/audit_feature_gaps.ps1",
+                                                                                 "docs/NEURAL_HYPERGRAPH_TOPOLOGY.json",
+                                                                                 "scripts/audit_epistemic_hypergraph.ps1",
+                                                                                 "src/Chimera.Tests/ContractsAndArchitectureTests.cs"
                                                                              ]
                                                          },
                         "4 - ASSET STUDIO":  {

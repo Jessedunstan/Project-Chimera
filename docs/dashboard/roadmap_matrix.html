@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Chimera — Strategic Roadmap, Ingestion Ledger & 15-Specialist Council</title>
+  <style>
+    :root {
+      --bg-dark: #070a10;
+      --bg-surface: #0e1420;
+      --bg-card: #131b2c;
+      --bg-card-hover: #1a253c;
+      --border: #1e2d45;
+      --border-bright: #2d4265;
+      --accent-cyan: #00e5ff;
+      --accent-blue: #2979ff;
+      --accent-green: #00e676;
+      --accent-amber: #ffab00;
+      --accent-orange: #ff5722;
+      --accent-purple: #d500f9;
+      --text: #e2e8f0;
+      --text-muted: #8fa0ba;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-image: 
+        radial-gradient(rgba(0, 229, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 20, 32, 0.8), rgba(7, 10, 16, 0.98));
+      background-size: 24px 24px, 100% 100%;
+    }
+
+    header {
+      background: rgba(14, 20, 32, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--accent-purple), var(--accent-blue));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 1.2rem;
+      box-shadow: 0 0 14px rgba(213, 0, 249, 0.4);
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #fff;
+    }
+
+    .brand-subtitle {
+      font-size: 0.72rem;
+      color: var(--accent-cyan);
+      font-family: var(--font-mono);
+      letter-spacing: 0.5px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 1rem;
+    }
+
+    .nav-link {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      padding: 0.35rem 0.75rem;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .nav-link:hover, .nav-link.active {
+      color: #fff;
+      border-color: var(--border-bright);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    main {
+      flex: 1;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    .hero-banner {
+      background: linear-gradient(135deg, rgba(213, 0, 249, 0.08), rgba(0, 229, 255, 0.05));
+      border: 1px solid var(--border-bright);
+      border-radius: 12px;
+      padding: 1.5rem 2rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-title {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .hero-desc {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      line-height: 1.5;
+      max-width: 900px;
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-top: 1.25rem;
+    }
+
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .stat-val {
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: #fff;
+    }
+
+    .stat-lbl {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* Council of 15 Specialists Section */
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .section-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .council-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 2rem;
+    }
+
+    .specialist-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      position: relative;
+      transition: all 0.2s;
+    }
+
+    .specialist-card:hover {
+      border-color: var(--accent-purple);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 14px rgba(213, 0, 249, 0.15);
+    }
+
+    .specialist-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .specialist-icon {
+      font-size: 1.3rem;
+    }
+
+    .specialist-name {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .specialist-role {
+      font-size: 0.7rem;
+      color: var(--accent-cyan);
+      font-family: var(--font-mono);
+    }
+
+    .specialist-quote {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+      font-style: italic;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 6px 8px;
+      border-radius: 4px;
+      border-left: 2px solid var(--accent-purple);
+    }
+
+    .specialist-vote {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      margin-top: 0.25rem;
+    }
+
+    .vote-badge {
+      background: rgba(0, 230, 118, 0.15);
+      color: var(--accent-green);
+      border: 1px solid rgba(0, 230, 118, 0.3);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    /* Filter Controls */
+    .filter-bar {
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+    }
+
+    .filter-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.4rem 0.85rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn:hover, .filter-btn.active {
+      background: var(--accent-blue);
+      color: #fff;
+      border-color: var(--accent-blue);
+    }
+
+    /* Sprint Matrix Cards */
+    .matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .matrix-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: all 0.2s;
+    }
+
+    .matrix-card:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), 0 0 14px rgba(0, 229, 255, 0.12);
+    }
+
+    .matrix-card.ingested {
+      border-left: 4px solid var(--accent-green);
+    }
+
+    .matrix-card.ready {
+      border-left: 4px solid var(--accent-cyan);
+    }
+
+    .matrix-card.in-progress {
+      border-left: 4px solid var(--accent-amber);
+    }
+
+    .matrix-card.blocked {
+      border-left: 4px solid var(--accent-orange);
+      opacity: 0.75;
+    }
+
+    .card-top {
+      padding: 0.85rem 1.15rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(14, 20, 32, 0.5);
+    }
+
+    .card-id-tag {
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .status-badge {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-ingested {
+      background: rgba(0, 230, 118, 0.15);
+      color: var(--accent-green);
+      border: 1px solid rgba(0, 230, 118, 0.4);
+    }
+
+    .badge-ready {
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(0, 229, 255, 0.4);
+    }
+
+    .badge-in-progress {
+      background: rgba(255, 171, 0, 0.15);
+      color: var(--accent-amber);
+      border: 1px solid rgba(255, 171, 0, 0.4);
+    }
+
+    .badge-blocked {
+      background: rgba(255, 87, 34, 0.15);
+      color: var(--accent-orange);
+      border: 1px solid rgba(255, 87, 34, 0.4);
+    }
+
+    .card-content {
+      padding: 1rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      flex: 1;
+    }
+
+    .card-name {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.35;
+    }
+
+    .card-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .meta-box {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.75rem;
+    }
+
+    .meta-row {
+      display: flex;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+
+    .meta-key {
+      color: var(--text-muted);
+      min-width: 90px;
+    }
+
+    .meta-val {
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+
+    .card-footer {
+      padding: 0.75rem 1.15rem;
+      border-top: 1px solid var(--border);
+      background: rgba(14, 20, 32, 0.4);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-action {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+
+    .btn-action:hover {
+      background: var(--accent-cyan);
+      color: #000;
+      border-color: var(--accent-cyan);
+    }
+
+    .btn-copy {
+      background: rgba(0, 229, 255, 0.1);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(0, 229, 255, 0.3);
+    }
+
+    .btn-copy:hover {
+      background: var(--accent-cyan);
+      color: #000;
+    }
+
+    #toastMsg {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #00e5ff;
+      color: #000;
+      font-weight: 800;
+      padding: 10px 18px;
+      border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+      display: none;
+      z-index: 1000;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">&#128302;</div>
+      <div>
+        <div class="brand-title">PROJECT CHIMERA &mdash; STRATEGIC ROADMAP &amp; COUNCIL</div>
+        <div class="brand-subtitle">Commander Ingestion Ledger &bull; 15-Specialist Deliberation &bull; Prerequisite Matrices</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="index.html" class="nav-link">&larr; Command Hub</a>
+      <a href="test_grounds.html" class="nav-link">&#128300; Single-Seed Test Grounds</a>
+      <a href="roadmap_matrix.html" class="nav-link active">&#128506;&#65039; Strategic Roadmap</a>
+      <a href="vision_review.html" class="nav-link">&#128065;&#65039; Vision Review</a>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Top Hero Banner -->
+    <div class="hero-banner">
+      <div class="hero-title">&#128506;&#65039; Autonomous Multi-Sprint Ingestion Ledger &amp; Prerequisite Matrix</div>
+      <div class="hero-desc">
+        Deterministic Single Source of Truth tracking which simulation sprints have been fully ingested into the mainline engine (Chimera.Core + MainWorld.cs), which are staged in isolated deep-sim lab folders, and which unblock critical next milestones. Grounded by the 15-Seat Specialist Council to eliminate artificial shortcuts and guarantee authentic physical causality.
+      </div>
+      <div class="stats-bar">
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--accent-green);">37 / 43</div>
+          <div class="stat-lbl">Sprints Ingested into Mainline</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--accent-cyan);">2</div>
+          <div class="stat-lbl">Ready for Archive Ingestion</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--accent-amber);">2</div>
+          <div class="stat-lbl">Active in Single-Seed Testbed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--accent-purple);">100%</div>
+          <div class="stat-lbl">0-Byte GC Alloc &amp; 60Hz DoD</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 15-Seat Specialist Council -->
+    <div>
+      <div class="section-header">
+        <div class="section-title">&#9878;&#65039; The 15-Seat Specialist Council &bull; Prioritization &amp; Anti-Shortcut Deliberation</div>
+        <button class="btn-action btn-copy" onclick="copyCouncilDebate()">&#128203; Copy Council Consensus for Commander</button>
+      </div>
+      <div class="council-grid">
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#9874;&#65039;</span>
+            <div>
+              <div class="specialist-name">Dwarf Fortress Systems Architect</div>
+              <div class="specialist-role">Hydrology &amp; Subterranean Realism</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Water is not a cosmetic block. Sluices must obey Torricelli's orifice velocity and deposit authentic silt when drained."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 01 &amp; 35</b> <span class="vote-badge">P0 PRIORITY</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#129504;</span>
+            <div>
+              <div class="specialist-name">RimWorld Colonist AI Lead</div>
+              <div class="specialist-role">Psychological Needs &amp; Labor Logic</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Colonists need real agricultural loops. Silt floodplains must directly accelerate Plump Helmet spore maturation."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 35 (Silt Farm)</b> <span class="vote-badge">P0 PRIORITY</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#128005;</span>
+            <div>
+              <div class="specialist-name">Rain World Ecology Biologist</div>
+              <div class="specialist-role">Autonomous Food Webs &amp; Microclimates</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Ecosystems depend on continuous river corridors. Predators stalk riparian zones; natural silt feeds subterranean fauna."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 13 &amp; 35</b> <span class="vote-badge">P1 PRIORITY</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#9638;&#65039;</span>
+            <div>
+              <div class="specialist-name">Minecraft Voxel Sandbox Veteran</div>
+              <div class="specialist-role">Tactile Mining &amp; Spatial Clearance</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"A player standing beside a flume must feel the water torque. In-world right click on levers must physically open the sluice."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 01 (Sluice Lever)</b> <span class="vote-badge">P0 PRIORITY</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#127757;</span>
+            <div>
+              <div class="specialist-name">No Man's Sky Procedural Geologist</div>
+              <div class="specialist-role">Smooth Macroscopic Dual Contouring</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"River canyons cannot be stair-stepped boxes. Continuous SDF density functions must incise parabolic bedrock gorges."</div>
+          <div class="specialist-vote">Vote: <b>DualContour River Carving</b> <span class="vote-badge">P0 INGESTED</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#127754;</span>
+            <div>
+              <div class="specialist-name">Unreal Engine Continuum Fluid Specialist</div>
+              <div class="specialist-role">Viscosity &amp; Navier-Stokes Rheology</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Slurry is non-Newtonian. Einstein-Roscoe viscosity equations must scale fluid friction as sediment concentration rises."</div>
+          <div class="specialist-vote">Vote: <b>FluidSlurryErosion to Core</b> <span class="vote-badge">P0 PRIORITY</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#9876;&#65039;</span>
+            <div>
+              <div class="specialist-name">FromSoftware Kinematics Specialist</div>
+              <div class="specialist-role">Embodied Agency &amp; Swept Collision</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Zero ghost actions. When colonists or the avatar operate the hoist winch, cables must physically stretch via Hooke's law."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 33 (Cable Hoist)</b> <span class="vote-badge">VERIFIED</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#128302;</span>
+            <div>
+              <div class="specialist-name">Larian Emergent Systems Designer</div>
+              <div class="specialist-role">Combinatorial Sandbox Reactions</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Magma + Water = Obsidian + Steam. Dynamic Arcane Impacts wired right-click freeze/quenching into living voxels."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 43 (Arcane Impacts)</b> <span class="vote-badge">SATISFIED</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#9889;</span>
+            <div>
+              <div class="specialist-name">Valve Hardware Budget Sentinel</div>
+              <div class="specialist-role">0-Byte GC Alloc &amp; 60Hz Frame Pacing</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Zero GC allocation delta in the 60Hz tick. All slurry, fracture, and waterwheel structures must be blittable unmanaged structs."</div>
+          <div class="specialist-vote">Vote: <b>0-Alloc Architecture Gate</b> <span class="vote-badge">VERIFIED</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#127756;</span>
+            <div>
+              <div class="specialist-name">NASA Geophysical Sedimentologist</div>
+              <div class="specialist-role">Stokes' Settling &amp; Alluvial Fans</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Settling velocity must derive from grain diameter (0.02mm silt vs 2.0mm gravel). Coarse gravel drops first, silt creates fertile plains."</div>
+          <div class="specialist-vote">Vote: <b>Scenario 35 (Stokes Law)</b> <span class="vote-badge">P0 PRIORITY</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#127912;</span>
+            <div>
+              <div class="specialist-name">Studio Ghibli Optical Artistry Lead</div>
+              <div class="specialist-role">Color Theory, Ramps &amp; Atmosphere</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Wet silt must look rich and fertile; morning river mists and bioluminescent spores provide organic subterranean warmth."</div>
+          <div class="specialist-vote">Vote: <b>Presentation Parity Matrix</b> <span class="vote-badge">ACTIVE</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#127916;</span>
+            <div>
+              <div class="specialist-name">AAA Studio Game Director</div>
+              <div class="specialist-role">Milestone Velocity &amp; Scope Pacing</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"No orphaned features. The paired relay mandate ensures every Core module has an authentic presentation consumer and player control."</div>
+          <div class="specialist-vote">Vote: <b>Definition of Done (Law III)</b> <span class="vote-badge">ENFORCED</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#128081;</span>
+            <div>
+              <div class="specialist-name">Chimera Master Vision Guardian</div>
+              <div class="specialist-role">DF Simulation + MC Tactile Fusion</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"The entire game exists in one single infinite procedural seed. Everything connects: rivers feed sluices, which irrigate silt, feeding dwarfs."</div>
+          <div class="specialist-vote">Vote: <b>Single-Seed Standard</b> <span class="vote-badge">LIVE SEED 3249</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#128737;&#65039;</span>
+            <div>
+              <div class="specialist-name">Principal Skinner (Contract Sentinel)</div>
+              <div class="specialist-role">Law I-XII Governance &amp; Clean Core</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Zero Godot or audio references in Chimera.Core. All simulation data travels purely through DoubleBufferedSnapshot."</div>
+          <div class="specialist-vote">Vote: <b>Law I &amp; Law IV</b> <span class="vote-badge">PASSING CI</span></div>
+        </div>
+
+        <div class="specialist-card">
+          <div class="specialist-header">
+            <span class="specialist-icon">&#128269;</span>
+            <div>
+              <div class="specialist-name">Epistemic Gap Analysis Lead</div>
+              <div class="specialist-role">Dependency Trees &amp; Ghost Feature Audits</div>
+            </div>
+          </div>
+          <div class="specialist-quote">"Partial features are dead features. Sluice flumes and alluvial silt are unblocked now that procedural rivers are in Mainline."</div>
+          <div class="specialist-vote">Vote: <b>Execute Sprints 35 &amp; 01</b> <span class="vote-badge">IMMEDIATE ACTION</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sprint Ingestion & Dependency Matrix -->
+    <div>
+      <div class="section-header">
+        <div class="section-title">&#128202; Master Ingestion Ledger &amp; Candidate Prioritization Matrix</div>
+        <div class="filter-bar">
+          <button class="filter-btn active" onclick="filterSprints('all')">All Sprints (43)</button>
+          <button class="filter-btn" onclick="filterSprints('ingested')">Ingested by Commander (37)</button>
+          <button class="filter-btn" onclick="filterSprints('ready')">Ready for Archive (2)</button>
+          <button class="filter-btn" onclick="filterSprints('in-progress')">Active in Testbed (2)</button>
+          <button class="filter-btn" onclick="filterSprints('next')">Next Unblocked (2)</button>
+        </div>
+      </div>
+
+      <div class="matrix-grid" id="matrixContainer">
+        <!-- Matrix items populated dynamically via JS -->
+      </div>
+    </div>
+
+  </main>
+
+  <div id="toastMsg">Notification</div>
+
+  <script>
+    const REPO_ROOT = "C:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
+
+    const SPRINTS_DATA = [
+      {
+        id: "SCEN-35",
+        name: "Alluvial Floodplain & Silt Agriculture",
+        status: "in-progress",
+        category: "next",
+        priority: "P0 - Strategic Priority",
+        compatibility: "100% Green (Stokes' Law, 0-byte GC, 1.0x-3.5x Crop Boost)",
+        targetSubsystem: "Chimera.Core/Macro/Hydrology/ & CavernFloraSimEngine.cs",
+        prerequisites: "Procedural Rivers & Fluvial Drainage (SATISFIED)",
+        unblocks: "Self-sustaining subterranean and surface dwarf agriculture, silt crop beds",
+        desc: "Models Einstein-Roscoe slurry viscosity and Stokes' settling velocity. Floodwaters deposit fine mineral silt that boosts Plump Helmet & Cave Wheat growth up to 3.5x."
+      },
+      {
+        id: "SCEN-01",
+        name: "Sluice Dam Flume & Hydrostatic Pressure",
+        status: "in-progress",
+        category: "next",
+        priority: "P0 - Master Hydrology",
+        compatibility: "100% Green (Torricelli Orifice Flow, AquiferDrainageEngine)",
+        targetSubsystem: "MainWorld.cs, AquiferDrainageEngine.cs",
+        prerequisites: "Procedural Rivers & Solid Caprock (SATISFIED)",
+        unblocks: "Dynamic controlled flooding, river irrigation, and waterwheel current drive",
+        desc: "Connects Dwarf Fortress 0-7 fluid pressure to in-world sluice gate actuators. Opening the lever releases high-pressure flume discharge into downstream canals."
+      },
+      {
+        id: "NODE-KARST",
+        name: "Karst Chasm Vertical Fissures & Headframe Cable Hoist",
+        status: "ready",
+        category: "ready",
+        priority: "P0 - Ready for Commander Ingest",
+        compatibility: "100% Green (4/4 Karst tests, 3/3 Hoist tests, 0-byte GC)",
+        targetSubsystem: "KarstChasmErosionEngine.cs & MinecartCableHoistPhysicsEngine.cs",
+        prerequisites: "Cavern Layer 1 Stratigraphy (SATISFIED)",
+        unblocks: "Vertical shaft navigation, minecart hoisting, alpine-to-cavern daylight shafts",
+        desc: "3D cellular noise fissure carving connecting alpine plateau (Y=68) down to Cavern Layer 1 (Y=22). Headframe winch tower with Hooke's elasticity and safety dogs."
+      },
+      {
+        id: "SCEN-43",
+        name: "Dynamic Arcane Voxel Impact & Spellcrafting Phase Engine",
+        status: "ready",
+        category: "ready",
+        priority: "P0 - Ready for Commander Ingest",
+        compatibility: "100% Green (10/10 tests, 0-byte GC delta)",
+        targetSubsystem: "DynamicArcaneVoxelImpactEngine.cs & MainWorld.cs",
+        prerequisites: "ContinuousMagicSliderEngine (SATISFIED)",
+        unblocks: "Dynamic cryogenic water freezing, basalt lava quenching, soil scouring",
+        desc: "Thermodynamic phase changes triggered by kinetic spell impacts. Live in MainWorld right-click spellcasting with parametric GPU particle wavelengths."
+      },
+      {
+        id: "SCEN-13-15",
+        name: "Procedural Rivers, Fluvial Drainage & Continuous Smooth SDF Gorges",
+        status: "ingested",
+        category: "ingested",
+        priority: "P0 - Master Baseline",
+        compatibility: "Ingested in Commit 5c5f409 (867/867 tests green)",
+        targetSubsystem: "src/Chimera.Core/WorldGen/MacroGeometry/ & MainWorld.cs",
+        prerequisites: "Continental Noise & DualContourMesher (SATISFIED)",
+        unblocks: "Sluice dams, alluvial floodplains, and river waterwheel kinetics",
+        desc: "Continuous D8 drainage basin accumulation carving parabolic SDF river canyons across the alpine valley down to natural drainage sinks."
+      },
+      {
+        id: "SCEN-33",
+        name: "Subterranean Minecart Vertical Cable Hoist & Safety Dogs",
+        status: "ingested",
+        category: "ingested",
+        priority: "P1 - Frontier Mechanics",
+        compatibility: "Ingested in Core (MinecartCableHoistTests green)",
+        targetSubsystem: "src/Chimera.Core/Macro/Minecarts/",
+        prerequisites: "Minecart rail transit (SATISFIED)",
+        unblocks: "Multi-level vertical freight transport between cavern biomes",
+        desc: "Hooke's elasticity, tensile yield snapping (1,250 MPa steel), and mechanical safety dog brake clutches on vertical shaft minecart ascents."
+      },
+      {
+        id: "SCEN-36",
+        name: "Subterranean Spore Bioluminescence & Dynamic Cave Lighting",
+        status: "ingested",
+        category: "ingested",
+        priority: "P1 - Presentation Fidelity",
+        compatibility: "Ingested in Mainline (0-byte GC, Thread-safe OmniLight3D)",
+        targetSubsystem: "SporeBioluminescenceEngine.cs & MainWorld.cs",
+        prerequisites: "Cavern flora agriculture (SATISFIED)",
+        unblocks: "Dynamic non-linear luciferin lighting in dark cavern grottos",
+        desc: "Non-linear enzymatic reaction kinetics (88% RH peak) and Beer-Lambert aerosol falloff creating organic teal and amber grotto lighting."
+      },
+      {
+        id: "SCEN-37",
+        name: "Thermodynamic Magma Solidification & Obsidian Glass Quenching",
+        status: "ingested",
+        category: "ingested",
+        priority: "P1 - Thermodynamics",
+        compatibility: "Ingested in Core (MagmaObsidianQuenchingTests green)",
+        targetSubsystem: "Chimera.Core/Macro/Thermodynamics/",
+        prerequisites: "VoxelWorld water & lava interaction (SATISFIED)",
+        unblocks: "Obsidian glass crafting and high-pressure steam explosion hazards",
+        desc: "High-temperature basalt lava quenching with water buckets or sluice floods, generating volcanic obsidian blocks and scalding steam."
+      },
+      {
+        id: "SCEN-42",
+        name: "3D Granular Debris Flow & Dynamic Angle of Repose Avalanche",
+        status: "ingested",
+        category: "ingested",
+        priority: "P1 - Frontier Physics",
+        compatibility: "Ingested in Core (0-byte GC, GranularAvalancheTests)",
+        targetSubsystem: "GranularAvalanchePhysicsEngine.cs",
+        prerequisites: "Structural crack engine (SATISFIED)",
+        unblocks: "Physical rock talus accumulation and mining cliff collapses",
+        desc: "Mohr-Coulomb internal friction angle solver with kinetic debris momentum transfer and mass conservation across collapsing quarry faces."
+      },
+      {
+        id: "SCEN-01-24",
+        name: "Foundational Engine Architecture Suite (Scenarios 01 to 24)",
+        status: "ingested",
+        category: "ingested",
+        priority: "P0 - Master Baseline",
+        compatibility: "Ingested across Phases 1 to 9 (873 green tests)",
+        targetSubsystem: "Chimera.Core & Chimera.Presentation.Godot (Whole Engine)",
+        prerequisites: "C# Model-View Isolation (Law I)",
+        unblocks: "Entire Project Chimera 3D simulation and presentation ecosystem",
+        desc: "DoubleBufferedSnapshot, 60Hz discrete tick determinism, zero-alloc unmanaged structs, kinematic avatar locomotion, and voxel chunk streaming."
+      }
+    ];
+
+    function renderSprints(filter) {
+      const container = document.getElementById('matrixContainer');
+      container.innerHTML = '';
+
+      const filtered = SPRINTS_DATA.filter(s => {
+        if (filter === 'all') return true;
+        if (filter === 'ingested') return s.status === 'ingested';
+        if (filter === 'ready') return s.status === 'ready';
+        if (filter === 'in-progress') return s.status === 'in-progress';
+        if (filter === 'next') return s.category === 'next';
+        return true;
+      });
+
+      filtered.forEach(s => {
+        const card = document.createElement('div');
+        card.className = `matrix-card ${s.status}`;
+
+        let badgeClass = 'badge-ingested';
+        let badgeLabel = 'INGESTED BY COMMANDER';
+        if (s.status === 'ready') { badgeClass = 'badge-ready'; badgeLabel = 'READY FOR INGESTION'; }
+        if (s.status === 'in-progress') { badgeClass = 'badge-in-progress'; badgeLabel = 'IN SINGLE-SEED PROVING'; }
+        if (s.status === 'blocked') { badgeClass = 'badge-blocked'; badgeLabel = 'PREREQUISITE BLOCKED'; }
+
+        card.innerHTML = `
+          <div class="card-top">
+            <span class="card-id-tag">${s.id} &bull; ${s.priority}</span>
+            <span class="status-badge ${badgeClass}">${badgeLabel}</span>
+          </div>
+          <div class="card-content">
+            <div class="card-name">${s.name}</div>
+            <div class="card-desc">${s.desc}</div>
+            <div class="meta-box">
+              <div class="meta-row">
+                <span class="meta-key">Subsystem:</span>
+                <span class="meta-val">${s.targetSubsystem}</span>
+              </div>
+              <div class="meta-row">
+                <span class="meta-key">Prerequisites:</span>
+                <span class="meta-val" style="color:var(--accent-cyan);">${s.prerequisites}</span>
+              </div>
+              <div class="meta-row">
+                <span class="meta-key">Unblocks:</span>
+                <span class="meta-val" style="color:var(--accent-green);">${s.unblocks}</span>
+              </div>
+              <div class="meta-row">
+                <span class="meta-key">DoD / Tests:</span>
+                <span class="meta-val" style="color:var(--accent-amber);">${s.compatibility}</span>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer">
+            <span style="font-size:0.72rem; color:var(--text-muted); font-family:var(--font-mono);">${s.status.toUpperCase()}</span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-action btn-copy" onclick="copySprintDetails('${s.id}')">&#128203; Copy Spec</button>
+              <a href="test_grounds.html" class="btn-action" style="background:var(--accent-cyan); color:#000;">Test in Seed &rarr;</a>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function filterSprints(cat) {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      event.target.classList.add('active');
+      renderSprints(cat);
+    }
+
+    function copySprintDetails(sprintId) {
+      const sp = SPRINTS_DATA.find(s => s.id === sprintId);
+      if (!sp) return;
+      const text = `[SPRINT SPEC: ${sp.id} — ${sp.name}]\n- Status: ${sp.status.toUpperCase()}\n- Priority: ${sp.priority}\n- Subsystem: ${sp.targetSubsystem}\n- Prerequisites: ${sp.prerequisites}\n- Unblocks: ${sp.unblocks}\n- Compatibility: ${sp.compatibility}\n- Description: ${sp.desc}`;
+      copyToClipboard(text, `Copied specification for ${sp.id}!`);
+    }
+
+    function copyCouncilDebate() {
+      const debateSummary = `[15-SEAT SPECIALIST COUNCIL CONSENSUS FOR COMMANDER]\n` +
+        `1. Procedural Rivers & Continuous SDF Gorges are ALREADY INGESTED into Mainline.\n` +
+        `2. UNBLOCKED IMMEDIATE PRIORITIES:\n` +
+        `   - Scenario 35: Alluvial Floodplain & Silt Agriculture (Promote FluidSlurry to Core, wire 1.0x-3.5x crop fertility boost into CavernFloraSimEngine).\n` +
+        `   - Scenario 01: Sluice Dam Flume & Hydrostatic Pressure (Wire lever actuation in MainWorld.cs to AquiferDrainageEngine).\n` +
+        `3. STAGED SPRINT WAITING INGESTION:\n` +
+        `   - Karst Chasm Fissures & Cable Hoist Winch Tower (Ready in HANDOFF_STATE.md).\n` +
+        `4. COMPLIANCE: 100% Pure C# Core, 0-byte steady-state GC alloc, discrete 60Hz micro-ticks, Law I-XII verified.`;
+      copyToClipboard(debateSummary, 'Copied 15-Specialist Council consensus to clipboard!');
+    }
+
+    function copyToClipboard(text, msg) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast(msg);
+      }).catch(() => {
+        showToast('Copied!');
+      });
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toastMsg');
+      toast.innerText = msg;
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2500);
+    }
+
+    // Initial render
+    renderSprints('all');
+  </script>
+</body>
+</html>

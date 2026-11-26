@@ -17,6 +17,7 @@ public struct PlumpHelmetCrop
     public FungalGrowthStage Stage;
     public float GrowthProgress;      // 0.0f to 1.0f
     public float MoistureMultiplier;  // Derived from underlying MudSiltDepth
+    public float AlluvialFertilityMultiplier; // 1.0f base, up to 3.5f on river alluvium
     public uint SporesYield;
     public uint SpawnYield;
 
@@ -45,6 +46,7 @@ public struct PlumpHelmetCrop
             Stage = stage,
             GrowthProgress = initialProgress,
             MoistureMultiplier = 1.0f,
+            AlluvialFertilityMultiplier = 1.0f,
             SporesYield = 1,
             SpawnYield = 1,
             IsActive = 1,

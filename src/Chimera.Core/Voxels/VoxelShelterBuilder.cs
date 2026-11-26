@@ -237,6 +237,12 @@ public static class VoxelShelterBuilder
 
         // 11. Geothermal Steam Vent Fissure & Impulse Turbine (Scenario 40, Law IV & V)
         ConstructGeothermalSteamVent(world, originX + 5, originY, originZ - 4);
+
+        // 12. Hydrostatic Sluice Dam & Pressure Flume (Scenario 01, Law IV, VIII, IX)
+        ConstructHydrostaticSluiceDamGate(world, originX - 5, originY, originZ + 4);
+
+        // 13. Alluvial Silt Floodplain Agriculture & Riparian Terrace (Scenario 35, Law IV, V & XI)
+        ConstructAlluvialFloodplainFarm(world, originX - 8, originY, originZ + 4);
     }
 
     /// <summary>
@@ -308,5 +314,80 @@ public static class VoxelShelterBuilder
 
         // Spring-loaded steel safety relief valve bonnet
         world.SetVoxel(ventCenterX, surfaceY + 1, ventCenterZ - 1, Voxel.CreateSolid(MaterialId.MetalSteel));
+    }
+
+    /// <summary>
+    /// Constructs a physical Dwarf Fortress 0-7 hydrostatic sluice dam with granite abutments,
+    /// vertical bronze gate blade, oak flume chute, and steel rack-and-pinion lift valve.
+    /// </summary>
+    public static void ConstructHydrostaticSluiceDamGate(VoxelWorld world, int damX, int surfaceY, int damZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        // 1. Granite Dam Abutment Piers (North & South flanks)
+        for (int dy = 0; dy <= 2; dy++)
+        {
+            world.SetVoxel(damX, surfaceY + dy, damZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(damX, surfaceY + dy, damZ + 1, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+
+        // 2. Sluice Gate Throat: Bed sill at surfaceY, Bronze gate blade at surfaceY + 1
+        world.SetVoxel(damX, surfaceY, damZ, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(damX, surfaceY + 1, damZ, Voxel.CreateSolid(MaterialId.MetalBronze));
+
+        // 3. Actuator Bridge & Steel Lift Wheel atop dam crown (surfaceY + 2)
+        world.SetVoxel(damX, surfaceY + 2, damZ, Voxel.CreateSolid(MaterialId.MetalSteel));
+
+        // 4. Upstream Hydrostatic Reservoir (damX + 1 to damX + 3)
+        for (int dx = 1; dx <= 3; dx++)
+        {
+            world.SetVoxel(damX + dx, surfaceY, damZ, Voxel.CreateSolid(MaterialId.RockLimestone));
+            world.SetVoxel(damX + dx, surfaceY + 1, damZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 7));
+        }
+
+        // 5. Downstream Oak Timber Flume Chute (damX - 1 to damX - 3)
+        for (int dx = 1; dx <= 3; dx++)
+        {
+            world.SetVoxel(damX - dx, surfaceY, damZ, Voxel.CreateSolid(MaterialId.WoodOak));
+            world.SetVoxel(damX - dx, surfaceY + 1, damZ, Voxel.Air);
+        }
+    }
+
+    /// <summary>
+    /// Constructs an alluvial sediment fan terrace and riparian agriculture beds
+    /// nourished by river flume silt deposition, boosting Plump Helmet and Cave Wheat crop yields.
+    /// </summary>
+    public static void ConstructAlluvialFloodplainFarm(VoxelWorld world, int farmX, int surfaceY, int farmZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        // 1. Alluvial Silt Deposition Terrace (3x3 grid)
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -2; dx <= 0; dx++)
+            {
+                int x = farmX + dx;
+                int z = farmZ + dz;
+
+                // Bedrock foundation with thick mineral silt (MudSiltDepth.ArableSporeSoil)
+                var siltBed = Voxel.CreateSolid(MaterialId.SoilSilt, 293).WithMudSilt(MudSiltDepth.ArableSporeSoil);
+                world.SetVoxel(x, surfaceY, z, siltBed);
+
+                // Open headroom for crop growth
+                world.SetVoxel(x, surfaceY + 1, z, Voxel.Air);
+                world.SetVoxel(x, surfaceY + 2, z, Voxel.Air);
+            }
+        }
+
+        // 2. Plant Alluvial Riparian Crops on fertile silt
+        world.SetVoxel(farmX - 1, surfaceY + 1, farmZ - 1, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 80));
+        world.SetVoxel(farmX - 2, surfaceY + 1, farmZ - 1, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 110));
+        world.SetVoxel(farmX - 1, surfaceY + 1, farmZ + 1, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293));
+        world.SetVoxel(farmX - 2, surfaceY + 1, farmZ + 1, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293));
+
+        // 3. Central Irrigation Canal Feeder (carries river water through center row dz = 0)
+        world.SetVoxel(farmX, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 4));
+        world.SetVoxel(farmX - 1, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 3));
+        world.SetVoxel(farmX - 2, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 2));
     }
 }

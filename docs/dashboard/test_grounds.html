@@ -388,6 +388,7 @@
     </div>
     <nav class="nav-links">
       <a href="index.html" class="nav-link">← Executive Hub</a>
+      <a href="roadmap_matrix.html" class="nav-link" style="color:#d500f9; border-color:rgba(213,0,249,0.4)">🗺️ Strategic Roadmap &amp; Council</a>
       <a href="vision_review.html" class="nav-link" style="color:#00e5ff; border-color:rgba(0,229,255,0.4)">👁️ Vision Review</a>
       <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
       <a href="design_lab.html" class="nav-link">Design Lab R&amp;D</a>
@@ -441,6 +442,30 @@
         <div class="card-actions">
           <button class="btn-launch" onclick="copyLaunch('--test dam')">▶ Launch at Dam</button>
           <button class="btn-cmd" onclick="copyText('/test dam', 'Copied in-game chat command: /test dam')">/test dam</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario 35: Alluvial Floodplain & Silt Agriculture -->
+    <div class="test-card" data-category="surface">
+      <div class="card-thumb-wrap">
+        <img class="card-thumb" src="design_lab/testing/35_fluid_slurry_and_alluvial_erosion/screenshot_fluid_slurry_erosion.png" alt="Alluvial Floodplain">
+        <span class="card-badge-pos" style="background:var(--accent-green); color:#000;">SCENARIO 35</span>
+        <span class="card-badge-layer">Flume Mouth Terrace (60m)</span>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Alluvial Floodplain &amp; Silt Agriculture</div>
+        <div class="card-coords">📍 (463, 60, -356) • Depth: 60m (Flume Delta)</div>
+        <div class="card-desc">
+          Einstein-Roscoe viscous slurry transport and Stokes' settling velocity. River floodwaters deposit mineral-rich alluvium (ArableSporeSoil) boosting subterranean and surface Plump Helmet &amp; Cave Wheat growth by 1.0x to 3.5x.
+        </div>
+        <div class="history-box">
+          <div class="history-title">Evolution &amp; Improvements</div>
+          <div class="history-text">Promoted FluidSlurryErosionEngine to Chimera.Core; linked alluvial fan deposition directly to CavernFloraSimEngine growth tick with 0-byte GC alloc.</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-launch" onclick="copyLaunch('--test alluvial')">▶ Launch at Farm</button>
+          <button class="btn-cmd" onclick="copyText('/test alluvial', 'Copied in-game chat command: /test alluvial')">/test alluvial</button>
         </div>
       </div>
     </div>
