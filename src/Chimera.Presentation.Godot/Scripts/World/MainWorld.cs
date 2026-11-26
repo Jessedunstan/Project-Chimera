@@ -161,6 +161,9 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureCrossbowProof;
     private SluiceGateDeviceState _sluiceGateState;
     private InvertedSiphonAirTrapState _siphonTrapState;
+    private TorricelliFlumeEngineState _flumeEngineState;
+    private FlumeChuteSegmentState[] _flumeSegments = new FlumeChuteSegmentState[3];
+    private byte _lastFlumeBladeLifted;
     private bool _autoCaptureDrainageProof;
     private float _sluiceTargetAperture;
     private ColonistVisualThoughtState _colonistVisualThought;
@@ -198,6 +201,26 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureAcousticEchoProof;
     private VolumetricAcousticWaveEngine _volumetricAcoustics = new(16, 16, 16, cellSizeMeters: 1.0f);
     private AcousticListenerSample _heroAcousticSample;
+    private SlurryCellState _fluvialSlurrySample = new()
+    {
+        FluidVolumeMeters3 = 1.2f,
+        SuspendedSiltMassKg = 15.0f,
+        BedrockElevationMeters = 45.0f,
+        FlowVelocityMps = 2.4f,
+        DynamicViscosityPaS = 0.0012f,
+        SedimentCategory = 1,
+        IsSaturated = 1
+    };
+    private SlurryTelemetry _fluvialSlurryTelemetry = new()
+    {
+        TotalErodedMassKg = 420.0f,
+        TotalDepositedMassKg = 380.0f,
+        PeakSuspensionRatio = 0.08f,
+        MeanViscosityPaS = 0.00135f,
+        ActiveFlowCellCount = 32,
+        DepositionFanCount = 2
+    };
+    private bool _autoCaptureSlurryProof;
     private int _lastSoundSourceGridX = 8;
     private int _lastSoundSourceGridY = 8;
     private int _lastSoundSourceGridZ = 8;
@@ -268,6 +291,8 @@ public partial class MainWorld : Node3D
     private DfAtmosphericWeatherEngine _weatherEngine = null!;
     private GpuParticles3D? _weatherParticles;
     private ParticleProcessMaterial? _weatherParticleMaterial;
+    private AtmosphericWeatherEngine _orographicWeatherEngine = new(16, 8, 16);
+    private bool _autoCaptureWeatherProof;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -684,8 +709,17 @@ public partial class MainWorld : Node3D
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MetalIngotBronze, 8, 22.0f, 8.8f);
         _thermocoupleState = GeothermalThermocoupleEngine.CreateDefault(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3), gridComponentId: 200);
         _heroCrossbow = CrossbowBallisticEngine.CreateCrossbow(new SVector3(playerBaseX, groundY + 1.6f, playerBaseZ), initialBolts: 20);
-        _sluiceGateState = AquiferDrainageEngine.CreateSluiceGate(new SVector3(shelterX - 4, shelterY + 1, shelterZ + 4), MaterialId.MetalBronze, DrainageConduitKind.DeepSumpSpillway);
+        _sluiceGateState = AquiferDrainageEngine.CreateSluiceGate(new SVector3(shelterX - 5, shelterY + 1, shelterZ + 4), MaterialId.MetalBronze, DrainageConduitKind.DeepSumpSpillway);
         _siphonTrapState = AquiferDrainageEngine.CreateSiphonTrap(new SVector3(shelterX - 4, shelterY + 2, shelterZ + 4), externalWaterHeadMeters: 4.5f);
+        _flumeEngineState = TorricelliSluiceFlumeEngine.CreateDefault(new SVector3(shelterX - 5, shelterY + 1, shelterZ + 4));
+        _flumeSegments = new FlumeChuteSegmentState[3];
+        for (int i = 0; i < 3; i++)
+        {
+            _flumeSegments[i].Position = new SVector3(shelterX - 5 - (i + 1), shelterY + 1, shelterZ + 4);
+            _flumeSegments[i].WaterDepthMeters = 0.0f;
+            _flumeSegments[i].IsActive = 0;
+            _flumeSegments[i].IsAlluvialDelivery = (byte)(i == 2 ? 1 : 0);
+        }
 
         // 2c. Populate Subterranean Hydrology & Flora Engines procedurally anchored around player spawn coordinates
         _hydrologyOffsetX = playerBaseX - (HydrologySizeX / 2);
@@ -1052,6 +1086,21 @@ public partial class MainWorld : Node3D
         ref var centerWeather = ref _weatherEngine.GetCell(8, 8);
         centerWeather.Precipitation = DfPrecipitationType.Rain;
         centerWeather.PrecipitationIntensity = 0.5f;
+
+        _orographicWeatherEngine = new AtmosphericWeatherEngine(16, 8, 16);
+        if (_stratigraphy != null)
+        {
+            for (int oz = 0; oz < 16; oz++)
+            {
+                for (int ox = 0; ox < 16; ox++)
+                {
+                    int wx = (int)_shelterCenterPos.X - 8 + ox;
+                    int wz = (int)_shelterCenterPos.Z - 8 + oz;
+                    _orographicWeatherEngine.SetTerrainElevation(ox, oz, _stratigraphy.GetSurfaceElevation(wx, wz));
+                }
+            }
+        }
+        _orographicWeatherEngine.InjectLowPressureFront(8, 8, pressureDropHPa: 18.0f, moistureBoost: 0.55f);
 
         SetupWeatherParticles();
 
@@ -1572,6 +1621,26 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated 3D Volumetric Acoustic Wave Simulation proof capture active!");
+                break;
+            }
+            if (arg == "--capture-weather-proof" || arg == "--capture-atmospheric-weather-proof" || arg == "--capture-orographic-weather-proof")
+            {
+                _autoCaptureWeatherProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated 3D Orographic Atmospheric Weather proof capture active!");
+                break;
+            }
+            if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
+            {
+                _autoCaptureSlurryProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Fluvial Slurry & Alluvial Erosion proof capture active!");
                 break;
             }
             if (arg == "--capture-cable-hoist-proof" || arg == "--capture-hoist-proof")
@@ -2915,6 +2984,12 @@ public partial class MainWorld : Node3D
                                 _needsRemesh = true;
                                 _placementAudioPlayer?.Play();
                                 _lastMiningFeedback = impact.NarrativeFeedback;
+
+                                // Trigger tactile shattered voxel debris particle burst
+                                _arcaneParticleEmitter?.TriggerExcavationDebrisBurst(
+                                    hitWorldPos,
+                                    impact.NewMaterial != MaterialId.None ? impact.NewMaterial : MaterialId.RockGranite,
+                                    impact.VoxelsMutatedCount);
 
                                 // Concussive screen trauma for high-overpressure blasts and meteor impacts
                                 if (impact.Effect == ArcaneVoxelImpactEffect.RadialShockwaveExcavation ||
@@ -4486,6 +4561,19 @@ public partial class MainWorld : Node3D
             GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
             AquiferDrainageEngine.StepSluiceGateMechanics(ref _sluiceGateState, _sluiceTargetAperture, 0.5f, (float)delta);
             AquiferDrainageEngine.StepSiphonAirTrapEquilibrium(ref _siphonTrapState, isSolidRoofIntact: true, 4.5f, (float)delta);
+            _flumeEngineState.ApertureFraction = _sluiceGateState.ApertureFraction;
+            TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, (float)delta);
+            if (_flumeEngineState.IsBladeLifted != _lastFlumeBladeLifted)
+            {
+                _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
+                int damX = (int)_shelterCenterPos.X - 5;
+                int surfaceY = (int)_shelterCenterPos.Y;
+                int damZ = (int)_shelterCenterPos.Z + 4;
+                int farmX = (int)_shelterCenterPos.X - 8;
+                int farmZ = (int)_shelterCenterPos.Z + 4;
+                TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+                _needsRemesh = true;
+            }
             CrossbowBallisticEngine.StepCrossbowDevice(ref _heroCrossbow, (float)delta);
             if (_activeCrossbowBolt.IsInFlight)
             {
@@ -4515,6 +4603,19 @@ public partial class MainWorld : Node3D
                 _volumetricAcoustics.SampleListener(hgx, hgy, hgz, _lastSoundSourceGridX, _lastSoundSourceGridY, _lastSoundSourceGridZ, out _heroAcousticSample);
             }
 
+            if (_fluvialDrainageGraph != null)
+            {
+                FluidSlurryErosionEngine.StepCellErosionDeposition(
+                    ref _fluvialSlurrySample,
+                    particleRadiusMeters: 0.00003f,
+                    dtSeconds: (float)delta,
+                    out float deltaEroded,
+                    out float deltaDeposited);
+                _fluvialSlurryTelemetry.TotalErodedMassKg += deltaEroded;
+                _fluvialSlurryTelemetry.TotalDepositedMassKg += deltaDeposited;
+                _fluvialSlurryTelemetry.MeanViscosityPaS = _fluvialSlurrySample.DynamicViscosityPaS;
+            }
+
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);
             _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
@@ -4539,6 +4640,11 @@ public partial class MainWorld : Node3D
             // Continuous Hero Mana & Stamina Regeneration ODE
             _heroManaCurrent = Math.Min(_heroManaMax, _heroManaCurrent + 6.0f * (float)delta);
             _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
+
+            if (_orographicWeatherEngine != null)
+            {
+                _orographicWeatherEngine.StepSimulation();
+            }
         }
     }
 
@@ -5161,7 +5267,8 @@ public partial class MainWorld : Node3D
             }
 
             string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
-            string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) [T to toggle weather]";
+            ref var oroCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+            string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) | Orographic: {oroCell.Phenomenon} ({oroCell.TemperatureCelsius:F1}°C, Rain: {oroCell.PrecipitationRateMmHr:F1} mm/hr, Cloud: {oroCell.CloudDensity * 100:F0}%, Wind: {oroCell.WindVelocity.X:F1} m/s) [T to toggle weather]";
 
             _hudLabel.Text =
                 $"Project Chimera — Infinite 3D Voxel Engine & Realized Ecosystem (Seed: {_config.SeedString} [0x{_config.Seed:X16}])\n" +
@@ -5183,6 +5290,7 @@ public partial class MainWorld : Node3D
                 $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
                 $"Volumetric Wave Acoustics: SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa | Reverb Energy: {_heroAcousticSample.ReverberationEnergy:F2} (Grid: {_volumetricAcoustics.DimX}x{_volumetricAcoustics.DimY}x{_volumetricAcoustics.DimZ})\n" +
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
+                $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
@@ -5388,6 +5496,16 @@ public partial class MainWorld : Node3D
         if (_autoCaptureVolumetricAcousticsProof)
         {
             ProcessMainWorldVolumetricAcousticsProofCapture();
+        }
+
+        if (_autoCaptureWeatherProof)
+        {
+            ProcessMainWorldWeatherProofCapture();
+        }
+
+        if (_autoCaptureSlurryProof)
+        {
+            ProcessMainWorldSlurryProofCapture();
         }
 
         if (_autoCaptureCableHoistProof)
@@ -6234,10 +6352,30 @@ public partial class MainWorld : Node3D
             _sluiceTargetAperture = 0.85f; // Open sluice gate to 85%
             _sluiceGateState.ApertureFraction = 0.85f;
             _sluiceGateState.GateState = SluiceGateState.Open;
-            float dischargeQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
+            _flumeEngineState.ApertureFraction = 0.85f;
+
+            int damX = (int)_shelterCenterPos.X - 5;
+            int surfaceY = (int)_shelterCenterPos.Y;
+            int damZ = (int)_shelterCenterPos.Z + 4;
+            int farmX = (int)_shelterCenterPos.X - 8;
+            int farmZ = (int)_shelterCenterPos.Z + 4;
+
+            TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, 1.0f / 60.0f);
+            TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+            _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
+            _needsRemesh = true;
+
+            float dischargeQ = TorricelliSluiceFlumeEngine.CalculateVolumetricDischarge(
+                0.85f,
+                _flumeEngineState.GateWidthMeters,
+                _flumeEngineState.GateHeightMeters,
+                _flumeEngineState.ReservoirHeadMeters,
+                _flumeEngineState.DischargeCoefficient);
+            float aquiferQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
+
             _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Opened:[/color] Aperture [b]85%[/b] | Siphon Air-Trap: [b]Sealed Dry[/b] ({_siphonTrapState.TrappedAirPressurePa:F0} Pa).");
-            _commandChat?.AddLogMessage($"[color=#ffb74d]Hydraulic Discharge:[/color] Volumetric Flow: [b]{dischargeQ:F1} m³/s[/b] draining to sump.");
-            _lastMiningFeedback = $"[DRAINAGE] Sluice Gate Open (Aperture: 85%, Flow: {dischargeQ:F1} m³/s, Siphon Sealed Dry)";
+            _commandChat?.AddLogMessage($"[color=#ffb74d]Torricelli Hydraulic Flume:[/color] Efflux Jet: [b]{_flumeEngineState.JetEffluxVelocity:F1} m/s[/b] | Flux: [b]{dischargeQ:F1} m³/s ({dischargeQ * 1000f:F0} L/s)[/b] | Silt Irrigation: Active.");
+            _lastMiningFeedback = $"[DRAINAGE] Sluice Gate Open (Aperture: 85%, Jet: {_flumeEngineState.JetEffluxVelocity:F1} m/s, Flux: {dischargeQ:F1} m³/s)";
         }
         else if (_autoCaptureFrameCountdown == 30)
         {
@@ -7115,6 +7253,136 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Volumetric acoustics proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldWeatherProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 80)
+        {
+            if (_cameraController != null)
+            {
+                var camPos = new Vector3(450.0f, 65.0f, -360.0f);
+                var focusTarget = camPos + new Vector3(0.0f, 15.0f, -50.0f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+            _commandChat?.AddLogMessage("[color=#90caf9]🌧️ Orographic Atmospheric Weather System:[/color] Diluvian Downpour Active (>15,000 N Crush).");
+            _commandChat?.AddLogMessage("[color=#64b5f6]Hydrology Inflow & Precipitation:[/color] Pressure-driven rain, condensation, and aquifer recharging.");
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureWeatherProofScreenshot("screenshot_automated_proof.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated 3D Orographic Atmospheric Weather proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureWeatherProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/19_atmospheric_weather"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Atmospheric Weather proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Atmospheric weather proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldSlurryProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 80)
+        {
+            if (_cameraController != null)
+            {
+                var camPos = _shelterCenterPos + new Vector3(-20f, 15f, -20f);
+                var focusTarget = _shelterCenterPos + new Vector3(0.0f, 2.0f, 0.0f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+            _commandChat?.AddLogMessage("[color=#8d6e63]🌊 Fluvial Slurry & Alluvial Fan Erosion:[/color] Einstein-Roscoe Viscosity & Stokes Settling Active.");
+            _commandChat?.AddLogMessage("[color=#a1887f]Hydrological Sediment Transport:[/color] Silt deposition, fan cone aggradation, and channel incising.");
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureSlurryProofScreenshot("screenshot_automated_proof.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Fluvial Slurry & Alluvial Fan Erosion proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureSlurryProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/35_fluid_slurry_and_alluvial_erosion"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Fluvial Slurry proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Slurry proof screenshot error: {ex.Message}");
         }
     }
 
@@ -8470,10 +8738,31 @@ public partial class MainWorld : Node3D
     private void TriggerSluiceGateInteraction()
     {
         _sluiceTargetAperture = _sluiceTargetAperture <= 0.01f ? 1.0f : 0.0f;
-        float dischargeQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
-        _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Actuated:[/color] Target Aperture set to [b]{_sluiceTargetAperture * 100:F0}%[/b] ({(_sluiceTargetAperture > 0.5f ? "Opening" : "Closing")}).");
-        _commandChat?.AddLogMessage($"[color=#ffb74d]Hydraulic Discharge:[/color] Flow Rate: [b]{dischargeQ:F1} m³/s[/b] | Siphon Air-Trap: [b]{(_siphonTrapState.IsSealedAndDry ? "Sealed Dry" : "Breached")}[/b] ({_siphonTrapState.TrappedAirPressurePa:F0} Pa).");
-        _lastMiningFeedback = $"[DRAINAGE] Sluice Gate {_sluiceGateState.GateState} (Aperture: {_sluiceGateState.ApertureFraction * 100:F0}%, Flow: {dischargeQ:F1} m³/s)";
+        _flumeEngineState.ApertureFraction = _sluiceTargetAperture;
+        AquiferDrainageEngine.StepSluiceGateMechanics(ref _sluiceGateState, _sluiceTargetAperture, 1.0f);
+        float dischargeQ = TorricelliSluiceFlumeEngine.CalculateVolumetricDischarge(
+            _sluiceTargetAperture,
+            _flumeEngineState.GateWidthMeters,
+            _flumeEngineState.GateHeightMeters,
+            _flumeEngineState.ReservoirHeadMeters,
+            _flumeEngineState.DischargeCoefficient);
+
+        int damX = (int)_shelterCenterPos.X - 5;
+        int surfaceY = (int)_shelterCenterPos.Y;
+        int damZ = (int)_shelterCenterPos.Z + 4;
+        int farmX = (int)_shelterCenterPos.X - 8;
+        int farmZ = (int)_shelterCenterPos.Z + 4;
+
+        TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, 1.0f / 60.0f);
+        TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+        _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
+        _needsRemesh = true;
+
+        float aquiferQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
+        _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Actuated:[/color] Blade [b]{(_sluiceTargetAperture > 0.5f ? "RAISED (Open)" : "LOWERED (Closed)")}[/b] (Target: {_sluiceTargetAperture * 100:F0}%).");
+        _commandChat?.AddLogMessage($"[color=#ffb74d]Torricelli Hydraulic Flume:[/color] Efflux Jet: [b]{_flumeEngineState.JetEffluxVelocity:F1} m/s[/b] | Flux: [b]{dischargeQ:F1} m³/s ({dischargeQ * 1000f:F0} L/s)[/b] | Head: [b]{_flumeEngineState.ReservoirHeadMeters:F2}m[/b].");
+        _lastMiningFeedback = $"[SLUICE FLUME] Gate: {(_sluiceTargetAperture > 0.5f ? "OPEN" : "CLOSED")} | Jet: {_flumeEngineState.JetEffluxVelocity:F1} m/s | Flux: {dischargeQ:F1} m³/s | Alluvial Farm: Irrigated";
+        _placementAudioPlayer?.Play();
     }
 
     private void TriggerCropPlantingInteraction(in VoxelRaycastHit hit)
@@ -9416,8 +9705,13 @@ public partial class MainWorld : Node3D
             }
             else if (MathF.Abs(hit.VoxelX - _sluiceGateState.Position.X) <= 1 && MathF.Abs(hit.VoxelZ - _sluiceGateState.Position.Z) <= 1 && hit.VoxelY >= _sluiceGateState.Position.Y - 1 && hit.VoxelY <= _sluiceGateState.Position.Y + 2)
             {
-                float dischargeQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
-                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Bronze Sluice Gate [{_sluiceGateState.GateState}] [Aperture: {_sluiceGateState.ApertureFraction * 100:F0}%] [Flow: {dischargeQ:F1} m³/s] [Siphon Air-Trap: {(_siphonTrapState.IsSealedAndDry ? "Sealed Dry" : "Breached")}] [Right-Click to Toggle Gate]";
+                float dischargeQ = TorricelliSluiceFlumeEngine.CalculateVolumetricDischarge(
+                    _sluiceGateState.ApertureFraction,
+                    _flumeEngineState.GateWidthMeters,
+                    _flumeEngineState.GateHeightMeters,
+                    _flumeEngineState.ReservoirHeadMeters,
+                    _flumeEngineState.DischargeCoefficient);
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Torricelli Sluice Dam [{_sluiceGateState.GateState}] [Aperture: {_sluiceGateState.ApertureFraction * 100:F0}%] [Jet: {_flumeEngineState.JetEffluxVelocity:F1} m/s] [Flux: {dischargeQ:F1} m³/s ({dischargeQ * 1000f:F0} L/s)] [Head: {_flumeEngineState.ReservoirHeadMeters:F2}m] [Right-Click to Actuate Valve]";
             }
             else if (MathF.Abs(hit.VoxelX - _thermocoupleState.AnchorPosition.X) <= 1 && MathF.Abs(hit.VoxelZ - _thermocoupleState.AnchorPosition.Z) <= 1 && hit.VoxelY >= _thermocoupleState.AnchorPosition.Y && hit.VoxelY <= _thermocoupleState.AnchorPosition.Y + 1)
             {

@@ -198,7 +198,7 @@ public class ContractsAndArchitectureTests
         var psi = new System.Diagnostics.ProcessStartInfo
         {
             FileName = dotnetExe,
-            Arguments = $"build \"{godotProjPath}\" --no-incremental -c Debug /p:UseSharedCompilation=false /p:BuildProjectReferences=true /nr:false",
+            Arguments = $"build \"{godotProjPath}\" -c Debug /p:UseSharedCompilation=false /p:BuildProjectReferences=true /nr:false",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -1578,6 +1578,48 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_Scenario01_TorricelliSluiceDamAndDynamicFlume_MustHavePresentationAndWikiCoverage()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        // Invariant 1: Core unmanaged blittable structs and 0-byte GC alloc (Law I & XI)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Hydrology.FlumeChuteSegmentState>());
+        Assert.Equal(28, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Hydrology.FlumeChuteSegmentState>());
+
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Hydrology.TorricelliFlumeEngineState>());
+        Assert.Equal(60, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Hydrology.TorricelliFlumeEngineState>());
+
+        // Invariant 2: Presentation Actualization in MainWorld.cs & VoxelShelterBuilder.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("_flumeEngineState", mainWorld);
+        Assert.Contains("TorricelliSluiceFlumeEngine.StepFlumeHydraulics", mainWorld);
+        Assert.Contains("TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates", mainWorld);
+        Assert.Contains("TorricelliSluiceFlumeEngine.CalculateVolumetricDischarge", mainWorld);
+
+        string shelterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
+        Assert.True(System.IO.File.Exists(shelterPath), "VoxelShelterBuilder.cs must exist");
+        string shelter = System.IO.File.ReadAllText(shelterPath);
+        Assert.Contains("ConstructHydrostaticSluiceDamGate", shelter);
+        Assert.Contains("ConstructAlluvialFloodplainFarm", shelter);
+
+        // Invariant 3: Living Wiki Coverage in Presentation Matrix (Doc-Code Parity)
+        string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrix = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Torricelli Hydrostatic Sluice Dam & Dynamic Timber Flume", matrix);
+        Assert.Contains("TorricelliSluiceFlumeEngine.cs", matrix);
+    }
+
+    [Fact]
     public void Architecture_FoliageBranchCanopy_MustEnforceSharedPhyllotaxisAndNoCylinderMockups()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1879,5 +1921,111 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(enginePath), "ContinuousMagicSliderEngine.cs must exist");
         Assert.True(System.IO.File.Exists(tensorPath), "SpellTensorDescriptor.cs must exist");
         Assert.True(System.IO.File.Exists(trackerPath), "SpellMasteryTracker.cs must exist");
+    }
+
+    [Fact]
+    public void Architecture_NeuralHypergraphTopology_MustExistAndEnforceSchemaAndZeroDrift()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string topologyPath = System.IO.Path.Combine(dir, "docs", "NEURAL_HYPERGRAPH_TOPOLOGY.json");
+        string auditorScriptPath = System.IO.Path.Combine(dir, "scripts", "audit_epistemic_hypergraph.ps1");
+
+        Assert.True(System.IO.File.Exists(topologyPath), "NEURAL_HYPERGRAPH_TOPOLOGY.json must exist in docs/");
+        Assert.True(System.IO.File.Exists(auditorScriptPath), "audit_epistemic_hypergraph.ps1 must exist in scripts/");
+
+        string json = System.IO.File.ReadAllText(topologyPath);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        Assert.True(root.TryGetProperty("nodes", out var nodesElement));
+        Assert.True(root.TryGetProperty("hyperedges", out var edgesElement));
+        Assert.True(root.TryGetProperty("summary", out var summaryElement));
+
+        var nodeIds = new HashSet<string>();
+        foreach (var node in nodesElement.EnumerateArray())
+        {
+            string id = node.GetProperty("id").GetString()!;
+            string authFile = node.GetProperty("authorityFile").GetString()!;
+            Assert.False(string.IsNullOrWhiteSpace(id));
+            Assert.False(string.IsNullOrWhiteSpace(authFile));
+
+            string fullAuthPath = System.IO.Path.Combine(dir, authFile.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            Assert.True(System.IO.File.Exists(fullAuthPath), $"Authority file for node '{id}' must exist: {authFile}");
+
+            nodeIds.Add(id);
+        }
+
+        Assert.True(nodeIds.Count >= 20, $"Expected at least 20 epistemic nodes, found {nodeIds.Count}");
+
+        int edgeCount = 0;
+        foreach (var edge in edgesElement.EnumerateArray())
+        {
+            edgeCount++;
+            string edgeId = edge.GetProperty("id").GetString()!;
+            Assert.False(string.IsNullOrWhiteSpace(edgeId));
+
+            double tension = edge.GetProperty("tension").GetDouble();
+            double weight = edge.GetProperty("weight").GetDouble();
+            Assert.InRange(tension, 0.0, 1.0);
+            Assert.InRange(weight, 0.0, 1.0);
+
+            var edgeNodes = edge.GetProperty("nodes");
+            foreach (var n in edgeNodes.EnumerateArray())
+            {
+                string targetNode = n.GetString()!;
+                Assert.True(nodeIds.Contains(targetNode), $"Edge '{edgeId}' references non-existent node '{targetNode}'");
+            }
+        }
+
+        Assert.True(edgeCount >= 10, $"Expected at least 10 hyperedges, found {edgeCount}");
+
+        double meanTension = summaryElement.GetProperty("meanNetworkTension").GetDouble();
+        Assert.InRange(meanTension, 0.0, 1.0);
+
+        // Verify HTML Dashboard Integration
+        string htmlDashboardPath = System.IO.Path.Combine(dir, "docs", "dashboard", "feature_gap_tracker.html");
+        Assert.True(System.IO.File.Exists(htmlDashboardPath), "feature_gap_tracker.html must exist in docs/dashboard/");
+        string htmlContent = System.IO.File.ReadAllText(htmlDashboardPath);
+        Assert.Contains("hypergraphCanvas", htmlContent);
+        Assert.Contains("window.hypergraphData", htmlContent);
+        Assert.Contains("viewBtnGraph", htmlContent);
+    }
+
+    [Fact]
+    public void Architecture_Scenario33_MustHaveWikiAndPresentationCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify Core and Data Types exist in Chimera.Core
+        string coreEnginePath = System.IO.Path.Combine(dir, "src", "Chimera.Core", "Macro", "Minecarts", "MinecartCableHoistPhysicsEngine.cs");
+        string coreTypesPath = System.IO.Path.Combine(dir, "src", "Chimera.Core", "Macro", "Minecarts", "CableHoistDataTypes.cs");
+        Assert.True(System.IO.File.Exists(coreEnginePath), "MinecartCableHoistPhysicsEngine.cs must exist in Chimera.Core/Macro/Minecarts/");
+        Assert.True(System.IO.File.Exists(coreTypesPath), "CableHoistDataTypes.cs must exist in Chimera.Core/Macro/Minecarts/");
+
+        // 2. Verify Living Wiki Documentation in minecart_physics_and_rail_dynamics.md
+        string wikiPath = System.IO.Path.Combine(dir, "wiki", "dwarf_fortress", "minecart_physics_and_rail_dynamics.md");
+        Assert.True(System.IO.File.Exists(wikiPath), "minecart_physics_and_rail_dynamics.md must exist in wiki/dwarf_fortress/");
+        string wikiContent = System.IO.File.ReadAllText(wikiPath);
+        Assert.Contains("Dynamic Vertical Shaft Minecart Cable Hoist", wikiContent);
+        Assert.Contains("CableHoistDescriptor", wikiContent);
+        Assert.Contains("SafetyDogsArmed", wikiContent);
+
+        // 3. Verify Presentation Coverage Matrix documentation
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist in wiki/presentation/");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Vertical Minecart Cable Hoist & Winch Headframe Physics", matrixContent);
+
+        // 4. Verify Testing Dossier & Proof
+        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "33_minecart_cable_hoist_and_winch_physics");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario.json")), "Scenario 33 scenario.json must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_minecart_cable_hoist.png")), "Scenario 33 proof screenshot must exist");
     }
 }

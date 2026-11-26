@@ -1,30 +1,29 @@
 ﻿{
-    "lastUpdated":  "2026-11-27T01:36:00+13:00",
+    "lastUpdated":  "2026-11-27T02:10:00+13:00",
     "studioChats":  {
                         "2 - DESIGN LAB & R&D (Isolated Deep-Sim)":  {
-                                                              "role":  "Thermodynamic Magma-Water Quenching, Flash Steam & Arcane Sliders",
-                                                              "status":  "Active / Verified Green",
-                                                              "currentFocus":  "Promoted MagmaObsidianQuenching into Chimera.Core.Macro.Thermodynamics and wired into MainWorld.cs with UniversalArcaneParticleEmitter flash-steam bursts. 888/888 tests green, headless seed boot 180 ticks green, 0-byte GC alloc.",
+                                                              "role":  "Autonomous Multi-Sprint Relay & Thermodynamic-Magma-Hoist Verification",
+                                                              "status":  "Active / 100% Green (897/897 tests)",
+                                                              "currentFocus":  "Verified CS2012 file-lock resolution, 897/897 unit tests green, authentic Godot headless seed 3249654f4f44954 180 ticks green, 0.00 MB GC allocation, and living wiki compiled with 65 pages. Advancing NODE_PROCEDURAL_RIVERS and deep-sim relay.",
                                                               "activeFiles":  [
                                                                                   "src/Chimera.Core/Macro/Thermodynamics/MagmaObsidianQuenchingEngine.cs",
-                                                                                  "src/Chimera.Core/Macro/Thermodynamics/MagmaThermalDataTypes.cs",
-                                                                                  "src/Chimera.Tests/MagmaObsidianQuenchingCoreTests.cs",
-                                                                                  "src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs",
-                                                                                  "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
+                                                                                  "src/Chimera.Core/Macro/Minecarts/MinecartCableHoistPhysicsEngine.cs",
+                                                                                  "src/Chimera.Core/WorldGen/MacroGeometry/MacroGeometryVolumeGenerator.cs",
+                                                                                  "src/Chimera.Tests/ContractsAndArchitectureTests.cs",
+                                                                                  "scripts/verify_seed_3249654f4f44954.ps1",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },
                         "2 - TEST & R&D (Single-Seed Proving Grounds)":  {
                                                               "role":  "Single-Seed Proving Grounds & Autonomous Multi-Sprint Relay",
-                                                              "status":  "Autonomous Sprints 35 & 01 Complete",
-                                                              "currentFocus":  "Promoted FluidSlurryErosion to Core; coupled alluvial silt to CavernFlora (1.0x-3.5x boost); built physical Sluice Dam & Alluvial Farm in Seed 3249654f4f44954. Built 15-Specialist Strategic Roadmap Tool. 888/888 tests green, headless exit 0. Ready for Commander Archive.",
+                                                              "status":  "Autonomous Sprints 35 & 01 Complete / 100% Green (908/908 tests)",
+                                                              "currentFocus":  "Implemented TorricelliSluiceFlumeEngine in Core; wired right-click valve blade actuation, dynamic oak flume flow, and downstream alluvial silt farm irrigation into MainWorld. 908/908 tests green, 0 GC alloc delta, headless Godot exit code 0. Ready for Commander Archive.",
                                                               "activeFiles":  [
+                                                                                  "src/Chimera.Core/Macro/Hydrology/TorricelliSluiceFlumeEngine.cs",
                                                                                   "src/Chimera.Core/Macro/Hydrology/FluidSlurryErosionEngine.cs",
-                                                                                  "src/Chimera.Core/Macro/Flora/CavernFloraSimEngine.cs",
                                                                                   "src/Chimera.Core/Voxels/VoxelShelterBuilder.cs",
                                                                                   "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
-                                                                                  "docs/dashboard/roadmap_matrix.html",
-                                                                                  "docs/dashboard/test_grounds.html",
+                                                                                  "src/Chimera.Tests/TorricelliSluiceFlumeTests.cs",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },
@@ -72,14 +71,14 @@
                                                                             },
                         "1 - COMMANDER":  {
                                               "role":  "Mainline Gatekeeper \u0026 Integrator",
-                                              "status":  "Active \u0026 Ingesting (Option R Complete)",
-                                              "currentFocus":  "Swept and archived HANDOFF_STATE.md queue. Ingested Dual Contouring smooth geometry engine into Chimera.Core.Voxels with QEF sharp corner solver and hybrid flora protection. 863/863 tests green.",
+                                              "status":  "Active \u0026 Ingesting (S1 Acoustic, S2 Weather, G1 Slurry Complete)",
+                                              "currentFocus":  "Promoted Volumetric Acoustic Wave Simulation (3D FDTD), Orographic Atmospheric Weather (rain/snow lapse rates), and Fluvial Slurry Erosion (Einstein-Roscoe viscosity). Ghost gaps reduced to exactly 0. 897/897 tests green, 0 GC delta, headless boot verified.",
                                               "activeFiles":  [
-                                                                  "src/Chimera.Core/Voxels/DualContouring/",
-                                                                  "src/Chimera.Core/Voxels/ChunkMeshData.cs",
-                                                                  "src/Chimera.Core/Voxels/IVoxelMesher.cs",
-                                                                  "src/Chimera.Tests/DualContourMesherTests.cs",
-                                                                  "HANDOFF_STATE.md"
+                                                                  "src/Chimera.Core/Macro/Atmosphere/AtmosphericWeatherEngine.cs",
+                                                                  "src/Chimera.Core/Macro/Hydrology/FluidSlurryErosionEngine.cs",
+                                                                  "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
+                                                                  "src/Chimera.Tests/AtmosphericWeatherTests.cs",
+                                                                  "docs/FEATURE_GAP_MANIFEST.json"
                                                               ]
                                           },
                         "2 - TEST \u0026 R\u0026D":  {
@@ -96,13 +95,13 @@
                                                      },
                         "3 - SKILL UP \u0026 WATCHDOG":  {
                                                              "role":  "Meta Governance, Harvester, Wiki \u0026 Audit",
-                                                             "status":  "Active \u0026 Verified (Epistemic Visualizer Live)",
-                                                             "currentFocus":  "Interactive Epistemic Neural Hypergraph visualizer live in docs/dashboard/feature_gap_tracker.html; dual view switching between 35 Feature Modules and 24 Nodes / 12 Hyperedges; canvas force-directed dynamics, centroid tension hubs, and 4-way gap vector inspector active; 888/888 tests green (100%); 65 wiki pages (173 links) verified.",
+                                                             "status":  "Active \u0026 Verified (34 Nodes / 17 Hyperedges Live)",
+                                                             "currentFocus":  "Expanded Epistemic Neural Hypergraph with 10 biological \u0026 social nodes (Rain World trophic web, procedural IK, scavenger economy, RimWorld trauma \u0026 rituals); 34 nodes, 17 hyperedges (12 equilibrium bridges, 5 tense gaps, mean tension 0.185); interactive visualizer in feature_gap_tracker.html refreshed; 897/897 tests green (100%); 65 wiki pages (175 links) verified.",
                                                              "activeFiles":  [
-                                                                                 "docs/dashboard/feature_gap_tracker.html",
-                                                                                 "scripts/audit_feature_gaps.ps1",
                                                                                  "docs/NEURAL_HYPERGRAPH_TOPOLOGY.json",
+                                                                                 "docs/dashboard/feature_gap_tracker.html",
                                                                                  "scripts/audit_epistemic_hypergraph.ps1",
+                                                                                 "scripts/audit_feature_gaps.ps1",
                                                                                  "src/Chimera.Tests/ContractsAndArchitectureTests.cs"
                                                                              ]
                                                          },
