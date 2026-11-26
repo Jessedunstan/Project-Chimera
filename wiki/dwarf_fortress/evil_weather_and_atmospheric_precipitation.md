@@ -66,3 +66,26 @@ When the local `EvilTaint` exceeds continuous threshold $0.60$ (modulated by `Ev
 |---|---|---|---|
 | `527` | `PrecipitationDensitySliderId` | `0.1x .. 3.0x` | Scales rainfall volume and surface accumulation rate per second. |
 | `528` | `EvilWeatherFrequencySliderId` | `0.0x .. 2.5x` | Modulates the transmutation chance of normal rain into evil biohazards. |
+
+---
+
+## 5. Pure C# Atmospheric Weather Engine Architecture
+
+Promoted to `src/Chimera.Core/Macro/Atmosphere/AtmosphericWeatherEngine.cs`, the atmospheric simulation models continuous barometric pressure gradients, dry adiabatic lapse rates, and orographic condensation across the 3D voxel world:
+
+```mermaid
+flowchart TD
+    Altitude["Altitude y * CellHeightM (40m)"] --> Lapse["Dry Adiabatic Lapse Rate (-9.8 K / 1000m)"]
+    Lapse --> Temp["Cell Temperature (Kelvin)"]
+    Temp --> SatPressure["Clausius-Clapeyron Saturation Vapor Pressure"]
+    SatPressure --> RelativeHumidity["Relative Humidity (e / e_sat)"]
+    RelativeHumidity --> Condensation{"Humidity > 0.85?"}
+    Condensation -- Yes --> Clouds["Cloud Density Accumulation & Precipitation"]
+    Condensation -- No --> Clear["Clear Atmosphere / Ambient Radiation"]
+```
+
+### 5.1 Physical Constants & Aerodynamic Grid
+- **Air Density ($\rho_0$):** $1.225\text{ kg/m}^3$ at sea level ($1013.25\text{ hPa}$, $293.15\text{ K}$).
+- **Dry Adiabatic Lapse Rate ($\Gamma$):** $0.0098\text{ K/m}$ ($9.8\text{ K}$ per $1,000\text{ meters}$).
+- **Atmospheric Cell Discretization:** $16\text{m} \times 40\text{m} \times 16\text{m}$ macro-cells evaluated at discrete 60Hz intervals with 0-byte steady-state GC allocation.
+- **Orographic Precipitation Trigger:** Rising winds encounter elevated terrain voxels, cooling adiabatically below the dew point and dropping liquid rain or snow depending on the $10,000\text{ Urist}$ thermal boundary.

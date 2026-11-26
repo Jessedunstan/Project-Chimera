@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 63
-- **Processed by SKILL UP OPTIMIZATION:** 63
+- **Total Cataloged Incidents:** 65
+- **Processed by SKILL UP OPTIMIZATION:** 65
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 41 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064])
+- **Active Invariants Enacted:** 42 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065])
 
 ---
 
@@ -1752,6 +1752,38 @@
 4. **Automated Architectural Enforcement:**
    - Added automated tests in `ContractsAndArchitectureTests.cs` forbidding synthetic bounding box wall checks (`Math.Abs(x) == 16`) in presentation scenes.
 
+### Incident #056: Presentation Blind Handoff & Lab Testbed Visual Degradation — The Zero-Blind-Handoff Mandate [Law XII]
+- **Date & Timestamp:** 2026-11-18T02:40:00+13:00
+- **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay) / Design Lab Visual Pipeline
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** #law-xii #presentation-eye-verification #zero-blind-handoff #anti-shortcut #infinite-seed-parity #shader-materials #dual-surface-rendering
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **The 'Headless / Test-Only Green' Illusion:**
+   - When `InfiniteSeedLabWorld.cs` was introduced as the universal runner for all 20 Design Lab scenarios, developers wrote a temporary local helper `BuildGodotArrayMesh` using a flat `StandardMaterial3D` with vertex colors only.
+   - All unit tests passed (`dotnet test Chimera.sln` was 100% green), so agents assumed the presentation was complete without actually launching the window and checking the rendered output with their own eyes.
+   - Consequently, the terrain rendered as flat, solid, untextured, washed-out lime-green and tan blocks, while fluids rendered as opaque sky-blue boxes, completely stripping away the production shaders, ACES tonemapping, SSAO, procedural sky, and PBR stratigraphy.
+2. **The User's Frustration & Direct Intervention:**
+   - The user repeatedly observed the labs looking flat, primitive, and washed-out, questioning why the game looked like a 1990s CAD blockout despite endless reports of green tests and shader implementations.
+   - The user explicitly mandated: *"Always check with your own eyes anything and everything that has to do with the presentation layer. Take a screenshot before you ask me to look. There are no shortcuts in making this game."*
+
+#### B. Key Lessons Learned
+1. **Presentation Cannot Be Verified by Unit Tests Alone:**
+   - C# compilation and xUnit test suites cannot verify optical aesthetics, tonemapping curve balance, shadow split quality, or shader texture coordinate bindings.
+   - Presentation work MUST be verified visually on actual GPU framebuffers.
+2. **Zero-Blind-Handoff Invariant (Law XII):**
+   - No agent may declare presentation work done, claim a visual bug is fixed, or invite the user to look without FIRST rendering the scene on hardware/console, capturing a fresh proof screenshot, and directly inspecting the visual image via multimodal tools (`read_file`).
+3. **No-Shortcut Testbed Parity:**
+   - Testbeds and proving grounds (`InfiniteSeedLabWorld.cs`) must NEVER invent cut-down or naive mockups. They must replicate production presentation (`MainWorld.cs`) with 100% shader, lighting, tonemapping, and material fidelity.
+
+#### C. Permanent Prevention System Enacted
+1. **Law XII Codified in `AGENTS.md`:**
+   - Formally enacted **Law XII (Zero-Blind-Handoff & Presentation Eye-Verification Mandate)** across all chats.
+2. **InfiniteSeedLabWorld Upgraded to Production Parity:**
+   - Bound `VoxelChunkNode`, `voxel_stratigraphy.gdshader`, `voxel_fluid.gdshader`, `ProceduralSkyMaterial`, ACES tonemapping, SSAO, and 4-split cascaded directional shadows.
+3. **Automated Architectural Enforcement:**
+   - Added architectural regression test in `ContractsAndArchitectureTests.cs` verifying that presentation scenes use production shader materials and dual-surface chunk nodes rather than flat vertex-color fallbacks.
+
 ### Incident #057: False In-Place Prompt Counter Reset vs. True Handoff Package & Multi-Chat Commander Identity Usurpation
 - **Date & Timestamp:** 2026-11-24T17:40:00+13:00
 - **Originating Workstream:** 1 - COMMANDER (Mainline & Gameplay) / Conversation Lifecycle & Multi-Chat Topology
@@ -2013,8 +2045,39 @@
    - Enacted the **Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant** across all chats.
 2. **Mandatory Dissent Protocol:**
    - In every turn, if an implementation violates physical realism, conservation of mass, or architectural rules, the appropriate expert MUST explicitly dissent, state the contradiction, and mandate the superior alternative.
-3. **Synchronized Ledger Metrics:**
-   - Total Cataloged Incidents: 64, Processed: 64, Pending: 0, Active Invariants: 41.
+
+---
+
+### Incident #065: Hardcoded Hotbar Slot Branches & Synthetic Item Shortcuts (Slot-6 Gas Mask & Quarry Rubble)
+- **Date:** 2026-11-27
+- **Violations:** Law IV (Voxel Primacy), Law V (Zero Hardcoding), Law VIII (Standard Controls), Law IX (Embodied Agency), Law XI (DF Authentic Sim)
+- **Severity:** HIGH (Architectural Drift & Gameplay Friction)
+
+#### A. Exact Forensic Narrative
+1. **The Shortcut Drift:**
+   - During rapid prototyping of the Diluvian downpour and fungal spore hazard, a developer hardcoded `_activeHotbarSlot == 6` to mean "Spore Filter Gas Mask", and bound right-click open-air actions directly to `heldKey == "gas_mask"` (`TriggerToggleGasMask()`), `"ale"` (`TriggerHeroDrinkAle()`), and `"tincture"` (`TriggerHeroApplyTincture()`).
+   - Simultaneously, loose granite rubble was demonstrated using six hardcoded `BoxMesh` blocks (`ShelterQuarryRubbleCluster`) resting in a subterranean hole rather than dynamically spawning authentic unmanaged `SimItemInstanceRecord` entities.
+   - The user excavated into the area and discovered these ungrounded boxes, and subsequently experienced slot-6 toggling the gas mask unexpectedly during standard hotbar navigation.
+   - The user mandated: *"why was slot 6 hardcoded to TriggerToggleGasMask????? we cant keep doing this. we need to systematically go through and stop this stuff if its hardcoded. we need to find out what will break without them and then we need to re do those parts correctly this time. also, if the bucket is to refill automatically then it must have a magic rune on it that makes the watter refill automatically... i want you to come up with a system that works with our slider system. something like what DF is planning for their magic update... please just make a script out of what if have written below and make it a bit better than what i wrote so that the next chat can do a good job. give them everything they need so they can resolve all of this."*
+
+#### B. Key Lessons Learned
+1. **Never Hardcode Hotbar Slot Indices:**
+   - Hotbar slots 1–9 belong to player customization. No game mechanic, telemetry string, or action dispatcher may ever branch on `_activeHotbarSlot == N`.
+   - Behavior must derive strictly from item capabilities: unmanaged `SimItemCapabilityFlags` (`WearableApparel`, `RespiratoryApparatus`, `ConsumableIngest`, `FluidContainer`, `RunicTransducer`, `ArcaneFocus`).
+2. **Thermodynamic Mass Conservation for Buckets:**
+   - A physical iron bucket has a fixed capacity ($V = 12\text{L}$, mass $= 12\text{kg}$ water). It cannot generate free water.
+   - Infinite or automatic refilling requires an authentic Dwarven Runic Artifact (`RuneOfEndlessSpring`) acting as an atmospheric moisture phase transducer.
+   - Continuous macroscopic fluid streams (>1000L) must be cast as procedural thermodynamic spell tensors.
+3. **Dual Hotbar Ergonomics ([Q] Toggle):**
+   - The `[Q]` key swaps between Physical Hotbar and Arcane Hotbar, allowing mouse wheel scrolling through spells without key clutter.
+4. **PoE2-Grade Visual Spellcrafting Hypergraph:**
+   - Pressing `[M]` opens an interactive visual constellation where players sculpt spells along 7 continuous slider dimensions.
+
+#### C. Permanent Prevention System Enacted
+1. **Master Dispatch Dossier Created:**
+   - Codified complete implementation blueprint in `docs/handoffs/DISPATCH_PROCEDURAL_MAGIC_AND_ANTI_HARDCODING.md`.
+2. **Synchronized Ledger Metrics:**
+   - Total Cataloged Incidents: 65, Processed: 65, Pending: 0, Active Invariants: 42.
 
 
 

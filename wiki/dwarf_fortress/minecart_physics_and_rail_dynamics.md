@@ -113,3 +113,42 @@ Located in [`src/Chimera.Core/Macro/Minecarts/MinecartTrackSwitchingEngine.cs`](
   $$E_k = \frac{1}{2} M (v_{\text{initial}}^2 - v_{\text{final}}^2), \quad \Delta T = \frac{E_k}{M_{\text{shoe}} \cdot c_{\text{iron}}}$$
   Where $M_{\text{shoe}} = 12.0\text{ kg}$ and $c_{\text{iron}} = 450.0\text{ J/(kg K)}$.
 - **Zero-Allocation Invariant:** 0-byte steady-state GC allocation across 60Hz discrete tick loops.
+
+---
+
+## 7. Dynamic Vertical Shaft Minecart Cable Hoist & Winch Headframe Physics (Scenario 33)
+
+Located in [`src/Chimera.Core/Macro/Minecarts/MinecartCableHoistPhysicsEngine.cs`](../../src/Chimera.Core/Macro/Minecarts/MinecartCableHoistPhysicsEngine.cs) and [`CableHoistDataTypes.cs`](../../src/Chimera.Core/Macro/Minecarts/CableHoistDataTypes.cs):
+
+### 7.1 Cable Tensile Kinetics & Elastic Stretch
+Models deep vertical minecart haulage connecting surface collar headframes directly to subterranean cavern depths (e.g. Cavern Layer 1 at depth $y = 18$):
+- **Dynamic Tensile Load:**
+  $$T = \max\left(0, M_{\text{net}} \cdot (g \cdot \sin\theta + a_{\text{cart}}) + F_{\text{guide}}\right)$$
+  Where $M_{\text{net}} = M_{\text{cart}} + \frac{1}{2} M_{\text{cable}} - M_{\text{counterweight}}$ and $F_{\text{guide}} = 120.0\text{ N}$.
+- **Continuum Hookean Elastic Elongation:**
+  $$\Delta L = \frac{T \cdot L_{\text{active}}}{A \cdot E}$$
+  Where $A = \pi \left(\frac{d}{2}\right)^2$ and $E$ is Young's modulus ($25\text{ GPa}$ for hemp, $200\text{ GPa}$ for braided steel wire, $800\text{ GPa}$ for adamantine filament). Over a $50\text{m}$ steel cable hoist, a $1500\text{ kg}$ loaded ore cart produces an authentic dynamic elastic bounce of $\sim 8\text{mm}$ to $12\text{mm}$.
+
+### 7.2 Tensile Yield Snapping & Runaway Gravity Plunge
+- **Yield Failure Criterion:**
+  $$\text{Tension Ratio} = \frac{T}{\sigma_{\text{yield}} \cdot A} \ge 1.0$$
+  When overloaded (e.g. a weak $16\text{mm}$ hemp rope hoisting $3,500\text{ kg}$ of heavy ore), tension exceeds material yield limits ($90\text{ MPa}$ for hemp), instantly triggering a **Cable Snap Event** (`IsCableSnapped = 1`).
+- **Runaway Kinematics:**
+  Upon snapping, cable tension drops to zero ($T = 0$), and the cart plunges into runaway gravitational acceleration:
+  $$a_{\text{runaway}} = g \cdot \sin\theta - \mu_{\text{roll}} \cdot g \cdot \cos\theta$$
+
+### 7.3 Emergency Arresting Safety Dogs
+- **Overspeed Trigger:**
+  When `SafetyDogsArmed == 1` and runaway descent velocity exceeds $v_{\text{threshold}} = 8.0\text{ m/s}$, spring-loaded serrated steel pawls deploy into the flanking vertical oak guide beams (`VoxelShelterBuilder.ConstructVerticalMineShaftAndHoist`).
+- **Arresting Friction Force:**
+  $$F_{\text{pawl}} = 18,000.0\text{ N}, \quad a_{\text{arrest}} = -\frac{F_{\text{pawl}}}{M_{\text{cart}}}$$
+  Arrests a $1,000\text{ kg}$ cart from $12\text{ m/s}$ runaway plunge to a dead stop within $0.8\text{ seconds}$, preventing catastrophic shaft bottom impact.
+
+### 7.4 Zero-Allocation & In-Game Verification
+- **Unmanaged Blittable Memory Layouts:**
+  - `CableHoistDescriptor`: 32 bytes (Pack = 4)
+  - `CableHoistRuntimeState`: 44 bytes (Pack = 4)
+  - `CableHoistTickTelemetry`: 20 bytes (Pack = 4)
+- **Zero GC Allocation:** Verified 0-byte steady-state allocation across 1,000 ticks in `MinecartCableHoistTests.cs`.
+- **Mainline Presentation Hook:** Wired into `MainWorld.cs` 60Hz discrete loop and accessible directly in-game via `/test hoist` command routing.
+

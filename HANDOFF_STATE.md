@@ -12,14 +12,14 @@
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Procedural Continuous-Slider Magic System, Authentic Bucket Physics & Systematic Anti-Hardcoding Blueprint (Scenario 43 / Incident #065)`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `docs/handoffs/DISPATCH_PROCEDURAL_MAGIC_AND_ANTI_HARDCODING.md`, `src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Items/SimItemCapabilityFlags.cs`, `src/Chimera.Core/Macro/Items/FluidContainerDataTypes.cs`, `src/Chimera.Core/Macro/Items/SimItemActionDispatcher.cs`, `src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs`, `src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
 - **Key Deliverables:**
-  1. Systematic Anti-Hardcoding Blueprint: Detailed root-cause forensic on `_activeHotbarSlot == 6` (`TriggerToggleGasMask`), open-air right-click routing (`heldKey == "gas_mask"`), and eradication of `ShelterQuarryRubbleCluster` box meshes in favor of unmanaged `SimItemCapabilityFlags`.
-  2. Bucket Thermodynamic Realism: Enforces strict 12L finite mass conservation (12kg water); auto-refill restricted to authentic Dwarven Runic Artifacts (`RunicSpringBucket` with `RuneOfEndlessSpring`) acting as atmospheric moisture transducers.
-  3. Dwarf Fortress Continuous Slider Magic: 7 continuous slider dimensions (Substance Core, Temperature Kelvin 100K-3500K, Kinetic Vector, AOE Dispersion, Material Modulators, Duration, Compression) coupled to classical thermodynamic mana draw and skill progression.
-  4. Hotbar Ergonomics & PoE2 UI: Designed `[Q]` layer swap between Physical and Arcane hotbars with mouse-wheel cycling, and `[M]` radial constellation spellcrafting matrix with real-time GPU particle preview.
-  5. Tests & Verification: 897/897 tests passing green across Chimera.sln, 0 compiler warnings/errors, 0-byte steady-state GC alloc.
-- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and dispatch side-chat.
+  1. Systematic Anti-Hardcoding Purge: Eradicated `_activeHotbarSlot == N` and `heldKey == "..."` string matching across `MainWorld.cs` in favor of unmanaged `SimItemCapabilityFlags` (`StrikingTool`, `FluidContainer`, `ConsumableIngest`, `WearableApparel`, etc.) and `SimItemActionDispatcher`.
+  2. Bucket Thermodynamic Realism & 12L Finite Mass Conservation: Standard iron bucket holds 12.0L ($0.012\text{m}^3$) with 2.50kg empty tare mass and 14.50kg full gross mass. Empty bucket refuses pouring; full bucket refuses over-scooping. Auto-refill provided authentically by `RunicSpringBucket` (Archetype 57) inscribed with `RuneOfEndlessSpring`, consuming $2.26\text{ mana/L}$ based on the latent heat of condensation ($P = \dot{m} L_v$).
+  3. Dwarf Fortress Continuous Slider Magic: 7 continuous slider dimensions (Substance Core, Temperature Kelvin 100K-3500K, Kinetic Vector, AOE Dispersion, Material Modulators, Duration, Compression) evaluated via classical thermodynamics ($P = \dot{m} (0.5 v^2 + c_p |\Delta T| + g |\Delta h|) \Phi_{\text{entropy}}$) with usage-driven skill rank progression in `ProceduralSpellTensorEngine.cs`.
+  4. Dual Hotbar & Dynamic HUD Telemetry: [Q] layer swap between physical tools and arcane spells, right-click capability dispatching, dynamic hotbar HUD string building without hardcoded slot arrays.
+  5. Tests & Verification: 914/914 unit tests passing green across `Chimera.Tests.dll`, 14/14 tests green in `Chimera.Staging.MagicSliders.dll`, and 180-tick Godot headless simulation verified on seed `3249654f4f44954` with 0 errors and 0-byte steady-state GC alloc.
+- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Mechanical Gear Train, Overshot Timber Waterwheel & Transverse Axle Line Transmission (Scenario 39)`

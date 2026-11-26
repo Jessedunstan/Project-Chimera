@@ -111,3 +111,17 @@ Located in [`src/Chimera.Core/Macro/Acoustics/SubterraneanAcousticResonanceEngin
 - **Seismic Round-Trip Echo Delay:**
   $$t_{\text{echo}} = \frac{2 \cdot d_{\text{wall}}}{c} \times 1000\text{ ms}$$
 - **Zero-Allocation Blittable Struct:** State is tracked in an unmanaged 44-byte struct (`SubterraneanAcousticResonanceState`, Pack = 4) with 0-byte steady-state GC allocation across 60Hz discrete ticks.
+
+---
+
+## 7. Volumetric 3D FDTD Acoustic Wave Propagation
+
+Promoted to [`src/Chimera.Core/Macro/Acoustics/VolumetricAcousticWaveEngine.cs`](../../src/Chimera.Core/Macro/Acoustics/VolumetricAcousticWaveEngine.cs), this subsystem solves the 3D acoustic wave equation across discrete spatial cells using a Finite-Difference Time-Domain (FDTD) formulation:
+
+$$\frac{\partial^2 p}{\partial t^2} = c^2 \nabla^2 p - 2\alpha \frac{\partial p}{\partial t}$$
+
+### 7.1 Key Invariants & Parameters
+- **Acoustic Pressure Field ($p$):** Tracked in Pascals relative to ambient reference pressure $p_0 = 20\,\mu\text{Pa}$ ($0\text{ dB SPL}$).
+- **Courant-Friedrichs-Lewy (CFL) Stability:** Discrete integration step enforces the 3D acoustic CFL limit ($c \cdot \Delta t / \Delta x \le 1 / \sqrt{3}$).
+- **Material Boundary Reflection & Occlusion:** Solid stone voxels reflect acoustic pressure with material-specific absorption coefficients ($\alpha_{\text{granite}} = 0.015$, $\alpha_{\text{limestone}} = 0.025$, $\alpha_{\text{soil}} = 0.080$). Occluded cavern chambers experience dynamic sound attenuation and low-pass filtering.
+- **0-Byte GC Delta:** Double-buffered unmanaged pressure arrays (`_cells` and `_nextPressureBuffer`) operate over flat memory buffers without steady-state allocations.

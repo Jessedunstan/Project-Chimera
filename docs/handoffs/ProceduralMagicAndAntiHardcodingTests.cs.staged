@@ -1,0 +1,150 @@
+using System;
+using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
+using Chimera.Staging.MagicSliders;
+using Chimera.Staging.ProceduralMagicSliders;
+using Xunit;
+
+namespace Chimera.Tests;
+
+public class ProceduralMagicAndAntiHardcodingTests
+{
+    [Fact]
+    public void SimItemCapabilityFlags_ItemRegistry_DerivesExpectedCapabilities()
+    {
+        // 1. Tool capability
+        var pickaxeDef = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.IronPickaxe);
+        Assert.True((pickaxeDef.Capabilities & SimItemCapabilityFlags.StrikingTool) != 0);
+
+        // 2. Apparel & Respirator
+        var gasMaskDef = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.SporeFilterGasMask);
+        Assert.True((gasMaskDef.Capabilities & SimItemCapabilityFlags.RespiratoryApparatus) != 0);
+        Assert.True((gasMaskDef.Capabilities & SimItemCapabilityFlags.WearableApparel) != 0);
+
+        // 3. Fluid Container
+        var bucketDef = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.IronBandedWaterBucket);
+        Assert.True((bucketDef.Capabilities & SimItemCapabilityFlags.FluidContainer) != 0);
+        Assert.False((bucketDef.Capabilities & SimItemCapabilityFlags.RunicTransducer) != 0);
+
+        // 4. Runic Transducer Bucket
+        var runicBucketDef = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.RunicSpringBucket);
+        Assert.True((runicBucketDef.Capabilities & SimItemCapabilityFlags.FluidContainer) != 0);
+        Assert.True((runicBucketDef.Capabilities & SimItemCapabilityFlags.RunicTransducer) != 0);
+
+        // 5. Ingestion Consumables
+        var aleDef = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.HeartyDwarvenAle);
+        Assert.True((aleDef.Capabilities & SimItemCapabilityFlags.ConsumableIngest) != 0);
+
+        var tinctureDef = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.CinderTincture);
+        Assert.True((tinctureDef.Capabilities & SimItemCapabilityFlags.ConsumableIngest) != 0);
+    }
+
+    [Fact]
+    public void FluidContainerStateRecord_EnforcesStrict12LMassConservation()
+    {
+        // 1. Empty bucket state
+        var bucket = FluidContainerStateRecord.CreateEmptyWaterBucket();
+        Assert.True(bucket.IsEmpty);
+        Assert.False(bucket.IsFull);
+        Assert.Equal(0.0f, bucket.CurrentFluidVolumeLiters);
+        Assert.Equal(FluidContainerStateRecord.EmptyTareMassKg, bucket.TotalMassKg); // 2.50 kg tare
+
+        // Cannot discharge when empty
+        bool dischargedFromEmpty = bucket.TryDischargeFluid(out _, out _, out _);
+        Assert.False(dischargedFromEmpty);
+
+        // 2. Scoop water to fill 12L
+        bool scooped = bucket.TryScoopFluid(MaterialId.LiquidWater, 285.0f);
+        Assert.True(scooped);
+        Assert.True(bucket.IsFull);
+        Assert.False(bucket.IsEmpty);
+        Assert.Equal(FluidContainerStateRecord.MaxCapacityLiters, bucket.CurrentFluidVolumeLiters);
+        Assert.Equal(14.50f, bucket.TotalMassKg, 0.01f); // 2.5 kg tare + 12 kg water = 14.5 kg
+
+        // 3. Discharge fluid empties bucket and outputs 12L
+        bool discharged = bucket.TryDischargeFluid(out var mat, out float vol, out float temp);
+        Assert.True(discharged);
+        Assert.Equal(MaterialId.LiquidWater, mat);
+        Assert.Equal(12.0f, vol);
+        Assert.Equal(285.0f, temp);
+        Assert.True(bucket.IsEmpty);
+        Assert.Equal(FluidContainerStateRecord.EmptyTareMassKg, bucket.TotalMassKg);
+    }
+
+    [Fact]
+    public void FluidContainerStateRecord_RunicTransduction_ReplenishesWaterWithManaCost()
+    {
+        var runicBucket = FluidContainerStateRecord.CreateRunicSpringBucket();
+        Assert.True(runicBucket.IsRunicTransducer);
+
+        // Discharge fluid
+        runicBucket.CurrentFluidVolumeLiters = 0.0f;
+        runicBucket.ContainedMaterial = MaterialId.None;
+        Assert.True(runicBucket.IsEmpty);
+
+        // Step runic transduction in 75% relative humidity for 2 seconds
+        bool stepped = runicBucket.StepRunicTransduction(0.75f, 2.0f, out float manaConsumed);
+        Assert.True(stepped);
+        Assert.True(runicBucket.CurrentFluidVolumeLiters > 0.0f);
+        Assert.True(manaConsumed > 0.0f);
+        Assert.Equal(MaterialId.LiquidWater, runicBucket.ContainedMaterial);
+    }
+
+    [Fact]
+    public void SimItemActionDispatcher_OpenAirAndEntityDispatch_PurgesStringMatching()
+    {
+        var bucket = FluidContainerStateRecord.CreateFullWaterBucket();
+
+        // 1. Gas mask open-air -> EquipApparel
+        var maskAction = SimItemActionDispatcher.EvaluateOpenAirAction(SimItemArchetypeId.SporeFilterGasMask, in bucket);
+        Assert.True(maskAction.Handled);
+        Assert.Equal(SimItemActionDispatcher.ItemActionOutcomeKind.EquipApparel, maskAction.Outcome);
+
+        // 2. Ale open-air -> ConsumeIngest
+        var aleAction = SimItemActionDispatcher.EvaluateOpenAirAction(SimItemArchetypeId.HeartyDwarvenAle, in bucket);
+        Assert.True(aleAction.Handled);
+        Assert.Equal(SimItemActionDispatcher.ItemActionOutcomeKind.ConsumeIngest, aleAction.Outcome);
+        Assert.True(aleAction.StatDelta > 0f);
+
+        // 3. Troglodyte target -> BarterOffer
+        var trogAction = SimItemActionDispatcher.EvaluateEntityTargetAction(SimItemArchetypeId.IronPickaxe, isTroglodyte: true);
+        Assert.True(trogAction.Handled);
+        Assert.Equal(SimItemActionDispatcher.ItemActionOutcomeKind.BarterOffer, trogAction.Outcome);
+
+        // 4. Colonist gas mask target -> ColonistHeal
+        var colonistMaskAction = SimItemActionDispatcher.EvaluateEntityTargetAction(SimItemArchetypeId.SporeFilterGasMask, isTroglodyte: false);
+        Assert.True(colonistMaskAction.Handled);
+        Assert.Equal(SimItemActionDispatcher.ItemActionOutcomeKind.ColonistHeal, colonistMaskAction.Outcome);
+    }
+
+    [Fact]
+    public void ProceduralSpellTensorEngine_ThermodynamicPowerAndDFNaming_CalculatesAccurately()
+    {
+        var tensor = SpellTensorDescriptor.CreateDefaultCryoCrystallineLance();
+        tensor.DestructiveYieldOverpressureKpa = 6200.0f; // Overpressure to fracture rock
+
+        // 1. Classical thermodynamic power calculation
+        var powerTel = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in tensor, casterSkillRank01: 0.85f);
+        Assert.True(powerTel.ThermodynamicPowerWatts > 0f);
+        Assert.True(powerTel.InstantaneousManaPerSec > 0f);
+        Assert.True(powerTel.EntropyPenaltyFactor >= 1.0f);
+
+        // 2. Procedural DF spell name synthesis
+        string spellName = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in tensor);
+        Assert.NotNull(spellName);
+        Assert.Contains("Absolute Frigid", spellName);
+        Assert.Contains("Hydromancy", spellName);
+        Assert.Contains("Lance", spellName);
+        Assert.Contains("of Granite Scouring", spellName);
+
+        // 3. Zero-byte GC allocation benchmark across 10,000 ticks
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10_000; i++)
+        {
+            var p = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in tensor, 0.75f, 293.15f, 5.0f);
+            Assert.True(p.ThermodynamicPowerWatts > 0f);
+        }
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, afterAlloc - beforeAlloc);
+    }
+}

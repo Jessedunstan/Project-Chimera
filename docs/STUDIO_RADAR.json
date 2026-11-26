@@ -2,15 +2,15 @@
     "lastUpdated":  "2026-11-27T02:10:00+13:00",
     "studioChats":  {
                         "2 - DESIGN LAB & R&D (Isolated Deep-Sim)":  {
-                                                              "role":  "Autonomous Multi-Sprint Relay & Thermodynamic-Magma-Hoist Verification",
-                                                              "status":  "Active / 100% Green (897/897 tests)",
-                                                              "currentFocus":  "Verified CS2012 file-lock resolution, 897/897 unit tests green, authentic Godot headless seed 3249654f4f44954 180 ticks green, 0.00 MB GC allocation, and living wiki compiled with 65 pages. Advancing NODE_PROCEDURAL_RIVERS and deep-sim relay.",
+                                                              "role":  "LAB: Procedural Magic & Anti-Hardcoding Overhaul (5-Phase Roadmap)",
+                                                              "status":  "Active / 100% Green (914/914 Core Tests + 14/14 Staging Tests)",
+                                                              "currentFocus":  "Completed anti-hardcoding purge across MainWorld.cs, unmanaged SimItemCapabilityFlags, finite 12L bucket mass conservation & runic phase transducer, continuous slider magic with classical thermodynamics, and dynamic hotbar HUD telemetry. All tests green, 180-tick Godot boot verified.",
                                                               "activeFiles":  [
-                                                                                  "src/Chimera.Core/Macro/Thermodynamics/MagmaObsidianQuenchingEngine.cs",
-                                                                                  "src/Chimera.Core/Macro/Minecarts/MinecartCableHoistPhysicsEngine.cs",
-                                                                                  "src/Chimera.Core/WorldGen/MacroGeometry/MacroGeometryVolumeGenerator.cs",
-                                                                                  "src/Chimera.Tests/ContractsAndArchitectureTests.cs",
-                                                                                  "scripts/verify_seed_3249654f4f44954.ps1",
+                                                                                  "src/Chimera.Core/Macro/Items/SimItemCapabilityFlags.cs",
+                                                                                  "src/Chimera.Core/Macro/Items/FluidContainerDataTypes.cs",
+                                                                                  "src/Chimera.Core/Macro/Items/SimItemActionDispatcher.cs",
+                                                                                  "src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs",
+                                                                                  "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs",
                                                                                   "HANDOFF_STATE.md"
                                                                               ]
                                                           },

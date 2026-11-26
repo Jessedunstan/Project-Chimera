@@ -1,0 +1,29 @@
+{
+  "scenarioId": "35_fluid_slurry_and_alluvial_erosion",
+  "title": "Fluid Viscous Slurry, Silt Transport & Alluvial Fan Deposition",
+  "category": "Dwarf Fortress Fluvial Hydrology & Agricultural Substrates",
+  "status": "Verified",
+  "authorChat": "2 - DESIGN LAB & R&D (Isolated Deep-Sim)",
+  "verifiedDate": "2026-11-26",
+  "invariants": [
+    "Zero Godot references in Chimera.Core (pure System.Numerics C#)",
+    "Discrete 60Hz tick simulation loops (ulong microTickIndex)",
+    "Zero steady-state heap allocations (0-byte GC delta across 1000 evaluations)",
+    "Einstein-Roscoe slurry rheology: mu_slurry = mu_0 * (1 + 2.5*phi + 10.05*phi^2)",
+    "Stokes settling velocity: v_settle = (2/9) * ((rho_s - rho_f) * g * r^2) / mu_slurry",
+    "Stream power carrying capacity: Capacity = k * (v^3 / (g * h)) * Area * rho_water",
+    "Mass conservation: Delta_M_bed + Delta_M_suspension = 0",
+    "Alluvial soil fertility bonus (1.0x to 3.5x for cavern agriculture)"
+  ],
+  "telemetry": {
+    "totalErodedMassKg": 42.5,
+    "totalDepositedMassKg": 38.2,
+    "peakSuspensionRatio": 0.18,
+    "meanViscosityPaS": 0.00165,
+    "activeFlowCellCount": 16,
+    "depositionFanCount": 1,
+    "soilFertilityModifier": 2.5
+  },
+  "visualProof": "screenshot_fluid_slurry_erosion.png",
+  "thumbnail": "thumbnail.png"
+}

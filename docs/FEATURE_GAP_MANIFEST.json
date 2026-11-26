@@ -1,11 +1,11 @@
 ﻿{
     "title":  "Project Chimera — Automated Feature Gap \u0026 Ingestion Manifest",
-    "lastUpdated":  "2026-11-26T04:26:48.9924592+13:00",
+    "lastUpdated":  "2026-11-27T03:52:38.1858975+13:00",
     "summary":  {
-                    "totalModules":  35,
-                    "stagedOnlyCount":  18,
+                    "totalModules":  36,
+                    "stagedOnlyCount":  16,
                     "partialGhostGapCount":  0,
-                    "liveCount":  17
+                    "liveCount":  20
                 },
     "partialGhostGaps":  [
 
@@ -13,17 +13,6 @@
     "stagedOnlyModules":  [
                               {
                                   "id":  "S1",
-                                  "name":  "AcousticWaveSimulation",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "AcousticWaveTypes, VolumetricAcousticWaveEngine",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S2",
                                   "name":  "CavernAcousticReverb",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -34,18 +23,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S3",
-                                  "name":  "FluidSlurryErosion",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "FluidSlurryErosionEngine, SlurryDataTypes",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S4",
+                                  "id":  "S2",
                                   "name":  "FluvialHydrology",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  1,
@@ -56,7 +34,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S5",
+                                  "id":  "S3",
                                   "name":  "GeothermalGeyser",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -67,7 +45,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S6",
+                                  "id":  "S4",
                                   "name":  "GpuCavernAcoustics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -78,7 +56,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S7",
+                                  "id":  "S5",
                                   "name":  "GpuVoxelPipeline",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -89,18 +67,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S8",
-                                  "name":  "MagmaObsidianQuenching",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "MagmaObsidianQuenchingEngine, MagmaThermalDataTypes",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S9",
+                                  "id":  "S6",
                                   "name":  "MicroSeismicAcoustics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -111,7 +78,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S10",
+                                  "id":  "S7",
                                   "name":  "MinecartRail",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -122,7 +89,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S11",
+                                  "id":  "S8",
                                   "name":  "ProceduralInteriors",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  5,
@@ -133,7 +100,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S12",
+                                  "id":  "S9",
                                   "name":  "ProceduralKinematics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -144,7 +111,18 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S13",
+                                  "id":  "S10",
+                                  "name":  "ProceduralMagicSliders",
+                                  "status":  "STAGING_ONLY_UNPROMOTED",
+                                  "totalFiles":  1,
+                                  "inCore":  0,
+                                  "inGodot":  0,
+                                  "inMainWorld":  0,
+                                  "keyComponents":  "ProceduralSpellTensorEngine",
+                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
+                              },
+                              {
+                                  "id":  "S11",
                                   "name":  "StructuralCrackPropagation",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -155,7 +133,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S14",
+                                  "id":  "S12",
                                   "name":  "ThermalThermodynamics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -166,7 +144,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S15",
+                                  "id":  "S13",
                                   "name":  "UnifiedPhysics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  8,
@@ -177,7 +155,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S16",
+                                  "id":  "S14",
                                   "name":  "VerticalShaftNavigation",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  3,
@@ -188,7 +166,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S17",
+                                  "id":  "S15",
                                   "name":  "VoxelFracture",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -199,7 +177,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S18",
+                                  "id":  "S16",
                                   "name":  "VoxelTexturing",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -211,6 +189,12 @@
                               }
                           ],
     "liveModules":  [
+                        {
+                            "name":  "AcousticWaveSimulation",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "AcousticWaveTypes, VolumetricAcousticWaveEngine"
+                        },
                         {
                             "name":  "AssetStudio",
                             "status":  "LIVE_IN_MAINLINE",
@@ -248,6 +232,12 @@
                             "keyComponents":  "DfAnatomicalDamageEvaluator, DfBodyPartAnatomy, DfTissueLayer, DfAtmosphericCell"
                         },
                         {
+                            "name":  "FluidSlurryErosion",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "FluidSlurryErosionEngine, SlurryDataTypes"
+                        },
+                        {
                             "name":  "FogOfWar",
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  2,
@@ -276,6 +266,12 @@
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  4,
                             "keyComponents":  "ContinuousMagicSliderEngine, DynamicArcaneVoxelImpactEngine, SpellMasteryTracker, SpellTensorDescriptor"
+                        },
+                        {
+                            "name":  "MagmaObsidianQuenching",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "MagmaObsidianQuenchingEngine, MagmaThermalDataTypes"
                         },
                         {
                             "name":  "MinecartCableHoist",
