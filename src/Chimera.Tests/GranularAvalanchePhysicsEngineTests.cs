@@ -11,6 +11,7 @@ using System;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Granular;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 using Xunit;
 
 namespace Chimera.Tests
@@ -147,6 +148,149 @@ namespace Chimera.Tests
             for (int tick = 0; tick < 1000; tick++)
             {
                 GranularAvalanchePhysicsEngine.SimulateGranularCascade(slope, 1.0f / 60.0f, aprons, out _, out _);
+            }
+
+            long endAlloc = GC.GetAllocatedBytesForCurrentThread();
+            long delta = endAlloc - startAlloc;
+
+            Assert.Equal(0L, delta);
+        }
+
+        [Fact]
+        public void MultiDirectionalCascade_StrictVoxelMassConservation()
+        {
+            var world = new VoxelWorld();
+
+            // Build a steep granite cliff along +X direction
+            // Foundation at Y=9
+            world.SetVoxel(0, 9, 0, new Voxel(MaterialId.RockGranite));
+            world.SetVoxel(1, 9, 0, new Voxel(MaterialId.RockGranite));
+
+            // Cliff column at (1, Y, 0) up to Y=15 (6 blocks tall)
+            for (int y = 10; y <= 15; y++)
+            {
+                world.SetVoxel(1, y, 0, new Voxel(MaterialId.RockGranite));
+            }
+
+            // Excavated cavity at (0, 10, 0)
+            world.SetVoxel(0, 10, 0, Voxel.Air);
+
+            // Count initial solid voxels
+            int initialSolidCount = 0;
+            for (int x = -1; x <= 2; x++)
+            {
+                for (int y = 8; y <= 16; y++)
+                {
+                    for (int z = -1; z <= 1; z++)
+                    {
+                        if (world.GetVoxel(x, y, z).IsSolid) initialSolidCount++;
+                    }
+                }
+            }
+
+            Span<GranularCellState> slope = stackalloc GranularCellState[5];
+            Span<TalusSlopeApronDescriptor> aprons = stackalloc TalusSlopeApronDescriptor[2];
+
+            bool cascadeTriggered = GranularAvalanchePhysicsEngine.StepSlopeAwareMultiDirectionalVoxelCascade(
+                world,
+                0, 10, 0,
+                MaterialId.RockGranite,
+                slope,
+                aprons,
+                out int apronCount,
+                out var telemetry,
+                out int displacedCount);
+
+            Assert.True(cascadeTriggered);
+            Assert.True(displacedCount > 0, "Over-steepened granite cliff must displace voxels");
+
+            // Count final solid voxels
+            int finalSolidCount = 0;
+            for (int x = -1; x <= 2; x++)
+            {
+                for (int y = 8; y <= 16; y++)
+                {
+                    for (int z = -1; z <= 1; z++)
+                    {
+                        if (world.GetVoxel(x, y, z).IsSolid) finalSolidCount++;
+                    }
+                }
+            }
+
+            // Law I & V: STRICT MASS CONSERVATION
+            Assert.Equal(initialSolidCount, finalSolidCount);
+
+            // Verify that the cavity at (0, 10, 0) received a slumped voxel
+            Assert.True(world.GetVoxel(0, 10, 0).IsSolid, "Cavity must receive slumped talus voxel");
+            // Verify that highest cliff block at (1, 15, 0) was removed
+            Assert.True(world.GetVoxel(1, 15, 0).IsAir, "Highest cliff block must have slumped downhill");
+        }
+
+        [Fact]
+        public void MultiDirectionalCascade_OverburdenCollapse_DropsVerticalColumn()
+        {
+            var world = new VoxelWorld();
+
+            // Bedrock at Y=8
+            world.SetVoxel(0, 8, 0, new Voxel(MaterialId.RockBasalt));
+            world.SetVoxel(0, 9, 0, new Voxel(MaterialId.RockBasalt));
+
+            // Excavated cavity at Y=10
+            world.SetVoxel(0, 10, 0, Voxel.Air);
+
+            // Overburden column at Y=11, 12, 13
+            world.SetVoxel(0, 11, 0, new Voxel(MaterialId.RockBasalt));
+            world.SetVoxel(0, 12, 0, new Voxel(MaterialId.RockBasalt));
+            world.SetVoxel(0, 13, 0, new Voxel(MaterialId.RockBasalt));
+
+            Span<GranularCellState> slope = stackalloc GranularCellState[5];
+            Span<TalusSlopeApronDescriptor> aprons = stackalloc TalusSlopeApronDescriptor[2];
+
+            bool cascadeTriggered = GranularAvalanchePhysicsEngine.StepSlopeAwareMultiDirectionalVoxelCascade(
+                world,
+                0, 10, 0,
+                MaterialId.RockBasalt,
+                slope,
+                aprons,
+                out _,
+                out _,
+                out int displacedCount);
+
+            Assert.True(cascadeTriggered);
+            Assert.True(displacedCount > 0);
+
+            // Cavity at Y=10 must now be solid (slumped down)
+            Assert.True(world.GetVoxel(0, 10, 0).IsSolid);
+            // Top of column at Y=13 must now be air
+            Assert.True(world.GetVoxel(0, 13, 0).IsAir);
+        }
+
+        [Fact]
+        public void MultiDirectionalCascade_AllocatesZeroBytesGC_AcrossDiscreteTicks()
+        {
+            var world = new VoxelWorld();
+            // Pre-seed chunk so no chunk allocation happens in loop
+            world.SetVoxel(0, 9, 0, new Voxel(MaterialId.RockGranite));
+            world.SetVoxel(1, 9, 0, new Voxel(MaterialId.RockGranite));
+            world.SetVoxel(0, 10, 0, Voxel.Air);
+            world.SetVoxel(1, 10, 0, new Voxel(MaterialId.RockGranite));
+
+            Span<GranularCellState> slope = stackalloc GranularCellState[5];
+            Span<TalusSlopeApronDescriptor> aprons = stackalloc TalusSlopeApronDescriptor[2];
+
+            // Warm up / JIT
+            for (int i = 0; i < 50; i++)
+            {
+                GranularAvalanchePhysicsEngine.StepSlopeAwareMultiDirectionalVoxelCascade(
+                    world, 0, 10, 0, MaterialId.RockGranite, slope, aprons, out _, out _, out _);
+            }
+
+            long startAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+            for (int tick = 0; tick < 1000; tick++)
+            {
+                GranularAvalanchePhysicsEngine.StepSlopeAwareMultiDirectionalVoxelCascade(
+                    world, 0, 10, 0, MaterialId.RockGranite, slope, aprons, out _, out _, out _);
             }
 
             long endAlloc = GC.GetAllocatedBytesForCurrentThread();

@@ -1,4 +1,4 @@
-namespace Chimera.Tests;
+﻿namespace Chimera.Tests;
 
 using System;
 using System.Collections.Generic;
@@ -126,7 +126,7 @@ public class ContractsAndArchitectureTests
         string wikiDir = System.IO.Path.Combine(solutionDir, "wiki");
         string docsDir = System.IO.Path.Combine(solutionDir, "docs");
 
-        var badPatterns = new[] { "\uFFFD", "\u00E2\u20AC\u2014", "\u00C2\u00A7", "\u00E2\u20AC\u00A2", "\u00C3\u00A9" };
+        var badPatterns = new[] { "ðŸ", "â€”", "Ã©", "Â§", "\uFFFD" };
         var violations = new System.Collections.Generic.List<string>();
 
         foreach (var dir in new[] { wikiDir, docsDir })
@@ -629,7 +629,7 @@ public class ContractsAndArchitectureTests
         chunk.SetVoxel(5, 4, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
         chunk.SetVoxel(5, 5, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
         chunk.SetVoxel(5, 6, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
-        // Also place a Granite/Basalt rock block at (8, 6, 5) exposed to air � rock must NEVER get hasGrassTurf!
+        // Also place a Granite/Basalt rock block at (8, 6, 5) exposed to air — rock must NEVER get hasGrassTurf!
         chunk.SetVoxel(8, 6, 5, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.RockBasalt));
 
         var mesher = new GreedyVoxelMesher();

@@ -90,6 +90,7 @@ public partial class CameraController : Node3D
     public float CommanderDistance => _orbitDistance;
     public float HeroYaw => _heroYaw;
     public float HeroPitch => _heroPitch;
+    public bool IsCameraLocked { get; set; }
 
     private HumanoidVoxelRigNode _heroRig = null!;
     private KinematicBodyState _kinematicBody;
@@ -521,6 +522,7 @@ public partial class CameraController : Node3D
 
     public void SetCommanderOrbitView(Vector3 target, float distance = 32.0f)
     {
+        IsCameraLocked = false;
         Mode = CameraMode.CommanderOrbit;
         _commanderTarget = target;
         _orbitDistance = distance;
@@ -528,8 +530,20 @@ public partial class CameraController : Node3D
         UpdateCameraTransform();
     }
 
+    public void SetExplicitCameraView(Vector3 eyePos, Vector3 lookTarget)
+    {
+        IsCameraLocked = true;
+        if (Camera != null)
+        {
+            Camera.GlobalPosition = eyePos;
+            Camera.LookAt(lookTarget, Vector3.Up);
+        }
+    }
+
     private void UpdateCameraTransform()
     {
+        if (IsCameraLocked) return;
+
         if (Mode == CameraMode.CommanderOrbit)
         {
             float cosPitch = Mathf.Cos(_orbitPitch);
