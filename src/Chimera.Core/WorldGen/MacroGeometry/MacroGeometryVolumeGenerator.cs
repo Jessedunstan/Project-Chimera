@@ -117,6 +117,7 @@ public sealed class MacroGeometryVolumeGenerator
 
         // 5. 3D Cavity, Arch and Overhang density evaluation
         float density3D = _noiseEngine.Sample3DDensity(worldX, worldY, worldZ, in macro);
+        if (SampleKarstShaftCarve(worldX, worldY, worldZ, finalSurfaceY) < 0.0f) density3D = -1.0f;
 
         // 6. Solid vs Fluid vs Air determination
         if (density3D > 0.0f && worldY <= MathF.Ceiling(finalSurfaceY))
@@ -228,6 +229,8 @@ public sealed class MacroGeometryVolumeGenerator
 
         // 4. Continuous 3D density evaluation with smooth surface distance
         float distFromSurface = effectiveSurfaceY - worldY;
+        float karst = SampleKarstShaftCarve(worldX, worldY, worldZ, baseSurfaceY);
+        if (karst < 0.0f) return karst;
 
         // Far above ground is void; deep bedrock is solid
         if (distFromSurface < -16.0f) return -10.0f;
@@ -235,5 +238,44 @@ public sealed class MacroGeometryVolumeGenerator
 
         // Sample 3D density for natural overhangs & cavern hollows modulated by river incision
         return _noiseEngine.Sample3DDensity(worldX, worldY, worldZ, in macro) - (baseSurfaceY - effectiveSurfaceY);
+    }
+
+    // ---- NODE_KARST_CHASMS: seed-derived vertical sinkhole shafts ----
+    public const int KarstCellSize = 96;
+    public const float KarstMinRadius = 3.0f;
+    public const float KarstMaxRadius = 7.0f;
+    public const float KarstFloorElevation = 15.0f;
+    public const float KarstFunnelFlare = 0.6f;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint KarstHash(int cx, int cz, uint salt)
+    {
+        ulong h = _seed ^ ((ulong)(uint)cx * 0x9E3779B185EBCA87UL) ^ ((ulong)(uint)cz * 0xC2B2AE3D27D4EB4FUL) ^ salt;
+        h ^= h >> 33; h *= 0xFF51AFD7ED558CCDUL; h ^= h >> 33; h *= 0xC4CEB9FE1A85EC53UL; h ^= h >> 33;
+        return (uint)h;
+    }
+
+    /// <summary>Negative inside a karst shaft (carve to air), positive outside. Zero allocation.</summary>
+    public float SampleKarstShaftCarve(float worldX, float worldY, float worldZ, float surfaceY)
+    {
+        if (worldY < KarstFloorElevation || worldY > surfaceY + 1.0f) return 1.0f;
+        int cx0 = (int)MathF.Floor(worldX / KarstCellSize);
+        int cz0 = (int)MathF.Floor(worldZ / KarstCellSize);
+        float best = 1.0f;
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int cx = cx0 + dx, cz = cz0 + dz;
+            if ((KarstHash(cx, cz, 1u) & 3u) != 0u) continue; // ~25% of cells host a sinkhole
+            float sx = (cx + (KarstHash(cx, cz, 2u) & 0xFFFFu) / 65535.0f) * KarstCellSize;
+            float sz = (cz + (KarstHash(cx, cz, 3u) & 0xFFFFu) / 65535.0f) * KarstCellSize;
+            float r = KarstMinRadius + (KarstHash(cx, cz, 4u) & 0xFFFFu) / 65535.0f * (KarstMaxRadius - KarstMinRadius);
+            float ddx = worldX - sx, ddz = worldZ - sz;
+            float funnel = MathF.Min(1.0f, (worldY - KarstFloorElevation) / MathF.Max(1.0f, surfaceY - KarstFloorElevation));
+            r *= 1.0f + KarstFunnelFlare * funnel * funnel; // widening upper walls form climbable talus slopes
+            float d = MathF.Sqrt(ddx * ddx + ddz * ddz) - r;
+            if (d < best) best = d;
+        }
+        return best;
     }
 }

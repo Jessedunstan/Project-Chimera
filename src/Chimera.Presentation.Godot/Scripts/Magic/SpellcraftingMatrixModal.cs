@@ -19,6 +19,7 @@ public partial class SpellcraftingMatrixModal : Control
     private PanelContainer _backgroundPanel = null!;
     private OptionButton _sourceOption = null!;
     private OptionButton _substanceOption = null!;
+    private OptionButton _vectorShapeOption = null!;
 
     private HSlider _massFlowSlider = null!;
     private Label _massFlowValLabel = null!;
@@ -44,6 +45,12 @@ public partial class SpellcraftingMatrixModal : Control
     private HSlider _gravitySlider = null!;
     private Label _gravityValLabel = null!;
 
+    private HSlider _cascadeSlider = null!;
+    private Label _cascadeValLabel = null!;
+
+    private HSlider _overpressureSlider = null!;
+    private Label _overpressureValLabel = null!;
+
     private OptionButton _targetHotbarSlotOption = null!;
     private LineEdit _spellNameInput = null!;
     private Label _telemetryReadoutLabel = null!;
@@ -55,6 +62,7 @@ public partial class SpellcraftingMatrixModal : Control
     private MeshInstance3D _previewBeamMesh = null!;
     private StandardMaterial3D _previewMaterial = null!;
     private OmniLight3D _previewLight = null!;
+    private UniversalArcaneParticleEmitter? _previewParticles;
 
     public event Action<int, string, SpellTensorDescriptor>? OnSpellSavedToSlot;
 
@@ -171,19 +179,34 @@ public partial class SpellcraftingMatrixModal : Control
         _substanceOption.AddItem("Steam (Thermodynamics)", 4);
         _substanceOption.AddItem("Lightning (Aeromancy)", 5);
         _substanceOption.AddItem("Void (Acoustic Silence)", 6);
+        _substanceOption.AddItem("Force (Concussion)", 7);
+        _substanceOption.AddItem("Plasma (Solar Fusion)", 8);
         _substanceOption.ItemSelected += (idx) => { _workingTensor.SubstanceCore = (MagicSubstanceCore)(idx + 1); RefreshPhysics(); };
         dropRow.AddChild(_substanceOption);
+
+        dropRow.AddChild(new Label { Text = "Form/Vector:" });
+        _vectorShapeOption = new OptionButton();
+        _vectorShapeOption.AddItem("Collimated Beam / Ray", 0);
+        _vectorShapeOption.AddItem("Ballistic Orb / Bolt", 1);
+        _vectorShapeOption.AddItem("Conical Wave / Breath", 2);
+        _vectorShapeOption.AddItem("Radial Shockwave / Nova", 3);
+        _vectorShapeOption.AddItem("Celestial Meteor Cascade", 4);
+        _vectorShapeOption.AddItem("Vortex Singularity", 5);
+        _vectorShapeOption.ItemSelected += (idx) => { _workingTensor.VectorShape = (MagicVectorShape)idx; RefreshPhysics(); };
+        dropRow.AddChild(_vectorShapeOption);
         leftCol.AddChild(dropRow);
 
         // Continuous Sliders
         _massFlowSlider = AddSliderRow(leftCol, "Mass Flow (kg/s):", 0.1f, 100.0f, 0.1f, out _massFlowValLabel, (v) => { _workingTensor.MassFlowRateKgPerSec = (float)v; RefreshPhysics(); });
         _velocitySlider = AddSliderRow(leftCol, "Muzzle Velocity (m/s):", 1.0f, 65.0f, 0.5f, out _velocityValLabel, (v) => { _workingTensor.MuzzleVelocityMps = (float)v; RefreshPhysics(); });
-        _temperatureSlider = AddSliderRow(leftCol, "Thermal Enthalpy (Kelvin):", 150.0f, 2000.0f, 5.0f, out _temperatureValLabel, (v) => { _workingTensor.TemperatureKelvin = (float)v; RefreshPhysics(); });
+        _temperatureSlider = AddSliderRow(leftCol, "Thermal Enthalpy (Kelvin):", 150.0f, 3000.0f, 5.0f, out _temperatureValLabel, (v) => { _workingTensor.TemperatureKelvin = (float)v; RefreshPhysics(); });
         _aoeSlider = AddSliderRow(leftCol, "Area of Effect (meters):", 0.5f, 16.0f, 0.25f, out _aoeValLabel, (v) => { _workingTensor.AreaOfEffectRadiusM = (float)v; RefreshPhysics(); });
         _dispersionSlider = AddSliderRow(leftCol, "Stream Dispersion Ratio:", 0.0f, 1.0f, 0.02f, out _dispersionValLabel, (v) => { _workingTensor.DispersionRatio = (float)v; RefreshPhysics(); });
+        _cascadeSlider = AddSliderRow(leftCol, "Cascade Count (Meteors):", 1.0f, 16.0f, 1.0f, out _cascadeValLabel, (v) => { _workingTensor.CascadeCount = (byte)v; RefreshPhysics(); });
+        _overpressureSlider = AddSliderRow(leftCol, "Blast Overpressure (kPa):", 0.0f, 25000.0f, 250.0f, out _overpressureValLabel, (v) => { _workingTensor.DestructiveYieldOverpressureKpa = (float)v; RefreshPhysics(); });
         _frictionSlider = AddSliderRow(leftCol, "Ground Friction Mod:", 0.0f, 1.0f, 0.02f, out _frictionValLabel, (v) => { _workingTensor.FrictionModifier = (float)v; RefreshPhysics(); });
         _brittlenessSlider = AddSliderRow(leftCol, "Rock Brittleness Mod:", 0.01f, 3.0f, 0.05f, out _brittlenessValLabel, (v) => { _workingTensor.BrittlenessModifier = (float)v; RefreshPhysics(); });
-        _gravitySlider = AddSliderRow(leftCol, "AoE Gravity Tensor:", -1.0f, 2.0f, 0.1f, out _gravityValLabel, (v) => { _workingTensor.GravityTensorFactor = (float)v; RefreshPhysics(); });
+        _gravitySlider = AddSliderRow(leftCol, "AoE Gravity Tensor:", -2.0f, 3.0f, 0.1f, out _gravityValLabel, (v) => { _workingTensor.GravityTensorFactor = (float)v; RefreshPhysics(); });
 
         // Action Buttons Row
         var btnRow = new HBoxContainer();
@@ -333,12 +356,17 @@ public partial class SpellcraftingMatrixModal : Control
         };
         floor.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.14f, 0.18f) };
         _previewWorld.AddChild(floor);
+
+        // Universal Slider-Driven GPU Particle System inside Preview
+        _previewParticles = new UniversalArcaneParticleEmitter();
+        _previewWorld.AddChild(_previewParticles);
     }
 
     private void UpdateAllValuesFromTensor()
     {
         _sourceOption.Selected = (int)_workingTensor.SourceDiscipline;
-        _substanceOption.Selected = Math.Clamp((int)_workingTensor.SubstanceCore - 1, 0, 5);
+        _substanceOption.Selected = Math.Clamp((int)_workingTensor.SubstanceCore - 1, 0, 7);
+        _vectorShapeOption.Selected = (int)_workingTensor.VectorShape;
 
         _massFlowSlider.Value = _workingTensor.MassFlowRateKgPerSec;
         _massFlowValLabel.Text = $"{_workingTensor.MassFlowRateKgPerSec:F1}";
@@ -354,6 +382,12 @@ public partial class SpellcraftingMatrixModal : Control
 
         _dispersionSlider.Value = _workingTensor.DispersionRatio;
         _dispersionValLabel.Text = $"{_workingTensor.DispersionRatio:F2}";
+
+        _cascadeSlider.Value = _workingTensor.CascadeCount;
+        _cascadeValLabel.Text = $"{_workingTensor.CascadeCount}";
+
+        _overpressureSlider.Value = _workingTensor.DestructiveYieldOverpressureKpa;
+        _overpressureValLabel.Text = $"{_workingTensor.DestructiveYieldOverpressureKpa:F0}";
 
         _frictionSlider.Value = _workingTensor.FrictionModifier;
         _frictionValLabel.Text = $"{_workingTensor.FrictionModifier:F2}";
@@ -372,16 +406,7 @@ public partial class SpellcraftingMatrixModal : Control
         var tel = ContinuousMagicSliderEngine.EvaluateTick(in _workingTensor, 293.15f, 0.75f, 1f / 60f);
         ContinuousMagicSliderEngine.CalculateResourceCosts(in _workingTensor, out float mana, out float stam);
 
-        Color beamColor = _workingTensor.SubstanceCore switch
-        {
-            MagicSubstanceCore.Water => _workingTensor.TemperatureKelvin < 273.15f ? new Color(0.6f, 0.9f, 1.0f) : new Color(0.15f, 0.55f, 1.0f),
-            MagicSubstanceCore.Magma => new Color(1.0f, 0.35f, 0.05f),
-            MagicSubstanceCore.Steam => new Color(0.92f, 0.92f, 0.98f, 0.65f),
-            MagicSubstanceCore.Granite => new Color(0.75f, 0.60f, 0.40f),
-            MagicSubstanceCore.Lightning => new Color(1.0f, 0.98f, 0.35f),
-            MagicSubstanceCore.Void => new Color(0.65f, 0.15f, 0.85f),
-            _ => new Color(0.5f, 0.5f, 0.9f)
-        };
+        Color beamColor = UniversalArcaneParticleEmitter.EvaluateTensorColor(in _workingTensor);
 
         if (_previewMaterial != null) _previewMaterial.AlbedoColor = beamColor;
         if (_previewLight != null) _previewLight.LightColor = beamColor;
@@ -394,11 +419,16 @@ public partial class SpellcraftingMatrixModal : Control
             cyl.Height = Math.Clamp(_workingTensor.MuzzleVelocityMps * 0.05f, 1.2f, 3.5f);
         }
 
+        // Trigger the universal GPU particle preview
+        _previewParticles?.TriggerSpellBurst(new Vector3(0, 0, 0), new Vector3(0, 0, -1), in _workingTensor);
+
         _telemetryReadoutLabel.Text =
             $"[b]Instantaneous Physical Telemetry:[/b]\n" +
-            $"• Phase State: [color=#ffd700]{tel.PhaseState}[/color]\n" +
+            $"• Form: [color=#ffd700]{_workingTensor.VectorShape}[/color] (Cascades: {_workingTensor.CascadeCount})\n" +
+            $"• Phase State: [color=#80d8ff]{tel.PhaseState}[/color]\n" +
             $"• Kinetic Thrust: [color=#81d4fa]{tel.KineticThrustNewtons:F1} N[/color]\n" +
             $"• Kinetic Power: [color=#81d4fa]{tel.KineticEnergyJoulesPerSec:F0} W[/color]\n" +
+            $"• Blast Overpressure: [color=#ff5252]{tel.DestructiveOverpressureKpa:F0} kPa[/color] (Crater: {tel.CraterExcavationRadiusM:F1}m)\n" +
             $"• Thermal Expansion: [color=#ff8a80]{tel.ThermalExpansionRatio:F1}x[/color]\n" +
             $"• Specific Enthalpy: {tel.SpecificEnthalpyJoulesPerKg:F0} J/kg\n" +
             $"• Affected Voxels: {tel.VoxelsAffectedInRadius} m³\n" +

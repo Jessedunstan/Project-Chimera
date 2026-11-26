@@ -77,101 +77,48 @@ public partial class ArcaneHotbarController : Control
         _spellNames[3] = "Magma Blast";
         _spellDescriptions[3] = "Boiling basalt lava (1450K); melts stone and quenches into obsidian on water.";
 
-        // Slot 5: Transmutation Mineral Softener (Brittleness modifier 0.04)
-        _spells[4] = new SpellTensorDescriptor
-        {
-            SubstanceCore = MagicSubstanceCore.Granite,
-            SourceDiscipline = MagicSourceDiscipline.SubstrateTransmutation,
-            MassFlowRateKgPerSec = 5.0f,
-            MuzzleVelocityMps = 8.0f,
-            DispersionRatio = 0.3f,
-            AreaOfEffectRadiusM = 2.5f,
-            TemperatureKelvin = 295.0f,
-            BrittlenessModifier = 0.0416f, // 4,800 kPa -> 200 kPa
-            FrictionModifier = 1.0f,
-            GravityTensorFactor = 1.0f,
-            BaseManaCost = 15.0f,
-            BaseStaminaCost = 4.0f
-        };
-        _spellNames[4] = "Mineral Softener";
-        _spellDescriptions[4] = "Transmutes granite lattice yield strength from 4,800 kPa to 200 kPa for rapid mining.";
+        // Slot 5: Radial Concussive Shockwave (Overpressure 9.5 MPa, 6.5m AoE)
+        _spells[4] = SpellTensorDescriptor.CreateDefaultRadialConcussiveShockwave();
+        _spellNames[4] = "Radial Shockwave";
+        _spellDescriptions[4] = "360-degree concussive ground detonation; blasts away voxels and shatters rock into craters.";
 
-        // Slot 6: Frictionless Cryo Sheet
-        _spells[5] = new SpellTensorDescriptor
-        {
-            SubstanceCore = MagicSubstanceCore.Water,
-            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
-            MassFlowRateKgPerSec = 8.0f,
-            MuzzleVelocityMps = 12.0f,
-            DispersionRatio = 0.6f,
-            AreaOfEffectRadiusM = 4.0f,
-            TemperatureKelvin = 220.0f,
-            FrictionModifier = 0.005f, // Zero friction
-            BrittlenessModifier = 1.0f,
-            GravityTensorFactor = 1.0f,
-            BaseManaCost = 12.0f,
-            BaseStaminaCost = 3.0f
-        };
-        _spellNames[5] = "Permafrost Slip";
-        _spellDescriptions[5] = "Glazes terrain into zero-friction crystalline ice sheet.";
+        // Slot 6: Celestial Meteor Shower (7 descending incandescent bolides)
+        _spells[5] = SpellTensorDescriptor.CreateDefaultCelestialMeteorShower();
+        _spellNames[5] = "Meteor Shower";
+        _spellDescriptions[5] = "Cascades 7 white-hot meteors from the sky, bombarding terrain into volcanic craters.";
 
-        // Slot 7: Acoustic Dampening Void Ray
-        _spells[6] = new SpellTensorDescriptor
-        {
-            SubstanceCore = MagicSubstanceCore.Void,
-            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
-            MassFlowRateKgPerSec = 2.0f,
-            MuzzleVelocityMps = 35.0f,
-            DispersionRatio = 0.05f,
-            AreaOfEffectRadiusM = 3.0f,
-            TemperatureKelvin = 290.0f,
-            AcousticDampeningRatio = 1.0f, // Silent
-            FrictionModifier = 1.0f,
-            BrittlenessModifier = 1.0f,
-            GravityTensorFactor = 1.0f,
-            BaseManaCost = 20.0f,
-            BaseStaminaCost = 5.0f
-        };
-        _spellNames[6] = "Silence Void";
-        _spellDescriptions[6] = "Absorbs 100% of acoustic shockwaves for zero-noise stealth mining.";
+        // Slot 7: High-Voltage Lightning Arc (60 m/s plasma ray)
+        _spells[6] = SpellTensorDescriptor.CreateDefaultLightningArc();
+        _spellNames[6] = "Lightning Arc";
+        _spellDescriptions[6] = "Collimated high-energy plasma beam; vitrifies silica earth into igneous basalt.";
 
-        // Slot 8: Anti-Gravity Float Field
-        _spells[7] = new SpellTensorDescriptor
-        {
-            SubstanceCore = MagicSubstanceCore.Lightning,
-            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
-            MassFlowRateKgPerSec = 4.0f,
-            MuzzleVelocityMps = 15.0f,
-            DispersionRatio = 0.4f,
-            AreaOfEffectRadiusM = 5.0f,
-            TemperatureKelvin = 300.0f,
-            GravityTensorFactor = -0.5f, // Inverted gravity
-            FrictionModifier = 1.0f,
-            BrittlenessModifier = 1.0f,
-            BaseManaCost = 25.0f,
-            BaseStaminaCost = 8.0f
-        };
-        _spellNames[7] = "Graviton Well";
-        _spellDescriptions[7] = "Inverts local gravitational acceleration (-0.5g) across a 5m sphere.";
+        // Slot 8: Void Singularity Vortex (Singularity implosion)
+        _spells[7] = SpellTensorDescriptor.CreateDefaultVoidSingularity();
+        _spellNames[7] = "Void Singularity";
+        _spellDescriptions[7] = "Gravitational black hole vortex; implodes and disintegrates matter into the vacuum void.";
 
-        // Slot 9: Ambient Moisture Condenser
+        // Slot 9: Terra Barrier Manifestation (Instant granite barrier)
         _spells[8] = new SpellTensorDescriptor
         {
-            SubstanceCore = MagicSubstanceCore.Water,
-            SourceDiscipline = MagicSourceDiscipline.AmbientExtraction,
-            MassFlowRateKgPerSec = 16.0f,
-            MuzzleVelocityMps = 18.0f,
-            DispersionRatio = 0.2f,
+            SubstanceCore = MagicSubstanceCore.Granite,
+            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
+            VectorShape = MagicVectorShape.CollimatedBeam,
+            CascadeCount = 1,
+            MassFlowRateKgPerSec = 20.0f,
+            MuzzleVelocityMps = 15.0f,
+            DispersionRatio = 0.1f,
             AreaOfEffectRadiusM = 1.5f,
-            TemperatureKelvin = 290.0f,
+            TemperatureKelvin = 295.0f,
             FrictionModifier = 1.0f,
             BrittlenessModifier = 1.0f,
             GravityTensorFactor = 1.0f,
-            BaseManaCost = 4.0f,
-            BaseStaminaCost = 8.0f
+            DestructiveYieldOverpressureKpa = 0.0f,
+            BallisticDropRatio = 0.0f,
+            BaseManaCost = 14.0f,
+            BaseStaminaCost = 5.0f
         };
-        _spellNames[8] = "Ambient Condenser";
-        _spellDescriptions[8] = "Extracts atmospheric moisture from humid cavern air with minimal mana.";
+        _spellNames[8] = "Terra Barrier";
+        _spellDescriptions[8] = "Manifests a solid granite megalith barrier directly in front of the caster.";
     }
 
     private void BuildArcaneHud()

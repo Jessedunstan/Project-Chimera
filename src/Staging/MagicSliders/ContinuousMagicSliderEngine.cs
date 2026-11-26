@@ -24,6 +24,8 @@ public struct SpellEvaluationTelemetry
     public float EffectiveSurfaceFriction;   // Resultant ground slipperiness in AoE
     public float EffectiveGravityAccelMps2;  // Resultant gravity vector magnitude
     public float TotalMassManifestedKg;
+    public float DestructiveOverpressureKpa; // Total kinetic & thermodynamic blast overpressure
+    public float CraterExcavationRadiusM;    // Excavated crater radius if overpressure exceeds yield
 }
 
 /// <summary>
@@ -50,9 +52,14 @@ public static class ContinuousMagicSliderEngine
             return tempK >= 1050.0f ? ThermodynamicPhaseState.MoltenSilicate : ThermodynamicPhaseState.CrystallineSolid;
         }
 
-        if (substance == MagicSubstanceCore.Steam)
+        if (substance == MagicSubstanceCore.Steam || substance == MagicSubstanceCore.Plasma)
         {
             return ThermodynamicPhaseState.SuperheatedVapor;
+        }
+
+        if (substance == MagicSubstanceCore.Force)
+        {
+            return ThermodynamicPhaseState.SubcooledLiquid;
         }
 
         if (tempK < 273.15f)
@@ -143,6 +150,21 @@ public static class ContinuousMagicSliderEngine
         telemetry.EffectiveYieldStrengthKpa = BaselineGraniteYieldKpa * Math.Clamp(tensor.BrittlenessModifier, 0.01f, 5.0f);
         telemetry.EffectiveGravityAccelMps2 = StandardGravity * tensor.GravityTensorFactor;
 
+        // Blast overpressure: Maximum of explicit slider overpressure or derived kinetic/thermal shock
+        float derivedOverpressure = (telemetry.KineticEnergyJoulesPerSec * 0.005f) + (telemetry.ThermalExpansionRatio * 40.0f);
+        telemetry.DestructiveOverpressureKpa = MathF.Max(tensor.DestructiveYieldOverpressureKpa, derivedOverpressure);
+
+        // Crater excavation radius if overpressure shatters material yield strength
+        if (telemetry.DestructiveOverpressureKpa > telemetry.EffectiveYieldStrengthKpa)
+        {
+            float overpressureRatio = telemetry.DestructiveOverpressureKpa / MathF.Max(100.0f, telemetry.EffectiveYieldStrengthKpa);
+            telemetry.CraterExcavationRadiusM = MathF.Min(tensor.AreaOfEffectRadiusM, MathF.Sqrt(overpressureRatio) * 1.8f);
+        }
+        else
+        {
+            telemetry.CraterExcavationRadiusM = 0.0f;
+        }
+
         // Approximate affected spherical volume in voxels: V = (4/3) * PI * r^3
         float r = tensor.AreaOfEffectRadiusM;
         float volumeM3 = (4.0f / 3.0f) * MathF.PI * r * r * r;
@@ -184,6 +206,10 @@ public static class ContinuousMagicSliderEngine
         // AoE scaling: cubic volume
         float aoeFactor = MathF.Pow(tensor.AreaOfEffectRadiusM, 1.8f) * 0.5f;
 
+        // Overpressure & Cascade scaling
+        float overpressureFactor = tensor.DestructiveYieldOverpressureKpa * 0.0008f;
+        float cascadeFactor = MathF.Max(0, tensor.CascadeCount - 1) * 2.5f;
+
         // Source multiplier: Conjuration costs full mana; Ambient Extraction trades mana for stamina
         float sourceManaMult = tensor.SourceDiscipline switch
         {
@@ -199,7 +225,7 @@ public static class ContinuousMagicSliderEngine
             _ => 0.5f
         };
 
-        manaCost = (5.0f + kineticFactor + thermalFactor + aoeFactor) * sourceManaMult;
-        staminaCost = (2.0f + tensor.MassFlowRateKgPerSec * 0.1f) * sourceStaminaMult;
+        manaCost = (5.0f + kineticFactor + thermalFactor + aoeFactor + overpressureFactor + cascadeFactor) * sourceManaMult;
+        staminaCost = (2.0f + tensor.MassFlowRateKgPerSec * 0.1f + cascadeFactor * 0.5f) * sourceStaminaMult;
     }
 }

@@ -34,6 +34,33 @@ public class MagicSliderEngineTests
     }
 
     [Fact]
+    public void ContinuousMagicSliderEngine_DestructionOverpressure_MustHaveZeroByteGcAllocation()
+    {
+        var shockwave = SpellTensorDescriptor.CreateDefaultRadialConcussiveShockwave();
+        float dt = 1.0f / 60.0f;
+
+        // Warm up JIT
+        for (int i = 0; i < 100; i++)
+        {
+            _ = ContinuousMagicSliderEngine.EvaluateTick(in shockwave, 293.15f, 0.70f, dt);
+        }
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            var telemetry = ContinuousMagicSliderEngine.EvaluateTick(in shockwave, 293.15f, 0.70f, dt);
+            Assert.True(telemetry.DestructiveOverpressureKpa > 0f);
+            Assert.True(telemetry.CraterExcavationRadiusM > 0f);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long diff = afterAlloc - beforeAlloc;
+
+        Assert.Equal(0, diff);
+    }
+
+    [Fact]
     public void ContinuousMagicSliderEngine_ThermodynamicPhases_EvaluateCorrectlyFromKelvinTemperature()
     {
         // 1. Cryo Ice Lance (< 273.15 K)
@@ -232,5 +259,84 @@ public class MagicSliderEngineTests
         Assert.Equal(MaterialId.RockGranite, result.NewMaterial);
         Assert.Equal(ArcaneVoxelImpactEffect.ManifestStoneBarrier, result.Effect);
         Assert.Equal(MaterialId.RockGranite, world.GetVoxel(placeX, placeY, placeZ).Material);
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_RadialShockwave_PulverizesSolidGeometryIntoCraters()
+    {
+        var world = new VoxelWorld();
+        int cx = 50, cy = 50, cz = 50;
+
+        // Populate 10x10x10 block of solid granite
+        for (int dz = -5; dz <= 5; dz++)
+        for (int dy = -5; dy <= 5; dy++)
+        for (int dx = -5; dx <= 5; dx++)
+        {
+            world.SetVoxel(cx + dx, cy + dy, cz + dz, Voxel.CreateSolid(MaterialId.RockGranite, 295));
+        }
+
+        // Cast 18.0 MPa shockwave with 4m radius (Baseline Granite Yield is 4.8 MPa)
+        var shockwave = SpellTensorDescriptor.CreateDefaultRadialConcussiveShockwave();
+        shockwave.AreaOfEffectRadiusM = 4.0f;
+
+        var result = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, cx, cy, cz, cx, cy + 1, cz, in shockwave);
+
+        Assert.True(result.DidMutateVoxel);
+        Assert.Equal(ArcaneVoxelImpactEffect.RadialShockwaveExcavation, result.Effect);
+        Assert.True(result.VoxelsMutatedCount > 10, $"Expected > 10 voxels destroyed, got {result.VoxelsMutatedCount}");
+
+        // Center should now be excavated Air
+        Assert.True(world.GetVoxel(cx, cy, cz).IsAir);
+        Assert.True(world.GetVoxel(cx + 1, cy, cz).IsAir);
+        Assert.True(world.GetVoxel(cx, cy + 1, cz).IsAir);
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_CelestialMeteorShower_BombardsTerrainCarvingMultipleCraters()
+    {
+        var world = new VoxelWorld();
+        int cx = 100, cy = 40, cz = 100;
+
+        // Populate terrain surface from Y=35 to Y=40 with SoilSilt and Sandstone
+        for (int dz = -15; dz <= 15; dz++)
+        for (int dy = -5; dy <= 0; dy++)
+        for (int dx = -15; dx <= 15; dx++)
+        {
+            world.SetVoxel(cx + dx, cy + dy, cz + dz, Voxel.CreateSolid(MaterialId.SoilSilt, 295));
+        }
+
+        var meteorShower = SpellTensorDescriptor.CreateDefaultCelestialMeteorShower();
+        meteorShower.CascadeCount = 5;
+        meteorShower.AreaOfEffectRadiusM = 10.0f;
+
+        var result = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, cx, cy, cz, cx, cy + 1, cz, in meteorShower);
+
+        Assert.True(result.DidMutateVoxel);
+        Assert.Equal(ArcaneVoxelImpactEffect.CelestialMeteorCrater, result.Effect);
+        Assert.True(result.VoxelsMutatedCount > 20, $"Expected > 20 voxels mutated, got {result.VoxelsMutatedCount}");
+    }
+
+    [Fact]
+    public void DynamicArcaneVoxelImpactEngine_VoidSingularity_AnnihilatesGeometryIntoVacuum()
+    {
+        var world = new VoxelWorld();
+        int cx = 70, cy = 70, cz = 70;
+
+        // Populate sphere of basalt
+        for (int dz = -3; dz <= 3; dz++)
+        for (int dy = -3; dy <= 3; dy++)
+        for (int dx = -3; dx <= 3; dx++)
+        {
+            world.SetVoxel(cx + dx, cy + dy, cz + dz, Voxel.CreateSolid(MaterialId.RockBasalt, 350));
+        }
+
+        var voidSingularity = SpellTensorDescriptor.CreateDefaultVoidSingularity();
+        voidSingularity.AreaOfEffectRadiusM = 3.0f;
+
+        var result = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(world, cx, cy, cz, cx, cy + 1, cz, in voidSingularity);
+
+        Assert.True(result.DidMutateVoxel);
+        Assert.Equal(ArcaneVoxelImpactEffect.VoidSingularityImplosion, result.Effect);
+        Assert.True(world.GetVoxel(cx, cy, cz).IsAir);
     }
 }
