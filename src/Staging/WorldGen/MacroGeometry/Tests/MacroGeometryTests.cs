@@ -399,4 +399,108 @@ public class MacroGeometryTests
         Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.False(float.IsNaN(acc));
     }
+
+    [Fact]
+    public void LithologyTalus_CaprockStratigraphy_SolvesImpermeableRoofAndPorousSubstratum()
+    {
+        var solver = new LithologyTalusSolver();
+
+        // 1. High Alpine Summit (150m elevation, continentalness 0.85) -> Basalt Caprock
+        LithologyProfile summit = solver.SolveColumnLithology(
+            surfaceElevation: 150.0f,
+            slopeAngleDegrees: 25.0f,
+            continentalness: 0.85f,
+            erosion: 0.0f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 1.0f);
+
+        Assert.Equal(MaterialId.RockBasalt, summit.CaprockMaterial);
+        Assert.Equal(MaterialId.RockQuartzite, summit.SubCaprockMaterial);
+        Assert.True(summit.IsCaprockImpermeable, "Alpine basalt caprock must be impermeable");
+        Assert.True(summit.CaprockThickness >= 6.0f, "Caprock thickness must be >= 6.0m");
+
+        // 2. Highland Plateau / Mesa (85m elevation, continentalness 0.55) -> Basalt over Sandstone
+        LithologyProfile mesa = solver.SolveColumnLithology(
+            surfaceElevation: 85.0f,
+            slopeAngleDegrees: 15.0f,
+            continentalness: 0.55f,
+            erosion: -0.1f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 5.0f);
+
+        Assert.Equal(MaterialId.RockBasalt, mesa.CaprockMaterial);
+        Assert.Equal(MaterialId.RockSandstone, mesa.SubCaprockMaterial);
+        Assert.True(mesa.IsCaprockImpermeable, "Mesa caprock must be impermeable to support hydrostatic siphon burrows");
+
+        // 3. Lowland Valley (50m elevation) -> Limestone over Shale
+        LithologyProfile lowland = solver.SolveColumnLithology(
+            surfaceElevation: 50.0f,
+            slopeAngleDegrees: 10.0f,
+            continentalness: 0.2f,
+            erosion: 0.3f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 40.0f);
+
+        Assert.Equal(MaterialId.RockLimestone, lowland.CaprockMaterial);
+        Assert.Equal(MaterialId.RockShale, lowland.SubCaprockMaterial);
+        Assert.False(lowland.IsCaprockImpermeable, "Lowland sedimentary strata should be porous");
+    }
+
+    [Fact]
+    public void LithologyTalus_StratumMaterialResolution_PreservesDepthZonation()
+    {
+        var solver = new LithologyTalusSolver();
+        // 35-degree talus scree slope ensures SoilDepth, TalusScreeDepth, Caprock, and SubCaprock all exist
+        LithologyProfile profile = solver.SolveColumnLithology(
+            surfaceElevation: 90.0f,
+            slopeAngleDegrees: 35.0f,
+            continentalness: 0.6f,
+            erosion: 0.0f,
+            isRiver: false,
+            isLake: false,
+            accumulatedFlow: 2.0f);
+
+        // Soil Depth ~ 0.2m, Talus ~ 4.5m, Caprock ~ 8.0m, SubCaprock ~ 24.0m
+        float dSoil = profile.SoilDepth * 0.5f;
+        float dTalus = profile.SoilDepth + profile.TalusScreeDepth * 0.5f;
+        float dCaprock = profile.SoilDepth + profile.TalusScreeDepth + profile.CaprockThickness * 0.5f;
+        float dSubCaprock = profile.SoilDepth + profile.TalusScreeDepth + profile.CaprockThickness + profile.SubCaprockThickness * 0.5f;
+        float dBasement = profile.SoilDepth + profile.TalusScreeDepth + profile.CaprockThickness + profile.SubCaprockThickness + 15.0f;
+
+        Assert.Equal(profile.SurfaceMaterial, LithologyTalusSolver.ResolveStratumMaterial(in profile, dSoil, 90f - dSoil));
+        Assert.Equal(MaterialId.SoilSand, LithologyTalusSolver.ResolveStratumMaterial(in profile, dTalus, 90f - dTalus));
+        Assert.Equal(profile.CaprockMaterial, LithologyTalusSolver.ResolveStratumMaterial(in profile, dCaprock, 90f - dCaprock));
+        Assert.Equal(profile.SubCaprockMaterial, LithologyTalusSolver.ResolveStratumMaterial(in profile, dSubCaprock, 90f - dSubCaprock));
+        Assert.Equal(profile.BasementMaterial, LithologyTalusSolver.ResolveStratumMaterial(in profile, dBasement, 90f - dBasement));
+    }
+
+    [Fact]
+    public void LithologyTalus_SteadyStateStratumResolution_ZeroByteGcAlloc()
+    {
+        var solver = new LithologyTalusSolver();
+        LithologyProfile profile = solver.SolveColumnLithology(80.0f, 15.0f, 0.5f, 0.0f, false, false, 5.0f);
+
+        // Warm up JIT
+        for (int i = 0; i < 100; i++)
+        {
+            _ = LithologyTalusSolver.ResolveStratumMaterial(in profile, (i % 50), 80f - (i % 50));
+        }
+
+        GC.Collect();
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        long sum = 0;
+        for (int i = 0; i < 10_000; i++)
+        {
+            MaterialId mat = LithologyTalusSolver.ResolveStratumMaterial(in profile, (i % 60), 80f - (i % 60));
+            sum += (int)mat;
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, afterAlloc - beforeAlloc);
+        Assert.True(sum > 0, "Sum must be positive");
+    }
 }

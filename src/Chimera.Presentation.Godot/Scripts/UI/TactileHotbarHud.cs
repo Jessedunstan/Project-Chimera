@@ -65,6 +65,7 @@ public partial class TactileHotbarHud : Control
     public int ActiveSlotNumber => _activeSlotIndex + 1;
     public bool IsActiveSlotTier2 => _slotTier[_activeSlotIndex];
     public HotbarItem ActiveItem => _slotTier[_activeSlotIndex] ? _secondaryItems[_activeSlotIndex] : _primaryItems[_activeSlotIndex];
+    public HotbarItem GetSlotItem(int index) => (index >= 0 && index < SlotCount) ? (_slotTier[index] ? _secondaryItems[index] : _primaryItems[index]) : _primaryItems[0];
 
     public override void _Ready()
     {

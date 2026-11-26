@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
@@ -6,18 +6,25 @@ using Chimera.Core.Voxels;
 namespace Chimera.Core.WorldGen.MacroGeometry;
 
 /// <summary>
-/// Unmanaged classification of lithology and sediment layer properties at a column.
+/// Unmanaged classification of lithology, caprock stratigraphy, and sediment layer properties at a column.
 /// Pack = 1, 0 heap allocations.
+/// Fully coupled to authentic Dwarf Fortress geological strata and continuous yield tensors.
 /// </summary>
 public readonly struct LithologyProfile
 {
-    public readonly MaterialId BedrockMaterial; // Underlying geological stratum (Granite, Basalt, Sandstone, etc.)
-    public readonly MaterialId SurfaceMaterial; // Top mantle (SoilLoam, SoilSilt, Sand, Scree, etc.)
-    public readonly float SlopeAngleDegrees;    // Surface slope angle theta in [0, 90] degrees
-    public readonly float SoilDepth;            // Thickness of regolith/alluvial soil mantle in meters
-    public readonly float TalusScreeDepth;      // Thickness of broken rock talus apron in meters
-    public readonly float Moisture;             // Surface moisture slider [0.0, 1.0]
-    public readonly float GravelFraction;       // Coarse rock fragment ratio [0.0, 1.0]
+    public readonly MaterialId BedrockMaterial;    // Primary bedrock material (backward compatible alias for Caprock)
+    public readonly MaterialId CaprockMaterial;    // Impermeable resistant capstone (Granite, Basalt, Quartzite)
+    public readonly MaterialId SubCaprockMaterial; // Permeable softer sedimentary layer (Sandstone, Limestone, Shale)
+    public readonly MaterialId BasementMaterial;   // Deep crystalline plutonic foundation (Granite, Gabbro, Basalt)
+    public readonly MaterialId SurfaceMaterial;    // Top mantle (SoilLoam, SoilSilt, Sand, Scree, etc.)
+    public readonly float SlopeAngleDegrees;       // Surface slope angle theta in [0, 90] degrees
+    public readonly float SoilDepth;               // Thickness of regolith/alluvial soil mantle in meters
+    public readonly float TalusScreeDepth;         // Thickness of broken rock talus apron in meters
+    public readonly float CaprockThickness;        // Thickness of impermeable caprock layer in meters
+    public readonly float SubCaprockThickness;     // Thickness of softer sedimentary strata in meters
+    public readonly float Moisture;                // Surface moisture slider [0.0, 1.0]
+    public readonly float GravelFraction;          // Coarse rock fragment ratio [0.0, 1.0]
+    public readonly bool IsCaprockImpermeable;      // True for crystalline caprock (guarantees siphon air-pocket seal)
 
     public LithologyProfile(
         MaterialId bedrockMaterial,
@@ -27,20 +34,58 @@ public readonly struct LithologyProfile
         float talusScreeDepth,
         float moisture,
         float gravelFraction)
+        : this(
+            bedrockMaterial: bedrockMaterial,
+            caprockMaterial: bedrockMaterial,
+            subCaprockMaterial: (bedrockMaterial == MaterialId.RockBasalt || bedrockMaterial == MaterialId.RockGranite) ? MaterialId.RockSandstone : MaterialId.RockShale,
+            basementMaterial: MaterialId.RockGranite,
+            surfaceMaterial: surfaceMaterial,
+            slopeAngleDegrees: slopeAngleDegrees,
+            soilDepth: soilDepth,
+            talusScreeDepth: talusScreeDepth,
+            caprockThickness: 8.0f,
+            subCaprockThickness: 24.0f,
+            moisture: moisture,
+            gravelFraction: gravelFraction,
+            isCaprockImpermeable: bedrockMaterial == MaterialId.RockGranite || bedrockMaterial == MaterialId.RockBasalt || bedrockMaterial == MaterialId.RockQuartzite)
+    {
+    }
+
+    public LithologyProfile(
+        MaterialId bedrockMaterial,
+        MaterialId caprockMaterial,
+        MaterialId subCaprockMaterial,
+        MaterialId basementMaterial,
+        MaterialId surfaceMaterial,
+        float slopeAngleDegrees,
+        float soilDepth,
+        float talusScreeDepth,
+        float caprockThickness,
+        float subCaprockThickness,
+        float moisture,
+        float gravelFraction,
+        bool isCaprockImpermeable)
     {
         BedrockMaterial = bedrockMaterial;
+        CaprockMaterial = caprockMaterial;
+        SubCaprockMaterial = subCaprockMaterial;
+        BasementMaterial = basementMaterial;
         SurfaceMaterial = surfaceMaterial;
         SlopeAngleDegrees = slopeAngleDegrees;
         SoilDepth = soilDepth;
         TalusScreeDepth = talusScreeDepth;
+        CaprockThickness = caprockThickness;
+        SubCaprockThickness = subCaprockThickness;
         Moisture = moisture;
         GravelFraction = gravelFraction;
+        IsCaprockImpermeable = isCaprockImpermeable;
     }
 }
 
 /// <summary>
 /// Geological Slope Transport & Lithology Talus Solver.
 /// Evaluates:
+/// - Impermeable Solid Caprock Stratigraphy (Granite / Basalt / Quartzite over Sandstone / Limestone / Shale).
 /// - Angle of Repose theta_repose for hard rocks, sedimentary strata, talus scree, and alluvial soils.
 /// - Slope-driven regolith transport: steep rock degradation rolling into gravel scree aprons at cliff feet.
 /// - Fluvial alluvium deposition near active river corridors and lake basins.
@@ -71,8 +116,43 @@ public sealed class LithologyTalusSolver
     }
 
     /// <summary>
-    /// Solves lithology profile for a terrain column.
-    /// 0 heap allocations, fully deterministic.
+    /// Resolves the specific geological material stratum at a given depth below surface and world elevation.
+    /// Follows Law I (Zero-allocation pure C#), Law IV (Authentic MaterialId), and Law XI (Impermeable Capstone Siphon Seal).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static MaterialId ResolveStratumMaterial(in LithologyProfile lith, float depthBelowSurface, float worldY)
+    {
+        if (depthBelowSurface <= lith.SoilDepth)
+        {
+            return lith.SurfaceMaterial;
+        }
+
+        if (depthBelowSurface <= lith.SoilDepth + lith.TalusScreeDepth)
+        {
+            return MaterialId.SoilSand;
+        }
+
+        float rockDepth = depthBelowSurface - (lith.SoilDepth + lith.TalusScreeDepth);
+
+        // 1. Caprock Stratum (Impermeable Crystalline Roof)
+        if (rockDepth <= lith.CaprockThickness)
+        {
+            return lith.CaprockMaterial;
+        }
+
+        // 2. Sub-Caprock Sedimentary Formation (Differential Weathering Horizon)
+        if (rockDepth <= lith.CaprockThickness + lith.SubCaprockThickness)
+        {
+            return lith.SubCaprockMaterial;
+        }
+
+        // 3. Deep Plutonic Basement Rock (Granite / Gabbro / Basalt)
+        return lith.BasementMaterial;
+    }
+
+    /// <summary>
+    /// Solves lithology profile and caprock stratigraphy for a terrain column.
+    /// 0 heap allocations, fully deterministic across discrete microticks.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public LithologyProfile SolveColumnLithology(
@@ -84,22 +164,43 @@ public sealed class LithologyTalusSolver
         bool isLake,
         float accumulatedFlow)
     {
-        // 1. Bedrock determination by altitude and continental province
-        MaterialId bedrock;
+        // 1. Stratigraphic Bedrock Determination by Altitude and Continental Province
+        MaterialId caprock;
+        MaterialId subCaprock;
+        MaterialId basement = MaterialId.RockGranite;
+        float caprockThickness;
+        float subCaprockThickness;
+        bool isImpermeable;
+
         if (surfaceElevation > 120.0f || continentalness > 0.70f)
         {
-            // High alpine massif summit: Massive Granite or Basalt spires
-            bedrock = (surfaceElevation > 145.0f) ? MaterialId.RockBasalt : MaterialId.RockGranite;
+            // High Alpine Massif Summit: Impermeable massive Basalt or Granite capstone over Quartzite
+            caprock = (surfaceElevation > 145.0f) ? MaterialId.RockBasalt : MaterialId.RockGranite;
+            subCaprock = MaterialId.RockQuartzite;
+            basement = MaterialId.RockGranite;
+            caprockThickness = Math.Clamp(12.0f - erosion * 4.0f, 6.0f, 16.0f);
+            subCaprockThickness = 28.0f;
+            isImpermeable = true;
         }
         else if (surfaceElevation > 65.0f)
         {
-            // Highland plateaus & canyon strata: Sandstone or Limestone
-            bedrock = (erosion < 0.0f) ? MaterialId.RockSandstone : MaterialId.RockLimestone;
+            // Highland Plateaus, Mesas & Canyons: Hard Basalt/Granite Caprock over Soft Sandstone/Limestone
+            caprock = (continentalness > 0.45f) ? MaterialId.RockBasalt : MaterialId.RockGranite;
+            subCaprock = (erosion < 0.0f) ? MaterialId.RockSandstone : MaterialId.RockLimestone;
+            basement = MaterialId.RockGranite;
+            caprockThickness = Math.Clamp(8.0f - erosion * 3.0f, 4.0f, 12.0f);
+            subCaprockThickness = 24.0f;
+            isImpermeable = true;
         }
         else
         {
-            // Lowlands and valleys: Sedimentary Shale / Mudstone
-            bedrock = MaterialId.RockShale;
+            // Lowlands, River Valleys & Coastal Basins: Sedimentary Limestone/Sandstone over Shale
+            caprock = (erosion < 0.2f) ? MaterialId.RockSandstone : MaterialId.RockLimestone;
+            subCaprock = MaterialId.RockShale;
+            basement = MaterialId.RockGranite;
+            caprockThickness = 5.0f;
+            subCaprockThickness = 18.0f;
+            isImpermeable = false; // Porous sedimentary cap
         }
 
         // 2. Slope Transport & Regolith/Talus Deposition
@@ -129,8 +230,8 @@ public sealed class LithologyTalusSolver
         }
         else if (slopeAngleDegrees > 65.0f)
         {
-            // Sheer cliff face: Bare exposed bedrock, zero soil retention
-            surfaceMat = bedrock;
+            // Sheer cliff face: Bare exposed caprock bedrock, zero soil retention
+            surfaceMat = caprock;
             soilDepth = 0.0f;
             talusDepth = 0.0f;
             gravelFraction = 0.90f;
@@ -139,7 +240,7 @@ public sealed class LithologyTalusSolver
         else if (slopeAngleDegrees > ReposeTalusScreeMin && slopeAngleDegrees <= 65.0f)
         {
             // Talus slope / scree apron: Coarse angular gravel accumulated from cliff weathering
-            surfaceMat = MaterialId.SoilSand; // Sandy gravel matrix
+            surfaceMat = MaterialId.SoilSand;
             soilDepth = 0.2f;
             talusDepth = Math.Clamp((65.0f - slopeAngleDegrees) * 0.15f, 0.5f, 3.5f);
             gravelFraction = 0.75f;
@@ -165,12 +266,19 @@ public sealed class LithologyTalusSolver
         }
 
         return new LithologyProfile(
-            bedrock,
-            surfaceMat,
-            slopeAngleDegrees,
-            soilDepth,
-            talusDepth,
-            moisture,
-            gravelFraction);
+            bedrockMaterial: caprock,
+            caprockMaterial: caprock,
+            subCaprockMaterial: subCaprock,
+            basementMaterial: basement,
+            surfaceMaterial: surfaceMat,
+            slopeAngleDegrees: slopeAngleDegrees,
+            soilDepth: soilDepth,
+            talusScreeDepth: talusDepth,
+            caprockThickness: caprockThickness,
+            subCaprockThickness: subCaprockThickness,
+            moisture: moisture,
+            gravelFraction: gravelFraction,
+            isCaprockImpermeable: isImpermeable);
     }
 }
+

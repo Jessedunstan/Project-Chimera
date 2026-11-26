@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
@@ -125,13 +125,12 @@ public sealed class MacroGeometryVolumeGenerator
             // Inside solid ground: determine material layer
             float depthBelowSurface = finalSurfaceY - worldY;
 
-            MaterialId chosenMat;
+            MaterialId chosenMat = LithologyTalusSolver.ResolveStratumMaterial(in lith, depthBelowSurface, worldY);
             VoxelSliderVector sliders;
 
             if (depthBelowSurface <= lith.SoilDepth)
             {
                 // Surface regolith / alluvium mantle
-                chosenMat = lith.SurfaceMaterial;
                 float turf = (worldY >= finalSurfaceY - 1.0f && !isLake && !isRiver && slopeAngle < 40.0f) ? 0.85f : 0.0f;
                 sliders = new VoxelSliderVector(
                     moisture01: lith.Moisture,
@@ -141,7 +140,6 @@ public sealed class MacroGeometryVolumeGenerator
             else if (depthBelowSurface <= lith.SoilDepth + lith.TalusScreeDepth)
             {
                 // Talus scree gravel apron
-                chosenMat = MaterialId.SoilSand;
                 sliders = new VoxelSliderVector(
                     moisture01: lith.Moisture * 0.5f,
                     floraGrowth01: 0.0f,
@@ -149,9 +147,11 @@ public sealed class MacroGeometryVolumeGenerator
             }
             else
             {
-                // Deep competent bedrock
-                chosenMat = lith.BedrockMaterial;
-                sliders = new VoxelSliderVector(0.05f, 0.0f, 0.95f);
+                // Competent bedrock stratum (Caprock, Sub-caprock, or Basement)
+                float rockMoisture = (lith.IsCaprockImpermeable && depthBelowSurface <= lith.SoilDepth + lith.TalusScreeDepth + lith.CaprockThickness)
+                    ? 0.01f  // Impermeable capstone stays dry inside (siphon air pocket)
+                    : 0.15f; // Sedimentary sandstone / porous layers hold moisture
+                sliders = new VoxelSliderVector(rockMoisture, 0.0f, 0.95f);
             }
 
             return Voxel.CreateSolid(chosenMat, sliders: sliders);
@@ -237,7 +237,18 @@ public sealed class MacroGeometryVolumeGenerator
         if (distFromSurface > 40.0f) return 10.0f;
 
         // Sample 3D density for natural overhangs & cavern hollows modulated by river incision
-        return _noiseEngine.Sample3DDensity(worldX, worldY, worldZ, in macro) - (baseSurfaceY - effectiveSurfaceY);
+        float density = _noiseEngine.Sample3DDensity(worldX, worldY, worldZ, in macro) - (baseSurfaceY - effectiveSurfaceY);
+
+        // Differential erosion: Softer sub-caprock sandstone/shale erodes slightly faster under exposed cliff edges
+        // creating authentic natural overhangs and rock shelters beneath competent caprock
+        float depth = effectiveSurfaceY - worldY;
+        if (depth > 6.0f && depth < 28.0f && macro.Erosion > -0.2f)
+        {
+            float subCaprockRecession = MathF.Sin((depth - 6.0f) / 22.0f * MathF.PI) * 0.35f * MathF.Max(0.0f, macro.Erosion);
+            density -= subCaprockRecession;
+        }
+
+        return density;
     }
 
     // ---- NODE_KARST_CHASMS: seed-derived vertical sinkhole shafts ----

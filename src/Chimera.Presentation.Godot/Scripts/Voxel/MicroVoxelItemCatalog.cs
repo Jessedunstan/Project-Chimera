@@ -186,6 +186,7 @@ public static class MicroVoxelItemCatalog
         "limestone_block" => SimItemArchetypeId.LimestoneVoxelBlock,
         "adamantine_wafer" => SimItemArchetypeId.AdamantineWafer,
         "spore_gas_mask" => SimItemArchetypeId.SporeFilterGasMask,
+        "runic_spring_bucket" => SimItemArchetypeId.RunicSpringBucket,
         _ => SimItemArchetypeId.None
     };
 
@@ -530,9 +531,17 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition(
             "water_bucket", "Iron Banded Water Bucket", ItemCategory.Utility, MaterialId.MetalIron,
             2.20f, 0.00f, 180.0f, 1800f,
-            "Heavy wooden bucket with forged iron hoops. Transports 1000L pressurized fluid.",
+            "Heavy wooden bucket with forged iron hoops. Transports 12L finite fluid.",
             BuildWaterBucket,
-            "MC / DF", "Transports pressurized water or silt mud to fill reservoir tanks."
+            "MC / DF", "Transports finite 12L water or silt mud to fill reservoir tanks."
+        ));
+
+        Register(new ItemDefinition(
+            "runic_spring_bucket", "Runic Spring Bucket", ItemCategory.Utility, MaterialId.MetalSteel,
+            3.80f, 0.00f, 220.0f, 5400f,
+            "Steel bucket inscribed with Rune of Endless Spring. Siphons atmospheric moisture into fresh water via mana.",
+            BuildWaterBucket,
+            "DF / Arcane", "Endless spring transducer for deep cavern expeditions without surface water sources."
         ));
 
         Register(new ItemDefinition(
