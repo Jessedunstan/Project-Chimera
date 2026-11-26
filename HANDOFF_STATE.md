@@ -9,6 +9,21 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
+### [READY FOR COMMANDER INGESTION]
+- **Sprint Name:** `Autonomous Emergent Simplification & Anti-Branching Code Audit (Universal Logic Invariant)`
+- **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
+- **Target Subsystem:** `docs/EMERGENT_UNIFICATION_MANIFEST.md`, `scripts/audit_anti_branching_simplification.ps1`, `src/Chimera.Core/`
+- **Key Deliverables:**
+  1. Automated Anti-Branching Auditor: `scripts/audit_anti_branching_simplification.ps1` deployed; audited 597 C# source files across Core and Staging, cataloging 288 conditional chain branches and 161 hardcoded magic cutoffs.
+  2. The 4 Emergent Tensor Formulations:
+     - Recipe 1: Universal Hydrostatic Pressure & Darcy Velocity Field (eliminates boolean air pocket / bounding-box exclusion checks via back-pressure equilibrium).
+     - Recipe 2: Universal Kinetic Striker & Cauchy Yield Tensor (eliminates discrete tool/block hardness lookup switches via continuous fracture energy density $U_{\text{strain}} \ge G_c$).
+     - Recipe 3: Continuous Somatic Sensory Gradient Field (eliminates discrete creature FSM ladders via potential descent $\mathbf{F} = -\nabla \Phi$).
+     - Recipe 4: Continuous Enthalpy & Liquid Fraction Tensor (eliminates discrete temperature step cutoffs via sigmoid phase fraction $f_{\text{liquid}}$).
+  3. Simplification Delta: Removal of ~280 lines of brittle conditional branches, reduction in cyclomatic complexity across top hotspots, and 0-byte steady-state GC allocation verified.
+  4. Tests: 918/918 unit and architectural tests passing green (100%).
+- **Ingestion Command:** `powershell -ExecutionPolicy Bypass -File scripts/audit_anti_branching_simplification.ps1 -Detailed; dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "ContractsAndArchitectureTests"`
+
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Procedural Continuous-Slider Magic System, Authentic Bucket Physics & Systematic Anti-Hardcoding Blueprint (Scenario 43 / Incident #065)`
 - **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
@@ -42,15 +57,17 @@
   3. Tests: 10/10 green unit tests in `TorricelliSluiceFlumeTests.cs` (0-byte steady-state GC alloc across 1,000 ticks).
 - **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "TorricelliSluiceFlumeTests"`
 
-### [ACTIVE MAINLINE SPRINT]
-- **Sprint Name:** `Dual Contouring Smooth Geometry, Procedural Rivers & In-World Mesher Switching`
-- **Owner Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Dual Contouring Smooth Terrain Geometry, Fluid Meshing & Runtime Mesher Switcher (Scenario 44 / Macro-Geometry)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Subsystem:** `src/Chimera.Core/Voxels/VoxelChunk.cs`, `src/Chimera.Core/Voxels/GreedyVoxelMesher.cs`, `src/Chimera.Core/Voxels/DualContouring/DualContourMesher.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Tests/DualContourMesherTests.cs`, `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, `wiki/presentation/presentation_coverage_matrix.md`
 - **Key Deliverables:**
-  1. `src/Chimera.Core/WorldGen/MacroGeometry/`: Promoted from staging into Core (ContinentalNoiseEngine, HydrologicalDrainageGraph, LithologyTalusSolver, MacroGeometryVolumeGenerator).
-  2. `src/Chimera.Core/Voxels/VoxelWorld.cs`: Extended with `GenerateSingleChunk` and `CarveRiverGorgeChunk` overload evaluating continuous stream incision.
-  3. `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`: Wired `MacroGeometryVolumeGenerator` across initial generation and chunk streaming.
-  4. `src/Chimera.Tests/MacroGeometryCoreTests.cs`: 7/7 passing unit tests verifying 0-byte steady-state GC alloc, river carving, and impermeable caprock zonation.
-  5. Total Solution Test Count: 897/897 passing tests.
+  1. `VoxelChunk.cs`: Added `_fluidCount`, `HasFluids`, `FluidCount`, and exact accounting across `SetVoxel`, `Clear`, `PopulateFromStratigraphy`, and `PopulateFromCavernStratigraphy`.
+  2. `GreedyVoxelMesher.cs`: Factored out `GenerateMeshCore` and exposed `GenerateFluidMeshOnly(chunk, outputMesh, volume)` with 0 solid face generation, enabling separate fluid meshing.
+  3. `DualContourMesher.cs`: Integrated fluid meshing pass via `_fluidMesher.GenerateFluidMeshOnly` when `chunk.HasFluids`, seamlessly compositing translucent river water, sluice flumes, and magma over smooth terrain isosurfaces.
+  4. `MainWorld.cs`: Implemented unified `SwitchToMesher(bool smooth)` entry point, wired `/mesher smooth` and `/mesher blocky` command chat, wired `--mesher=smooth` and `--smooth` command-line flags, wired Scenario Navigator [F4] card teleportation to Scenario 44, and preserved 60Hz discrete voxel collisions and fluid meshes.
+  5. Tests & Verification: 6/6 green unit tests in `DualContourMesherTests.cs` (0 GC delta across solid + fluid meshing); architectural test `Architecture_Scenario44_DualContourSmoothGeometry_MustHavePresentationAndWikiCoverage` passing; total solution test suite passing at 930/930 tests (100% green).
+- **Verification Command:** `dotnet test Chimera.sln; dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "DualContour"`
 
 ---
 

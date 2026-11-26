@@ -122,4 +122,53 @@ public sealed class DualContourMesherTests
         Assert.Single(output);
         Assert.True(output[0].VertexCount > 0);
     }
+
+    [Fact]
+    public void DualContourMesher_WithFluidVoxels_GeneratesBothSmoothSolidAndFluidQuads()
+    {
+        var mesher = new DualContourMesher();
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        var meshData = new ChunkMeshData();
+
+        // 4x4 granite riverbed floor at y=2
+        for (int z = 4; z < 8; z++)
+        {
+            for (int x = 4; x < 8; x++)
+            {
+                chunk.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
+            }
+        }
+
+        // 4x4 water pool at y=3
+        for (int z = 4; z < 8; z++)
+        {
+            for (int x = 4; x < 8; x++)
+            {
+                chunk.SetVoxel(x, 3, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+            }
+        }
+
+        Assert.True(chunk.HasFluids, "Chunk must report HasFluids == true");
+        Assert.Equal(16, chunk.FluidCount);
+
+        mesher.GenerateMesh(chunk, meshData);
+
+        // Verify solid smooth geometry is generated
+        Assert.True(meshData.VertexCount > 0, "Dual Contouring must produce vertices for solid granite riverbed");
+        Assert.True(meshData.IndexCount > 0, "Dual Contouring must produce solid indices");
+
+        // Verify fluid geometry is generated
+        Assert.True(meshData.FluidVertexCount > 0, "Dual Contouring must generate fluid vertices for water pool");
+        Assert.True(meshData.FluidIndexCount > 0, "Dual Contouring must generate fluid indices");
+        Assert.Equal(0, meshData.FluidIndexCount % 6); // Quads must be 6 indices per quad
+
+        // Verify 0 GC steady-state allocation across 20 iterations
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+        {
+            mesher.GenerateMesh(chunk, meshData);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(gcBefore, gcAfter);
+    }
 }

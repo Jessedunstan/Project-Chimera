@@ -2072,4 +2072,42 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario.json")), "Scenario 33 scenario.json must exist");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_minecart_cable_hoist.png")), "Scenario 33 proof screenshot must exist");
     }
+
+    [Fact]
+    public void Architecture_Scenario44_DualContourSmoothGeometry_MustHavePresentationAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify Core unmanaged 40-byte blittable DualContourVertex (Law I)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Voxels.DualContouring.DualContourVertex>());
+        Assert.Equal(40, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Voxels.DualContouring.DualContourVertex>());
+
+        // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("SwitchToMesher", mainWorld);
+        Assert.Contains("DualContourMesher", mainWorld);
+        Assert.Contains("/mesher", mainWorld);
+
+        string modalPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "UI", "ScenarioNavigatorModal.cs");
+        Assert.True(System.IO.File.Exists(modalPath), "ScenarioNavigatorModal.cs must exist");
+        string modal = System.IO.File.ReadAllText(modalPath);
+        Assert.Contains("Dual Contouring Smooth Terrain & Cleavage", modal);
+
+        // 3. Verify Living Wiki Documentation in presentation_coverage_matrix.md
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Dual Contouring Smooth Terrain & Cleavage", matrixContent);
+        Assert.Contains("DualContourMesher.cs", matrixContent);
+
+        // 4. Verify Testing Dossier & Spec
+        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "44_dual_contour_smooth");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 44 README.md must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_spec.json")), "Scenario 44 scenario_spec.json must exist");
+    }
 }

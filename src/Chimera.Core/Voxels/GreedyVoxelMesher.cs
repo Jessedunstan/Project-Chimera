@@ -91,12 +91,40 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     /// </summary>
     public void GenerateMesh(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
+        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: true, meshFluids: true, resetMesh: true);
+    }
+
+    /// <summary>
+    /// Generates greedy-meshed fluid geometry ONLY for the target chunk without resetting solid mesh buffers.
+    /// Used by Dual Contouring to composite translucent fluids over smooth terrain isosurfaces.
+    /// </summary>
+    public void GenerateFluidMeshOnly(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
+    {
+        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: false, meshFluids: true, resetMesh: false);
+    }
+
+    private void GenerateMeshCore(
+        VoxelChunk chunk,
+        ChunkMeshData outputMesh,
+        IVoxelVolume? volume,
+        bool meshSolids,
+        bool meshFluids,
+        bool resetMesh)
+    {
         ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(outputMesh);
 
-        outputMesh.Reset(chunk.Coord);
+        if (resetMesh)
+        {
+            outputMesh.Reset(chunk.Coord);
+        }
 
         if (chunk.IsEmpty)
+        {
+            return;
+        }
+
+        if (!meshSolids && !chunk.HasFluids)
         {
             return;
         }
@@ -145,9 +173,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         }
                         else if (fluidA && !solidB)
                         {
-                            // Fluid A adjacent to Air -> Render Fluid face on A pointing in +d
-                            // voxelA is at q. Only emit if voxelA is inside this chunk (q >= 0).
-                            if (q < 0)
+                            if (!meshFluids || q < 0)
                             {
                                 _mask[maskIndex++] = default;
                             }
@@ -173,9 +199,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         }
                         else if (fluidB && !solidA)
                         {
-                            // Air adjacent to Fluid B -> Render Fluid face on B pointing in -d
-                            // voxelB is at q+1. Only emit if voxelB is inside this chunk (q < dimD - 1).
-                            if (q >= dimD - 1)
+                            if (!meshFluids || q >= dimD - 1)
                             {
                                 _mask[maskIndex++] = default;
                             }
@@ -199,6 +223,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                     fluidDepth: depth
                                 );
                             }
+                        }
+                        else if (!meshSolids)
+                        {
+                            _mask[maskIndex++] = default;
                         }
                         else if (solidA == solidB)
                         {

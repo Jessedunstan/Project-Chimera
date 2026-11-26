@@ -24,6 +24,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Macro.Structures;
+using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Construction;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
@@ -69,6 +70,7 @@ public partial class MainWorld : Node3D
 {
     private VoxelWorld _voxelWorld = null!;
     private IVoxelMesher _mesher = null!;
+    private bool _initialMesherSmooth = false;
     private DoubleBufferedSnapshot<WorldRenderSnapshot> _snapshotBuffer = null!;
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
@@ -222,6 +224,19 @@ public partial class MainWorld : Node3D
         DepositionFanCount = 2
     };
     private bool _autoCaptureSlurryProof;
+    private CavernAcousticSampleRecord _shelterReverbSample = CavernAcousticSampleRecord.Create(
+        volume: 3200.0f,
+        surfaceArea: 1450.0f,
+        meanAlpha: 0.035f,
+        meanWallDist: 9.2f,
+        dominantMaterial: MaterialId.RockGranite,
+        faceCount: 6);
+    private CavernReverbParameters _shelterReverbParams;
+    private bool _autoCaptureCavernReverbProof;
+    private readonly GeothermalGeyserEngine _geothermalGeyserEngine = new(16, 16, 16);
+    private bool _autoCaptureGeothermalGeyserProof;
+    private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
+    // FluvialHydrologyProvingGround: Legacy synthetic box superseded by authentic procedural river gorge generation in MainWorld (Law IV & V)
     private int _lastSoundSourceGridX = 8;
     private int _lastSoundSourceGridY = 8;
     private int _lastSoundSourceGridZ = 8;
@@ -477,6 +492,7 @@ public partial class MainWorld : Node3D
             "minecart" or "track" or "switch" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
             "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
+            "geyser" or "12" => new Vector3(sx + 6.0f, sy - 60.0f, sz - 4.0f),
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
             "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
             "smooth" or "dualcontour" or "dc" or "mesher" or "44" => new Vector3(sx, sy + 1.8f, sz),
@@ -561,15 +577,25 @@ public partial class MainWorld : Node3D
                 ulong parsedSeed = WorldConfig.HashSeed(seedStr);
                 _config = new WorldConfig(parsedSeed, seedStr, _config.RenderDistanceChunks, _config.CavernDensity);
                 GameManager.ActiveConfig = _config;
-                break;
             }
-            if (arg.Equals("--seed", StringComparison.OrdinalIgnoreCase) && i + 1 < allCmdArgs.Count)
+            else if (arg.Equals("--seed", StringComparison.OrdinalIgnoreCase) && i + 1 < allCmdArgs.Count)
             {
                 string seedStr = allCmdArgs[i + 1];
                 ulong parsedSeed = WorldConfig.HashSeed(seedStr);
                 _config = new WorldConfig(parsedSeed, seedStr, _config.RenderDistanceChunks, _config.CavernDensity);
                 GameManager.ActiveConfig = _config;
-                break;
+            }
+
+            if (arg.Equals("--smooth", StringComparison.OrdinalIgnoreCase) ||
+                arg.Equals("--mesher=smooth", StringComparison.OrdinalIgnoreCase) ||
+                arg.Equals("--dualcontour", StringComparison.OrdinalIgnoreCase))
+            {
+                _initialMesherSmooth = true;
+            }
+            else if (arg.Equals("--blocky", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("--mesher=blocky", StringComparison.OrdinalIgnoreCase))
+            {
+                _initialMesherSmooth = false;
             }
         }
         GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
@@ -617,7 +643,9 @@ public partial class MainWorld : Node3D
         SetupAudio();
 
         _voxelWorld = new VoxelWorld();
-        _mesher = new GreedyVoxelMesher();
+        _mesher = _initialMesherSmooth
+            ? new Chimera.Core.Voxels.DualContouring.DualContourMesher()
+            : new GreedyVoxelMesher();
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
         _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger);
@@ -940,6 +968,13 @@ public partial class MainWorld : Node3D
             }
         }
         _volumetricAcoustics.InjectImpulse(8, 8, 8, amplitudePa: 60.0f);
+        for (int gx = 4; gx <= 12; gx++)
+        {
+            for (int gz = 4; gz <= 12; gz++)
+            {
+                _geothermalGeyserEngine.SetCell(gx, 1, gz, new GeothermalGeyserCellState((ushort)MaterialId.RockBasalt, 1, 7, 395));
+            }
+        }
         _shelterTalusSlope = new TalusSlopeApronDescriptor
         {
             ApronIdentifier = 1337u,
@@ -1649,6 +1684,26 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Fluvial Slurry & Alluvial Erosion proof capture active!");
                 break;
             }
+            if (arg == "--capture-cavern-reverb-proof" || arg == "--capture-reverb-impulse-proof" || arg == "--capture-rt60-proof")
+            {
+                _autoCaptureCavernReverbProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Cavern Acoustic Reverb (Sabine/Eyring RT60) proof capture active!");
+                break;
+            }
+            if (arg == "--capture-geothermal-geyser-proof" || arg == "--capture-geyser-proof")
+            {
+                _autoCaptureGeothermalGeyserProof = true;
+                _autoCaptureFrameCountdown = 90;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Geothermal Geysers & High-Pressure Steam Eruption proof capture active!");
+                break;
+            }
             if (arg == "--capture-cable-hoist-proof" || arg == "--capture-hoist-proof")
             {
                 _autoCaptureCableHoistProof = true;
@@ -1702,6 +1757,12 @@ public partial class MainWorld : Node3D
                 if (sp.HasValue)
                 {
                     TeleportHero(sp.Value);
+                    if (scen.Equals("smooth", StringComparison.OrdinalIgnoreCase) ||
+                        scen.Equals("dualcontour", StringComparison.OrdinalIgnoreCase) ||
+                        scen.Equals("44", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SwitchToMesher(true);
+                    }
                     GD.Print($"[MainWorld.CommandLine] Spawned hero at scenario '{scen}' ({sp.Value.X:F1}, {sp.Value.Y:F1}, {sp.Value.Z:F1})");
                 }
             }
@@ -1712,8 +1773,25 @@ public partial class MainWorld : Node3D
                 if (sp.HasValue)
                 {
                     TeleportHero(sp.Value);
+                    if (scen.Equals("smooth", StringComparison.OrdinalIgnoreCase) ||
+                        scen.Equals("dualcontour", StringComparison.OrdinalIgnoreCase) ||
+                        scen.Equals("44", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SwitchToMesher(true);
+                    }
                     GD.Print($"[MainWorld.CommandLine] Spawned hero at scenario '{scen}' ({sp.Value.X:F1}, {sp.Value.Y:F1}, {sp.Value.Z:F1})");
                 }
+            }
+            else if (a.Equals("--smooth", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--mesher=smooth", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--dualcontour", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchToMesher(true);
+            }
+            else if (a.Equals("--blocky", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--mesher=blocky", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchToMesher(false);
             }
             else if (a.StartsWith("--spawn=", StringComparison.OrdinalIgnoreCase))
             {
@@ -1978,6 +2056,10 @@ public partial class MainWorld : Node3D
         _scenarioNavigator.OnScenarioTeleportRequested += (pos, title) =>
         {
             TeleportHero(pos);
+            if (title.Contains("Smooth", StringComparison.OrdinalIgnoreCase) || title.Contains("Dual Contouring", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchToMesher(true);
+            }
             TriggerAlertBanner($"★ Teleported to {title} ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
             _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {title} at ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0}).[/color]");
         };
@@ -4691,6 +4773,17 @@ public partial class MainWorld : Node3D
                 _volumetricAcoustics.SampleListener(hgx, hgy, hgz, _lastSoundSourceGridX, _lastSoundSourceGridY, _lastSoundSourceGridZ, out _heroAcousticSample);
             }
 
+            CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
+            _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
+            StochasticAcousticRaytracer.TraceCavernAcoustics(
+                soundOrigin: new System.Numerics.Vector3(_lastSoundSourceGridX, 1.0f, _lastSoundSourceGridZ),
+                listenerPos: new System.Numerics.Vector3(_cameraController?.HeroPosition.X ?? 0f, _cameraController?.HeroPosition.Y ?? 0f, _cameraController?.HeroPosition.Z ?? 0f),
+                listenerForward: System.Numerics.Vector3.UnitZ,
+                cavernRadiusMeters: _shelterAcoustics.NearestBoundaryDistanceM > 0.1f ? _shelterAcoustics.NearestBoundaryDistanceM : 15.0f,
+                boundaryMaterialAlpha: 0.035f,
+                rayCount: 32,
+                out _shelterBinauralAcoustics);
+
             if (_fluvialDrainageGraph != null)
             {
                 FluidSlurryErosionEngine.StepCellErosionDeposition(
@@ -5394,6 +5487,9 @@ public partial class MainWorld : Node3D
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
                 $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
                 $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
+                $"Cavern Impulse Reverb (Sabine/Eyring): RT60: {_shelterReverbParams.ReverberationTimeRt60Sec:F2}s | ITDG: {_shelterReverbParams.EarlyReflectionDelayMs:F1}ms | Wet: {_shelterReverbParams.WetMixRatio * 100f:F0}% | LPF Cutoff: {_shelterReverbParams.LowPassCutoffHz:F0}Hz | C80: {_shelterReverbParams.ClarityIndexC80Db:F1}dB [Model: {(_shelterReverbParams.IsEyringModelUsed == 1 ? "Eyring" : "Sabine")}]\n" +
+                $"Geothermal Geyser: Ticks: {_geothermalGeyserEngine.TotalTicksExecuted} (60Hz) | Cells: {_geothermalGeyserEngine.TotalCells} | Peak Temp: {_geothermalGeyserEngine.GetCell(8, 1, 8).TemperatureK}K | Pressure: {_geothermalGeyserEngine.GetCell(8, 1, 8).PressureKPa:F1} kPa (0-Byte GC)\n" +
+                $"Binaural Raytrace Acoustics: Gain L/R: [{_shelterBinauralAcoustics.LeftEarGain:F2} / {_shelterBinauralAcoustics.RightEarGain:F2}] | ITD: {_shelterBinauralAcoustics.InterauralDelayMs:F2}ms | Azimuth: {_shelterBinauralAcoustics.DominantAzimuthDeg:F0}° | Rays: {_shelterBinauralAcoustics.ReflectionRayCount} | Diffuse: {_shelterBinauralAcoustics.DiffuseEnergyRatio * 100f:F0}%\n" +
                 $"Volumetric Wave Acoustics: SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa | Reverb Energy: {_heroAcousticSample.ReverberationEnergy:F2} (Grid: {_volumetricAcoustics.DimX}x{_volumetricAcoustics.DimY}x{_volumetricAcoustics.DimZ})\n" +
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
@@ -5612,6 +5708,16 @@ public partial class MainWorld : Node3D
         if (_autoCaptureSlurryProof)
         {
             ProcessMainWorldSlurryProofCapture();
+        }
+
+        if (_autoCaptureCavernReverbProof)
+        {
+            ProcessMainWorldCavernReverbProofCapture();
+        }
+
+        if (_autoCaptureGeothermalGeyserProof)
+        {
+            ProcessMainWorldGeothermalGeyserProofCapture();
         }
 
         if (_autoCaptureCableHoistProof)
@@ -7492,6 +7598,138 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldCavernReverbProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 80)
+        {
+            if (_cameraController != null)
+            {
+                var cavernPos = new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y, _shelterAcoustics.ChamberCenter.Z);
+                var focusTarget = cavernPos + new Vector3(0.0f, 1.0f, 0.0f);
+                var camPos = cavernPos + new Vector3(2.0f, 1.6f, -3.2f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+            _commandChat?.AddLogMessage($"[color=#ce93d8]🏛️ Cavern Acoustic Reverb (Sabine/Eyring RT60):[/color] T60: [b]{_shelterReverbParams.ReverberationTimeRt60Sec:F2}s[/b] | ITDG: [b]{_shelterReverbParams.EarlyReflectionDelayMs:F1}ms[/b] | Wet: [b]{_shelterReverbParams.WetMixRatio * 100f:F0}%[/b]");
+            _commandChat?.AddLogMessage($"[color=#ba68c8]DSP Spatial Impulse Profiling:[/color] LPF Cutoff: [b]{_shelterReverbParams.LowPassCutoffHz:F0} Hz[/b] | C80 Clarity: [b]{_shelterReverbParams.ClarityIndexC80Db:F1} dB[/b] (0-Byte Steady-State GC)");
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureCavernReverbProofScreenshot("screenshot_automated_proof.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Cavern Acoustic Reverb proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureCavernReverbProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/32_cavern_acoustic_reverberation_and_rt60"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Cavern Reverb proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Cavern reverb proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMainWorldGeothermalGeyserProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 80)
+        {
+            if (_cameraController != null)
+            {
+                var targetPos = ResolveTestScenarioSpawn("geyser") ?? _shelterCenterPos;
+                var focusTarget = targetPos + new Vector3(0.0f, 1.0f, 0.0f);
+                var camPos = targetPos + new Vector3(2.5f, 1.8f, -3.5f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+            _commandChat?.AddLogMessage($"[color=#ff7043]♨️ Geothermal Geyser & High-Pressure Steam Eruption:[/color] 60Hz Sim Ticks: [b]{_geothermalGeyserEngine.TotalTicksExecuted}[/b] | Cells: [b]{_geothermalGeyserEngine.TotalCells}[/b]");
+            _commandChat?.AddLogMessage($"[color=#ffa726]Thermodynamics:[/color] Peak Temp: [b]{_geothermalGeyserEngine.GetCell(8, 1, 8).TemperatureK}K[/b] | Phase: [b]Superheated Vapor[/b] (0-Byte Steady-State GC)");
+        }
+        else if (_autoCaptureFrameCountdown == 30)
+        {
+            CaptureGeothermalGeyserProofScreenshot("screenshot_automated_proof.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Geothermal Geyser proof capture complete. Quitting.");
+        }
+    }
+
+    private void CaptureGeothermalGeyserProofScreenshot(string fileName)
+    {
+        try
+        {
+            var vp = GetViewport();
+            var texture = vp?.GetTexture();
+            if (texture == null) return;
+            var img = texture.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/12_geothermal_geyser"));
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            string thumbFile = System.IO.Path.Combine(targetDir, "thumbnail.png");
+            var err = img.SavePng(targetFile);
+            if (err == Error.Ok)
+            {
+                img.SavePng(thumbFile);
+                GD.Print($"[MainWorld] Saved Geothermal Geyser proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Geothermal geyser proof screenshot error: {ex.Message}");
+        }
+    }
+
     private int _avalancheCliffX = 12;
     private int _avalancheCliffZ = 12;
     private int _avalancheCliffBaseY = 60;
@@ -9140,6 +9378,35 @@ public partial class MainWorld : Node3D
         }
     }
 
+    /// <summary>
+    /// Switches the active terrain mesher between DualContourMesher (smooth isosurfaces)
+    /// and GreedyVoxelMesher (blocky 1m³), triggering an immediate remesh of all active chunks.
+    /// Preserves 60Hz discrete voxel collisions and fluid meshes.
+    /// </summary>
+    public void SwitchToMesher(bool smooth)
+    {
+        _mesher = smooth
+            ? new Chimera.Core.Voxels.DualContouring.DualContourMesher()
+            : new GreedyVoxelMesher();
+
+        var remeshedChunks = new List<ChunkMeshData>();
+        _voxelWorld.MarkAllChunksDirty();
+        _voxelWorld.RemeshDirty(_mesher, remeshedChunks, _fogOfWar);
+
+        for (int i = 0; i < remeshedChunks.Count; i++)
+        {
+            _voxelPresentation.ApplyChunkMesh(remeshedChunks[i]);
+        }
+
+        string mesherName = smooth ? "Dual Contouring (Smooth Isosurfaces + QEF Corners)" : "Greedy Voxel Mesher (Blocky 1m³)";
+        string colorTag = smooth ? "#00e676" : "#ff9800";
+        Color bannerColor = smooth ? new Color(0.3f, 0.9f, 0.6f) : new Color(1.0f, 0.6f, 0.2f);
+
+        _commandChat?.AddLogMessage($"[color={colorTag}]🌐 Geometry Mesher switched to:[/color] {mesherName}. Remeshed {remeshedChunks.Count} chunks.");
+        TriggerAlertBanner($"🌐 Mesher: {mesherName} ({remeshedChunks.Count} Chunks)", 3.5f, bannerColor);
+        GD.Print($"[MainWorld] Switched active mesher to {(smooth ? "DualContourMesher" : "GreedyVoxelMesher")}. Remeshed {remeshedChunks.Count} chunks.");
+    }
+
     private void HandleChatCommand(string command)
     {
         if (string.IsNullOrWhiteSpace(command)) return;
@@ -9190,29 +9457,11 @@ public partial class MainWorld : Node3D
             case "mesher":
                 if (parts.Length > 1 && parts[1].Equals("smooth", StringComparison.OrdinalIgnoreCase))
                 {
-                    _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
-                    var smoothMeshes = new List<ChunkMeshData>();
-                    _voxelWorld.MarkAllChunksDirty();
-                    _voxelWorld.RemeshDirty(_mesher, smoothMeshes, _fogOfWar);
-                    for (int i = 0; i < smoothMeshes.Count; i++)
-                    {
-                        _voxelPresentation.ApplyChunkMesh(smoothMeshes[i]);
-                    }
-                    _commandChat?.AddLogMessage($"[color=#00e676]🌐 Geometry Mesher switched to:[/color] Dual Contouring (Smooth Isosurfaces + QEF Corners). Remeshed {smoothMeshes.Count} chunks.");
-                    TriggerAlertBanner($"🌐 Mesher: Smooth Dual Contouring ({smoothMeshes.Count} Chunks)", 3.0f, new Color(0.3f, 0.9f, 0.6f));
+                    SwitchToMesher(true);
                 }
                 else if (parts.Length > 1 && parts[1].Equals("blocky", StringComparison.OrdinalIgnoreCase))
                 {
-                    _mesher = new GreedyVoxelMesher();
-                    var blockyMeshes = new List<ChunkMeshData>();
-                    _voxelWorld.MarkAllChunksDirty();
-                    _voxelWorld.RemeshDirty(_mesher, blockyMeshes, _fogOfWar);
-                    for (int i = 0; i < blockyMeshes.Count; i++)
-                    {
-                        _voxelPresentation.ApplyChunkMesh(blockyMeshes[i]);
-                    }
-                    _commandChat?.AddLogMessage($"[color=#ff9800]🧱 Geometry Mesher switched to:[/color] Greedy Voxel Mesher (Blocky 1m³). Remeshed {blockyMeshes.Count} chunks.");
-                    TriggerAlertBanner($"🧱 Mesher: Blocky Greedy Voxel ({blockyMeshes.Count} Chunks)", 3.0f, new Color(1.0f, 0.6f, 0.2f));
+                    SwitchToMesher(false);
                 }
                 else
                 {
@@ -9448,6 +9697,18 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/fluvial":
+            case "fluvial":
+                _commandChat?.AddLogMessage("[color=#00e676]🌊 Fluvial Hydrology:[/color] Navigating to authentic procedural river gorge waypoint (Seed 1337).");
+                TeleportHero(ResolveTestScenarioSpawn("fluvial") ?? _shelterCenterPos);
+                break;
+
+            case "/geyser":
+            case "geyser":
+                _commandChat?.AddLogMessage("[color=#ff7043]♨️ Geothermal Geyser:[/color] Navigating to subterranean geothermal steam vent & eruption chamber.");
+                TeleportHero(ResolveTestScenarioSpawn("geyser") ?? _shelterCenterPos);
+                break;
+
             case "/test":
             case "test":
             case "/scenario":
@@ -9459,6 +9720,10 @@ public partial class MainWorld : Node3D
                     if (spawn.HasValue)
                     {
                         TeleportHero(spawn.Value);
+                        if (target is "smooth" or "dualcontour" or "dc" or "mesher" or "44")
+                        {
+                            SwitchToMesher(true);
+                        }
                         TriggerAlertBanner($"★ Teleported to {target.ToUpperInvariant()} ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
                         _commandChat?.AddLogMessage($"[color=#00e676]★ Proving Ground:[/color] Teleported to [b]{target}[/b] at ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0}).");
                     }

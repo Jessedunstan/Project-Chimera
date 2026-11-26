@@ -18,6 +18,7 @@ public sealed class VoxelChunk : IVoxelVolume
 
     private readonly Voxel[] _voxels;
     private int _nonAirCount;
+    private int _fluidCount;
 
     public ChunkCoord Coord { get; private set; }
     public bool IsDirty { get; set; } = true;
@@ -34,12 +35,20 @@ public sealed class VoxelChunk : IVoxelVolume
 
     public int NonAirCount => _nonAirCount;
 
+    /// <summary>
+    /// True if the chunk contains one or more fluid voxels (water, magma, silt slurry).
+    /// </summary>
+    public bool HasFluids => _fluidCount > 0;
+
+    public int FluidCount => _fluidCount;
+
     public VoxelChunk(ChunkCoord coord)
     {
         Coord = coord;
         _voxels = new Voxel[TotalVoxels];
         Array.Fill(_voxels, Voxel.Air);
         _nonAirCount = 0;
+        _fluidCount = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -93,6 +102,18 @@ public sealed class VoxelChunk : IVoxelVolume
             _nonAirCount--;
         }
 
+        bool wasFluid = current.IsFluid;
+        bool isFluid = voxel.IsFluid;
+
+        if (wasFluid && !isFluid)
+        {
+            _fluidCount--;
+        }
+        else if (!wasFluid && isFluid)
+        {
+            _fluidCount++;
+        }
+
         current = voxel;
         IsDirty = true;
         return true;
@@ -111,6 +132,7 @@ public sealed class VoxelChunk : IVoxelVolume
         int originZ = Coord.Z * SizeZ;
 
         _nonAirCount = 0;
+        _fluidCount = 0;
 
         for (int y = 0; y < SizeY; y++)
         {
@@ -154,6 +176,7 @@ public sealed class VoxelChunk : IVoxelVolume
                         {
                             _voxels[index] = Voxel.CreateFluid(MaterialId.LiquidWater);
                             _nonAirCount++;
+                            _fluidCount++;
                             continue;
                         }
 
@@ -192,6 +215,7 @@ public sealed class VoxelChunk : IVoxelVolume
         int originZ = Coord.Z * SizeZ;
 
         _nonAirCount = 0;
+        _fluidCount = 0;
 
         for (int y = 0; y < SizeY; y++)
         {
@@ -308,6 +332,10 @@ public sealed class VoxelChunk : IVoxelVolume
 
                         _voxels[index] = voxel;
                         _nonAirCount++;
+                        if (voxel.IsFluid)
+                        {
+                            _fluidCount++;
+                        }
                     }
                 }
             }
@@ -328,6 +356,7 @@ public sealed class VoxelChunk : IVoxelVolume
     {
         Array.Fill(_voxels, Voxel.Air);
         _nonAirCount = 0;
+        _fluidCount = 0;
         IsDirty = true;
     }
 

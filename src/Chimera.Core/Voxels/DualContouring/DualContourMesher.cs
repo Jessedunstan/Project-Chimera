@@ -19,6 +19,7 @@ public sealed class DualContourMesher : IVoxelMesher
 {
     private DualContourVertex[] _vertexBuffer = new DualContourVertex[8192];
     private int[] _indexBuffer = new int[16384];
+    private readonly GreedyVoxelMesher _fluidMesher = new();
 
     /// <summary>
     /// Evaluates the raw discrete scalar density field at integer coordinate (x, y, z).
@@ -351,6 +352,12 @@ public sealed class DualContourMesher : IVoxelMesher
             for (int i = 0; i < indexCount; i++)
             {
                 outputMesh.AddIndex(_indexBuffer[i]);
+            }
+
+            // Subterranean & surface fluids (rivers, sluice flumes, magma channels)
+            if (chunk.HasFluids)
+            {
+                _fluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
             }
         }
         finally

@@ -474,6 +474,6 @@
   "councilConsensus": {
     "unanimousVote": "SMOOTH DUAL CONTOURING & FLUID-GROUNDED MECHANICAL POWER GRID (P0)",
     "voteRatio": "15 / 15 Votes (100% Unanimous Consensus)",
-    "strategicDirective": "Scenario 01 (Torricelli Sluice Dam) and Scenario 39 (Overshot Waterwheel & Mechanical Power Grid) are 100% verified green and committed to mainline. Procedural river gorges are live across chunk streaming. Next priority is activating smooth Dual Contouring terrain rendering (/mesher smooth) to eliminate staircase blocks while maintaining authentic discrete voxel collision and botanical flora silhouettes."
+    "strategicDirective": "Scenario 01 (Torricelli Sluice Dam), Scenario 39 (Overshot Waterwheel & Power Grid), and Scenario 44 (Dual Contouring Smooth Terrain Geometry & Fluid Meshing) are 100% verified green and committed. Smooth Dual Contouring terrain rendering (/mesher smooth, --mesher=smooth, and Scenario Navigator [F4] warp) is live, eliminating staircase blocks while preserving 60Hz discrete voxel collisions, fluid meshes (rivers, flumes, magma), and botanical flora silhouettes."
   }
 }
