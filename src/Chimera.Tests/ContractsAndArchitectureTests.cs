@@ -2235,4 +2235,46 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 23 scenario_environment.json must exist");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 23 screenshot must exist");
     }
+
+    [Fact]
+    public void Architecture_Scenario_ProceduralKinematics_MustHavePresentationAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify Core unmanaged blittable structs (Law I)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Ecology.Kinematics.KinematicVertebra>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Ecology.Kinematics.AnalyticalTwoBoneIkResult>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Ecology.Kinematics.SpineBalanceState>());
+        Assert.Equal(56, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Ecology.Kinematics.KinematicVertebra>());
+
+        // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("_heroSpineBalance", mainWorld);
+        Assert.Contains("_heroLegIkResult", mainWorld);
+        Assert.Contains("VertebralSpineKinematicEngine", mainWorld);
+        Assert.Contains("/kinematics", mainWorld);
+
+        string modalPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "UI", "ScenarioNavigatorModal.cs");
+        Assert.True(System.IO.File.Exists(modalPath), "ScenarioNavigatorModal.cs must exist");
+        string modal = System.IO.File.ReadAllText(modalPath);
+        Assert.Contains("Procedural Vertebral Kinematics & Analytical Leg IK", modal);
+
+        // 3. Verify Living Wiki Documentation in presentation_coverage_matrix.md
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Procedural Vertebral Kinematics & Analytical Leg IK", matrixContent);
+        Assert.Contains("VertebralSpineKinematicEngine.cs", matrixContent);
+
+        // 4. Verify Testing Dossier & Proof
+        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "25_procedural_vertebral_kinematics_and_ragdoll");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 25 README.md must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 25 scenario_environment.json must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 25 screenshot must exist");
+    }
 }

@@ -193,6 +193,15 @@ public partial class ScenarioNavigatorModal : Control
             "Engineering & Architecture"
         ),
         new(
+            "kinematics",
+            "Procedural Vertebral Kinematics & Analytical Leg IK",
+            "🦴",
+            new Vector3(472, 61, -343),
+            "Multi-Vertebra Spine Dynamics & Postural Balance",
+            "Discrete 60Hz vertebral spine chain with angular PD spring-dampers, center-of-mass balance recovery, and analytical two-bone cosine IK for uneven terrain locomotion.",
+            "Physics & Mechanics"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",

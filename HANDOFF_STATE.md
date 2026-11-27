@@ -37,6 +37,17 @@
 - **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Procedural Vertebral Kinematics, Spine Dynamics & Analytical Leg IK (Scenario 25 / Gap S3)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Subsystem:** `src/Chimera.Core/Ecology/Kinematics/`, `src/Chimera.Tests/ProceduralKinematicsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
+- **Key Deliverables:**
+  1. `KinematicTypes.cs`: Unmanaged 56-byte `KinematicVertebra`, `AnalyticalTwoBoneIkResult`, and `SpineBalanceState` with 0-byte GC delta.
+  2. `VertebralSpineKinematicEngine.cs`: Pure C# 60Hz multi-segment vertebral chain using angular PD spring-dampers ($k = 120, c = 18$), center-of-mass balance recovery, and analytical two-bone cosine IK for uneven terrain locomotion.
+  3. Presentation Wiring: Authoritative hero spine and leg IK stepped at 60Hz in `MainWorld.cs`, `/kinematics` and `/ik` chat commands, scenario spawn `"kinematics"`, waypoint beacon `"kinematics"`, and Scenario Navigator card [F4].
+  4. Tests: 5/5 green unit tests in `ProceduralKinematicsCoreTests.cs`; architectural test `Architecture_Scenario_ProceduralKinematics_MustHavePresentationAndWikiCoverage` passing; 984/984 solution tests passing green.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "ProceduralKinematics"`
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Procedural Interiors, Cantilever Mining Safety & Granular Soil Displacement (Scenario 23 / Gap S2)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/Macro/Interiors/`, `src/Chimera.Tests/ProceduralInteriorsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`

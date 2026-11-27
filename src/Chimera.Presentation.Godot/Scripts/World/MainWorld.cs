@@ -499,6 +499,7 @@ public partial class MainWorld : Node3D
             "hoist" or "winch" or "cable" or "33" or "shaft" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 1.5f),
             "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
             "interior" or "cantilever" or "grammar" or "room" => new Vector3(sx + 3.0f, sy + 1.2f, sz + 3.0f),
+            "kinematics" or "ik" or "spine" or "vertebral" or "25" => new Vector3(sx + 2.0f, sy + 1.2f, sz + 2.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
             "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
             "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
@@ -2162,6 +2163,7 @@ public partial class MainWorld : Node3D
             _beaconManager.RegisterOrUpdateBeacon("crack", "⚡ STRUCTURAL CRACK LATTICE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.85f, 0.2f));
             _beaconManager.RegisterOrUpdateBeacon("rail", "🚂 MINECART RAIL CIRCUIT", new Vector3(_shelterCenterPos.X - 5.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z + 5.0f), new Color(0.9f, 0.8f, 0.2f));
             _beaconManager.RegisterOrUpdateBeacon("interior", "🏛️ PROCEDURAL INTERIORS", new Vector3(_shelterCenterPos.X + 3.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 3.0f), new Color(0.75f, 0.65f, 0.95f));
+            _beaconManager.RegisterOrUpdateBeacon("kinematics", "🦴 PROCEDURAL KINEMATICS", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 2.0f), new Color(0.25f, 0.65f, 1.0f));
             _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
         }
     }
@@ -9918,7 +9920,10 @@ public partial class MainWorld : Node3D
             case "kinematics":
             case "/ik":
             case "ik":
-                _commandChat?.AddLogMessage($"[color=#42a5f5]🦴 Procedural Kinematics:[/color] Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | IK Reachable: {_heroLegIkResult.IsReachable} | Discrete 60Hz Analytical Solvers Active.");
+            case "/spine":
+            case "spine":
+                _commandChat?.AddLogMessage($"[color=#42a5f5]🦴 Procedural Kinematics:[/color] Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | IK Reachable: {_heroLegIkResult.IsReachable} | Bend: {_heroLegIkResult.BendAngleRad * 180f / MathF.PI:F0}° | Discrete 60Hz Analytical Solvers Active.");
+                TriggerAlertBanner($"🦴 Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | IK Reachable: {_heroLegIkResult.IsReachable}", 3.0f, new Color(0.25f, 0.65f, 1.0f));
                 break;
 
             case "/spellpower":
