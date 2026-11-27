@@ -37,6 +37,17 @@
 - **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `High-Speed Minecart Rail Network, Powered Boosters & Centrifugal Flanges (Scenario 17 / Gap S1)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Minecarts/`, `src/Chimera.Tests/MinecartRailPhysicsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
+- **Key Deliverables:**
+  1. `MinecartStructures.cs`: Unmanaged 28-byte `RailTrackPiece` and 60-byte `MinecartState` with 0-byte GC delta.
+  2. `MinecartRailPhysicsEngine.cs`: Pure C# 60Hz discrete rail simulation with 45° slope acceleration ($g \sin 45^\circ$), powered roller boosters, heavy cargo mass inertia ($m_{\text{tot}} = m_{\text{base}} + m_{\text{cargo}}$), elastic bumper buffer rebounds ($e = 0.55$), and centrifugal curve derailment at $>16.5\text{ m/s}$.
+  3. Presentation Wiring: Initialized 8x8 railway circuit in `MainWorld.cs` with powered rollers and corners; registered cargo cart #1 with 25 granite blocks; wired `/rail` and `/roller` commands; wired scenario spawn `"rail"`, beacon `"rail"`, and Scenario Navigator card [F4].
+  4. Tests: 7/7 green unit tests in `MinecartRailPhysicsCoreTests.cs` (0 GC delta across 1,000 ticks); architectural test `Architecture_Scenario_MinecartRail_MustHavePresentationAndWikiCoverage` passing; 960/960 solution tests passing green.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "MinecartRailPhysics"`
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Structural Crack Lattice Propagation, Griffith Energy Release & Micro-Seismic Emissions (Scenario 36 / Gap S7)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/Macro/Structural/`, `src/Chimera.Tests/StructuralCrackPropagationCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`

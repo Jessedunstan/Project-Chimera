@@ -3,25 +3,14 @@
     "lastUpdated":  "2026-11-28T00:48:34.2406059+13:00",
     "summary":  {
                     "totalModules":  36,
-                    "stagedOnlyCount":  9,
+                    "stagedOnlyCount":  8,
                     "partialGhostGapCount":  0,
-                    "liveCount":  27
+                    "liveCount":  28
                 },
     "partialGhostGaps":  [
 
                          ],
     "stagedOnlyModules":  [
-                              {
-                                  "id":  "S1",
-                                  "name":  "MinecartRail",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "MinecartRailPhysicsEngine, MinecartStructures",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
                               {
                                   "id":  "S2",
                                   "name":  "ProceduralInteriors",
@@ -237,6 +226,12 @@
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  2,
                             "keyComponents":  "CableHoistDataTypes, MinecartCableHoistPhysicsEngine"
+                        },
+                        {
+                            "name":  "MinecartRail",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "MinecartRailPhysicsEngine, MinecartStructures"
                         },
                         {
                             "name":  "MinecraftVoxel",

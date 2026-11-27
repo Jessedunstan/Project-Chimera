@@ -151,6 +151,8 @@ public partial class MainWorld : Node3D
     private DwarvenBlastFurnaceStation _blastFurnaceStation;
     private DwarvenAlembicStation _alembicStation;
     private MechanicalAndMinecartPresenter? _mechanicalPresenter;
+    private MinecartRailPhysicsEngine _railPhysicsEngine = new();
+    private int _activeRailCartIndex = -1;
     private bool _isHeroRidingMinecart;
     private SunkenSeaAquaticPredator _sunkenSeaPredator;
     private SunkenSeaHydraulicField _sunkenSeaHydraulics = SunkenSeaHydraulicField.CreateDefault();
@@ -493,7 +495,7 @@ public partial class MainWorld : Node3D
             "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
             "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
-            "minecart" or "track" or "switch" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
+            "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
             "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
             "geyser" or "12" => new Vector3(sx + 6.0f, sy - 60.0f, sz - 4.0f),
@@ -1361,6 +1363,31 @@ public partial class MainWorld : Node3D
         // Fill intake canal with water for authentic screw pump fluid lifting
         _voxelWorld.SetVoxel(playerBaseX - 8 + 3, mechY, playerBaseZ + 4, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, 285, 7));
 
+        // Initialize authoritative 60Hz Minecart Rail Physics Engine
+        _railPhysicsEngine.ClearTracks();
+        int baseTrackX = playerBaseX - 8;
+        int baseTrackZ = playerBaseZ + 4;
+        for (int rtx = 0; rtx <= 6; rtx++)
+        {
+            _railPhysicsEngine.AddTrack(RailTrackPiece.CreateRoller(baseTrackX + rtx, mechY, baseTrackZ, TrackDirection.EastWest, maxSpeed: 12f, accel: 6f));
+            _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + rtx, mechY, baseTrackZ + 6, TrackDirection.EastWest));
+        }
+        for (int rtz = 0; rtz <= 6; rtz++)
+        {
+            _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX, mechY, baseTrackZ + rtz, TrackDirection.NorthSouth));
+            _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + 6, mechY, baseTrackZ + rtz, TrackDirection.NorthSouth));
+        }
+        _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX, mechY, baseTrackZ, TrackDirection.CurveNorthEast));
+        _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + 6, mechY, baseTrackZ, TrackDirection.CurveNorthWest));
+        _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + 6, mechY, baseTrackZ + 6, TrackDirection.CurveSouthWest));
+        _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX, mechY, baseTrackZ + 6, TrackDirection.CurveSouthEast));
+
+        _activeRailCartIndex = _railPhysicsEngine.RegisterCart(new System.Numerics.Vector3(baseTrackX + 1.5f, mechY + 0.5f, baseTrackZ + 0.5f), baseMassKg: 150.0f);
+        if (_activeRailCartIndex >= 0)
+        {
+            _railPhysicsEngine.LoadCargo(_activeRailCartIndex, MaterialId.RockGranite, 25, 2650.0f);
+        }
+
         // Initialize Cavern Layer 2 (Sunken Sea) Aquatic Predator AI (Giant Axolotl / Cave Olm)
         _sunkenSeaPredator = SunkenSeaAquaticPredator.Create(
             entityId: 801,
@@ -2111,6 +2138,7 @@ public partial class MainWorld : Node3D
             _beaconManager.RegisterOrUpdateBeacon("magic", "✨ ARCANE MATRIX", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z - 2.0f), new Color(0.85f, 0.45f, 1.0f));
             _beaconManager.RegisterOrUpdateBeacon("smooth", "🌐 DUAL CONTOURING", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y + 1.8f, _shelterCenterPos.Z), new Color(0.35f, 0.95f, 0.65f));
             _beaconManager.RegisterOrUpdateBeacon("crack", "⚡ STRUCTURAL CRACK LATTICE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.85f, 0.2f));
+            _beaconManager.RegisterOrUpdateBeacon("rail", "🚂 MINECART RAIL CIRCUIT", new Vector3(_shelterCenterPos.X - 5.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z + 5.0f), new Color(0.9f, 0.8f, 0.2f));
             _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
         }
     }
@@ -4791,6 +4819,7 @@ public partial class MainWorld : Node3D
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
             _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
+            _railPhysicsEngine.StepSimulation();
             StochasticAcousticRaytracer.TraceCavernAcoustics(
                 soundOrigin: new System.Numerics.Vector3(_lastSoundSourceGridX, 1.0f, _lastSoundSourceGridZ),
                 listenerPos: new System.Numerics.Vector3(_cameraController?.HeroPosition.X ?? 0f, _cameraController?.HeroPosition.Y ?? 0f, _cameraController?.HeroPosition.Z ?? 0f),
@@ -9531,6 +9560,22 @@ public partial class MainWorld : Node3D
                     StructuralCrackPropagationEngine.GraniteDensityKgM3);
                 _commandChat?.AddLogMessage($"[color=#ffeb3b]⚡ Structural Crack Lattice:[/color] Griffith Critical Stress: [b]{critStress / 1e6f:F2} MPa[/b] | Rayleigh Speed: [b]{rayleighSpeed:F0} m/s[/b] | Strike stone to propagate micro-seismic acoustic bursts.");
                 TriggerAlertBanner($"⚡ Griffith Fracture: {critStress / 1e6f:F2} MPa (Rayleigh: {rayleighSpeed:F0} m/s)", 3.5f, new Color(1.0f, 0.9f, 0.3f));
+                break;
+
+            case "/rail":
+            case "rail":
+            case "/roller":
+            case "roller":
+                if (_activeRailCartIndex >= 0 && _activeRailCartIndex < _railPhysicsEngine.CartCount)
+                {
+                    ref var cart = ref _railPhysicsEngine.GetCart(_activeRailCartIndex);
+                    _commandChat?.AddLogMessage($"[color=#ffeb3b]🚂 Minecart Rail Dynamics:[/color] Cart #{cart.CartId} | Pos: ({cart.Position.X:F1},{cart.Position.Y:F1},{cart.Position.Z:F1}) | Speed: [b]{cart.Speed:F2} m/s[/b] | Mass: [b]{cart.TotalMassKg:F0} kg[/b] | OnRail: {cart.IsOnRail == 1} | Derail Risk: {cart.DerailmentRisk * 100:F0}%");
+                    TriggerAlertBanner($"🚂 Minecart Speed: {cart.Speed:F1} m/s ({cart.TotalMassKg:F0} kg)", 3.5f, new Color(0.9f, 0.8f, 0.2f));
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffeb3b]🚂 Minecart Rail Dynamics:[/color] Rail Network active with {_railPhysicsEngine.CartCount} carts (Critical Derail Speed: {MinecartRailPhysicsEngine.CriticalDerailmentSpeed:F1} m/s).");
+                }
                 break;
 
             case "/clutch":

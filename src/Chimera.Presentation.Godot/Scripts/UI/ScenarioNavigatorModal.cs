@@ -175,6 +175,15 @@ public partial class ScenarioNavigatorModal : Control
             "Physics & Mechanics"
         ),
         new(
+            "minecart",
+            "High-Speed Minecart Rail Network & Centrifugal Flanges",
+            "🚂",
+            new Vector3(465, 60, -341),
+            "Gravity Slopes, Powered Boosters & Derailment Dynamics",
+            "Discrete 60Hz rail physics with 45° slope acceleration, powered booster rollers, heavy cargo mass inertia, elastic bumper buffer rebounds, and centrifugal curve derailment at >16.5 m/s.",
+            "Physics & Mechanics"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",

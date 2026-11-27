@@ -2151,4 +2151,45 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 36 scenario_environment.json must exist");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_structural_crack_propagation.png")), "Scenario 36 screenshot must exist");
     }
+
+    [Fact]
+    public void Architecture_Scenario_MinecartRail_MustHavePresentationAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify Core unmanaged blittable structs (Law I)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Minecarts.RailTrackPiece>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Minecarts.MinecartState>());
+        Assert.Equal(28, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Minecarts.RailTrackPiece>());
+        Assert.Equal(60, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Minecarts.MinecartState>());
+
+        // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("_railPhysicsEngine", mainWorld);
+        Assert.Contains("MinecartRailPhysicsEngine", mainWorld);
+        Assert.Contains("/rail", mainWorld);
+
+        string modalPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "UI", "ScenarioNavigatorModal.cs");
+        Assert.True(System.IO.File.Exists(modalPath), "ScenarioNavigatorModal.cs must exist");
+        string modal = System.IO.File.ReadAllText(modalPath);
+        Assert.Contains("High-Speed Minecart Rail Network & Centrifugal Flanges", modal);
+
+        // 3. Verify Living Wiki Documentation in presentation_coverage_matrix.md
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("High-Speed Minecart Rail Network & Centrifugal Flanges", matrixContent);
+        Assert.Contains("MinecartRailPhysicsEngine.cs", matrixContent);
+
+        // 4. Verify Testing Dossier & Proof
+        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "17_minecart_rail_network");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 17 README.md must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 17 scenario_environment.json must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 17 screenshot must exist");
+    }
 }
