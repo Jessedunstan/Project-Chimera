@@ -211,6 +211,15 @@ public partial class ScenarioNavigatorModal : Control
             "Engineering & Architecture"
         ),
         new(
+            "thermo",
+            "Thermal Thermodynamics & Fourier Conduction",
+            "🔥",
+            new Vector3(474, 61, -344),
+            "Fourier 3D Conduction, Phase Changes & Obsidian Quenching",
+            "Discrete 60Hz 3D Fourier heat conduction, enthalpy-driven phase transitions, magma-water contact obsidian vitrification, and cryogenic ice-wedge tensile rock fractures.",
+            "Physics & Mechanics"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",

@@ -240,6 +240,7 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureCavernReverbProof;
     private readonly GeothermalGeyserEngine _geothermalGeyserEngine = new(16, 16, 16);
     private readonly ThermalThermodynamicsEngine _thermalThermodynamicsEngine = new(16, 8, 16);
+    private readonly UniversalPhysicsEngine _universalPhysicsEngine = new(16, 16, 16);
     private bool _autoCaptureGeothermalGeyserProof;
     private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
     private MeshCompressionStats _simdMesherStats;
@@ -508,6 +509,7 @@ public partial class MainWorld : Node3D
             "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
             "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
+            "thermo" or "thermal" or "thermodynamics" => new Vector3(sx + 4.0f, sy + 1.2f, sz + 2.0f),
             "geyser" or "12" => new Vector3(sx + 6.0f, sy - 60.0f, sz - 4.0f),
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
             "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
@@ -993,6 +995,15 @@ public partial class MainWorld : Node3D
         }
         _thermalThermodynamicsEngine.SetVoxel(8, 1, 8, new ThermodynamicCellState((ushort)MaterialId.LiquidMagma, 1400.0f, isSolid: false, isFluid: true));
         _thermalThermodynamicsEngine.SetVoxel(8, 2, 8, new ThermodynamicCellState((ushort)MaterialId.LiquidWater, 280.0f, isSolid: false, isFluid: true));
+        for (int px = 0; px < 16; px++)
+        {
+            for (int pz = 0; pz < 16; pz++)
+            {
+                _universalPhysicsEngine.SetCell(px, 0, pz, new UniversalCellState((ushort)MaterialId.RockGranite, UniversalCellPhase.Solid, UniversalCellState.MaxMass, 290));
+            }
+        }
+        _universalPhysicsEngine.SetCell(8, 5, 8, new UniversalCellState((ushort)MaterialId.LiquidWater, UniversalCellPhase.Liquid, UniversalCellState.MaxMass, 293));
+        _universalPhysicsEngine.SetCell(8, 4, 8, new UniversalCellState((ushort)MaterialId.LiquidWater, UniversalCellPhase.Liquid, UniversalCellState.MaxMass, 293));
         _microSeismicEngine.AddSensor(new RunicResonatorSensor(new System.Numerics.Vector3(8, 2, 8)));
         _chunkPortalGraph.RegisterPortal(
             portalId: 1,
@@ -2204,6 +2215,7 @@ public partial class MainWorld : Node3D
             _beaconManager.RegisterOrUpdateBeacon("interior", "🏛️ PROCEDURAL INTERIORS", new Vector3(_shelterCenterPos.X + 3.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 3.0f), new Color(0.75f, 0.65f, 0.95f));
             _beaconManager.RegisterOrUpdateBeacon("kinematics", "🦴 PROCEDURAL KINEMATICS", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 2.0f), new Color(0.25f, 0.65f, 1.0f));
             _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("thermo", "🔥 THERMAL THERMODYNAMICS", new Vector3(_shelterCenterPos.X + 4.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 2.0f), new Color(1.0f, 0.45f, 0.1f));
         }
     }
 
@@ -4886,6 +4898,7 @@ public partial class MainWorld : Node3D
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
             _thermalThermodynamicsEngine.StepSimulationTick(_currentSimMicroTick);
+            _universalPhysicsEngine.StepTick((float)delta);
             _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
 
             // ProceduralKinematics: Spine balance & Leg IK evaluation (0-byte GC alloc)
@@ -5623,6 +5636,9 @@ public partial class MainWorld : Node3D
                 $"Cavern Impulse Reverb (Sabine/Eyring): RT60: {_shelterReverbParams.ReverberationTimeRt60Sec:F2}s | ITDG: {_shelterReverbParams.EarlyReflectionDelayMs:F1}ms | Wet: {_shelterReverbParams.WetMixRatio * 100f:F0}% | LPF Cutoff: {_shelterReverbParams.LowPassCutoffHz:F0}Hz | C80: {_shelterReverbParams.ClarityIndexC80Db:F1}dB [Model: {(_shelterReverbParams.IsEyringModelUsed == 1 ? "Eyring" : "Sabine")}]\n" +
                 $"Geothermal Geyser: Ticks: {_geothermalGeyserEngine.TotalTicksExecuted} (60Hz) | Cells: {_geothermalGeyserEngine.TotalCells} | Peak Temp: {_geothermalGeyserEngine.GetCell(8, 1, 8).TemperatureK}K | Pressure: {_geothermalGeyserEngine.GetCell(8, 1, 8).PressureKPa:F1} kPa (0-Byte GC)\n" +
                 $"Thermal Thermodynamics: Ticks: {_thermalThermodynamicsEngine.TotalTicksExecuted} (60Hz) | Quenched Obsidian: {_thermalThermodynamicsEngine.TotalObsidianFormed} | Ice Hoop Fractures: {_thermalThermodynamicsEngine.TotalRockFracturesFromIce} | Steam Flashes: {_thermalThermodynamicsEngine.TotalSteamFlashEvents}\n" +
+                $"Universal Lattice Physics: Ticks: {_universalPhysicsEngine.TotalTicksExecuted} (60Hz) | Total Mass: {_universalPhysicsEngine.CalculateTotalMass()} | Law I Conservative Flux & Law II Yield (0-Alloc)\n" +
+                $"Voxel Fracture & Cracking: Overlay Active: {_miningOverlay != null} | Version: {VoxelFractureContracts.ModuleVersion} | 10-Stage Micro-Fissure Crack Math (0-Alloc)\n" +
+                $"Voxel Stratigraphy & Texturing: Version: {VoxelStratigraphyContracts.ModuleVersion} | Topsoil: {VoxelStratigraphyEngine.ClassifyLayer(MaterialId.SoilLoam)} | Granite: {VoxelStratigraphyEngine.ClassifyLayer(MaterialId.RockGranite)} (0-Alloc)\n" +
                 $"Binaural Raytrace Acoustics: Gain L/R: [{_shelterBinauralAcoustics.LeftEarGain:F2} / {_shelterBinauralAcoustics.RightEarGain:F2}] | ITD: {_shelterBinauralAcoustics.InterauralDelayMs:F2}ms | Azimuth: {_shelterBinauralAcoustics.DominantAzimuthDeg:F0}° | Rays: {_shelterBinauralAcoustics.ReflectionRayCount} | Diffuse: {_shelterBinauralAcoustics.DiffuseEnergyRatio * 100f:F0}%\n" +
                 $"SIMD Greedy Mesher: Quads: {_simdMesherStats.MergedQuadCount} / {_simdMesherStats.RawFaceCount} raw ({_simdMesherStats.ReductionRatioPercent:F1}% face reduction) | 0-Alloc Bitboard\n" +
                 $"Micro-Seismic Acoustics: Ticks: {_microSeismicEngine.SimulationTicks} (60Hz) | Canary Panic: {_microSeismicEngine.CanaryPanicSlider * 100f:F1}% (Alarm: {(_microSeismicEngine.CanaryAlarmActive ? "ACTIVE" : "CALM")}) | Runic Resonator: Risk {_microSeismicEngine.GetSensor(0).WarningRiskSlider * 100f:F0}% (Glow: {_microSeismicEngine.GetSensor(0).RunicGlowByte})\n" +
@@ -9951,6 +9967,31 @@ public partial class MainWorld : Node3D
             case "/thermal":
             case "thermal":
                 _commandChat?.AddLogMessage($"[color=#ff8a65]🔥 Thermal Thermodynamics:[/color] Ticks: {_thermalThermodynamicsEngine.TotalTicksExecuted} | Obsidian Formed: {_thermalThermodynamicsEngine.TotalObsidianFormed} | Ice Hoop Fractures: {_thermalThermodynamicsEngine.TotalRockFracturesFromIce} (Fourier Conduction Active).");
+                break;
+
+            case "/uniphysics":
+            case "uniphysics":
+            case "/lattice":
+            case "lattice":
+                _commandChat?.AddLogMessage($"[color=#80deea]⚛️ Universal Lattice Physics:[/color] Ticks: {_universalPhysicsEngine.TotalTicksExecuted} | Total Lattice Mass: {_universalPhysicsEngine.CalculateTotalMass()} | Law I Mass/Momentum Flux & Law II Yield (0-Byte GC).");
+                TriggerAlertBanner($"⚛️ Universal Physics: {_universalPhysicsEngine.TotalTicksExecuted} ticks | Mass {_universalPhysicsEngine.CalculateTotalMass()}", 3.0f, new Color(0.3f, 0.8f, 0.9f));
+                break;
+
+            case "/fracture":
+            case "fracture":
+            case "/microfracture":
+            case "microfracture":
+                _commandChat?.AddLogMessage($"[color=#ffab91]⛏️ Voxel Fracture & Progressive Damage:[/color] Version: {VoxelFractureContracts.ModuleVersion} | Granite Wave Speed: {VoxelMiningCrackMath.CalculateAcousticSpeedMs(MaterialId.RockGranite):F0} m/s | 10-Stage Crack Overlay (0-Byte GC).");
+                TriggerAlertBanner($"⛏️ Voxel Fracture: c={VoxelMiningCrackMath.CalculateAcousticSpeedMs(MaterialId.RockGranite):F0}m/s", 3.0f, new Color(0.9f, 0.6f, 0.4f));
+                break;
+
+            case "/stratigraphy":
+            case "stratigraphy":
+            case "/strata":
+            case "strata":
+                var graniteRamp = VoxelStratigraphyEngine.GetHueShiftedRamp(MaterialId.RockGranite);
+                _commandChat?.AddLogMessage($"[color=#ce93d8]🏔️ Voxel Stratigraphy & Geological Texturing:[/color] Version: {VoxelStratigraphyContracts.ModuleVersion} | Granite Contrast: {graniteRamp.GetContrastRatio():F1}:1 | Diamond System: {CrystalSystemType.IsometricOctahedral} (0-Byte GC).");
+                TriggerAlertBanner($"🏔️ Stratigraphy: Version {VoxelStratigraphyContracts.ModuleVersion} | Contrast {graniteRamp.GetContrastRatio():F1}:1", 3.0f, new Color(0.8f, 0.5f, 0.9f));
                 break;
 
             case "/shaft":

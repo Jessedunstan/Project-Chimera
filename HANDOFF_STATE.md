@@ -49,15 +49,15 @@
 - **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "VerticalShaftNavigation"`
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Procedural Vertebral Kinematics, Spine Dynamics & Analytical Leg IK (Scenario 25 / Gap S3)`
+- **Sprint Name:** `Thermal Thermodynamics, Fourier Conduction & Phase Transitions (Scenario 12 / Gap S5)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
-- **Target Subsystem:** `src/Chimera.Core/Ecology/Kinematics/`, `src/Chimera.Tests/ProceduralKinematicsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Thermodynamics/`, `src/Chimera.Tests/ThermalThermodynamicsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
 - **Key Deliverables:**
-  1. `KinematicTypes.cs`: Unmanaged 56-byte `KinematicVertebra`, `AnalyticalTwoBoneIkResult`, and `SpineBalanceState` with 0-byte GC delta.
-  2. `VertebralSpineKinematicEngine.cs`: Pure C# 60Hz multi-segment vertebral chain using angular PD spring-dampers ($k = 120, c = 18$), center-of-mass balance recovery, and analytical two-bone cosine IK for uneven terrain locomotion.
-  3. Presentation Wiring: Authoritative hero spine and leg IK stepped at 60Hz in `MainWorld.cs`, `/kinematics` and `/ik` chat commands, scenario spawn `"kinematics"`, waypoint beacon `"kinematics"`, and Scenario Navigator card [F4].
-  4. Tests: 5/5 green unit tests in `ProceduralKinematicsCoreTests.cs`; architectural test `Architecture_Scenario_ProceduralKinematics_MustHavePresentationAndWikiCoverage` passing; 984/984 solution tests passing green.
-- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "ProceduralKinematics"`
+  1. `ThermalThermodynamicsEngine.cs`: Pure C# unmanaged 32-byte `ThermodynamicCellState` and discrete 60Hz 3D Fourier conduction loop ($q = -k \nabla T$).
+  2. Latent Heat & Phase Transitions: Continuous enthalpy tracking melting/boiling, hydrothermal magma-water contact obsidian vitrification, and 9% cryogenic volumetric ice expansion hoop stress rock fracturing.
+  3. Presentation Wiring: Authoritative thermal simulation stepped at 60Hz in `MainWorld.cs`, `/thermo` and `/thermal` commands, scenario spawn `"thermo"`, waypoint beacon `"thermo"`, and Scenario Navigator card [F4].
+  4. Tests: 8/8 green unit tests in `ThermalThermodynamicsCoreTests.cs` (0 GC delta across 1,000 ticks); architectural test `Architecture_Scenario_ThermalThermodynamics_MustHavePresentationAndWikiCoverage` passing; 1,008/1,008 solution tests passing green.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "ThermalThermodynamics"`
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Procedural Interiors, Cantilever Mining Safety & Granular Soil Displacement (Scenario 23 / Gap S2)`
