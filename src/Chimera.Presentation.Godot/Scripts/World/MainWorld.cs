@@ -239,11 +239,14 @@ public partial class MainWorld : Node3D
     private CavernReverbParameters _shelterReverbParams;
     private bool _autoCaptureCavernReverbProof;
     private readonly GeothermalGeyserEngine _geothermalGeyserEngine = new(16, 16, 16);
+    private readonly ThermalThermodynamicsEngine _thermalThermodynamicsEngine = new(16, 8, 16);
     private bool _autoCaptureGeothermalGeyserProof;
     private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
     private MeshCompressionStats _simdMesherStats;
     private readonly MicroSeismicAcousticsEngine _microSeismicEngine = new(16, 8, 16);
     private readonly SubterraneanChunkPortalGraph _chunkPortalGraph = new();
+    private readonly MultiLevelShaftPortalRouter _verticalShaftRouter = new();
+    private VerticalTransitResult _shelterShaftTransit;
     // FluvialHydrologyProvingGround: Legacy synthetic box superseded by authentic procedural river gorge generation in MainWorld (Law IV & V)
     private int _lastSoundSourceGridX = 8;
     private int _lastSoundSourceGridY = 8;
@@ -988,6 +991,8 @@ public partial class MainWorld : Node3D
                 _geothermalGeyserEngine.SetCell(gx, 1, gz, new GeothermalGeyserCellState((ushort)MaterialId.RockBasalt, 1, 7, 395));
             }
         }
+        _thermalThermodynamicsEngine.SetVoxel(8, 1, 8, new ThermodynamicCellState((ushort)MaterialId.LiquidMagma, 1400.0f, isSolid: false, isFluid: true));
+        _thermalThermodynamicsEngine.SetVoxel(8, 2, 8, new ThermodynamicCellState((ushort)MaterialId.LiquidWater, 280.0f, isSolid: false, isFluid: true));
         _microSeismicEngine.AddSensor(new RunicResonatorSensor(new System.Numerics.Vector3(8, 2, 8)));
         _chunkPortalGraph.RegisterPortal(
             portalId: 1,
@@ -1005,6 +1010,40 @@ public partial class MainWorld : Node3D
             flags: PortalTraversabilityFlags.Walkable,
             passageWidth: 3,
             internalCost: 14);
+        var shelterShaft = VerticalShaftDescriptor.Create(
+            shaftId: 1,
+            bottomY: (int)shelterY - 16,
+            topY: (int)shelterY,
+            centerX: 8,
+            centerZ: 8,
+            width: 2,
+            modality: VerticalShaftModality.Ladder,
+            atmosphere: ShaftAtmosphereState.ClearAir);
+        _verticalShaftRouter.RegisterShaft(in shelterShaft);
+        var cavernChute = VerticalShaftDescriptor.Create(
+            shaftId: 2,
+            bottomY: (int)shelterY - 48,
+            topY: (int)shelterY - 16,
+            centerX: 8,
+            centerZ: 8,
+            width: 2,
+            modality: VerticalShaftModality.GravityChuteWaterBrake,
+            atmosphere: ShaftAtmosphereState.ClearAir,
+            waterCushionDepth: 2);
+        _verticalShaftRouter.RegisterShaft(in cavernChute);
+        var deepCavernHoist = VerticalShaftDescriptor.Create(
+            shaftId: 3,
+            bottomY: (int)shelterY - 80,
+            topY: (int)shelterY - 48,
+            centerX: 8,
+            centerZ: 8,
+            width: 3,
+            modality: VerticalShaftModality.MechanicalHoist,
+            atmosphere: ShaftAtmosphereState.ClearAir,
+            hoistSpeed: 4.5f);
+        _verticalShaftRouter.RegisterShaft(in deepCavernHoist);
+        VerticalShaftTransitEngine.EvaluateTransit(
+            in shelterShaft, VerticalTransitDirection.Ascending, 80.0f, out _shelterShaftTransit);
         _shelterTalusSlope = new TalusSlopeApronDescriptor
         {
             ApronIdentifier = 1337u,
@@ -4846,6 +4885,7 @@ public partial class MainWorld : Node3D
 
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
+            _thermalThermodynamicsEngine.StepSimulationTick(_currentSimMicroTick);
             _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
 
             // ProceduralKinematics: Spine balance & Leg IK evaluation (0-byte GC alloc)
@@ -5582,11 +5622,13 @@ public partial class MainWorld : Node3D
                 $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
                 $"Cavern Impulse Reverb (Sabine/Eyring): RT60: {_shelterReverbParams.ReverberationTimeRt60Sec:F2}s | ITDG: {_shelterReverbParams.EarlyReflectionDelayMs:F1}ms | Wet: {_shelterReverbParams.WetMixRatio * 100f:F0}% | LPF Cutoff: {_shelterReverbParams.LowPassCutoffHz:F0}Hz | C80: {_shelterReverbParams.ClarityIndexC80Db:F1}dB [Model: {(_shelterReverbParams.IsEyringModelUsed == 1 ? "Eyring" : "Sabine")}]\n" +
                 $"Geothermal Geyser: Ticks: {_geothermalGeyserEngine.TotalTicksExecuted} (60Hz) | Cells: {_geothermalGeyserEngine.TotalCells} | Peak Temp: {_geothermalGeyserEngine.GetCell(8, 1, 8).TemperatureK}K | Pressure: {_geothermalGeyserEngine.GetCell(8, 1, 8).PressureKPa:F1} kPa (0-Byte GC)\n" +
+                $"Thermal Thermodynamics: Ticks: {_thermalThermodynamicsEngine.TotalTicksExecuted} (60Hz) | Quenched Obsidian: {_thermalThermodynamicsEngine.TotalObsidianFormed} | Ice Hoop Fractures: {_thermalThermodynamicsEngine.TotalRockFracturesFromIce} | Steam Flashes: {_thermalThermodynamicsEngine.TotalSteamFlashEvents}\n" +
                 $"Binaural Raytrace Acoustics: Gain L/R: [{_shelterBinauralAcoustics.LeftEarGain:F2} / {_shelterBinauralAcoustics.RightEarGain:F2}] | ITD: {_shelterBinauralAcoustics.InterauralDelayMs:F2}ms | Azimuth: {_shelterBinauralAcoustics.DominantAzimuthDeg:F0}° | Rays: {_shelterBinauralAcoustics.ReflectionRayCount} | Diffuse: {_shelterBinauralAcoustics.DiffuseEnergyRatio * 100f:F0}%\n" +
                 $"SIMD Greedy Mesher: Quads: {_simdMesherStats.MergedQuadCount} / {_simdMesherStats.RawFaceCount} raw ({_simdMesherStats.ReductionRatioPercent:F1}% face reduction) | 0-Alloc Bitboard\n" +
                 $"Micro-Seismic Acoustics: Ticks: {_microSeismicEngine.SimulationTicks} (60Hz) | Canary Panic: {_microSeismicEngine.CanaryPanicSlider * 100f:F1}% (Alarm: {(_microSeismicEngine.CanaryAlarmActive ? "ACTIVE" : "CALM")}) | Runic Resonator: Risk {_microSeismicEngine.GetSensor(0).WarningRiskSlider * 100f:F0}% (Glow: {_microSeismicEngine.GetSensor(0).RunicGlowByte})\n" +
                 $"Subterranean Portals & Grammars: Portals: {_chunkPortalGraph.PortalCount} | Max Cantilever Span: 32m (DF Physics) | 0-Alloc Navigation\n" +
                 $"Procedural Kinematics: Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | Grounded: {_heroSpineBalance.IsGrounded} | Leg IK Reachable: {_heroLegIkResult.IsReachable} (Bend: {_heroLegIkResult.BendAngleRad * 180f / MathF.PI:F0}°) | 0-Alloc Analytical IK\n" +
+                $"Vertical Shaft Transit: Shafts: {_verticalShaftRouter.ShaftCount} | Modality: Ladder | Transit Time: {_shelterShaftTransit.DurationSeconds:F1}s | Energy: {_shelterShaftTransit.EnergyCostJoules:F0} J | 0-Alloc Transit\n" +
                 $"Volumetric Wave Acoustics: SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa | Reverb Energy: {_heroAcousticSample.ReverberationEnergy:F2} (Grid: {_volumetricAcoustics.DimX}x{_volumetricAcoustics.DimY}x{_volumetricAcoustics.DimZ})\n" +
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
@@ -9902,6 +9944,24 @@ public partial class MainWorld : Node3D
             case "geyser":
                 _commandChat?.AddLogMessage("[color=#ff7043]♨️ Geothermal Geyser:[/color] Navigating to subterranean geothermal steam vent & eruption chamber.");
                 TeleportHero(ResolveTestScenarioSpawn("geyser") ?? _shelterCenterPos);
+                break;
+
+            case "/thermo":
+            case "thermo":
+            case "/thermal":
+            case "thermal":
+                _commandChat?.AddLogMessage($"[color=#ff8a65]🔥 Thermal Thermodynamics:[/color] Ticks: {_thermalThermodynamicsEngine.TotalTicksExecuted} | Obsidian Formed: {_thermalThermodynamicsEngine.TotalObsidianFormed} | Ice Hoop Fractures: {_thermalThermodynamicsEngine.TotalRockFracturesFromIce} (Fourier Conduction Active).");
+                break;
+
+            case "/shaft":
+            case "shaft":
+            case "/chute":
+            case "chute":
+            case "/elevator":
+            case "elevator":
+                _verticalShaftRouter.FindOptimalVerticalRoute(64, -64, 80.0f, out var shaftPlan);
+                _commandChat?.AddLogMessage($"[color=#8d6e63]🪜 Vertical Shaft Navigation:[/color] Registered Shafts: {_verticalShaftRouter.ShaftCount} | Route 64 -> -64: {shaftPlan.HopCount} hops in {shaftPlan.TotalDurationSeconds:F1}s ({shaftPlan.TotalEnergyCostJoules / 1000f:F1} kJ). 0-Alloc Routing Active.");
+                TriggerAlertBanner($"🪜 Vertical Shafts: {_verticalShaftRouter.ShaftCount} shafts | 64->-64 in {shaftPlan.TotalDurationSeconds:F1}s", 3.0f, new Color(0.7f, 0.4f, 0.9f));
                 break;
 
             case "/interior":

@@ -2277,4 +2277,47 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 25 scenario_environment.json must exist");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 25 screenshot must exist");
     }
+
+    [Fact]
+    public void Architecture_Scenario_VerticalShaftNavigation_MustHavePresentationAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify Core unmanaged blittable structs (Law I)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Navigation.VerticalShaftDescriptor>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Navigation.VerticalTransitResult>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Navigation.VerticalTransitPlan>());
+        Assert.Equal(28, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Navigation.VerticalShaftDescriptor>());
+        Assert.Equal(20, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Navigation.VerticalTransitResult>());
+        Assert.Equal(48, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Navigation.VerticalTransitPlan>());
+
+        // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("_verticalShaftRouter", mainWorld);
+        Assert.Contains("VerticalShaftTransitEngine", mainWorld);
+        Assert.Contains("/shaft", mainWorld);
+
+        string modalPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "UI", "ScenarioNavigatorModal.cs");
+        Assert.True(System.IO.File.Exists(modalPath), "ScenarioNavigatorModal.cs must exist");
+        string modal = System.IO.File.ReadAllText(modalPath);
+        Assert.Contains("Multi-Level Vertical Shaft Navigation & Portal Routing", modal);
+
+        // 3. Verify Living Wiki Documentation in presentation_coverage_matrix.md
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Multi-Level Vertical Shaft Navigation & Portal Routing", matrixContent);
+        Assert.Contains("MultiLevelShaftPortalRouter.cs", matrixContent);
+
+        // 4. Verify Testing Dossier & Proof
+        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "31_multi_level_vertical_shaft_portal_navigation");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 31 README.md must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 31 scenario_environment.json must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 31 screenshot must exist");
+    }
 }

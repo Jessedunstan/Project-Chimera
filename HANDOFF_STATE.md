@@ -37,6 +37,18 @@
 - **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Multi-Level Vertical Shaft Navigation & Portal Routing (Scenario 31 / Gap S4)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Subsystem:** `src/Chimera.Core/Navigation/`, `src/Chimera.Tests/VerticalShaftNavigationCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
+- **Key Deliverables:**
+  1. `VerticalShaftDataTypes.cs`: Unmanaged 28-byte `VerticalShaftDescriptor`, 20-byte `VerticalTransitResult`, and 48-byte `VerticalTransitPlan` with 0 GC delta.
+  2. `VerticalShaftTransitEngine.cs`: Pure C# 60Hz physics evaluating freefall kinematics ($v = \sqrt{2gh}$), hydrodynamic cushion deceleration, ladder climb fatigue, and spiral staircase inclines.
+  3. `MultiLevelShaftPortalRouter.cs`: Hierarchical coarse vertical portal router connecting surface colonies to subterranean caverns with 0 heap allocation across 1,000 tick evaluations.
+  4. Presentation Wiring: Initialized multi-level shaft network in `MainWorld.cs`, `/shaft`, `/chute`, `/elevator` commands, scenario spawn `"shaft"`, waypoint beacon `"shaft"`, and Scenario Navigator card [F4].
+  5. Tests: 7/7 green unit tests in `VerticalShaftNavigationCoreTests.cs`; architectural test `Architecture_Scenario_VerticalShaftNavigation_MustHavePresentationAndWikiCoverage` passing; 991/991 solution tests passing green.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "VerticalShaftNavigation"`
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Procedural Vertebral Kinematics, Spine Dynamics & Analytical Leg IK (Scenario 25 / Gap S3)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/Ecology/Kinematics/`, `src/Chimera.Tests/ProceduralKinematicsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`

@@ -202,6 +202,15 @@ public partial class ScenarioNavigatorModal : Control
             "Physics & Mechanics"
         ),
         new(
+            "shaft",
+            "Multi-Level Vertical Shaft Navigation & Portal Routing",
+            "🌀",
+            new Vector3(472, 61, -348),
+            "Multi-Level Apertures, Gravity Chutes & Hoist Physics",
+            "Discrete 60Hz multi-level vertical routing connecting surface colonies to deep caverns across ladders, helical spiral stairs, gravity chutes with hydrodynamic cushions, and mechanical hoists with 0 heap allocation.",
+            "Engineering & Architecture"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",
