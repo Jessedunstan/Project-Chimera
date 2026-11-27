@@ -2,9 +2,9 @@
   "activeChat": "2 - TEST & R&D (Single-Seed Proving Grounds)",
   "lastPulse": "2026-11-28T01:04:30Z",
   "stage": "DO_ALL_RELAY",
-  "completedMilestones": ["CavernAcoustics", "FluvialHydrology", "GeothermalGeyser", "GpuCavernAcoustics", "GpuVoxelPipeline", "MicroSeismicAcoustics", "StructuralCrackPropagation", "MinecartRail"],
-  "nextMilestone": "ProceduralInteriors",
-  "testsPassing": 960,
+  "completedMilestones": ["CavernAcoustics", "FluvialHydrology", "GeothermalGeyser", "GpuCavernAcoustics", "GpuVoxelPipeline", "MicroSeismicAcoustics", "StructuralCrackPropagation", "MinecartRail", "ProceduralInteriors"],
+  "nextMilestone": "ProceduralKinematics",
+  "testsPassing": 983,
   "liveModules": 28,
   "ghostGaps": 0,
   "stagedRemaining": 8

@@ -1,51 +1,18 @@
 ﻿{
     "title":  "Project Chimera — Automated Feature Gap \u0026 Ingestion Manifest",
-    "lastUpdated":  "2026-11-28T00:48:34.2406059+13:00",
+    "lastUpdated":  "2026-11-28T01:44:38.7056690+13:00",
     "summary":  {
                     "totalModules":  36,
-                    "stagedOnlyCount":  8,
+                    "stagedOnlyCount":  5,
                     "partialGhostGapCount":  0,
-                    "liveCount":  28
+                    "liveCount":  31
                 },
     "partialGhostGaps":  [
 
                          ],
     "stagedOnlyModules":  [
                               {
-                                  "id":  "S2",
-                                  "name":  "ProceduralInteriors",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  5,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "CantileverMiningSafetyEvaluator, GranularDisplacementPipeline, InteriorDataTypes, ProceduralInteriorGrammarEngine",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S3",
-                                  "name":  "ProceduralKinematics",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "KinematicTypes, VertebralSpineKinematicEngine",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S4",
-                                  "name":  "ProceduralMagicSliders",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  1,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "ProceduralSpellTensorEngine",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S5",
+                                  "id":  "S1",
                                   "name":  "ThermalThermodynamics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -56,7 +23,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S6",
+                                  "id":  "S2",
                                   "name":  "UnifiedPhysics",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  8,
@@ -67,7 +34,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S7",
+                                  "id":  "S3",
                                   "name":  "VerticalShaftNavigation",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  3,
@@ -78,7 +45,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S8",
+                                  "id":  "S4",
                                   "name":  "VoxelFracture",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -89,7 +56,7 @@
                                   "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
                               },
                               {
-                                  "id":  "S9",
+                                  "id":  "S5",
                                   "name":  "VoxelTexturing",
                                   "status":  "STAGING_ONLY_UNPROMOTED",
                                   "totalFiles":  2,
@@ -238,6 +205,24 @@
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  3,
                             "keyComponents":  "MiningOverlayNode3D, VoxelMiningDamageContracts, VoxelMiningDamageTests"
+                        },
+                        {
+                            "name":  "ProceduralInteriors",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  5,
+                            "keyComponents":  "CantileverMiningSafetyEvaluator, GranularDisplacementPipeline, InteriorDataTypes, ProceduralInteriorGrammarEngine"
+                        },
+                        {
+                            "name":  "ProceduralKinematics",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "KinematicTypes, VertebralSpineKinematicEngine"
+                        },
+                        {
+                            "name":  "ProceduralMagicSliders",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  1,
+                            "keyComponents":  "ProceduralSpellTensorEngine"
                         },
                         {
                             "name":  "RainWorldEcology",

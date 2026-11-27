@@ -37,6 +37,18 @@
 - **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Procedural Interiors, Cantilever Mining Safety & Granular Soil Displacement (Scenario 23 / Gap S2)`
+- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Interiors/`, `src/Chimera.Tests/ProceduralInteriorsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
+- **Key Deliverables:**
+  1. `InteriorDataTypes.cs`: Unmanaged 32-byte `InteriorRoomNode`, 12-byte `InteriorFurnitureDescriptor`, and 36-byte `GranularFootprintRecord` (0 GC delta).
+  2. `CantileverMiningSafetyEvaluator.cs`: Evaluates unsupported roof spans ($L_{\text{max}} = \sqrt{\frac{8 \sigma_t t}{\rho g}}$), stress ratios, acoustic groans (40-120Hz), dust trickles, and mining safety.
+  3. `GranularDisplacementPipeline.cs` & `ProceduralInteriorGrammarEngine.cs`: Exact mass-conserved granular soil displacement and constraint room partitioning (0 GC delta).
+  4. Presentation Wiring: `EvaluateCantileverCeilingSafety` wired to mining hits, `/cantilever` and `/interior` chat commands, scenario spawn `"interior"`, waypoint beacon `"interior"`, and Scenario Navigator card [F4].
+  5. Tests: 17/17 unit tests green in `ProceduralInteriorsCoreTests.cs`; architectural test `Architecture_Scenario_ProceduralInteriors_MustHavePresentationAndWikiCoverage` passing; 983/983 solution tests green.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "ProceduralInteriors"`
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `High-Speed Minecart Rail Network, Powered Boosters & Centrifugal Flanges (Scenario 17 / Gap S1)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/Macro/Minecarts/`, `src/Chimera.Tests/MinecartRailPhysicsCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
@@ -73,69 +85,15 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Minecart Cable Hoist, Vertical Shaft Winch Physics & Headframe Dynamics (Scenario 33 / Gap S5)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Minecarts/`, `src/Chimera.Tests/ContractsAndArchitectureTests.cs`, `wiki/dwarf_fortress/minecart_physics_and_rail_dynamics.md`, `wiki/presentation/presentation_coverage_matrix.md`
-- **Ingestion Status:** Ingested into MainWorld 60Hz loop and player action handlers. 897/897 tests passing.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Thermodynamic Magma-Water Quenching, Volumetric Flash-Steam & Core Promotion (Scenario 37 / Gap S7)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Thermodynamics/`, `src/Chimera.Tests/MagmaObsidianQuenchingCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Ingestion Status:** Ingested into Core and Mainline. 897/897 tests passing.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Alluvial Silt Floodplain Agriculture (Scenario 35), Sluice Dam Flumes (Scenario 01) & Fluvial Slurry Erosion (Gap G1)`
-- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Hydrology/`, `src/Chimera.Core/Macro/Flora/`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Ingestion Status:** Ingested into Core and Mainline. Ghost gaps reduced to 0. 897/897 tests passing.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Dynamic Arcane Voxel Impact Engine, Universal GPU Particle Emitter & Authentic Mining Drops (Scenario 43 / Gap G7)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `src/Staging/MagicSliders/DynamicArcaneVoxelImpactEngine.cs`, `src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Ingestion Status:** Ingested into Mainline. 897/897 tests passing.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Ghost Gap Closure Sprint: 100% Elimination of Partial/Ghost Gaps (AssetStudio, ContinuousVoxelSliders, GranularAvalanche, GranularMechanics, HypergraphGenetics)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs` & `src/Chimera.Core/`
-- **Ingestion Status:** Ingested into MainWorld 60Hz loop and player action handlers. 867/867 tests passing. Partial/Ghost gap count reduced to 0 (16 Live in MainWorld).
-- **Commit:** `d22adb3`
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `CavernFlora Gap G2 Closure & Subterranean Crop Harvesting`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Flora/` & `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Ingestion Status:** Ingested into Core and Mainline. 867/867 solution tests green, 0 GC delta.
-- **Commit:** `2971e26`
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Procedural Rivers, Fluvial Drainage & Continuous Smooth SDF Canyon Incision (Scenario 13 & 15)`
-- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
-- **Target Subsystem:** `src/Chimera.Core/WorldGen/MacroGeometry/` & `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Ingestion Status:** Ingested into Core and Mainline. 867/867 solution tests green, 0 GC delta.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Continuous Physics-Coupled Slider Spellcrafting Engine & Systematic Anti-Hardcoding Codebase Audit (Scenario 43)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Staging Directory:** `src/Staging/MagicSliders/`
-- **Presentation Integration:** `src/Chimera.Presentation.Godot/Scripts/Magic/` (`ArcaneHotbarController.cs`, `SpellcraftingMatrixModal.cs`)
-- **Showcase Dossier:** `docs/dashboard/design_lab/testing/43_magic_slider_spellcrafting/`
-- **Ingestion Status:** Ingested into Mainline. 863/863 solution tests passing.
-
-### [ARCHIVED & INGESTED BY COMMANDER]
-- **Sprint Name:** `Impermeable Solid Caprock Stratigraphy, Depth Zonation & Siphon Sealing (LAB: macro_geometry)`
-- **Origin Chat:** `LAB: macro_geometry`
-- **Target Subsystem:** `src/Chimera.Core/WorldGen/MacroGeometry/LithologyTalusSolver.cs`, `MacroGeometryVolumeGenerator.cs`, `src/Chimera.Tests/MacroGeometryCoreTests.cs`
-- **Key Deliverables:**
-  1. `LithologyTalusSolver.cs`: Evaluates authentic Dwarf Fortress geological depth zonation: crystalline caprock (`RockBasalt`/`RockGranite`, 4-16m) over softer sedimentary strata (`RockSandstone`/`RockLimestone`/`RockShale`, 18-35m) over deep plutonic basement.
-  2. `ResolveStratumMaterial`: Depth-zonated stratum resolver maintaining 0-byte steady-state GC allocation across 10,000 continuous evaluations.
-  3. Siphon Sealing: Solves impermeable roof beds guaranteeing natural air-trap burrows (DF Law XI) and soft-stratum differential undercutting (Law IV).
-- **Ingestion Status:** Ingested into `Chimera.Core` and tested in `MacroGeometryCoreTests.cs` (7/7 green). 881/881 solution tests green.
-- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "MacroGeometryCoreTests"`
+- **Minecart Cable Hoist & Winch Physics (Scenario 33 / Gap S5):** Ingested into MainWorld 60Hz loop. 897/897 tests passing.
+- **Thermodynamic Magma-Water Quenching (Scenario 37 / Gap S7):** Ingested into Core and Mainline. 897/897 tests passing.
+- **Alluvial Silt Agriculture & Fluvial Slurry (Scenarios 01, 35 / Gap G1):** Ingested into Core and Mainline. Ghost gaps reduced to 0.
+- **Dynamic Arcane Voxel Impact Engine (Scenario 43 / Gap G7):** Ingested into Mainline. 897/897 tests passing.
+- **Ghost Gap Closure Sprint (Commit `d22adb3`):** AssetStudio, ContinuousSliders, GranularAvalanche, HypergraphGenetics. 867/867 tests passing.
+- **CavernFlora Gap G2 Closure (Commit `2971e26`):** Subterranean crop harvesting, 867/867 tests passing.
+- **Procedural Rivers & Fluvial Incision (Scenarios 13, 15):** Ingested into Core and Mainline. 867/867 tests passing.
+- **Continuous Slider Spellcrafting (Scenario 43):** Ingested into Mainline. 863/863 tests passing.
+- **Impermeable Solid Caprock Stratigraphy (LAB: macro_geometry):** Depth-zonated stratum resolver, 881/881 tests passing.
 
 ---
 

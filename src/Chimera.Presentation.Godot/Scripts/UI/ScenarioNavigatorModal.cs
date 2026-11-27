@@ -184,6 +184,15 @@ public partial class ScenarioNavigatorModal : Control
             "Physics & Mechanics"
         ),
         new(
+            "interior",
+            "Procedural Interiors & Cantilever Mining Safety",
+            "🏛️",
+            new Vector3(473, 61, -342),
+            "Cantilever Span Safety, Acoustic Groans & Grammars",
+            "Discrete 60Hz cantilever safety evaluation calculating max permissible spans before cave-in, emitting 40-120Hz acoustic groans, constraint room partition grammars, and mass-conserving granular soil displacement.",
+            "Engineering & Architecture"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",

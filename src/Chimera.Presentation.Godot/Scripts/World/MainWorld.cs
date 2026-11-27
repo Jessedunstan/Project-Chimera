@@ -24,6 +24,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Macro.Structural;
+using Chimera.Core.Macro.Interiors;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Construction;
@@ -53,6 +54,7 @@ using Chimera.Staging.AssetStudio;
 using Chimera.Staging.GranularMechanics;
 using Chimera.Staging.HypergraphGenetics;
 using Chimera.Staging.MagicSliders;
+using Chimera.Staging.ProceduralMagicSliders;
 using Chimera.Staging.SubterraneanFauna;
 using ContinuousKinematicsModifier = Chimera.Core.Physics.ContinuousKinematicsModifier;
 using ContinuousMaterialBlendEngine = Chimera.Core.Voxels.ContinuousMaterialBlendEngine;
@@ -241,6 +243,7 @@ public partial class MainWorld : Node3D
     private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
     private MeshCompressionStats _simdMesherStats;
     private readonly MicroSeismicAcousticsEngine _microSeismicEngine = new(16, 8, 16);
+    private readonly SubterraneanChunkPortalGraph _chunkPortalGraph = new();
     // FluvialHydrologyProvingGround: Legacy synthetic box superseded by authentic procedural river gorge generation in MainWorld (Law IV & V)
     private int _lastSoundSourceGridX = 8;
     private int _lastSoundSourceGridY = 8;
@@ -278,6 +281,8 @@ public partial class MainWorld : Node3D
 
     // Authoritative Hero Kinematics Bridge
     private KinematicBodyState _heroKinematicBody;
+    private SpineBalanceState _heroSpineBalance;
+    private AnalyticalTwoBoneIkResult _heroLegIkResult;
     private FluidSubmersionState _heroSubmersion = FluidSubmersionState.CreateDefault();
     private KinematicInput _heroInput = KinematicInput.Idle;
     private readonly object _heroInputLock = new();
@@ -493,6 +498,7 @@ public partial class MainWorld : Node3D
             "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
             "hoist" or "winch" or "cable" or "33" or "shaft" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 1.5f),
             "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
+            "interior" or "cantilever" or "grammar" or "room" => new Vector3(sx + 3.0f, sy + 1.2f, sz + 3.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
             "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
             "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
@@ -982,6 +988,22 @@ public partial class MainWorld : Node3D
             }
         }
         _microSeismicEngine.AddSensor(new RunicResonatorSensor(new System.Numerics.Vector3(8, 2, 8)));
+        _chunkPortalGraph.RegisterPortal(
+            portalId: 1,
+            source: new ChunkCoord(0, 0, 0),
+            adjacent: new ChunkCoord(0, -1, 0),
+            localX: 8, localY: 0, localZ: 8,
+            flags: PortalTraversabilityFlags.Walkable | PortalTraversabilityFlags.VerticalShaftOrLadder,
+            passageWidth: 2,
+            internalCost: 16);
+        _chunkPortalGraph.RegisterPortal(
+            portalId: 2,
+            source: new ChunkCoord(0, -1, 0),
+            adjacent: new ChunkCoord(1, -1, 0),
+            localX: 15, localY: 4, localZ: 8,
+            flags: PortalTraversabilityFlags.Walkable,
+            passageWidth: 3,
+            internalCost: 14);
         _shelterTalusSlope = new TalusSlopeApronDescriptor
         {
             ApronIdentifier = 1337u,
@@ -2139,6 +2161,7 @@ public partial class MainWorld : Node3D
             _beaconManager.RegisterOrUpdateBeacon("smooth", "🌐 DUAL CONTOURING", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y + 1.8f, _shelterCenterPos.Z), new Color(0.35f, 0.95f, 0.65f));
             _beaconManager.RegisterOrUpdateBeacon("crack", "⚡ STRUCTURAL CRACK LATTICE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.85f, 0.2f));
             _beaconManager.RegisterOrUpdateBeacon("rail", "🚂 MINECART RAIL CIRCUIT", new Vector3(_shelterCenterPos.X - 5.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z + 5.0f), new Color(0.9f, 0.8f, 0.2f));
+            _beaconManager.RegisterOrUpdateBeacon("interior", "🏛️ PROCEDURAL INTERIORS", new Vector3(_shelterCenterPos.X + 3.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 3.0f), new Color(0.75f, 0.65f, 0.95f));
             _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
         }
     }
@@ -3890,6 +3913,7 @@ public partial class MainWorld : Node3D
                                 TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, targetVoxel.Material);
                                 TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, targetVoxel.Material);
                                 TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, StrikerGeometry.CreatePickaxe());
+                                EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
                                 bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                                 bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                                 bool breachedFluid = breachedHydrology || breachedLocal;
@@ -3951,6 +3975,7 @@ public partial class MainWorld : Node3D
                             TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
                             TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, minedMaterial);
                             TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
+                            EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
                             var dropArchetype = MapMaterialToMinedItemArchetype(minedMaterial);
                             if (dropArchetype != SimItemArchetypeId.None)
                             {
@@ -3988,6 +4013,7 @@ public partial class MainWorld : Node3D
                             {
                                 _accumulatedMiningDamage[key] = priorDamage + outcome.DamageDealt;
                                 TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
+                                EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
                                 if (deltaSharpness > 0.0001f)
                                 {
                                     _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%, S={resultingStriker.SharpnessRatio:F3}, -{deltaSharpness:F4} wear)";
@@ -4819,6 +4845,24 @@ public partial class MainWorld : Node3D
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
             _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
+
+            // ProceduralKinematics: Spine balance & Leg IK evaluation (0-byte GC alloc)
+            Span<KinematicVertebra> heroSpine = stackalloc KinematicVertebra[3];
+            heroSpine[0] = new KinematicVertebra { Position = new System.Numerics.Vector3(0, 0.4f, 0), MassKg = 15.0f, LengthMeters = 0.3f };
+            heroSpine[1] = new KinematicVertebra { Position = new System.Numerics.Vector3(0, 0.8f, 0), MassKg = 25.0f, LengthMeters = 0.3f };
+            heroSpine[2] = new KinematicVertebra { Position = new System.Numerics.Vector3(0, 1.2f, 0), MassKg = 15.0f, LengthMeters = 0.3f };
+            System.Numerics.Vector3 lFoot = new(-0.15f, 0f, 0f);
+            System.Numerics.Vector3 rFoot = new(0.15f, 0f, 0f);
+            VertebralSpineKinematicEngine.EvaluatePosturalBalance(
+                heroSpine, lFoot, rFoot, isGrounded: _heroKinematicBody.IsGrounded, out _heroSpineBalance);
+            VertebralSpineKinematicEngine.SolveTwoBoneIk(
+                rootJoint: new System.Numerics.Vector3(0, 0.9f, 0),
+                targetEffector: lFoot,
+                poleVector: System.Numerics.Vector3.UnitZ,
+                length1: 0.45f,
+                length2: 0.45f,
+                out _heroLegIkResult);
+
             _railPhysicsEngine.StepSimulation();
             StochasticAcousticRaytracer.TraceCavernAcoustics(
                 soundOrigin: new System.Numerics.Vector3(_lastSoundSourceGridX, 1.0f, _lastSoundSourceGridZ),
@@ -5462,9 +5506,11 @@ public partial class MainWorld : Node3D
             {
                 ref readonly var activeSpell = ref _arcaneHotbarController.ActiveSpellTensor;
                 var spellTel = ContinuousMagicSliderEngine.EvaluateTick(in activeSpell, 293.15f, 0.70f, 1f / 60f);
+                var spellPowerTel = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in activeSpell, _spellMasteryRecord.HydromancyMastery);
+                string procSpellName = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in activeSpell);
                 ContinuousMagicSliderEngine.CalculateResourceCosts(in activeSpell, out float manaCost, out float stamCost);
-                hotbarStr = $"Arcane Spell Matrix [Active]: Slot {_arcaneHotbarController.ActiveSpellNumber} armed | Core: {activeSpell.SubstanceCore} | Temp: {activeSpell.TemperatureKelvin:F0}K ({spellTel.PhaseState}) | Vel: {activeSpell.MuzzleVelocityMps:F0}m/s | AoE: {activeSpell.AreaOfEffectRadiusM:F1}m\n[Q] Swap to Physical Tools | [M] Open Spellcrafting Lattice | Thrust: {spellTel.KineticThrustNewtons:F0}N | Mana: {_heroManaCurrent:F0}/{_heroManaMax:F0} (Cost: {manaCost:F1}) | Stam: {_heroStaminaCurrent:F0}/{_heroStaminaMax:F0}";
-                strikerTelemetry = $"Arcane Caster: Runic Sigil Active | Discipline: {activeSpell.SourceDiscipline} | Mass Flow: {activeSpell.MassFlowRateKgPerSec:F1}kg/s | Jet Power: {spellTel.KineticEnergyJoulesPerSec / 1000f:F1}kW | Mastery: H:{_spellMasteryRecord.HydromancyMastery:P0} P:{_spellMasteryRecord.PyromancyMastery:P0} G:{_spellMasteryRecord.GeomancyMastery:P0} A:{_spellMasteryRecord.AeromancyMastery:P0}";
+                hotbarStr = $"Arcane Spell Matrix [Active]: \"{procSpellName}\" (Slot {_arcaneHotbarController.ActiveSpellNumber}) | Core: {activeSpell.SubstanceCore} | Temp: {activeSpell.TemperatureKelvin:F0}K ({spellTel.PhaseState}) | Vel: {activeSpell.MuzzleVelocityMps:F0}m/s | AoE: {activeSpell.AreaOfEffectRadiusM:F1}m\n[Q] Swap to Physical Tools | [M] Open Spellcrafting Lattice | Thrust: {spellTel.KineticThrustNewtons:F0}N | Mana: {_heroManaCurrent:F0}/{_heroManaMax:F0} (Cost: {manaCost:F1}) | Stam: {_heroStaminaCurrent:F0}/{_heroStaminaMax:F0}";
+                strikerTelemetry = $"Arcane Caster: Runic Sigil Active | Thermodynamic Power: {spellPowerTel.ThermodynamicPowerWatts / 1000f:F1} kW (Entropy: {spellPowerTel.EntropyPenaltyFactor:F2}x, Hazard: {spellPowerTel.Hazard}) | Jet Power: {spellTel.KineticEnergyJoulesPerSec / 1000f:F1}kW | Mastery: H:{_spellMasteryRecord.HydromancyMastery:P0} P:{_spellMasteryRecord.PyromancyMastery:P0} G:{_spellMasteryRecord.GeomancyMastery:P0} A:{_spellMasteryRecord.AeromancyMastery:P0}";
             }
             else
             {
@@ -5537,6 +5583,8 @@ public partial class MainWorld : Node3D
                 $"Binaural Raytrace Acoustics: Gain L/R: [{_shelterBinauralAcoustics.LeftEarGain:F2} / {_shelterBinauralAcoustics.RightEarGain:F2}] | ITD: {_shelterBinauralAcoustics.InterauralDelayMs:F2}ms | Azimuth: {_shelterBinauralAcoustics.DominantAzimuthDeg:F0}° | Rays: {_shelterBinauralAcoustics.ReflectionRayCount} | Diffuse: {_shelterBinauralAcoustics.DiffuseEnergyRatio * 100f:F0}%\n" +
                 $"SIMD Greedy Mesher: Quads: {_simdMesherStats.MergedQuadCount} / {_simdMesherStats.RawFaceCount} raw ({_simdMesherStats.ReductionRatioPercent:F1}% face reduction) | 0-Alloc Bitboard\n" +
                 $"Micro-Seismic Acoustics: Ticks: {_microSeismicEngine.SimulationTicks} (60Hz) | Canary Panic: {_microSeismicEngine.CanaryPanicSlider * 100f:F1}% (Alarm: {(_microSeismicEngine.CanaryAlarmActive ? "ACTIVE" : "CALM")}) | Runic Resonator: Risk {_microSeismicEngine.GetSensor(0).WarningRiskSlider * 100f:F0}% (Glow: {_microSeismicEngine.GetSensor(0).RunicGlowByte})\n" +
+                $"Subterranean Portals & Grammars: Portals: {_chunkPortalGraph.PortalCount} | Max Cantilever Span: 32m (DF Physics) | 0-Alloc Navigation\n" +
+                $"Procedural Kinematics: Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | Grounded: {_heroSpineBalance.IsGrounded} | Leg IK Reachable: {_heroLegIkResult.IsReachable} (Bend: {_heroLegIkResult.BendAngleRad * 180f / MathF.PI:F0}°) | 0-Alloc Analytical IK\n" +
                 $"Volumetric Wave Acoustics: SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa | Reverb Energy: {_heroAcousticSample.ReverberationEnergy:F2} (Grid: {_volumetricAcoustics.DimX}x{_volumetricAcoustics.DimY}x{_volumetricAcoustics.DimZ})\n" +
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
@@ -7957,6 +8005,42 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void EvaluateCantileverCeilingSafety(int x, int y, int z)
+    {
+        int spanW = 0, spanE = 0, spanN = 0, spanS = 0;
+        for (int dx = 1; dx <= 8; dx++)
+        {
+            if (!_voxelWorld.GetVoxel(x - dx, y, z).IsSolid) spanW++; else break;
+        }
+        for (int dx = 1; dx <= 8; dx++)
+        {
+            if (!_voxelWorld.GetVoxel(x + dx, y, z).IsSolid) spanE++; else break;
+        }
+        for (int dz = 1; dz <= 8; dz++)
+        {
+            if (!_voxelWorld.GetVoxel(x, y, z - dz).IsSolid) spanN++; else break;
+        }
+        for (int dz = 1; dz <= 8; dz++)
+        {
+            if (!_voxelWorld.GetVoxel(x, y, z + dz).IsSolid) spanS++; else break;
+        }
+
+        CantileverMiningSafetyEvaluator.EvaluateVoxelRemovalSafety(
+            x, y, z,
+            rockTensileYieldKPa: 5000.0f,
+            rockDensityKgM3: 2650.0f,
+            ceilingThicknessMeters: 2.0f,
+            spanW, spanE, spanN, spanS,
+            out var assessment);
+
+        if (assessment.HazardSeverity >= MiningStructuralHazardSeverity.CriticalWarning)
+        {
+            TriggerVolumetricAcousticImpulse(x, y + 1, z, MaterialId.RockGranite);
+            _commandChat?.AddLogMessage($"[color=#ff5252]⚠️ Cantilever Roof Warning:[/color] Voxel removal at ({x},{y},{z}) opens span to {assessment.ProjectedSpanMeters:F1}m (Max: {assessment.MaxPermissibleSpanMeters:F1}m | Stress: {assessment.StressRatio * 100:F0}%). Acoustic Groan: {assessment.AcousticGroanFrequencyHz:F0}Hz.");
+            TriggerAlertBanner($"⚠️ Ceiling Stress Critical: {assessment.ProjectedSpanMeters:F1}m / {assessment.MaxPermissibleSpanMeters:F1}m Span", 3.0f, new Color(1.0f, 0.3f, 0.2f));
+        }
+    }
+
     private static SimItemArchetypeId MapMaterialToMinedItemArchetype(MaterialId material)
     {
         return material switch
@@ -9816,6 +9900,38 @@ public partial class MainWorld : Node3D
             case "geyser":
                 _commandChat?.AddLogMessage("[color=#ff7043]♨️ Geothermal Geyser:[/color] Navigating to subterranean geothermal steam vent & eruption chamber.");
                 TeleportHero(ResolveTestScenarioSpawn("geyser") ?? _shelterCenterPos);
+                break;
+
+            case "/interior":
+            case "interior":
+            case "/cantilever":
+            case "cantilever":
+            case "/portal":
+            case "portal":
+                int graniteSpan = ProceduralInteriorGrammarEngine.ComputeMaxCantileverSpan(5000.0f, 2.0f, 2650.0f);
+                int shaleSpan = ProceduralInteriorGrammarEngine.ComputeMaxCantileverSpan(50.0f, 1.5f, 2400.0f);
+                _commandChat?.AddLogMessage($"[color=#81c784]🏛️ Procedural Interiors:[/color] Subterranean portal graph active ({_chunkPortalGraph.PortalCount} coarse portals registered). Cantilever Max Span: Granite {graniteSpan}m, Shale {shaleSpan}m (DF Physics).");
+                TriggerAlertBanner($"🏛️ Cantilever Max Span: Granite {graniteSpan}m | Shale {shaleSpan}m", 3.5f, new Color(0.75f, 0.45f, 0.95f));
+                break;
+
+            case "/kinematics":
+            case "kinematics":
+            case "/ik":
+            case "ik":
+                _commandChat?.AddLogMessage($"[color=#42a5f5]🦴 Procedural Kinematics:[/color] Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | IK Reachable: {_heroLegIkResult.IsReachable} | Discrete 60Hz Analytical Solvers Active.");
+                break;
+
+            case "/spellpower":
+            case "spellpower":
+            case "/spells":
+            case "spells":
+                if (_arcaneHotbarController != null)
+                {
+                    ref readonly var sp = ref _arcaneHotbarController.ActiveSpellTensor;
+                    var pwr = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in sp, _spellMasteryRecord.HydromancyMastery);
+                    string name = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in sp);
+                    _commandChat?.AddLogMessage($"[color=#ba68c8]🔮 Procedural Magic Sliders:[/color] \"{name}\" | Thermodynamic Power: {pwr.ThermodynamicPowerWatts / 1000f:F1} kW | Draw: {pwr.InstantaneousManaPerSec:F2} mana/s | Hazard: {pwr.Hazard}");
+                }
                 break;
 
             case "/test":
