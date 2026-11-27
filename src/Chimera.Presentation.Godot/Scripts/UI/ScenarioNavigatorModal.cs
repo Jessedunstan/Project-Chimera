@@ -166,6 +166,15 @@ public partial class ScenarioNavigatorModal : Control
             "Ecology & Flora"
         ),
         new(
+            "crack",
+            "Structural Crack Lattice & Griffith Energy Release",
+            "⚡",
+            new Vector3(467, 61, -348),
+            "Griffith Fracture Mechanics & Acoustic Micro-Seismic Emissions",
+            "Discrete 60Hz crack lattice propagation. Mining stone triggers tensile stress redistribution, sub-critical micro-fracture creep, Rayleigh crack extension, and acoustic emission creaks.",
+            "Physics & Mechanics"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",

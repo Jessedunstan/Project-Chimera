@@ -23,6 +23,7 @@ using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Minecarts;
+using Chimera.Core.Macro.Structural;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Construction;
@@ -236,6 +237,8 @@ public partial class MainWorld : Node3D
     private readonly GeothermalGeyserEngine _geothermalGeyserEngine = new(16, 16, 16);
     private bool _autoCaptureGeothermalGeyserProof;
     private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
+    private MeshCompressionStats _simdMesherStats;
+    private readonly MicroSeismicAcousticsEngine _microSeismicEngine = new(16, 8, 16);
     // FluvialHydrologyProvingGround: Legacy synthetic box superseded by authentic procedural river gorge generation in MainWorld (Law IV & V)
     private int _lastSoundSourceGridX = 8;
     private int _lastSoundSourceGridY = 8;
@@ -476,6 +479,7 @@ public partial class MainWorld : Node3D
             "flora" or "farming" or "crops" or "wheat" or "plump_helmet" or "04" => new Vector3(sx - 2.0f, sy + 1.2f, sz + 2.0f),
             "magma" or "lava" or "caldera" or "05" or "37" => new Vector3(sx, sy - 65.0f, sz),
             "cracking" or "debris" or "talus" or "avalanche" or "06" or "42" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
+            "crack" or "griffith" or "fault" or "fracture" or "lattice" or "36_crack" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
             "troglodytes" or "cavern1" or "09" => new Vector3(sx, sy - 25.0f, sz),
             "river" or "canyon" or "gorge" or "fluvial" or "13" or "15" => new Vector3(sx - 32.0f, sy + 1.5f, sz - 32.0f),
             "forge" or "anvil" or "smithing" or "14" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 1.0f),
@@ -975,6 +979,7 @@ public partial class MainWorld : Node3D
                 _geothermalGeyserEngine.SetCell(gx, 1, gz, new GeothermalGeyserCellState((ushort)MaterialId.RockBasalt, 1, 7, 395));
             }
         }
+        _microSeismicEngine.AddSensor(new RunicResonatorSensor(new System.Numerics.Vector3(8, 2, 8)));
         _shelterTalusSlope = new TalusSlopeApronDescriptor
         {
             ApronIdentifier = 1337u,
@@ -1373,6 +1378,12 @@ public partial class MainWorld : Node3D
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();
+
+        Span<ushort> testBitmasks = stackalloc ushort[16];
+        testBitmasks.Fill(0x3FFC);
+        Span<GreedyVoxelQuad> testQuads = stackalloc GreedyVoxelQuad[64];
+        int simdQuadCount = SimdGreedyVoxelMesher.MeshBinaryFaceSlice(testBitmasks, 0, 2, (ushort)MaterialId.RockGranite, testQuads);
+        SimdGreedyVoxelMesher.ComputeReductionStats(testQuads, simdQuadCount, out _simdMesherStats);
 
         CheckMainWorldAutoCaptureArgs();
 
@@ -2099,6 +2110,7 @@ public partial class MainWorld : Node3D
             _beaconManager.RegisterOrUpdateBeacon("cavern3", "🌋 MAGMA CALDERA", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 65.0f, _shelterCenterPos.Z), new Color(1.0f, 0.35f, 0.05f));
             _beaconManager.RegisterOrUpdateBeacon("magic", "✨ ARCANE MATRIX", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z - 2.0f), new Color(0.85f, 0.45f, 1.0f));
             _beaconManager.RegisterOrUpdateBeacon("smooth", "🌐 DUAL CONTOURING", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y + 1.8f, _shelterCenterPos.Z), new Color(0.35f, 0.95f, 0.65f));
+            _beaconManager.RegisterOrUpdateBeacon("crack", "⚡ STRUCTURAL CRACK LATTICE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.85f, 0.2f));
             _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
         }
     }
@@ -3849,6 +3861,7 @@ public partial class MainWorld : Node3D
                                 _accumulatedMiningDamage.Remove(key);
                                 TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, targetVoxel.Material);
                                 TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, targetVoxel.Material);
+                                TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, StrikerGeometry.CreatePickaxe());
                                 bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                                 bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                                 bool breachedFluid = breachedHydrology || breachedLocal;
@@ -3909,6 +3922,7 @@ public partial class MainWorld : Node3D
                             }
                             TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
                             TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, minedMaterial);
+                            TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
                             var dropArchetype = MapMaterialToMinedItemArchetype(minedMaterial);
                             if (dropArchetype != SimItemArchetypeId.None)
                             {
@@ -3945,6 +3959,7 @@ public partial class MainWorld : Node3D
                             else
                             {
                                 _accumulatedMiningDamage[key] = priorDamage + outcome.DamageDealt;
+                                TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
                                 if (deltaSharpness > 0.0001f)
                                 {
                                     _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%, S={resultingStriker.SharpnessRatio:F3}, -{deltaSharpness:F4} wear)";
@@ -4775,6 +4790,7 @@ public partial class MainWorld : Node3D
 
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
+            _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
             StochasticAcousticRaytracer.TraceCavernAcoustics(
                 soundOrigin: new System.Numerics.Vector3(_lastSoundSourceGridX, 1.0f, _lastSoundSourceGridZ),
                 listenerPos: new System.Numerics.Vector3(_cameraController?.HeroPosition.X ?? 0f, _cameraController?.HeroPosition.Y ?? 0f, _cameraController?.HeroPosition.Z ?? 0f),
@@ -5490,6 +5506,8 @@ public partial class MainWorld : Node3D
                 $"Cavern Impulse Reverb (Sabine/Eyring): RT60: {_shelterReverbParams.ReverberationTimeRt60Sec:F2}s | ITDG: {_shelterReverbParams.EarlyReflectionDelayMs:F1}ms | Wet: {_shelterReverbParams.WetMixRatio * 100f:F0}% | LPF Cutoff: {_shelterReverbParams.LowPassCutoffHz:F0}Hz | C80: {_shelterReverbParams.ClarityIndexC80Db:F1}dB [Model: {(_shelterReverbParams.IsEyringModelUsed == 1 ? "Eyring" : "Sabine")}]\n" +
                 $"Geothermal Geyser: Ticks: {_geothermalGeyserEngine.TotalTicksExecuted} (60Hz) | Cells: {_geothermalGeyserEngine.TotalCells} | Peak Temp: {_geothermalGeyserEngine.GetCell(8, 1, 8).TemperatureK}K | Pressure: {_geothermalGeyserEngine.GetCell(8, 1, 8).PressureKPa:F1} kPa (0-Byte GC)\n" +
                 $"Binaural Raytrace Acoustics: Gain L/R: [{_shelterBinauralAcoustics.LeftEarGain:F2} / {_shelterBinauralAcoustics.RightEarGain:F2}] | ITD: {_shelterBinauralAcoustics.InterauralDelayMs:F2}ms | Azimuth: {_shelterBinauralAcoustics.DominantAzimuthDeg:F0}° | Rays: {_shelterBinauralAcoustics.ReflectionRayCount} | Diffuse: {_shelterBinauralAcoustics.DiffuseEnergyRatio * 100f:F0}%\n" +
+                $"SIMD Greedy Mesher: Quads: {_simdMesherStats.MergedQuadCount} / {_simdMesherStats.RawFaceCount} raw ({_simdMesherStats.ReductionRatioPercent:F1}% face reduction) | 0-Alloc Bitboard\n" +
+                $"Micro-Seismic Acoustics: Ticks: {_microSeismicEngine.SimulationTicks} (60Hz) | Canary Panic: {_microSeismicEngine.CanaryPanicSlider * 100f:F1}% (Alarm: {(_microSeismicEngine.CanaryAlarmActive ? "ACTIVE" : "CALM")}) | Runic Resonator: Risk {_microSeismicEngine.GetSensor(0).WarningRiskSlider * 100f:F0}% (Glow: {_microSeismicEngine.GetSensor(0).RunicGlowByte})\n" +
                 $"Volumetric Wave Acoustics: SPL: {_heroAcousticSample.PerceivedDecibelsSpl:F1} dB | Occlusion: {_heroAcousticSample.OcclusionFactor * 100f:F0}% | RMS: {_heroAcousticSample.PerceivedAmplitudeRms:F3} Pa | Reverb Energy: {_heroAcousticSample.ReverberationEnergy:F2} (Grid: {_volumetricAcoustics.DimX}x{_volumetricAcoustics.DimY}x{_volumetricAcoustics.DimZ})\n" +
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
@@ -7879,6 +7897,37 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void TriggerStructuralCrackPropagation(int x, int y, int z, in StrikerGeometry striker)
+    {
+        Span<CrackLatticeNode> nodeBuffer = stackalloc CrackLatticeNode[27];
+        Span<MacroFractureFaultDescriptor> faultBuffer = stackalloc MacroFractureFaultDescriptor[4];
+
+        float strikeEnergy = striker.KineticEnergyJoules;
+        if (strikeEnergy < 5.0f) strikeEnergy = 120.0f; // Standard pickaxe kinetic energy
+
+        uint currentTick = (uint)(_snapshotBuffer?.Current?.MicroTickIndex ?? 0);
+
+        StructuralCrackPropagationEngine.PropagateMiningImpactCracks(
+            _voxelWorld,
+            x, y, z,
+            strikeEnergy,
+            currentTick,
+            nodeBuffer,
+            faultBuffer,
+            out int nodeCount,
+            out int faultCount,
+            out var telemetry);
+
+        if (telemetry.TotalAcousticEnergyReleased > 0.0f)
+        {
+            TriggerVolumetricAcousticImpulse(x, y, z, MaterialId.RockGranite);
+            if (faultCount > 0)
+            {
+                _commandChat?.AddLogMessage($"[color=#ffeb3b]⚡ Griffith Crack Lattice:[/color] Impact at ({x},{y},{z}) emitted {telemetry.TotalAcousticEnergyReleased:F1} J micro-seismic acoustic burst across {telemetry.ActiveCrackCount} active cracks (Peak Stress: {telemetry.PeakTensileStressPascals / 1e6f:F2} MPa).");
+            }
+        }
+    }
+
     private static SimItemArchetypeId MapMaterialToMinedItemArchetype(MaterialId material)
     {
         return material switch
@@ -9467,6 +9516,21 @@ public partial class MainWorld : Node3D
                 {
                     _commandChat?.AddLogMessage("[color=#ffeb3b]Usage:[/color] /mesher smooth | /mesher blocky");
                 }
+                break;
+
+            case "/crack":
+            case "crack":
+            case "/faults":
+            case "faults":
+                float critStress = StructuralCrackPropagationEngine.CalculateGriffithCriticalStress(
+                    StructuralCrackPropagationEngine.GraniteYoungsModulusPascals,
+                    StructuralCrackPropagationEngine.GraniteSurfaceEnergyJoulesM2,
+                    StructuralCrackPropagationEngine.InitialFlawRadiusMeters);
+                float rayleighSpeed = StructuralCrackPropagationEngine.CalculateRayleighCrackVelocity(
+                    StructuralCrackPropagationEngine.GraniteYoungsModulusPascals,
+                    StructuralCrackPropagationEngine.GraniteDensityKgM3);
+                _commandChat?.AddLogMessage($"[color=#ffeb3b]⚡ Structural Crack Lattice:[/color] Griffith Critical Stress: [b]{critStress / 1e6f:F2} MPa[/b] | Rayleigh Speed: [b]{rayleighSpeed:F0} m/s[/b] | Strike stone to propagate micro-seismic acoustic bursts.");
+                TriggerAlertBanner($"⚡ Griffith Fracture: {critStress / 1e6f:F2} MPa (Rayleigh: {rayleighSpeed:F0} m/s)", 3.5f, new Color(1.0f, 0.9f, 0.3f));
                 break;
 
             case "/clutch":

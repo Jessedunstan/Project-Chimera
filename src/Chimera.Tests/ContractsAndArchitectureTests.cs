@@ -2110,4 +2110,45 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 44 README.md must exist");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_spec.json")), "Scenario 44 scenario_spec.json must exist");
     }
+
+    [Fact]
+    public void Architecture_Scenario36_StructuralCrackPropagation_MustHavePresentationAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify Core unmanaged blittable structs (Law I)
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Structural.CrackLatticeNode>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Structural.CrackPropagationTelemetry>());
+        Assert.False(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<Chimera.Core.Macro.Structural.MacroFractureFaultDescriptor>());
+        Assert.Equal(32, System.Runtime.InteropServices.Marshal.SizeOf<Chimera.Core.Macro.Structural.CrackLatticeNode>());
+
+        // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
+        string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("TriggerStructuralCrackPropagation", mainWorld);
+        Assert.Contains("StructuralCrackPropagationEngine", mainWorld);
+        Assert.Contains("/crack", mainWorld);
+
+        string modalPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "UI", "ScenarioNavigatorModal.cs");
+        Assert.True(System.IO.File.Exists(modalPath), "ScenarioNavigatorModal.cs must exist");
+        string modal = System.IO.File.ReadAllText(modalPath);
+        Assert.Contains("Structural Crack Lattice & Griffith Energy Release", modal);
+
+        // 3. Verify Living Wiki Documentation in presentation_coverage_matrix.md
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("Structural Crack Lattice Propagation & Griffith Energy Release", matrixContent);
+        Assert.Contains("StructuralCrackPropagationEngine.cs", matrixContent);
+
+        // 4. Verify Testing Dossier & Proof
+        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "36_structural_crack_propagation");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 36 README.md must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 36 scenario_environment.json must exist");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_structural_crack_propagation.png")), "Scenario 36 screenshot must exist");
+    }
 }

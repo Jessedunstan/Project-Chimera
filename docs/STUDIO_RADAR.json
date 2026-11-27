@@ -1,10 +1,11 @@
 ﻿{
-  "activeChat": "1 - COMMANDER",
-  "lastPulse": "2026-11-27T04:25:30Z",
+  "activeChat": "2 - TEST & R&D (Single-Seed Proving Grounds)",
+  "lastPulse": "2026-11-28T00:52:30Z",
   "stage": "DO_ALL_RELAY",
-  "completedMilestones": ["CavernAcoustics", "FluvialHydrology", "GeothermalGeyser", "GpuCavernAcoustics"],
-  "nextMilestone": "GpuVoxelPipeline",
-  "testsPassing": 934,
-  "liveModules": 24,
-  "ghostGaps": 0
+  "completedMilestones": ["CavernAcoustics", "FluvialHydrology", "GeothermalGeyser", "GpuCavernAcoustics", "GpuVoxelPipeline", "MicroSeismicAcoustics", "StructuralCrackPropagation"],
+  "nextMilestone": "MinecartRail",
+  "testsPassing": 952,
+  "liveModules": 27,
+  "ghostGaps": 0,
+  "stagedRemaining": 9
 }

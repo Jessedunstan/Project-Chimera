@@ -33,29 +33,19 @@
   2. Bucket Thermodynamic Realism & 12L Finite Mass Conservation: Standard iron bucket holds 12.0L ($0.012\text{m}^3$) with 2.50kg empty tare mass and 14.50kg full gross mass. Empty bucket refuses pouring; full bucket refuses over-scooping. Auto-refill provided authentically by `RunicSpringBucket` (Archetype 57) inscribed with `RuneOfEndlessSpring`, consuming $2.26\text{ mana/L}$ based on the latent heat of condensation ($P = \dot{m} L_v$).
   3. Dwarf Fortress Continuous Slider Magic: 7 continuous slider dimensions (Substance Core, Temperature Kelvin 100K-3500K, Kinetic Vector, AOE Dispersion, Material Modulators, Duration, Compression) evaluated via classical thermodynamics ($P = \dot{m} (0.5 v^2 + c_p |\Delta T| + g |\Delta h|) \Phi_{\text{entropy}}$) with usage-driven skill rank progression in `ProceduralSpellTensorEngine.cs`.
   4. Dual Hotbar & Dynamic HUD Telemetry: [Q] layer swap between physical tools and arcane spells, right-click capability dispatching, dynamic hotbar HUD string building without hardcoded slot arrays.
-  5. Tests & Verification: 914/914 unit tests passing green across `Chimera.Tests.dll`, 14/14 tests green in `Chimera.Staging.MagicSliders.dll`, and 180-tick Godot headless simulation verified on seed `3249654f4f44954` with 0 errors and 0-byte steady-state GC alloc.
+  5. Tests & Verification: 929/929 unit tests passing green across `Chimera.Tests.dll` (including `SimItemCapabilityAndDispatcherTests.cs` 7/7), 18/18 tests green in `Chimera.Staging.MagicSliders.dll` (including `ProceduralSpellTensorEngine` tests), `Launch_Scenario_43_Magic_Sliders.bat` batch launcher deployed, and 180-tick Godot headless simulation verified on seed `3249654f4f44954` with 0 errors and 0-byte steady-state GC alloc.
 - **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Mechanical Gear Train, Overshot Timber Waterwheel & Transverse Axle Line Transmission (Scenario 39)`
+- **Sprint Name:** `Structural Crack Lattice Propagation, Griffith Energy Release & Micro-Seismic Emissions (Scenario 36 / Gap S7)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs`, `src/Chimera.Tests/OvershotWaterwheelKineticsTests.cs`, `src/Chimera.Presentation.Godot/Scripts/Voxel/MechanicalAndMinecartPresenter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
+- **Target Subsystem:** `src/Chimera.Core/Macro/Structural/`, `src/Chimera.Tests/StructuralCrackPropagationCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`
 - **Key Deliverables:**
-  1. `OvershotWaterwheelKineticsEngine.cs`: Pure C# 0-byte GC unmanaged engine with 64-byte `OvershotWaterwheelState` calculating bucket gravity torque ($\tau_{\text{gravity}}$), flume efflux jet impulse ($\tau_{\text{impulse}} = \rho Q v_{\text{rel}} R$), bearing stiction/friction, and DF mechanical power grid integration ($0 \rightarrow 100$ DF units).
-  2. In-World Voxel Coupling: Sluice dam discharge flows down oak timber flume onto waterwheel at `originX - 7`; spins waterwheel, driving southward transverse axle line into workshop, bronze gearbox clutch, and granite millstone.
-  3. Interactive Clutch Control: Right-click on axle/waterwheel toggles mechanical workshop clutch between engaged (driving millstone) and disengaged (freewheeling).
-  4. Tests: 5/5 green unit tests in `OvershotWaterwheelKineticsTests.cs` (0-byte steady-state GC alloc across 1,000 ticks); architectural test `Architecture_Scenario39_OvershotWaterwheelAndAxleLine_MustHavePresentationAndWikiCoverage` passing.
-- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "OvershotWaterwheel"`
-
-### [COMPLETED & READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Torricelli Orifice Efflux, Hydrostatic Sluice Dam & Dynamic Timber Flume Hydraulics (Scenario 01 & 35)`
-- **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Hydrology/TorricelliSluiceFlumeEngine.cs`, `src/Chimera.Tests/TorricelliSluiceFlumeTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `wiki/presentation/presentation_coverage_matrix.md`
-- **Key Deliverables:**
-  1. `TorricelliSluiceFlumeEngine.cs`: Pure C# 0-byte GC unmanaged engine computing Torricelli orifice jet efflux ($v = \sqrt{2 g \Delta h}$), volumetric discharge flux ($Q = C_d A v$), and open-channel timber flume flow via Manning equation ($v = \frac{1}{n} R_h^{2/3} S^{1/2}$).
-  2. In-World Voxel Coupling: Right-click valve interaction physically actuates bronze gate blade voxel between solid sealed down and raised fluid water, flowing water down the 3-meter oak timber flume chute into the downstream alluvial farm canal and irrigating fertile silt beds.
-  3. Tests: 10/10 green unit tests in `TorricelliSluiceFlumeTests.cs` (0-byte steady-state GC alloc across 1,000 ticks).
-- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "TorricelliSluiceFlumeTests"`
+  1. `CrackGraphDataTypes.cs`: Unmanaged 32-byte `CrackLatticeNode`, 20-byte `CrackPropagationTelemetry`, and 32-byte `MacroFractureFaultDescriptor` with 0-byte GC delta.
+  2. `StructuralCrackPropagationEngine.cs`: Pure C# Griffith energy release criterion ($\sigma \ge \sigma_c = \sqrt{\frac{2 E \gamma_s}{\pi a_0}}$), Rayleigh crack extension ($v_{\text{crack}} = 0.38 \sqrt{\frac{E}{\rho}}$), dynamic crack lattice graph routing along rock grain boundaries, and mining impact tensile stress redistribution.
+  3. Presentation Wiring: `TriggerStructuralCrackPropagation` wired to `ApplyMiningEdits` on instant fracture, pickaxe strike, and chipping; acoustic emissions injected into `TriggerVolumetricAcousticImpulse`; registered scenario spawn `"crack"`, beacon `"crack"`, `/crack` & `/faults` chat commands, and card in Scenario Navigator Modal [F4].
+  4. Tests: 5/5 green unit tests in `StructuralCrackPropagationCoreTests.cs` (0 GC delta across 1,000 ticks); architectural test `Architecture_Scenario36_StructuralCrackPropagation_MustHavePresentationAndWikiCoverage` passing; 952/952 solution tests passing green.
+- **Verification Command:** `dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "StructuralCrackPropagation"`
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Dual Contouring Smooth Terrain Geometry, Fluid Meshing & Runtime Mesher Switcher (Scenario 44 / Macro-Geometry)`
@@ -66,7 +56,7 @@
   2. `GreedyVoxelMesher.cs`: Factored out `GenerateMeshCore` and exposed `GenerateFluidMeshOnly(chunk, outputMesh, volume)` with 0 solid face generation, enabling separate fluid meshing.
   3. `DualContourMesher.cs`: Integrated fluid meshing pass via `_fluidMesher.GenerateFluidMeshOnly` when `chunk.HasFluids`, seamlessly compositing translucent river water, sluice flumes, and magma over smooth terrain isosurfaces.
   4. `MainWorld.cs`: Implemented unified `SwitchToMesher(bool smooth)` entry point, wired `/mesher smooth` and `/mesher blocky` command chat, wired `--mesher=smooth` and `--smooth` command-line flags, wired Scenario Navigator [F4] card teleportation to Scenario 44, and preserved 60Hz discrete voxel collisions and fluid meshes.
-  5. Tests & Verification: 6/6 green unit tests in `DualContourMesherTests.cs` (0 GC delta across solid + fluid meshing); architectural test `Architecture_Scenario44_DualContourSmoothGeometry_MustHavePresentationAndWikiCoverage` passing; total solution test suite passing at 930/930 tests (100% green).
+  5. Tests & Verification: 6/6 green unit tests in `DualContourMesherTests.cs` (0 GC delta across solid + fluid meshing); architectural test `Architecture_Scenario44_DualContourSmoothGeometry_MustHavePresentationAndWikiCoverage` passing; total solution test suite passing at 952/952 tests (100% green).
 - **Verification Command:** `dotnet test Chimera.sln; dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "DualContour"`
 
 ---
