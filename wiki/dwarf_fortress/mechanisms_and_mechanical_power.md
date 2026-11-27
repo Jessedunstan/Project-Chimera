@@ -87,3 +87,23 @@ Located in [`src/Chimera.Core/Macro/Mechanisms/DwarvenGearAssemblyEngine.cs`](..
   Where $d$ is output axle diameter (e.g. $0.05\text{ m}$ = $50\text{ mm}$). Evaluated against material shear yield thresholds ($120\text{ MPa}$ for cast bronze, $210\text{ MPa}$ for forged iron) via safety factor $S_f = \frac{\tau_{\text{yield}}}{\tau_{\text{stress}}}$.
 - **Mechanical Clutch Dog Isolation (`ToggleClutch`):** Toggling the dog clutch physically disengages downstream power, dropping output speed, torque, and stress to zero ($0\text{ RPM}$, $0\text{ N m}$).
 - **Zero-Allocation Blittable Struct:** State is stored in an unmanaged 52-byte struct (`DwarvenGearAssemblyState`, Pack = 4) with 0-byte steady-state GC allocation across inner loops.
+
+---
+
+## 7. Overshot Timber Waterwheel Kinetics & Sluice Flume Hydrodynamics (Scenario 39)
+
+Located in [`src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs`](../../src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs):
+- **Continuous Hydrodynamic Driving Torques:** Couples flume water discharge rate ($Q$, $\text{m}^3/\text{s}$) and jet velocity ($v_{\text{jet}}$, $\text{m/s}$) from Torricelli sluice gates directly into rotational driving torque:
+  $$\tau_{\text{hydro}} = \tau_{\text{gravity}} + \tau_{\text{impulse}}$$
+  1. **Bucket Gravity Torque:** Descending perimeter paddles trap water mass over the descent quadrant lever arm ($r_{\text{arm}} \approx 0.65 R$):
+     $$\tau_{\text{gravity}} = M_{\text{trapped}} \cdot g \cdot r_{\text{arm}}$$
+  2. **Jet Momentum Impulse:** Incoming fluid jet impacts blades with momentum transfer efficiency $\eta = 0.85$:
+     $$\tau_{\text{impulse}} = \rho \cdot Q \cdot (v_{\text{impact}} - R \cdot \omega) \cdot \eta \cdot R$$
+- **Resisting Friction & Mechanical Stiction:** Static breakout threshold ($28.0\text{ N}\cdot\text{m}$), viscous bearing friction ($b \cdot \omega$), and aerodynamic drag ($c \cdot \omega^2$) resist shaft rotation:
+  $$\tau_{\text{friction}} = \tau_{\text{static}} + b \cdot \omega + c \cdot \omega^2$$
+- **Newtonian Rotational Acceleration (60Hz ODE):**
+  $$\alpha = \frac{\tau_{\text{net}}}{I_{\text{wheel}}}, \quad \omega_{t+1} = \max\left(0, \omega_t + \alpha \cdot \Delta t\right)$$
+  Where $I_{\text{wheel}} = 0.5 \cdot M \cdot R^2 = 135\text{ kg}\cdot\text{m}^2$ (for standard $1.5\text{m}$ radius oak rim).
+- **DF Mechanical Power Units Translation:** Continuous mechanical power ($P = \tau_{\text{hydro}} \cdot \omega$) normalizes against rated capacity ($350\text{ W}$) to yield $0 \rightarrow 100$ Dwarf Fortress power units, actively driving connected millstones and workshop gearboxes.
+- **Unmanaged 64-Byte Blittable State:** State is maintained in unmanaged `OvershotWaterwheelState` (Pack = 4) ensuring 0-byte steady-state heap allocations.
+

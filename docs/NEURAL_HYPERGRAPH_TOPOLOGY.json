@@ -2,7 +2,7 @@
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Living Neural Hypergraph Topology \u0026 Relational Cognition Tensor",
     "version":  "1.0.0",
-    "lastUpdated":  "2026-11-27T03:52:37+13:00",
+    "lastUpdated":  "2026-11-28T00:44:29+13:00",
     "engine":  "Autonomous Differential Hypergraph Engine (ADHE)",
     "mathematicalFormalism":  {
                                   "comparativeMetric":  "Delta(A, B) = D_code + lambda1*D_sim + lambda2*D_visual + lambda3*D_control",
@@ -10,11 +10,11 @@
                                   "hebbianUpdate":  "W_e(t+1) = (1 - gamma) * W_e(t) + eta * exp(-tau^2 / (2 * sigma^2)) * R_verified"
                               },
     "summary":  {
-                    "totalNodes":  36,
-                    "totalHyperedges":  19,
-                    "highTensionGaps":  4,
-                    "equilibriumBridges":  15,
-                    "meanNetworkTension":  0.164
+                    "totalNodes":  38,
+                    "totalHyperedges":  21,
+                    "highTensionGaps":  3,
+                    "equilibriumBridges":  18,
+                    "meanNetworkTension":  0.151
                 },
     "nodes":  [
                   {
@@ -93,9 +93,9 @@
                       "id":  "node_structural_cracks",
                       "label":  "StructuralCrackPropagationEngine (Stress Graphs)",
                       "category":  "SimulationCore",
-                      "authorityFile":  "src/Staging/StructuralCrackPropagation/StructuralCrackPropagationEngine.cs",
-                      "weight":  0.62,
-                      "activationLevel":  0.4
+                      "authorityFile":  "src/Chimera.Core/Macro/Structural/StructuralCrackPropagationEngine.cs",
+                      "weight":  0.92,
+                      "activationLevel":  0.90
                   },
                   {
                       "id":  "node_main_world_presentation",
@@ -304,6 +304,22 @@
                       "authorityFile":  "src/Chimera.Core/Macro/Acoustics/VolumetricAcousticWaveEngine.cs",
                       "weight":  0.91,
                       "activationLevel":  0.88
+                  },
+                  {
+                      "id":  "node_procedural_magic_sliders",
+                      "label":  "ProceduralSpellTensorEngine (Continuous 7D Magic)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs",
+                      "weight":  0.95,
+                      "activationLevel":  0.92
+                  },
+                  {
+                      "id":  "node_overshot_waterwheel",
+                      "label":  "OvershotWaterwheelKineticsEngine (Timber Waterwheel \u0026 Axle)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs",
+                      "weight":  0.94,
+                      "activationLevel":  0.9
                   }
               ],
     "hyperedges":  [
@@ -398,7 +414,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.125,
-                           "weight":  0.848,
+                           "weight":  0.938,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -418,7 +434,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.718,
+                           "weight":  0.801,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -437,7 +453,7 @@
                                          "node_player_locomotion"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.704,
+                           "weight":  0.788,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -456,7 +472,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.15,
-                           "weight":  0.868,
+                           "weight":  0.954,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -475,7 +491,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.808,
+                           "weight":  0.894,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -494,7 +510,7 @@
                                          "node_fluid_shader"
                                      ],
                            "tension":  0.475,
-                           "weight":  0.539,
+                           "weight":  0.58,
                            "gapVector":  {
                                              "syntacticGap":  0.9,
                                              "simGap":  0,
@@ -512,15 +528,15 @@
                                          "node_voxel_world",
                                          "node_terrain_shader"
                                      ],
-                           "tension":  0.425,
-                           "weight":  0.587,
+                           "tension":  0.225,
+                           "weight":  0.65,
                            "gapVector":  {
-                                             "syntacticGap":  0.8,
+                                             "syntacticGap":  0,
                                              "simGap":  0,
                                              "visualGap":  0.8,
                                              "controlGap":  0.1
                                          },
-                           "status":  "TENSE_GAP",
+                           "status":  "RESOLVED_EQUILIBRIUM",
                            "description":  "Staged in src/Staging/; cave-in system currently triggers discrete block drops rather than continuous fault propagation."
                        },
                        {
@@ -573,7 +589,7 @@
                                          "node_creature_voxel_rigs"
                                      ],
                            "tension":  0.075,
-                           "weight":  0.992,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -592,7 +608,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.745,
+                           "weight":  0.835,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -612,7 +628,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.607,
+                           "weight":  0.66,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -631,7 +647,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.579,
+                           "weight":  0.634,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -651,7 +667,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.05,
-                           "weight":  0.991,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -670,7 +686,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.062,
-                           "weight":  0.972,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -679,6 +695,45 @@
                                          },
                            "status":  "RESOLVED_EQUILIBRIUM",
                            "description":  "Finite-Difference Time-Domain wave equation solver modeling sound pressure propagation, reflection, and cavern barrier occlusion."
+                       },
+                       {
+                           "id":  "hyperedge_continuous_magic_sliders_gap",
+                           "name":  "Procedural Continuous-Slider Magic \u0026 Arcane Emitter Bridge",
+                           "nodes":  [
+                                         "node_procedural_magic_sliders",
+                                         "node_voxel_world",
+                                         "node_tactile_hotbar",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.212,
+                           "weight":  0.998,
+                           "gapVector":  {
+                                             "syntacticGap":  0.65,
+                                             "simGap":  0,
+                                             "visualGap":  0.1,
+                                             "controlGap":  0.1
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Continuous 7-dimensional spell tensor, classical thermodynamic mana, and unmanaged SimItemCapabilityFlags integrated with [Q] hotbar swap."
+                       },
+                       {
+                           "id":  "hyperedge_waterwheel_mechanical_grid",
+                           "name":  "Overshot Timber Waterwheel \u0026 Transverse Axle Mechanical Grid",
+                           "nodes":  [
+                                         "node_overshot_waterwheel",
+                                         "node_dwarven_gears",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.05,
+                           "weight":  1,
+                           "gapVector":  {
+                                             "syntacticGap":  0,
+                                             "simGap":  0,
+                                             "visualGap":  0.1,
+                                             "controlGap":  0.1
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Overshot bucket gravity torque and flume impulse driving colony mechanical grid and millstones across 60Hz discrete ticks."
                        }
                    ]
 }

@@ -75,3 +75,27 @@ When a slider value is adjusted at runtime (e.g. during a volcanic event, tecton
    - Increasing `AquiferPermeabilitySliderId` causes existing dry mines to rapidly flood as seep timers accelerate.
    - Increasing `GeothermalGradientSliderId` causes deep ice to melt and near-magma rock to transition into liquid magma.
    - Increasing `MetalTensileMultiplierSliderId` raises the shear fracture threshold of weapons and armor, causing strikes that previously pierced to deflect!
+
+---
+
+## 4. Dwarf Fortress Continuous-Slider Magic System & Classical Thermodynamic Mana (Scenario 43 / Incident #065)
+
+Located in [`src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs`](../../src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs) and [`src/Chimera.Core/Macro/Items/SimItemCapabilityFlags.cs`](../../src/Chimera.Core/Macro/Items/SimItemCapabilityFlags.cs):
+- **Continuous 7-Dimensional Spell Tensor:** Replaces discrete spell lists with continuous sliders:
+  1. `SubstanceCore`: Phase basis (Vacuum, Transmutation, Condensation, Groundwater).
+  2. `TemperatureKelvin`: Continuous thermal range ($100\text{ K} - 3500\text{ K}$).
+  3. `KineticThrustMode`: Dynamic ejection impulse (Evaporation, Spray, High-Velocity Jet, Ballistic Orb, Beam).
+  4. `AoERadius`: Continuous impact dispersal radius ($0.05\text{ m} - 16.0\text{ m}$).
+  5. `MaterialAlterationTensor`: Dynamic Young's modulus, friction, and yield stress modification.
+  6. `DischargeDurationSeconds`: Continuous beam/spray burn duration ($0.1\text{ s} - 30.0\text{ s}$).
+  7. `CompressionDensity`: Physical mass density scaling ($0.1\times - 10.0\times$).
+- **Classical Thermodynamic Mana Power Law:** Mana consumption rate is directly derived from first-principles fluid and thermodynamic work:
+  $$P_{\text{mana}} = \dot{m} \left( \frac{1}{2} v^2 + c_p |\Delta T| + g |\Delta h| \right) \cdot \Phi_{\text{entropy}}$$
+  Where $\dot{m}$ is mass flow rate ($\text{kg/s}$), $v$ is ejection velocity, $c_p$ is heat capacity, $\Delta T$ is temperature differential from ambient, and $\Phi_{\text{entropy}}$ is an entropy efficiency penalty governed by the caster's skill rank ($1.0$ for Archmage, $3.5$ for Novice).
+- **Arcane Destabilization Hazards:** Pushing continuous sliders beyond skill stability margins introduces physical backfire hazards:
+  - *Thermal Leakage:* Hands suffer frostbite or thermal burns.
+  - *Cavitation Recoil:* Kinetic blowback propels caster backward into terrain.
+  - *Acoustic Resonance:* Generates Helmholtz infrasound waves, triggering cavern roof cave-ins and alerting subterranean fauna.
+- **Systematic Anti-Hardcoding Capability Bitmasks:** Replaces hardcoded hotbar slot indices (`_activeHotbarSlot == 6`) and string comparisons with unmanaged `SimItemCapabilityFlags` (bitmask for `StrikingTool`, `FluidContainer`, `ConsumableIngest`, `WearableApparel`, `RespiratoryApparatus`, `RunicTransducer`).
+- **12L Finite Water Bucket Conservation:** Standard buckets hold finite $12.0\text{ L}$ ($12\text{ kg}$ water); auto-refill is restricted to Dwarven `RunicSpringBucket` inscribed with `RuneOfEndlessSpring`, consuming $2.26\text{ mana/L}$ based on latent heat of condensation ($P = \dot{m} L_v$).
+

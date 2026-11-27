@@ -58,3 +58,45 @@ To prevent bespoke particle asset duplication, a single, unified Godot 4 `GPUPar
 - **`[M]` Key**: Opens the in-game Universal Arcane Spellcrafting Matrix Modal with real-time GPU SubViewport preview and instant physical telemetry.
 - **Right-Click**: Casts the active spell, drains continuous mana/stamina ODE pools, applies voxel impact/cratering, and triggers the universal GPU particle emitter.
 - **`[1-9]` Hotbar Slots**: 9 universal preset spells covering all archetypes (Cryo Lance, Hydro Jet, Steam Surge, Magma Blast, Radial Shockwave, Meteor Shower, Lightning Arc, Void Singularity, Terra Barrier).
+
+---
+
+## 5. Classical Thermodynamic Power, Mana Draw & Destabilization Hazards
+
+Implemented in `src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs`:
+- **Classical Power Equation**:
+  $$P = \dot{m} \left(\frac{1}{2} v^2 + c_p |\Delta T| + g |\Delta h|\right) \times \Phi_{\text{entropy}}$$
+  where:
+  - $\dot{m}$: Mass flow rate ($\text{kg/s}$).
+  - $v$: Muzzle velocity ($\text{m/s}$).
+  - $c_p$: Specific heat capacity ($\text{J}/(\text{kg}\cdot\text{K})$): Water $4,184$, Magma $1,250$, Granite $790$, Steam $2,080$, Plasma $5,200$.
+  - $\Delta T$: Absolute delta between spell temperature and ambient temperature $|T_{\text{spell}} - T_{\text{ambient}}|$.
+  - $\Phi_{\text{entropy}}$: Caster skill efficiency penalty factor ($\Phi = 1.0 + 2.5(1 - \text{SkillRank})$).
+  - Instantaneous Mana draw: $1\text{ Mana/sec}$ per $10,000\text{ Watts}$ of thermodynamic energy.
+- **Arcane Destabilization Hazards**:
+  - `ThermalLeakage`: Exceeding allowable thermal bounds by $>25\%$ burns or flash-freezes caster extremities.
+  - `CavitationRecoil`: Exceeding allowable muzzle velocity by $>30\%$ imparts violent kinetic recoil knocking the caster backward.
+  - `AcousticResonance`: Exceeding yield overpressure thresholds by $>20\%$ generates low-frequency Helmholtz infrasound alerting subterranean fauna and triggering cantilever ceiling tremors.
+
+---
+
+## 6. Finite 12L Bucket Realism & Runic Phase Transducer
+
+Implemented in `src/Chimera.Core/Macro/Items/FluidContainerDataTypes.cs`:
+- **Strict 12L Finite Mass Conservation**:
+  - Standard Iron-Banded Water Bucket holds exactly $12.0\text{L}$ ($0.012\text{m}^3$).
+  - Tare mass: $2.50\text{kg}$ empty.
+  - Gross mass: $14.50\text{kg}$ with water; $34.90\text{kg}$ with molten magma ($2.70\text{kg/L}$).
+  - Empty containers refuse pouring; full containers refuse over-scooping.
+- **Runic Spring Bucket (`RunicSpringBucket`, Archetype 57)**:
+  - Inscribed with `RuneOfEndlessSpring`.
+  - Operates as an atmospheric phase transducer condensing ambient moisture ($2.26\text{ mana/L}$ based on latent heat of condensation $P = \dot{m} L_v$).
+
+---
+
+## 7. Procedural Dwarf Fortress Spell Naming Algorithm
+
+Procedurally synthesizes authentic Dwarf Fortress titles directly from continuous tensor parameters:
+- Thermal prefix based on Kelvin temperature: `Absolute Frigid` (<220K), `Glacial Cryo` (<273K), `Temperate` (<330K), `Scalding` (<500K), `Blazing` (<1200K), `White-Hot Incandescent` (>=1200K).
+- Vector shape noun: `Lance`, `Bolide`, `Torrent`, `Detonation`, `Meteor Shower`, `Singularity`.
+- Overpressure suffix: `of Subterranean Shaping` (<1.2 MPa), `of Structural Fracture` (1.2-4.8 MPa), `of Granite Scouring` (4.8-15 MPa), `of Cataclysmic Pulverization` (>=15 MPa).

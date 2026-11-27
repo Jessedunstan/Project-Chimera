@@ -1,6 +1,7 @@
 using System;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
+using Chimera.Staging.ProceduralMagicSliders;
 using Xunit;
 
 namespace Chimera.Staging.MagicSliders.Tests;
@@ -338,5 +339,107 @@ public class MagicSliderEngineTests
         Assert.True(result.DidMutateVoxel);
         Assert.Equal(ArcaneVoxelImpactEffect.VoidSingularityImplosion, result.Effect);
         Assert.True(world.GetVoxel(cx, cy, cz).IsAir);
+    }
+
+    [Fact]
+    public void ProceduralSpellTensorEngine_ThermodynamicPower_MatchesClassicalThermodynamics()
+    {
+        var tensor = SpellTensorDescriptor.CreateDefaultWaterJet();
+        // Skill 1.0 (Master, penalty -> 1.0)
+        var masterTel = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in tensor, casterSkillRank01: 1.0f);
+        Assert.Equal(1.0f, masterTel.EntropyPenaltyFactor, 0.01f);
+        Assert.True(masterTel.ThermodynamicPowerWatts > 0f);
+        Assert.True(masterTel.InstantaneousManaPerSec > 0f);
+        Assert.Equal(ArcaneDestabilizationKind.None, masterTel.Hazard);
+
+        // Skill 0.1 (Novice, penalty higher)
+        var noviceTel = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in tensor, casterSkillRank01: 0.1f);
+        Assert.True(noviceTel.EntropyPenaltyFactor > 2.5f);
+        Assert.True(noviceTel.ThermodynamicPowerWatts > masterTel.ThermodynamicPowerWatts);
+        Assert.True(noviceTel.InstantaneousManaPerSec > masterTel.InstantaneousManaPerSec);
+    }
+
+    [Fact]
+    public void ProceduralSpellTensorEngine_DestabilizationHazards_DetectThermalAndKineticViolations()
+    {
+        // 1. Extreme temperature for novice triggers ThermalLeakage
+        var extremeHeatTensor = new SpellTensorDescriptor
+        {
+            SubstanceCore = MagicSubstanceCore.Magma,
+            TemperatureKelvin = 3000.0f, // 3000K
+            MassFlowRateKgPerSec = 5.0f,
+            MuzzleVelocityMps = 10.0f
+        };
+        var thermalHazard = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in extremeHeatTensor, casterSkillRank01: 0.1f);
+        Assert.Equal(ArcaneDestabilizationKind.ThermalLeakage, thermalHazard.Hazard);
+        Assert.True(thermalHazard.HazardSeverity > 0f);
+
+        // 2. Extreme muzzle velocity triggers CavitationRecoil
+        var hypersonicTensor = new SpellTensorDescriptor
+        {
+            SubstanceCore = MagicSubstanceCore.Water,
+            TemperatureKelvin = 295.0f,
+            MassFlowRateKgPerSec = 5.0f,
+            MuzzleVelocityMps = 120.0f // Extreme velocity
+        };
+        var recoilHazard = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in hypersonicTensor, casterSkillRank01: 0.1f);
+        Assert.Equal(ArcaneDestabilizationKind.CavitationRecoil, recoilHazard.Hazard);
+        Assert.True(recoilHazard.HazardSeverity > 0f);
+
+        // 3. Extreme destructive overpressure triggers AcousticResonance
+        var overpressureTensor = new SpellTensorDescriptor
+        {
+            SubstanceCore = MagicSubstanceCore.Force,
+            TemperatureKelvin = 295.0f,
+            MassFlowRateKgPerSec = 5.0f,
+            MuzzleVelocityMps = 10.0f,
+            DestructiveYieldOverpressureKpa = 50_000.0f // 50 MPa
+        };
+        var acousticHazard = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in overpressureTensor, casterSkillRank01: 0.1f);
+        Assert.Equal(ArcaneDestabilizationKind.AcousticResonance, acousticHazard.Hazard);
+        Assert.True(acousticHazard.HazardSeverity > 0f);
+    }
+
+    [Fact]
+    public void ProceduralSpellTensorEngine_SteadyStatePowerEvaluation_HasZeroByteGcAllocation()
+    {
+        var tensor = SpellTensorDescriptor.CreateDefaultWaterJet();
+
+        // Warm up JIT
+        for (int i = 0; i < 100; i++)
+        {
+            _ = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in tensor, 0.75f);
+        }
+
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            var telemetry = ProceduralSpellTensorEngine.CalculateThermodynamicPower(in tensor, 0.75f);
+            Assert.True(telemetry.ThermodynamicPowerWatts > 0f);
+        }
+
+        long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, afterAlloc - beforeAlloc);
+    }
+
+    [Fact]
+    public void ProceduralSpellTensorEngine_GenerateProceduralSpellName_SynthesizesAuthenticDfNames()
+    {
+        var cryoLance = SpellTensorDescriptor.CreateDefaultCryoCrystallineLance();
+        string cryoName = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in cryoLance);
+        Assert.Contains("Frigid", cryoName);
+        Assert.Contains("Lance", cryoName);
+
+        var shockwave = SpellTensorDescriptor.CreateDefaultRadialConcussiveShockwave();
+        string shockName = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in shockwave);
+        Assert.Contains("Detonation", shockName);
+        Assert.Contains("Cataclysmic Pulverization", shockName);
+
+        // Test mid-tier overpressure (e.g. 6000 kPa Granite Scouring)
+        var scouringTensor = shockwave;
+        scouringTensor.DestructiveYieldOverpressureKpa = 6000.0f;
+        string scouringName = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in scouringTensor);
+        Assert.Contains("Granite Scouring", scouringName);
     }
 }

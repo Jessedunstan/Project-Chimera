@@ -52,6 +52,9 @@ if /i "%KEY%"=="38_minecart" set "SCEN_ARG=minecart"
 if /i "%KEY%"=="39_gears" set "SCEN_ARG=gear"
 if /i "%KEY%"=="40_steam" set "SCEN_ARG=steam"
 if /i "%KEY%"=="42_avalanche" set "SCEN_ARG=avalanche"
+if /i "%KEY%"=="43_magic_slider_spellcrafting" set "SCEN_ARG=magic"
+if /i "%KEY%"=="magic_sliders" set "SCEN_ARG=magic"
+if /i "%KEY%"=="magic" set "SCEN_ARG=magic"
 if /i "%KEY%"=="karst_chasm" set "SCEN_ARG=chasm"
 
 echo [Chimera Protocol] Launching Single-Seed Test Game (Seed 3249654f4f44954) at scenario: %SCEN_ARG%

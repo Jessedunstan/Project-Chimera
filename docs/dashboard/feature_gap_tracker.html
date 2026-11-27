@@ -282,7 +282,7 @@
   <main>
     <div class="view-switcher-bar">
       <button id="viewBtnCards" class="view-switch-btn active" onclick="switchView('cards')">&#128202; Feature Modules (36)</button>
-      <button id="viewBtnGraph" class="view-switch-btn" onclick="switchView('graph')">&#127760; Epistemic Neural Hypergraph (36 Nodes / 19 Edges)</button>
+      <button id="viewBtnGraph" class="view-switch-btn" onclick="switchView('graph')">&#127760; Epistemic Neural Hypergraph (38 Nodes / 21 Edges)</button>
     </div>
 
     <!-- 1. Feature Cards View -->
@@ -293,7 +293,7 @@
           <span class="metric-label">Total Staging Modules</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-amber">16</span>
+          <span class="metric-val val-amber">0</span>
           <span class="metric-label">Staging Only (Un-promoted)</span>
         </div>
         <div class="metric-card">
@@ -301,7 +301,7 @@
           <span class="metric-label">Partial / Ghost Gaps</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-green">20</span>
+          <span class="metric-val val-green">36</span>
           <span class="metric-label">Live in MainWorld</span>
         </div>
       </section>
@@ -309,9 +309,9 @@
       <div class="controls">
         <input type="text" id="searchInput" class="search-input" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
         <button class="filter-btn active" onclick="setFilter('all', this)">All (36)</button>
-        <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (16)</button>
+        <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (0)</button>
         <button class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
-        <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (20)</button>
+        <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (36)</button>
       </div>
 
       <section id="cardsGrid" class="cards-grid">
@@ -365,6 +365,23 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>AtmosphericStructures, AtmosphericWeatherEngine, AtmosphericWeatherProvingGround</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="cavernacousticreverb">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">CavernAcousticReverb</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/CavernAcousticReverb/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>CavernReverbDataTypes, CavernReverbImpulseEngine</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="cavernflora">
         <div class="card-header">
@@ -451,6 +468,23 @@
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>FluidSlurryErosionEngine, SlurryDataTypes</code>
         </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="fluvialhydrology">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">FluvialHydrology</h3>
+            <span class="card-subtitle">1 source file(s) &#8226; src/Staging/FluvialHydrology/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>FluvialHydrologyProvingGround</code>
+        </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="fogofwar">
         <div class="card-header">
           <div class="card-title-group">
@@ -467,6 +501,57 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>FogOfWarTests, SubterraneanFogOfWarEngine</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="geothermalgeyser">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">GeothermalGeyser</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GeothermalGeyser/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>GeothermalGeyserEngine, GeothermalGeyserProvingGround</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="gpucavernacoustics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">GpuCavernAcoustics</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GpuCavernAcoustics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>StochasticAcousticDataTypes, StochasticAcousticRaytracer</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="gpuvoxelpipeline">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">GpuVoxelPipeline</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GpuVoxelPipeline/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>GpuVoxelTypes, SimdGreedyVoxelMesher</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="granularavalanche">
         <div class="card-header">
@@ -553,6 +638,23 @@
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>MagmaObsidianQuenchingEngine, MagmaThermalDataTypes</code>
         </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="microseismicacoustics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">MicroSeismicAcoustics</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/MicroSeismicAcoustics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>MicroSeismicAcousticsEngine, MicroSeismicAcousticsProvingGround</code>
+        </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="minecartcablehoist">
         <div class="card-header">
           <div class="card-title-group">
@@ -570,6 +672,23 @@
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>CableHoistDataTypes, MinecartCableHoistPhysicsEngine</code>
         </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="minecartrail">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">MinecartRail</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/MinecartRail/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>MinecartRailPhysicsEngine, MinecartStructures</code>
+        </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="minecraftvoxel">
         <div class="card-header">
           <div class="card-title-group">
@@ -586,6 +705,57 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>MiningOverlayNode3D, VoxelMiningDamageContracts, VoxelMiningDamageTests</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="proceduralinteriors">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">ProceduralInteriors</h3>
+            <span class="card-subtitle">5 source file(s) &#8226; src/Staging/ProceduralInteriors/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">4</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>CantileverMiningSafetyEvaluator, GranularDisplacementPipeline, InteriorDataTypes, ProceduralInteriorGrammarEngine</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="proceduralkinematics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">ProceduralKinematics</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/ProceduralKinematics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>KinematicTypes, VertebralSpineKinematicEngine</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="proceduralmagicsliders">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">ProceduralMagicSliders</h3>
+            <span class="card-subtitle">1 source file(s) &#8226; src/Staging/ProceduralMagicSliders/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>ProceduralSpellTensorEngine</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="rainworldecology">
         <div class="card-header">
@@ -621,6 +791,23 @@
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>PawnJobDriver3D, FantasyProstheticCraftingRecipes, RunicProstheticsAndGrafts, AlchemicalPharmacokineticsEngine</code>
         </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="structuralcrackpropagation">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">StructuralCrackPropagation</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/StructuralCrackPropagation/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>CrackGraphDataTypes, StructuralCrackPropagationEngine</code>
+        </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="subterraneanfauna">
         <div class="card-header">
           <div class="card-title-group">
@@ -637,6 +824,91 @@
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>SubterraneanTroglodyteTests, TroglodyteKinematics, TroglodyteSensoryEvaluator, TroglodyteState</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="thermalthermodynamics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">ThermalThermodynamics</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/ThermalThermodynamics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>ThermalThermodynamicsEngine, ThermalThermodynamicsProvingGround</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="unifiedphysics">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">UnifiedPhysics</h3>
+            <span class="card-subtitle">8 source file(s) &#8226; src/Staging/UnifiedPhysics/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>MaterialTensorLookup, UniversalCellState, UniversalPhysicsEngine, MaterialYieldTensor</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="verticalshaftnavigation">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">VerticalShaftNavigation</h3>
+            <span class="card-subtitle">3 source file(s) &#8226; src/Staging/VerticalShaftNavigation/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>MultiLevelShaftPortalRouter, VerticalShaftDataTypes, VerticalShaftTransitEngine</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="voxelfracture">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">VoxelFracture</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/VoxelFracture/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>VoxelFractureContracts, VoxelFractureTests</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="voxeltexturing">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">VoxelTexturing</h3>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/VoxelTexturing/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>VoxelStratigraphyContracts, VoxelTexturingTests</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="worldgen">
         <div class="card-header">
@@ -655,278 +927,6 @@
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>KarstChasmDataTypes, KarstChasmErosionEngine, ContinentalNoiseEngine, HydrologicalDrainageGraph</code>
         </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="cavernacousticreverb">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">CavernAcousticReverb</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/CavernAcousticReverb/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>CavernReverbDataTypes, CavernReverbImpulseEngine</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="fluvialhydrology">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">FluvialHydrology</h3>
-            <span class="card-subtitle">1 source file(s) &#8226; src/Staging/FluvialHydrology/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>FluvialHydrologyProvingGround</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="geothermalgeyser">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">GeothermalGeyser</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GeothermalGeyser/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>GeothermalGeyserEngine, GeothermalGeyserProvingGround</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="gpucavernacoustics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">GpuCavernAcoustics</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GpuCavernAcoustics/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>StochasticAcousticDataTypes, StochasticAcousticRaytracer</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="gpuvoxelpipeline">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">GpuVoxelPipeline</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/GpuVoxelPipeline/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>GpuVoxelTypes, SimdGreedyVoxelMesher</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="microseismicacoustics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">MicroSeismicAcoustics</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/MicroSeismicAcoustics/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>MicroSeismicAcousticsEngine, MicroSeismicAcousticsProvingGround</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="minecartrail">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">MinecartRail</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/MinecartRail/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>MinecartRailPhysicsEngine, MinecartStructures</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="proceduralinteriors">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">ProceduralInteriors</h3>
-            <span class="card-subtitle">5 source file(s) &#8226; src/Staging/ProceduralInteriors/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>CantileverMiningSafetyEvaluator, GranularDisplacementPipeline, InteriorDataTypes, ProceduralInteriorGrammarEngine</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="proceduralkinematics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">ProceduralKinematics</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/ProceduralKinematics/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>KinematicTypes, VertebralSpineKinematicEngine</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="proceduralmagicsliders">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">ProceduralMagicSliders</h3>
-            <span class="card-subtitle">1 source file(s) &#8226; src/Staging/ProceduralMagicSliders/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>ProceduralSpellTensorEngine</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="structuralcrackpropagation">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">StructuralCrackPropagation</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/StructuralCrackPropagation/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>CrackGraphDataTypes, StructuralCrackPropagationEngine</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="thermalthermodynamics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">ThermalThermodynamics</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/ThermalThermodynamics/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>ThermalThermodynamicsEngine, ThermalThermodynamicsProvingGround</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="unifiedphysics">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">UnifiedPhysics</h3>
-            <span class="card-subtitle">8 source file(s) &#8226; src/Staging/UnifiedPhysics/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>MaterialTensorLookup, UniversalCellState, UniversalPhysicsEngine, MaterialYieldTensor</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="verticalshaftnavigation">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">VerticalShaftNavigation</h3>
-            <span class="card-subtitle">3 source file(s) &#8226; src/Staging/VerticalShaftNavigation/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>MultiLevelShaftPortalRouter, VerticalShaftDataTypes, VerticalShaftTransitEngine</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="voxelfracture">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">VoxelFracture</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/VoxelFracture/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>VoxelFractureContracts, VoxelFractureTests</code>
-        </div>
-      </div>      <div class="gap-card status-staged" data-tier="Staging Only (Un-promoted)" data-name="voxeltexturing">
-        <div class="card-header">
-          <div class="card-title-group">
-            <h3 class="card-title">VoxelTexturing</h3>
-            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/VoxelTexturing/</span>
-          </div>
-          <span class="badge status-staged">STAGING ONLY</span>
-        </div>
-        <p class="card-desc"><strong>Status Assessment:</strong> Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge.</p>
-        <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">0</span></div>
-        </div>
-        <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>VoxelStratigraphyContracts, VoxelTexturingTests</code>
-        </div>
       </div>
       </section>
     </div>
@@ -935,32 +935,32 @@
     <div id="graphView" style="display: none;">
       <section class="summary-strip">
         <div class="metric-card">
-          <span class="metric-val val-cyan">36</span>
+          <span class="metric-val val-cyan">38</span>
           <span class="metric-label">Subsystem Nodes</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-purple">19</span>
+          <span class="metric-val val-purple">21</span>
           <span class="metric-label">Cognitive Hyperedges</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-green">15</span>
+          <span class="metric-val val-green">18</span>
           <span class="metric-label">Resolved Bridges (&tau; &le; 0.25)</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-amber">4</span>
+          <span class="metric-val val-amber">3</span>
           <span class="metric-label">Active High-Tension Gaps</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-purple">0.164</span>
+          <span class="metric-val val-purple">0.151</span>
           <span class="metric-label">Mean Network Tension</span>
         </div>
       </section>
 
       <div class="controls">
         <input type="text" id="graphSearchInput" class="search-input" placeholder="Filter nodes or edges (e.g. avalanche, magma, shader)..." oninput="filterGraph()">
-        <button class="filter-btn active" onclick="setGraphFilter('all', this)">All Hyperedges (19)</button>
-        <button class="filter-btn" onclick="setGraphFilter('tense', this)">High-Tension Gaps (4)</button>
-        <button class="filter-btn" onclick="setGraphFilter('resolved', this)">Resolved Bridges (15)</button>
+        <button class="filter-btn active" onclick="setGraphFilter('all', this)">All Hyperedges (21)</button>
+        <button class="filter-btn" onclick="setGraphFilter('tense', this)">High-Tension Gaps (3)</button>
+        <button class="filter-btn" onclick="setGraphFilter('resolved', this)">Resolved Bridges (18)</button>
         <button class="filter-btn" onclick="resetGraphView()">Reset View &bull; Center</button>
         <button class="filter-btn" id="togglePhysicsBtn" onclick="togglePhysics()">Pause Dynamics</button>
       </div>
@@ -1000,7 +1000,7 @@
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Living Neural Hypergraph Topology \u0026 Relational Cognition Tensor",
     "version":  "1.0.0",
-    "lastUpdated":  "2026-11-27T03:52:37+13:00",
+    "lastUpdated":  "2026-11-28T00:44:29+13:00",
     "engine":  "Autonomous Differential Hypergraph Engine (ADHE)",
     "mathematicalFormalism":  {
                                   "comparativeMetric":  "Delta(A, B) = D_code + lambda1*D_sim + lambda2*D_visual + lambda3*D_control",
@@ -1008,11 +1008,11 @@
                                   "hebbianUpdate":  "W_e(t+1) = (1 - gamma) * W_e(t) + eta * exp(-tau^2 / (2 * sigma^2)) * R_verified"
                               },
     "summary":  {
-                    "totalNodes":  36,
-                    "totalHyperedges":  19,
-                    "highTensionGaps":  4,
-                    "equilibriumBridges":  15,
-                    "meanNetworkTension":  0.164
+                    "totalNodes":  38,
+                    "totalHyperedges":  21,
+                    "highTensionGaps":  3,
+                    "equilibriumBridges":  18,
+                    "meanNetworkTension":  0.151
                 },
     "nodes":  [
                   {
@@ -1091,9 +1091,9 @@
                       "id":  "node_structural_cracks",
                       "label":  "StructuralCrackPropagationEngine (Stress Graphs)",
                       "category":  "SimulationCore",
-                      "authorityFile":  "src/Staging/StructuralCrackPropagation/StructuralCrackPropagationEngine.cs",
-                      "weight":  0.62,
-                      "activationLevel":  0.4
+                      "authorityFile":  "src/Chimera.Core/Macro/Structural/StructuralCrackPropagationEngine.cs",
+                      "weight":  0.92,
+                      "activationLevel":  0.90
                   },
                   {
                       "id":  "node_main_world_presentation",
@@ -1302,6 +1302,22 @@
                       "authorityFile":  "src/Chimera.Core/Macro/Acoustics/VolumetricAcousticWaveEngine.cs",
                       "weight":  0.91,
                       "activationLevel":  0.88
+                  },
+                  {
+                      "id":  "node_procedural_magic_sliders",
+                      "label":  "ProceduralSpellTensorEngine (Continuous 7D Magic)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs",
+                      "weight":  0.95,
+                      "activationLevel":  0.92
+                  },
+                  {
+                      "id":  "node_overshot_waterwheel",
+                      "label":  "OvershotWaterwheelKineticsEngine (Timber Waterwheel \u0026 Axle)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs",
+                      "weight":  0.94,
+                      "activationLevel":  0.9
                   }
               ],
     "hyperedges":  [
@@ -1396,7 +1412,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.125,
-                           "weight":  0.848,
+                           "weight":  0.938,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1416,7 +1432,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.718,
+                           "weight":  0.801,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1435,7 +1451,7 @@
                                          "node_player_locomotion"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.704,
+                           "weight":  0.788,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1454,7 +1470,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.15,
-                           "weight":  0.868,
+                           "weight":  0.954,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1473,7 +1489,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.808,
+                           "weight":  0.894,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1492,7 +1508,7 @@
                                          "node_fluid_shader"
                                      ],
                            "tension":  0.475,
-                           "weight":  0.539,
+                           "weight":  0.58,
                            "gapVector":  {
                                              "syntacticGap":  0.9,
                                              "simGap":  0,
@@ -1510,15 +1526,15 @@
                                          "node_voxel_world",
                                          "node_terrain_shader"
                                      ],
-                           "tension":  0.425,
-                           "weight":  0.587,
+                           "tension":  0.225,
+                           "weight":  0.65,
                            "gapVector":  {
-                                             "syntacticGap":  0.8,
+                                             "syntacticGap":  0,
                                              "simGap":  0,
                                              "visualGap":  0.8,
                                              "controlGap":  0.1
                                          },
-                           "status":  "TENSE_GAP",
+                           "status":  "RESOLVED_EQUILIBRIUM",
                            "description":  "Staged in src/Staging/; cave-in system currently triggers discrete block drops rather than continuous fault propagation."
                        },
                        {
@@ -1571,7 +1587,7 @@
                                          "node_creature_voxel_rigs"
                                      ],
                            "tension":  0.075,
-                           "weight":  0.992,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1590,7 +1606,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.745,
+                           "weight":  0.835,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1610,7 +1626,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.607,
+                           "weight":  0.66,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -1629,7 +1645,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.579,
+                           "weight":  0.634,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -1649,7 +1665,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.05,
-                           "weight":  0.991,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1668,7 +1684,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.062,
-                           "weight":  0.972,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -1677,6 +1693,45 @@
                                          },
                            "status":  "RESOLVED_EQUILIBRIUM",
                            "description":  "Finite-Difference Time-Domain wave equation solver modeling sound pressure propagation, reflection, and cavern barrier occlusion."
+                       },
+                       {
+                           "id":  "hyperedge_continuous_magic_sliders_gap",
+                           "name":  "Procedural Continuous-Slider Magic \u0026 Arcane Emitter Bridge",
+                           "nodes":  [
+                                         "node_procedural_magic_sliders",
+                                         "node_voxel_world",
+                                         "node_tactile_hotbar",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.212,
+                           "weight":  0.998,
+                           "gapVector":  {
+                                             "syntacticGap":  0.65,
+                                             "simGap":  0,
+                                             "visualGap":  0.1,
+                                             "controlGap":  0.1
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Continuous 7-dimensional spell tensor, classical thermodynamic mana, and unmanaged SimItemCapabilityFlags integrated with [Q] hotbar swap."
+                       },
+                       {
+                           "id":  "hyperedge_waterwheel_mechanical_grid",
+                           "name":  "Overshot Timber Waterwheel \u0026 Transverse Axle Mechanical Grid",
+                           "nodes":  [
+                                         "node_overshot_waterwheel",
+                                         "node_dwarven_gears",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.05,
+                           "weight":  1,
+                           "gapVector":  {
+                                             "syntacticGap":  0,
+                                             "simGap":  0,
+                                             "visualGap":  0.1,
+                                             "controlGap":  0.1
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Overshot bucket gravity torque and flume impulse driving colony mechanical grid and millstones across 60Hz discrete ticks."
                        }
                    ]
 };

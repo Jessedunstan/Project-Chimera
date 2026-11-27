@@ -37,6 +37,18 @@
 - **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
 
 ### [COMPLETED & READY FOR COMMANDER ARCHIVE]
+- **Sprint Name:** `Autonomous Multi-Sprint Backlog Graduation (UnifiedPhysics, VoxelFracture, VoxelTexturing)`
+- **Origin Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+- **Target Subsystem:** `src/Chimera.Core/Physics/`, `src/Chimera.Core/Presentation/`, `src/Chimera.Core/Voxels/`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Tests/`
+- **Key Deliverables:**
+  1. `UnifiedPhysics`: Promoted `UniversalCellState`, `MaterialTensorLookup`, `UniversalPhysicsEngine` to `Chimera.Core.Physics`. Stepped at 60Hz in `MainWorld.cs`, wired HUD telemetry and `/uniphysics` / `/lattice` command chat.
+  2. `VoxelFracture`: Promoted `VoxelMiningOverlayState`, `VoxelMiningCrackMath`, `VoxelFractureContracts` to `Chimera.Core.Presentation`. 10-stage crack overlay and acoustic synthesis hooked to `MainWorld.cs` HUD and `/fracture` command chat. 8/8 unit tests passing in `VoxelFractureCoreTests.cs`.
+  3. `VoxelTexturing`: Promoted `VoxelStratigraphyContracts`, `VoxelStratigraphyEngine`, `PixelArtRamp`, `StratigraphyLayer` to `Chimera.Core.Voxels`. Law X hue-shifted pixel ramps and crystal systems hooked to `MainWorld.cs` HUD and `/stratigraphy` command chat. 11/11 unit tests passing in `VoxelStratigraphyCoreTests.cs`.
+  4. 100% Backlog Convergence: `docs/FEATURE_GAP_MANIFEST.json` audit verifies 36/36 modules Live in Mainline (0 Staged-Only, 0 Partial/Ghost Gaps).
+  5. Test Verification: 1,074/1,074 tests passing green across `Chimera.sln` with 0 failures and 0-byte steady-state GC alloc.
+- **Verification Command:** `powershell -ExecutionPolicy Bypass -File scripts/audit_feature_gaps.ps1; dotnet test Chimera.sln`
+
+### [COMPLETED & READY FOR COMMANDER ARCHIVE]
 - **Sprint Name:** `Multi-Level Vertical Shaft Navigation & Portal Routing (Scenario 31 / Gap S4)`
 - **Origin Chat:** `2 - TEST & R&D (Single-Seed Proving Grounds)`
 - **Target Subsystem:** `src/Chimera.Core/Navigation/`, `src/Chimera.Tests/VerticalShaftNavigationCoreTests.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`, `src/Chimera.Presentation.Godot/Scripts/UI/ScenarioNavigatorModal.cs`, `wiki/presentation/presentation_coverage_matrix.md`

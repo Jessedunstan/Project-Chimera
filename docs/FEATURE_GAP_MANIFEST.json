@@ -1,71 +1,17 @@
 ﻿{
     "title":  "Project Chimera — Automated Feature Gap \u0026 Ingestion Manifest",
-    "lastUpdated":  "2026-11-28T01:44:38.7056690+13:00",
+    "lastUpdated":  "2026-11-28T02:31:56.8204920+13:00",
     "summary":  {
                     "totalModules":  36,
-                    "stagedOnlyCount":  5,
+                    "stagedOnlyCount":  0,
                     "partialGhostGapCount":  0,
-                    "liveCount":  31
+                    "liveCount":  36
                 },
     "partialGhostGaps":  [
 
                          ],
     "stagedOnlyModules":  [
-                              {
-                                  "id":  "S1",
-                                  "name":  "ThermalThermodynamics",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "ThermalThermodynamicsEngine, ThermalThermodynamicsProvingGround",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S2",
-                                  "name":  "UnifiedPhysics",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  8,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "MaterialTensorLookup, UniversalCellState, UniversalPhysicsEngine, MaterialYieldTensor",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S3",
-                                  "name":  "VerticalShaftNavigation",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  3,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "MultiLevelShaftPortalRouter, VerticalShaftDataTypes, VerticalShaftTransitEngine",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S4",
-                                  "name":  "VoxelFracture",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "VoxelFractureContracts, VoxelFractureTests",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              },
-                              {
-                                  "id":  "S5",
-                                  "name":  "VoxelTexturing",
-                                  "status":  "STAGING_ONLY_UNPROMOTED",
-                                  "totalFiles":  2,
-                                  "inCore":  0,
-                                  "inGodot":  0,
-                                  "inMainWorld":  0,
-                                  "keyComponents":  "VoxelStratigraphyContracts, VoxelTexturingTests",
-                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
-                              }
+
                           ],
     "liveModules":  [
                         {
@@ -247,6 +193,36 @@
                             "status":  "LIVE_IN_MAINLINE",
                             "totalFiles":  4,
                             "keyComponents":  "SubterraneanTroglodyteTests, TroglodyteKinematics, TroglodyteSensoryEvaluator, TroglodyteState"
+                        },
+                        {
+                            "name":  "ThermalThermodynamics",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "ThermalThermodynamicsEngine, ThermalThermodynamicsProvingGround"
+                        },
+                        {
+                            "name":  "UnifiedPhysics",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  8,
+                            "keyComponents":  "MaterialTensorLookup, UniversalCellState, UniversalPhysicsEngine, MaterialYieldTensor"
+                        },
+                        {
+                            "name":  "VerticalShaftNavigation",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  3,
+                            "keyComponents":  "MultiLevelShaftPortalRouter, VerticalShaftDataTypes, VerticalShaftTransitEngine"
+                        },
+                        {
+                            "name":  "VoxelFracture",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "VoxelFractureContracts, VoxelFractureTests"
+                        },
+                        {
+                            "name":  "VoxelTexturing",
+                            "status":  "LIVE_IN_MAINLINE",
+                            "totalFiles":  2,
+                            "keyComponents":  "VoxelStratigraphyContracts, VoxelTexturingTests"
                         },
                         {
                             "name":  "WorldGen",
