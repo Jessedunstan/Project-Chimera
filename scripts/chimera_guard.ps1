@@ -64,7 +64,7 @@ if ($LASTEXITCODE -ne 0) {
 # 5. Unit Tests
 if ($Quick) {
     Write-Host "`n[5/5] Running Architecture & Contract Test Suite (Quick Mode)..." -ForegroundColor Yellow
-    & dotnet test "$rootDir/src/Chimera.Tests/Chimera.Tests.csproj" -m:1 --no-restore
+    & dotnet test "$rootDir/src/Chimera.Tests/Chimera.Tests.csproj" --filter "ContractsAndArchitectureTests" --no-restore
 } else {
     Write-Host "`n[5/5] Running Full Aggregate Solution Test Suite (dotnet test Chimera.sln)..." -ForegroundColor Yellow
     & dotnet test Chimera.sln -m:1 --no-restore
