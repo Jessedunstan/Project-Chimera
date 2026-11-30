@@ -73,7 +73,7 @@ public partial class MainWorld : Node3D
 {
     private VoxelWorld _voxelWorld = null!;
     private IVoxelMesher _mesher = null!;
-    private bool _initialMesherSmooth = false;
+    private bool _initialMesherSmooth = true;
     private DoubleBufferedSnapshot<WorldRenderSnapshot> _snapshotBuffer = null!;
     private VoxelWorldPresentation _voxelPresentation = null!;
     private CameraController _cameraController = null!;
@@ -10049,6 +10049,7 @@ public partial class MainWorld : Node3D
     /// </summary>
     public void SwitchToMesher(bool smooth)
     {
+        _initialMesherSmooth = smooth;
         _mesher = smooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher()
             : new GreedyVoxelMesher();

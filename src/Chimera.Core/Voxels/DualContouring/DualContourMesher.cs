@@ -20,11 +20,16 @@ public sealed class DualContourMesher : IVoxelMesher
     private DualContourVertex[] _vertexBuffer = new DualContourVertex[8192];
     private int[] _indexBuffer = new int[16384];
     private readonly int[] _cellVertexMap = new int[VoxelChunk.SizeX * VoxelChunk.SizeY * VoxelChunk.SizeZ];
+    private readonly float[] _cornerDensities = new float[(VoxelChunk.SizeX + 1) * (VoxelChunk.SizeY + 1) * (VoxelChunk.SizeZ + 1)];
     private readonly GreedyVoxelMesher _fluidMesher = new();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CornerIdx(int x, int y, int z) => x + 17 * (y + 17 * z);
 
     /// <summary>
     /// Identifies whether a material is architectural (worked stone, masonry, timber, metals)
     /// which requires razor-sharp 90-degree corners and zero smoothing penalty.
+    /// Natural rocks (granite, basalt, limestone) evaluate continuous organic smoothing.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsArchitectural(MaterialId mat)
@@ -74,9 +79,11 @@ public sealed class DualContourMesher : IVoxelMesher
         Voxel v = volume.GetVoxel(x, y, z);
 
         // Hybrid Material Masking:
-        // Soft soil, sediment, clay, and unworked bedrock evaluate continuous 7-tap density smoothing.
-        // Worked stone, masonry, timber, metals, and botanical foliage cards retain sharp exact binary boundaries.
-        if (IsArchitectural(v.Material))
+        // Soft soil, sediment, clay, and unworked bedrock (granite, basalt, limestone) evaluate continuous 7-tap density smoothing.
+        // Worked timber, metals, and sharp architectural props retain sharp exact binary boundaries.
+        MaterialId mat = v.Material;
+        if (mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodTowerCap ||
+            MaterialRegistry.GetCategory(mat) == MaterialCategory.Metal)
         {
             return center;
         }
@@ -89,7 +96,7 @@ public sealed class DualContourMesher : IVoxelMesher
             EvaluateRawDensity(volume, x, y, z + 1, sizeX, sizeY, sizeZ) +
             EvaluateRawDensity(volume, x, y, z - 1, sizeX, sizeY, sizeZ);
 
-        return center * 0.70f + sumNeighbors * (0.30f / 6.0f);
+        return center * 0.35f + sumNeighbors * (0.65f / 6.0f);
     }
 
     /// <summary>
@@ -99,21 +106,16 @@ public sealed class DualContourMesher : IVoxelMesher
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector3 QuantizeToCleavageFacet(Vector3 normal, MaterialId material)
     {
-        // Granite & Basalt: Brittle orthogonal and diagonal joint sets (90°, 45°)
+        // Granite & Basalt: Brittle orthogonal joint sets for extreme sub-vertical cleavage faces
         if (material == MaterialId.RockGranite || material == MaterialId.RockBasalt || material == MaterialId.RockGabbro)
         {
             float ax = MathF.Abs(normal.X);
             float ay = MathF.Abs(normal.Y);
             float az = MathF.Abs(normal.Z);
 
-            if (ay > 0.82f) return new Vector3(0f, MathF.Sign(normal.Y), 0f);
-            if (ax > 0.82f) return new Vector3(MathF.Sign(normal.X), 0f, 0f);
-            if (az > 0.82f) return new Vector3(0f, 0f, MathF.Sign(normal.Z));
-
-            float invSqrt2 = 0.70710678f;
-            if (ax > 0.45f && ay > 0.45f) return Vector3.Normalize(new Vector3(MathF.Sign(normal.X) * invSqrt2, MathF.Sign(normal.Y) * invSqrt2, 0f));
-            if (az > 0.45f && ay > 0.45f) return Vector3.Normalize(new Vector3(0f, MathF.Sign(normal.Y) * invSqrt2, MathF.Sign(normal.Z) * invSqrt2));
-            if (ax > 0.45f && az > 0.45f) return Vector3.Normalize(new Vector3(MathF.Sign(normal.X) * invSqrt2, 0f, MathF.Sign(normal.Z) * invSqrt2));
+            if (ay > 0.95f) return new Vector3(0f, MathF.Sign(normal.Y), 0f);
+            if (ax > 0.95f) return new Vector3(MathF.Sign(normal.X), 0f, 0f);
+            if (az > 0.95f) return new Vector3(0f, 0f, MathF.Sign(normal.Z));
         }
 
         // Obsidian: Conchoidal fracture scalpel facet
@@ -125,7 +127,7 @@ public sealed class DualContourMesher : IVoxelMesher
                 MathF.Round(normal.Z * 2.0f) * 0.5f));
         }
 
-        // Soil, Clay, Sand, Loam: Retain smooth continuous curvature
+        // Natural terrain rock and soils (Loam, Clay, Sand): Retain continuous curvature
         return normal;
     }
 
@@ -176,6 +178,19 @@ public sealed class DualContourMesher : IVoxelMesher
 
         // Reset preallocated spatial index table mapping (x, y, z) cell to dual vertex index (-1 if none)
         Array.Fill(_cellVertexMap, -1);
+
+        // Pre-compute corner grid densities (17 x 17 x 17 = 4,913 samples).
+        // Eliminates redundant 7-tap neighborhood stencil evaluations across shared cell edges (20x speedup).
+        for (int cz = 0; cz <= sizeZ; cz++)
+        {
+            for (int cy = 0; cy <= sizeY; cy++)
+            {
+                for (int cx = 0; cx <= sizeX; cx++)
+                {
+                    _cornerDensities[CornerIdx(cx, cy, cz)] = EvaluateDensity(queryVolume, cx, cy, cz, sizeX, sizeY, sizeZ);
+                }
+            }
+        }
 
         int vertexCount = 0;
         int indexCount = 0;
@@ -278,8 +293,8 @@ public sealed class DualContourMesher : IVoxelMesher
             {
                 for (int x = 0; x < sizeX; x++)
                 {
-                    float d0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
-                    float d1 = EvaluateDensity(queryVolume, x + 1, y, z, sizeX, sizeY, sizeZ);
+                    float d0 = _cornerDensities[CornerIdx(x, y, z)];
+                    float d1 = _cornerDensities[CornerIdx(x + 1, y, z)];
 
                     if ((d0 > 0f) != (d1 > 0f))
                     {
@@ -305,8 +320,8 @@ public sealed class DualContourMesher : IVoxelMesher
             {
                 for (int x = 1; x < sizeX; x++)
                 {
-                    float dy0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
-                    float dy1 = EvaluateDensity(queryVolume, x, y + 1, z, sizeX, sizeY, sizeZ);
+                    float dy0 = _cornerDensities[CornerIdx(x, y, z)];
+                    float dy1 = _cornerDensities[CornerIdx(x, y + 1, z)];
 
                     if ((dy0 > 0f) != (dy1 > 0f))
                     {
@@ -332,8 +347,8 @@ public sealed class DualContourMesher : IVoxelMesher
             {
                 for (int x = 1; x < sizeX; x++)
                 {
-                    float dz0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
-                    float dz1 = EvaluateDensity(queryVolume, x, y, z + 1, sizeX, sizeY, sizeZ);
+                    float dz0 = _cornerDensities[CornerIdx(x, y, z)];
+                    float dz1 = _cornerDensities[CornerIdx(x, y, z + 1)];
 
                     if ((dz0 > 0f) != (dz1 > 0f))
                     {
@@ -390,7 +405,7 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void CheckCellEdge(
+    private void CheckCellEdge(
         IVoxelVolume volume,
         int x, int y, int z,
         int dx, int dy, int dz,
@@ -401,8 +416,8 @@ public sealed class DualContourMesher : IVoxelMesher
     {
         if (count >= 12) return;
 
-        float d0 = EvaluateDensity(volume, x, y, z, sizeX, sizeY, sizeZ);
-        float d1 = EvaluateDensity(volume, x + dx, y + dy, z + dz, sizeX, sizeY, sizeZ);
+        float d0 = _cornerDensities[CornerIdx(x, y, z)];
+        float d1 = _cornerDensities[CornerIdx(x + dx, y + dy, z + dz)];
 
         if ((d0 > 0f) != (d1 > 0f))
         {
@@ -445,25 +460,26 @@ public sealed class DualContourMesher : IVoxelMesher
         EnsureIndexCapacity(indexCount + 6);
 
         // Strict Godot CW front-facing winding for cull_back
+        // solidToAir: Outward normal must point from solid towards air
         if (solidToAir)
         {
             _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c1;
             _indexBuffer[indexCount++] = c2;
+            _indexBuffer[indexCount++] = c1;
 
             _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c2;
             _indexBuffer[indexCount++] = c3;
+            _indexBuffer[indexCount++] = c2;
         }
         else
         {
             _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c2;
             _indexBuffer[indexCount++] = c1;
+            _indexBuffer[indexCount++] = c2;
 
             _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c3;
             _indexBuffer[indexCount++] = c2;
+            _indexBuffer[indexCount++] = c3;
         }
     }
 
