@@ -1,7 +1,7 @@
 ﻿{
-  "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-11-30T19:29:00Z",
-  "stage": "PHASE_10_AUDIO_OPTIONS_PERSISTENCE_COMPLETE",
+  "activeChat": "3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)",
+  "lastPulse": "2026-12-01T05:14:00Z",
+  "stage": "PHASE_10_ROADMAP_AND_SIMBOT_NAVIGATION_BLUEPRINTS_STAGED",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
