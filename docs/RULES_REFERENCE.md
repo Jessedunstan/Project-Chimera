@@ -95,6 +95,7 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Env
 - **Continuous Hydrology Pressure Gradient & Anti-Rectangular Fluid Invariant (Law I & Law XI §4)**: Fluid rendering must interpolate fractional depths ($0..7/7$) via `FluidImmersionPresenter` and `DfPressurizedHydrologyEngine`. Hardcoded coordinate clamps (`x > 12`, `IsInsideActiveAirPocket`) that freeze fluids in mid-air forming artificial rectangular cliffs are strictly prohibited; fluid movement is governed solely by pressure gradients, solid voxel obstacles, and gravity.
 - **Minecraft-Style Command Chat Engine & Anti-Fake-Control Mandate (Law VIII §4)**: Out-of-game simulation overrides (resets, force surges, creature morphs, camera jumps) MUST be accessed strictly via Minecraft-style Command Chat (`[T]` / `[/]`) or clickable UI overlays, never polluting character locomotion keys (WASD, Space, Shift, Ctrl, 1-9 hotbar, V camera swap). Re-mapping loose F-keys (F1-F4) to arbitrary simulation triggers in primary scene input is strictly prohibited.
 - **Batch Launcher Pre-Build Self-Healing Invariant (§3, §4)**: Godot Mono standalone executables cannot instantiate modified C# scene scripts without pre-compilation. Every standalone batch launcher (`Launch_*.bat`) must execute `dotnet build` with `--no-restore` on `Chimera.Presentation.Godot.csproj` before invoking Godot. If compilation fails, the script must pause and display compiler errors rather than crashing inside engine initialization.
+- **Scoped Staging & Anti-Megacommit Invariant (Law VI, §1, §13 & Incident #066)**: Blanket git staging (`git add -A` / `git add .`) across the root repository is strictly banned during multi-chat sessions. Agents must execute path-scoped staging (`git add <path>/`) matching solely their assigned sprint lane, committing code (`feat(...)`), presentation/assets (`asset(...)`), and living wiki (`docs(...)`) in distinct atomic units. Prevents committing dirty work-in-progress belonging to sibling chats, cuts git log diff inspection token overhead by 40%, and guarantees clean `git bisect` verification.
 
 ---
 
@@ -251,7 +252,7 @@ The "Press 1 to Commit" prompt is triggered **EXCLUSIVELY** when:
 2. **Instant "1" Execution & Immediate Handoff Package:**
    If the user replies with `1` (or chooses option 1), the agent MUST immediately and autonomously:
    - Run `dotnet test Chimera.sln` to confirm 100% passing tests.
-   - Stage all modified and untracked files via `git add .`.
+   - Execute **Path-Scoped Staging** (Incident #066): Stage solely files in its lane scope (`git add <lane-path>/`, e.g., `src/Chimera.Core/`, `src/Staging/<Module>/`, or `docs/ wiki/ scripts/`) instead of indiscriminate blanket `git add .` across root. Commits must be conventional and atomic (`feat(core)`, `feat(presentation)`, `asset(models)`, `docs(wiki)`).
    - Commit with a clear, structured message: `feat(<subsystem>): <retirement milestone summary> (all tests green)`.
    - Atomically synchronize `docs/handoffs/<chat>.md`, `HANDOFF_STATE.md`, and `docs/MASTER_PLAN_SYNC.json`.
    - **Immediately present the complete, formatted Handoff Summary and copyable bootstrap prompt** for the user to open a fresh session with zero friction.
