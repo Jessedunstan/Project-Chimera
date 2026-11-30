@@ -140,7 +140,7 @@ public partial class AmbientMusicManager : Node
             string modeStr = CurrentMode == MusicSourceMode.CustomAudioTrack
                 ? $"Track: {_currentTrackName}"
                 : $"Generative Ambient ({CurrentContext})";
-            return $"♫ Music: {modeStr}{muteTag} [{VolumeDb:+0.0;-0.0;0.0} dB] [M: Mute, N: Next, [/]: Vol]";
+            return $"♫ Music: {modeStr}{muteTag} [{VolumeDb:+0.0;-0.0;0.0} dB] (Controlled via Menu & /music)";
         }
     }
 
@@ -547,35 +547,10 @@ public partial class AmbientMusicManager : Node
     }
 
     /// <summary>
-    /// Processes keyboard shortcuts for music control.
+    /// Hotkeys are disabled per user mandate: Audio is configured strictly via the in-game main menu (Esc) or Command Chat (T).
     /// </summary>
     public bool HandleInput(InputEvent @event)
     {
-        if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
-        {
-            switch (keyEvent.Keycode)
-            {
-                case Key.M:
-                    ToggleMute();
-                    return true;
-                case Key.N:
-                    if (CurrentMode == MusicSourceMode.CustomAudioTrack && _customTrackPaths.Count > 1)
-                    {
-                        PlayNextCustomTrack();
-                    }
-                    else
-                    {
-                        TriggerNewMusicalPhrase();
-                    }
-                    return true;
-                case Key.Bracketleft: // [
-                    AdjustVolume(-2.0f);
-                    return true;
-                case Key.Bracketright: // ]
-                    AdjustVolume(2.0f);
-                    return true;
-            }
-        }
         return false;
     }
 }

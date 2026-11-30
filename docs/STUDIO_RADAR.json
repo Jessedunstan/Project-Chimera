@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-11-30T16:52:00Z",
-  "stage": "PHASE_10_SPRINT_10_1_COMPLETE",
+  "lastPulse": "2026-11-30T19:29:00Z",
+  "stage": "PHASE_10_AUDIO_OPTIONS_PERSISTENCE_COMPLETE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -19,11 +19,12 @@
     "UnifiedPhysics",
     "VoxelFracture",
     "VoxelTexturing",
-    "DualContourHybridMeshing"
+    "DualContourHybridMeshing",
+    "InGamePauseOptionsAudioPersistence"
   ],
   "nextMilestone": "Sprint_10_2_VolumetricCloudsAndLighting",
-  "testsPassing": 1079,
-  "liveModules": 36,
+  "testsPassing": 1080,
+  "liveModules": 37,
   "ghostGaps": 0,
   "stagedRemaining": 0
 }

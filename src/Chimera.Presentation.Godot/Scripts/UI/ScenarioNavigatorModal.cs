@@ -220,6 +220,15 @@ public partial class ScenarioNavigatorModal : Control
             "Physics & Mechanics"
         ),
         new(
+            "uniphysics",
+            "Universal Lattice Physics & Phase Transport",
+            "⚛️",
+            new Vector3(472, 60, -344),
+            "Conservative Mass/Momentum Flux & Yield Criterion",
+            "Discrete 60Hz universal cell lattice physics. Governs solid, liquid, gas, and plasma phase transport, hydrostatic pressure, Navier-Stokes momentum flux, and yield fracture tensor mechanics with 0 heap allocation.",
+            "Physics & Mechanics"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",

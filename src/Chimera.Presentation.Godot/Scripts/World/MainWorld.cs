@@ -532,6 +532,7 @@ public partial class MainWorld : Node3D
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
             "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
             "smooth" or "dualcontour" or "dc" or "mesher" or "44" => new Vector3(sx, sy + 1.8f, sz),
+            "uniphysics" or "physics" or "lattice" or "45" => new Vector3(sx + 2.0f, sy + 1.2f, sz + 1.0f),
             "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
             "tree_notch" or "notch" => new Vector3(sx - 8.0f, sy + 1.2f, sz - 6.0f),
             "gaussian_foliage" or "foliage" => new Vector3(sx - 10.0f, sy + 1.2f, sz - 4.0f),
@@ -2647,15 +2648,12 @@ public partial class MainWorld : Node3D
         AddGuideRow("Mine / Strike Tool:", "Left-Click (Universal Kinetic Striker)");
         AddGuideRow("Place / Plant / Interact:", "Right-Click (Hold material or seed)");
         AddGuideRow("Toggle Camera Perspective:", "V or F5 (Hero First-Person ↔ Commander Orbit)");
-        AddGuideRow("Toggle Music Mute / Unmute:", "M (Instant music toggle anywhere)");
-        AddGuideRow("Next Musical Phrase / Track:", "N (Plays next music phrase immediately)");
-        AddGuideRow("Adjust Music Volume:", "[ (Volume -2 dB) | ] (Volume +2 dB)");
         AddGuideRow("Arcane Spellcrafting Hotbar:", "Q (Toggle continuous slider magic hotbar)");
         AddGuideRow("Inventory / Creative Palette:", "E (Colony storage & crafting inventory)");
         AddGuideRow("Diagnostic Telemetry HUD:", "F3 (Toggle 60Hz profiling HUD)");
         AddGuideRow("Scenario Navigator Modal:", "F4 (Browse 44+ interactive testbeds)");
-        AddGuideRow("Command Chat Console:", "T or / (Type commands like /music, /shaft)");
-        AddGuideRow("Pause & Options Menu:", "Esc (Simulation pause & settings)");
+        AddGuideRow("Command Chat Console:", "T or / (Commands: /music, /sound, /volume, /phrase, etc.)");
+        AddGuideRow("Pause & Options Menu:", "Esc (Simulation pause, Audio, Graphics, Controls)");
 
         // --- Bottom Action Row ---
         var sepBottom = new HSeparator();
@@ -10415,6 +10413,8 @@ public partial class MainWorld : Node3D
 
             case "/uniphysics":
             case "uniphysics":
+            case "/physics":
+            case "physics":
             case "/lattice":
             case "lattice":
                 _commandChat?.AddLogMessage($"[color=#80deea]⚛️ Universal Lattice Physics:[/color] Ticks: {_universalPhysicsEngine.TotalTicksExecuted} | Total Lattice Mass: {_universalPhysicsEngine.CalculateTotalMass()} | Law I Mass/Momentum Flux & Law II Yield (0-Byte GC).");
@@ -10433,10 +10433,73 @@ public partial class MainWorld : Node3D
             case "music":
                 if (_musicManager != null)
                 {
-                    _musicManager.ToggleMute();
+                    if (parts.Length >= 2)
+                    {
+                        string arg = parts[1].ToLowerInvariant();
+                        if (arg is "on" or "unmute")
+                        {
+                            _musicManager.SetMuted(false);
+                        }
+                        else if (arg is "off" or "mute")
+                        {
+                            _musicManager.SetMuted(true);
+                        }
+                        else if (float.TryParse(arg, out float pct))
+                        {
+                            float norm = pct > 1.0f ? pct / 100f : pct;
+                            _musicManager.SetVolumeLinear(norm);
+                            _musicManager.SetMuted(false);
+                        }
+                    }
+                    else
+                    {
+                        _musicManager.ToggleMute();
+                    }
                     string musicTxt = _musicManager.IsMuted ? "[color=#ff5252]MUTED[/color]" : $"[color=#80d8ff]ON ({_musicManager.VolumeLinear * 100:F0}%)[/color]";
-                    _commandChat?.AddLogMessage($"♫ Music playback is now: {musicTxt}");
+                    _commandChat?.AddLogMessage($"♫ Music is now: {musicTxt} (Usage: /music [on|off|0-100])");
                     TriggerAlertBanner($"♫ Music: {(_musicManager.IsMuted ? "MUTED" : "ON")}", 2.5f, new Color(0.4f, 0.8f, 1.0f));
+                }
+                break;
+
+            case "/phrase":
+            case "phrase":
+            case "/nextphrase":
+            case "nextphrase":
+                if (_musicManager != null)
+                {
+                    _musicManager.TriggerPhraseNow();
+                    _commandChat?.AddLogMessage("[color=#80d8ff]♫ Triggered new ambient musical phrase.[/color]");
+                    TriggerAlertBanner("♫ Musical Phrase Triggered", 2.0f, new Color(0.4f, 0.8f, 1.0f));
+                }
+                break;
+
+            case "/drone":
+            case "drone":
+                if (_musicManager != null)
+                {
+                    _musicManager.ContinuousDroneEnabled = !_musicManager.ContinuousDroneEnabled;
+                    GameSettings.ContinuousDrone = _musicManager.ContinuousDroneEnabled;
+                    GameSettings.Save();
+                    string droneTxt = _musicManager.ContinuousDroneEnabled ? "[color=#80d8ff]ENABLED[/color]" : "[color=#ff5252]DISABLED[/color]";
+                    _commandChat?.AddLogMessage($"♫ Continuous Cavern Drone is now: {droneTxt}");
+                    TriggerAlertBanner($"♫ Cavern Drone: {(_musicManager.ContinuousDroneEnabled ? "ON" : "OFF")}", 2.0f, new Color(0.4f, 0.8f, 1.0f));
+                }
+                break;
+
+            case "/volume":
+            case "volume":
+                if (parts.Length >= 2 && float.TryParse(parts[1], out float volPct))
+                {
+                    float norm = volPct > 1.0f ? volPct / 100f : volPct;
+                    GameSettings.MasterVolumeLinear = Math.Clamp(norm, 0f, 1f);
+                    GameSettings.ApplyMasterAudio();
+                    GameSettings.Save();
+                    _commandChat?.AddLogMessage($"[color=#80d8ff]🔊 Master Volume set to {GameSettings.MasterVolumeLinear * 100:F0}%[/color]");
+                    TriggerAlertBanner($"🔊 Master Volume: {GameSettings.MasterVolumeLinear * 100:F0}%", 2.0f, new Color(0.4f, 0.8f, 1.0f));
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffeb3b]Usage: /volume <0-100> (Current: {GameSettings.MasterVolumeLinear * 100:F0}%)[/color]");
                 }
                 break;
 
