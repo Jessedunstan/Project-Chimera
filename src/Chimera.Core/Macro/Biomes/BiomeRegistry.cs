@@ -209,9 +209,9 @@ public static class BiomeRegistry
             MaterialId.None, MaterialId.None, hasGrassTurf: false));
         Register(new BiomeDefinition(BiomeId.StonyShore, "Stony Shore",
             new BiomeClimateParameters(-0.2f, 0.0f, -0.3f, -0.4f, -0.2f),
-            MaterialId.RockGranite, MaterialId.RockGranite, MaterialId.RockGranite,
-            baseElevationOffset: 2f, roughnessScale: 1.2f, treeDensity: 0.0f,
-            MaterialId.None, MaterialId.None, hasGrassTurf: false));
+            MaterialId.SoilLoam, MaterialId.SoilLoam, MaterialId.RockGranite,
+            baseElevationOffset: 2f, roughnessScale: 1.2f, treeDensity: 0.15f,
+            MaterialId.WoodPine, MaterialId.FloraLeaves, hasGrassTurf: true));
 
         // 5. Minecraft parity: alpine & exotic land
         Register(new BiomeDefinition(BiomeId.WindsweptHills, "Windswept Hills",

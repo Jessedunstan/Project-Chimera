@@ -240,7 +240,14 @@ public sealed class DualContourMesher : IVoxelMesher
                             edgeIntersections, edgeNormals, crossingCount, cellMin, cellSize: 1.0f, isArchitectural: isArch);
 
                         Vector3 normal = EvaluateNormal(queryVolume, optimalPos, sizeX, sizeY, sizeZ);
-                        Vector2 uv = new(optimalPos.X, optimalPos.Z);
+                        bool isSoil = sampleVoxel.Material == MaterialId.SoilLoam ||
+                                      sampleVoxel.Material == MaterialId.SoilClay ||
+                                      sampleVoxel.Material == MaterialId.SoilSilt ||
+                                      sampleVoxel.Material == MaterialId.SoilPeat ||
+                                      sampleVoxel.Material == MaterialId.SoilHumus;
+                        bool hasGrassTurf = isSoil && normal.Y > 0.5f;
+                        float uvX = hasGrassTurf ? -1000.0f + optimalPos.X : optimalPos.X;
+                        Vector2 uv = new(uvX, optimalPos.Z);
 
                         DualContourVertex vertex = new(
                             optimalPos,

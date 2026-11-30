@@ -1,7 +1,9 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.DualContouring;
 using Xunit;
 
 namespace Chimera.Tests;
@@ -51,5 +53,52 @@ public class SpawnPointResolverTests
         Assert.Equal(spawn1.X, spawn2.X);
         Assert.Equal(spawn1.Y, spawn2.Y);
         Assert.Equal(spawn1.Z, spawn2.Z);
+    }
+
+    [Fact]
+    public void Seed3249654f4f44954_SurfaceMustGenerateSoilAndGrassTurf()
+    {
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strat = new GeologicalStratigraphyGenerator(seed);
+        int ux = 435;
+        int uz = -288;
+        int surfaceY = strat.GetSurfaceElevation(ux, uz);
+        var sample = strat.SampleVoxel(ux, surfaceY - 1, uz);
+
+        // 1. Surface stratum must be Soil (not bare rock) in test grounds
+        Assert.Equal(StratigraphicLayerType.Soil, sample.LayerType);
+        Assert.True(
+            sample.EffectiveMaterial == MaterialId.SoilLoam ||
+            sample.EffectiveMaterial == MaterialId.SoilClay ||
+            sample.EffectiveMaterial == MaterialId.SoilSilt ||
+            sample.EffectiveMaterial == MaterialId.SoilPeat ||
+            sample.EffectiveMaterial == MaterialId.SoilHumus,
+            $"Surface material at test grounds ({ux}, {surfaceY - 1}, {uz}) must be fertile soil, got {sample.EffectiveMaterial}");
+
+        // 2. Chunk mesh must produce grass turf UVs (< -10.0f) for both GreedyVoxelMesher and DualContourMesher
+        var chunk = new VoxelChunk(new ChunkCoord(ux / 16, surfaceY / 16, uz / 16));
+        chunk.PopulateFromStratigraphy(strat);
+
+        var greedyMesher = new GreedyVoxelMesher();
+        var greedyMesh = new ChunkMeshData();
+        greedyMesher.GenerateMesh(chunk, greedyMesh);
+
+        bool greedyHasGrassUv = false;
+        for (int i = 0; i < greedyMesh.VertexCount; i++)
+        {
+            if (greedyMesh.UVsSpan[i].X < -10f) { greedyHasGrassUv = true; break; }
+        }
+        Assert.True(greedyHasGrassUv, "GreedyVoxelMesher must emit grass turf UVs (< -10) on surface soil quads in test seed");
+
+        var dcMesher = new DualContourMesher();
+        var dcMesh = new ChunkMeshData();
+        dcMesher.GenerateMesh(chunk, dcMesh);
+
+        bool dcHasGrassUv = false;
+        for (int i = 0; i < dcMesh.VertexCount; i++)
+        {
+            if (dcMesh.UVsSpan[i].X < -10f) { dcHasGrassUv = true; break; }
+        }
+        Assert.True(dcHasGrassUv, "DualContourMesher must emit grass turf UVs (< -10) on surface soil vertices in test seed");
     }
 }

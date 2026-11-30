@@ -2404,4 +2404,45 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("In-Game Pause & Options Menu (Esc)", matrixContent);
         Assert.Contains("GameSettings.cs", matrixContent);
     }
+
+    [Fact]
+    public void Architecture_BiomeRegistry_TerrestrialSurfaceBiomes_MustHaveFertileSoilAndGrassTurf()
+    {
+        // Enforce that terrestrial habitable biomes do not assign igneous/metamorphic raw rock as top soil mantle,
+        // and must have grass turf enabled so landscapes do not render as monochromatic grey granite quarries.
+        var surfaceBiomes = new[]
+        {
+            Chimera.Core.Macro.Biomes.BiomeId.Plains,
+            Chimera.Core.Macro.Biomes.BiomeId.Forest,
+            Chimera.Core.Macro.Biomes.BiomeId.BirchForest,
+            Chimera.Core.Macro.Biomes.BiomeId.DarkForest,
+            Chimera.Core.Macro.Biomes.BiomeId.Taiga,
+            Chimera.Core.Macro.Biomes.BiomeId.Savanna,
+            Chimera.Core.Macro.Biomes.BiomeId.Jungle,
+            Chimera.Core.Macro.Biomes.BiomeId.Swamp,
+            Chimera.Core.Macro.Biomes.BiomeId.MangroveSwamp,
+            Chimera.Core.Macro.Biomes.BiomeId.MushroomFields,
+            Chimera.Core.Macro.Biomes.BiomeId.WindsweptHills,
+            Chimera.Core.Macro.Biomes.BiomeId.CherryGrove,
+            Chimera.Core.Macro.Biomes.BiomeId.Meadow,
+            Chimera.Core.Macro.Biomes.BiomeId.FlowerForest,
+            Chimera.Core.Macro.Biomes.BiomeId.BambooJungle,
+            Chimera.Core.Macro.Biomes.BiomeId.StonyShore,
+            Chimera.Core.Macro.Biomes.BiomeId.PandoraFloatingIslands,
+            Chimera.Core.Macro.Biomes.BiomeId.GiantRedwoodCanopyGrove
+        };
+
+        foreach (var biomeId in surfaceBiomes)
+        {
+            ref readonly var def = ref Chimera.Core.Macro.Biomes.BiomeRegistry.Get(biomeId);
+            Assert.True(def.HasGrassTurf, $"Terrestrial biome {def.Name} ({biomeId}) must have HasGrassTurf == true");
+            Assert.True(
+                def.SurfaceSoilMaterial == MaterialId.SoilLoam ||
+                def.SurfaceSoilMaterial == MaterialId.SoilClay ||
+                def.SurfaceSoilMaterial == MaterialId.SoilSilt ||
+                def.SurfaceSoilMaterial == MaterialId.SoilPeat ||
+                def.SurfaceSoilMaterial == MaterialId.SoilHumus,
+                $"Terrestrial biome {def.Name} ({biomeId}) must have fertile soil as SurfaceSoilMaterial, but had {def.SurfaceSoilMaterial}");
+        }
+    }
 }
