@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Presentation.Godot.Game;
 
 namespace Chimera.Presentation.Godot.Audio;
 
@@ -56,8 +57,28 @@ public partial class AmbientMusicManager : Node
     // State
     public MusicSourceMode CurrentMode { get; private set; } = MusicSourceMode.ProceduralGenerative;
     public MusicContext CurrentContext { get; private set; } = MusicContext.SurfaceDay;
-    public float VolumeDb { get; private set; } = -8.0f;
+    public float VolumeDb { get; private set; } = -3.0f;
     public bool IsMuted { get; private set; } = false;
+    public bool ContinuousDroneEnabled { get; set; } = true;
+
+    /// <summary>Linear volume scale [0.0..1.0].</summary>
+    public float VolumeLinear
+    {
+        get => IsMuted ? 0.0f : Mathf.DbToLinear(VolumeDb);
+        set
+        {
+            if (value <= 0.005f)
+            {
+                IsMuted = true;
+            }
+            else
+            {
+                IsMuted = false;
+                VolumeDb = Math.Clamp(Mathf.LinearToDb(value), -40.0f, 6.0f);
+            }
+            UpdatePlayerVolumes();
+        }
+    }
 
     // Track playlist
     private readonly List<string> _customTrackPaths = new();
@@ -125,6 +146,12 @@ public partial class AmbientMusicManager : Node
 
     public override void _Ready()
     {
+        GameSettings.Load();
+        GameSettings.ApplyMasterAudio();
+        IsMuted = GameSettings.MusicMuted;
+        ContinuousDroneEnabled = GameSettings.ContinuousDrone;
+        VolumeLinear = GameSettings.MusicVolumeLinear;
+
         InitializePlayers();
         ScanForCustomMusic();
 
@@ -137,7 +164,7 @@ public partial class AmbientMusicManager : Node
             StartProceduralSynth();
         }
 
-        GD.Print($"[Chimera] AmbientMusicManager initialized. Active mode: {CurrentMode}. Continuous audio stream active.");
+        GD.Print($"[Chimera] AmbientMusicManager initialized. Active mode: {CurrentMode}. Muted: {IsMuted}, Vol: {VolumeDb:F1}dB ({VolumeLinear * 100:F0}%). Continuous audio stream active.");
     }
 
     private void InitializePlayers()
@@ -275,11 +302,14 @@ public partial class AmbientMusicManager : Node
             float right = 0.0f;
 
             // Soft continuous cavern/wind breath pad in background
-            _ambientBreathPhase += 55.0f * (float)Math.PI * 2.0f / DefaultMixRate;
-            if (_ambientBreathPhase > (float)Math.PI * 2.0f) _ambientBreathPhase -= (float)Math.PI * 2.0f;
-            float breath = MathF.Sin(_ambientBreathPhase) * 0.015f;
-            left += breath;
-            right += breath;
+            if (ContinuousDroneEnabled)
+            {
+                _ambientBreathPhase += 55.0f * (float)Math.PI * 2.0f / DefaultMixRate;
+                if (_ambientBreathPhase > (float)Math.PI * 2.0f) _ambientBreathPhase -= (float)Math.PI * 2.0f;
+                float breath = (MathF.Sin(_ambientBreathPhase) * 0.035f) + (MathF.Sin(_ambientBreathPhase * 1.5f) * 0.018f);
+                left += breath;
+                right += breath;
+            }
 
             // Accumulate active polyphonic voices
             for (int v = 0; v < MaxPolyphonicVoices; v++)
@@ -452,14 +482,48 @@ public partial class AmbientMusicManager : Node
     {
         IsMuted = !IsMuted;
         UpdatePlayerVolumes();
+        GameSettings.MusicMuted = IsMuted;
+        GameSettings.Save();
         GD.Print($"[Chimera] Music Mute toggled: {(IsMuted ? "MUTED" : "UNMUTED")}");
+    }
+
+    public void SetMuted(bool muted)
+    {
+        IsMuted = muted;
+        UpdatePlayerVolumes();
+        GameSettings.MusicMuted = IsMuted;
+        GameSettings.Save();
+    }
+
+    public void SetVolumeLinear(float linear)
+    {
+        VolumeLinear = linear;
+        GameSettings.MusicVolumeLinear = VolumeLinear;
+        GameSettings.MusicMuted = IsMuted;
+        GameSettings.Save();
+    }
+
+    public void SetVolumeDb(float db)
+    {
+        VolumeDb = Math.Clamp(db, -40.0f, 6.0f);
+        UpdatePlayerVolumes();
+        GameSettings.MusicVolumeLinear = VolumeLinear;
+        GameSettings.Save();
+    }
+
+    public void TriggerPhraseNow()
+    {
+        TriggerNewMusicalPhrase();
+        _timeUntilNextPhrase = (float)(4.0 + _rng.NextDouble() * 4.0);
     }
 
     public void AdjustVolume(float deltaDb)
     {
         VolumeDb = Math.Clamp(VolumeDb + deltaDb, -30.0f, 6.0f);
         UpdatePlayerVolumes();
-        GD.Print($"[Chimera] Music volume set to {VolumeDb:F1} dB");
+        GameSettings.MusicVolumeLinear = VolumeLinear;
+        GameSettings.Save();
+        GD.Print($"[Chimera] Music volume set to {VolumeDb:F1} dB ({VolumeLinear * 100:F0}%)");
     }
 
     private void UpdatePlayerVolumes()

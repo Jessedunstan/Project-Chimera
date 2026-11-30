@@ -40,7 +40,7 @@ public partial class MainMenu : Control
 
         Input.MouseMode = Input.MouseModeEnum.Visible;
         // Snug window sizing: prevent window from wasting screen room over desktop
-        DisplayServer.WindowSetSize(new Vector2I(460, 560));
+        DisplayServer.WindowSetSize(new Vector2I(460, 590));
         BuildUiProgrammatically();
     }
 
@@ -286,6 +286,22 @@ public partial class MainMenu : Control
                 : "🔭 Starting View: Commander Orbit (DF/RimWorld RTS)";
         };
         vbox.AddChild(_cameraModeButton);
+
+        // --- Audio Music Quick Toggle ---
+        GameSettings.Load();
+        var musicBtn = new Button
+        {
+            Text = GameSettings.MusicMuted ? "♫ Music: MUTED (Click to Turn On)" : $"♫ Music: ON ({GameSettings.MusicVolumeLinear * 100:F0}%)",
+            CustomMinimumSize = new Vector2(280, 26)
+        };
+        musicBtn.AddThemeFontSizeOverride("font_size", 11);
+        musicBtn.Pressed += () =>
+        {
+            GameSettings.MusicMuted = !GameSettings.MusicMuted;
+            GameSettings.Save();
+            musicBtn.Text = GameSettings.MusicMuted ? "♫ Music: MUTED (Click to Turn On)" : $"♫ Music: ON ({GameSettings.MusicVolumeLinear * 100:F0}%)";
+        };
+        vbox.AddChild(musicBtn);
 
         var separator3 = new HSeparator();
         vbox.AddChild(separator3);

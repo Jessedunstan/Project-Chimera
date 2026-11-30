@@ -2359,4 +2359,49 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 12 scenario_environment.json must exist");
         Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 12 screenshot must exist");
     }
+
+    [Fact]
+    public void Architecture_InGamePauseMenuAndAudioOptions_MustHavePresentationAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Verify GameSettings.cs exists with persistent configuration
+        string settingsPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "Game", "GameSettings.cs");
+        Assert.True(System.IO.File.Exists(settingsPath), "GameSettings.cs must exist");
+        string settingsText = System.IO.File.ReadAllText(settingsPath);
+        Assert.Contains("MasterVolumeLinear", settingsText);
+        Assert.Contains("MusicVolumeLinear", settingsText);
+        Assert.Contains("SfxVolumeLinear", settingsText);
+        Assert.Contains("chimera_settings.json", settingsText);
+
+        // 2. Verify MainWorld.cs integrates audio controls in Pause Menu [Esc]
+        string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
+        Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
+        string mainWorldText = System.IO.File.ReadAllText(mainWorldPath);
+        Assert.Contains("SetupPauseMenu", mainWorldText);
+        Assert.Contains("RefreshPauseMenuUi", mainWorldText);
+        Assert.Contains("_pauseMusicSlider", mainWorldText);
+        Assert.Contains("_pauseMasterSlider", mainWorldText);
+        Assert.Contains("_pauseSfxSlider", mainWorldText);
+        Assert.Contains("/music", mainWorldText);
+        Assert.Contains("/sound", mainWorldText);
+
+        // 3. Verify AmbientMusicManager exposes linear volume & drone
+        string musicManagerPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "Audio", "AmbientMusicManager.cs");
+        Assert.True(System.IO.File.Exists(musicManagerPath), "AmbientMusicManager.cs must exist");
+        string musicManagerText = System.IO.File.ReadAllText(musicManagerPath);
+        Assert.Contains("VolumeLinear", musicManagerText);
+        Assert.Contains("ContinuousDroneEnabled", musicManagerText);
+        Assert.Contains("TriggerPhraseNow", musicManagerText);
+
+        // 4. Verify Living Wiki Documentation in presentation_coverage_matrix.md
+        string matrixPath = System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md");
+        Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist");
+        string matrixContent = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("In-Game Pause & Options Menu (Esc)", matrixContent);
+        Assert.Contains("GameSettings.cs", matrixContent);
+    }
 }
