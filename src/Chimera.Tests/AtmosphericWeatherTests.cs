@@ -114,5 +114,31 @@ public sealed class AtmosphericWeatherTests
 
         Assert.Equal(0, delta);
     }
+
+    [Fact]
+    public void Atmospheric_VolumetricCloudTensorCoupling_ZeroAlloc()
+    {
+        var engine = new AtmosphericWeatherEngine(16, 8, 16);
+        engine.InjectLowPressureFront(8, 8, 20f, 0.6f);
+
+        for (int i = 0; i < 30; i++)
+        {
+            engine.StepSimulation();
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        float totalCloudDensity = 0f;
+        for (int i = 0; i < 500; i++)
+        {
+            engine.StepSimulation();
+            ref readonly var cell = ref engine.GetCell(8, 2, 8);
+            totalCloudDensity += cell.CloudDensity;
+        }
+
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, after - before);
+        Assert.True(totalCloudDensity > 0f);
+    }
 }
 

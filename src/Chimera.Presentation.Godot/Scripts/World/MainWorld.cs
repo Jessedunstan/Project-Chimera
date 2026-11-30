@@ -344,7 +344,9 @@ public partial class MainWorld : Node3D
     private GpuParticles3D? _weatherParticles;
     private ParticleProcessMaterial? _weatherParticleMaterial;
     private AtmosphericWeatherEngine _orographicWeatherEngine = new(16, 8, 16);
+    private VolumetricCloudRenderer? _cloudRenderer;
     private bool _autoCaptureWeatherProof;
+    private bool _autoCaptureCloudProof;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -1244,6 +1246,9 @@ public partial class MainWorld : Node3D
 
         SetupWeatherParticles();
 
+        _cloudRenderer = new VolumetricCloudRenderer();
+        AddChild(_cloudRenderer);
+
         // 3. Initialize Authoritative Hero Kinematics & DoubleBufferedSnapshot
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -1802,6 +1807,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated 3D Orographic Atmospheric Weather proof capture active!");
+                break;
+            }
+            if (arg == "--capture-cloud-proof" || arg == "--capture-volumetric-clouds-proof")
+            {
+                _autoCaptureCloudProof = true;
+                _autoCaptureFrameCountdown = 25;
+                _debugOverlayVisible = true;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Volumetric Atmospheric Clouds proof capture active!");
                 break;
             }
             if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
@@ -5511,6 +5526,23 @@ public partial class MainWorld : Node3D
             }
         }
 
+        // Continuous Volumetric Atmospheric Cloud Raymarcher Update (Sprint 10.2)
+        if (_cloudRenderer != null && _cameraController != null && _orographicWeatherEngine != null)
+        {
+            ref var weatherCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+            var camPos = _cameraController.Camera?.GlobalPosition ?? _cameraController.HeroPosition;
+            Vector3 sunDir = _sunLight != null ? -_sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);
+            Color sunCol = _sunLight != null ? _sunLight.LightColor : new Color(0.98f, 0.94f, 0.88f);
+            Color ambientCol = _worldEnvironment?.Environment?.AmbientLightColor ?? new Color(0.35f, 0.42f, 0.55f);
+            _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta);
+
+            if (_sunLight != null)
+            {
+                float cloudOcclusion = Mathf.Clamp(weatherCell.CloudDensity * 0.75f, 0.0f, 0.80f);
+                _sunLight.LightEnergy = Mathf.Lerp(1.4f, 0.35f, cloudOcclusion);
+            }
+        }
+
         if (_sporeBioluminescentLight != null)
         {
             _sporeBioluminescentLight.LightEnergy = _pendingSporeLightEnergy;
@@ -6300,6 +6332,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureWeatherProof)
         {
             ProcessMainWorldWeatherProofCapture();
+        }
+
+        if (_autoCaptureCloudProof)
+        {
+            ProcessMainWorldCloudProofCapture();
         }
 
         if (_autoCaptureSlurryProof)
@@ -8098,15 +8135,59 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldCloudProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+        if (_autoCaptureFrameCountdown % 10 == 0 || _autoCaptureFrameCountdown <= 5)
+        {
+            GD.Print($"[CloudProof Frame] countdown={_autoCaptureFrameCountdown}");
+        }
+
+        if (_autoCaptureFrameCountdown == 20)
+        {
+            if (_cameraController != null)
+            {
+                var camPos = new Vector3(450.0f, 65.0f, -360.0f);
+                var focusTarget = camPos + new Vector3(0.0f, 35.0f, -50.0f);
+                if (_cameraController.Camera != null)
+                {
+                    _cameraController.Camera.GlobalPosition = camPos;
+                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
+                }
+                else
+                {
+                    _cameraController.SetHeroPosition(camPos);
+                }
+            }
+            _commandChat?.AddLogMessage("[color=#90caf9]☁️ Volumetric Atmospheric Clouds:[/color] Raymarched FBM, Beer-Lambert extinction & Henyey-Greenstein scattering.");
+        }
+        else if (_autoCaptureFrameCountdown == 10)
+        {
+            CaptureWeatherProofScreenshot("screenshot_volumetric_clouds.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Volumetric Atmospheric Clouds proof capture complete. Quitting.");
+        }
+    }
+
     private void CaptureWeatherProofScreenshot(string fileName)
     {
         try
         {
             var vp = GetViewport();
             var texture = vp?.GetTexture();
-            if (texture == null) return;
+            if (texture == null)
+            {
+                GD.PrintErr("[MainWorld] CaptureWeatherProofScreenshot: viewport texture is null!");
+                return;
+            }
             var img = texture.GetImage();
-            if (img == null || img.IsEmpty()) return;
+            if (img == null || img.IsEmpty())
+            {
+                GD.PrintErr("[MainWorld] CaptureWeatherProofScreenshot: image is null or empty!");
+                return;
+            }
 
             string globalRes = ProjectSettings.GlobalizePath("res://");
             string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/19_atmospheric_weather"));
