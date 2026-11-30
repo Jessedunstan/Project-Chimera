@@ -19,7 +19,22 @@ public sealed class DualContourMesher : IVoxelMesher
 {
     private DualContourVertex[] _vertexBuffer = new DualContourVertex[8192];
     private int[] _indexBuffer = new int[16384];
+    private readonly int[] _cellVertexMap = new int[VoxelChunk.SizeX * VoxelChunk.SizeY * VoxelChunk.SizeZ];
     private readonly GreedyVoxelMesher _fluidMesher = new();
+
+    /// <summary>
+    /// Identifies whether a material is architectural (worked stone, masonry, timber, metals)
+    /// which requires razor-sharp 90-degree corners and zero smoothing penalty.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsArchitectural(MaterialId mat)
+    {
+        if (mat == MaterialId.None) return false;
+        MaterialCategory cat = MaterialRegistry.GetCategory(mat);
+        return cat == MaterialCategory.Organic || cat == MaterialCategory.Metal ||
+               mat == MaterialId.RockGranite || mat == MaterialId.RockBasalt || mat == MaterialId.RockLimestone ||
+               mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodTowerCap;
+    }
 
     /// <summary>
     /// Evaluates the raw discrete scalar density field at integer coordinate (x, y, z).
@@ -27,11 +42,6 @@ public sealed class DualContourMesher : IVoxelMesher
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float EvaluateRawDensity(IVoxelVolume volume, int x, int y, int z, int sizeX = 16, int sizeY = 16, int sizeZ = 16)
     {
-        if (x < 0 || x >= sizeX || y < 0 || y >= sizeY || z < 0 || z >= sizeZ)
-        {
-            return -1.0f; // Outside bounds is void
-        }
-
         Voxel v = volume.GetVoxel(x, y, z);
         if (v.IsAir)
         {
@@ -61,23 +71,14 @@ public sealed class DualContourMesher : IVoxelMesher
     public static float EvaluateDensity(IVoxelVolume volume, int x, int y, int z, int sizeX = 16, int sizeY = 16, int sizeZ = 16)
     {
         float center = EvaluateRawDensity(volume, x, y, z, sizeX, sizeY, sizeZ);
-        if (x <= 0 || x >= sizeX - 1 || y <= 0 || y >= sizeY - 1 || z <= 0 || z >= sizeZ - 1)
-        {
-            return center;
-        }
-
         Voxel v = volume.GetVoxel(x, y, z);
+
         // Hybrid Material Masking:
         // Soft soil, sediment, clay, and unworked bedrock evaluate continuous 7-tap density smoothing.
         // Worked stone, masonry, timber, metals, and botanical foliage cards retain sharp exact binary boundaries.
-        if (v.Material != MaterialId.None)
+        if (IsArchitectural(v.Material))
         {
-            MaterialCategory cat = MaterialRegistry.GetCategory(v.Material);
-            if (cat == MaterialCategory.Organic || cat == MaterialCategory.Metal ||
-                v.Material == MaterialId.WoodOak || v.Material == MaterialId.WoodPine || v.Material == MaterialId.WoodTowerCap)
-            {
-                return center;
-            }
+            return center;
         }
 
         float sumNeighbors =
@@ -173,10 +174,8 @@ public sealed class DualContourMesher : IVoxelMesher
         int sizeY = VoxelChunk.SizeY;
         int sizeZ = VoxelChunk.SizeZ;
 
-        // Allocate spatial index table mapping (x, y, z) cell to dual vertex index (-1 if none)
-        int cellCount = sizeX * sizeY * sizeZ;
-        int[] cellVertexMap = ArrayPool<int>.Shared.Rent(cellCount);
-        Array.Fill(cellVertexMap, -1, 0, cellCount);
+        // Reset preallocated spatial index table mapping (x, y, z) cell to dual vertex index (-1 if none)
+        Array.Fill(_cellVertexMap, -1);
 
         int vertexCount = 0;
         int indexCount = 0;
@@ -184,185 +183,196 @@ public sealed class DualContourMesher : IVoxelMesher
         Span<Vector3> edgeIntersections = stackalloc Vector3[12];
         Span<Vector3> edgeNormals = stackalloc Vector3[12];
 
-        try
+        // Pass 1: For each cell, detect edge crossings, solve QEF, and emit dual vertex
+        for (int z = 0; z < sizeZ; z++)
         {
-            // Pass 1: For each cell, detect edge crossings, solve QEF, and emit dual vertex
-            for (int z = 0; z < sizeZ - 1; z++)
+            for (int y = 0; y < sizeY; y++)
             {
-                for (int y = 0; y < sizeY - 1; y++)
+                for (int x = 0; x < sizeX; x++)
                 {
-                    for (int x = 0; x < sizeX - 1; x++)
+                    int crossingCount = 0;
+                    Vector3 cellMin = new(x, y, z);
+
+                    // Check 12 edges of this cell
+                    // 4 X-edges:
+                    CheckCellEdge(queryVolume, x, y, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y + 1, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y + 1, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+
+                    // 4 Y-edges:
+                    CheckCellEdge(queryVolume, x, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x + 1, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x + 1, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+
+                    // 4 Z-edges:
+                    CheckCellEdge(queryVolume, x, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x + 1, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x + 1, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+
+                    if (crossingCount > 0)
                     {
-                        int crossingCount = 0;
-                        Vector3 cellMin = new(x, y, z);
-
-                        // Check 12 edges of this cell
-                        // 4 X-edges:
-                        CheckCellEdge(queryVolume, x, y, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x, y + 1, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x, y, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x, y + 1, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-
-                        // 4 Y-edges:
-                        CheckCellEdge(queryVolume, x, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x + 1, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x + 1, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-
-                        // 4 Z-edges:
-                        CheckCellEdge(queryVolume, x, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x + 1, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                        CheckCellEdge(queryVolume, x + 1, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-
-                        if (crossingCount > 0)
+                        Voxel sampleVoxel = queryVolume.GetVoxel(x, y, z);
+                        if (sampleVoxel.IsAir)
                         {
-                            Vector3 optimalPos = QefSolver.Solve(
-                                edgeIntersections, edgeNormals, crossingCount, cellMin, cellSize: 1.0f);
-
-                            Vector3 normal = EvaluateNormal(queryVolume, optimalPos, sizeX, sizeY, sizeZ);
-
-                            Voxel sampleVoxel = queryVolume.GetVoxel(x, y, z);
-                            if (sampleVoxel.IsAir)
+                            for (int cz = 0; cz <= 1; cz++)
                             {
-                                for (int cz = 0; cz <= 1; cz++)
+                                for (int cy = 0; cy <= 1; cy++)
                                 {
-                                    for (int cy = 0; cy <= 1; cy++)
+                                    for (int cx = 0; cx <= 1; cx++)
                                     {
-                                        for (int cx = 0; cx <= 1; cx++)
+                                        Voxel candidate = queryVolume.GetVoxel(x + cx, y + cy, z + cz);
+                                        if (!candidate.IsAir)
                                         {
-                                            Voxel candidate = queryVolume.GetVoxel(x + cx, y + cy, z + cz);
-                                            if (!candidate.IsAir)
-                                            {
-                                                sampleVoxel = candidate;
-                                                goto FoundMaterial;
-                                            }
+                                            sampleVoxel = candidate;
+                                            goto FoundMaterial;
                                         }
                                     }
                                 }
                             }
-                        FoundMaterial:
-
-                            Vector2 uv = new(optimalPos.X, optimalPos.Z);
-
-                            DualContourVertex vertex = new(
-                                optimalPos,
-                                normal,
-                                uv,
-                                sampleVoxel.Material,
-                                sampleVoxel.Sliders.MoistureByte,
-                                sampleVoxel.Sliders.AggregateGravelByte,
-                                sampleVoxel.TemperatureK,
-                                sampleVoxel.Bioluminescence);
-
-                            EnsureVertexCapacity(vertexCount + 1);
-                            _vertexBuffer[vertexCount] = vertex;
-
-                            int cellIdx = x + sizeX * (y + sizeY * z);
-                            cellVertexMap[cellIdx] = vertexCount;
-                            vertexCount++;
                         }
+                    FoundMaterial:
+
+                        bool isArch = IsArchitectural(sampleVoxel.Material);
+                        Vector3 optimalPos = QefSolver.Solve(
+                            edgeIntersections, edgeNormals, crossingCount, cellMin, cellSize: 1.0f, isArchitectural: isArch);
+
+                        Vector3 normal = EvaluateNormal(queryVolume, optimalPos, sizeX, sizeY, sizeZ);
+                        Vector2 uv = new(optimalPos.X, optimalPos.Z);
+
+                        DualContourVertex vertex = new(
+                            optimalPos,
+                            normal,
+                            uv,
+                            sampleVoxel.Material,
+                            sampleVoxel.Sliders.MoistureByte,
+                            sampleVoxel.Sliders.AggregateGravelByte,
+                            sampleVoxel.TemperatureK,
+                            sampleVoxel.Bioluminescence);
+
+                        EnsureVertexCapacity(vertexCount + 1);
+                        _vertexBuffer[vertexCount] = vertex;
+
+                        int cellIdx = x + sizeX * (y + sizeY * z);
+                        _cellVertexMap[cellIdx] = vertexCount;
+                        vertexCount++;
                     }
                 }
-            }
-
-            // Pass 2: Connect quads for crossing edges along X, Y, and Z axes
-            for (int z = 1; z < sizeZ - 1; z++)
-            {
-                for (int y = 1; y < sizeY - 1; y++)
-                {
-                    for (int x = 1; x < sizeX - 1; x++)
-                    {
-                        // 1. X-axis edge crossing: from (x, y, z) to (x+1, y, z)
-                        float d0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
-                        float d1 = EvaluateDensity(queryVolume, x + 1, y, z, sizeX, sizeY, sizeZ);
-
-                        if ((d0 > 0f) != (d1 > 0f))
-                        {
-                            int c0 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y, z);
-                            int c1 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y - 1, z);
-                            int c2 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y - 1, z - 1);
-                            int c3 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y, z - 1);
-
-                            if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
-                            {
-                                bool solidToAir = d0 > 0f;
-                                EmitQuad(c0, c1, c2, c3, solidToAir, ref indexCount);
-                            }
-                        }
-
-                        // 2. Y-axis edge crossing: from (x, y, z) to (x, y+1, z)
-                        float dy0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
-                        float dy1 = EvaluateDensity(queryVolume, x, y + 1, z, sizeX, sizeY, sizeZ);
-
-                        if ((dy0 > 0f) != (dy1 > 0f))
-                        {
-                            int c0 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y, z);
-                            int c1 = GetCellVertex(cellVertexMap, sizeX, sizeY, x - 1, y, z);
-                            int c2 = GetCellVertex(cellVertexMap, sizeX, sizeY, x - 1, y, z - 1);
-                            int c3 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y, z - 1);
-
-                            if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
-                            {
-                                bool solidToAir = dy0 > 0f;
-                                EmitQuad(c0, c3, c2, c1, solidToAir, ref indexCount);
-                            }
-                        }
-
-                        // 3. Z-axis edge crossing: from (x, y, z) to (x, y, z+1)
-                        float dz0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
-                        float dz1 = EvaluateDensity(queryVolume, x, y, z + 1, sizeX, sizeY, sizeZ);
-
-                        if ((dz0 > 0f) != (dz1 > 0f))
-                        {
-                            int c0 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y, z);
-                            int c1 = GetCellVertex(cellVertexMap, sizeX, sizeY, x - 1, y, z);
-                            int c2 = GetCellVertex(cellVertexMap, sizeX, sizeY, x - 1, y - 1, z);
-                            int c3 = GetCellVertex(cellVertexMap, sizeX, sizeY, x, y - 1, z);
-
-                            if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
-                            {
-                                bool solidToAir = dz0 > 0f;
-                                EmitQuad(c0, c1, c2, c3, solidToAir, ref indexCount);
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Populate outputMesh (ChunkMeshData) with generated vertices and indices
-            for (int i = 0; i < vertexCount; i++)
-            {
-                ref readonly DualContourVertex v = ref _vertexBuffer[i];
-                MaterialId mat = (MaterialId)v.MaterialId;
-
-                bool isUpward = v.Normal.Y > 0.5f;
-                Vector4 color = VoxelColorPalette.GetVoxelVertexColor(
-                    mat,
-                    v.TemperatureK,
-                    v.Bioluminescence,
-                    0, // MudSilt default
-                    isUpward);
-
-                Vector2 uv2 = new(v.Moisture01, v.Gravel01);
-
-                outputMesh.AddVertex(v.Position, v.Normal, color, v.UV, uv2);
-            }
-
-            for (int i = 0; i < indexCount; i++)
-            {
-                outputMesh.AddIndex(_indexBuffer[i]);
-            }
-
-            // Subterranean & surface fluids (rivers, sluice flumes, magma channels)
-            if (chunk.HasFluids)
-            {
-                _fluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
             }
         }
-        finally
+
+        // Pass 2: Connect quads for crossing edges along X, Y, and Z axes
+        // 1. X-axis edge crossing: from (x, y, z) to (x+1, y, z)
+        for (int z = 1; z < sizeZ; z++)
         {
-            ArrayPool<int>.Shared.Return(cellVertexMap);
+            for (int y = 1; y < sizeY; y++)
+            {
+                for (int x = 0; x < sizeX; x++)
+                {
+                    float d0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
+                    float d1 = EvaluateDensity(queryVolume, x + 1, y, z, sizeX, sizeY, sizeZ);
+
+                    if ((d0 > 0f) != (d1 > 0f))
+                    {
+                        int c0 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z);
+                        int c1 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y - 1, z);
+                        int c2 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y - 1, z - 1);
+                        int c3 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z - 1);
+
+                        if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
+                        {
+                            bool solidToAir = d0 > 0f;
+                            EmitQuad(c0, c1, c2, c3, solidToAir, ref indexCount);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Y-axis edge crossing: from (x, y, z) to (x, y+1, z)
+        for (int z = 1; z < sizeZ; z++)
+        {
+            for (int y = 0; y < sizeY; y++)
+            {
+                for (int x = 1; x < sizeX; x++)
+                {
+                    float dy0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
+                    float dy1 = EvaluateDensity(queryVolume, x, y + 1, z, sizeX, sizeY, sizeZ);
+
+                    if ((dy0 > 0f) != (dy1 > 0f))
+                    {
+                        int c0 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z);
+                        int c1 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y, z);
+                        int c2 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y, z - 1);
+                        int c3 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z - 1);
+
+                        if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
+                        {
+                            bool solidToAir = dy0 > 0f;
+                            EmitQuad(c0, c3, c2, c1, solidToAir, ref indexCount);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Z-axis edge crossing: from (x, y, z) to (x, y, z+1)
+        for (int z = 0; z < sizeZ; z++)
+        {
+            for (int y = 1; y < sizeY; y++)
+            {
+                for (int x = 1; x < sizeX; x++)
+                {
+                    float dz0 = EvaluateDensity(queryVolume, x, y, z, sizeX, sizeY, sizeZ);
+                    float dz1 = EvaluateDensity(queryVolume, x, y, z + 1, sizeX, sizeY, sizeZ);
+
+                    if ((dz0 > 0f) != (dz1 > 0f))
+                    {
+                        int c0 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z);
+                        int c1 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y, z);
+                        int c2 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y - 1, z);
+                        int c3 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y - 1, z);
+
+                        if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
+                        {
+                            bool solidToAir = dz0 > 0f;
+                            EmitQuad(c0, c1, c2, c3, solidToAir, ref indexCount);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Populate outputMesh (ChunkMeshData) with generated vertices and indices
+        for (int i = 0; i < vertexCount; i++)
+        {
+            ref readonly DualContourVertex v = ref _vertexBuffer[i];
+            MaterialId mat = (MaterialId)v.MaterialId;
+
+            bool isUpward = v.Normal.Y > 0.5f;
+            Vector4 color = VoxelColorPalette.GetVoxelVertexColor(
+                mat,
+                v.TemperatureK,
+                v.Bioluminescence,
+                0, // MudSilt default
+                isUpward);
+
+            Vector2 uv2 = new(v.Moisture01, v.Gravel01);
+
+            outputMesh.AddVertex(v.Position, v.Normal, color, v.UV, uv2);
+        }
+
+        for (int i = 0; i < indexCount; i++)
+        {
+            outputMesh.AddIndex(_indexBuffer[i]);
+        }
+
+        // Subterranean & surface fluids (rivers, sluice flumes, magma channels)
+        if (chunk.HasFluids)
+        {
+            _fluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
         }
     }
 

@@ -31,7 +31,8 @@ public static class QefSolver
         ReadOnlySpan<Vector3> surfaceNormals,
         int count,
         Vector3 cellMin,
-        float cellSize = 1.0f)
+        float cellSize = 1.0f,
+        bool isArchitectural = false)
     {
         if (count <= 0)
         {
@@ -83,13 +84,15 @@ public static class QefSolver
         }
 
         // 3. Regularize with mass centroid damping: (M + lambda * I) * v = r + lambda * v_mass
-        m00 += DampingLambda;
-        m11 += DampingLambda;
-        m22 += DampingLambda;
+        // For architectural features (masonry, timber), lambda is set near zero to recover exact 90-degree corners.
+        float lambda = isArchitectural ? 0.0001f : DampingLambda;
+        m00 += lambda;
+        m11 += lambda;
+        m22 += lambda;
 
-        r0 += DampingLambda * massCentroid.X;
-        r1 += DampingLambda * massCentroid.Y;
-        r2 += DampingLambda * massCentroid.Z;
+        r0 += lambda * massCentroid.X;
+        r1 += lambda * massCentroid.Y;
+        r2 += lambda * massCentroid.Z;
 
         // 4. Invert 3x3 symmetric matrix analytically via Cramer's Rule / Adjugate
         float det = m00 * (m11 * m22 - m12 * m12)
