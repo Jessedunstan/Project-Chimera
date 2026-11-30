@@ -10,6 +10,17 @@
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
 ### [READY FOR COMMANDER INGESTION]
+- **Sprint Name:** `Phase 10 Roadmap Sprint Brief (Smooth Dual Contouring, Multi-Biome Caverns & Colonist Logistics)`
+- **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
+- **Target Subsystem:** `docs/PHASE_10_ROADMAP_SPRINT_BRIEF.md`, `docs/SIMBOT_NAVIGATION_HEURISTIC_BLUEPRINT.md`
+- **Key Deliverables:**
+  1. Pillar I — Dual Contouring Smooth Geometry: QEF vertex minimization, Hermite intersection vectors, feature-preserving continuous Laplacian smoothing ($H > 0.85$ adamantine facets), and seamless chunk boundary stitching with 0-byte steady-state GC allocation.
+  2. Pillar II — Multi-Biome Cavern WorldGen: Continuous 3D multi-frequency Simplex noise tensors with Gaussian biome blending ($W_k$) across Upper Silt (-150m), Abyssal Fungi (-400m), Crystalline Geodes (-800m), and Hydrothermal Magma Sinks.
+  3. Pillar III — Advanced Colonist Logistics: Unmanaged 32-byte `ColonistSomaticTensor` with utility gradient descent, physical carried mass deceleration via `SliderId.LocomotionMass`, and lock-free atomic bitmask stockpile reservations.
+  4. Autonomous SimBot Navigation Blueprint: Continuous potential field navigation ($\mathbf{F}_{\text{total}} = -\nabla \Phi$) with tangential curl circulation ($\mathbf{F}_{\text{circ}}$) eliminating concave cavern trapping.
+- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to ingest Phase 10 roadmap brief and navigation heuristic blueprint.
+
+### [READY FOR COMMANDER INGESTION]
 - **Sprint Name:** `Continuous Latent Action Sliders & Autonomous SimBot Blueprint (PAWlicy / Native LAM)`
 - **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
 - **Target Subsystem:** `docs/LATENT_ACTION_SLIDERS_BLUEPRINT.md`, `src/Chimera.Core/MathEngine/SliderId.cs`, `src/Chimera.Core/Physics/SimBot.cs`
