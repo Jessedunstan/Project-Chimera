@@ -350,8 +350,11 @@ public partial class MainWorld : Node3D
     private CavernBiomeTensorEngine _cavernBiomeTensor = null!;
     private CavernBiomeBlendSample _currentCavernBiomeBlend;
     private ColonistLogisticsEngine _colonistLogistics = null!;
+    private SimBotPlaytestHarness? _simBotHarness;
+    private HumanoidVoxelRigNode? _simBotRig;
     private bool _autoCaptureWeatherProof;
     private bool _autoCaptureCloudProof;
+    private bool _autoCaptureSimBotProof;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -1281,6 +1284,14 @@ public partial class MainWorld : Node3D
             OreStockpilePos = new SVector3(_shelterCenterPos.X + 18f, _shelterCenterPos.Y, _shelterCenterPos.Z - 4f)
         };
 
+        // Phase 11 Sprint 2: Live Embodied SimBot Explorer & Teleological Playtest Scout
+        float simBotX = spawnPos.X + 6.0f;
+        float simBotZ = spawnPos.Z + 6.0f;
+        float simBotY = (_stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)simBotX, (int)simBotZ) : spawnPos.Y) + 1.5f;
+        _simBotHarness = new SimBotPlaytestHarness(new SVector3(simBotX, simBotY, simBotZ), _stratigraphy, patrolRadiusMeters: 22.0f);
+        _simBotRig = new HumanoidVoxelRigNode { Name = "SimBotExplorerScout" };
+        AddChild(_simBotRig);
+
         // 3. Initialize Authoritative Hero Kinematics & DoubleBufferedSnapshot
         _heroKinematicBody = new KinematicBodyState(
             feetPosition: new SVector3(spawnPos.X, spawnPos.Y, spawnPos.Z),
@@ -1849,6 +1860,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated Volumetric Atmospheric Clouds & Seamless Terrain proof capture active!");
+                break;
+            }
+            if (arg == "--capture-simbot-proof" || arg == "--capture-simbot-playtest-proof")
+            {
+                _autoCaptureSimBotProof = true;
+                _autoCaptureFrameCountdown = 35;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Phase 11 SimBot Playtest Explorer proof capture active!");
                 break;
             }
             if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
@@ -5512,6 +5533,11 @@ public partial class MainWorld : Node3D
                 _colonistLogistics.StepMicroTick(_currentSimMicroTick);
             }
 
+            if (_simBotHarness != null && _voxelWorld != null)
+            {
+                _simBotHarness.StepMicroTick(_currentSimMicroTick, _voxelWorld);
+            }
+
             _detonateEngine.StepMicroTick(_currentSimMicroTick);
         }
     }
@@ -5636,6 +5662,34 @@ public partial class MainWorld : Node3D
             {
                 float cloudOcclusion = Mathf.Clamp(weatherCell.CloudDensity * 0.75f, 0.0f, 0.80f);
                 _sunLight.LightEnergy = Mathf.Lerp(1.4f, 0.35f, cloudOcclusion);
+            }
+        }
+
+        // Live Embodied SimBot Explorer Visual Projection (Phase 11 Sprint 2)
+        if (_simBotHarness != null && _simBotRig != null)
+        {
+            SVector3 botPos = _simBotHarness.Position;
+            float legSwing = MathF.Sin(_simBotHarness.WalkCyclePhase) * 0.65f;
+            float armSwing = -legSwing * 0.85f;
+            var botRenderState = new PawnRenderState(
+                EntityId: 11001UL,
+                Position: botPos,
+                RotationEuler: new SVector3(0f, _simBotHarness.FacingYawRadians, 0f),
+                Scale: new SVector3(1.0f, 1.0f, 1.0f),
+                BaseColor: new System.Numerics.Vector4(0.15f, 0.82f, 0.96f, 1.0f),
+                BioluminescenceIntensity: 0.35f,
+                StressLevel: 0.0f,
+                IsInMentalBreak: false,
+                LegSwingAngleRad: legSwing,
+                ArmSwingAngleRad: armSwing,
+                IsHumanoid: true,
+                SpeciesId: 1);
+            _simBotRig.UpdateFromRenderState(in botRenderState);
+
+            if ((_currentSimMicroTick % 30UL) == 0UL)
+            {
+                var rep = _simBotHarness.BuildReport();
+                _simBotRig.UpdateThoughtBubble("🤖", $"SimBot: {rep.TotalDistanceMeters:F0}m | {rep.Telemetry.SeamCrackViolations} Seams", 0.95f, false);
             }
         }
 
@@ -6214,6 +6268,7 @@ public partial class MainWorld : Node3D
                 $"Micro-Seismic Acoustics: Ticks: {_microSeismicEngine.SimulationTicks} (60Hz) | Canary Panic: {_microSeismicEngine.CanaryPanicSlider * 100f:F1}% (Alarm: {(_microSeismicEngine.CanaryAlarmActive ? "ACTIVE" : "CALM")}) | Runic Resonator: Risk {_microSeismicEngine.GetSensor(0).WarningRiskSlider * 100f:F0}% (Glow: {_microSeismicEngine.GetSensor(0).RunicGlowByte})\n" +
                 $"Phase 10 Cavern Tensor: {_currentCavernBiomeBlend.Weights.DominantBiomeName} | Temp: {_currentCavernBiomeBlend.AmbientTemperatureK - 273.15f:F1}°C | Spore: {_currentCavernBiomeBlend.SporeDensity01 * 100f:F0}% | Reverb: {_currentCavernBiomeBlend.AcousticReverbScale:F2}x | Steam: {_currentCavernBiomeBlend.HydrothermalSteamFlux:F2}\n" +
                 $"Phase 10 Colonist Logistics: {_colonistLogistics?.ColonistCount ?? 0} Active | Reserved Bins: {_colonistLogistics?.StockpilePool.CountReserved() ?? 0}/{_colonistLogistics?.StockpilePool.Capacity ?? 0} | Lead: {(_colonistLogistics != null ? _colonistLogistics.GetColonist(0).ActiveAction.ToString() : "Idle")} ({(_colonistLogistics != null ? _colonistLogistics.GetColonist(0).EffectiveWalkSpeedMps : 0f):F2} m/s) | 32B 0-Alloc\n" +
+                $"Phase 11 SimBot Playtester: {(_simBotHarness != null ? $"Pos ({_simBotHarness.Position.X:F1},{_simBotHarness.Position.Y:F1},{_simBotHarness.Position.Z:F1}) | Dist: {_simBotHarness.BuildReport().TotalDistanceMeters:F1}m | WP: {_simBotHarness.BuildReport().WaypointsReached} | Seams: {_simBotHarness.Telemetry.SeamCrackViolations}" : "Offline")}\n" +
                 $"Subterranean Portals & Grammars: Portals: {_chunkPortalGraph.PortalCount} | Max Cantilever Span: 32m (DF Physics) | 0-Alloc Navigation\n" +
                 $"Procedural Kinematics: Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | Grounded: {_heroSpineBalance.IsGrounded} | Leg IK Reachable: {_heroLegIkResult.IsReachable} (Bend: {_heroLegIkResult.BendAngleRad * 180f / MathF.PI:F0}°) | 0-Alloc Analytical IK\n" +
                 $"Vertical Shaft Transit: Shafts: {_verticalShaftRouter.ShaftCount} | Modality: Ladder | Transit Time: {_shelterShaftTransit.DurationSeconds:F1}s | Energy: {_shelterShaftTransit.EnergyCostJoules:F0} J | 0-Alloc Transit\n" +
@@ -6435,6 +6490,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureCloudProof)
         {
             ProcessMainWorldCloudProofCapture();
+        }
+
+        if (_autoCaptureSimBotProof)
+        {
+            ProcessMainWorldSimBotProofCapture();
         }
 
         if (_autoCaptureSlurryProof)
@@ -8276,6 +8336,51 @@ public partial class MainWorld : Node3D
         else if (_autoCaptureFrameCountdown <= 0)
         {
             SafeQuitAutomatedCapture("[MainWorld] Automated Volumetric Atmospheric Clouds & Seamless Terrain proof capture complete. Quitting.");
+        }
+    }
+
+    private void ProcessMainWorldSimBotProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_cameraController != null)
+        {
+            _cameraController.SetProcess(false);
+            _cameraController.SetPhysicsProcess(false);
+        }
+
+        if (_simBotHarness != null && _autoCaptureFrameCountdown == 22)
+        {
+            var botPos = new Vector3(_simBotHarness.Position.X, _simBotHarness.Position.Y, _simBotHarness.Position.Z);
+            var camPos = botPos + new Vector3(-7.0f, 4.5f, -7.0f);
+            var target = botPos + new Vector3(0.0f, 1.2f, 0.0f);
+            _cameraController?.SetExplicitCameraView(camPos, target);
+            var rep = _simBotHarness.BuildReport();
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🤖 Phase 11 SimBot Playtester Active:[/color] Distance={rep.TotalDistanceMeters:F1}m | Waypoints={rep.WaypointsReached} | Seams={rep.Telemetry.SeamCrackViolations} | 0-Byte GC");
+        }
+        else if (_autoCaptureFrameCountdown == 10)
+        {
+            try
+            {
+                var img = GetViewport()?.GetTexture()?.GetImage();
+                if (img != null && !img.IsEmpty())
+                {
+                    string globalRes = ProjectSettings.GlobalizePath("res://");
+                    string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../TESTS/proofs/simbot_playtest"));
+                    if (!System.IO.Directory.Exists(targetDir)) System.IO.Directory.CreateDirectory(targetDir);
+                    string targetFile = System.IO.Path.Combine(targetDir, "screenshot_simbot_playtest.png");
+                    img.SavePng(targetFile);
+                    GD.Print($"[MainWorld] Saved Phase 11 SimBot Playtest proof screenshot: {targetFile}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[MainWorld] SimBot proof capture error: {ex.Message}");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Phase 11 SimBot Playtest proof capture complete. Quitting.");
         }
     }
 
@@ -10293,6 +10398,24 @@ public partial class MainWorld : Node3D
                 else
                 {
                     _commandChat?.AddLogMessage($"[color=#ffeb3b]Current Topic:[/color] {_currentDialogueTopic}. Available: /topic greeting | rumors | aid | trade | dogma | flirt | insult | praise");
+                }
+                break;
+
+            case "/simbot":
+            case "simbot":
+                if (_simBotHarness != null)
+                {
+                    var rep = _simBotHarness.BuildReport();
+                    if (parts.Length > 1 && parts[1].Equals("tp", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var tp = new Vector3(rep.FinalPosition.X - 4f, rep.FinalPosition.Y + 2f, rep.FinalPosition.Z - 4f);
+                        TeleportHero(tp);
+                        _commandChat?.AddLogMessage($"[color=#00e5ff]🤖 Teleported near SimBot Scout at ({rep.FinalPosition.X:F1}, {rep.FinalPosition.Y:F1}, {rep.FinalPosition.Z:F1})[/color]");
+                    }
+                    else
+                    {
+                        _commandChat?.AddLogMessage($"[color=#00e5ff]🤖 SimBot Playtester:[/color] Dist={rep.TotalDistanceMeters:F1}m | WP={rep.WaypointsReached} | Chunks={rep.ChunksVisited} | Jumps={rep.JumpCount} | Seams={rep.Telemetry.SeamCrackViolations} | Normals={rep.Telemetry.TotalSamples} (use '/simbot tp' to visit)");
+                    }
                 }
                 break;
 
