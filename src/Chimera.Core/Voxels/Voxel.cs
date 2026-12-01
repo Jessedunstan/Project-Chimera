@@ -15,7 +15,8 @@ public enum VoxelFlags : byte
     Solid = 1 << 0,
     Transparent = 1 << 1,
     Fluid = 1 << 2,
-    Emissive = 1 << 3
+    Emissive = 1 << 3,
+    Architectural = 1 << 4
 }
 
 /// <summary>
@@ -51,6 +52,7 @@ public readonly struct Voxel : IEquatable<Voxel>
     public bool IsTransparent => (Flags & VoxelFlags.Transparent) != 0;
     public bool IsEmissive => (Flags & VoxelFlags.Emissive) != 0 || Bioluminescence > 0;
     public bool IsFluid => (Flags & VoxelFlags.Fluid) != 0;
+    public bool IsArchitectural => (Flags & VoxelFlags.Architectural) != 0;
 
     /// <summary>
     /// Continuous fluid volume depth normalized to [0.0..1.0] (255 = 1.0m full voxel depth, 1 = 3.92mm thin puddle).
@@ -127,6 +129,36 @@ public readonly struct Voxel : IEquatable<Voxel>
         }
 
         return new Voxel(material, temperatureK, bioluminescence, flags, 0, 0, sliders);
+    }
+
+    /// <summary>
+    /// Creates a solid architectural voxel (buildings, walls, foundations, dams, bridges, player-placed masonry)
+    /// tagged with <see cref="VoxelFlags.Architectural"/> so the hybrid mesher preserves razor-sharp 90-degree
+    /// architectural geometry decoupled from smooth organic Dual Contouring terrain.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Voxel CreateArchitectural(
+        MaterialId material,
+        ushort temperatureK = StandardRoomTemperatureK,
+        byte bioluminescence = 0,
+        VoxelSliderVector sliders = default)
+    {
+        VoxelFlags flags = VoxelFlags.Solid | VoxelFlags.Architectural;
+        if (bioluminescence > 0)
+        {
+            flags |= VoxelFlags.Emissive;
+        }
+
+        return new Voxel(material, temperatureK, bioluminescence, flags, 0, 0, sliders);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Voxel WithArchitectural(bool isArchitectural = true)
+    {
+        VoxelFlags nextFlags = isArchitectural
+            ? (Flags | VoxelFlags.Architectural)
+            : (Flags & ~VoxelFlags.Architectural);
+        return new(Material, TemperatureK, Bioluminescence, nextFlags, LightLevel, FluidVolume, Sliders);
     }
 
     /// <summary>

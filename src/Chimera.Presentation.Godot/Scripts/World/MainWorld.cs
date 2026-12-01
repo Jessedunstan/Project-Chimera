@@ -352,9 +352,12 @@ public partial class MainWorld : Node3D
     private ColonistLogisticsEngine _colonistLogistics = null!;
     private SimBotPlaytestHarness? _simBotHarness;
     private HumanoidVoxelRigNode? _simBotRig;
+    private readonly List<SimBotPlaytestHarness> _simBotSquadHarnesses = new();
+    private readonly List<HumanoidVoxelRigNode> _simBotSquadRigs = new();
     private bool _autoCaptureWeatherProof;
     private bool _autoCaptureCloudProof;
     private bool _autoCaptureSimBotProof;
+    private bool _autoCaptureLandscapeProof;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -694,7 +697,7 @@ public partial class MainWorld : Node3D
 
         _voxelWorld = new VoxelWorld();
         _mesher = _initialMesherSmooth
-            ? new Chimera.Core.Voxels.DualContouring.DualContourMesher()
+            ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
             : new GreedyVoxelMesher();
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
@@ -1480,8 +1483,8 @@ public partial class MainWorld : Node3D
         {
             for (int tz = trackMinZ; tz <= trackMaxZ; tz++)
             {
-                // Solid stone foundation beneath tracks
-                _voxelWorld.SetVoxel(tx, mechY - 1, tz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockGranite));
+                // Solid stone foundation beneath tracks (architectural masonry — never melted into smooth terrain)
+                _voxelWorld.SetVoxel(tx, mechY - 1, tz, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.RockGranite));
                 // Excavate 3 open-air clearance voxels above ballast bed
                 for (int ty = mechY; ty <= mechY + 3; ty++)
                 {
@@ -1870,6 +1873,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated Phase 11 SimBot Playtest Explorer proof capture active!");
+                break;
+            }
+            if (arg == "--capture-landscape-proof")
+            {
+                _autoCaptureLandscapeProof = true;
+                _autoCaptureFrameCountdown = 40;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Landscape & Crisp Buildings proof capture active!");
                 break;
             }
             if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
@@ -5537,6 +5550,13 @@ public partial class MainWorld : Node3D
             {
                 _simBotHarness.StepMicroTick(_currentSimMicroTick, _voxelWorld);
             }
+            if (_simBotSquadHarnesses.Count > 0 && _voxelWorld != null)
+            {
+                for (int sb = 0; sb < _simBotSquadHarnesses.Count; sb++)
+                {
+                    _simBotSquadHarnesses[sb].StepMicroTick(_currentSimMicroTick, _voxelWorld);
+                }
+            }
 
             _detonateEngine.StepMicroTick(_currentSimMicroTick);
         }
@@ -5690,6 +5710,33 @@ public partial class MainWorld : Node3D
             {
                 var rep = _simBotHarness.BuildReport();
                 _simBotRig.UpdateThoughtBubble("🤖", $"SimBot: {rep.TotalDistanceMeters:F0}m | {rep.Telemetry.SeamCrackViolations} Seams", 0.95f, false);
+            }
+        }
+
+        for (int sb = 0; sb < _simBotSquadHarnesses.Count && sb < _simBotSquadRigs.Count; sb++)
+        {
+            var sh = _simBotSquadHarnesses[sb];
+            var sr = _simBotSquadRigs[sb];
+            float legS = MathF.Sin(sh.WalkCyclePhase) * 0.65f;
+            float armS = -legS * 0.85f;
+            var squadRenderState = new PawnRenderState(
+                EntityId: 11100UL + (ulong)sb,
+                Position: sh.Position,
+                RotationEuler: new SVector3(0f, sh.FacingYawRadians, 0f),
+                Scale: new SVector3(1.0f, 1.0f, 1.0f),
+                BaseColor: new System.Numerics.Vector4(0.18f + sb * 0.14f, 0.86f - sb * 0.08f, 0.92f, 1.0f),
+                BioluminescenceIntensity: 0.35f,
+                StressLevel: 0.0f,
+                IsInMentalBreak: false,
+                LegSwingAngleRad: legS,
+                ArmSwingAngleRad: armS,
+                IsHumanoid: true,
+                SpeciesId: 1);
+            sr.UpdateFromRenderState(in squadRenderState);
+            if ((_currentSimMicroTick % 45UL) == 0UL)
+            {
+                var rep = sh.BuildReport();
+                sr.UpdateThoughtBubble("🤖", $"Bot #{sb + 1}: {rep.TotalDistanceMeters:F0}m", 0.95f, false);
             }
         }
 
@@ -6495,6 +6542,10 @@ public partial class MainWorld : Node3D
         if (_autoCaptureSimBotProof)
         {
             ProcessMainWorldSimBotProofCapture();
+        }
+        if (_autoCaptureLandscapeProof)
+        {
+            ProcessMainWorldLandscapeProofCapture();
         }
 
         if (_autoCaptureSlurryProof)
@@ -8384,6 +8435,71 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldLandscapeProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_cameraController != null)
+        {
+            _cameraController.SetProcess(false);
+            _cameraController.SetPhysicsProcess(false);
+        }
+
+        if (_autoCaptureFrameCountdown == 26)
+        {
+            // Hide beacons so crisp stone buildings + smooth terrace-free mountains + rocky cliffs are unobstructed
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+
+            // Elevated panoramic angle showing BOTH the crisp 90-deg stone shelter/dam/minecart buildings
+            // in the foreground-left AND sweeping terrace-free hills, slope dirt/moss, and rocky crags beyond
+            var camPos = _shelterCenterPos + new Vector3(14.0f, 9.5f, 16.0f);
+            var target = _shelterCenterPos + new Vector3(-6.0f, 1.5f, -12.0f);
+            _cameraController?.SetExplicitCameraView(camPos, target);
+        }
+        else if (_autoCaptureFrameCountdown == 10)
+        {
+            try
+            {
+                var img = GetViewport()?.GetTexture()?.GetImage();
+                if (img != null && !img.IsEmpty())
+                {
+                    string globalRes = ProjectSettings.GlobalizePath("res://");
+                    string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../TESTS/proofs/landscape_refinement"));
+                    if (!System.IO.Directory.Exists(targetDir)) System.IO.Directory.CreateDirectory(targetDir);
+                    string targetFile = System.IO.Path.Combine(targetDir, "screenshot_landscape_and_buildings.png");
+                    img.SavePng(targetFile);
+                    GD.Print($"[MainWorld] Saved landscape + crisp buildings proof screenshot: {targetFile}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[MainWorld] Landscape proof capture error: {ex.Message}");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated landscape & crisp buildings proof capture complete. Quitting.");
+        }
+    }
+
+    private void SpawnLiveSimBotSquad(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (i / (float)Math.Max(1, count)) * MathF.Tau;
+            int bx = (int)MathF.Round(_shelterCenterPos.X + MathF.Cos(angle) * 10.0f);
+            int bz = (int)MathF.Round(_shelterCenterPos.Z + MathF.Sin(angle) * 10.0f);
+            int by = _stratigraphy.GetSurfaceElevation(bx, bz) + 1;
+
+            var harness = new SimBotPlaytestHarness(new SVector3(bx + 0.5f, by + 0.2f, bz + 0.5f), _stratigraphy, patrolRadiusMeters: 20.0f + i * 3.0f);
+            var rig = new HumanoidVoxelRigNode { Name = $"SimBotSquad_{_simBotSquadRigs.Count + 1}" };
+            AddChild(rig);
+
+            _simBotSquadHarnesses.Add(harness);
+            _simBotSquadRigs.Add(rig);
+        }
+    }
+
     private void CaptureWeatherProofScreenshot(string fileName)
     {
         try
@@ -8887,7 +9003,7 @@ public partial class MainWorld : Node3D
             if (_autoCaptureFrameCountdown == 75)
             {
                 // 1. Permanently switch active mesher to DualContourMesher (Zero reversion to greedy blocks)
-                _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher();
+                _mesher = new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy);
 
                 // 2. Position camera and hero on verified open-air surface with solid footing (Pre-Flight Grounding Guard)
                 TeleportHero(eyePos);
@@ -10345,7 +10461,7 @@ public partial class MainWorld : Node3D
     {
         _initialMesherSmooth = smooth;
         _mesher = smooth
-            ? new Chimera.Core.Voxels.DualContouring.DualContourMesher()
+            ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
             : new GreedyVoxelMesher();
 
         var remeshedChunks = new List<ChunkMeshData>();
@@ -10930,6 +11046,18 @@ public partial class MainWorld : Node3D
                 if (parts.Length > 1)
                 {
                     string target = parts[1].ToLowerInvariant();
+                    if (target is "bots" or "simbots" or "bot")
+                    {
+                        if (_simBotSquadHarnesses.Count == 0)
+                        {
+                            SpawnLiveSimBotSquad(5);
+                        }
+                        var viewPos = _shelterCenterPos + new Vector3(12f, 6f, 12f);
+                        TeleportHero(viewPos);
+                        TriggerAlertBanner($"🤖 Live SimBot Squad Active ({_simBotSquadHarnesses.Count + 1} Bots on TEST SEED)", 4.0f, new Color(0.18f, 0.92f, 1.0f));
+                        _commandChat?.AddLogMessage($"[color=#00e676]🤖 /test bots:[/color] {_simBotSquadHarnesses.Count + 1} autonomous SimBots patrolling TEST SEED {_config.SeedString} via 60Hz AabbVoxelCollider.Step (0-Byte GC).");
+                        break;
+                    }
                     var spawn = ResolveTestScenarioSpawn(target);
                     if (spawn.HasValue)
                     {

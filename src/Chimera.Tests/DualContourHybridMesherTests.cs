@@ -256,4 +256,123 @@ public sealed class DualContourHybridMesherTests
         Vector3 soilSnapped = DualContourMesher.QuantizeToCleavageFacet(rawNormal, MaterialId.SoilLoam);
         Assert.Equal(rawNormal, soilSnapped);
     }
+
+    [Fact]
+    public void DualContourMesher_ArchitecturalBuildings_RenderCrispOrthogonalDecoupledFromSmoothTerrain()
+    {
+        var world = new VoxelWorld();
+        var stratigraphy = new Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator(0x03249654F4F44954UL);
+        var mesher = new DualContourMesher(stratigraphy);
+
+        // Smooth rolling soil hill across a chunk + crisp 5x4x5 architectural granite building
+        var chunk = world.GetOrCreateChunk(new ChunkCoord(0, 0, 0));
+        for (int z = 0; z < 16; z++)
+        {
+            for (int x = 0; x < 16; x++)
+            {
+                int groundY = 3 + (x / 5);
+                for (int y = 0; y <= groundY; y++)
+                {
+                    chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+                }
+            }
+        }
+
+        // Build crisp architectural stone shelter walls & limestone foundation
+        for (int z = 5; z <= 9; z++)
+        {
+            for (int x = 5; x <= 9; x++)
+            {
+                chunk.SetVoxel(x, 5, z, Voxel.CreateArchitectural(MaterialId.RockLimestone));
+                bool isWall = x == 5 || x == 9 || z == 5 || z == 9;
+                if (isWall)
+                {
+                    chunk.SetVoxel(x, 6, z, Voxel.CreateArchitectural(MaterialId.RockGranite));
+                    chunk.SetVoxel(x, 7, z, Voxel.CreateArchitectural(MaterialId.RockGranite));
+                }
+            }
+        }
+
+        // Verify Voxel struct stayed exact 12 bytes with VoxelFlags.Architectural
+        Assert.Equal(12, System.Runtime.InteropServices.Marshal.SizeOf<Voxel>());
+        Assert.True(chunk.GetVoxel(5, 6, 5).IsArchitectural);
+        Assert.False(chunk.GetVoxel(2, 2, 2).IsArchitectural);
+
+        var mesh = new ChunkMeshData(8192, 16384);
+        mesher.GenerateMesh(chunk, mesh);
+
+        int crispArchitecturalVertices = 0;
+        int smoothOrganicVertices = 0;
+        var normals = mesh.NormalsSpan;
+        var uvs = mesh.UVsSpan;
+
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            Vector3 n = normals[i];
+            if (uvs[i].X >= 2500.0f)
+            {
+                // Architectural vertices MUST have exact orthogonal 90-degree axis-aligned normals
+                bool isAxisAligned =
+                    (MathF.Abs(MathF.Abs(n.X) - 1.0f) < 1e-4f && MathF.Abs(n.Y) < 1e-4f && MathF.Abs(n.Z) < 1e-4f) ||
+                    (MathF.Abs(MathF.Abs(n.Y) - 1.0f) < 1e-4f && MathF.Abs(n.X) < 1e-4f && MathF.Abs(n.Z) < 1e-4f) ||
+                    (MathF.Abs(MathF.Abs(n.Z) - 1.0f) < 1e-4f && MathF.Abs(n.X) < 1e-4f && MathF.Abs(n.Y) < 1e-4f);
+                Assert.True(isAxisAligned, $"Architectural building vertex must be razor-sharp 90-deg orthogonal, got normal {n}");
+                crispArchitecturalVertices++;
+            }
+            else
+            {
+                smoothOrganicVertices++;
+            }
+        }
+
+        Assert.True(crispArchitecturalVertices >= 24, $"Expected crisp architectural building vertices, got {crispArchitecturalVertices}");
+        Assert.True(smoothOrganicVertices > 0, $"Expected smooth organic terrain vertices alongside building, got {smoothOrganicVertices}");
+
+        // Anti-Beetle Material Grounding Check: zero vertices may ever emit fallback grey MaterialId.None!
+        var colors = mesh.ColorsSpan;
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            Assert.True(colors[i].X > 0.01f || colors[i].Y > 0.01f || colors[i].Z > 0.01f, $"Vertex {i} emitted invalid null albedo");
+        }
+    }
+
+    [Fact]
+    public void Stratigraphy_SteepCliffsAndRockyOutcrops_ExposeAuthenticBedrockOnTestSeed()
+    {
+        var stratigraphy = new Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator(0x03249654F4F44954UL);
+
+        int exposedRockCount = 0;
+        int deepSoilCount = 0;
+        int steepCliffCount = 0;
+        float minContElev = float.MaxValue;
+        float maxContElev = float.MinValue;
+
+        for (int z = -240; z <= 240; z += 4)
+        {
+            for (int x = -240; x <= 240; x += 4)
+            {
+                float contY = stratigraphy.GetContinuousSurfaceElevation(x, z);
+                int intY = stratigraphy.GetSurfaceElevation(x, z);
+                Assert.Equal((int)MathF.Floor(contY), intY);
+
+                if (contY < minContElev) minContElev = contY;
+                if (contY > maxContElev) maxContElev = contY;
+
+                int soil = stratigraphy.GetSoilThickness(x, z, intY);
+                float slope = stratigraphy.GetSurfaceSlope(x, z);
+
+                if (soil == 0) exposedRockCount++;
+                if (soil >= 3) deepSoilCount++;
+                if (intY > 66 && slope > 0.70f)
+                {
+                    steepCliffCount++;
+                    Assert.Equal(0, soil);
+                }
+            }
+        }
+
+        Assert.True(exposedRockCount > 40, $"TEST SEED world must feature exposed rocky cliffs & outcrops (found {exposedRockCount})");
+        Assert.True(deepSoilCount > 200, $"TEST SEED world must retain rolling grassy/soil valleys (found {deepSoilCount})");
+        Assert.True(maxContElev - minContElev > 20.0f, $"World must preserve dramatic topographic relief (span {maxContElev - minContElev:F1}m)");
+    }
 }

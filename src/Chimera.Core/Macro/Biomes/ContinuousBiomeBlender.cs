@@ -26,6 +26,13 @@ public static class ContinuousBiomeBlender
     /// Zero heap allocations.
     /// </summary>
     public static BiomeClimateParameters SampleClimate(ulong worldSeed, int worldX, int worldZ)
+        => SampleClimate(worldSeed, (float)worldX, (float)worldZ);
+
+    /// <summary>
+    /// Samples continuous 5D climate coordinates at fractional (worldX, worldZ) coordinates.
+    /// Zero heap allocations.
+    /// </summary>
+    public static BiomeClimateParameters SampleClimate(ulong worldSeed, float worldX, float worldZ)
     {
         // High-frequency domain warping on coordinate sampling produces natural wandering biome borders,
         // eliminating laser-straight artificial step transitions across integer coordinates.
@@ -61,27 +68,97 @@ public static class ContinuousBiomeBlender
     }
 
     /// <summary>
-    /// Computes continuous surface elevation influenced by continentalness and mountain relief.
-    /// Bit-exact with Dwarf Fortress 4-tier stratigraphy and formation scanner. Ranges between 16m and 220m.
+    /// Samples regional rocky outcrop and craggy cliff intensity [0..1] at (worldX, worldZ).
+    /// Drives both rocky escarpment relief and bedrock exposure through surface topsoil (~18-22% upland coverage).
+    /// Zero heap allocations.
     /// </summary>
-    public static int CalculateSurfaceElevation(ulong worldSeed, int worldX, int worldZ)
+    public static float SampleRockyOutcropIntensity(ulong worldSeed, float worldX, float worldZ)
+    {
+        float macroZone = DeterministicNoise3D.Noise2D(worldSeed + 6101UL, worldX * 0.0085f, worldZ * 0.0085f);
+        if (macroZone < 0.05f) return 0.0f; // Fast early-out across rolling valleys/meadows
+        float ridgeDetail = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6107UL, worldX * 0.024f, worldZ * 0.024f));
+        float combined = (macroZone * 0.65f) + ((ridgeDetail * ridgeDetail) * 0.55f);
+        return SmoothStep(0.42f, 0.86f, combined);
+    }
+
+    /// <summary>
+    /// Fast elevation-only climate sampler extracting bit-exact Continentalness and Erosion
+    /// without computing unused Temperature, Moisture, or Weirdness noise octaves.
+    /// </summary>
+    private static void SampleElevationClimate(ulong worldSeed, float worldX, float worldZ, out float continentalness, out float erosion)
+    {
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+
+        float wx = worldX + warpX;
+        float wz = worldZ + warpZ;
+
+        float cont = DeterministicNoise3D.OctaveNoise2D(worldSeed + ContinentalnessSeedOffset, wx * 0.0006f, wz * 0.0006f, 2, 0.5f);
+        float eros = DeterministicNoise3D.Noise2D(worldSeed + ErosionSeedOffset, wx * 0.0012f, wz * 0.0012f);
+
+        continentalness = Math.Clamp(cont * ClimateContrast, -1.0f, 1.0f);
+        erosion = Math.Clamp(eros * ClimateContrast, -1.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Computes exact continuous floating-point surface elevation (meters) without integer quantization.
+    /// Combines rolling continental relief, sharp ridged mountain crests (preserving peak character),
+    /// localized rocky crag escarpments, and occasional natural sedimentary shelves (~15% of hillsides).
+    /// Ranges between 16.0m and 220.0m with zero heap allocations.
+    /// </summary>
+    public static float CalculateContinuousSurfaceElevation(ulong worldSeed, float worldX, float worldZ)
     {
         // Elevation is driven by the same continuous climate fields that select biomes, so oceans are
         // genuinely low, plains sit on gentle lowland, and frozen/jagged peaks rise where erosion is low.
-        var climate = SampleClimate(worldSeed, worldX, worldZ);
+        SampleElevationClimate(worldSeed, worldX, worldZ, out float c, out float erosion);
         float mountains = DeterministicNoise3D.OctaveNoise2D(worldSeed + 202UL, worldX * 0.01f, worldZ * 0.01f, 4, 0.45f);
 
-        float c = climate.Continentalness;
         float inland = SmoothStep(-0.45f, 0.15f, c);
         float oceanDepth = Math.Clamp((-0.45f - c) / 0.55f, 0.0f, 1.0f);
         float oceanFloor = OceanShelfY - (OceanAbyssDrop * oceanDepth);
         float landBase = LandBaseY + (LandInlandRise * Math.Clamp(c, 0.0f, 1.0f));
         float baseY = oceanFloor + ((landBase - oceanFloor) * inland);
 
-        float rugged = Math.Clamp((1.0f - climate.Erosion) * 0.5f, 0.0f, 1.0f);
+        float rugged = Math.Clamp((1.0f - erosion) * 0.5f, 0.0f, 1.0f);
         float relief = mountains * (BaseRelief + (PeakRelief * rugged * rugged)) * inland;
 
-        return Math.Clamp((int)(baseY + relief), 16, 220);
+        // Ridged multifractal mountain spine & craggy rocky outcrops:
+        // Preserves sharp mountain peak character and creates natural cliff drops & stony areas.
+        float rockMask = inland > 0.05f ? SampleRockyOutcropIntensity(worldSeed, worldX, worldZ) : 0.0f;
+        float cragLift = 0.0f;
+        if (rockMask > 0.001f || rugged > 0.35f)
+        {
+            float r1 = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6113UL, worldX * 0.014f, worldZ * 0.014f));
+            float r2 = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6121UL, worldX * 0.032f, worldZ * 0.032f));
+            float ridgedCrest = (r1 * r1 * 0.72f) + (r2 * r2 * 0.28f);
+            cragLift = (ridgedCrest * ridgedCrest) * (18.0f * rockMask + 18.0f * rugged * rugged) * inland;
+        }
+
+        float h = baseY + relief + cragLift;
+
+        // Occasional natural geological terraces (~15% of inland hillsides, spaced every ~4.5m vertically)
+        // instead of uniform 1m voxel staircase ripples across every mountain.
+        if (inland > 0.1f)
+        {
+            float terraceRaw = DeterministicNoise3D.Noise2D(worldSeed + 6202UL, worldX * 0.011f, worldZ * 0.011f);
+            if (terraceRaw > 0.46f)
+            {
+                float terraceMask = SmoothStep(0.46f, 0.80f, terraceRaw) * inland;
+                float phase = (h / 4.5f) * (MathF.PI * 2.0f);
+                h -= MathF.Sin(phase) * (0.42f * terraceMask);
+            }
+        }
+
+        return Math.Clamp(h, 16.0f, 220.0f);
+    }
+
+    /// <summary>
+    /// Computes discrete integer surface elevation influenced by continentalness and mountain relief.
+    /// Bit-exact with Dwarf Fortress 4-tier stratigraphy and formation scanner. Ranges between 16m and 220m.
+    /// </summary>
+    public static int CalculateSurfaceElevation(ulong worldSeed, int worldX, int worldZ)
+    {
+        return Math.Clamp((int)MathF.Floor(CalculateContinuousSurfaceElevation(worldSeed, worldX, worldZ)), 16, 220);
     }
 
     private const float OceanShelfY = 52.0f;

@@ -29,6 +29,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         public readonly byte Moisture;
         public readonly byte FloraGrowth;
         public readonly byte AggregateGravel;
+        public readonly bool IsArchitectural;
 
         public FaceMask(
             bool exists,
@@ -43,7 +44,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             bool hasGrassTurf = false,
             byte moisture = 0,
             byte floraGrowth = 0,
-            byte aggregateGravel = 0)
+            byte aggregateGravel = 0,
+            bool isArchitectural = false)
         {
             Exists = exists;
             FacingPositive = facingPositive;
@@ -58,6 +60,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             Moisture = moisture;
             FloraGrowth = floraGrowth;
             AggregateGravel = aggregateGravel;
+            IsArchitectural = isArchitectural;
         }
 
         public bool Equals(FaceMask other)
@@ -74,7 +77,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                    HasGrassTurf == other.HasGrassTurf &&
                    Moisture == other.Moisture &&
                    FloraGrowth == other.FloraGrowth &&
-                   AggregateGravel == other.AggregateGravel;
+                   AggregateGravel == other.AggregateGravel &&
+                   IsArchitectural == other.IsArchitectural;
         }
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
@@ -86,12 +90,26 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     private readonly FaceMask[] _mask = new FaceMask[VoxelChunk.SizeX * VoxelChunk.SizeY];
 
     /// <summary>
+    /// Identifies whether a solid voxel belongs to crisp 90-degree architectural geometry
+    /// (buildings, walls, foundations, dams, timber, metals, or player-placed structures).
+    /// </summary>
+    public static bool IsArchitecturalVoxel(in Voxel v)
+    {
+        if (!v.IsSolid) return false;
+        if (v.IsArchitectural) return true;
+        MaterialId mat = v.Material;
+        if (mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodTowerCap)
+            return true;
+        return MaterialRegistry.GetCategory(mat) == MaterialCategory.Metal;
+    }
+
+    /// <summary>
     /// Generates greedy-meshed geometry for the target chunk.
     /// Can optionally query neighbor chunks via <paramref name="volume"/> for seamless boundary culling.
     /// </summary>
     public void GenerateMesh(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
-        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: true, meshFluids: true, resetMesh: true);
+        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: true, meshFluids: true, resetMesh: true, architecturalOnly: false);
     }
 
     /// <summary>
@@ -100,7 +118,18 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     /// </summary>
     public void GenerateFluidMeshOnly(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
-        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: false, meshFluids: true, resetMesh: false);
+        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: false, meshFluids: true, resetMesh: false, architecturalOnly: false);
+    }
+
+    /// <summary>
+    /// Generates crisp 90-degree greedy-meshed geometry ONLY for architectural voxels (buildings, walls,
+    /// foundations, timber, metals) without resetting existing smooth Dual Contouring terrain vertices.
+    /// Culls solely against adjacent architectural voxels so building foundations seat cleanly into
+    /// curved organic hillsides with zero hairline seams and zero marshmallow blobbing.
+    /// </summary>
+    public void GenerateArchitecturalMeshOnly(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
+    {
+        GenerateMeshCore(chunk, outputMesh, volume, meshSolids: true, meshFluids: false, resetMesh: false, architecturalOnly: true);
     }
 
     private void GenerateMeshCore(
@@ -109,7 +138,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         IVoxelVolume? volume,
         bool meshSolids,
         bool meshFluids,
-        bool resetMesh)
+        bool resetMesh,
+        bool architecturalOnly)
     {
         ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(outputMesh);
@@ -161,10 +191,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         Voxel voxelA = queryVolume.GetVoxel(ax + offsetX, ay + offsetY, az + offsetZ);
                         Voxel voxelB = queryVolume.GetVoxel(bx + offsetX, by + offsetY, bz + offsetZ);
 
-                        bool solidA = voxelA.IsSolid;
-                        bool solidB = voxelB.IsSolid;
-                        bool fluidA = voxelA.IsFluid;
-                        bool fluidB = voxelB.IsFluid;
+                        bool solidA = architecturalOnly ? IsArchitecturalVoxel(voxelA) : voxelA.IsSolid;
+                        bool solidB = architecturalOnly ? IsArchitecturalVoxel(voxelB) : voxelB.IsSolid;
+                        bool fluidA = !architecturalOnly && voxelA.IsFluid;
+                        bool fluidB = !architecturalOnly && voxelB.IsFluid;
 
                         if (fluidA && fluidB)
                         {
@@ -244,7 +274,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             else
                             {
                                 byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
-                                bool hasGrassA = IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
+                                bool isArchA = architecturalOnly || IsArchitecturalVoxel(voxelA);
+                                bool hasGrassA = !isArchA && IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
                                                  (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsSolid && !queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsFluid));
                                 byte turfA = hasGrassA ? (voxelA.Sliders.FloraTurfGrowthByte > 0 ? voxelA.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
                                 _mask[maskIndex++] = new FaceMask(
@@ -258,7 +289,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                     hasGrassTurf: hasGrassA,
                                     moisture: voxelA.Sliders.MoistureByte,
                                     floraGrowth: turfA,
-                                    aggregateGravel: voxelA.Sliders.AggregateGravelByte
+                                    aggregateGravel: voxelA.Sliders.AggregateGravelByte,
+                                    isArchitectural: isArchA
                                 );
                             }
                         }
@@ -272,7 +304,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             }
                             else
                             {
-                                bool hasGrassB = d != 1 &&
+                                bool isArchB = architecturalOnly || IsArchitecturalVoxel(voxelB);
+                                bool hasGrassB = !isArchB && d != 1 &&
                                                  IsGrassEligibleSoil(voxelB.Material, chunk.Coord.Y * VoxelChunk.SizeY + by) &&
                                                  !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsSolid &&
                                                  !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsFluid;
@@ -288,7 +321,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                     hasGrassTurf: hasGrassB,
                                     moisture: voxelB.Sliders.MoistureByte,
                                     floraGrowth: turfB,
-                                    aggregateGravel: voxelB.Sliders.AggregateGravelByte
+                                    aggregateGravel: voxelB.Sliders.AggregateGravelByte,
+                                    isArchitectural: isArchB
                                 );
                             }
                         }
@@ -461,7 +495,9 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             Vector3 v3 = CreateVertex(d, u, v, q + 1, i, j + height);
 
                             // Adjust winding order for facing direction so normal faces outwards
-                            float uvWidth = currentFace.HasGrassTurf ? -width : width;
+                            float uvWidth = currentFace.HasGrassTurf
+                                ? -width
+                                : (currentFace.IsArchitectural ? (5000f + width) : width);
                             float moisture01 = currentFace.Moisture / 255.0f;
                             float gravel01 = currentFace.AggregateGravel / 255.0f;
                             float packedY = currentFace.FloraGrowth + Math.Clamp(gravel01, 0.0f, 0.999f);

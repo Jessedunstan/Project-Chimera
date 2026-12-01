@@ -26,6 +26,15 @@ public sealed class GeologicalStratigraphyGenerator
     }
 
     /// <summary>
+    /// Computes the exact continuous floating-point surface terrain elevation (meters) at (worldX, worldZ).
+    /// Used by Dual Contouring to eliminate 1m voxel staircase ripples on sweeping hillsides while preserving peaks.
+    /// </summary>
+    public float GetContinuousSurfaceElevation(float worldX, float worldZ)
+    {
+        return ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
+    }
+
+    /// <summary>
     /// Computes the surface terrain elevation in voxel units (meters) at the given (worldX, worldZ) coordinates.
     /// Evaluates continuous multi-octave continentalness, erosion, and biome relief.
     /// </summary>
@@ -35,18 +44,57 @@ public sealed class GeologicalStratigraphyGenerator
     }
 
     /// <summary>
+    /// Computes the local terrain slope gradient magnitude (rise / run) at (worldX, worldZ) via fast
+    /// 2-tap forward difference from the known surface elevation. Zero heap allocations.
+    /// </summary>
+    public float GetSurfaceSlope(int worldX, int worldZ)
+    {
+        float h0 = GetContinuousSurfaceElevation(worldX, worldZ);
+        float hx = GetContinuousSurfaceElevation(worldX + 2.0f, worldZ);
+        float hz = GetContinuousSurfaceElevation(worldX, worldZ + 2.0f);
+
+        float dx = (hx - h0) * 0.5f;
+        float dz = (hz - h0) * 0.5f;
+        return MathF.Sqrt((dx * dx) + (dz * dz));
+    }
+
+    /// <summary>
     /// Computes surface soil layer thickness (0 to 5 meters) adhering to DF specification.
+    /// Steep cliffs, rocky outcrop crags, and high alpine peaks strip soil to 0m so real bedrock
+    /// (Granite, Limestone, Basalt, Sandstone) breaks cleanly through the surface.
     /// </summary>
     public int GetSoilThickness(int worldX, int worldZ, int surfaceElevation)
     {
-        // High steep mountain peaks have zero or eroded soil; valleys and plains have deep rich soil
-        if (surfaceElevation > 130)
+        // High steep mountain peaks have zero eroded soil
+        if (surfaceElevation > 118)
         {
             return 0;
         }
 
+        // Regional rocky crags & upland outcrops break bedrock cleanly through topsoil (fast early-out)
+        float rockyOutcrop = ContinuousBiomeBlender.SampleRockyOutcropIntensity(_worldSeed, worldX, worldZ);
+        if (rockyOutcrop > 0.65f && surfaceElevation > 72)
+        {
+            return 0;
+        }
+
+        // Steep cliff faces / sharp drops expose real bedrock voxels (only evaluate slope on elevated hillsides)
+        if (surfaceElevation > 66)
+        {
+            float slope = GetSurfaceSlope(worldX, worldZ);
+            if (slope > 0.70f)
+            {
+                return 0;
+            }
+            if (slope > 0.48f)
+            {
+                float sNoise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
+                return Math.Clamp(1 + (int)((sNoise + 1.0f) * 0.75f), 1, 2);
+            }
+        }
+
         float noise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
-        int thickness = surfaceElevation > 100
+        int thickness = surfaceElevation > 98
             ? (int)((noise + 1.0f) * 1.5f) // High slopes: 0 to 3 meters
             : 3 + (int)((noise + 1.0f) * 1.0f); // Plains, forests & valleys: 3 to 5 meters of deep soil
         return Math.Clamp(thickness, 0, 5);

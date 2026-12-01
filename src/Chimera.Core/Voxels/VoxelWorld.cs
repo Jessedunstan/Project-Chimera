@@ -360,7 +360,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
     /// <summary>Places a solid or fluid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
     /// <returns>True if the voxel was placed.</returns>
-    public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material)
+    public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material, bool isArchitectural = true)
     {
         if (material == MaterialId.None)
         {
@@ -372,9 +372,19 @@ public sealed class VoxelWorld : IVoxelVolume
             return false;
         }
 
-        Voxel voxel = (material == MaterialId.LiquidWater || material == MaterialId.LiquidMagma)
-            ? Voxel.CreateFluid(material)
-            : Voxel.CreateSolid(material);
+        Voxel voxel;
+        if (material == MaterialId.LiquidWater || material == MaterialId.LiquidMagma)
+        {
+            voxel = Voxel.CreateFluid(material);
+        }
+        else if (isArchitectural && IsArchitecturalPlacementMaterial(material))
+        {
+            voxel = Voxel.CreateArchitectural(material);
+        }
+        else
+        {
+            voxel = Voxel.CreateSolid(material);
+        }
 
         return SetVoxel(worldX, worldY, worldZ, voxel);
     }
@@ -384,7 +394,7 @@ public sealed class VoxelWorld : IVoxelVolume
     /// so players can seal subterranean water/magma breaches. Rejects placement if the target cell is already solid
     /// or if <paramref name="material"/> is non-solid.
     /// </summary>
-    public bool PlaceOrSealVoxel(int worldX, int worldY, int worldZ, MaterialId material, out bool displacedFluid)
+    public bool PlaceOrSealVoxel(int worldX, int worldY, int worldZ, MaterialId material, out bool displacedFluid, bool isArchitectural = true)
     {
         displacedFluid = false;
         if (material == MaterialId.None || material == MaterialId.LiquidWater || material == MaterialId.LiquidMagma)
@@ -399,7 +409,26 @@ public sealed class VoxelWorld : IVoxelVolume
         }
 
         displacedFluid = current.IsFluid;
-        return SetVoxel(worldX, worldY, worldZ, Voxel.CreateSolid(material));
+        Voxel voxel = isArchitectural && IsArchitecturalPlacementMaterial(material)
+            ? Voxel.CreateArchitectural(material)
+            : Voxel.CreateSolid(material);
+        return SetVoxel(worldX, worldY, worldZ, voxel);
+    }
+
+    private static bool IsArchitecturalPlacementMaterial(MaterialId material)
+    {
+        return material != MaterialId.FloraLeaves &&
+               material != MaterialId.FloraVine &&
+               material != MaterialId.FloraPlumpHelmet &&
+               material != MaterialId.FloraCaveWheat &&
+               material != MaterialId.FloraSporeCap &&
+               material != MaterialId.FloraBioluminescentFungus &&
+               material != MaterialId.SoilLoam &&
+               material != MaterialId.SoilSand &&
+               material != MaterialId.SoilClay &&
+               material != MaterialId.SoilSilt &&
+               material != MaterialId.SoilPeat &&
+               material != MaterialId.SoilHumus;
     }
 
     /// <summary>

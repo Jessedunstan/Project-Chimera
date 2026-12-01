@@ -116,8 +116,24 @@ public sealed class ChunkMeshData
         EnsureCapacity(4, 6);
 
         int baseIndex = VertexCount;
-        float u0 = uvWidth < 0f ? -1000f : 0f;
-        float u1 = uvWidth < 0f ? -1000f + MathF.Abs(uvWidth) : uvWidth;
+        float u0;
+        float u1;
+        if (uvWidth < 0f)
+        {
+            u0 = -1000f;
+            u1 = -1000f + MathF.Abs(uvWidth);
+        }
+        else if (uvWidth >= 4000f)
+        {
+            // Architectural crisp-masonry UV band (>= 5000.0): preserves exact 0..width fract(uv) while signaling shader
+            u0 = 5000f;
+            u1 = 5000f + (uvWidth - 5000f);
+        }
+        else
+        {
+            u0 = 0f;
+            u1 = uvWidth;
+        }
 
         _vertices[VertexCount] = v0;
         _normals[VertexCount] = normal;
