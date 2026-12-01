@@ -153,4 +153,45 @@ public class MagmaObsidianQuenchingCoreTests
         long allocAfter = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal(0, allocAfter - allocBefore);
     }
+
+    [Fact]
+    public void Recipe4_ContinuousEnthalpyPhaseTensor_SmoothSigmoidViscosityEmissivity_AndZeroGc()
+    {
+        Assert.Equal(16, Marshal.SizeOf<ContinuousPhaseTensor>());
+
+        // Midpoint T_mushy = 1186.5 K must yield exact 0.5 liquid fraction
+        var mid = MagmaObsidianQuenchingEngine.EvaluateContinuousPhaseTensor(MagmaObsidianQuenchingEngine.MushyZoneMidpointKelvin);
+        Assert.Equal(0.5f, mid.LiquidFraction, precision: 4);
+
+        // Monotonicity across glass transition -> mushy zone -> molten magma
+        var cold = MagmaObsidianQuenchingEngine.EvaluateContinuousPhaseTensor(900.0f);
+        var hot = MagmaObsidianQuenchingEngine.EvaluateContinuousPhaseTensor(1500.0f);
+
+        Assert.True(cold.LiquidFraction < 0.01f, $"Below glass transition must be solid (<0.01), got {cold.LiquidFraction}");
+        Assert.True(hot.LiquidFraction > 0.99f, $"Above melting point must be molten (>0.99), got {hot.LiquidFraction}");
+        Assert.True(cold.EffectiveViscosityPaS > mid.EffectiveViscosityPaS && mid.EffectiveViscosityPaS > hot.EffectiveViscosityPaS);
+        Assert.True(hot.OpticalEmissivity > mid.OpticalEmissivity && mid.OpticalEmissivity > cold.OpticalEmissivity);
+
+        // Latent heat fusion contribution: enthalpy delta across mushy zone must exceed pure sensible heat c_p * dT
+        float sensibleDelta = MagmaObsidianQuenchingEngine.MagmaSpecificHeatJoulesPerKgK * (1500.0f - 900.0f);
+        float actualEnthalpyDelta = hot.EnthalpyJoulesPerKg - cold.EnthalpyJoulesPerKg;
+        Assert.True(actualEnthalpyDelta > sensibleDelta + 350_000.0f, $"Enthalpy must include latent heat of fusion, got delta {actualEnthalpyDelta:F0} vs sensible {sensibleDelta:F0}");
+
+        // Glassiness sigmoid monotonicity
+        Assert.True(MagmaObsidianQuenchingEngine.EvaluateGlassinessFraction(10.0f) < 0.05f);
+        Assert.Equal(0.5f, MagmaObsidianQuenchingEngine.EvaluateGlassinessFraction(MagmaObsidianQuenchingEngine.CriticalQuenchRateKelvinPerSec), precision: 4);
+        Assert.True(MagmaObsidianQuenchingEngine.EvaluateGlassinessFraction(90.0f) > 0.99f);
+
+        // 0-byte steady-state GC allocation across 10,000 evaluations
+        float acc = 0f;
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10_000; i++)
+        {
+            var tensor = MagmaObsidianQuenchingEngine.EvaluateContinuousPhaseTensor(800.0f + (i % 800));
+            acc += tensor.EnthalpyJoulesPerKg * 1e-6f;
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.True(float.IsFinite(acc) && acc > 0f);
+    }
 }

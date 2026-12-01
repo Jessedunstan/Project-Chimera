@@ -1,12 +1,35 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Macro.Thermodynamics;
 
 /// <summary>
+/// Unmanaged 16-byte continuous thermodynamic phase state evaluated via Recipe 4
+/// (Continuous Enthalpy &amp; Phase Fraction Tensor) — zero step-function cutoffs, zero GC allocations.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4, Size = 16)]
+public readonly struct ContinuousPhaseTensor
+{
+    public readonly float LiquidFraction;        // [0.0 solid .. 1.0 molten] sigmoid across mushy zone
+    public readonly float EffectiveViscosityPaS; // Smooth log-interpolated shear viscosity (Pa*s)
+    public readonly float OpticalEmissivity;     // [0.0 dark glass .. 1.0 incandescent magma]
+    public readonly float EnthalpyJoulesPerKg;   // H(T) = c_p*(T - T_0) + L_f * f_liquid(T)
+
+    public ContinuousPhaseTensor(float liquidFraction, float effectiveViscosityPaS, float opticalEmissivity, float enthalpyJoulesPerKg)
+    {
+        LiquidFraction = liquidFraction;
+        EffectiveViscosityPaS = effectiveViscosityPaS;
+        OpticalEmissivity = opticalEmissivity;
+        EnthalpyJoulesPerKg = enthalpyJoulesPerKg;
+    }
+}
+
+/// <summary>
 /// Discrete 60Hz thermodynamics engine simulating magma-water contact quenching,
-/// flash-steam phase change, glass-transition kinetics, and obsidian vs basalt crystallization.
+/// flash-steam phase change, glass-transition kinetics, continuous mushy-zone enthalpy tensors,
+/// and obsidian vs basalt crystallization.
 /// Follows Law I (0-byte steady-state GC allocation) and Law V (deterministic derivations).
 /// </summary>
 public static class MagmaObsidianQuenchingEngine
@@ -20,8 +43,57 @@ public static class MagmaObsidianQuenchingEngine
     public const float MagmaLatentHeatFusionJoulesKg = 400.0e3f;       // 400 kJ/kg
     public const float MagmaMeltingPointKelvin = 1350.0f;             // ~1077 deg C
     public const float GlassTransitionTemperatureKelvin = 1023.0f;    // ~750 deg C
+    public const float MushyZoneMidpointKelvin = 1186.5f;             // 0.5 * (T_melt + T_glass)
+    public const float PhaseSigmoidSteepnessPerK = 0.025f;            // Smooth mushy-zone transition width (~160 K)
+    public const float ReferenceTemperatureKelvin = 293.15f;
     public const float SteamExpansionRatio = 1600.0f;                // 1m^3 liquid water -> 1600m^3 steam at 1 atm
     public const float CriticalQuenchRateKelvinPerSec = 45.0f;       // dT/dt threshold for glass formation
+
+    /// <summary>
+    /// Recipe 4 Continuous Mushy-Zone Liquid Phase Fraction:
+    /// f_liquid(T) = 1 / (1 + exp(-k * (T - T_mushy))).
+    /// Eliminates discontinuous temperature cutoffs with strictly smooth C-infinity phase transitions.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float EvaluateLiquidPhaseFraction(float temperatureKelvin)
+    {
+        float exponent = Math.Clamp(-PhaseSigmoidSteepnessPerK * (temperatureKelvin - MushyZoneMidpointKelvin), -40.0f, 40.0f);
+        return 1.0f / (1.0f + MathF.Exp(exponent));
+    }
+
+    /// <summary>
+    /// Recipe 4 Continuous Glassiness Sigmoid as a function of cooling rate dT/dt (K/s).
+    /// Smoothly bridges slow crystalline basalt (0.0) to rapid amorphous obsidian glass (1.0).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float EvaluateGlassinessFraction(float coolingRateKelvinPerSec)
+    {
+        float exponent = Math.Clamp(-0.12f * (coolingRateKelvinPerSec - CriticalQuenchRateKelvinPerSec), -40.0f, 40.0f);
+        return 1.0f / (1.0f + MathF.Exp(exponent));
+    }
+
+    /// <summary>
+    /// Evaluates the unified Recipe 4 Continuous Enthalpy &amp; Phase Fraction Tensor at <paramref name="temperatureKelvin"/>.
+    /// Smoothly derives specific enthalpy H(T) = c_p*(T - T_0) + L_f * f_liquid(T), log-space viscosity,
+    /// and incandescent optical emissivity with zero branching cutoffs and 0-byte GC allocation.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ContinuousPhaseTensor EvaluateContinuousPhaseTensor(float temperatureKelvin)
+    {
+        float clampedT = Math.Clamp(temperatureKelvin, 0.0f, 6000.0f);
+        float fLiq = EvaluateLiquidPhaseFraction(clampedT);
+        float enthalpy = MagmaSpecificHeatJoulesPerKgK * (clampedT - ReferenceTemperatureKelvin) + (MagmaLatentHeatFusionJoulesKg * fLiq);
+
+        // Log-space continuous shear viscosity: 10^2 Pa*s (molten magma) -> 10^10 Pa*s (solid glassy rock)
+        float log10Viscosity = 10.0f - (8.0f * fLiq);
+        float viscosityPaS = MathF.Pow(10.0f, log10Viscosity);
+
+        // Continuous Planckian optical emissivity glow ramping smoothly above ~780 K
+        float glowExp = Math.Clamp(-0.015f * (clampedT - 980.0f), -40.0f, 40.0f);
+        float emissivity = 1.0f / (1.0f + MathF.Exp(glowExp));
+
+        return new ContinuousPhaseTensor(fLiq, viscosityPaS, emissivity, enthalpy);
+    }
 
     /// <summary>
     /// Evaluates thermal exchange when a molten magma cell contacts an adjacent water body.
