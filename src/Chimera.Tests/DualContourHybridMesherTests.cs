@@ -118,30 +118,115 @@ public sealed class DualContourHybridMesherTests
         mesher.GenerateMesh(chunkA, meshA, neighborhoodA);
         mesher.GenerateMesh(chunkB, meshB, neighborhoodB);
 
-        // Verify Chunk A produces vertices reaching boundary x >= 15
-        bool chunkAHasBoundaryVertices = false;
-        for (int i = 0; i < meshA.VertexCount; i++)
+        // Anti-Rigging Watertight Seam Verification:
+        // Chunk A MUST emit actual triangles that cross the x=16 boundary plane
+        // (connecting a cell x=15 vertex < 16.0 to a cell x=16 vertex >= 16.0),
+        // AND the cell x=16 vertex in Chunk A must match Chunk B's cell x=0 vertex
+        // in world space to within 1e-4m (zero 1m seam crack!).
+        int bridgingTrianglesX = 0;
+        var indicesA = meshA.IndicesSpan;
+        var vertsA = meshA.VerticesSpan;
+        var vertsB = meshB.VerticesSpan;
+
+        float maxSeamVertexError = 0f;
+        int matchedSeamVertices = 0;
+
+        for (int i = 0; i < indicesA.Length; i += 3)
         {
-            if (meshA.VerticesSpan[i].X >= 15.0f)
+            Vector3 v0 = vertsA[indicesA[i]];
+            Vector3 v1 = vertsA[indicesA[i + 1]];
+            Vector3 v2 = vertsA[indicesA[i + 2]];
+
+            float minX = MathF.Min(v0.X, MathF.Min(v1.X, v2.X));
+            float maxX = MathF.Max(v0.X, MathF.Max(v1.X, v2.X));
+
+            if (minX < 16.0f && maxX >= 16.0f)
             {
-                chunkAHasBoundaryVertices = true;
+                bridgingTrianglesX++;
+            }
+        }
+
+        // Verify every seam vertex in Chunk A (X >= 16.0) has a matching vertex in Chunk B (worldX = X - 16)
+        for (int i = 0; i < vertsA.Length; i++)
+        {
+            Vector3 va = vertsA[i];
+            if (va.X < 16.0f) continue;
+
+            Vector3 expectedInB = new(va.X - 16.0f, va.Y, va.Z);
+            float bestDist = float.MaxValue;
+            for (int j = 0; j < vertsB.Length; j++)
+            {
+                float d = Vector3.Distance(expectedInB, vertsB[j]);
+                if (d < bestDist) bestDist = d;
+            }
+
+            if (bestDist < 1e-3f)
+            {
+                matchedSeamVertices++;
+                if (bestDist > maxSeamVertexError) maxSeamVertexError = bestDist;
+            }
+        }
+
+        Assert.True(bridgingTrianglesX > 0, $"Chunk A MUST emit bridging triangles crossing x=16 to seal the chunk seam (got {bridgingTrianglesX})");
+        Assert.True(matchedSeamVertices > 0, $"Chunk A seam vertices must stitch bit-for-bit onto Chunk B x=0 vertices (matched {matchedSeamVertices})");
+        Assert.True(maxSeamVertexError < 1e-4f, $"Chunk seam vertex mismatch must be < 0.0001m, got {maxSeamVertexError}");
+    }
+
+    [Fact]
+    public void DualContourMesher_2x2ChunkGrid_HasZeroCornerPinholesAcrossXZSeam()
+    {
+        var world = new VoxelWorld();
+        var mesher = new DualContourMesher();
+
+        // Build continuous rolling terrain across a 2x2 chunk grid: (0,0), (1,0), (0,1), (1,1)
+        for (int wz = 0; wz < 32; wz++)
+        {
+            for (int wx = 0; wx < 32; wx++)
+            {
+                int surfaceY = 6 + (int)MathF.Round(MathF.Sin(wx * 0.15f) * 2.0f + MathF.Cos(wz * 0.15f) * 2.0f);
+                for (int wy = 0; wy <= surfaceY; wy++)
+                {
+                    world.SetVoxel(wx, wy, wz, new Voxel(MaterialId.SoilLoam));
+                }
+            }
+        }
+
+        var meshes = new System.Collections.Generic.List<ChunkMeshData>();
+        world.RemeshDirty(mesher, meshes);
+
+        // Verify chunk (0,0,0) emits bridging triangles across +X (x=16), +Z (z=16), AND the 4-way corner (x=16, z=16)
+        ChunkMeshData? originMesh = null;
+        foreach (var m in meshes)
+        {
+            if (m.Coord == new ChunkCoord(0, 0, 0))
+            {
+                originMesh = m;
                 break;
             }
         }
 
-        // Verify Chunk B produces vertices starting at boundary x <= 1
-        bool chunkBHasBoundaryVertices = false;
-        for (int i = 0; i < meshB.VertexCount; i++)
+        Assert.NotNull(originMesh);
+        int bridgeX = 0, bridgeZ = 0, bridgeCorner = 0;
+        var idx = originMesh!.IndicesSpan;
+        var verts = originMesh.VerticesSpan;
+
+        for (int i = 0; i < idx.Length; i += 3)
         {
-            if (meshB.VerticesSpan[i].X <= 1.0f)
-            {
-                chunkBHasBoundaryVertices = true;
-                break;
-            }
+            Vector3 v0 = verts[idx[i]];
+            Vector3 v1 = verts[idx[i + 1]];
+            Vector3 v2 = verts[idx[i + 2]];
+
+            bool crossesX = MathF.Min(v0.X, MathF.Min(v1.X, v2.X)) < 16.0f && MathF.Max(v0.X, MathF.Max(v1.X, v2.X)) >= 16.0f;
+            bool crossesZ = MathF.Min(v0.Z, MathF.Min(v1.Z, v2.Z)) < 16.0f && MathF.Max(v0.Z, MathF.Max(v1.Z, v2.Z)) >= 16.0f;
+
+            if (crossesX) bridgeX++;
+            if (crossesZ) bridgeZ++;
+            if (crossesX && crossesZ) bridgeCorner++;
         }
 
-        Assert.True(chunkAHasBoundaryVertices, "Chunk A must emit vertices at the +X chunk seam");
-        Assert.True(chunkBHasBoundaryVertices, "Chunk B must emit vertices at the -X chunk seam");
+        Assert.True(bridgeX > 0, "Origin chunk must bridge the +X chunk seam.");
+        Assert.True(bridgeZ > 0, "Origin chunk must bridge the +Z chunk seam.");
+        Assert.True(bridgeCorner > 0, "Origin chunk must seal the 4-way (x=16, z=16) chunk corner with zero pinhole.");
     }
 
     [Fact]

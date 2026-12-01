@@ -12,9 +12,9 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class VolumetricCloudRenderer : Node3D
 {
-    private const float DefaultCloudAltitudeM = 150.0f;
-    private const float DefaultCloudThicknessM = 45.0f;
-    private const float MeshSizeM = 1400.0f;
+    private const float DefaultCloudAltitudeM = 185.0f;
+    private const float DefaultCloudThicknessM = 55.0f;
+    private const float MeshSizeM = 2400.0f;
 
     private MeshInstance3D? _meshInstance;
     private ShaderMaterial? _material;
@@ -37,8 +37,8 @@ public partial class VolumetricCloudRenderer : Node3D
 
         _material.SetShaderParameter("u_cloud_altitude", _cloudAltitude);
         _material.SetShaderParameter("u_cloud_thickness", _cloudThickness);
-        _material.SetShaderParameter("u_cloud_coverage", 0.55f);
-        _material.SetShaderParameter("u_cloud_density", 1.25f);
+        _material.SetShaderParameter("u_cloud_coverage", 0.52f);
+        _material.SetShaderParameter("u_cloud_density", 1.15f);
         _material.SetShaderParameter("u_wind_offset", Vector3.Zero);
 
         var plane = new PlaneMesh
@@ -78,11 +78,15 @@ public partial class VolumetricCloudRenderer : Node3D
         // 1. Follow camera horizontal position to maintain infinite atmospheric canopy
         _meshInstance.GlobalPosition = new Vector3(cameraPosition.X, _cloudAltitude, cameraPosition.Z);
 
-        // 2. Accumulate continuous wind advection
-        _windOffset += new Vector3(cell.WindVelocity.X, cell.WindVelocity.Y, cell.WindVelocity.Z) * deltaSeconds;
+        // 2. Accumulate continuous wind advection (minimum gentle drift so skies stay alive)
+        float vx = MathF.Abs(cell.WindVelocity.X) > 0.25f ? cell.WindVelocity.X : 2.2f;
+        float vz = MathF.Abs(cell.WindVelocity.Z) > 0.25f ? cell.WindVelocity.Z : 1.4f;
+        _windOffset += new Vector3(vx, cell.WindVelocity.Y * 0.2f, vz) * deltaSeconds;
 
-        // 3. Update continuous shader parameters
-        _material.SetShaderParameter("u_cloud_coverage", Mathf.Clamp(cell.CloudDensity, 0.05f, 1.0f));
+        // 3. Map simulation CloudDensity [0..1] into distinct sculpted cumulus coverage [0.28..0.72]
+        // Prevents solid white overcast wall while clearly reflecting fair vs storm fronts
+        float mappedCoverage = Mathf.Lerp(0.28f, 0.72f, Mathf.Clamp(cell.CloudDensity, 0.0f, 1.0f));
+        _material.SetShaderParameter("u_cloud_coverage", mappedCoverage);
         _material.SetShaderParameter("u_wind_offset", _windOffset);
         _material.SetShaderParameter("u_sun_direction", sunDirection);
         _material.SetShaderParameter("u_sun_color", sunColor);

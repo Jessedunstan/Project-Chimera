@@ -42,6 +42,34 @@ float bayer4x4(vec2 screen_pos) {
     return bayer_table[idx];
 }
 
+// Continuous 2D Smooth Value Noise & Multi-Octave FBM (Zero 1m Block Checkerboard Artifacts)
+float hash2D_smooth(vec2 p) {
+    vec2 k = vec2(0.3183099, 0.3678794);
+    p = p * k + k.yx;
+    return fract(16.0 * k.x * fract(p.x * p.y * (p.x + p.y)));
+}
+
+float smooth_noise2D(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash2D_smooth(i);
+    float b = hash2D_smooth(i + vec2(1.0, 0.0));
+    float c = hash2D_smooth(i + vec2(0.0, 1.0));
+    float d = hash2D_smooth(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float terrain_fbm2D(vec2 p) {
+    float v = 0.0;
+    float amp = 0.5;
+    mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+    v += amp * smooth_noise2D(p); p = rot * p * 2.03; amp *= 0.5;
+    v += amp * smooth_noise2D(p); p = rot * p * 2.01; amp *= 0.5;
+    v += amp * smooth_noise2D(p);
+    return v;
+}
+
 void vertex() {
     v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     v_vertex_color = COLOR;
@@ -149,50 +177,53 @@ void fragment() {
     }
     float surface_specular = mix(0.12, 0.78, moisture);
 
-    // 1. Lush Emerald Meadow Grass on Upward-Facing Natural Topsoil (Continuous Flora Turf Slider)
-    if (v_normal.y > 0.7 && has_grass_turf && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
-        vec3 grass_warm_high = vec3(0.28, 0.62, 0.15); // Law X Warm +H highlight
-        vec3 grass_cool_mid  = vec3(0.18, 0.50, 0.12);
-        vec3 grass_cool_shad = vec3(0.10, 0.34, 0.08); // Law X Cool -H shadow
-        float grass_noise = fract(sin(dot(floor(v_world_position.xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
-        vec3 lush_grass = mix(grass_cool_mid, (grass_noise > 0.5 ? grass_warm_high : grass_cool_shad), abs(grass_noise - 0.5) * 1.4);
-        
-        // Continuous S-curve blend: bare soil (0.0) -> sprouts (0.3) -> lush turf (1.0)
-        float turf_weight = smoothstep(0.08, 0.65, flora_growth);
+    // 1. Lush Emerald Meadow Grass on Upward-Facing Natural Topsoil (Continuous Smooth FBM, Zero 1m Pixel Blocks)
+    float slope_grass_mask = smoothstep(0.52, 0.80, v_normal.y);
+    if (slope_grass_mask > 0.01 && has_grass_turf && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
+        vec3 grass_warm_high = vec3(0.32, 0.56, 0.16); // Sunlit meadow olive-emerald (+H warm)
+        vec3 grass_cool_mid  = vec3(0.18, 0.44, 0.13); // Rich midland meadow
+        vec3 grass_cool_shad = vec3(0.11, 0.31, 0.10); // Deep mossy shadow (-H cool)
+
+        // Multi-scale continuous FBM: macro rolling meadow tone + mid tussock variation + fine organic blade micro-detail
+        float macro_meadow = terrain_fbm2D(v_world_position.xz * 0.045);
+        float mid_tuft = terrain_fbm2D(v_world_position.xz * 0.35 + vec2(11.3, 4.7));
+        float fine_blade = smooth_noise2D(v_world_position.xz * 4.5 + vec2(3.1, 8.9));
+
+        vec3 lush_grass = mix(grass_cool_shad, grass_cool_mid, smoothstep(0.20, 0.65, macro_meadow));
+        lush_grass = mix(lush_grass, grass_warm_high, smoothstep(0.45, 0.88, macro_meadow * 0.6 + mid_tuft * 0.4));
+        lush_grass *= (0.90 + fine_blade * 0.18);
+
+        // Continuous S-curve blend with slope transition: lush turf on gentle crests -> earthy loam on steep slopes
+        float turf_weight = smoothstep(0.08, 0.65, flora_growth) * slope_grass_mask;
         base_color = mix(base_color, lush_grass, turf_weight);
+        mat_roughness = mix(mat_roughness, 0.90, turf_weight);
     }
     // 1b. Non-Turf Top Soil (Uncovered buried dirt, excavated trenches, mud silt paths)
     else if (v_normal.y > 0.7 && is_soil && !is_wood && !is_adamantine && !is_bioluminescent) {
-        float dirt_clod = fract(sin(dot(floor(v_world_position * 4.0), vec3(19.1, 47.3, 83.7))) * 43758.5453);
+        float dirt_clod = terrain_fbm2D(v_world_position.xz * 0.85);
         if (is_clay) {
-            base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.82, 0.52, 0.36), dirt_clod);
+            base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.76, 0.48, 0.34), dirt_clod);
             mat_roughness = 0.65;
         } else if (is_peat) {
             base_color = mix(vec3(0.24, 0.18, 0.12), vec3(0.38, 0.30, 0.20), dirt_clod);
             mat_roughness = 0.92;
         } else {
-            base_color *= (0.88 + dirt_clod * 0.22);
+            base_color *= (0.86 + dirt_clod * 0.26);
         }
     }
-    // 2. Minecraft-Style Grass Side Fringe ONLY on the topmost exposed soil block when top turf is active
-    else if (abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean) {
-        float local_y = fract(v_world_position.y);
-        if (has_grass_turf && flora_growth > 0.20 && local_y > 0.80 && v_world_position.y <= u_slice_y - 0.05) {
-            vec3 fringe_grass = vec3(0.18, 0.48, 0.12);
-            float fringe_weight = smoothstep(0.20, 0.70, flora_growth);
-            base_color = mix(base_color, fringe_grass, 0.88 * fringe_weight);
-        } else if (is_soil) {
-            // Pure buried dirt / loam / clay / peat micro-clod texture (NO rock strata or grass fringe on buried dirt!)
-            float dirt_clod = fract(sin(dot(floor(v_world_position * 4.0), vec3(19.1, 47.3, 83.7))) * 43758.5453);
+    // 2. Organic Steep-Slope Soil & Cliff Transition (No sharp 1m grass stripes on smooth slopes)
+    else if (abs(v_normal.y) <= 0.80 && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean) {
+        if (is_soil) {
+            float dirt_clod = terrain_fbm2D(vec2(v_world_position.x + v_world_position.z, v_world_position.y) * 0.75);
             if (is_clay) {
-                float shear = sin(block_uv.x * 12.0 + block_uv.y * 8.0) * 0.5 + 0.5;
-                base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.82, 0.52, 0.36), shear * 0.6 + dirt_clod * 0.4);
+                float shear = sin(v_world_position.x * 2.5 + v_world_position.y * 1.8) * 0.5 + 0.5;
+                base_color = mix(vec3(0.45, 0.25, 0.22), vec3(0.76, 0.48, 0.34), shear * 0.5 + dirt_clod * 0.5);
                 mat_roughness = 0.65;
             } else if (is_peat) {
                 base_color = mix(vec3(0.24, 0.18, 0.12), vec3(0.38, 0.30, 0.20), dirt_clod);
                 mat_roughness = 0.92;
             } else {
-                base_color *= (0.88 + dirt_clod * 0.22);
+                base_color *= (0.86 + dirt_clod * 0.24);
             }
         } else {
             // Horizontal geological strata banding for sedimentary and metamorphic rock cliffs
@@ -299,9 +330,14 @@ void fragment() {
         base_color *= mix(1.0, 0.86, fissure);
     }
 
-    // 4. Subtle Surface Micro-Grain Noise (eliminates flat plastic look)
-    float grain = fract(sin(dot(floor(v_world_position), vec3(12.9898, 78.233, 45.164)) + dot(block_uv, vec2(26.65, 37.11))) * 43758.5453);
-    base_color *= (0.94 + grain * 0.12);
+    // 4. Subtle Continuous Micro-Grain Noise (zero 1m integer floor() block patchwork!)
+    if (is_wood || is_adamantine) {
+        float grain = fract(sin(dot(floor(v_world_position), vec3(12.9898, 78.233, 45.164)) + dot(block_uv, vec2(26.65, 37.11))) * 43758.5453);
+        base_color *= (0.94 + grain * 0.12);
+    } else {
+        float organic_grain = smooth_noise2D(v_world_position.xz * 2.8 + vec2(v_world_position.y * 1.3, v_world_position.y * 0.7));
+        base_color *= (0.95 + organic_grain * 0.10);
+    }
 
     // Hardware backface culling (cull_back) guarantees only front faces are rasterized
     vec3 view_normal = (VIEW_MATRIX * vec4(normalize(v_normal), 0.0)).xyz;

@@ -42,6 +42,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
     private readonly Stack<VoxelChunk> _chunkPool = new();
     private readonly List<ChunkCoord> _dirtyScratch = new();
+    private readonly ChunkNeighborhood _remeshNeighborhood = new();
 
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
@@ -125,15 +126,26 @@ public sealed class VoxelWorld : IVoxelVolume
             return false;
         }
 
-        // VoxelChunk.SetVoxel already marked the owner dirty; now dirty border neighbors.
-        if (lx == 0) MarkDirtyIfPresent(coord.Step(-1, 0, 0));
-        else if (lx == MaxLocal) MarkDirtyIfPresent(coord.Step(1, 0, 0));
+        // VoxelChunk.SetVoxel already marked the owner dirty; now dirty border neighbors
+        // within the 2-voxel Dual Contouring 7-tap & seam-bridging radius.
+        int minDx = lx <= 2 ? -1 : 0;
+        int maxDx = lx >= MaxLocal - 1 ? 1 : 0;
+        int minDy = ly <= 2 ? -1 : 0;
+        int maxDy = ly >= MaxLocal - 1 ? 1 : 0;
+        int minDz = lz <= 2 ? -1 : 0;
+        int maxDz = lz >= MaxLocal - 1 ? 1 : 0;
 
-        if (ly == 0) MarkDirtyIfPresent(coord.Step(0, -1, 0));
-        else if (ly == MaxLocal) MarkDirtyIfPresent(coord.Step(0, 1, 0));
-
-        if (lz == 0) MarkDirtyIfPresent(coord.Step(0, 0, -1));
-        else if (lz == MaxLocal) MarkDirtyIfPresent(coord.Step(0, 0, 1));
+        for (int dz = minDz; dz <= maxDz; dz++)
+        {
+            for (int dy = minDy; dy <= maxDy; dy++)
+            {
+                for (int dx = minDx; dx <= maxDx; dx++)
+                {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    MarkDirtyIfPresent(coord.Step(dx, dy, dz));
+                }
+            }
+        }
 
         return true;
     }
@@ -521,13 +533,8 @@ public sealed class VoxelWorld : IVoxelVolume
             ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
         }
 
-        // Dirty resident neighbors
-        MarkDirtyIfPresent(coord.Step(-1, 0, 0));
-        MarkDirtyIfPresent(coord.Step(1, 0, 0));
-        MarkDirtyIfPresent(coord.Step(0, -1, 0));
-        MarkDirtyIfPresent(coord.Step(0, 1, 0));
-        MarkDirtyIfPresent(coord.Step(0, 0, -1));
-        MarkDirtyIfPresent(coord.Step(0, 0, 1));
+        // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
+        MarkAllNeighborsDirty(coord);
 
         return chunk;
     }
@@ -571,15 +578,31 @@ public sealed class VoxelWorld : IVoxelVolume
             ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
         }
 
-        // Dirty resident neighbors
-        MarkDirtyIfPresent(coord.Step(-1, 0, 0));
-        MarkDirtyIfPresent(coord.Step(1, 0, 0));
-        MarkDirtyIfPresent(coord.Step(0, -1, 0));
-        MarkDirtyIfPresent(coord.Step(0, 1, 0));
-        MarkDirtyIfPresent(coord.Step(0, 0, -1));
-        MarkDirtyIfPresent(coord.Step(0, 0, 1));
+        // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
+        MarkAllNeighborsDirty(coord);
 
         return chunk;
+    }
+
+    private void MarkAllNeighborsDirty(ChunkCoord coord)
+    {
+        lock (_chunkSyncLock)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0 && dz == 0) continue;
+                        if (_chunks.TryGetValue(coord.Step(dx, dy, dz), out VoxelChunk? neighbor))
+                        {
+                            neighbor.IsDirty = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -760,7 +783,6 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             ChunkCoord coord = _dirtyScratch[i];
             VoxelChunk? chunk;
-            ChunkNeighborhood neighborhood;
             lock (_chunkSyncLock)
             {
                 if (!_chunks.TryGetValue(coord, out chunk))
@@ -776,22 +798,23 @@ public sealed class VoxelWorld : IVoxelVolume
                     continue;
                 }
 
-                neighborhood = new ChunkNeighborhood(
-                    chunk,
-                    neighborNegX: FindChunk(coord.Step(-1, 0, 0)),
-                    neighborPosX: FindChunk(coord.Step(1, 0, 0)),
-                    neighborNegY: FindChunk(coord.Step(0, -1, 0)),
-                    neighborPosY: FindChunk(coord.Step(0, 1, 0)),
-                    neighborNegZ: FindChunk(coord.Step(0, 0, -1)),
-                    neighborPosZ: FindChunk(coord.Step(0, 0, 1)),
-                    neighborNegXNegZ: FindChunk(coord.Step(-1, 0, -1)),
-                    neighborPosXNegZ: FindChunk(coord.Step(1, 0, -1)),
-                    neighborNegXPosZ: FindChunk(coord.Step(-1, 0, 1)),
-                    neighborPosXPosZ: FindChunk(coord.Step(1, 0, 1)));
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            VoxelChunk? slotChunk = (dx == 0 && dy == 0 && dz == 0)
+                                ? chunk
+                                : FindChunk(coord.Step(dx, dy, dz));
+                            _remeshNeighborhood.SetNeighbor(dx, dy, dz, slotChunk);
+                        }
+                    }
+                }
             }
 
             var mesh = new ChunkMeshData();
-            mesher.GenerateMesh(chunk, mesh, neighborhood);
+            mesher.GenerateMesh(chunk, mesh, _remeshNeighborhood);
             chunk.IsDirty = false;
             output.Add(mesh);
             remeshedCount++;

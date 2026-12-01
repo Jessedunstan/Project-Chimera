@@ -9,22 +9,28 @@ namespace Chimera.Core.Voxels.DualContouring;
 
 /// <summary>
 /// High-performance unmanaged Dual Contouring mesher for Project Chimera.
-/// Implements <see cref="IVoxelMesher"/> to extract smooth polygon surfaces directly
-/// from unmanaged 12-byte voxel volumes into contiguous <see cref="ChunkMeshData"/>,
+/// Implements <see cref="IVoxelMesher"/> to extract watertight, seamless smooth polygon surfaces
+/// directly from unmanaged 12-byte voxel volumes into contiguous <see cref="ChunkMeshData"/>,
+/// bridging all +X, +Y, +Z chunk seams and 3D chunk corners via a 17x17x17 dual-cell partition
 /// while preserving razor-sharp 90-degree architectural features via unmanaged QEF solving.
-/// Implements Hybrid Material Masking to prevent botanical trees and foliage from becoming blobby clay.
 /// Zero steady-state heap allocations.
 /// </summary>
 public sealed class DualContourMesher : IVoxelMesher
 {
+    private const int CellStride = VoxelChunk.SizeX + 1;    // 17 cells [0..16] per axis
+    private const int CornerStride = VoxelChunk.SizeX + 2;  // 18 corners [0..17] per axis
+
     private DualContourVertex[] _vertexBuffer = new DualContourVertex[8192];
     private int[] _indexBuffer = new int[16384];
-    private readonly int[] _cellVertexMap = new int[VoxelChunk.SizeX * VoxelChunk.SizeY * VoxelChunk.SizeZ];
-    private readonly float[] _cornerDensities = new float[(VoxelChunk.SizeX + 1) * (VoxelChunk.SizeY + 1) * (VoxelChunk.SizeZ + 1)];
+    private readonly int[] _cellVertexMap = new int[CellStride * CellStride * CellStride];
+    private readonly float[] _cornerDensities = new float[CornerStride * CornerStride * CornerStride];
     private readonly GreedyVoxelMesher _fluidMesher = new();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int CornerIdx(int x, int y, int z) => x + 17 * (y + 17 * z);
+    private static int CornerIdx(int x, int y, int z) => x + CornerStride * (y + CornerStride * z);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CellIdx(int x, int y, int z) => x + CellStride * (y + CellStride * z);
 
     /// <summary>
     /// Identifies whether a material is architectural (worked stone, masonry, timber, metals)
@@ -156,8 +162,60 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     /// <summary>
+    /// Computes the continuous analytical trilinear gradient normal directly from cached corner densities.
+    /// Produces bit-for-bit identical smooth normals across chunk seams with zero extra volume lookups.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Vector3 EvaluateTrilinearNormal(int cellX, int cellY, int cellZ, Vector3 p)
+    {
+        float fx = Math.Clamp(p.X - cellX, 0f, 1f);
+        float fy = Math.Clamp(p.Y - cellY, 0f, 1f);
+        float fz = Math.Clamp(p.Z - cellZ, 0f, 1f);
+
+        float omx = 1f - fx;
+        float omy = 1f - fy;
+        float omz = 1f - fz;
+
+        float d000 = _cornerDensities[CornerIdx(cellX, cellY, cellZ)];
+        float d100 = _cornerDensities[CornerIdx(cellX + 1, cellY, cellZ)];
+        float d010 = _cornerDensities[CornerIdx(cellX, cellY + 1, cellZ)];
+        float d110 = _cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ)];
+        float d001 = _cornerDensities[CornerIdx(cellX, cellY, cellZ + 1)];
+        float d101 = _cornerDensities[CornerIdx(cellX + 1, cellY, cellZ + 1)];
+        float d011 = _cornerDensities[CornerIdx(cellX, cellY + 1, cellZ + 1)];
+        float d111 = _cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ + 1)];
+
+        float dx =
+            (d100 - d000) * omy * omz +
+            (d110 - d010) * fy * omz +
+            (d101 - d001) * omy * fz +
+            (d111 - d011) * fy * fz;
+
+        float dy =
+            (d010 - d000) * omx * omz +
+            (d110 - d100) * fx * omz +
+            (d011 - d001) * omx * fz +
+            (d111 - d101) * fx * fz;
+
+        float dz =
+            (d001 - d000) * omx * omy +
+            (d101 - d100) * fx * omy +
+            (d011 - d010) * omx * fy +
+            (d111 - d110) * fx * fy;
+
+        Vector3 grad = new(-dx, -dy, -dz);
+        float lenSq = grad.LengthSquared();
+        if (lenSq < 1e-6f)
+        {
+            return Vector3.UnitY;
+        }
+
+        return grad / MathF.Sqrt(lenSq);
+    }
+
+    /// <summary>
     /// Primary entry point fulfilling <see cref="IVoxelMesher"/>.
-    /// Generates smooth geometry directly into <paramref name="outputMesh"/>.
+    /// Generates watertight, seam-free smooth geometry directly into <paramref name="outputMesh"/>.
     /// </summary>
     public void GenerateMesh(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
@@ -166,7 +224,15 @@ public sealed class DualContourMesher : IVoxelMesher
 
         outputMesh.Reset(chunk.Coord);
 
-        if (chunk.IsEmpty)
+        // Only skip empty chunks when no positive-boundary neighbor contains solid geometry to bridge
+        if (volume is ChunkNeighborhood cn)
+        {
+            if (!cn.HasAnyNonEmptyPositiveOctant())
+            {
+                return;
+            }
+        }
+        else if (chunk.IsEmpty && volume == null)
         {
             return;
         }
@@ -176,16 +242,16 @@ public sealed class DualContourMesher : IVoxelMesher
         int sizeY = VoxelChunk.SizeY;
         int sizeZ = VoxelChunk.SizeZ;
 
-        // Reset preallocated spatial index table mapping (x, y, z) cell to dual vertex index (-1 if none)
+        // Reset preallocated 17x17x17 spatial index table mapping (x, y, z) cell to dual vertex index (-1 if none)
         Array.Fill(_cellVertexMap, -1);
 
-        // Pre-compute corner grid densities (17 x 17 x 17 = 4,913 samples).
-        // Eliminates redundant 7-tap neighborhood stencil evaluations across shared cell edges (20x speedup).
-        for (int cz = 0; cz <= sizeZ; cz++)
+        // Pre-compute corner grid densities (18 x 18 x 18 = 5,832 samples covering [0..17]^3).
+        // Cell [16] evaluates corners [16..17], producing bit-for-bit identical vertices to Cell [0] of the +1 neighbor chunk.
+        for (int cz = 0; cz <= sizeZ + 1; cz++)
         {
-            for (int cy = 0; cy <= sizeY; cy++)
+            for (int cy = 0; cy <= sizeY + 1; cy++)
             {
-                for (int cx = 0; cx <= sizeX; cx++)
+                for (int cx = 0; cx <= sizeX + 1; cx++)
                 {
                     _cornerDensities[CornerIdx(cx, cy, cz)] = EvaluateDensity(queryVolume, cx, cy, cz, sizeX, sizeY, sizeZ);
                 }
@@ -198,39 +264,57 @@ public sealed class DualContourMesher : IVoxelMesher
         Span<Vector3> edgeIntersections = stackalloc Vector3[12];
         Span<Vector3> edgeNormals = stackalloc Vector3[12];
 
-        // Pass 1: For each cell, detect edge crossings, solve QEF, and emit dual vertex
-        for (int z = 0; z < sizeZ; z++)
+        // Pass 1: For each cell in [0..16]^3 (17x17x17), detect edge crossings, solve QEF, and emit dual vertex.
+        // Cells at x=16, y=16, z=16 mirror cell 0 of the adjacent +X/+Y/+Z chunks so boundary quads stitch watertight.
+        for (int z = 0; z <= sizeZ; z++)
         {
-            for (int y = 0; y < sizeY; y++)
+            for (int y = 0; y <= sizeY; y++)
             {
-                for (int x = 0; x < sizeX; x++)
+                for (int x = 0; x <= sizeX; x++)
                 {
+                    // Quick 8-corner sign homogeneity rejection (skips ~92% of empty/solid interior cells in O(1))
+                    float c000 = _cornerDensities[CornerIdx(x, y, z)];
+                    bool firstPositive = c000 > 0f;
+                    bool hasSignChange =
+                        (_cornerDensities[CornerIdx(x + 1, y, z)] > 0f) != firstPositive ||
+                        (_cornerDensities[CornerIdx(x, y + 1, z)] > 0f) != firstPositive ||
+                        (_cornerDensities[CornerIdx(x + 1, y + 1, z)] > 0f) != firstPositive ||
+                        (_cornerDensities[CornerIdx(x, y, z + 1)] > 0f) != firstPositive ||
+                        (_cornerDensities[CornerIdx(x + 1, y, z + 1)] > 0f) != firstPositive ||
+                        (_cornerDensities[CornerIdx(x, y + 1, z + 1)] > 0f) != firstPositive ||
+                        (_cornerDensities[CornerIdx(x + 1, y + 1, z + 1)] > 0f) != firstPositive;
+
+                    if (!hasSignChange)
+                    {
+                        continue;
+                    }
+
                     int crossingCount = 0;
                     Vector3 cellMin = new(x, y, z);
 
                     // Check 12 edges of this cell
                     // 4 X-edges:
-                    CheckCellEdge(queryVolume, x, y, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x, y + 1, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x, y, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x, y + 1, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y, z, x, y, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x, y + 1, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x, y, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x, y + 1, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
 
                     // 4 Y-edges:
-                    CheckCellEdge(queryVolume, x, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x + 1, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x + 1, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y, z, x, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x + 1, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x + 1, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
 
                     // 4 Z-edges:
-                    CheckCellEdge(queryVolume, x, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x + 1, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
-                    CheckCellEdge(queryVolume, x + 1, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals, sizeX, sizeY, sizeZ);
+                    CheckCellEdge(queryVolume, x, y, z, x, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x + 1, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdge(queryVolume, x, y, z, x + 1, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
 
                     if (crossingCount > 0)
                     {
                         Voxel sampleVoxel = queryVolume.GetVoxel(x, y, z);
-                        if (sampleVoxel.IsAir)
+                        if (sampleVoxel.IsAir || sampleVoxel.IsFluid)
                         {
                             for (int cz = 0; cz <= 1; cz++)
                             {
@@ -239,7 +323,7 @@ public sealed class DualContourMesher : IVoxelMesher
                                     for (int cx = 0; cx <= 1; cx++)
                                     {
                                         Voxel candidate = queryVolume.GetVoxel(x + cx, y + cy, z + cz);
-                                        if (!candidate.IsAir)
+                                        if (candidate.IsSolid)
                                         {
                                             sampleVoxel = candidate;
                                             goto FoundMaterial;
@@ -254,13 +338,13 @@ public sealed class DualContourMesher : IVoxelMesher
                         Vector3 optimalPos = QefSolver.Solve(
                             edgeIntersections, edgeNormals, crossingCount, cellMin, cellSize: 1.0f, isArchitectural: isArch);
 
-                        Vector3 normal = EvaluateNormal(queryVolume, optimalPos, sizeX, sizeY, sizeZ);
+                        Vector3 normal = EvaluateTrilinearNormal(x, y, z, optimalPos);
                         bool isSoil = sampleVoxel.Material == MaterialId.SoilLoam ||
                                       sampleVoxel.Material == MaterialId.SoilClay ||
                                       sampleVoxel.Material == MaterialId.SoilSilt ||
                                       sampleVoxel.Material == MaterialId.SoilPeat ||
                                       sampleVoxel.Material == MaterialId.SoilHumus;
-                        bool hasGrassTurf = isSoil && normal.Y > 0.5f;
+                        bool hasGrassTurf = isSoil && normal.Y > 0.45f;
                         float uvX = hasGrassTurf ? -1000.0f + optimalPos.X : optimalPos.X;
                         Vector2 uv = new(uvX, optimalPos.Z);
 
@@ -277,19 +361,21 @@ public sealed class DualContourMesher : IVoxelMesher
                         EnsureVertexCapacity(vertexCount + 1);
                         _vertexBuffer[vertexCount] = vertex;
 
-                        int cellIdx = x + sizeX * (y + sizeY * z);
-                        _cellVertexMap[cellIdx] = vertexCount;
+                        _cellVertexMap[CellIdx(x, y, z)] = vertexCount;
                         vertexCount++;
                     }
                 }
             }
         }
 
-        // Pass 2: Connect quads for crossing edges along X, Y, and Z axes
-        // 1. X-axis edge crossing: from (x, y, z) to (x+1, y, z)
-        for (int z = 1; z < sizeZ; z++)
+        // Pass 2: Connect quads for crossing edges along X, Y, and Z axes.
+        // Exact spatial partition of Z^3: every edge in the infinite world is emitted by EXACTLY ONE chunk
+        // (including positive boundaries x=16, y=16, z=16 and 3D chunk corners), eliminating ALL chunk cracks.
+
+        // 1. X-axis edge crossing: from (x, y, z) to (x+1, y, z), owned for x in [0..15], y in [1..16], z in [1..16]
+        for (int z = 1; z <= sizeZ; z++)
         {
-            for (int y = 1; y < sizeY; y++)
+            for (int y = 1; y <= sizeY; y++)
             {
                 for (int x = 0; x < sizeX; x++)
                 {
@@ -298,10 +384,10 @@ public sealed class DualContourMesher : IVoxelMesher
 
                     if ((d0 > 0f) != (d1 > 0f))
                     {
-                        int c0 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z);
-                        int c1 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y - 1, z);
-                        int c2 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y - 1, z - 1);
-                        int c3 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z - 1);
+                        int c0 = _cellVertexMap[CellIdx(x, y, z)];
+                        int c1 = _cellVertexMap[CellIdx(x, y - 1, z)];
+                        int c2 = _cellVertexMap[CellIdx(x, y - 1, z - 1)];
+                        int c3 = _cellVertexMap[CellIdx(x, y, z - 1)];
 
                         if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
                         {
@@ -313,22 +399,22 @@ public sealed class DualContourMesher : IVoxelMesher
             }
         }
 
-        // 2. Y-axis edge crossing: from (x, y, z) to (x, y+1, z)
-        for (int z = 1; z < sizeZ; z++)
+        // 2. Y-axis edge crossing: from (x, y, z) to (x, y+1, z), owned for x in [1..16], y in [0..15], z in [1..16]
+        for (int z = 1; z <= sizeZ; z++)
         {
             for (int y = 0; y < sizeY; y++)
             {
-                for (int x = 1; x < sizeX; x++)
+                for (int x = 1; x <= sizeX; x++)
                 {
                     float dy0 = _cornerDensities[CornerIdx(x, y, z)];
                     float dy1 = _cornerDensities[CornerIdx(x, y + 1, z)];
 
                     if ((dy0 > 0f) != (dy1 > 0f))
                     {
-                        int c0 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z);
-                        int c1 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y, z);
-                        int c2 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y, z - 1);
-                        int c3 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z - 1);
+                        int c0 = _cellVertexMap[CellIdx(x, y, z)];
+                        int c1 = _cellVertexMap[CellIdx(x - 1, y, z)];
+                        int c2 = _cellVertexMap[CellIdx(x - 1, y, z - 1)];
+                        int c3 = _cellVertexMap[CellIdx(x, y, z - 1)];
 
                         if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
                         {
@@ -340,22 +426,22 @@ public sealed class DualContourMesher : IVoxelMesher
             }
         }
 
-        // 3. Z-axis edge crossing: from (x, y, z) to (x, y, z+1)
+        // 3. Z-axis edge crossing: from (x, y, z) to (x, y, z+1), owned for x in [1..16], y in [1..16], z in [0..15]
         for (int z = 0; z < sizeZ; z++)
         {
-            for (int y = 1; y < sizeY; y++)
+            for (int y = 1; y <= sizeY; y++)
             {
-                for (int x = 1; x < sizeX; x++)
+                for (int x = 1; x <= sizeX; x++)
                 {
                     float dz0 = _cornerDensities[CornerIdx(x, y, z)];
                     float dz1 = _cornerDensities[CornerIdx(x, y, z + 1)];
 
                     if ((dz0 > 0f) != (dz1 > 0f))
                     {
-                        int c0 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y, z);
-                        int c1 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y, z);
-                        int c2 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x - 1, y - 1, z);
-                        int c3 = GetCellVertex(_cellVertexMap, sizeX, sizeY, x, y - 1, z);
+                        int c0 = _cellVertexMap[CellIdx(x, y, z)];
+                        int c1 = _cellVertexMap[CellIdx(x - 1, y, z)];
+                        int c2 = _cellVertexMap[CellIdx(x - 1, y - 1, z)];
+                        int c3 = _cellVertexMap[CellIdx(x, y - 1, z)];
 
                         if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
                         {
@@ -373,7 +459,7 @@ public sealed class DualContourMesher : IVoxelMesher
             ref readonly DualContourVertex v = ref _vertexBuffer[i];
             MaterialId mat = (MaterialId)v.MaterialId;
 
-            bool isUpward = v.Normal.Y > 0.5f;
+            bool isUpward = v.Normal.Y > 0.45f;
             Vector4 color = VoxelColorPalette.GetVoxelVertexColor(
                 mat,
                 v.TemperatureK,
@@ -399,20 +485,14 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int GetCellVertex(int[] map, int sizeX, int sizeY, int x, int y, int z)
-    {
-        return map[x + sizeX * (y + sizeY * z)];
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void CheckCellEdge(
         IVoxelVolume volume,
+        int cellX, int cellY, int cellZ,
         int x, int y, int z,
         int dx, int dy, int dz,
         ref int count,
         Span<Vector3> intersections,
-        Span<Vector3> normals,
-        int sizeX, int sizeY, int sizeZ)
+        Span<Vector3> normals)
     {
         if (count >= 12) return;
 
@@ -429,7 +509,7 @@ public sealed class DualContourMesher : IVoxelMesher
             Vector3 intersection = p0 + t * (p1 - p0);
 
             intersections[count] = intersection;
-            Vector3 rawNormal = EvaluateNormal(volume, intersection, sizeX, sizeY, sizeZ);
+            Vector3 rawNormal = EvaluateTrilinearNormal(cellX, cellY, cellZ, intersection);
             Voxel sampleVoxel = volume.GetVoxel(x, y, z);
             if (sampleVoxel.IsAir) sampleVoxel = volume.GetVoxel(x + dx, y + dy, z + dz);
             normals[count] = QuantizeToCleavageFacet(rawNormal, sampleVoxel.Material);

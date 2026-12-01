@@ -1812,11 +1812,11 @@ public partial class MainWorld : Node3D
             if (arg == "--capture-cloud-proof" || arg == "--capture-volumetric-clouds-proof")
             {
                 _autoCaptureCloudProof = true;
-                _autoCaptureFrameCountdown = 25;
-                _debugOverlayVisible = true;
+                _autoCaptureFrameCountdown = 30;
+                _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
-                if (_hudLabel != null) _hudLabel.Visible = true;
-                GD.Print("[MainWorld] Automated Volumetric Atmospheric Clouds proof capture active!");
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Volumetric Atmospheric Clouds & Seamless Terrain proof capture active!");
                 break;
             }
             if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
@@ -2056,22 +2056,39 @@ public partial class MainWorld : Node3D
         canvas.AddChild(_scenarioNavButton);
 
         // 0b. Persistent Compass & Proximity Navigation Ribbon (Top-Center)
+        var compassBg = new StyleBoxFlat
+        {
+            BgColor = new Color(0.05f, 0.08f, 0.13f, 0.72f),
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            ContentMarginLeft = 14,
+            ContentMarginRight = 14,
+            ContentMarginTop = 4,
+            ContentMarginBottom = 4,
+            BorderWidthBottom = 1,
+            BorderColor = new Color(0.35f, 0.55f, 0.78f, 0.35f)
+        };
         _landmarkCompassLabel = new Label
         {
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
             AnchorTop = 0.0f,
             AnchorBottom = 0.0f,
-            OffsetLeft = -450,
-            OffsetRight = 450,
-            OffsetTop = 16,
-            OffsetBottom = 44,
+            OffsetLeft = -390,
+            OffsetRight = 360,
+            OffsetTop = 12,
+            OffsetBottom = 42,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Visible = true
         };
         _landmarkCompassLabel.AddThemeFontSizeOverride("font_size", 12);
-        _landmarkCompassLabel.AddThemeColorOverride("font_color", new Color(0.85f, 0.92f, 1.0f, 0.95f));
+        _landmarkCompassLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f, 1.0f));
+        _landmarkCompassLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.04f, 0.07f, 0.9f));
+        _landmarkCompassLabel.AddThemeConstantOverride("outline_size", 2);
+        _landmarkCompassLabel.AddThemeStyleboxOverride("normal", compassBg);
         canvas.AddChild(_landmarkCompassLabel);
 
         // 1. Diagnostic F3 Overlay (hidden by default like Minecraft)
@@ -8143,31 +8160,41 @@ public partial class MainWorld : Node3D
             GD.Print($"[CloudProof Frame] countdown={_autoCaptureFrameCountdown}");
         }
 
-        if (_autoCaptureFrameCountdown == 20)
+        if (_cameraController != null)
         {
-            if (_cameraController != null)
-            {
-                var camPos = new Vector3(450.0f, 65.0f, -360.0f);
-                var focusTarget = camPos + new Vector3(0.0f, 35.0f, -50.0f);
-                if (_cameraController.Camera != null)
-                {
-                    _cameraController.Camera.GlobalPosition = camPos;
-                    _cameraController.Camera.LookAt(focusTarget, Vector3.Up);
-                }
-                else
-                {
-                    _cameraController.SetHeroPosition(camPos);
-                }
-            }
-            _commandChat?.AddLogMessage("[color=#90caf9]☁️ Volumetric Atmospheric Clouds:[/color] Raymarched FBM, Beer-Lambert extinction & Henyey-Greenstein scattering.");
+            _cameraController.SetProcess(false);
+            _cameraController.SetPhysicsProcess(false);
         }
-        else if (_autoCaptureFrameCountdown == 10)
+
+        Vector3 anchor = _cameraController?.HeroPosition ?? _shelterCenterPos;
+        int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)anchor.X, (int)anchor.Z) : (int)anchor.Y;
+
+        if (_autoCaptureFrameCountdown == 22)
+        {
+            // Shot 1: Horizon + Sky view showcasing volumetric clouds and smooth organic hills
+            var skyCamPos = new Vector3(anchor.X, surfY + 18.0f, anchor.Z);
+            var skyTarget = skyCamPos + new Vector3(60.0f, 22.0f, -80.0f);
+            _cameraController?.SetExplicitCameraView(skyCamPos, skyTarget);
+            _commandChat?.AddLogMessage("[color=#90caf9]☁️ Volumetric Atmospheric Clouds:[/color] Sculpted FBM cumulus, Beer-Lambert extinction & seamless terrain.");
+        }
+        else if (_autoCaptureFrameCountdown == 16)
         {
             CaptureWeatherProofScreenshot("screenshot_volumetric_clouds.png");
         }
+        else if (_autoCaptureFrameCountdown == 12)
+        {
+            // Shot 2: Elevated overview across multiple 16m chunk boundaries verifying zero seam cracks
+            var overviewPos = new Vector3(anchor.X, surfY + 38.0f, anchor.Z);
+            var overviewTarget = overviewPos + new Vector3(45.0f, -24.0f, 45.0f);
+            _cameraController?.SetExplicitCameraView(overviewPos, overviewTarget);
+        }
+        else if (_autoCaptureFrameCountdown == 6)
+        {
+            CaptureWeatherProofScreenshot("screenshot_seamless_terrain_overview.png");
+        }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            SafeQuitAutomatedCapture("[MainWorld] Automated Volumetric Atmospheric Clouds proof capture complete. Quitting.");
+            SafeQuitAutomatedCapture("[MainWorld] Automated Volumetric Atmospheric Clouds & Seamless Terrain proof capture complete. Quitting.");
         }
     }
 

@@ -19,9 +19,10 @@ When the user says **"DO ALL"**, Antigravity executes an autonomous sprint relay
 3. **Completion & Convergence Audit:**
    - Audit whether Milestone $N$ is 100% complete and satisfies its Definition of Done.
    - Confirm explicitly: *"Sprint for Milestone N complete. No additional sprint required for Milestone N."*
-4. **Autonomous Advancement:**
-   - Advance immediately to Milestone $N+1$, formulate its sprint, and proceed.
-   - Continue sequentially until all items in the backlog are fully resolved.
+4. **Autonomous Advancement (Anti-Premature-Halt Invariant):**
+   - **CRITICAL:** Never terminate your turn after completing Milestone $N$ to print a summary or `👉 WHAT I EXPECT FROM YOU NEXT` while backlog milestones remain. Outputting final text with zero tool calls **halts execution** and forces the user to manually nudge you.
+   - Instead, commit verified Milestone $N$ atomically, update `update_steps` / `docs/STUDIO_RADAR.json`, and **immediately invoke the first tool calls of Milestone $N+1$ in the same continuous execution chain**.
+   - Continue chaining milestones autonomously until all prioritized backlog items in the batch are complete, a hard unresolvable blocker is hit, or a retirement checkpoint is required.
 
 ## Identity Resolution Rule
 - Specialized sprint and tool chats must strictly declare their real identity:
