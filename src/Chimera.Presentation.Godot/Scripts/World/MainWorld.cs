@@ -10738,6 +10738,17 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/enthalpy":
+            case "/phase":
+                {
+                    float sampleTempK = parts.Length > 1 && float.TryParse(parts[1], out float parsedK)
+                        ? Math.Clamp(parsedK, 200f, 3000f)
+                        : MagmaObsidianQuenchingEngine.MushyZoneMidpointKelvin;
+                    var tensor = MagmaObsidianQuenchingEngine.EvaluateContinuousPhaseTensor(sampleTempK);
+                    _commandChat?.AddLogMessage($"[color=#ff8a65]🔥 Recipe 4 Continuous Enthalpy Tensor ({sampleTempK:F1}K):[/color] Liquid={tensor.LiquidFraction:P1} | Viscosity={tensor.EffectiveViscosityPaS:E2} Pa·s | Emissivity={tensor.OpticalEmissivity:F3} | H={tensor.EnthalpyJoulesPerKg / 1000f:F1} kJ/kg (0B GC)");
+                }
+                break;
+
             case "/beacons":
             case "beacons":
                 if (_beaconManager != null)
