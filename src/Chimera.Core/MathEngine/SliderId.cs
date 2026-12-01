@@ -160,5 +160,12 @@ public enum SliderId : ushort
     CombatGrappleStiffness = 548,
     CombatGrappleDamping = 549,
     CombatBiteTorqueMultiplier = 550,
-    CombatTwistShearFractureMultiplier = 551
+    CombatTwistShearFractureMultiplier = 551,
+
+    // --- Continuous Latent Locomotion & Embodied Tensors (552 - 560) ---
+    LocomotionMass = 552,
+    LocomotionStrideFrequency = 553,
+    LocomotionGroundContactYield = 554,
+    LocomotionLatentPhase = 555,
+    LocomotionInertialDamping = 556
 }

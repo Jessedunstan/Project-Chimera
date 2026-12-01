@@ -1,0 +1,122 @@
+namespace Chimera.SimRunner;
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Numerics;
+using Chimera.Core.Macro.Geology;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Navigation;
+using Chimera.Core.Simulation;
+using Chimera.Core.Voxels;
+
+public static class Program
+{
+    public const ulong TestSeed = 0x03249654F4F44954UL;
+
+    public static int Main(string[] args)
+    {
+        int botCount = 5;
+        ulong targetTicks = 1200; // 20 seconds of 60Hz real voxel physics per bot
+        float mass = 75.0f;
+        float strideFrequency = 2.4f;
+        float groundYield = 0.85f;
+
+        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.WriteLine("=========================================================================");
+        Console.WriteLine(" CHIMERA AUTONOMOUS SIMBOT RUNNER — TEST SEED 3249654f4f44954 (REAL AABB)");
+        Console.WriteLine("=========================================================================");
+        Console.ResetColor();
+        Console.WriteLine($"Seed: 0x{TestSeed:X16} | Bots: {botCount} | Ticks: {targetTicks} | Mass: {mass}kg | Stride: {strideFrequency}Hz");
+
+        // 1. Build real TEST SEED 3249654f4f44954 VoxelWorld terrain
+        var stratigraphy = new GeologicalStratigraphyGenerator(TestSeed);
+        var world = new VoxelWorld();
+        world.GenerateRegion(stratigraphy, new ChunkCoord(-3, 2, -3), new ChunkCoord(3, 7, 4));
+
+        var bots = new List<LatentBotHarness>(botCount);
+        for (int i = 0; i < botCount; i++)
+        {
+            int sx = (i - 2) * 4;
+            int sz = -8;
+            int groundY = stratigraphy.GetSurfaceElevation(sx, sz);
+            var bot = new LatentBotHarness(new Vector3(sx + 0.5f, groundY + 1.05f, sz + 0.5f), mass, strideFrequency);
+            bot.SetSliderValue(SliderId.LocomotionGroundContactYield, groundYield);
+            bots.Add(bot);
+        }
+
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine("\n[1/4] Executing Swept AabbVoxelCollider.Step Loop on Real TEST SEED Terrain...");
+        Console.ResetColor();
+
+        // Warm-up tick before GC measurement
+        for (int b = 0; b < bots.Count; b++) bots[b].StepMicroTick(0, world);
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        long startStamp = Stopwatch.GetTimestamp();
+
+        for (ulong tick = 1; tick <= targetTicks; tick++)
+        {
+            for (int b = 0; b < bots.Count; b++)
+            {
+                bots[b].StepMicroTick(tick, world);
+            }
+        }
+
+        long elapsedTicks = Stopwatch.GetTimestamp() - startStamp;
+        long gcDelta = GC.GetAllocatedBytesForCurrentThread() - gcBefore;
+        double elapsedSec = (double)elapsedTicks / Stopwatch.Frequency;
+        double totalBotTicks = targetTicks * (ulong)botCount;
+        double effectiveHz = totalBotTicks / Math.Max(0.0001, elapsedSec);
+
+        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.WriteLine($"   Completed {totalBotTicks:N0} AABB bot-ticks in {elapsedSec * 1000.0:F1} ms (~{effectiveHz:N0} bot-ticks/sec) | Steady-State GC: {gcDelta} bytes");
+        Console.ResetColor();
+
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine("\n[2/4] Black-Box Oracle Anti-Cheat & Anti-Sandbagging Audit...");
+        Console.ResetColor();
+
+        bool anyFailed = false;
+        for (int b = 0; b < bots.Count; b++)
+        {
+            var s = bots[b].State;
+            Console.WriteLine($"   Bot {b}: Pos=({s.Position.X:F1}, {s.Position.Y:F1}, {s.Position.Z:F1}) | Entropy={s.CumulativeEntropy:F1}m | Collisions={s.CollisionEvents}");
+            if (!bots[b].VerifyActiveWorkEntropy(out string failureReason))
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"   FAIL Bot {b}: {failureReason}");
+                Console.ResetColor();
+                anyFailed = true;
+            }
+        }
+
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine("\n[3/4] Multi-Pillar 16-Bot Chaos Orchestrator Audit on TEST SEED 3249654f4f44954...");
+        Console.ResetColor();
+
+        var chaos = new MultiBotChaosOrchestrator(TestSeed, botCount: 16, anchorWorldX: 16, anchorWorldZ: 16);
+        for (ulong t = 0; t < 600UL; t++)
+        {
+            if (t == 200UL) chaos.ExcavateCraterAndRemesh(16, 16, radius: 3);
+            else if (t == 400UL) chaos.InjectFloodSurge(16, 16, radius: 3);
+            chaos.StepCombinedTick(t);
+        }
+
+        var report = chaos.BuildReport();
+        Console.WriteLine($"   16-Bot Chaos: Dist={report.AggregateDistanceMeters:F1}m | Carved={report.TotalVoxelsExcavated} | Flood={report.TotalFluidVoxelsInjected} | Normals={report.TotalNormalsSampled} | Seams={report.TotalSeamViolations} | NaNs={report.NanPositionCount}");
+
+        if (anyFailed || gcDelta != 0 || !report.PassedAllChaosInvariants)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("\nAUDIT FAILED: Anti-Cheat, 0-Byte GC, or Multi-Pillar Chaos invariant violated.");
+            Console.ResetColor();
+            return 1;
+        }
+
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine("\n[4/4] ALL SIMBOT INVARIANTS VERIFIED ON TEST SEED 3249654f4f44954 (0-BYTE GC).");
+        Console.ResetColor();
+        return 0;
+    }
+}

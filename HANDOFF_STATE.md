@@ -9,19 +9,13 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-### [READY FOR COMMANDER INGESTION — PRIORITY 1: SIMBOTS ASAP]
-- **Sprint Name:** `Autonomous SimBots Live in TEST SEED 3249654f4f44954 + Permanent Design Lab Eradication (Incident #067)`
-- **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
-- **Target Subsystem:** `src/Chimera.Core/Navigation/SimBotPotentialNavigator.cs`, `src/Chimera.Core/Simulation/LatentBotHarness.cs`, `tools/Chimera.SimRunner/`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Key Deliverables:**
-  1. Permanent Design Lab Eradication (Incident #067): Eradicated `docs/dashboard/design_lab/testing/`, `design_lab.html`, all lab launchers & scripts, and enacted CI + pre-commit ban (`Architecture_DesignLabs_MustBePermanentlyEradicated_AllTestsRunInTestSeedWorld`). ALL tests live exclusively in TEST SEED `3249654f4f44954`.
-  2. Wire SimBots ASAP: Implement `SimBotPotentialNavigator.cs` (`docs/SIMBOT_NAVIGATION_HEURISTIC_BLUEPRINT.md`), bind `LatentBotHarness.cs` & `tools/Chimera.SimRunner/` to real `VoxelWorld` terrain on TEST SEED `3249654f4f44954` via `AabbVoxelCollider.Step` (0-byte GC), and wire `/test bots` live spawning inside `MainWorld.cs`.
-  3. Land uncommitted SimBot files (`SliderId.cs`, `LatentBotHarness.cs`, `LatentBotAntiCheatTests.cs`, `tools/Chimera.SimRunner/`) cleanly after full verification.
-- **Ingestion Command:** `refresh` or `[R]` in `1 - COMMANDER` to build, wire, and verify SimBots on TEST SEED `3249654f4f44954`.
+*(Queue clear — all queued hand-backs swept, verified, and ingested by `1 - COMMANDER`.)*
 
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **Autonomous SimBots Live in TEST SEED 3249654f4f44954 + Permanent Design Lab Eradication (Incident #067 / PRIORITY 1: SIMBOTS ASAP):** Swept and ingested by `1 - COMMANDER` (`SimBotPotentialNavigator`, `SimBotPlaytestHarness`, `MultiBotChaosOrchestrator`, `LatentBotHarness` AABB real-terrain binding, `SliderId`, `tools/Chimera.SimRunner`, `/test bots` live multi-bot squad in `MainWorld.cs`, zero banned Design Labs).
+- **Hybrid Architectural/Terrain Decoupling & Landscape Refinement:** Added `VoxelFlags.Architectural` (12B struct preserved) + crisp 90-degree architectural greedy pass, continuous stratigraphy SDF (zero 1m mountain terraces, preserved peaks), rocky cliff/outcrop bedrock exposure, and 3-zone slope grass/dirt-moss/cliff-rock shader.
 - **Phase 10 Roadmap Sprint Brief:** Ingested into `docs/PHASE_10_ROADMAP_SPRINT_BRIEF.md` and `docs/SIMBOT_NAVIGATION_HEURISTIC_BLUEPRINT.md`.
 - **Continuous Latent Action Sliders & Autonomous SimBot Blueprint:** Ingested into `src/Chimera.Core/Simulation/LatentBotHarness.cs` and `Chimera.Tests`.
 - **EcosystemSimulation SIMD Vectorization & 5-Recipe Emergent Unification Manifest:** Ingested into `docs/EMERGENT_UNIFICATION_MANIFEST.md`.
