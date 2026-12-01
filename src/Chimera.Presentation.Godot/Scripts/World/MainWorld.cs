@@ -10401,6 +10401,21 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/simbot-chaos":
+            case "simbot-chaos":
+                {
+                    var chaos = new MultiBotChaosOrchestrator(_config.Seed, botCount: 16, anchorWorldX: (int)_shelterCenterPos.X, anchorWorldZ: (int)_shelterCenterPos.Z);
+                    for (ulong ct = 0; ct < 600UL; ct++)
+                    {
+                        if (ct == 200UL) chaos.ExcavateCraterAndRemesh((int)_shelterCenterPos.X, (int)_shelterCenterPos.Z, radius: 3);
+                        else if (ct == 400UL) chaos.InjectFloodSurge((int)_shelterCenterPos.X, (int)_shelterCenterPos.Z, radius: 3);
+                        chaos.StepCombinedTick(ct);
+                    }
+                    var cr = chaos.BuildReport();
+                    _commandChat?.AddLogMessage($"[color=#00e676]🧪 Phase 11 16-Bot Multi-Pillar Chaos Audit:[/color] Dist={cr.AggregateDistanceMeters:F0}m | Carved={cr.TotalVoxelsExcavated} | Flood={cr.TotalFluidVoxelsInjected} | Normals={cr.TotalNormalsSampled} | Seams={cr.TotalSeamViolations} | NaNs={cr.NanPositionCount} | Pass={cr.PassedAllChaosInvariants}");
+                }
+                break;
+
             case "/simbot":
             case "simbot":
                 if (_simBotHarness != null)
