@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://bchimeraunifiedphysics01"]
-
-[ext_resource type="Script" path="res://Scripts/Scenes/UnifiedPhysicsWorldPresentation.cs" id="1_unifiedphysics"]
-
-[node name="UnifiedPhysicsWorld" type="Node3D"]
-script = ExtResource("1_unifiedphysics")

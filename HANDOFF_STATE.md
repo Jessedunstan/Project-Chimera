@@ -1,71 +1,32 @@
 ﻿# Project Chimera — Current Handoff State
 
-**Current Date / Session:** Living Wiki & Multi-Agent Checkpoint System Established  
+**Current Date / Session:** Sprint 10.2 Volumetric Clouds & Dynamic Weather Lighting Active  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Phase 9 Mainline (Tactical Combat, 10-Minute Sensory Narrator Guard, Dynamic Rail Slope Solver, Dual Contouring Smooth Geometry Engine)  
+**Current Phase:** Phase 10 SOTA Gameplay & Presentation Polish (Sprint 10.2 Volumetric Clouds & Dynamic Weather Lighting)  
 **Wiki Status:** Fully initialized living wiki in `wiki/` with master block diagram, waterfall charts, and PRD in `docs/PRD_WIKI_SYSTEM.md`.
 
 ---
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-### [READY FOR COMMANDER INGESTION]
-- **Sprint Name:** `Phase 10 Roadmap Sprint Brief (Smooth Dual Contouring, Multi-Biome Caverns & Colonist Logistics)`
+### [READY FOR COMMANDER INGESTION — PRIORITY 1: SIMBOTS ASAP]
+- **Sprint Name:** `Autonomous SimBots Live in TEST SEED 3249654f4f44954 + Permanent Design Lab Eradication (Incident #067)`
 - **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
-- **Target Subsystem:** `docs/PHASE_10_ROADMAP_SPRINT_BRIEF.md`, `docs/SIMBOT_NAVIGATION_HEURISTIC_BLUEPRINT.md`
+- **Target Subsystem:** `src/Chimera.Core/Navigation/SimBotPotentialNavigator.cs`, `src/Chimera.Core/Simulation/LatentBotHarness.cs`, `tools/Chimera.SimRunner/`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
 - **Key Deliverables:**
-  1. Pillar I — Dual Contouring Smooth Geometry: QEF vertex minimization, Hermite intersection vectors, feature-preserving continuous Laplacian smoothing ($H > 0.85$ adamantine facets), and seamless chunk boundary stitching with 0-byte steady-state GC allocation.
-  2. Pillar II — Multi-Biome Cavern WorldGen: Continuous 3D multi-frequency Simplex noise tensors with Gaussian biome blending ($W_k$) across Upper Silt (-150m), Abyssal Fungi (-400m), Crystalline Geodes (-800m), and Hydrothermal Magma Sinks.
-  3. Pillar III — Advanced Colonist Logistics: Unmanaged 32-byte `ColonistSomaticTensor` with utility gradient descent, physical carried mass deceleration via `SliderId.LocomotionMass`, and lock-free atomic bitmask stockpile reservations.
-  4. Autonomous SimBot Navigation Blueprint: Continuous potential field navigation ($\mathbf{F}_{\text{total}} = -\nabla \Phi$) with tangential curl circulation ($\mathbf{F}_{\text{circ}}$) eliminating concave cavern trapping.
-- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to ingest Phase 10 roadmap brief and navigation heuristic blueprint.
-
-### [READY FOR COMMANDER INGESTION]
-- **Sprint Name:** `Continuous Latent Action Sliders & Autonomous SimBot Blueprint (PAWlicy / Native LAM)`
-- **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
-- **Target Subsystem:** `docs/LATENT_ACTION_SLIDERS_BLUEPRINT.md`, `src/Chimera.Core/MathEngine/SliderId.cs`, `src/Chimera.Core/Physics/SimBot.cs`
-- **Key Deliverables:**
-  1. Latent Sliders Blueprint: `docs/LATENT_ACTION_SLIDERS_BLUEPRINT.md` cataloged; specifies 8 new continuous physical sliders (600-607: `LocomotionMass`, `StrideFrequency`, `GroundContactYieldTensor`, `LatentPhase`, `GaitDutyFactor`, etc.) eradicating discrete locomotion state machines.
-  2. Mathematical Model: Formulated continuous stride cadence, phase accumulator $\phi \in [0, 2\pi)$, harmonic COM sway, and substrate compliance yield tensors.
-  3. Decoupled SimBot Loop: Lightweight 64-byte unmanaged `SimBotState` running at 1,000–10,000 ticks/sec directly against `AabbVoxelCollider.Step` without Godot or VLM latency.
-  4. Implementation Action Plan: Full 5-step integration guide mapped for Commander with unit test verification harness.
-- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to ingest blueprint into mainline Core.
-
-### [READY FOR COMMANDER INGESTION]
-- **Sprint Name:** `EcosystemSimulation SIMD Vectorization & 5-Recipe Emergent Unification Manifest`
-- **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
-- **Target Subsystem:** `docs/EMERGENT_UNIFICATION_MANIFEST.md`, `src/Chimera.Core/Ecology/`
-- **Key Deliverables:**
-  1. Recipe 5 Formulated: Hardware-accelerated `System.Numerics.Vector<float>` vectorization for `EcosystemSimulation.cs`, `VertebralSpineKinematicEngine.cs`, `TerritoryZone.cs`, and `UnmanagedRelationshipMatrix.cs`.
-  2. Mathematical Model: Formulated SoA (Structure-of-Arrays) layout for 8-wide AVX2 / 4-wide SSE2 parallel scent exponential decay, multi-segment vertebral spring-damper relaxation, and allometric fear/aggression tensor scoring.
-  3. Performance Delta: 4x–8x execution speedup (drops batch territory and spine relaxation from 4.2ms to <0.55ms across 256 entities) with 0-byte steady-state GC allocation.
-  4. Manifest Convergence: `docs/EMERGENT_UNIFICATION_MANIFEST.md` updated with all 5 continuous tensor recipes and passing test counts (1,079/1,079 unit tests, 1,351/1,351 solution-wide tests).
-- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to ingest Recipe 5 into mainline Core.
-
-### [COMPLETED & ARCHIVED BY COMMANDER]
-- **Archived Sprints (Full History in docs/archive/):**
-  - `Autonomous Foresight Scanner & Scoped Staging Invariant (Incident #066)`: 1,079 tests green.
-  - `Autonomous Emergent Simplification & Anti-Branching Code Audit`: Recipes 1-4, 0-byte GC verified.
-  - `Autonomous Multi-Sprint Backlog Graduation`: UnifiedPhysics, VoxelFracture, VoxelTexturing. 1,074 tests green.
-  - `Multi-Level Vertical Shaft Navigation (Scenario 31)`: Vertical freefall kinematics. 991 tests green.
-  - `Thermal Thermodynamics & Fourier Conduction (Scenario 12)`: Continuous enthalpy. 1,008 tests green.
-  - `Procedural Interiors & Granular Displacement (Scenario 23)`: Cantilever safety. 1,017 tests green.
-
-### [COMPLETED & READY FOR COMMANDER ARCHIVE]
-- **Sprint Name:** `Procedural Continuous-Slider Magic System, Authentic Bucket Physics & Systematic Anti-Hardcoding Blueprint (Scenario 43 / Incident #065)`
-- **Origin Chat:** `2 - DESIGN LAB & R&D (Isolated Deep-Sim)`
-- **Target Subsystem:** `src/Chimera.Core/Macro/Items/SimItemCapabilityFlags.cs`, `src/Chimera.Core/Macro/Items/FluidContainerDataTypes.cs`, `src/Chimera.Core/Macro/Items/SimItemActionDispatcher.cs`, `src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.cs`, `src/Chimera.Presentation.Godot/Scripts/Magic/UniversalArcaneParticleEmitter.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs`
-- **Key Deliverables:**
-  1. Systematic Anti-Hardcoding Purge: Eradicated `_activeHotbarSlot == N` and `heldKey == "..."` string matching across `MainWorld.cs` in favor of unmanaged `SimItemCapabilityFlags` and `SimItemActionDispatcher`.
-  2. Bucket Thermodynamic Realism & 12L Finite Mass Conservation: Standard iron bucket holds 12.0L ($0.012\text{m}^3$) with 2.50kg empty tare mass and 14.50kg full gross mass.
-  3. Dwarf Fortress Continuous Slider Magic: 7 continuous slider dimensions evaluated via classical thermodynamics with usage-driven skill rank progression.
-  4. Dual Hotbar & Dynamic HUD Telemetry: [Q] layer swap between physical tools and arcane spells, right-click capability dispatching.
-  5. Tests & Verification: 929/929 unit tests passing green across `Chimera.Tests.dll`, 18/18 tests green in `Chimera.Staging.MagicSliders.dll`, `Launch_Scenario_43_Magic_Sliders.bat` deployed, 180-tick Godot headless simulation verified with 0 errors.
-- **Ingestion Command:** `refresh` or `[R]` in 1 - COMMANDER to archive and land changes into mainline.
+  1. Permanent Design Lab Eradication (Incident #067): Eradicated `docs/dashboard/design_lab/testing/`, `design_lab.html`, all lab launchers & scripts, and enacted CI + pre-commit ban (`Architecture_DesignLabs_MustBePermanentlyEradicated_AllTestsRunInTestSeedWorld`). ALL tests live exclusively in TEST SEED `3249654f4f44954`.
+  2. Wire SimBots ASAP: Implement `SimBotPotentialNavigator.cs` (`docs/SIMBOT_NAVIGATION_HEURISTIC_BLUEPRINT.md`), bind `LatentBotHarness.cs` & `tools/Chimera.SimRunner/` to real `VoxelWorld` terrain on TEST SEED `3249654f4f44954` via `AabbVoxelCollider.Step` (0-byte GC), and wire `/test bots` live spawning inside `MainWorld.cs`.
+  3. Land uncommitted SimBot files (`SliderId.cs`, `LatentBotHarness.cs`, `LatentBotAntiCheatTests.cs`, `tools/Chimera.SimRunner/`) cleanly after full verification.
+- **Ingestion Command:** `refresh` or `[R]` in `1 - COMMANDER` to build, wire, and verify SimBots on TEST SEED `3249654f4f44954`.
 
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **Phase 10 Roadmap Sprint Brief:** Ingested into `docs/PHASE_10_ROADMAP_SPRINT_BRIEF.md` and `docs/SIMBOT_NAVIGATION_HEURISTIC_BLUEPRINT.md`.
+- **Continuous Latent Action Sliders & Autonomous SimBot Blueprint:** Ingested into `src/Chimera.Core/Simulation/LatentBotHarness.cs` and `Chimera.Tests`.
+- **EcosystemSimulation SIMD Vectorization & 5-Recipe Emergent Unification Manifest:** Ingested into `docs/EMERGENT_UNIFICATION_MANIFEST.md`.
+- **Procedural Continuous-Slider Magic System & Authentic Bucket Physics (Scenario 43):** Ingested into mainline Core and Godot presentation.
+- **Dual Contouring Solid Opaque Geometry (Scenario 44 / Commit `839d313`):** 100% solid, smooth terrain verified in Forward+ Vulkan; 1,085 tests passing.
 - **Autonomous Multi-Sprint Backlog Graduation:** UnifiedPhysics, VoxelFracture, VoxelTexturing. 1,074 tests green.
 - **Dual Contouring Smooth Terrain Geometry (Scenario 44):** Greedy mesher hybridization, fluid meshing pass, 1,079 tests green.
 - **Multi-Level Vertical Shaft Navigation (Scenario 31):** Vertical freefall kinematics and portal routing. 991 tests green.

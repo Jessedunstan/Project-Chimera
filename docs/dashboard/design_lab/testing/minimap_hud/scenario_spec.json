@@ -1,7 +1,0 @@
-{
-  "scenario_id": "minimap_hud",
-  "title": "Tactile Radar Mini-Map HUD Overlay",
-  "category": "Presentation & Exploration",
-  "description": "Real-time circular radar mini-map HUD showing live procedural stratigraphy elevations, water bodies, compass cardinal points, and player heading arrow.",
-  "command": "Launch_DesignLab_Scenario_MiniMap.bat"
-}

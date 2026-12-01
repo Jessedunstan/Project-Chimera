@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 66
-- **Processed by SKILL UP OPTIMIZATION:** 66
+- **Total Cataloged Incidents:** 67
+- **Processed by SKILL UP OPTIMIZATION:** 67
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 43 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Staging Visual Proving Ground & Pre-Built Scenario Mandate, Hub Design Lab Testing Folder & Thumbnail Standard, Visual Verification Feed & Real-Seed Invariant, "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Real-Seed Whole-World Testbed Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066])
+- **Active Invariants Enacted:** 44 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Single-Test-Seed World Testing Mandate, Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law [Incident #067], "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Single-Test-Seed Whole-World Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066])
 
 ---
 
@@ -2110,6 +2110,30 @@
    - Added test gate asserting pre-build validation and scoped git practices.
 3. **Automated Innovation & Foresight Scanner:**
    - Deployed `scripts/audit_autonomous_innovations.ps1` to continuously survey codebase health, token impedance, and architectural opportunities without requiring user prompts.
+
+---
+
+### Incident #067: Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law (Written in Stone)
+- **Date & Timestamp:** 2026-12-02T00:50:00+13:00
+- **Originating Workstream:** `3 - SKILL UP & WATCHDOG` (Global Governance & Architecture)
+- **Status:** PROCESSED & PERMANENTLY ENFORCED
+
+#### A. Exact Forensic Narrative
+1. **Zombie Design Lab Resurrection:**
+   - Despite the user previously ordering synthetic proving grounds decommissioned in favor of the authentic TEST SEED (`3249654f4f44954`), legacy rules in `AGENTS.md` ("Mini Design Lab Side-Chats", "Staging Proving Grounds & Hub Testing Invariant", `design_lab.html`), 60+ dead scenario folders under `docs/dashboard/design_lab/testing/`, lab scaffolding scripts (`scaffold_mini_design_lab.ps1`), and 15+ unit test assertions in `ContractsAndArchitectureTests.cs` remained intact.
+   - Because those zombie artifacts stayed wired into `AGENTS.md` and CI, agents kept offering options to build new scenarios inside `docs/dashboard/design_lab/testing/` instead of targeting the real TEST SEED world.
+   - The user intervened unequivocally: *"I never want anything ever added to the labs ever again. i thought i made this clear? the labs failed over and over and over and over again becaseu they are not real and not a real world in our game. eradicate them all so we never have this issue again please. they serve no use and never have. i want to do all of these types of tests on the TEST SEED world that we made. i want every test to be added there in that world somewhere."*
+
+#### B. Key Lessons Learned
+1. **Partial Decommissioning Guarantees Zombie Recurrence:**
+   - Deleting `.tscn` scenes while leaving `AGENTS.md` rules, HTML dashboards, helper scripts, and test assertions behind causes future sessions to resurrect the dead architecture.
+2. **Real-World TEST SEED Primacy:**
+   - Synthetic isolated labs diverge from real terrain streaming, lighting, chunk boundaries, and avatar kinematics, creating false positives ("Beetle Syndrome"). Every test must live inside the authentic TEST SEED (`3249654f4f44954`) world (`MainWorld.cs` `/test <id>` waypoints + pure C# Core/SimBot tests).
+
+#### C. Permanent Prevention System Enacted
+1. **Total Physical Eradication:** Deleted `docs/dashboard/design_lab/testing/`, `docs/dashboard/design_lab.html`, `docs/dashboard/launch_scenario_01.bat`, `docs/dashboard/formations_1337.json`, `Launch_Scenario_43_Magic_Sliders.bat`, and all 7 lab scaffolding/sandbox scripts (`scaffold_mini_design_lab.ps1`, `populate_all_lab_timelines.ps1`, `harvest_all_infinite_seed_proofs.ps1`, `sync_lab_sandbox.ps1`, `run_lab_sandbox.bat`, `brief_magic_sliders_lab.ps1`, `chimera_protocol_handler.bat`).
+2. **Constitutional Codification:** Purged all Design Lab mandates from `AGENTS.md` and codified the **Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law (Incident #067)**.
+3. **Hardened Pre-Commit & CI Negative Gates:** Upgraded `scripts/audit_tactile_and_transcript_skills.ps1` Section `[5/5]` and `ContractsAndArchitectureTests.cs` (`Architecture_SyntheticProvingGrounds_AreDecommissioned_AndAuthenticSingleSeedStandardEnforced`) to **FAIL** immediately if any banned Design Lab directory, HTML page, script, or launcher ever reappears.
 
 
 

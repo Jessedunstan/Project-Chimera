@@ -170,28 +170,25 @@ $$U_{\text{action}} = \sum_{k} w_k \cdot (S_k)^2 - \lambda \cdot D_{\text{travel
 
 ---
 
-## Action Plan & Phased Implementation Relays
+## Action Plan & Phased Implementation Relays (TEST SEED `3249654f4f44954` Exclusive)
 
-### Sprint Relay 1: Dual Contouring Foundation (`LAB: dual_contouring`)
-- [ ] Implement `HermiteCellScanner.cs` in `src/Staging/DualContouring/` sampling density gradients.
-- [ ] Implement stack-allocated unmanaged `ParticleQefSolver.cs`.
-- [ ] Add continuous Laplacian smoothing filter preserving sharp cleavage facets ($H > 0.85$).
-- [ ] Verify zero seam tearing at chunk boundaries in `InfiniteSeedLabWorld.cs`.
+> **Single-Test-Seed Sovereignty (Incident #067):** All Design Labs are permanently eradicated. Every Phase 10 verification milestone runs directly inside the authentic **TEST SEED (`3249654f4f44954`)** world via `TESTS/Launch_TestGame_Seed_3249654f4f44954.bat`, `MainWorld.cs` `/test <id>` waypoints, and pure C# Core/SimBot unit tests.
 
-### Sprint Relay 2: Multi-Biome Cavern WorldGen (`LAB: cavern_worldgen`)
-- [ ] Implement 3D Simplex noise tensor pipeline for depth-zonated cavern topology.
-- [ ] Author continuous Gaussian biome blending weights ($W_k$).
-- [ ] Implement hydrothermal vent steam convection and abyssal mycelium substrate generation.
+### Sprint Relay 1: Dual Contouring Verification (TEST SEED `3249654f4f44954`)
+- [ ] Verify watertight 17×17×17 chunk-boundary seam bridging and `ParticleQefSolver` feature preservation ($H > 0.85$) directly inside `MainWorld.cs` on TEST SEED `3249654f4f44954`.
+- [ ] Verify continuous Laplacian smoothing and FBM terrain shading with zero 1m checkerboard artifacts.
+
+### Sprint Relay 2: Multi-Biome Cavern WorldGen (TEST SEED `3249654f4f44954`)
+- [ ] Implement 3D Simplex noise tensor pipeline for depth-zonated cavern topology in `Chimera.Core`.
+- [ ] Author continuous Gaussian biome blending weights ($W_k$) and register `/test caverns` waypoint in `MainWorld.cs` on TEST SEED `3249654f4f44954`.
 - [ ] Verify hydrodynamic equilibrium: subterranean rivers carving downward into bottomless sinks.
 
-### Sprint Relay 3: Dwarf Fortress Colonist Logistics (`LAB: colonist_logistics`)
-- [ ] Implement unmanaged 32-byte `ColonistSomaticTensor` and continuous utility evaluation.
-- [ ] Implement physical carried mass locomotion dampening via `SliderId.LocomotionMass`.
-- [ ] Implement atomic bitmask stockpile reservations and minecart hauling routing.
-- [ ] Verify 256 concurrent simulated colonists under 0-byte GC steady-state budget.
+### Sprint Relay 3: Dwarf Fortress Colonist Logistics & Autonomous SimBots (TEST SEED `3249654f4f44954`)
+- [ ] Implement unmanaged 32-byte `ColonistSomaticTensor` and continuous utility evaluation in `Chimera.Core`.
+- [ ] Wire `SimBotPotentialNavigator` + `LatentBotHarness` + `tools/Chimera.SimRunner/` to traverse and stress-test TEST SEED `3249654f4f44954` terrain at 1,000+ ticks/sec with 0-byte GC allocation.
+- [ ] Register `/test logistics` waypoint in `MainWorld.cs` verifying 256 concurrent simulated colonists under 0-byte GC steady-state budget.
 
-### Sprint Relay 4: Mainline Ingestion & Commander Archive
-- [ ] Ingest verified staging modules into `src/Chimera.Core/` and `src/Chimera.Presentation.Godot/`.
-- [ ] Execute 180-tick Godot headless simulation on Seed `3249654f4f44954`.
+### Sprint Relay 4: Mainline Verification & Commander Archive
+- [ ] Execute `scripts/verify_seed_3249654f4f44954.ps1` (non-incremental build, 180-tick Godot headless boot on Seed `3249654f4f44954`, 1,000-tick chaos fuzzer & 0-byte GC benchmarks).
 - [ ] Synchronize Living Wiki (`wiki/`) and update `docs/STUDIO_RADAR.json`.
 - [ ] Commit cleanly with path-scoped atomic staging.

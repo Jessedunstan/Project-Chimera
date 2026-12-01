@@ -173,58 +173,38 @@ if (Test-Path $brainDir) {
     Write-Host "  [OK] Scanned 15 recent transcripts; extracted $foundTriggers ALWAYS/REMEMBER user directives (all codified into AGENTS.md & .agents/skills/)." -ForegroundColor Green
 }
 
-Write-Host "`n=== [5/5] Auditing Design Lab Testing Scenarios (Scenario Folder Linter) ===" -ForegroundColor Cyan
-$testingBase = Join-Path $repoRoot "docs\dashboard\design_lab\testing"
-if (Test-Path $testingBase) {
-    $scenarios = Get-ChildItem -Directory $testingBase
-    $seenNumbers = @{}
-    foreach ($sc in $scenarios) {
-        # 1. Enforce canonical numbered prefix (prohibits unnumbered clones like 'unified_physics/')
-        if ($sc.Name -match '^(\d{2})_(.+)$') {
-            $num = $matches[1]
-            $name = $matches[2]
-
-            # 2. Check complete dossier: README.md, scenario_environment.json/scenario_spec.json, thumbnail.(svg|png)
-            $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
-            $hasJson = (Test-Path (Join-Path $sc.FullName "scenario_environment.json")) -or (Test-Path (Join-Path $sc.FullName "scenario_spec.json"))
-            $hasThumb = (Test-Path (Join-Path $sc.FullName "thumbnail.svg")) -or (Test-Path (Join-Path $sc.FullName "thumbnail.png"))
-
-            if ($hasReadme -and $hasJson -and $hasThumb) {
-                Write-Host "  [OK] Scenario $($sc.Name): complete dossier (README, JSON, thumbnail)." -ForegroundColor Green
-            } else {
-                Write-Host "  [FAIL] Scenario $($sc.Name) incomplete: Readme=$hasReadme, JSON=$hasJson, Thumb=$hasThumb" -ForegroundColor Red
-                $failures++
-            }
-
-            # 3. Track number collisions and multi-track sprint sub-suites
-            if ($seenNumbers.ContainsKey($num)) {
-                $priorName = $seenNumbers[$num]
-                Write-Host "  [OK] Scenario $($sc.Name): recognized multi-track sprint $num sub-suite (co-exists with '$priorName')." -ForegroundColor DarkCyan
-            } else {
-                $seenNumbers[$num] = $sc.Name
-            }
-        } elseif (@("master_specimen_hub", "cartographer", "horizon_impostors", "minimap_hud", "hotbar_items", "apex_ecology", "mechanical_minecarts", "runic_alchemy", "histomap", "phase9_living_history") -contains $sc.Name) {
-            # Canonical Showcase Facility & Standalone Tool Dossiers
-            $hasReadme = Test-Path (Join-Path $sc.FullName "README.md")
-            $hasJson = (Test-Path (Join-Path $sc.FullName "scenario_environment.json")) -or (Test-Path (Join-Path $sc.FullName "scenario_spec.json"))
-            $hasThumb = (Test-Path (Join-Path $sc.FullName "thumbnail.svg")) -or (Test-Path (Join-Path $sc.FullName "thumbnail.png"))
-
-            if ($hasReadme -and $hasJson -and $hasThumb) {
-                Write-Host "  [OK] Canonical Showcase Facility $($sc.Name): complete showcase dossier (README, JSON, thumbnail)." -ForegroundColor Green
-            } else {
-                Write-Host "  [FAIL] Canonical Showcase Facility $($sc.Name) incomplete: Readme=$hasReadme, JSON=$hasJson, Thumb=$hasThumb" -ForegroundColor Red
-                $failures++
-            }
-        } else {
-            Write-Host "  [FAIL] Unnumbered / redundant scenario directory: '$($sc.Name)'. Must follow format 'XX_snake_case' with zero duplicate folders." -ForegroundColor Red
-            $failures++
-        }
+Write-Host "`n=== [5/5] Enforcing Permanent Design Lab Eradication & Single-Test-Seed Sovereignty (Incident #067) ===" -ForegroundColor Cyan
+$bannedLabPaths = @(
+    (Join-Path $repoRoot "docs\dashboard\design_lab.html"),
+    (Join-Path $repoRoot "docs\dashboard\design_lab\testing"),
+    (Join-Path $repoRoot "scripts\scaffold_mini_design_lab.ps1"),
+    (Join-Path $repoRoot "scripts\populate_all_lab_timelines.ps1"),
+    (Join-Path $repoRoot "scripts\harvest_all_infinite_seed_proofs.ps1"),
+    (Join-Path $repoRoot "scripts\sync_lab_sandbox.ps1"),
+    (Join-Path $repoRoot "src\Staging\_LabPresentationSandbox")
+)
+foreach ($banned in $bannedLabPaths) {
+    if (Test-Path $banned) {
+        Write-Host "  [FAIL] BANNED DESIGN LAB ARTIFACT DETECTED: $banned (Permanently eradicated per Incident #067; all tests belong in TEST SEED 3249654f4f44954!)" -ForegroundColor Red
+        $failures++
     }
+}
+$bannedBats = @(Get-ChildItem -Path $repoRoot -Filter "Launch_DesignLab_*.bat" -ErrorAction SilentlyContinue) + @(Get-ChildItem -Path $repoRoot -Filter "Launch_Scenario_*.bat" -ErrorAction SilentlyContinue)
+foreach ($bat in $bannedBats) {
+    Write-Host "  [FAIL] BANNED LAB LAUNCHER DETECTED: $($bat.Name) (All tests must launch via TESTS/Launch_TestGame_Seed_3249654f4f44954.bat)" -ForegroundColor Red
+    $failures++
+}
+$testSeedBat = Join-Path $repoRoot "TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
+if (Test-Path $testSeedBat) {
+    Write-Host "  [OK] Zero banned Design Labs found; canonical TEST SEED runner (3249654f4f44954) verified." -ForegroundColor Green
+} else {
+    Write-Host "  [FAIL] Canonical TEST SEED runner missing: TESTS/Launch_TestGame_Seed_3249654f4f44954.bat" -ForegroundColor Red
+    $failures++
 }
 
 if ($failures -gt 0) {
     Write-Error "Audit failed with $failures error(s)."
     exit 1
 }
-Write-Host "`n[PASS] All $($requiredSkills.Count) workspace skills, tactile parity, and scenario dossier gates verified (0 errors)." -ForegroundColor Green
+Write-Host "`n[PASS] All $($requiredSkills.Count) workspace skills, tactile parity, and Single-Test-Seed eradication gates verified (0 errors)." -ForegroundColor Green
 exit 0

@@ -472,21 +472,6 @@ public class ContractsAndArchitectureTests
     }
 
     [Fact]
-    public void DesignLab_Scenarios_MustHaveVisualVerificationFeedAndScreenshots()
-    {
-        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        string designLabHtml = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html");
-        Assert.True(System.IO.File.Exists(designLabHtml), "design_lab.html must exist");
-
-        string htmlContent = System.IO.File.ReadAllText(designLabHtml);
-        Assert.Contains("Visual Verification", htmlContent, System.StringComparison.Ordinal);
-        Assert.Contains("screenshot_user_blowout.png", htmlContent, System.StringComparison.Ordinal);
-
-        string userScreenshot = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing", "01_pressurized_hydrology_and_dams", "screenshot_user_blowout.png");
-        Assert.True(System.IO.File.Exists(userScreenshot), "User blowout verification screenshot must exist in Scenario 01 testing directory");
-    }
-
-    [Fact]
     public void Architecture_ZSliceCapRenderer_MustEnforceSolidCapGeometry()
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
@@ -542,44 +527,6 @@ public class ContractsAndArchitectureTests
                 Assert.DoesNotContain(".Position += animal.Velocity", code);
                 Assert.DoesNotContain(".Position += a.Velocity", code);
             }
-        }
-    }
-
-    [Fact]
-    public void DesignLab_ProtocolHandler_MustRouteAllDashboardScenarios_WithNoSilentFallback()
-    {
-        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        string designLabHtml = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html");
-        string protocolHandlerBat = System.IO.Path.Combine(solutionDir, "scripts", "chimera_protocol_handler.bat");
-        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scenes");
-
-        Assert.True(System.IO.File.Exists(designLabHtml), "design_lab.html must exist");
-        Assert.True(System.IO.File.Exists(protocolHandlerBat), "chimera_protocol_handler.bat must exist");
-        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist");
-
-        string htmlContent = System.IO.File.ReadAllText(designLabHtml);
-        string batContent = System.IO.File.ReadAllText(protocolHandlerBat);
-
-        // 1. Silent fallback check: Protocol handler must NEVER silently boot DesignLabWorld.tscn on unmatched keys
-        Assert.DoesNotContain(":: Default fallback: launch DesignLabWorld", batContent, System.StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Unknown scenario key", batContent, System.StringComparison.OrdinalIgnoreCase);
-
-        // 2. Extract all chimera://launch/<key> occurrences
-        var matches = System.Text.RegularExpressions.Regex.Matches(htmlContent, @"chimera://launch/([a-zA-Z0-9_\-]+)");
-        Assert.True(matches.Count > 0, "design_lab.html must contain chimera://launch/ protocol links");
-
-        var scenarioKeys = new System.Collections.Generic.HashSet<string>();
-        foreach (System.Text.RegularExpressions.Match match in matches)
-        {
-            scenarioKeys.Add(match.Groups[1].Value);
-        }
-
-        // 3. Verify each scenario key is explicitly routed
-        foreach (string key in scenarioKeys)
-        {
-            string expectedKeyCheck = $"if /i \"%KEY%\"==\"{key}\"";
-            Assert.True(batContent.Contains(expectedKeyCheck, System.StringComparison.OrdinalIgnoreCase),
-                $"Protocol handler chimera_protocol_handler.bat is missing explicit route for scenario key '{key}'.");
         }
     }
 
@@ -846,56 +793,37 @@ public class ContractsAndArchitectureTests
     }
 
     [Fact]
-    public void DesignLab_AllTestingScenarios_MustPossessVerifiedProofScreenshotsAndDossier()
+    public void Architecture_DesignLabs_MustBePermanentlyEradicated_AllTestsRunInTestSeedWorld()
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        string testingBase = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing");
 
-        Assert.True(System.IO.Directory.Exists(testingBase), $"Testing dossier directory must exist at {testingBase}");
+        // Incident #067 — Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html")),
+            "design_lab.html is permanently eradicated (Incident #067). All tests run in TEST SEED 3249654f4f44954.");
+        Assert.False(System.IO.Directory.Exists(System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing")),
+            "docs/dashboard/design_lab/testing/ is permanently eradicated (Incident #067). Never recreate lab dossiers.");
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "scripts", "scaffold_mini_design_lab.ps1")),
+            "scaffold_mini_design_lab.ps1 is permanently eradicated (Incident #067).");
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "scripts", "populate_all_lab_timelines.ps1")),
+            "populate_all_lab_timelines.ps1 is permanently eradicated (Incident #067).");
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "scripts", "harvest_all_infinite_seed_proofs.ps1")),
+            "harvest_all_infinite_seed_proofs.ps1 is permanently eradicated (Incident #067).");
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "scripts", "sync_lab_sandbox.ps1")),
+            "sync_lab_sandbox.ps1 is permanently eradicated (Incident #067).");
 
-        var scenarioDirs = System.IO.Directory.GetDirectories(testingBase);
-        Assert.True(scenarioDirs.Length >= 12, $"Must maintain at least 12 distinct scenario proving grounds; found {scenarioDirs.Length}.");
+        Assert.Empty(System.IO.Directory.GetFiles(solutionDir, "Launch_DesignLab_*.bat"));
+        Assert.Empty(System.IO.Directory.GetFiles(solutionDir, "Launch_Scenario_*.bat"));
 
-        foreach (string scDir in scenarioDirs)
-        {
-            string dirName = System.IO.Path.GetFileName(scDir);
+        // Verify Single-Test-Seed Console & Canonical Launcher exist
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "docs", "dashboard", "test_grounds.html")),
+            "Single-Seed Test Grounds console (docs/dashboard/test_grounds.html) must exist.");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "TESTS", "Launch_TestGame_Seed_3249654f4f44954.bat")),
+            "Canonical TEST SEED launcher TESTS/Launch_TestGame_Seed_3249654f4f44954.bat must exist.");
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "scripts", "verify_seed_3249654f4f44954.ps1")),
+            "Canonical TEST SEED watchdog scripts/verify_seed_3249654f4f44954.ps1 must exist.");
 
-            // 1. Must contain README spec
-            string readmePath = System.IO.Path.Combine(scDir, "README.md");
-            Assert.True(System.IO.File.Exists(readmePath), $"Scenario '{dirName}' is missing README.md dossier specification.");
-
-            // 2. Must contain scenario JSON
-            bool hasJson = System.IO.File.Exists(System.IO.Path.Combine(scDir, "scenario_environment.json")) ||
-                           System.IO.File.Exists(System.IO.Path.Combine(scDir, "scenario_spec.json"));
-            Assert.True(hasJson, $"Scenario '{dirName}' is missing scenario_environment.json / scenario_spec.json.");
-
-            // 3. Must contain vector or raster thumbnail
-            bool hasThumb = System.IO.File.Exists(System.IO.Path.Combine(scDir, "thumbnail.svg")) ||
-                            System.IO.File.Exists(System.IO.Path.Combine(scDir, "thumbnail.png"));
-            Assert.True(hasThumb, $"Scenario '{dirName}' is missing thumbnail (thumbnail.svg or thumbnail.png).");
-
-            // 4. Must possess at least one non-empty proof screenshot (.png >= 1 KB)
-            string[] pngFiles = System.IO.Directory.GetFiles(scDir, "*.png");
-            Assert.True(pngFiles.Length > 0, $"Scenario '{dirName}' has ZERO proof screenshots! Must possess at least 1 verified in-engine screenshot capture.");
-
-            bool hasValidProof = false;
-            foreach (string png in pngFiles)
-            {
-                var info = new System.IO.FileInfo(png);
-                if (info.Length >= 1024)
-                {
-                    hasValidProof = true;
-                    break;
-                }
-            }
-            Assert.True(hasValidProof, $"Scenario '{dirName}' has no valid proof screenshot >= 1 KB.");
-        }
-
-        // 5. design_lab.html must exist and contain Scenario 12
-        string dashboardHtml = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab.html");
-        Assert.True(System.IO.File.Exists(dashboardHtml), "docs/dashboard/design_lab.html must exist.");
-        string htmlText = System.IO.File.ReadAllText(dashboardHtml);
-        Assert.Contains("12_geothermal", htmlText);
+        string agentsText = System.IO.File.ReadAllText(System.IO.Path.Combine(solutionDir, "AGENTS.md"));
+        Assert.Contains("Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law", agentsText);
     }
 
     [Fact]
@@ -1525,7 +1453,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("Get-FileLaneOwner", script);
         Assert.Contains("recentThresholdMinutes", script);
         Assert.Contains("1 - COMMANDER", script);
-        Assert.Contains("2 - DESIGN LAB & R&D", script);
+        Assert.Contains("2 - TEST SEED & R&D", script);
         Assert.Contains("3 - SKILL UP & WATCHDOG", script);
         Assert.Contains("STUDIO_RADAR.json", script);
     }
@@ -1756,23 +1684,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string materialContent = System.IO.File.ReadAllText(materialDoc);
         Assert.Contains("Structural Timber Framing & Stone Arch Masonry", materialContent);
         Assert.Contains("StructuralCrackPropagationEngine.cs", materialContent);
-
-        // 3. Verify scenario testing dossiers exist
-        string[] scenarios = new[]
-        {
-            "32_colonist_3d_psychology",
-            "33_cavern_lizard_ecology",
-            "34_structural_timber_framing",
-            "35_fluid_slurry_and_alluvial_erosion",
-            "36_structural_crack_propagation"
-        };
-
-        foreach (var sc in scenarios)
-        {
-            string scDir = System.IO.Path.Combine(solutionDir, "docs", "dashboard", "design_lab", "testing", sc);
-            Assert.True(System.IO.Directory.Exists(scDir), $"Scenario testing directory must exist: {scDir}");
-            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(scDir, "README.md")), $"README.md missing in {sc}");
-        }
     }
 
     [Fact]
@@ -1790,12 +1701,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
         Assert.Contains("Runic Anvil Inscription", matrix);
         Assert.Contains("Spore Bioluminescence", matrix);
-
-        foreach (var sc in new[] { "36_spore_bioluminescence", "37_runic_anvil_smithing" })
-        {
-            string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", sc);
-            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), sc + " README missing");
-        }
     }
 
     [Fact]
@@ -1815,12 +1720,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
         Assert.Contains("Minecart Track Switching", matrix);
         Assert.Contains("Granular Debris Flow", matrix);
-
-        foreach (var sc in new[] { "38_minecart_track_switching", "38_granular_debris_and_talus_avalanche" })
-        {
-            string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", sc);
-            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), sc + " README missing");
-        }
     }
 
     [Fact]
@@ -1836,9 +1735,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
 
         string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
         Assert.Contains("Dwarven Mechanical Gear Assemblies", matrix);
-
-        string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "39_dwarven_gear_assemblies");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), "39_dwarven_gear_assemblies README missing");
     }
 
     [Fact]
@@ -1874,9 +1770,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
         Assert.Contains("Granular Debris Flow", matrix);
         Assert.Contains("42_granular_talus_avalanche", matrix);
-
-        string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "42_granular_talus_avalanche");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), "42_granular_talus_avalanche README missing");
     }
 
     [Fact]
@@ -1895,9 +1788,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrix = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
         Assert.Contains("Thermodynamic Magma Quenching", matrix);
         Assert.Contains("37_magma_obsidian_quenching", matrix);
-
-        string d = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "37_magma_obsidian_quenching");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(d, "README.md")), "37_magma_obsidian_quenching README missing");
     }
 
     [Fact]
@@ -2066,11 +1956,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.True(System.IO.File.Exists(matrixPath), "presentation_coverage_matrix.md must exist in wiki/presentation/");
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Vertical Minecart Cable Hoist & Winch Headframe Physics", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "33_minecart_cable_hoist_and_winch_physics");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario.json")), "Scenario 33 scenario.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_minecart_cable_hoist.png")), "Scenario 33 proof screenshot must exist");
     }
 
     [Fact]
@@ -2104,11 +1989,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Dual Contouring Smooth Terrain & Cleavage", matrixContent);
         Assert.Contains("DualContourMesher.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Spec
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "44_dual_contour_smooth");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 44 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_spec.json")), "Scenario 44 scenario_spec.json must exist");
     }
 
     [Fact]
@@ -2144,12 +2024,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Structural Crack Lattice Propagation & Griffith Energy Release", matrixContent);
         Assert.Contains("StructuralCrackPropagationEngine.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "36_structural_crack_propagation");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 36 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 36 scenario_environment.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_structural_crack_propagation.png")), "Scenario 36 screenshot must exist");
     }
 
     [Fact]
@@ -2185,12 +2059,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("High-Speed Minecart Rail Network & Centrifugal Flanges", matrixContent);
         Assert.Contains("MinecartRailPhysicsEngine.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "17_minecart_rail_network");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 17 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 17 scenario_environment.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 17 screenshot must exist");
     }
 
     [Fact]
@@ -2228,12 +2096,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Procedural Interiors & Cantilever Mining Safety", matrixContent);
         Assert.Contains("CantileverMiningSafetyEvaluator.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "23_procedural_interiors_and_granular_displacement");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 23 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 23 scenario_environment.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 23 screenshot must exist");
     }
 
     [Fact]
@@ -2270,12 +2132,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Procedural Vertebral Kinematics & Analytical Leg IK", matrixContent);
         Assert.Contains("VertebralSpineKinematicEngine.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "25_procedural_vertebral_kinematics_and_ragdoll");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 25 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 25 scenario_environment.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 25 screenshot must exist");
     }
 
     [Fact]
@@ -2313,12 +2169,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Multi-Level Vertical Shaft Navigation & Portal Routing", matrixContent);
         Assert.Contains("MultiLevelShaftPortalRouter.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "31_multi_level_vertical_shaft_portal_navigation");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 31 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 31 scenario_environment.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 31 screenshot must exist");
     }
 
     [Fact]
@@ -2352,12 +2202,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string matrixContent = System.IO.File.ReadAllText(matrixPath);
         Assert.Contains("Thermal Thermodynamics & Fourier Conduction", matrixContent);
         Assert.Contains("ThermalThermodynamicsEngine.cs", matrixContent);
-
-        // 4. Verify Testing Dossier & Proof
-        string dossierDir = System.IO.Path.Combine(dir, "docs", "dashboard", "design_lab", "testing", "12_thermal_thermodynamics");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "README.md")), "Scenario 12 README.md must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "scenario_environment.json")), "Scenario 12 scenario_environment.json must exist");
-        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dossierDir, "screenshot_automated_proof.png")), "Scenario 12 screenshot must exist");
     }
 
     [Fact]

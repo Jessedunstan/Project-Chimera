@@ -1,8 +1,0 @@
-{
-  "scenarioId": "43_magic_slider_spellcrafting",
-  "ambientTemperatureK": 293.15,
-  "ambientRelativeHumidity": 0.75,
-  "ambientAtmosphericPressureKpa": 101.325,
-  "targetSubstrates": ["RockGranite", "RockBasalt", "RockObsidian", "FluidWater", "FluidMagma", "SoilSilt"],
-  "testbedSpawn": { "x": 472.0, "y": 61.0, "z": -343.0 }
-}

@@ -37,13 +37,13 @@ Write-Host "=================================================================" -
 function Get-FileLaneOwner([string]$relPath) {
     $p = $relPath.Replace("\", "/").TrimStart("./")
     
-    if ($p -like "src/Staging/*" -or $p -like "docs/dashboard/design_lab/testing/*") {
-        return "2 - DESIGN LAB & R&D"
+    if ($p -like "src/Staging/*" -or $p -like "TESTS/*") {
+        return "2 - TEST SEED & R&D"
     }
     if ($p -like "src/Chimera.Core/*" -or $p -like "src/Chimera.Presentation.Godot/*" -or $p -eq "docs/MASTER_PLAN_SYNC.json") {
         return "1 - COMMANDER"
     }
-    if ($p -like "wiki/*" -or $p -like "scripts/*" -or $p -like ".agents/skills/*" -or $p -eq "AGENTS.md" -or ($p -like "docs/*" -and $p -notlike "docs/dashboard/design_lab/testing/*")) {
+    if ($p -like "wiki/*" -or $p -like "scripts/*" -or $p -like ".agents/skills/*" -or $p -eq "AGENTS.md" -or $p -like "docs/*") {
         return "3 - SKILL UP & WATCHDOG"
     }
     if ($p -like "src/Chimera.Tests/*") {
