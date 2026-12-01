@@ -154,6 +154,7 @@ public partial class MainWorld : Node3D
     private Button? _pauseCameraModeBtn;
     private volatile bool _isPaused;
     private bool _autoCaptureFowProof;
+    private bool _autoCaptureMicroVoxelProof;
     private bool _autoCaptureHorizonProof;
     private bool _autoCaptureMinimapProof;
     private bool _autoCaptureHotbarProof;
@@ -358,6 +359,7 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureCloudProof;
     private bool _autoCaptureSimBotProof;
     private bool _autoCaptureLandscapeProof;
+    private bool _autoCaptureDetonateProof;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -392,7 +394,9 @@ public partial class MainWorld : Node3D
 
     private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false);
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
-    private volatile string _lastMiningFeedback = "Ready (Pickaxe | [G] Detonate Barn Blast | [Shift+G] Reset Barn)";
+    private volatile string _lastMiningFeedback = "Ready (Pickaxe: 12.5cm Micro-Voxel Carving | [T] /detonate | /barn)";
+    private readonly CopyOnWriteMicroBrickPool _microBrickPool = new();
+    private readonly MicroVoxelBrick8x8x8[] _detachedIslandScratch = new MicroVoxelBrick8x8x8[4];
     private readonly DetonateStructuralJointEngine _detonateEngine = new();
     private DetonateDestructionPresenter? _detonatePresenter;
     private System.Numerics.Vector3 _showcaseBarnOrigin;
@@ -1587,6 +1591,15 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Priority A Fog of War & Anti-Cheat Z-Slice proof capture active!");
                 break;
             }
+            if (arg == "--capture-microvoxel-proof")
+            {
+                _autoCaptureMicroVoxelProof = true;
+                _autoCaptureFrameCountdown = 75;
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[MainWorld] Automated Micro-Voxel Real Destruction & Detonate proof capture active!");
+                break;
+            }
             if (arg == "--capture-horizon-proof")
             {
                 _autoCaptureHorizonProof = true;
@@ -1883,6 +1896,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated Landscape & Crisp Buildings proof capture active!");
+                break;
+            }
+            if (arg == "--capture-detonate-proof")
+            {
+                _autoCaptureDetonateProof = true;
+                _autoCaptureFrameCountdown = 45;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Detonate x Teardown Micro-Voxel Blast proof capture active!");
                 break;
             }
             if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
@@ -3365,31 +3388,7 @@ public partial class MainWorld : Node3D
                     GD.Print($"[Chimera.Weather] User toggled atmospheric precipitation to {w.Precipitation}.");
                 }
             }
-            else if (hotbarKey.Keycode == Key.G) // Detonate x Teardown Hybrid Blast ([G] Detonate, [Shift+G] Reset Barn)
-            {
-                if (hotbarKey.ShiftPressed && _cameraController != null)
-                {
-                    var hp = _cameraController.HeroPosition;
-                    int bx = (int)MathF.Floor(hp.X) + 7;
-                    int bz = (int)MathF.Floor(hp.Z);
-                    int by = _stratigraphy.GetSurfaceElevation(bx, bz) + 1;
-                    _showcaseBarnOrigin = new System.Numerics.Vector3(bx, by, bz);
-                    _detonateEngine.Clear();
-                    _detonateEngine.SetGroundPlaneY(by);
-                    _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
-                    _lastMiningFeedback = $"Detonate Showcase Barn respawned at ({bx}, {by}, {bz})! Press [G] to Detonate.";
-                    GD.Print($"[Chimera.Detonate] Respawned Showcase Barn at {_showcaseBarnOrigin}.");
-                }
-                else
-                {
-                    // Place high-explosive blast just behind the hinged barn doors to rip them off cleanly!
-                    var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
-                    int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
-                    _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
-                    _lastMiningFeedback = $"DETONATE BLAST! Joints snapped: {broken} (Total: {_detonateEngine.BrokenJointCount}) | 12.5cm Voxels carved: {_detonateEngine.TotalMicroVoxelsCarved}";
-                    GD.Print($"[Chimera.Detonate] Blast at {blastCenter}: snapped {broken} joints, carved {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels.");
-                }
-            }
+            // Note: Law VIII — arbitrary debug hotkeys (like [G]) are banned; Detonate/Barn commands live strictly in [T] Command Chat (/detonate, /barn).
         }
 
         // 0. Mouse motion during multi-block box drag in Commander Orbit (Game Mash main.ts line 2981)
@@ -4558,6 +4557,12 @@ public partial class MainWorld : Node3D
                         {
                             _needsRemesh = true;
                             _accumulatedMiningDamage.Remove(key);
+                            _microBrickPool.RemoveBrick(edit.X, edit.Y, edit.Z);
+                            _detonateEngine.EmitTerrainMicroDebris(
+                                new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f),
+                                new System.Numerics.Vector3(0f, 1.8f, 0f),
+                                minedMaterial,
+                                16);
                             bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                             bool breachedFluid = breachedHydrology || breachedLocal;
@@ -4630,6 +4635,49 @@ public partial class MainWorld : Node3D
                             else
                             {
                                 _accumulatedMiningDamage[key] = priorDamage + outcome.DamageDealt;
+                                // Physical 12.5cm Micro-Voxel Carving (Teardown x Detonate Hybrid): carve CoW 8x8x8 brick, split islands, emit debris
+                                float carveRadius = Math.Clamp(0.18f + outcome.ExcavationProgress * 0.24f, 0.18f, 0.44f);
+                                _microBrickPool.CarveAtWorldHit(
+                                    edit.X, edit.Y, edit.Z,
+                                    localHitMeters: new System.Numerics.Vector3(0.5f, 0.55f, 0.5f),
+                                    strikeDirection: System.Numerics.Vector3.UnitY,
+                                    radiusMeters: carveRadius,
+                                    material: minedMaterial,
+                                    outDetachedIslands: _detachedIslandScratch.AsSpan(),
+                                    out int carvedMicroVoxels,
+                                    out int detachedCount,
+                                    out _);
+
+                                var worldCellCenter = new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f);
+                                if (carvedMicroVoxels > 0)
+                                {
+                                    _detonateEngine.EmitTerrainMicroDebris(
+                                        worldCellCenter,
+                                        new System.Numerics.Vector3(0f, 1.4f, 0f),
+                                        minedMaterial,
+                                        Math.Clamp(carvedMicroVoxels / 2, 4, 18));
+                                }
+                                for (int isl = 0; isl < detachedCount; isl++)
+                                {
+                                    int islandPop = _detachedIslandScratch[isl].PopCount();
+                                    if (islandPop >= 13)
+                                    {
+                                        _detonateEngine.SpawnDetachedMicroIslandBody(
+                                            worldCellCenter,
+                                            in _detachedIslandScratch[isl],
+                                            new System.Numerics.Vector3((isl - 0.5f) * 1.1f, 1.8f, 0.6f),
+                                            minedMaterial);
+                                    }
+                                    else if (islandPop > 0)
+                                    {
+                                        _detonateEngine.EmitTerrainMicroDebris(
+                                            worldCellCenter,
+                                            new System.Numerics.Vector3(0f, 1.6f, 0f),
+                                            minedMaterial,
+                                            islandPop);
+                                    }
+                                }
+
                                 TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
                                 EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
                                 if (deltaSharpness > 0.0001f)
@@ -5589,8 +5637,9 @@ public partial class MainWorld : Node3D
             _beaconManager.UpdateBeacons(_cameraController.HeroPosition, (float)delta);
         }
 
-        // Sync Hybrid Detonate x Teardown Presenter (read-only Model-View bridge)
+        // Sync Hybrid Detonate x Teardown Presenter + CoW Damaged Terrain Bricks (read-only Model-View bridge)
         _detonatePresenter?.SyncFromEngine(_detonateEngine);
+        _detonatePresenter?.SyncDamagedTerrainBricks(_microBrickPool);
 
         // Dynamic Horizon Distance Fog & Diluvian Storm Atmospheric Density
         if (_worldEnvironment?.Environment != null)
@@ -6394,6 +6443,11 @@ public partial class MainWorld : Node3D
             ProcessMainWorldFowProofCapture();
         }
 
+        if (_autoCaptureMicroVoxelProof)
+        {
+            ProcessMicroVoxelProofCapture();
+        }
+
         if (_autoCaptureHorizonProof)
         {
             ProcessMainWorldHorizonProofCapture();
@@ -6546,6 +6600,10 @@ public partial class MainWorld : Node3D
         if (_autoCaptureLandscapeProof)
         {
             ProcessMainWorldLandscapeProofCapture();
+        }
+        if (_autoCaptureDetonateProof)
+        {
+            ProcessMainWorldDetonateProofCapture();
         }
 
         if (_autoCaptureSlurryProof)
@@ -8482,6 +8540,56 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void ProcessMainWorldDetonateProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_cameraController != null)
+        {
+            _cameraController.SetProcess(false);
+            _cameraController.SetPhysicsProcess(false);
+        }
+
+        if (_autoCaptureFrameCountdown == 30)
+        {
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+            var barnPos = new Vector3(_showcaseBarnOrigin.X, _showcaseBarnOrigin.Y, _showcaseBarnOrigin.Z);
+            var camPos = barnPos + new Vector3(7.5f, 4.5f, 8.5f);
+            var target = barnPos + new Vector3(0.0f, 1.8f, 0.5f);
+            _cameraController?.SetExplicitCameraView(camPos, target);
+
+            // Trigger authentic Detonate x Teardown blast shockwave
+            var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
+            int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+            _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
+            GD.Print($"[MainWorld] Detonate Proof Blast triggered: {broken} joints snapped, {_detonateEngine.TotalMicroVoxelsCarved} 12.5cm voxels carved.");
+        }
+        else if (_autoCaptureFrameCountdown == 12)
+        {
+            try
+            {
+                var img = GetViewport()?.GetTexture()?.GetImage();
+                if (img != null && !img.IsEmpty())
+                {
+                    string globalRes = ProjectSettings.GlobalizePath("res://");
+                    string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../TESTS/proofs/detonate_destruction"));
+                    if (!System.IO.Directory.Exists(targetDir)) System.IO.Directory.CreateDirectory(targetDir);
+                    string targetFile = System.IO.Path.Combine(targetDir, "screenshot_detonate_blast.png");
+                    img.SavePng(targetFile);
+                    GD.Print($"[MainWorld] Saved Detonate x Teardown blast proof screenshot: {targetFile}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[MainWorld] Detonate proof capture error: {ex.Message}");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Detonate x Teardown blast proof capture complete. Quitting.");
+        }
+    }
+
     private void SpawnLiveSimBotSquad(int count)
     {
         for (int i = 0; i < count; i++)
@@ -9267,6 +9375,68 @@ public partial class MainWorld : Node3D
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Living History screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessMicroVoxelProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 45 && _cameraController != null)
+        {
+            // Orbit-frame the Showcase Barn + foreground carved 12.5cm CoW terrain brick
+            var barnPos = new Vector3(_showcaseBarnOrigin.X, _showcaseBarnOrigin.Y + 1.8f, _showcaseBarnOrigin.Z);
+            _cameraController.SetCommanderOrbitView(barnPos, distance: 11.5f);
+
+            // Carve an authentic 12.5cm CoW micro-voxel block right in front of the barn
+            int cx = (int)MathF.Floor(_showcaseBarnOrigin.X);
+            int cy = (int)MathF.Floor(_showcaseBarnOrigin.Y);
+            int cz = (int)MathF.Floor(_showcaseBarnOrigin.Z) + 3;
+            _microBrickPool.CarveAtWorldHit(
+                cx, cy, cz,
+                new System.Numerics.Vector3(0.5f, 0.65f, 0.5f),
+                System.Numerics.Vector3.UnitY,
+                0.36f,
+                MaterialId.RockGranite,
+                _detachedIslandScratch.AsSpan(),
+                out int carved,
+                out _,
+                out _);
+            _detonateEngine.EmitTerrainMicroDebris(
+                new System.Numerics.Vector3(cx + 0.5f, cy + 0.65f, cz + 0.5f),
+                new System.Numerics.Vector3(0f, 2.0f, 0.6f),
+                MaterialId.RockGranite,
+                Math.Max(12, carved / 2));
+
+            // Trigger Detonate blast behind hinged barn doors so ripped doors + 12.5cm debris are mid-flight
+            var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
+            _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+            _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
+        }
+        else if (_autoCaptureFrameCountdown == 22)
+        {
+            try
+            {
+                var vp = GetViewport();
+                var img = vp?.GetTexture()?.GetImage();
+                if (img != null && !img.IsEmpty())
+                {
+                    string globalRes = ProjectSettings.GlobalizePath("res://");
+                    string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../TESTS/proofs"));
+                    System.IO.Directory.CreateDirectory(targetDir);
+                    string targetFile = System.IO.Path.Combine(targetDir, "microvoxel_destruction_proof.png");
+                    img.SavePng(targetFile);
+                    GD.Print($"[MainWorld] Saved Forward+ Vulkan micro-voxel destruction proof: {targetFile}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[MainWorld] Micro-voxel proof capture failed: {ex.Message}");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated micro-voxel destruction capture complete. Quitting.");
         }
     }
 
@@ -10887,8 +11057,41 @@ public partial class MainWorld : Node3D
             case "fracture":
             case "/microfracture":
             case "microfracture":
-                _commandChat?.AddLogMessage($"[color=#ffab91]⛏️ Voxel Fracture & Progressive Damage:[/color] Version: {VoxelFractureContracts.ModuleVersion} | Granite Wave Speed: {VoxelMiningCrackMath.CalculateAcousticSpeedMs(MaterialId.RockGranite):F0} m/s | 10-Stage Crack Overlay (0-Byte GC).");
-                TriggerAlertBanner($"⛏️ Voxel Fracture: c={VoxelMiningCrackMath.CalculateAcousticSpeedMs(MaterialId.RockGranite):F0}m/s", 3.0f, new Color(0.9f, 0.6f, 0.4f));
+                _commandChat?.AddLogMessage($"[color=#ffab91]⛏️ Voxel Fracture & 12.5cm Micro-Voxel Destruction:[/color] Version: {VoxelFractureContracts.ModuleVersion} | Active CoW Bricks: {_microBrickPool.ActiveBrickCount} | Carved 12.5cm Voxels: {_detonateEngine.TotalMicroVoxelsCarved} | Active Debris: {_detonateEngine.ActiveDebrisCount} (0-Byte GC).");
+                TriggerAlertBanner($"⛏️ Micro-Voxel Destruction: {_microBrickPool.ActiveBrickCount} CoW bricks | {_detonateEngine.TotalMicroVoxelsCarved} carved", 3.0f, new Color(0.9f, 0.6f, 0.4f));
+                break;
+
+            case "/detonate":
+            case "detonate":
+            case "/blast":
+                {
+                    var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
+                    int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+                    _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
+                    _lastMiningFeedback = $"DETONATE BLAST! Joints snapped: {broken} (Total: {_detonateEngine.BrokenJointCount}) | 12.5cm Voxels carved: {_detonateEngine.TotalMicroVoxelsCarved}";
+                    _commandChat?.AddLogMessage($"[color=#ff7043]💥 Detonate x Teardown Blast:[/color] Snapped {broken} joints (total {_detonateEngine.BrokenJointCount}) | Carved {_detonateEngine.TotalMicroVoxelsCarved} 12.5cm micro-voxels.");
+                    TriggerAlertBanner($"💥 DETONATE! {broken} joints snapped | {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels carved", 3.0f, new Color(1.0f, 0.55f, 0.2f));
+                    GD.Print($"[Chimera.Detonate] Blast at {blastCenter}: snapped {broken} joints, carved {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels.");
+                }
+                break;
+
+            case "/barn":
+            case "barn":
+            case "/resetbarn":
+                if (_cameraController != null)
+                {
+                    var hp = _cameraController.HeroPosition;
+                    int bx = (int)MathF.Floor(hp.X) + 7;
+                    int bz = (int)MathF.Floor(hp.Z);
+                    int by = _stratigraphy.GetSurfaceElevation(bx, bz) + 1;
+                    _showcaseBarnOrigin = new System.Numerics.Vector3(bx, by, bz);
+                    _detonateEngine.Clear();
+                    _detonateEngine.SetGroundPlaneY(by);
+                    _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
+                    _lastMiningFeedback = $"Detonate Showcase Barn respawned at ({bx}, {by}, {bz})! Run /detonate in [T] Chat.";
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]🏚️ Detonate Showcase Barn:[/color] Respawned at ({bx}, {by}, {bz}). Use [color=#ffab91]/detonate[/color] to trigger blast shockwave.");
+                    GD.Print($"[Chimera.Detonate] Respawned Showcase Barn at {_showcaseBarnOrigin}.");
+                }
                 break;
 
             case "/music":
