@@ -40,7 +40,9 @@ using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Core.WorldGen.CavernBiomes;
 using Chimera.Core.WorldGen.MacroGeometry;
+using Chimera.Core.Logistics;
 using Chimera.Core.Director;
 using Chimera.Narrative;
 using Chimera.Voice;
@@ -345,6 +347,9 @@ public partial class MainWorld : Node3D
     private ParticleProcessMaterial? _weatherParticleMaterial;
     private AtmosphericWeatherEngine _orographicWeatherEngine = new(16, 8, 16);
     private VolumetricCloudRenderer? _cloudRenderer;
+    private CavernBiomeTensorEngine _cavernBiomeTensor = null!;
+    private CavernBiomeBlendSample _currentCavernBiomeBlend;
+    private ColonistLogisticsEngine _colonistLogistics = null!;
     private bool _autoCaptureWeatherProof;
     private bool _autoCaptureCloudProof;
 
@@ -381,7 +386,10 @@ public partial class MainWorld : Node3D
 
     private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false);
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
-    private volatile string _lastMiningFeedback = "Ready (Universal Kinetic Striker: Pickaxe 1.8kg @ 14m/s)";
+    private volatile string _lastMiningFeedback = "Ready (Pickaxe | [G] Detonate Barn Blast | [Shift+G] Reset Barn)";
+    private readonly DetonateStructuralJointEngine _detonateEngine = new();
+    private DetonateDestructionPresenter? _detonatePresenter;
+    private System.Numerics.Vector3 _showcaseBarnOrigin;
     private int _activeHotbarSlot = 1;
 
     // Continuous Holding-to-Mine & Tactile Crack Cadence State
@@ -734,6 +742,18 @@ public partial class MainWorld : Node3D
         int shelterY = _stratigraphy.GetSurfaceElevation(shelterX, shelterZ);
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         RefreshDynamicScenarioAnchorsAndBeacons();
+
+        // 2.0b Hybrid Detonate x Teardown Showcase Barn right next to spawn shelter (Press [G] to Detonate, [Shift+G] to Reset)
+        int barnX = playerBaseX - 7;
+        int barnZ = playerBaseZ + 5;
+        int barnY = _stratigraphy.GetSurfaceElevation(barnX, barnZ) + 1;
+        _showcaseBarnOrigin = new System.Numerics.Vector3(barnX, barnY, barnZ);
+        _detonateEngine.SetGroundPlaneY(barnY);
+        _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
+        _detonatePresenter = new DetonateDestructionPresenter();
+        AddChild(_detonatePresenter);
+        _detonatePresenter.SyncFromEngine(_detonateEngine);
+
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
 
         // 2a. Physical Colony Storage Crate & Hero Expedition Backpack (Law I, IV, VIII, IX & X)
@@ -1248,6 +1268,18 @@ public partial class MainWorld : Node3D
 
         _cloudRenderer = new VolumetricCloudRenderer();
         AddChild(_cloudRenderer);
+
+        // Phase 10 Pillar II & III: Multi-Biome Cavern Gaussian Tensor & 256-Colonist DF Logistics Engine
+        _cavernBiomeTensor = new CavernBiomeTensorEngine(_config.Seed);
+        _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256)
+        {
+            DiningStockpilePos = new SVector3(_shelterCenterPos.X - 4f, _shelterCenterPos.Y, _shelterCenterPos.Z - 4f),
+            WellWaterPos = new SVector3(_shelterCenterPos.X + 4f, _shelterCenterPos.Y, _shelterCenterPos.Z - 6f),
+            DormitoryPos = new SVector3(_shelterCenterPos.X - 8f, _shelterCenterPos.Y, _shelterCenterPos.Z + 6f),
+            WorkshopPos = new SVector3(_shelterCenterPos.X + 12f, _shelterCenterPos.Y, _shelterCenterPos.Z + 2f),
+            TavernPos = new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z + 10f),
+            OreStockpilePos = new SVector3(_shelterCenterPos.X + 18f, _shelterCenterPos.Y, _shelterCenterPos.Z - 4f)
+        };
 
         // 3. Initialize Authoritative Hero Kinematics & DoubleBufferedSnapshot
         _heroKinematicBody = new KinematicBodyState(
@@ -3297,6 +3329,31 @@ public partial class MainWorld : Node3D
                     w.PrecipitationIntensity = w.Precipitation == DfPrecipitationType.None ? 0.0f : 0.85f;
                     _lastMiningFeedback = $"Atmospheric Weather toggled: {w.Precipitation} [60Hz Core Simulation]";
                     GD.Print($"[Chimera.Weather] User toggled atmospheric precipitation to {w.Precipitation}.");
+                }
+            }
+            else if (hotbarKey.Keycode == Key.G) // Detonate x Teardown Hybrid Blast ([G] Detonate, [Shift+G] Reset Barn)
+            {
+                if (hotbarKey.ShiftPressed && _cameraController != null)
+                {
+                    var hp = _cameraController.HeroPosition;
+                    int bx = (int)MathF.Floor(hp.X) + 7;
+                    int bz = (int)MathF.Floor(hp.Z);
+                    int by = _stratigraphy.GetSurfaceElevation(bx, bz) + 1;
+                    _showcaseBarnOrigin = new System.Numerics.Vector3(bx, by, bz);
+                    _detonateEngine.Clear();
+                    _detonateEngine.SetGroundPlaneY(by);
+                    _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
+                    _lastMiningFeedback = $"Detonate Showcase Barn respawned at ({bx}, {by}, {bz})! Press [G] to Detonate.";
+                    GD.Print($"[Chimera.Detonate] Respawned Showcase Barn at {_showcaseBarnOrigin}.");
+                }
+                else
+                {
+                    // Place high-explosive blast just behind the hinged barn doors to rip them off cleanly!
+                    var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
+                    int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+                    _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
+                    _lastMiningFeedback = $"DETONATE BLAST! Joints snapped: {broken} (Total: {_detonateEngine.BrokenJointCount}) | 12.5cm Voxels carved: {_detonateEngine.TotalMicroVoxelsCarved}";
+                    GD.Print($"[Chimera.Detonate] Blast at {blastCenter}: snapped {broken} joints, carved {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels.");
                 }
             }
         }
@@ -5444,6 +5501,18 @@ public partial class MainWorld : Node3D
             {
                 _orographicWeatherEngine.StepSimulation();
             }
+
+            if (_cavernBiomeTensor != null)
+            {
+                _currentCavernBiomeBlend = _cavernBiomeTensor.SampleBiomeBlend(heroX, heroY, heroZ);
+            }
+
+            if (_colonistLogistics != null)
+            {
+                _colonistLogistics.StepMicroTick(_currentSimMicroTick);
+            }
+
+            _detonateEngine.StepMicroTick(_currentSimMicroTick);
         }
     }
 
@@ -5474,6 +5543,9 @@ public partial class MainWorld : Node3D
             _beaconManager.UpdateBeacons(_cameraController.HeroPosition, (float)delta);
         }
 
+        // Sync Hybrid Detonate x Teardown Presenter (read-only Model-View bridge)
+        _detonatePresenter?.SyncFromEngine(_detonateEngine);
+
         // Dynamic Horizon Distance Fog & Diluvian Storm Atmospheric Density
         if (_worldEnvironment?.Environment != null)
         {
@@ -5485,16 +5557,22 @@ public partial class MainWorld : Node3D
 
             if (isHeroUnderground)
             {
-                // Subterranean Cavern Atmosphere: Pitch black darkness, zero sky leaking, dense dark cavern depth
+                // Subterranean Cavern Atmosphere: Continuous Gaussian Multi-Biome chromatic tinting (Phase 10 Pillar II)
+                var bw = _currentCavernBiomeBlend.Weights;
+                float rTint = bw.UpperSilt * 0.025f + bw.AbyssalFungi * 0.015f + bw.CrystallineGeode * 0.018f + bw.HydrothermalMagma * 0.14f;
+                float gTint = bw.UpperSilt * 0.022f + bw.AbyssalFungi * 0.042f + bw.CrystallineGeode * 0.028f + bw.HydrothermalMagma * 0.035f;
+                float bTint = bw.UpperSilt * 0.018f + bw.AbyssalFungi * 0.055f + bw.CrystallineGeode * 0.062f + bw.HydrothermalMagma * 0.012f;
+
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Color;
-                _worldEnvironment.Environment.BackgroundColor = new Color(0.005f, 0.008f, 0.012f, 1.0f);
-                _worldEnvironment.Environment.AmbientLightColor = new Color(0.02f, 0.025f, 0.035f, 1.0f);
-                _worldEnvironment.Environment.AmbientLightEnergy = 0.35f;
+                _worldEnvironment.Environment.BackgroundColor = new Color(rTint * 0.35f, gTint * 0.35f, bTint * 0.35f, 1.0f);
+                _worldEnvironment.Environment.AmbientLightColor = new Color(rTint, gTint, bTint, 1.0f);
+                _worldEnvironment.Environment.AmbientLightEnergy = 0.38f + bw.HydrothermalMagma * 0.25f;
                 _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(0.01f, 0.015f, 0.025f);
-                _worldEnvironment.Environment.FogDensity = 0.012f;
+                _worldEnvironment.Environment.FogLightColor = new Color(rTint * 0.65f, gTint * 0.65f, bTint * 0.65f);
+                _worldEnvironment.Environment.FogDensity = 0.012f + _currentCavernBiomeBlend.SporeDensity01 * 0.008f;
                 _worldEnvironment.Environment.FogSkyAffect = 0.0f;
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = false;
+                if (_cloudRenderer != null) _cloudRenderer.Visible = false;
                 if (_sunLight != null) _sunLight.Visible = false;
                 if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = false;
             }
@@ -5503,6 +5581,7 @@ public partial class MainWorld : Node3D
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
                 _worldEnvironment.Environment.AmbientLightEnergy = 1.0f;
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
+                if (_cloudRenderer != null) _cloudRenderer.Visible = true;
                 if (_sunLight != null) _sunLight.Visible = true;
                 if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = true;
 
@@ -6133,6 +6212,8 @@ public partial class MainWorld : Node3D
                 $"Binaural Raytrace Acoustics: Gain L/R: [{_shelterBinauralAcoustics.LeftEarGain:F2} / {_shelterBinauralAcoustics.RightEarGain:F2}] | ITD: {_shelterBinauralAcoustics.InterauralDelayMs:F2}ms | Azimuth: {_shelterBinauralAcoustics.DominantAzimuthDeg:F0}° | Rays: {_shelterBinauralAcoustics.ReflectionRayCount} | Diffuse: {_shelterBinauralAcoustics.DiffuseEnergyRatio * 100f:F0}%\n" +
                 $"SIMD Greedy Mesher: Quads: {_simdMesherStats.MergedQuadCount} / {_simdMesherStats.RawFaceCount} raw ({_simdMesherStats.ReductionRatioPercent:F1}% face reduction) | 0-Alloc Bitboard\n" +
                 $"Micro-Seismic Acoustics: Ticks: {_microSeismicEngine.SimulationTicks} (60Hz) | Canary Panic: {_microSeismicEngine.CanaryPanicSlider * 100f:F1}% (Alarm: {(_microSeismicEngine.CanaryAlarmActive ? "ACTIVE" : "CALM")}) | Runic Resonator: Risk {_microSeismicEngine.GetSensor(0).WarningRiskSlider * 100f:F0}% (Glow: {_microSeismicEngine.GetSensor(0).RunicGlowByte})\n" +
+                $"Phase 10 Cavern Tensor: {_currentCavernBiomeBlend.Weights.DominantBiomeName} | Temp: {_currentCavernBiomeBlend.AmbientTemperatureK - 273.15f:F1}°C | Spore: {_currentCavernBiomeBlend.SporeDensity01 * 100f:F0}% | Reverb: {_currentCavernBiomeBlend.AcousticReverbScale:F2}x | Steam: {_currentCavernBiomeBlend.HydrothermalSteamFlux:F2}\n" +
+                $"Phase 10 Colonist Logistics: {_colonistLogistics?.ColonistCount ?? 0} Active | Reserved Bins: {_colonistLogistics?.StockpilePool.CountReserved() ?? 0}/{_colonistLogistics?.StockpilePool.Capacity ?? 0} | Lead: {(_colonistLogistics != null ? _colonistLogistics.GetColonist(0).ActiveAction.ToString() : "Idle")} ({(_colonistLogistics != null ? _colonistLogistics.GetColonist(0).EffectiveWalkSpeedMps : 0f):F2} m/s) | 32B 0-Alloc\n" +
                 $"Subterranean Portals & Grammars: Portals: {_chunkPortalGraph.PortalCount} | Max Cantilever Span: 32m (DF Physics) | 0-Alloc Navigation\n" +
                 $"Procedural Kinematics: Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | Grounded: {_heroSpineBalance.IsGrounded} | Leg IK Reachable: {_heroLegIkResult.IsReachable} (Bend: {_heroLegIkResult.BendAngleRad * 180f / MathF.PI:F0}°) | 0-Alloc Analytical IK\n" +
                 $"Vertical Shaft Transit: Shafts: {_verticalShaftRouter.ShaftCount} | Modality: Ladder | Transit Time: {_shelterShaftTransit.DurationSeconds:F1}s | Energy: {_shelterShaftTransit.EnergyCostJoules:F0} J | 0-Alloc Transit\n" +
@@ -10212,6 +10293,24 @@ public partial class MainWorld : Node3D
                 else
                 {
                     _commandChat?.AddLogMessage($"[color=#ffeb3b]Current Topic:[/color] {_currentDialogueTopic}. Available: /topic greeting | rumors | aid | trade | dogma | flirt | insult | praise");
+                }
+                break;
+
+            case "/logistics":
+            case "logistics":
+                if (_colonistLogistics != null)
+                {
+                    ref var lead = ref _colonistLogistics.GetColonist(0);
+                    _commandChat?.AddLogMessage($"[color=#00e676]📦 DF Colonist Logistics (256 Active):[/color] Reserved Bins: {_colonistLogistics.StockpilePool.CountReserved()}/{_colonistLogistics.StockpilePool.Capacity} | Lead Action: {lead.ActiveAction} | Speed: {lead.EffectiveWalkSpeedMps:F2} m/s | Carry: {lead.Payload.CarriedMassKg:F1}kg");
+                }
+                break;
+
+            case "/cavern":
+            case "/cavern-biome":
+                if (_cavernBiomeTensor != null)
+                {
+                    var b = _currentCavernBiomeBlend;
+                    _commandChat?.AddLogMessage($"[color=#80d8ff]🪨 Gaussian Cavern Tensor:[/color] {b.Weights.DominantBiomeName} [Silt:{b.Weights.UpperSilt:P0} Fungi:{b.Weights.AbyssalFungi:P0} Geode:{b.Weights.CrystallineGeode:P0} Magma:{b.Weights.HydrothermalMagma:P0}] | Temp: {b.AmbientTemperatureK - 273.15f:F1}°C");
                 }
                 break;
 
