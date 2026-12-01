@@ -228,4 +228,25 @@ public sealed class EcosystemSimulation : ISimulationTickable, ISliderModifiable
         }
         return total;
     }
+
+    /// <summary>
+    /// Recipe 5 SIMD Vectorization bridge: batch-evaluates territory scent exponential decay
+    /// and 3D intrusion distances across preallocated unmanaged SoA buffers with 0-byte GC allocation.
+    /// </summary>
+    public static void StepBatchTerritoriesSimd(
+        ReadOnlySpan<float> anchorX,
+        ReadOnlySpan<float> anchorY,
+        ReadOnlySpan<float> anchorZ,
+        ReadOnlySpan<float> decayRates,
+        Span<float> scentStrengths,
+        Span<float> outDistSq,
+        float intruderX,
+        float intruderY,
+        float intruderZ,
+        float dt)
+    {
+        SimdEcosystemKernels.EvaluateTerritoryScentAndIntrusionSimd(
+            anchorX, anchorY, anchorZ, decayRates, scentStrengths, outDistSq,
+            intruderX, intruderY, intruderZ, dt);
+    }
 }
