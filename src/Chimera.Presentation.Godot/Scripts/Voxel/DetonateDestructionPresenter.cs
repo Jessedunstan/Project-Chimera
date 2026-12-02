@@ -29,6 +29,8 @@ public partial class DetonateDestructionPresenter : Node3D
     private Label3D _barnBeaconLabel = null!;
     private MeshInstance3D _shockwaveSphere = null!;
     private StandardMaterial3D _shockwaveMat = null!;
+    private MeshInstance3D _tornadoFunnel = null!;
+    private float _tornadoSpinAngle;
     private float _shockwaveTimer = -1.0f;
     private int _syncedBodyCount;
     private int _syncedJointCount;
@@ -106,6 +108,54 @@ public partial class DetonateDestructionPresenter : Node3D
             Visible = false
         };
         AddChild(_shockwaveSphere);
+
+        // Translucent swirling Rankine Vortex Tornado Funnel mesh (visible while /tornado is active)
+        var funnelMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.68f, 0.72f, 0.78f, 0.34f),
+            EmissionEnabled = true,
+            Emission = new Color(0.32f, 0.38f, 0.46f),
+            EmissionEnergyMultiplier = 0.45f,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            Roughness = 0.95f
+        };
+        _tornadoFunnel = new MeshInstance3D
+        {
+            Name = "RankineTornadoFunnel",
+            Mesh = BuildRankineFunnelMesh(bottomRadius: 1.6f, topRadius: 6.2f, height: 24.0f, radialSegments: 20),
+            MaterialOverride = funnelMat,
+            Visible = false
+        };
+        AddChild(_tornadoFunnel);
+    }
+
+    private static ArrayMesh BuildRankineFunnelMesh(float bottomRadius, float topRadius, float height, int radialSegments)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float halfH = height * 0.5f;
+        for (int i = 0; i < radialSegments; i++)
+        {
+            float a0 = (i / (float)radialSegments) * Mathf.Tau;
+            float a1 = ((i + 1) / (float)radialSegments) * Mathf.Tau;
+            float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0);
+            float c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+
+            var b0 = new Vector3(c0 * bottomRadius, -halfH, s0 * bottomRadius);
+            var b1 = new Vector3(c1 * bottomRadius, -halfH, s1 * bottomRadius);
+            var t0 = new Vector3(c0 * topRadius, halfH, s0 * topRadius);
+            var t1 = new Vector3(c1 * topRadius, halfH, s1 * topRadius);
+
+            st.SetNormal(new Vector3(c0, 0.2f, s0).Normalized()); st.AddVertex(b0);
+            st.SetNormal(new Vector3(c1, 0.2f, s1).Normalized()); st.AddVertex(b1);
+            st.SetNormal(new Vector3(c1, 0.2f, s1).Normalized()); st.AddVertex(t1);
+
+            st.SetNormal(new Vector3(c0, 0.2f, s0).Normalized()); st.AddVertex(b0);
+            st.SetNormal(new Vector3(c1, 0.2f, s1).Normalized()); st.AddVertex(t1);
+            st.SetNormal(new Vector3(c0, 0.2f, s0).Normalized()); st.AddVertex(t0);
+        }
+        return st.Commit();
     }
 
     public void TriggerShockwaveVisual(Vector3 blastOrigin)
@@ -134,6 +184,11 @@ public partial class DetonateDestructionPresenter : Node3D
                 _shockwaveMat.AlbedoColor = new Color(1.0f, 0.62f, 0.18f, (1.0f - t) * 0.52f);
             }
         }
+        if (_tornadoFunnel.Visible)
+        {
+            _tornadoSpinAngle += (float)delta * 9.5f;
+            _tornadoFunnel.Rotation = new Vector3(0f, _tornadoSpinAngle, 0.06f * MathF.Sin(_tornadoSpinAngle * 0.5f));
+        }
     }
 
     public void SyncFromEngine(DetonateStructuralJointEngine engine)
@@ -147,13 +202,32 @@ public partial class DetonateDestructionPresenter : Node3D
             revisionChanged = false;
         }
 
+        // Sync live Rankine Tornado Funnel visual
+        _tornadoFunnel.Visible = engine.IsTornadoActive;
+        if (engine.IsTornadoActive)
+        {
+            _tornadoFunnel.Position = new Vector3(
+                engine.TornadoPosition.X,
+                engine.TornadoPosition.Y + 12.0f,
+                engine.TornadoPosition.Z);
+        }
+
         if (bodies.Length > 0)
         {
             ref readonly var anchor = ref bodies[0];
             _barnBeaconLabel.Position = new Vector3(anchor.Position.X + 2.0f, anchor.Position.Y + 4.4f, anchor.Position.Z);
-            _barnBeaconLabel.Text = engine.BrokenJointCount == 0
-                ? "DETONATE x TEARDOWN BARN\n[T] /detonate  |  /barn reset"
-                : $"DETONATED! Joints Snapped: {engine.BrokenJointCount} | 12.5cm Voxels: {engine.TotalMicroVoxelsCarved}\n[T] /detonate  |  /barn reset";
+            if (engine.IsTornadoActive || engine.CenterFlexSplitCount > 0 || engine.IntactPlanksDetachedCount > 0)
+            {
+                _barnBeaconLabel.Text =
+                    $"TORNADO VORTEX {(engine.IsTornadoActive ? "ACTIVE" : "DONE")} | Intact Planks Lifted: {engine.IntactPlanksDetachedCount} | Mid-Span Splits: {engine.CenterFlexSplitCount}\n" +
+                    $"Joints Snapped: {engine.BrokenJointCount} | CoW Micro-Bricks: {engine.CustomMicroDamageBodyCount} | [T] /tornado | /deck | /detonate";
+            }
+            else
+            {
+                _barnBeaconLabel.Text = engine.BrokenJointCount == 0
+                    ? "DETONATE BARN + COMMANDER PLANK DECK (1x4x40)\n[T] /detonate  |  /tornado  |  /deck  |  /barn"
+                    : $"DETONATED! Joints Snapped: {engine.BrokenJointCount} | 12.5cm Voxels: {engine.TotalMicroVoxelsCarved}\n[T] /detonate  |  /tornado  |  /deck  |  /barn";
+            }
         }
 
         for (int i = 0; i < bodies.Length; i++)
@@ -282,10 +356,17 @@ public partial class DetonateDestructionPresenter : Node3D
         {
             ref readonly var b = ref bodies[i];
             var fullSize = new Vector3(b.HalfExtents.X * 2f, b.HalfExtents.Y * 2f, b.HalfExtents.Z * 2f);
+            Color baseCol = GetMaterialColor(b.Material);
+            // Crimson Desert damp-timber visual darkening driven continuously by Moisture01
+            if (b.Moisture01 > 0.05f)
+            {
+                float darken = 1.0f - 0.42f * Math.Clamp(b.Moisture01, 0.0f, 1.0f);
+                baseCol = new Color(baseCol.R * darken, baseCol.G * darken, baseCol.B * (darken * 1.06f));
+            }
             var mi = new MeshInstance3D
             {
                 Name = $"StructuralBody_{i}",
-                Mesh = BuildMicroBrickSurfaceMesh(in b.MicroBrick, fullSize, GetMaterialColor(b.Material)),
+                Mesh = BuildMicroBrickSurfaceMesh(in b.MicroBrick, fullSize, baseCol),
                 MaterialOverride = _vertexColorMat
             };
             AddChild(mi);

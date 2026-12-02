@@ -1,8 +1,61 @@
 using System;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Voxels;
+
+/// <summary>
+/// Unmanaged 32-byte Recipe 1 Universal Hydrostatic &amp; Darcy Velocity Tensor.
+/// Replaces boolean air-pocket exclusion boxes with continuous hydrostatic equilibrium
+/// (P = rho * g * h) and Darcy porous flux (q = -(k/mu) * (gradP - rho * g)).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct DarcyFluxTensor
+{
+    public readonly Vector3 FluxVelocityMps;     // 12 bytes
+    public readonly float HydrostaticPressurePa; // 4 bytes
+    public readonly float AirBackPressurePa;     // 4 bytes
+    public readonly float NetDrivingHeadPa;      // 4 bytes
+    public readonly float PermeabilityM2;        // 4 bytes
+    public readonly float DynamicViscosityPaS;   // 4 bytes
+
+    public DarcyFluxTensor(
+        Vector3 fluxVelocityMps,
+        float hydrostaticPressurePa,
+        float airBackPressurePa,
+        float netDrivingHeadPa,
+        float permeabilityM2,
+        float dynamicViscosityPaS)
+    {
+        FluxVelocityMps = fluxVelocityMps;
+        HydrostaticPressurePa = hydrostaticPressurePa;
+        AirBackPressurePa = airBackPressurePa;
+        NetDrivingHeadPa = netDrivingHeadPa;
+        PermeabilityM2 = permeabilityM2;
+        DynamicViscosityPaS = dynamicViscosityPaS;
+    }
+
+    public bool IsBackPressureBalanced => NetDrivingHeadPa <= 1e-3f && HydrostaticPressurePa > 0f;
+}
+
+/// <summary>
+/// Unmanaged 16-byte Recipe 1 Darcy velocity &amp; hydrostatic back-pressure equilibrium sample.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4, Size = 16)]
+public readonly struct DarcyFluxSample
+{
+    public readonly Vector3 VelocityMps;             // q = -(k / mu) * (grad P - rho * g)
+    public readonly float BackPressureEquilibrium01; // 1.0 = unvented air pocket fully equilibrated (zero ingress)
+
+    public DarcyFluxSample(Vector3 velocityMps, float backPressureEquilibrium01)
+    {
+        VelocityMps = velocityMps;
+        BackPressureEquilibrium01 = backPressureEquilibrium01;
+    }
+}
 
 /// <summary>
 /// Bi-directional zero-allocation coupler between <see cref="VoxelWorld"/> and <see cref="DfSubterraneanHydrologyEngine"/>.
@@ -11,6 +64,82 @@ namespace Chimera.Core.Voxels;
 /// </summary>
 public static class SubterraneanHydrologyCoupler
 {
+    /// <summary>
+    /// Recipe 1 Universal Hydrostatic &amp; Darcy Velocity Field:
+    /// q = -(k / mu) * (grad P - rho * g) with natural hydrostatic back-pressure equilibrium in unvented
+    /// solid-roofed air pockets (zero hardcoded exclusion boxes, 0-byte steady-state GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static DarcyFluxSample EvaluateDarcyFlux(
+        DfSubterraneanHydrologyEngine hydrology,
+        int hx,
+        int hy,
+        int hz,
+        float permeabilityK = 1.0e-5f,
+        float dynamicViscosityPaS = 1.0e-3f)
+    {
+        ArgumentNullException.ThrowIfNull(hydrology);
+        if (!hydrology.InBounds(hx, hy, hz))
+        {
+            return default;
+        }
+
+        ref readonly var center = ref hydrology.GetCell(hx, hy, hz);
+        if (center.IsSolid)
+        {
+            return default;
+        }
+
+        const float WaterDensity = 1000.0f;
+        const float Gravity = 9.81f;
+        float rhoG = WaterDensity * Gravity;
+
+        // Evaluate continuous hydrostatic pressure P = rho * g * (pressureHead + depth/7) at 6 neighbors
+        float pPosX = SampleHydrostaticPressurePa(hydrology, hx + 1, hy, hz, rhoG);
+        float pNegX = SampleHydrostaticPressurePa(hydrology, hx - 1, hy, hz, rhoG);
+        float pPosY = SampleHydrostaticPressurePa(hydrology, hx, hy + 1, hz, rhoG);
+        float pNegY = SampleHydrostaticPressurePa(hydrology, hx, hy - 1, hz, rhoG);
+        float pPosZ = SampleHydrostaticPressurePa(hydrology, hx, hy, hz + 1, rhoG);
+        float pNegZ = SampleHydrostaticPressurePa(hydrology, hx, hy, hz - 1, rhoG);
+
+        // Unvented solid-roofed air pocket detection purely via local fluid/roof hydrostatic equilibrium
+        bool solidRoofAbove = !hydrology.InBounds(hx, hy + 1, hz) || hydrology.GetCell(hx, hy + 1, hz).IsSolid;
+        float backPressureEq = 0.0f;
+        if (solidRoofAbove && !center.HasFluid)
+        {
+            // Trapped air compresses to P_air = P_hydrostatic, smoothly driving net ingress flux -> 0
+            bool ventedSide =
+                (hydrology.InBounds(hx + 1, hy + 1, hz) && !hydrology.GetCell(hx + 1, hy + 1, hz).IsSolid && !hydrology.GetCell(hx + 1, hy + 1, hz).HasFluid) ||
+                (hydrology.InBounds(hx - 1, hy + 1, hz) && !hydrology.GetCell(hx - 1, hy + 1, hz).IsSolid && !hydrology.GetCell(hx - 1, hy + 1, hz).HasFluid) ||
+                (hydrology.InBounds(hx, hy + 1, hz + 1) && !hydrology.GetCell(hx, hy + 1, hz + 1).IsSolid && !hydrology.GetCell(hx, hy + 1, hz + 1).HasFluid) ||
+                (hydrology.InBounds(hx, hy + 1, hz - 1) && !hydrology.GetCell(hx, hy + 1, hz - 1).IsSolid && !hydrology.GetCell(hx, hy + 1, hz - 1).HasFluid);
+            backPressureEq = ventedSide ? 0.0f : 1.0f;
+        }
+
+        float gradX = (pPosX - pNegX) * 0.5f;
+        float gradY = (pPosY - pNegY) * 0.5f;
+        float gradZ = (pPosZ - pNegZ) * 0.5f;
+
+        // Darcy's Law: q = -(k / mu) * (grad P - rho * g), attenuated continuously by (1 - backPressureEq)
+        float mobility = (permeabilityK / MathF.Max(1e-6f, dynamicViscosityPaS)) * (1.0f - backPressureEq);
+        Vector3 flux = new(
+            -mobility * gradX,
+            -mobility * (gradY + (center.HasFluid ? rhoG : 0.0f)),
+            -mobility * gradZ);
+
+        return new DarcyFluxSample(flux, backPressureEq);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SampleHydrostaticPressurePa(DfSubterraneanHydrologyEngine hydrology, int x, int y, int z, float rhoG)
+    {
+        if (!hydrology.InBounds(x, y, z)) return 0.0f;
+        ref readonly var c = ref hydrology.GetCell(x, y, z);
+        if (c.IsSolid) return 0.0f;
+        float depthFrac = MathF.Max(c.WaterDepth, c.MagmaDepth) * (1.0f / 7.0f);
+        return rhoG * (c.PressureHead + depthFrac);
+    }
+
     /// <summary>
     /// Populates a <see cref="DfSubterraneanHydrologyEngine"/> volume from the corresponding region of <see cref="VoxelWorld"/>
     /// anchored at world coordinate (<paramref name="offsetX"/>, <paramref name="offsetY"/>, <paramref name="offsetZ"/>).
@@ -367,5 +496,84 @@ public static class SubterraneanHydrologyCoupler
     private static bool HasFluidAt(DfSubterraneanHydrologyEngine hydrology, int x, int y, int z)
     {
         return hydrology.InBounds(x, y, z) && hydrology.GetCell(x, y, z).HasFluid;
+    }
+
+    /// <summary>
+    /// Recipe 1: Evaluates continuous hydrostatic pressure (P = rho * g * h) and Darcy flux velocity
+    /// q = -(k / mu) * (gradP - rho * g) with smooth air-pocket back-pressure equilibrium.
+    /// Zero boolean exclusion boxes, zero steady-state GC allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static DarcyFluxTensor EvaluateDarcyFluxTensor(
+        in Vector3 pressureGradientPaPerM,
+        float fluidDensityKgM3 = 1000.0f,
+        float permeabilityM2 = 1e-9f,
+        float dynamicViscosityPaS = 0.001f,
+        float fluidColumnHeadMeters = 4.0f,
+        float airPocketBackPressurePa = 0.0f)
+    {
+        const float gravity = 9.81f;
+        float safeRho = MathF.Max(1.0f, fluidDensityKgM3);
+        float safeK = MathF.Max(0.0f, permeabilityM2);
+        float safeMu = MathF.Max(1e-6f, dynamicViscosityPaS);
+        float safeHead = MathF.Max(0.0f, fluidColumnHeadMeters);
+        float safeAirBackP = MathF.Max(0.0f, airPocketBackPressurePa);
+
+        float hydroP = safeRho * gravity * safeHead;
+        float netDrivingP = MathF.Max(0.0f, hydroP - safeAirBackP);
+
+        // Smooth equilibrium attenuation factor [0..1] when trapped air matches hydrostatic head
+        float equilibriumScale = hydroP > 1e-3f ? Math.Clamp(netDrivingP / hydroP, 0.0f, 1.0f) : 1.0f;
+
+        // Gravity body-force vector rho * g (pointing -Y)
+        var rhoG = new Vector3(0.0f, -safeRho * gravity, 0.0f);
+        float mobility = safeK / safeMu;
+        Vector3 rawFlux = -mobility * (pressureGradientPaPerM - rhoG);
+        Vector3 effectiveFlux = rawFlux * equilibriumScale;
+
+        return new DarcyFluxTensor(
+            effectiveFlux,
+            hydroP,
+            safeAirBackP,
+            netDrivingP,
+            safeK,
+            safeMu);
+    }
+
+    /// <summary>
+    /// Evaluates natural air-pocket back-pressure equilibrium at (x, y, z) inside <see cref="VoxelWorld"/>
+    /// by checking whether an unvented solid roof seals the overhead column (Law XI Siphon Invariant).
+    /// Returns full hydrostatic back-pressure when sealed overhead, or 0 Pa when vented to open air.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float EvaluateVoxelAirBackPressureEquilibriumPa(
+        VoxelWorld world,
+        int x,
+        int y,
+        int z,
+        float hydrostaticPressurePa,
+        int maxCeilingScan = 8)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (hydrostaticPressurePa <= 0.0f) return 0.0f;
+
+        // Scan upward for an impermeable solid roof cap; if an open vent shaft exists, air escapes (0 Pa)
+        int scanLimit = Math.Clamp(maxCeilingScan, 1, 32);
+        for (int dy = 1; dy <= scanLimit; dy++)
+        {
+            Voxel above = world.GetVoxel(x, y + dy, z);
+            if (above.IsSolid)
+            {
+                // Verify lateral seal at roof level so trapped air cannot vent sideways
+                bool sealedSides =
+                    world.GetVoxel(x + 1, y + dy - 1, z).IsSolid &&
+                    world.GetVoxel(x - 1, y + dy - 1, z).IsSolid &&
+                    world.GetVoxel(x, y + dy - 1, z + 1).IsSolid &&
+                    world.GetVoxel(x, y + dy - 1, z - 1).IsSolid;
+                return sealedSides ? hydrostaticPressurePa : hydrostaticPressurePa * 0.25f;
+            }
+        }
+
+        return 0.0f;
     }
 }

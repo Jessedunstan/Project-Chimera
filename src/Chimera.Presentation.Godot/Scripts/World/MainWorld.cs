@@ -400,6 +400,7 @@ public partial class MainWorld : Node3D
     private readonly DetonateStructuralJointEngine _detonateEngine = new();
     private DetonateDestructionPresenter? _detonatePresenter;
     private System.Numerics.Vector3 _showcaseBarnOrigin;
+    private System.Numerics.Vector3 _plankDeckOrigin;
     private int _activeHotbarSlot = 1;
 
     // Continuous Holding-to-Mine & Tactile Crack Cadence State
@@ -753,13 +754,20 @@ public partial class MainWorld : Node3D
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         RefreshDynamicScenarioAnchorsAndBeacons();
 
-        // 2.0b Hybrid Detonate x Teardown Showcase Barn right next to spawn shelter (Press [G] to Detonate, [Shift+G] to Reset)
+        // 2.0b Hybrid Detonate x Teardown Showcase Barn + Commander 1x4x40 Plank Deck ([T] /detonate, /tornado, /deck, /barn)
         int barnX = playerBaseX - 7;
         int barnZ = playerBaseZ + 5;
         int barnY = _stratigraphy.GetSurfaceElevation(barnX, barnZ) + 1;
         _showcaseBarnOrigin = new System.Numerics.Vector3(barnX, barnY, barnZ);
         _detonateEngine.SetGroundPlaneY(barnY);
         _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
+
+        int deckX = barnX + 8;
+        int deckZ = barnZ;
+        int deckY = _stratigraphy.GetSurfaceElevation(deckX, deckZ) + 1;
+        _plankDeckOrigin = new System.Numerics.Vector3(deckX, deckY, deckZ);
+        _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin);
+
         _detonatePresenter = new DetonateDestructionPresenter();
         AddChild(_detonatePresenter);
         _detonatePresenter.SyncFromEngine(_detonateEngine);
@@ -10764,6 +10772,60 @@ public partial class MainWorld : Node3D
                 _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Phase 12.3 Micro-Voxel Fluid Seepage & VoxelWorld Coupling:[/color] Active CoW Bricks={_microBrickPool.ActiveBrickCount} | Seeping={_microBrickPool.ActiveSeepageBrickCount} | Total Seeped={_microBrickPool.TotalFluidVolumeSeepedM3:F3} m³ | Terrain Bounces={_detonateEngine.TotalTerrainBounces} | Fluid Splashes={_detonateEngine.TotalFluidSplashes}");
                 break;
 
+            case "/darcy":
+            case "/hydrostatic":
+                {
+                    float headM = parts.Length > 1 && float.TryParse(parts[1], out float parsedHead) ? Math.Clamp(parsedHead, 0f, 100f) : 4.0f;
+                    float backPa = parts.Length > 2 && float.TryParse(parts[2], out float parsedBack) ? Math.Clamp(parsedBack, 0f, 1_000_000f) : 0.0f;
+                    var gradP = new System.Numerics.Vector3(2500f, 0f, 0f);
+                    var darcy = SubterraneanHydrologyCoupler.EvaluateDarcyFluxTensor(in gradP, 1000f, 1e-8f, 0.001f, headM, backPa);
+                    _commandChat?.AddLogMessage($"[color=#4dd0e1]🌊 Recipe 1 Darcy Hydrostatic Tensor (h={headM:F1}m, Pair={backPa / 1000f:F1} kPa):[/color] Phydro={darcy.HydrostaticPressurePa / 1000f:F1} kPa | NetHead={darcy.NetDrivingHeadPa / 1000f:F1} kPa | Flux=({darcy.FluxVelocityMps.X:F4}, {darcy.FluxVelocityMps.Y:F4}) m/s | Balanced={darcy.IsBackPressureBalanced} (0B GC)");
+                }
+                break;
+
+            case "/yield":
+            case "/strain":
+                {
+                    var granite = MaterialRegistry.GetProperties(MaterialId.RockGranite);
+                    var pick = StrikerGeometry.CreatePickaxe();
+                    var hands = new StrikerGeometry(3.5f, 3.5f, 4500f, 0.25f, MaterialId.None);
+                    var tPick = UniversalKineticStrikerEngine.EvaluateKineticStrainYieldTensor(in pick, in granite);
+                    var tHand = UniversalKineticStrikerEngine.EvaluateKineticStrainYieldTensor(in hands, in granite);
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]⛏️ Recipe 2 Kinetic Yield Tensor (Granite):[/color] Pickaxe U/Gc={tPick.YieldMarginRatio:F2} (Fracture={tPick.DoesFracture}, σ={tPick.AppliedCauchyStressPa / 1e6f:F1} MPa) | BareHands U/Gc={tHand.YieldMarginRatio:F5} (Fracture={tHand.DoesFracture}) (0B GC)");
+                }
+                break;
+
+            case "/sensory":
+            case "/gradient":
+                {
+                    var stim = SomaticSensoryStimulus.DefaultWeights;
+                    stim.PreyPotentialGradient = new System.Numerics.Vector3(-0.8f, 0f, 0f);
+                    stim.FloodPotentialGradient = new System.Numerics.Vector3(0f, -1.5f, 0f);
+                    var grad = CavernLizardEcologyEngine.EvaluateSomaticSensoryGradient(in stim);
+                    _commandChat?.AddLogMessage($"[color=#a5d6a7]🦎 Recipe 3 Somatic Sensory Gradient Field:[/color] Heading=({grad.DesiredHeadingDir.X:F2}, {grad.DesiredHeadingDir.Y:F2}, {grad.DesiredHeadingDir.Z:F2}) | Urgency={grad.DominantUrgency:F2} | HazardRepulsion={grad.HazardRepulsionMagnitude:F2} (0B GC)");
+                }
+                break;
+
+            case "/darcy-grid":
+                if (_hydrologyEngine != null)
+                {
+                    var sample = SubterraneanHydrologyCoupler.EvaluateDarcyFlux(_hydrologyEngine, _hydrologyEngine.SizeX / 2, _hydrologyEngine.SizeY / 2, _hydrologyEngine.SizeZ / 2);
+                    _commandChat?.AddLogMessage($"[color=#29b6f6]🌊 Recipe 1 Darcy Flux Field:[/color] q=({sample.VelocityMps.X:F3}, {sample.VelocityMps.Y:F3}, {sample.VelocityMps.Z:F3}) m/s | Back-Pressure Eq={sample.BackPressureEquilibrium01:P0} (0B GC)");
+                }
+                break;
+
+            case "/somatic":
+                {
+                    var testField = new SomaticSensoryField(
+                        preyScentGradient: new System.Numerics.Vector3(0.6f, 0f, 0.4f),
+                        thermalHazardGradient: System.Numerics.Vector3.Zero,
+                        floodHazardGradient: new System.Numerics.Vector3(0f, -0.5f, 0f),
+                        seismicGradient: System.Numerics.Vector3.Zero);
+                    var f = CavernLizardEcologyEngine.EvaluateContinuousSomaticForce(in testField, stamina01: 0.85f);
+                    _commandChat?.AddLogMessage($"[color=#ab47bc]🦎 Recipe 3 Somatic Gradient Field:[/color] F=({f.X:F2}, {f.Y:F2}, {f.Z:F2}) | Continuous Potential Descent Active (0B GC)");
+                }
+                break;
+
             case "/beacons":
             case "beacons":
                 if (_beaconManager != null)
@@ -11114,9 +11176,53 @@ public partial class MainWorld : Node3D
                     _detonateEngine.Clear();
                     _detonateEngine.SetGroundPlaneY(by);
                     _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
-                    _lastMiningFeedback = $"Detonate Showcase Barn respawned at ({bx}, {by}, {bz})! Run /detonate in [T] Chat.";
-                    _commandChat?.AddLogMessage($"[color=#ffd54f]🏚️ Detonate Showcase Barn:[/color] Respawned at ({bx}, {by}, {bz}). Use [color=#ffab91]/detonate[/color] to trigger blast shockwave.");
-                    GD.Print($"[Chimera.Detonate] Respawned Showcase Barn at {_showcaseBarnOrigin}.");
+                    _plankDeckOrigin = new System.Numerics.Vector3(bx + 8, _stratigraphy.GetSurfaceElevation(bx + 8, bz) + 1, bz);
+                    _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin);
+                    _lastMiningFeedback = $"Showcase Barn + Commander Plank Deck respawned at ({bx}, {by}, {bz})! Run /detonate or /tornado in [T] Chat.";
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]🏚️ Showcase Barn + 1x4x40 Plank Deck:[/color] Respawned at ({bx}, {by}, {bz}). Use [color=#ffab91]/detonate[/color] or [color=#80deea]/tornado[/color].");
+                    GD.Print($"[Chimera.Detonate] Respawned Showcase Barn + Plank Deck at {_showcaseBarnOrigin}.");
+                }
+                break;
+
+            case "/tornado":
+            case "tornado":
+            case "/vortex":
+                if (_detonateEngine.IsTornadoActive)
+                {
+                    _detonateEngine.StopTornado();
+                    _commandChat?.AddLogMessage($"[color=#80deea]🌪️ Rankine Vortex Tornado stopped.[/color] Intact planks lifted: {_detonateEngine.IntactPlanksDetachedCount} | Center-flex splits: {_detonateEngine.CenterFlexSplitCount}.");
+                    TriggerAlertBanner("🌪️ Tornado Dissipated", 2.5f, new Color(0.6f, 0.85f, 0.95f));
+                }
+                else
+                {
+                    // Start 6m east of the Commander Plank Deck and sweep straight across the deck & Showcase Barn!
+                    var startPos = _plankDeckOrigin + new System.Numerics.Vector3(6.0f, 0.0f, -1.0f);
+                    var sweepVel = new System.Numerics.Vector3(-1.35f, 0.0f, 0.12f);
+                    _detonateEngine.StartTornado(startPos, sweepVel, coreRadiusM: 3.8f, peakWindSpeedMs: 74.0f, updraftSpeedMs: 36.0f, durationSeconds: 18.0f);
+                    _lastMiningFeedback = "TORNADO VORTEX ACTIVE! Watch nailed 1x4x40 planks rip free intact vs damp/bolted planks snap at mid-span!";
+                    _commandChat?.AddLogMessage($"[color=#80deea]🌪️ EF4 Rankine Vortex Tornado spawned![/color] Sweeping across Commander Plank Deck & Showcase Barn (run [color=#80deea]/tornado[/color] again to stop, or [color=#ffd54f]/deck[/color] to reset).");
+                    TriggerAlertBanner("🌪️ TORNADO VORTEX INBOUND! Watch Plank Flex & Nail Rip-Out", 3.5f, new Color(0.55f, 0.88f, 1.0f));
+                    GD.Print($"[Chimera.Detonate] Rankine Tornado started at {startPos} sweeping across {_plankDeckOrigin} -> {_showcaseBarnOrigin}.");
+                }
+                break;
+
+            case "/deck":
+            case "deck":
+            case "/plankdeck":
+                if (_cameraController != null)
+                {
+                    var hp = _cameraController.HeroPosition;
+                    int dx = (int)MathF.Floor(hp.X) + 6;
+                    int dz = (int)MathF.Floor(hp.Z);
+                    int dy = _stratigraphy.GetSurfaceElevation(dx, dz) + 1;
+                    _plankDeckOrigin = new System.Numerics.Vector3(dx, dy, dz);
+                    _detonateEngine.StopTornado();
+                    _detonateEngine.Clear();
+                    _detonateEngine.SetGroundPlaneY(dy);
+                    _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin);
+                    _lastMiningFeedback = $"Commander Plank Deck (10x 1x4x40 planks) spawned at ({dx}, {dy}, {dz})! Run /tornado in [T] Chat.";
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]🪵 Commander Plank Deck (1x4x40):[/color] Spawned 10 planks (4 dry nailed, 3 bolted, 3 damp pine) at ({dx}, {dy}, {dz}). Run [color=#80deea]/tornado[/color]!");
+                    GD.Print($"[Chimera.Detonate] Spawned Commander Plank Deck at {_plankDeckOrigin}.");
                 }
                 break;
 

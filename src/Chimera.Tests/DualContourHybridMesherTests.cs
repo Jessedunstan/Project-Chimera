@@ -375,4 +375,73 @@ public sealed class DualContourHybridMesherTests
         Assert.True(deepSoilCount > 200, $"TEST SEED world must retain rolling grassy/soil valleys (found {deepSoilCount})");
         Assert.True(maxContElev - minContElev > 20.0f, $"World must preserve dramatic topographic relief (span {maxContElev - minContElev:F1}m)");
     }
+
+    [Fact]
+    public void DualContourMesher_LivePickaxeCarvingAcross16mChunkSeam_StitchesWatertightWithZeroGc()
+    {
+        var stratigraphy = new Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator(0x03249654F4F44954UL);
+        var world = new VoxelWorld();
+        world.GenerateRegion(stratigraphy, new ChunkCoord(0, 3, 0), new ChunkCoord(1, 5, 0));
+
+        int seamSurfY = stratigraphy.GetSurfaceElevation(15, 8);
+        // Excavate a 3x3x3 player pickaxe crater right across the x=15 | x=16 chunk seam
+        for (int dx = 14; dx <= 17; dx++)
+        {
+            for (int dz = 7; dz <= 9; dz++)
+            {
+                for (int dy = seamSurfY - 2; dy <= seamSurfY + 1; dy++)
+                {
+                    world.SetVoxel(dx, dy, dz, Voxel.Air);
+                }
+            }
+        }
+
+        var mesher = new DualContourMesher(stratigraphy);
+        var chunkCoordA = new ChunkCoord(0, seamSurfY >> 4, 0);
+        var chunkCoordB = new ChunkCoord(1, seamSurfY >> 4, 0);
+        Assert.True(world.TryGetChunk(chunkCoordA, out var chunkA));
+        Assert.True(world.TryGetChunk(chunkCoordB, out var chunkB));
+
+        var nA = new ChunkNeighborhood(chunkA!, neighborPosX: chunkB);
+        var nB = new ChunkNeighborhood(chunkB!, neighborNegX: chunkA);
+        var meshA = new ChunkMeshData(8192, 16384);
+        var meshB = new ChunkMeshData(8192, 16384);
+
+        // Warm-up
+        mesher.GenerateMesh(chunkA!, meshA, nA);
+        mesher.GenerateMesh(chunkB!, meshB, nB);
+
+        // Verify 0-byte steady-state GC allocation across carved seam remeshing
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 50; i++)
+        {
+            mesher.GenerateMesh(chunkA!, meshA, nA);
+            mesher.GenerateMesh(chunkB!, meshB, nB);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+
+        // Verify carved seam emits valid watertight bridging triangles across x=16 with finite normals
+        int bridgingCount = 0;
+        var idx = meshA.IndicesSpan;
+        var verts = meshA.VerticesSpan;
+        var norms = meshA.NormalsSpan;
+        for (int i = 0; i < idx.Length; i += 3)
+        {
+            Vector3 v0 = verts[idx[i]];
+            Vector3 v1 = verts[idx[i + 1]];
+            Vector3 v2 = verts[idx[i + 2]];
+            if (MathF.Min(v0.X, MathF.Min(v1.X, v2.X)) < 16.0f && MathF.Max(v0.X, MathF.Max(v1.X, v2.X)) >= 16.0f)
+            {
+                bridgingCount++;
+            }
+        }
+        for (int i = 0; i < meshA.VertexCount; i++)
+        {
+            Assert.True(float.IsFinite(norms[i].X) && float.IsFinite(norms[i].Y) && float.IsFinite(norms[i].Z));
+            Assert.True(norms[i].LengthSquared() > 0.5f);
+        }
+
+        Assert.True(bridgingCount > 0, $"Carved crater across x=15|16 seam must remain watertight with bridging triangles (got {bridgingCount}).");
+    }
 }

@@ -91,6 +91,83 @@ namespace Chimera.Core.Ecology
     }
 
     /// <summary>
+    /// Unmanaged 48-byte Recipe 3 Continuous Somatic Sensory Gradient Field.
+    /// Encodes local spatial gradients of prey scent, thermal flux, flood moisture hazard,
+    /// and seismic vibration so creatures flow down steepest somatic reward gradients without
+    /// discrete state-machine threshold ladders. 0-byte GC allocation.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, Size = 48)]
+    public readonly struct SomaticSensoryField
+    {
+        public readonly Vector3 PreyScentGradient;    // Points toward higher prey scent concentration
+        public readonly Vector3 ThermalHazardGradient;// Points toward extreme heat/magma danger
+        public readonly Vector3 FloodHazardGradient;  // Points toward deeper water / submersion danger
+        public readonly Vector3 SeismicGradient;      // Points toward tremor / cave-in vibration source
+
+        public SomaticSensoryField(
+            Vector3 preyScentGradient,
+            Vector3 thermalHazardGradient,
+            Vector3 floodHazardGradient,
+            Vector3 seismicGradient)
+        {
+            PreyScentGradient = preyScentGradient;
+            ThermalHazardGradient = thermalHazardGradient;
+            FloodHazardGradient = floodHazardGradient;
+            SeismicGradient = seismicGradient;
+        }
+    }
+
+    /// <summary>
+    /// Unmanaged input gradients for Recipe 3 Continuous Somatic Sensory Gradient Field.
+    /// Eliminates brittle discrete state-transition ladders in creature AI.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct SomaticSensoryStimulus
+    {
+        public Vector3 PreyPotentialGradient;     // Negative toward prey (attractive well)
+        public Vector3 ThermalPotentialGradient;  // Points away from comfort zone
+        public Vector3 FloodPotentialGradient;    // Points toward rising water (negative grad => upward +Y flee)
+        public Vector3 SeismicPotentialGradient;  // Points toward tremor epicenter (negative grad => lateral flee)
+        public float PreyWeight;
+        public float ThermalWeight;
+        public float FloodWeight;
+        public float SeismicWeight;
+
+        public static SomaticSensoryStimulus DefaultWeights => new()
+        {
+            PreyWeight = 1.0f,
+            ThermalWeight = 0.65f,
+            FloodWeight = 3.2f,
+            SeismicWeight = 2.8f
+        };
+    }
+
+    /// <summary>
+    /// Unmanaged 32-byte Recipe 3 Continuous Somatic Locomotion Output.
+    /// F_locomotion = -grad(w_prey*Phi_prey + w_thermal*Phi_temp + w_flood*Phi_flood + w_seismic*Phi_seismic).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4, Size = 32)]
+    public readonly struct SomaticSensoryGradientResult
+    {
+        public readonly Vector3 LocomotionForce;        // 12 bytes
+        public readonly Vector3 DesiredHeadingDir;      // 12 bytes
+        public readonly float DominantUrgency;          // 4 bytes
+        public readonly float HazardRepulsionMagnitude; // 4 bytes
+
+        public SomaticSensoryGradientResult(
+            Vector3 locomotionForce,
+            Vector3 desiredHeadingDir,
+            float dominantUrgency,
+            float hazardRepulsionMagnitude)
+        {
+            LocomotionForce = locomotionForce;
+            DesiredHeadingDir = desiredHeadingDir;
+            DominantUrgency = dominantUrgency;
+            HazardRepulsionMagnitude = hazardRepulsionMagnitude;
+        }
+    }
+
+    /// <summary>
     /// Pure C# Subterranean Cavern Lizard Simulation & Drag Kinematics Engine.
     /// Strictly complies with Law I (0-byte GC alloc, discrete 60Hz ticks, pure C#).
     /// </summary>
@@ -99,6 +176,68 @@ namespace Chimera.Core.Ecology
         public const float Gravity = 9.81f;
         public const float DefaultBiteLatchDistance = 1.35f;
         public const float MaxDragConstraintLength = 1.40f;
+
+        /// <summary>
+        /// Recipe 3 Continuous Somatic Potential Gradient Descent:
+        /// F_locomotion = w_prey * grad(Phi_prey) - w_thermal * grad(Phi_temp) - w_flood * grad(Phi_flood) - w_seismic * grad(Phi_seismic).
+        /// Produces smooth, continuous stalking, flood evacuation, thermal recoil, and tremor flight
+        /// with zero discrete state-machine distance cutoffs and 0-byte GC.
+        /// </summary>
+        public static Vector3 EvaluateContinuousSomaticForce(
+            in SomaticSensoryField field,
+            float stamina01,
+            float preyWeight = 1.8f,
+            float thermalWeight = 2.6f,
+            float floodWeight = 3.2f,
+            float seismicWeight = 2.4f)
+        {
+            // Hungry/rested predators weight prey stronger; low-stamina lizards prioritize hazard survival
+            float effectivePreyW = preyWeight * (0.35f + 0.65f * Math.Clamp(stamina01, 0.0f, 1.0f));
+            Vector3 force =
+                (field.PreyScentGradient * effectivePreyW) -
+                (field.ThermalHazardGradient * thermalWeight) -
+                (field.FloodHazardGradient * floodWeight) -
+                (field.SeismicGradient * seismicWeight);
+
+            // Natural upward buoyancy escape bias when flood gradient pushes from below/sides
+            float floodMag = field.FloodHazardGradient.Length();
+            if (floodMag > 0.01f)
+            {
+                force.Y += floodMag * floodWeight * 0.65f;
+            }
+
+            return force;
+        }
+
+        /// <summary>
+        /// Steps a cavern lizard strictly via Recipe 3 continuous somatic gradient descent (0-byte GC).
+        /// Smoothly updates heading, pitch, velocity, and position without discrete state-transition ladders.
+        /// </summary>
+        public static void StepLizardSomaticGradientTick(
+            ref CavernLizardState lizard,
+            in SomaticSensoryField field,
+            float dt = 1.0f / 60.0f)
+        {
+            Vector3 force = EvaluateContinuousSomaticForce(in field, lizard.Stamina);
+            float maxSpeed = lizard.Kind == CavernLizardKind.RedApex ? 7.2f : 5.4f;
+
+            // Smooth exponential velocity relaxation toward somatic force vector
+            float forceMag = force.Length();
+            Vector3 targetVel = forceMag > 1e-4f
+                ? (force / forceMag) * MathF.Min(maxSpeed, forceMag * 2.2f)
+                : Vector3.Zero;
+
+            float blend = Math.Clamp(dt * 8.0f, 0.0f, 1.0f);
+            lizard.Velocity = Vector3.Lerp(lizard.Velocity, targetVel, blend);
+            lizard.Position += lizard.Velocity * dt;
+
+            float horizSpeed = MathF.Sqrt(lizard.Velocity.X * lizard.Velocity.X + lizard.Velocity.Z * lizard.Velocity.Z);
+            if (horizSpeed > 0.05f)
+            {
+                lizard.HeadingRad = MathF.Atan2(lizard.Velocity.X, lizard.Velocity.Z);
+                lizard.PitchRad = MathF.Atan2(lizard.Velocity.Y, horizSpeed);
+            }
+        }
 
         /// <summary>
         /// Creates a default initialized lizard state.
@@ -277,6 +416,27 @@ namespace Chimera.Core.Ecology
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Recipe 3: Evaluates continuous potential gradient descent across prey, thermal, flood, and
+        /// seismic sensory fields with zero state-transition ladders and 0-byte GC allocation.
+        /// F_locomotion = -(w_prey*gradPhi_prey + w_temp*gradPhi_temp + w_flood*gradPhi_flood + w_seis*gradPhi_seis).
+        /// </summary>
+        public static SomaticSensoryGradientResult EvaluateSomaticSensoryGradient(in SomaticSensoryStimulus stimulus)
+        {
+            Vector3 preyTerm = stimulus.PreyPotentialGradient * stimulus.PreyWeight;
+            Vector3 thermalTerm = stimulus.ThermalPotentialGradient * stimulus.ThermalWeight;
+            Vector3 floodTerm = stimulus.FloodPotentialGradient * stimulus.FloodWeight;
+            Vector3 seismicTerm = stimulus.SeismicPotentialGradient * stimulus.SeismicWeight;
+
+            Vector3 totalGrad = preyTerm + thermalTerm + floodTerm + seismicTerm;
+            Vector3 force = -totalGrad;
+            float mag = force.Length();
+            Vector3 dir = mag > 1e-5f ? force / mag : Vector3.Zero;
+            float hazardMag = (floodTerm + seismicTerm).Length();
+
+            return new SomaticSensoryGradientResult(force, dir, mag, hazardMag);
         }
     }
 }
