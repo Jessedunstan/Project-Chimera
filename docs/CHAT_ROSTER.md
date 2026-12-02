@@ -5,7 +5,7 @@
 | Chat name | Role | Owns |
 |---|---|---|
 | `1 - COMMANDER (Mainline & Gameplay)` | Builds mainline features, sets priorities, arbitrates, spawns sprints, integrates results | `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (incl. `MainWorld.cs`), `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json` |
-| `2 - STAGING R&D` (open only when needed) | Deep isolated math prototyping | `src/Staging/<Module>/` only |
+| `2 - TEST SEED & R&D` (open only when needed) | Deep isolated math prototyping & TEST SEED verification | `src/Staging/<Module>/` and `TESTS/` only |
 | `3 - SKILL UP & WATCHDOG` | Rules, skills, wiki, dashboard, audits | `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/` |
 
 ## Sprint side-chats (temporary, max 2 open)

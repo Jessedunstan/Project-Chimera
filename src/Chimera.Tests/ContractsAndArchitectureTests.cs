@@ -824,6 +824,21 @@ public class ContractsAndArchitectureTests
 
         string agentsText = System.IO.File.ReadAllText(System.IO.Path.Combine(solutionDir, "AGENTS.md"));
         Assert.Contains("Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law", agentsText);
+        Assert.Contains("Anti-Identity-Amnesia", agentsText);
+
+        // Incident #067 Follow-Up: Zero residual Design Lab references in active docs/handoffs/
+        string handoffsDir = System.IO.Path.Combine(solutionDir, "docs", "handoffs");
+        Assert.False(System.IO.File.Exists(System.IO.Path.Combine(handoffsDir, "2-STAGING-RND.md")),
+            "Obsolete docs/handoffs/2-STAGING-RND.md must remain archived/removed (replaced by 2-TEST-SEED-RND.md).");
+        foreach (string handoffFile in System.IO.Directory.GetFiles(handoffsDir, "*", System.IO.SearchOption.TopDirectoryOnly))
+        {
+            string handoffText = System.IO.File.ReadAllText(handoffFile);
+            string fileName = System.IO.Path.GetFileName(handoffFile);
+            Assert.False(handoffText.Contains("docs/dashboard/design_lab/testing/", StringComparison.OrdinalIgnoreCase),
+                $"Handoff '{fileName}' must not reference banned docs/dashboard/design_lab/testing/ (Incident #067).");
+            Assert.False(handoffText.Contains("DesignLabWorld", StringComparison.OrdinalIgnoreCase),
+                $"Handoff '{fileName}' must not reference banned DesignLabWorld (Incident #067).");
+        }
     }
 
     [Fact]
@@ -1348,7 +1363,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string roster = System.IO.File.ReadAllText(rosterPath);
 
         Assert.Contains("1 - COMMANDER (Mainline & Gameplay)", roster);
-        Assert.Contains("2 - STAGING R&D", roster);
+        Assert.Contains("2 - TEST SEED & R&D", roster);
         Assert.Contains("3 - SKILL UP & WATCHDOG", roster);
 
         string agentsPath = System.IO.Path.Combine(solutionDir, "AGENTS.md");
