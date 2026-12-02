@@ -69,6 +69,78 @@ public unsafe struct MicroVoxelBrick8x8x8 : IEquatable<MicroVoxelBrick8x8x8>
     public readonly float MassFraction => PopCount() * (1.0f / TotalSubVoxels);
 
     /// <summary>
+    /// Evaluates true 3D bitwise open-air channel permeability across the brick along a horizontal axis
+    /// (axisX = +/-1 or axisZ = +/-1). Runs a zero-allocation 6-neighbor bitwise flood-fill through
+    /// carved empty sub-voxels from the upstream face to the opposite exit face.
+    /// Returns 0.0f if the dam/wall still has an intact watertight barrier; returns normalized open exit
+    /// orifice area in (0..1] as soon as a 12.5cm crack breaches all the way through!
+    /// </summary>
+    public readonly float ComputeOpenChannelPermeability(int axisX, int axisZ)
+    {
+        if (IsFull) return 0.0f;
+        if (IsEmpty) return 1.0f;
+
+        const ulong MaskX0 = 0x0101010101010101UL; // x == 0 column across z=0..7
+        const ulong MaskX7 = 0x8080808080808080UL; // x == 7 column across z=0..7
+        const ulong MaskZ0 = 0x00000000000000FFUL; // z == 0 row across x=0..7
+        const ulong MaskZ7 = 0xFF00000000000000UL; // z == 7 row across x=0..7
+        const ulong NotX0 = ~MaskX0;
+        const ulong NotX7 = ~MaskX7;
+
+        ulong entryFaceMask;
+        ulong exitFaceMask;
+        if (axisX > 0) { entryFaceMask = MaskX0; exitFaceMask = MaskX7; }
+        else if (axisX < 0) { entryFaceMask = MaskX7; exitFaceMask = MaskX0; }
+        else if (axisZ > 0) { entryFaceMask = MaskZ0; exitFaceMask = MaskZ7; }
+        else { entryFaceMask = MaskZ7; exitFaceMask = MaskZ0; }
+
+        // Open air bitmask per Y slice = ~SliceMask[y]
+        ulong* open = stackalloc ulong[8];
+        ulong* reached = stackalloc ulong[8];
+        bool anySeed = false;
+        for (int y = 0; y < 8; y++)
+        {
+            open[y] = ~SliceMask[y];
+            reached[y] = open[y] & entryFaceMask;
+            if (reached[y] != 0UL) anySeed = true;
+        }
+        if (!anySeed) return 0.0f;
+
+        // Bitwise 6-neighbor flood-fill through carved 12.5cm air tunnels (bounded <= 32 iterations)
+        for (int iter = 0; iter < 32; iter++)
+        {
+            bool changed = false;
+            for (int y = 0; y < 8; y++)
+            {
+                ulong cur = reached[y];
+                ulong expanded = cur
+                    | ((cur & NotX7) << 1)
+                    | ((cur & NotX0) >> 1)
+                    | (cur << 8)
+                    | (cur >> 8);
+                if (y > 0) expanded |= reached[y - 1];
+                if (y < 7) expanded |= reached[y + 1];
+
+                ulong next = expanded & open[y];
+                if (next != cur)
+                {
+                    reached[y] = next;
+                    changed = true;
+                }
+            }
+            if (!changed) break;
+        }
+
+        int exitOpenBits = 0;
+        for (int y = 0; y < 8; y++)
+        {
+            exitOpenBits += BitOperations.PopCount(reached[y] & exitFaceMask);
+        }
+
+        return exitOpenBits * (1.0f / 64.0f);
+    }
+
+    /// <summary>
     /// Computes local Center-of-Mass offset [-0.5m .. +0.5m] directly from spatial sub-voxel occupancy.
     /// Asymmetric mining immediately produces true gravitational toppling torque.
     /// </summary>
@@ -505,6 +577,104 @@ public sealed class CopyOnWriteMicroBrickPool
             }
             return count;
         }
+    }
+
+    private readonly DamagedMicroBrickRecord[] _seepageScratch = new DamagedMicroBrickRecord[64];
+
+    public float TotalFluidVolumeSeepedM3 { get; private set; }
+    public int ActiveSeepageBrickCount { get; private set; }
+
+    /// <summary>
+    /// Evaluates continuous Torricelli-Darcy fluid micro-seepage through carved 12.5cm cracks in active
+    /// CoW damaged bricks. If water or magma sits against one face of a chipped stone dam block and a
+    /// bitwise air channel connects to the opposite face, fluid physically seeps through the crack
+    /// while conserving total fluid volume (0-byte steady-state GC).
+    /// </summary>
+    public int StepFluidMicroSeepage(VoxelWorld world, ulong microTickIndex)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if ((microTickIndex % 6UL) != 0UL) return 0; // 10 Hz seepage cadence
+
+        int count = CopyActiveBricks(_seepageScratch);
+        if (count == 0)
+        {
+            ActiveSeepageBrickCount = 0;
+            return 0;
+        }
+
+        int seepingBricks = 0;
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var rec = ref _seepageScratch[i];
+            bool brickSeeped = false;
+
+            // Evaluate X-axis opposing pair: (-1, 0) <-> (+1, 0)
+            if (TrySeepAcrossAxis(world, in rec, axisX: 1, axisZ: 0)) brickSeeped = true;
+            // Evaluate Z-axis opposing pair: (0, -1) <-> (0, +1)
+            if (TrySeepAcrossAxis(world, in rec, axisX: 0, axisZ: 1)) brickSeeped = true;
+
+            if (brickSeeped) seepingBricks++;
+        }
+
+        ActiveSeepageBrickCount = seepingBricks;
+        return seepingBricks;
+    }
+
+    private bool TrySeepAcrossAxis(VoxelWorld world, in DamagedMicroBrickRecord rec, int axisX, int axisZ)
+    {
+        int ax = rec.X - axisX;
+        int az = rec.Z - axisZ;
+        int bx = rec.X + axisX;
+        int bz = rec.Z + axisZ;
+
+        Voxel vA = world.GetVoxel(ax, rec.Y, az);
+        Voxel vB = world.GetVoxel(bx, rec.Y, bz);
+
+        // Determine upstream (higher fluid) -> downstream (air or lower fluid)
+        int srcX, srcZ, dstX, dstZ;
+        Voxel src, dst;
+        int dirX, dirZ;
+
+        if (vA.IsFluid && (vB.IsAir || (vB.IsFluid && vB.Material == vA.Material && vA.FluidVolume > vB.FluidVolume + 4)))
+        {
+            srcX = ax; srcZ = az; src = vA;
+            dstX = bx; dstZ = bz; dst = vB;
+            dirX = axisX; dirZ = axisZ;
+        }
+        else if (vB.IsFluid && (vA.IsAir || (vA.IsFluid && vA.Material == vB.Material && vB.FluidVolume > vA.FluidVolume + 4)))
+        {
+            srcX = bx; srcZ = bz; src = vB;
+            dstX = ax; dstZ = az; dst = vA;
+            dirX = -axisX; dirZ = -axisZ;
+        }
+        else
+        {
+            return false;
+        }
+
+        float permeability = rec.Brick.ComputeOpenChannelPermeability(dirX, dirZ);
+        if (permeability <= 0.001f) return false;
+
+        int srcVol = src.FluidVolume;
+        int dstVol = dst.IsFluid ? dst.FluidVolume : 0;
+        int headDiff = srcVol - dstVol;
+        if (headDiff <= 4) return false;
+
+        // Torricelli-Darcy seepage flux proportional to open 12.5cm aperture * sqrt(head)
+        float headNorm = headDiff / 255.0f;
+        int transfer = Math.Clamp((int)MathF.Ceiling(permeability * MathF.Sqrt(headNorm) * 42.0f), 1, Math.Min(24, headDiff / 2));
+
+        int nextSrcVol = srcVol - transfer;
+        int nextDstVol = Math.Min(255, dstVol + transfer);
+
+        world.SetVoxel(srcX, rec.Y, srcZ, nextSrcVol <= 0 ? Voxel.Air : src.WithFluidVolume((byte)nextSrcVol));
+        Voxel nextDst = dst.IsFluid
+            ? dst.WithFluidVolume((byte)nextDstVol)
+            : Voxel.CreateFluid(src.Material, src.TemperatureK, src.Bioluminescence, fluidVolume: (byte)nextDstVol);
+        world.SetVoxel(dstX, rec.Y, dstZ, nextDst);
+
+        TotalFluidVolumeSeepedM3 += transfer / 255.0f;
+        return true;
     }
 
     public void Clear()

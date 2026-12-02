@@ -35,6 +35,7 @@ public struct StructuralBody
     public bool IsStaticAnchor;
     public bool IsActive;
     public bool IsSupportedByGraph;
+    public bool WasInFluid;
     public int MicroVoxelCount;
     public MicroVoxelBrick8x8x8 MicroBrick;
 
@@ -88,6 +89,20 @@ public struct MicroDebrisParticle
     public float ScaleMeters;
     public float AgeSeconds;
     public bool IsActive;
+    public bool WasInFluid;
+}
+
+/// <summary>
+/// Unmanaged read-only fluid splash event emitted when a blasted structural body or 12.5cm debris
+/// plunges into water or magma. Consumed by Godot presentation to trigger splash particles.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct FluidSplashEvent
+{
+    public Vector3 Position;
+    public float ImpactSpeed;
+    public float VolumeM3;
+    public bool IsMagma;
 }
 
 /// <summary>
@@ -106,6 +121,8 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     private readonly StructuralBody[] _bodies;
     private readonly StructuralJoint[] _joints;
     private readonly MicroDebrisParticle[] _debris;
+    private readonly FluidSplashEvent[] _splashEvents = new FluidSplashEvent[64];
+    private readonly object _splashLock = new();
     private readonly int[] _bfsQueue;
     private readonly bool[] _visited;
     private readonly float[] _accumulatedLoadN;
@@ -113,6 +130,7 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     private int _bodyCount;
     private int _jointCount;
     private int _debrisCursor;
+    private int _splashCount;
     private float _groundPlaneY;
 
     public int BodyCount => _bodyCount;
@@ -121,6 +139,8 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     public int TotalMicroVoxelsCarved { get; private set; }
     public int ActiveDebrisCount { get; private set; }
     public int MicroMeshRevision { get; private set; }
+    public int TotalFluidSplashes { get; private set; }
+    public int TotalTerrainBounces { get; private set; }
 
     public ReadOnlySpan<StructuralBody> Bodies => _bodies.AsSpan(0, _bodyCount);
     public ReadOnlySpan<StructuralJoint> Joints => _joints.AsSpan(0, _jointCount);
@@ -428,7 +448,15 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         return (leftDoor, rightDoor, roofTruss);
     }
 
-    public void StepMicroTick(ulong microTickIndex)
+    public void StepMicroTick(ulong microTickIndex) => StepMicroTick(microTickIndex, world: null);
+
+    /// <summary>
+    /// Advances all detached structural bodies and 12.5cm micro-voxel debris by one discrete 60Hz tick.
+    /// When <paramref name="world"/> is supplied, couples directly to live <see cref="IVoxelVolume"/>
+    /// sloping terrain, solid architectural/cliff walls, Archimedean fluid buoyancy (wood floats, stone sinks),
+    /// hydrodynamic drag, and fluid splash event emission with strictly 0-byte steady-state GC.
+    /// </summary>
+    public void StepMicroTick(ulong microTickIndex, IVoxelVolume? world)
     {
         for (int i = 0; i < _bodyCount; i++)
         {
@@ -443,8 +471,50 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
                 continue;
             }
 
-            // Free-flying detached rigid body (e.g., ripped-off barn door or collapsing truss)
-            body.Velocity.Y -= GravityMs2 * FixedDeltaSeconds;
+            Vector3 prevPos = body.Position;
+
+            // 1. Live Fluid Buoyancy, Hydrodynamic Drag & Splash Detection
+            bool inFluid = false;
+            if (world != null)
+            {
+                int fx = (int)MathF.Floor(body.Position.X);
+                int fy = (int)MathF.Floor(body.Position.Y);
+                int fz = (int)MathF.Floor(body.Position.Z);
+                Voxel fluidCell = world.GetVoxel(fx, fy, fz);
+                if (fluidCell.IsFluid)
+                {
+                    inFluid = true;
+                    bool isMagma = fluidCell.Material == MaterialId.LiquidMagma;
+                    float fluidDensity = isMagma ? 2700.0f : 1000.0f;
+                    float bodyDensity = MathF.Max(200.0f, MaterialRegistry.GetProperties(body.Material).SolidDensity);
+
+                    // Archimedean net buoyancy acceleration: g * (rho_fluid / rho_body - 1)
+                    // Wood (~650 kg/m^3) floats & bobs smoothly in water; Granite (~2700 kg/m^3) sinks with drag.
+                    float buoyancyAccel = Math.Clamp(GravityMs2 * ((fluidDensity / bodyDensity) - 1.0f), -GravityMs2, GravityMs2 * 1.4f);
+                    body.Velocity.Y += buoyancyAccel * FixedDeltaSeconds;
+                    body.Velocity.X *= 0.90f;
+                    body.Velocity.Y *= 0.86f;
+                    body.Velocity.Z *= 0.90f;
+                    body.AngularVelocity *= 0.85f;
+
+                    if (!body.WasInFluid)
+                    {
+                        float splashSpeed = body.Velocity.Length();
+                        if (splashSpeed > 1.2f)
+                        {
+                            float vol = body.HalfExtents.X * body.HalfExtents.Y * body.HalfExtents.Z * 8.0f;
+                            RecordFluidSplash(body.Position, splashSpeed, vol, isMagma);
+                        }
+                    }
+                }
+            }
+            body.WasInFluid = inFluid;
+
+            // Free-flying detached rigid body (gravity applies outside fluid; buoyancy handled net gravity inside fluid)
+            if (!inFluid)
+            {
+                body.Velocity.Y -= GravityMs2 * FixedDeltaSeconds;
+            }
             body.Position += body.Velocity * FixedDeltaSeconds;
 
             // Integrate quaternion spin
@@ -455,37 +525,29 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
                 body.Orientation = Quaternion.Normalize(dq * body.Orientation);
             }
 
-            // Ground collision + high-velocity Teardown micro-voxel shatter on impact
-            float minY = _groundPlaneY + body.HalfExtents.Y;
-            if (body.Position.Y < minY)
+            // 2. Live VoxelWorld Terrain & Wall Collision (or flat fallback plane when world == null)
+            if (world != null)
             {
-                float impactSpeed = MathF.Abs(body.Velocity.Y);
-                body.Position.Y = minY;
-                body.Velocity.Y = -body.Velocity.Y * 0.25f;
-                body.Velocity.X *= 0.72f;
-                body.Velocity.Z *= 0.72f;
-                body.AngularVelocity *= 0.65f;
-
-                // Impact shatter bridge (Detonate flying body -> Teardown micro-voxel shatter!)
-                if (impactSpeed > 4.5f && body.MicroVoxelCount > 24)
+                ResolveBodyVoxelWorldCollision(ref body, prevPos, world);
+            }
+            else
+            {
+                float minY = _groundPlaneY + body.HalfExtents.Y;
+                if (body.Position.Y < minY)
                 {
-                    int carved = body.MicroBrick.CarveAnisotropicFracture(
-                        new Vector3(0.5f, 0.15f, 0.5f),
-                        Vector3.UnitX,
-                        0.32f,
-                        anisotropyRatio: 2.2f);
-                    if (carved > 0)
-                    {
-                        body.MicroVoxelCount = body.MicroBrick.PopCount();
-                        TotalMicroVoxelsCarved += carved;
-                        MicroMeshRevision++;
-                        EmitDebrisBurst(body.Position, new Vector3(body.Velocity.X * 0.5f, impactSpeed * 0.35f, body.Velocity.Z * 0.5f), body.Material, Math.Min(carved, 12));
-                    }
+                    float impactSpeed = MathF.Abs(body.Velocity.Y);
+                    body.Position.Y = minY;
+                    body.Velocity.Y = -body.Velocity.Y * 0.25f;
+                    body.Velocity.X *= 0.72f;
+                    body.Velocity.Z *= 0.72f;
+                    body.AngularVelocity *= 0.65f;
+                    TotalTerrainBounces++;
+                    TryShatterBodyOnImpact(ref body, impactSpeed);
                 }
             }
         }
 
-        // Update GPU-ready ballistic debris particles
+        // Update GPU-ready ballistic 12.5cm debris particles
         int activeDebris = 0;
         for (int d = 0; d < _debris.Length; d++)
         {
@@ -499,9 +561,69 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
                 continue;
             }
 
-            p.Velocity.Y -= GravityMs2 * FixedDeltaSeconds;
+            Vector3 prevDebrisPos = p.Position;
+            bool debrisInFluid = false;
+            if (world != null)
+            {
+                int dfx = (int)MathF.Floor(p.Position.X);
+                int dfy = (int)MathF.Floor(p.Position.Y);
+                int dfz = (int)MathF.Floor(p.Position.Z);
+                Voxel fCell = world.GetVoxel(dfx, dfy, dfz);
+                if (fCell.IsFluid)
+                {
+                    debrisInFluid = true;
+                    bool isMagma = fCell.Material == MaterialId.LiquidMagma;
+                    float fluidDensity = isMagma ? 2700.0f : 1000.0f;
+                    float matDensity = MathF.Max(200.0f, MaterialRegistry.GetProperties(p.Material).SolidDensity);
+                    float buoy = Math.Clamp(GravityMs2 * ((fluidDensity / matDensity) - 1.0f), -GravityMs2, GravityMs2 * 1.2f);
+                    p.Velocity.Y += buoy * FixedDeltaSeconds;
+                    p.Velocity *= 0.88f;
+
+                    if (!p.WasInFluid)
+                    {
+                        float spd = p.Velocity.Length();
+                        if (spd > 3.2f)
+                        {
+                            RecordFluidSplash(p.Position, spd, 0.002f, isMagma);
+                        }
+                    }
+                }
+            }
+            p.WasInFluid = debrisInFluid;
+
+            if (!debrisInFluid)
+            {
+                p.Velocity.Y -= GravityMs2 * FixedDeltaSeconds;
+            }
             p.Position += p.Velocity * FixedDeltaSeconds;
-            if (p.Position.Y < _groundPlaneY + p.ScaleMeters * 0.5f)
+
+            if (world != null)
+            {
+                int vx = (int)MathF.Floor(p.Position.X);
+                int vy = (int)MathF.Floor(p.Position.Y - p.ScaleMeters * 0.5f);
+                int vz = (int)MathF.Floor(p.Position.Z);
+                if (world.GetVoxel(vx, vy, vz).IsSolid)
+                {
+                    int prevVy = (int)MathF.Floor(prevDebrisPos.Y - p.ScaleMeters * 0.5f);
+                    if (prevVy > vy)
+                    {
+                        // Top surface bounce
+                        p.Position.Y = (vy + 1.0f) + p.ScaleMeters * 0.5f;
+                        p.Velocity.Y = -p.Velocity.Y * 0.30f;
+                        p.Velocity.X *= 0.65f;
+                        p.Velocity.Z *= 0.65f;
+                    }
+                    else
+                    {
+                        // Side wall deflection
+                        p.Position.X = prevDebrisPos.X;
+                        p.Position.Z = prevDebrisPos.Z;
+                        p.Velocity.X = -p.Velocity.X * 0.35f;
+                        p.Velocity.Z = -p.Velocity.Z * 0.35f;
+                    }
+                }
+            }
+            else if (p.Position.Y < _groundPlaneY + p.ScaleMeters * 0.5f)
             {
                 p.Position.Y = _groundPlaneY + p.ScaleMeters * 0.5f;
                 p.Velocity.Y = -p.Velocity.Y * 0.3f;
@@ -511,6 +633,169 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             activeDebris++;
         }
         ActiveDebrisCount = activeDebris;
+    }
+
+    /// <summary>
+    /// Thread-safe zero-allocation drain of pending fluid splash events for Godot particle presentation.
+    /// </summary>
+    public int DrainFluidSplashEvents(Span<FluidSplashEvent> destination)
+    {
+        lock (_splashLock)
+        {
+            int count = Math.Min(_splashCount, destination.Length);
+            for (int i = 0; i < count; i++)
+            {
+                destination[i] = _splashEvents[i];
+            }
+            _splashCount = 0;
+            return count;
+        }
+    }
+
+    private void RecordFluidSplash(Vector3 position, float impactSpeed, float volumeM3, bool isMagma)
+    {
+        TotalFluidSplashes++;
+        lock (_splashLock)
+        {
+            if (_splashCount < _splashEvents.Length)
+            {
+                _splashEvents[_splashCount++] = new FluidSplashEvent
+                {
+                    Position = position,
+                    ImpactSpeed = impactSpeed,
+                    VolumeM3 = volumeM3,
+                    IsMagma = isMagma
+                };
+            }
+        }
+    }
+
+    private void ResolveBodyVoxelWorldCollision(ref StructuralBody body, Vector3 prevPos, IVoxelVolume world)
+    {
+        int cx = (int)MathF.Floor(body.Position.X);
+        int cz = (int)MathF.Floor(body.Position.Z);
+        int midY = (int)MathF.Floor(body.Position.Y);
+
+        // 1. Horizontal wall collision against solid stone buildings / cliffs
+        float horizRadius = MathF.Min(0.45f, MathF.Max(body.HalfExtents.X, body.HalfExtents.Z));
+        if (MathF.Abs(body.Velocity.X) > 0.05f)
+        {
+            int wallX = (int)MathF.Floor(body.Position.X + MathF.Sign(body.Velocity.X) * horizRadius);
+            if (world.GetVoxel(wallX, midY, cz).IsSolid)
+            {
+                float slamSpeed = MathF.Abs(body.Velocity.X);
+                body.Position.X = prevPos.X;
+                body.Velocity.X = -body.Velocity.X * 0.35f;
+                body.AngularVelocity *= 0.72f;
+                TotalTerrainBounces++;
+                TryShatterBodyOnImpact(ref body, slamSpeed);
+            }
+        }
+
+        if (MathF.Abs(body.Velocity.Z) > 0.05f)
+        {
+            int wallZ = (int)MathF.Floor(body.Position.Z + MathF.Sign(body.Velocity.Z) * horizRadius);
+            if (world.GetVoxel(cx, midY, wallZ).IsSolid)
+            {
+                float slamSpeed = MathF.Abs(body.Velocity.Z);
+                body.Position.Z = prevPos.Z;
+                body.Velocity.Z = -body.Velocity.Z * 0.35f;
+                body.AngularVelocity *= 0.72f;
+                TotalTerrainBounces++;
+                TryShatterBodyOnImpact(ref body, slamSpeed);
+            }
+        }
+
+        // 2. Vertical sloping terrain floor resolution directly from VoxelWorld
+        float bottomY = body.Position.Y - body.HalfExtents.Y;
+        int footVy = (int)MathF.Floor(bottomY);
+        if (world.GetVoxel(cx, footVy, cz).IsSolid)
+        {
+            // Find exact top surface of this solid terrain column (up to +3m step tolerance)
+            int topSolidY = footVy;
+            while (topSolidY < footVy + 3 && world.GetVoxel(cx, topSolidY + 1, cz).IsSolid)
+            {
+                topSolidY++;
+            }
+
+            float surfaceY = topSolidY + 1.0f;
+            float targetCenterY = surfaceY + body.HalfExtents.Y;
+            if (body.Position.Y < targetCenterY)
+            {
+                // Derive true local terrain normal from neighboring solid column heights so bodies bounce & roll downhill
+                float hPosX = SampleLocalColumnTop(world, cx + 1, topSolidY, cz);
+                float hNegX = SampleLocalColumnTop(world, cx - 1, topSolidY, cz);
+                float hPosZ = SampleLocalColumnTop(world, cx, topSolidY, cz + 1);
+                float hNegZ = SampleLocalColumnTop(world, cx, topSolidY, cz - 1);
+
+                Vector3 normal = Vector3.Normalize(new Vector3(-(hPosX - hNegX) * 0.5f, 1.0f, -(hPosZ - hNegZ) * 0.5f));
+                float vn = Vector3.Dot(body.Velocity, normal);
+                float impactSpeed = vn < 0f ? -vn : MathF.Abs(body.Velocity.Y);
+
+                body.Position.Y = targetCenterY;
+
+                if (vn < 0f)
+                {
+                    // Reflect across sloped terrain normal with restitution 0.25 and tangential friction
+                    Vector3 vNormal = normal * vn;
+                    Vector3 vTangent = body.Velocity - vNormal;
+                    body.Velocity = (vTangent * 0.76f) - (vNormal * 0.25f);
+
+                    // Add slight downhill gravity projection torque so tumbling beams roll down slopes naturally
+                    Vector3 downhill = new Vector3(normal.X, 0f, normal.Z);
+                    if (downhill.LengthSquared() > 0.02f)
+                    {
+                        body.Velocity += downhill * (GravityMs2 * FixedDeltaSeconds * 0.65f);
+                        body.AngularVelocity += Vector3.Cross(normal, downhill) * 0.45f;
+                    }
+                    else
+                    {
+                        body.AngularVelocity *= 0.65f;
+                    }
+                }
+                else
+                {
+                    body.Velocity.X *= 0.76f;
+                    body.Velocity.Z *= 0.76f;
+                    body.AngularVelocity *= 0.65f;
+                }
+
+                TotalTerrainBounces++;
+                TryShatterBodyOnImpact(ref body, impactSpeed);
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SampleLocalColumnTop(IVoxelVolume world, int x, int refY, int z)
+    {
+        for (int dy = 2; dy >= -2; dy--)
+        {
+            if (world.GetVoxel(x, refY + dy, z).IsSolid)
+            {
+                return refY + dy + 1.0f;
+            }
+        }
+        return refY - 2.0f;
+    }
+
+    private void TryShatterBodyOnImpact(ref StructuralBody body, float impactSpeed)
+    {
+        if (impactSpeed > 4.5f && body.MicroVoxelCount > 24)
+        {
+            int carved = body.MicroBrick.CarveAnisotropicFracture(
+                new Vector3(0.5f, 0.15f, 0.5f),
+                Vector3.UnitX,
+                0.32f,
+                anisotropyRatio: 2.2f);
+            if (carved > 0)
+            {
+                body.MicroVoxelCount = body.MicroBrick.PopCount();
+                TotalMicroVoxelsCarved += carved;
+                MicroMeshRevision++;
+                EmitDebrisBurst(body.Position, new Vector3(body.Velocity.X * 0.5f, impactSpeed * 0.35f, body.Velocity.Z * 0.5f), body.Material, Math.Min(carved, 12));
+            }
+        }
     }
 
     public void StepSimulationTick(ulong simulationTickIndex)

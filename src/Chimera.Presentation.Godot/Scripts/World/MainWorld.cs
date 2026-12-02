@@ -5606,7 +5606,11 @@ public partial class MainWorld : Node3D
                 }
             }
 
-            _detonateEngine.StepMicroTick(_currentSimMicroTick);
+            _detonateEngine.StepMicroTick(_currentSimMicroTick, _voxelWorld);
+            if (_voxelWorld != null && _microBrickPool.ActiveBrickCount > 0)
+            {
+                _microBrickPool.StepFluidMicroSeepage(_voxelWorld, _currentSimMicroTick);
+            }
         }
     }
 
@@ -5640,6 +5644,12 @@ public partial class MainWorld : Node3D
         // Sync Hybrid Detonate x Teardown Presenter + CoW Damaged Terrain Bricks (read-only Model-View bridge)
         _detonatePresenter?.SyncFromEngine(_detonateEngine);
         _detonatePresenter?.SyncDamagedTerrainBricks(_microBrickPool);
+        Span<FluidSplashEvent> splashEvents = stackalloc FluidSplashEvent[8];
+        int splashCount = _detonateEngine.DrainFluidSplashEvents(splashEvents);
+        if (splashCount > 0)
+        {
+            TriggerFluidSplash(splashEvents[0].Position, splashEvents[0].IsMagma);
+        }
 
         // Dynamic Horizon Distance Fog & Diluvian Storm Atmospheric Density
         if (_worldEnvironment?.Environment != null)
@@ -10747,6 +10757,11 @@ public partial class MainWorld : Node3D
                     var tensor = MagmaObsidianQuenchingEngine.EvaluateContinuousPhaseTensor(sampleTempK);
                     _commandChat?.AddLogMessage($"[color=#ff8a65]🔥 Recipe 4 Continuous Enthalpy Tensor ({sampleTempK:F1}K):[/color] Liquid={tensor.LiquidFraction:P1} | Viscosity={tensor.EffectiveViscosityPaS:E2} Pa·s | Emissivity={tensor.OpticalEmissivity:F3} | H={tensor.EnthalpyJoulesPerKg / 1000f:F1} kJ/kg (0B GC)");
                 }
+                break;
+
+            case "/seepage":
+            case "/microseepage":
+                _commandChat?.AddLogMessage($"[color=#4fc3f7]💧 Phase 12.3 Micro-Voxel Fluid Seepage & VoxelWorld Coupling:[/color] Active CoW Bricks={_microBrickPool.ActiveBrickCount} | Seeping={_microBrickPool.ActiveSeepageBrickCount} | Total Seeped={_microBrickPool.TotalFluidVolumeSeepedM3:F3} m³ | Terrain Bounces={_detonateEngine.TotalTerrainBounces} | Fluid Splashes={_detonateEngine.TotalFluidSplashes}");
                 break;
 
             case "/beacons":

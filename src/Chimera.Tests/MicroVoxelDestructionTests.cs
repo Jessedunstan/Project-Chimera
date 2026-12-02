@@ -150,4 +150,166 @@ public sealed class MicroVoxelDestructionTests
         double avgMsPerTick = ((tsAfter - tsBefore) * 1000.0 / Stopwatch.Frequency) / ticks;
         Assert.True(avgMsPerTick < 0.50, $"Steady-state micro-voxel carving + debris + tick must stay under 0.50ms/tick (got {avgMsPerTick:F4}ms).");
     }
+
+    [Fact]
+    public void DetonateEngine_LiveVoxelWorldSlopedHillside_BouncesAndSlidesDownhill()
+    {
+        var world = new VoxelWorld();
+        // Construct a sloped hillside descending along +X (Y=10 at x=0 down to Y=3 at x=14)
+        for (int z = -2; z <= 6; z++)
+        {
+            for (int x = 0; x <= 14; x++)
+            {
+                int topY = Math.Max(2, 10 - (x / 2));
+                for (int y = 0; y <= topY; y++)
+                {
+                    world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+                }
+            }
+        }
+
+        // Ground plane intentionally set to 0 so ONLY live VoxelWorld terrain can support the chunk!
+        var engine = new DetonateStructuralJointEngine(groundPlaneY: 0.0f);
+        var fullBrick = MicroVoxelBrick8x8x8.Full;
+        int bodyId = engine.SpawnDetachedMicroIslandBody(
+            worldCellCenter: new Vector3(2.5f, 12.5f, 2.5f),
+            in fullBrick,
+            initialVelocity: new Vector3(1.5f, 0.0f, 0.0f),
+            material: MaterialId.RockGranite);
+
+        for (ulong t = 1; t <= 180; t++)
+        {
+            engine.StepMicroTick(t, world);
+        }
+
+        var finalBody = engine.Bodies[bodyId];
+        Assert.True(engine.TotalTerrainBounces > 0, "Detached island must bounce off live VoxelWorld sloped terrain.");
+        Assert.True(finalBody.Position.X > 3.5f, $"Chunk must slide/tumble downhill along +X slope, ended at X={finalBody.Position.X:F2}");
+        Assert.True(finalBody.Position.Y > 4.0f, $"Chunk must rest on live VoxelWorld hillside rather than falling to flat plane Y=0, got Y={finalBody.Position.Y:F2}");
+    }
+
+    [Fact]
+    public void DetonateEngine_FluidCoupling_WoodFloatsStoneSinksAndEmitsSplashEvents()
+    {
+        var world = new VoxelWorld();
+        // Build a 6m-deep water basin (Y=1..6) over solid granite floor (Y=0)
+        for (int z = 0; z < 8; z++)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                world.SetVoxel(x, 0, z, Voxel.CreateSolid(MaterialId.RockGranite));
+                for (int y = 1; y <= 6; y++)
+                {
+                    world.SetVoxel(x, y, z, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 7));
+                }
+            }
+        }
+
+        var engine = new DetonateStructuralJointEngine(groundPlaneY: 0.0f);
+        var brick = MicroVoxelBrick8x8x8.Full;
+        int woodId = engine.SpawnDetachedMicroIslandBody(new Vector3(2.5f, 8.0f, 2.5f), in brick, new Vector3(0f, -5.0f, 0f), MaterialId.WoodOak);
+        int stoneId = engine.SpawnDetachedMicroIslandBody(new Vector3(5.5f, 8.0f, 5.5f), in brick, new Vector3(0f, -5.0f, 0f), MaterialId.RockGranite);
+
+        Span<FluidSplashEvent> splashBuf = stackalloc FluidSplashEvent[16];
+        int totalDrainedSplashes = 0;
+        for (ulong t = 1; t <= 180; t++)
+        {
+            engine.StepMicroTick(t, world);
+            totalDrainedSplashes += engine.DrainFluidSplashEvents(splashBuf);
+        }
+
+        Assert.True(totalDrainedSplashes >= 2, $"Both plunging bodies must emit water splash events (got {totalDrainedSplashes}).");
+        Assert.True(engine.Bodies[woodId].Position.Y > engine.Bodies[stoneId].Position.Y + 2.0f,
+            $"Oak wood ({engine.Bodies[woodId].Position.Y:F2}m) must float buoyantly above sunken granite ({engine.Bodies[stoneId].Position.Y:F2}m).");
+    }
+
+    [Fact]
+    public void MicroVoxelBrick_Carved125mmCrack_TriggersConservativeFluidMicroSeepage()
+    {
+        var world = new VoxelWorld();
+        var pool = new CopyOnWriteMicroBrickPool();
+
+        // Dam wall at (5, 5, 5): full water upstream at (4, 5, 5), open air downstream at (6, 5, 5)
+        world.SetVoxel(4, 5, 5, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidDepth: 7, fluidVolume: 255));
+        world.SetVoxel(5, 5, 5, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        world.SetVoxel(6, 5, 5, Voxel.Air);
+
+        // 1. Shallow surface chip on X=0 face ONLY (does NOT breach to X=7) -> zero seepage!
+        var brick = MicroVoxelBrick8x8x8.Full;
+        brick.SetSubVoxel(0, 3, 3, false);
+        brick.SetSubVoxel(1, 3, 3, false);
+        Assert.Equal(0.0f, brick.ComputeOpenChannelPermeability(axisX: 1, axisZ: 0));
+        pool.UpdateBrick(5, 5, 5, in brick, MaterialId.RockGranite);
+
+        int seepedShallow = pool.StepFluidMicroSeepage(world, microTickIndex: 6);
+        Assert.Equal(0, seepedShallow);
+        Assert.True(world.GetVoxel(6, 5, 5).IsAir, "Shallow non-penetrating chip must keep dam 100% watertight.");
+
+        // 2. Carve a complete 12.5cm pinhole channel all the way across X=0..7 -> real seepage must flow!
+        for (int x = 0; x < 8; x++)
+        {
+            brick.SetSubVoxel(x, 3, 3, false);
+        }
+        float perm = brick.ComputeOpenChannelPermeability(axisX: 1, axisZ: 0);
+        Assert.True(perm > 0.0f, $"Through-channel must produce positive permeability (got {perm}).");
+        pool.UpdateBrick(5, 5, 5, in brick, MaterialId.RockGranite);
+
+        int totalBefore = world.GetVoxel(4, 5, 5).FluidVolume + world.GetVoxel(6, 5, 5).FluidVolume;
+        for (ulong t = 6; t <= 60; t += 6)
+        {
+            pool.StepFluidMicroSeepage(world, t);
+        }
+
+        Voxel upAfter = world.GetVoxel(4, 5, 5);
+        Voxel downAfter = world.GetVoxel(6, 5, 5);
+        Assert.True(downAfter.IsFluid && downAfter.FluidVolume > 0, "Water must physically seep through carved 12.5cm crack into downstream cell.");
+        Assert.Equal(totalBefore, upAfter.FluidVolume + downAfter.FluidVolume);
+        Assert.True(pool.TotalFluidVolumeSeepedM3 > 0.0f);
+    }
+
+    [Fact]
+    public void Phase12_3_VoxelWorldCouplingAndFluidMicroSeepage_ZeroSteadyStateGc()
+    {
+        var world = new VoxelWorld();
+        var pool = new CopyOnWriteMicroBrickPool();
+        var engine = new DetonateStructuralJointEngine(groundPlaneY: 0.0f);
+
+        for (int z = 0; z < 8; z++)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                world.SetVoxel(x, 4, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+        }
+        world.SetVoxel(2, 5, 2, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidVolume: 255));
+        world.SetVoxel(3, 5, 2, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        world.SetVoxel(4, 5, 2, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidVolume: 64));
+
+        var cracked = MicroVoxelBrick8x8x8.Full;
+        for (int x = 0; x < 8; x++) cracked.SetSubVoxel(x, 2, 2, false);
+        pool.UpdateBrick(3, 5, 2, in cracked, MaterialId.RockGranite);
+
+        var brick = MicroVoxelBrick8x8x8.Full;
+        engine.SpawnDetachedMicroIslandBody(new Vector3(5.5f, 7.0f, 5.5f), in brick, new Vector3(-0.4f, 0f, 0f), MaterialId.RockGranite);
+        Span<FluidSplashEvent> splashBuf = stackalloc FluidSplashEvent[8];
+
+        // Warm-up
+        for (ulong t = 0; t < 30; t++)
+        {
+            engine.StepMicroTick(t, world);
+            _ = engine.DrainFluidSplashEvents(splashBuf);
+            pool.StepFluidMicroSeepage(world, t);
+        }
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 30; t < 630; t++)
+        {
+            engine.StepMicroTick(t, world);
+            _ = engine.DrainFluidSplashEvents(splashBuf);
+            pool.StepFluidMicroSeepage(world, t);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
 }
