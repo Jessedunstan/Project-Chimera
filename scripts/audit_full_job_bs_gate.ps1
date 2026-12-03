@@ -41,15 +41,15 @@ foreach ($m in $woodMatches) {
 }
 
 # 2. Registry Bypass Check: DetonateStructuralJointEngine.cs must query MaterialRegistry, not hardcode yield ternaries
-Write-Host "`n[2/4] Auditing DetonateStructuralJointEngine.cs for Hardcoded Wood Ternaries..." -ForegroundColor Yellow
+Write-Host "`n[2/4] Auditing DetonateStructuralJointEngine.cs for Hardcoded Wood/Rock Ternaries..." -ForegroundColor Yellow
 $detEnginePath = Join-Path $repoRoot "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs"
 $detEngineText = Get-Content -Raw $detEnginePath
 if ($detEngineText -notmatch 'MaterialRegistry') {
     Write-Host "  [FAIL] REGISTRY BYPASS: DetonateStructuralJointEngine.cs NEVER queries MaterialRegistry!" -ForegroundColor Red
     $violations++
 }
-if ($detEngineText -match 'material\s*==\s*MaterialId\.WoodPine\s*\?') {
-    Write-Host "  [FAIL] HARDCODED TERNARY: DetonateStructuralJointEngine.cs hardcodes WoodPine yield in a ternary instead of MaterialRegistry!" -ForegroundColor Red
+if ($detEngineText -match '==\s*MaterialId\.Wood\w+\s*\?') {
+    Write-Host "  [FAIL] HARDCODED TERNARY: DetonateStructuralJointEngine.cs hardcodes wood properties in a ternary instead of MaterialRegistry!" -ForegroundColor Red
     $violations++
 }
 
@@ -57,15 +57,15 @@ if ($detEngineText -match 'material\s*==\s*MaterialId\.WoodPine\s*\?') {
 Write-Host "`n[3/4] Auditing DetonateDestructionPresenter.cs for Stretched-Proxy 8x8x8 Voxels..." -ForegroundColor Yellow
 $detPresPath = Join-Path $repoRoot "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs"
 $detPresText = Get-Content -Raw $detPresPath
-if ($detPresText -match 'fullSize\.X\s*\*\s*0\.125f' -and $detPresText -match 'fullSize\.Z\s*\*\s*0\.125f') {
-    Write-Host "  [FAIL] STRETCHED-PROXY FAKERY: DetonateDestructionPresenter.cs stretches a single 8x8x8 grid across fullSize (producing non-isotropic slivers, NOT 12.5cm micro-voxels)!" -ForegroundColor Red
+if ($detPresText -match '\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)') {
+    Write-Host "  [FAIL] STRETCHED-PROXY FAKERY: DetonateDestructionPresenter.cs stretches a single 8x8x8 grid across body dimensions (producing non-isotropic slivers, NOT 12.5cm micro-voxels)!" -ForegroundColor Red
     $violations++
 }
 
-# 4. Banned Primitive Mesh Check: No BoxMesh joint markers pretending to be micro-voxel architecture
-Write-Host "`n[4/4] Auditing DetonateDestructionPresenter.cs for Banned Primitive BoxMesh Joints..." -ForegroundColor Yellow
-if ($detPresText -match 'JointMarker_[\s\S]{0,160}new\s+BoxMesh') {
-    Write-Host "  [FAIL] LAW IV / X VIOLATION: DetonateDestructionPresenter.cs renders structural joints using primitive BoxMesh!" -ForegroundColor Red
+# 4. Banned Primitive Mesh Check: Zero BoxMesh / SphereMesh / CylinderMesh mockups in DetonateDestructionPresenter.cs
+Write-Host "`n[4/4] Auditing DetonateDestructionPresenter.cs for Banned Primitive Meshes (Law IV & X)..." -ForegroundColor Yellow
+if ($detPresText -match 'new\s+(BoxMesh|SphereMesh|CylinderMesh)\b') {
+    Write-Host "  [FAIL] LAW IV / X VIOLATION: DetonateDestructionPresenter.cs instantiates banned primitive mesh (BoxMesh/SphereMesh/CylinderMesh)!" -ForegroundColor Red
     $violations++
 }
 

@@ -38,32 +38,40 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 2. Tactile Parity, Skills, and Rules Diet
-Write-Host "`n[2/5] Auditing Rules Diet, Skills & Tactile Parity Gates..." -ForegroundColor Yellow
+Write-Host "`n[2/6] Auditing Rules Diet, Skills & Tactile Parity Gates..." -ForegroundColor Yellow
 & powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/scripts/audit_tactile_and_transcript_skills.ps1"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[FAIL] Tactile and skill definition audit failed!" -ForegroundColor Red
     exit 1
 }
 
-# 3. Blunder Harvesting Sweep
-Write-Host "`n[3/5] Incrementally Sweeping Recent Transcripts for Blunders..." -ForegroundColor Yellow
+# 3. Deterministic Machine BS-Detector & Full-Job Fidelity Gate (Incident #068)
+Write-Host "`n[3/6] Running Deterministic Machine BS-Detector & Full-Job Gate..." -ForegroundColor Yellow
+& powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/scripts/audit_full_job_bs_gate.ps1"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[FAIL] Machine BS-Detector caught full-job / registry / primitive-mesh violations!" -ForegroundColor Red
+    exit 1
+}
+
+# 4. Blunder Harvesting Sweep
+Write-Host "`n[4/6] Incrementally Sweeping Recent Transcripts for Blunders..." -ForegroundColor Yellow
 & powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/scripts/harvest_chat_blunders.ps1"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[FAIL] Transcript blunder harvesting failed!" -ForegroundColor Red
     exit 1
 }
 
-# 4. Living Wiki Compilation
-Write-Host "`n[4/5] Recompiling Living Wiki HTML Viewer (wiki/index.html)..." -ForegroundColor Yellow
+# 5. Living Wiki Compilation
+Write-Host "`n[5/6] Recompiling Living Wiki HTML Viewer (wiki/index.html)..." -ForegroundColor Yellow
 & powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/wiki/build_viewer.ps1"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[FAIL] Living wiki compilation failed!" -ForegroundColor Red
     exit 1
 }
 
-# 5. Unit Tests
+# 6. Unit Tests
 if ($Quick) {
-    Write-Host "`n[5/5] Running Architecture & Contract Test Suite (Quick Mode)..." -ForegroundColor Yellow
+    Write-Host "`n[6/6] Running Architecture & Contract Test Suite (Quick Mode)..." -ForegroundColor Yellow
     & dotnet test "$rootDir/src/Chimera.Tests/Chimera.Tests.csproj" --filter "ContractsAndArchitectureTests" --no-restore
 } else {
     Write-Host "`n[5/5] Running Full Aggregate Solution Test Suite (dotnet test Chimera.sln)..." -ForegroundColor Yellow

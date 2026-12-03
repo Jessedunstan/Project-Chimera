@@ -2340,13 +2340,29 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("tribunal-registry-auditor", swarmRoster);
         Assert.Contains("tribunal-prerequisite-gap-specialist", swarmRoster);
 
-        // 3. Deterministic Machine BS-Detector script must exist and enforce all 4 full-job fidelity checks
+        // 3. Deterministic Machine BS-Detector must exist AND be wired into scripts/chimera_guard.ps1 pre-commit hook
         string bsGatePath = System.IO.Path.Combine(solutionDir, "scripts", "audit_full_job_bs_gate.ps1");
         Assert.True(System.IO.File.Exists(bsGatePath), "scripts/audit_full_job_bs_gate.ps1 must exist.");
-        string bsScript = System.IO.File.ReadAllText(bsGatePath);
-        Assert.Contains("UNREGISTERED WOOD SPECIES", bsScript);
-        Assert.Contains("HARDCODED TERNARY", bsScript);
-        Assert.Contains("STRETCHED-PROXY FAKERY", bsScript);
-        Assert.Contains("LAW IV / X VIOLATION", bsScript);
+        string guardPath = System.IO.Path.Combine(solutionDir, "scripts", "chimera_guard.ps1");
+        Assert.True(System.IO.File.Exists(guardPath), "scripts/chimera_guard.ps1 must exist.");
+        string guardScript = System.IO.File.ReadAllText(guardPath);
+        Assert.Contains("audit_full_job_bs_gate.ps1", guardScript);
+
+        // 4. Real Runtime Behavioral Check (zero paper-only theater): ALL 4 Wood species must be registered in MaterialRegistry with non-zero density & yield
+        var woods = new[] { MaterialId.WoodOak, MaterialId.WoodPine, MaterialId.WoodRedwood, MaterialId.WoodTowerCap };
+        foreach (var wood in woods)
+        {
+            var props = Chimera.Core.Macro.Materials.MaterialRegistry.GetProperties(wood);
+            Assert.True(props.SolidDensity > 100f, $"MaterialId.{wood} missing real SolidDensity in MaterialRegistry (got {props.SolidDensity}).");
+            Assert.True(props.ShearYield > 100f, $"MaterialId.{wood} missing real ShearYield in MaterialRegistry (got {props.ShearYield}).");
+        }
+
+        // 5. Real Source Behavioral Check: DetonateStructuralJointEngine queries MaterialRegistry; DetonateDestructionPresenter uses zero banned primitives
+        string detEngine = System.IO.File.ReadAllText(System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Physics", "DetonateStructuralJointEngine.cs"));
+        Assert.Contains("MaterialRegistry", detEngine);
+        string detPresenter = System.IO.File.ReadAllText(System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "DetonateDestructionPresenter.cs"));
+        Assert.DoesNotContain("new BoxMesh", detPresenter);
+        Assert.DoesNotContain("new SphereMesh", detPresenter);
+        Assert.DoesNotContain("new CylinderMesh", detPresenter);
     }
 }

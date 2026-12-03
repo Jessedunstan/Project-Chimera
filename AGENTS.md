@@ -69,7 +69,7 @@ Strict **Maximum 3 Active Chats** topology (§18–19):
 
 ## 2. Session Bootstrap & Environment (Execute in Order)
 1. Read `docs/handoffs/<your-chat>.md`, `docs/CHAT_ROSTER.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and `wiki/README.md`.
-2. **Initiate Agent Swarm**: Call `define_subagent` for ALL 9 roles in `docs/SWARM_ROSTER.md` (mandatory every boot). Confirm: "Swarm initiated: 9/9 roles defined" with role names.
+2. **Initiate Agent Swarm**: Call `define_subagent` for ALL 12 roles in `docs/SWARM_ROSTER.md` (9 builders + 3 read-only Tribunal auditors). Confirm: "Swarm initiated: 12/12 roles defined".
 3. Verify build: Run `dotnet build Chimera.sln; dotnet test Chimera.sln` and report test counts.
 4. **Watchdog Blunder Harvest**: In any chat named `SKILL UP` or `WATCHDOG`, execute `powershell -ExecutionPolicy Bypass -File scripts/harvest_chat_blunders.ps1` to incrementally sweep recent transcripts, review `docs/PENDING_BLUNDERS_INGEST.md`, and codify lessons into ledger & tests.
 - **Toolchain:** Prefix powershell with `$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User"); [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;` Tools live in `C:\Users\para-\chimera_tools\` (.NET 8, Godot 4.7.2 Mono, git, ollama, blockbench); UTF-8 with BOM required for all `.ps1`, `.html`, `.md`, `.json`.

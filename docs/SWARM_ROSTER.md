@@ -1,7 +1,6 @@
 # Project Chimera — Agent Swarm Roster
 
-Canonical definitions for the 9 swarm roles. At the start of EVERY conversation, call `define_subagent`
-once per row with these exact values (EnableWriteTools: true, EnableSubagentTools: false, EnableMCPTools: false).
+Canonical definitions for the **12 swarm roles**: **9 builder roles** (`EnableWriteTools: true`) + **3 read-only Adversarial Tribunal auditors** (`EnableWriteTools: false`, covering the 8-Seat Tribunal: 5 domain axes + BS Prosecutor + Registry/Full-Job Auditor + Prerequisite & Gap-Blocker Specialist). At the start of EVERY conversation, call `define_subagent` once per row using the exact `EnableWriteTools` setting for each table.
 
 | Name | Description | System Prompt |
 |---|---|---|
