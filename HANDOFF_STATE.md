@@ -9,7 +9,7 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-*(Queue clear — Wave 2 Emergent Unification Recipes 6–8 verified and ingested by `1 - COMMANDER`. Pending explicit user approval under Law VI to delete unreferenced zombie `src/Staging/WorldGen/MacroGeometry/Scenes/InfiniteSeedLabWorld.cs`.)*
+*(Queue clear — Wave 2 Emergent Unification Recipes 6–8 verified & ingested, legacy `InfiniteSeedLabWorld.cs` purged with user approval, and live HUD/chat/beacon polish eye-verified by `1 - COMMANDER`.)*
 
 ---
 

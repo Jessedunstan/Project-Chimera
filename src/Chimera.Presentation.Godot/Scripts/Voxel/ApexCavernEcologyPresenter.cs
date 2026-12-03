@@ -69,9 +69,16 @@ public partial class ApexCavernEcologyPresenter : Node3D
             OutlineSize = 8,
             Modulate = new GColor(0.55f, 1.0f, 0.72f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            Text = "[APEX ECOLOGY MULTI-LIMB RIGS]"
+            Text = "[APEX ECOLOGY MULTI-LIMB RIGS]",
+            Visible = false // Default OFF to prevent overlapping courtyard text; toggled via [B]
         };
         AddChild(_ecologyLabel);
+    }
+
+    public void SetOverlayLabelsVisible(bool visible)
+    {
+        if (_ecologyLabel != null)
+            _ecologyLabel.Visible = visible;
     }
 
     public override void _Process(double delta)

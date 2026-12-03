@@ -523,39 +523,49 @@ public partial class MainWorld : Node3D
         float sy = _shelterCenterPos.Y;
         float sz = _shelterCenterPos.Z;
 
+        Vector3 GroundedAnchor(float dx, float dz, float yOffset = 1.6f)
+        {
+            float bx = sx + dx;
+            float bz = sz + dz;
+            float by = _stratigraphy != null
+                ? _stratigraphy.GetContinuousSurfaceElevation(bx, bz) + yOffset
+                : sy + yOffset;
+            return new Vector3(bx, by, bz);
+        }
+
         return testName.ToLowerInvariant() switch
         {
-            "dam" or "sluice" or "hydrology" or "drainage" or "siphon" or "aquifer" or "01" or "31" => new Vector3(sx - 5.0f, sy + 1.2f, sz + 4.0f),
-            "alluvial" or "floodplain" or "silt" or "agriculture" or "riparian" or "35" => new Vector3(sx - 8.0f, sy + 1.2f, sz + 4.0f),
+            "dam" or "sluice" or "hydrology" or "drainage" or "siphon" or "aquifer" or "01" or "31" => GroundedAnchor(-44.0f, 32.0f),
+            "alluvial" or "floodplain" or "silt" or "agriculture" or "riparian" or "35" => GroundedAnchor(-38.0f, 26.0f),
             "flora" or "farming" or "crops" or "wheat" or "plump_helmet" or "04" => new Vector3(sx - 2.0f, sy + 1.2f, sz + 2.0f),
-            "magma" or "lava" or "caldera" or "05" or "37" => new Vector3(sx, sy - 65.0f, sz),
-            "cracking" or "debris" or "talus" or "avalanche" or "06" or "42" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
-            "crack" or "griffith" or "fault" or "fracture" or "lattice" or "36_crack" => new Vector3(sx - 3.0f, sy + 1.5f, sz - 3.0f),
-            "troglodytes" or "cavern1" or "09" => new Vector3(sx, sy - 25.0f, sz),
-            "river" or "canyon" or "gorge" or "fluvial" or "13" or "15" => new Vector3(sx - 32.0f, sy + 1.5f, sz - 32.0f),
-            "forge" or "anvil" or "smithing" or "14" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 1.0f),
+            "magma" or "lava" or "caldera" or "05" or "37" => new Vector3(sx + 32.0f, sy - 65.0f, sz + 28.0f),
+            "cracking" or "debris" or "talus" or "avalanche" or "06" or "42" => GroundedAnchor(-38.0f, -44.0f),
+            "crack" or "griffith" or "fault" or "fracture" or "lattice" or "36_crack" => GroundedAnchor(-56.0f, -8.0f),
+            "troglodytes" or "cavern1" or "09" => new Vector3(sx + 20.0f, sy - 25.0f, sz - 20.0f),
+            "river" or "canyon" or "gorge" or "fluvial" or "13" or "15" => GroundedAnchor(-64.0f, -54.0f),
+            "forge" or "anvil" or "smithing" or "14" => GroundedAnchor(14.0f, 10.0f),
             "brewery" or "alembic" or "still" or "16" => new Vector3(sx + 1.0f, sy + 1.2f, sz + 3.0f),
             "crate" or "storage" or "depot" or "24" => new Vector3(sx - 1.0f, sy + 1.2f, sz + 1.0f),
-            "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(sx, sy - 50.0f, sz),
+            "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(sx - 28.0f, sy - 50.0f, sz + 18.0f),
             "trade_depot" or "market" or "28" => new Vector3(sx + 5.0f, sy + 1.2f, sz + 5.0f),
             "crossbow" or "ballistics" or "range" or "30" => new Vector3(sx, sy + 1.2f, sz - 5.0f),
             "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
-            "hoist" or "winch" or "cable" or "33" or "shaft" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 1.5f),
+            "hoist" or "winch" or "cable" or "33" or "shaft" => GroundedAnchor(30.0f, -28.0f),
             "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
-            "interior" or "cantilever" or "grammar" or "room" => new Vector3(sx + 3.0f, sy + 1.2f, sz + 3.0f),
-            "kinematics" or "ik" or "spine" or "vertebral" or "25" => new Vector3(sx + 2.0f, sy + 1.2f, sz + 2.0f),
+            "interior" or "cantilever" or "grammar" or "room" => GroundedAnchor(26.0f, 24.0f),
+            "kinematics" or "ik" or "spine" or "vertebral" or "25" => GroundedAnchor(42.0f, -6.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
             "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
-            "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => new Vector3(sx - 5.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 5.0f),
+            "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => GroundedAnchor(-22.0f, 18.0f),
             "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
-            "thermo" or "thermal" or "thermodynamics" => new Vector3(sx + 4.0f, sy + 1.2f, sz + 2.0f),
+            "thermo" or "thermal" or "thermodynamics" => GroundedAnchor(56.0f, -42.0f),
             "geyser" or "12" => new Vector3(sx + 6.0f, sy - 60.0f, sz - 4.0f),
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
-            "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
+            "magic" or "arcane" or "spell" or "spellcrafting" or "43" => GroundedAnchor(48.0f, 36.0f),
             "detonate" or "detonate_barn" or "barn" or "microvoxel" or "44" => new Vector3(_showcaseBarnOrigin.X + 4.5f, _showcaseBarnOrigin.Y + 1.5f, _showcaseBarnOrigin.Z + 6.5f),
             "tornado" or "tornado_deck" or "deck" or "plankdeck" or "45" => new Vector3(_plankDeckOrigin.X + 2.5f, _plankDeckOrigin.Y + 1.8f, _plankDeckOrigin.Z + 7.0f),
-            "smooth" or "dualcontour" or "dc" or "mesher" or "44" => new Vector3(sx, sy + 1.8f, sz),
+            "smooth" or "dualcontour" or "dc" or "mesher" or "44" => GroundedAnchor(4.0f, 62.0f),
             "uniphysics" or "physics" or "lattice" or "45" => new Vector3(sx + 2.0f, sy + 1.2f, sz + 1.0f),
             "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
             "tree_notch" or "notch" => new Vector3(sx - 8.0f, sy + 1.2f, sz - 6.0f),
@@ -757,25 +767,27 @@ public partial class MainWorld : Node3D
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         RefreshDynamicScenarioAnchorsAndBeacons();
 
+        var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
+
         // 2.0b Hybrid Detonate x Teardown Showcase Barn + Commander 1x4x40 Plank Deck ([T] /detonate, /tornado, /deck, /barn)
+        // Spawned AFTER GenerateInitialWorld so all 4 authoritative woods sample real VoxelWorld moisture & weather!
+        float initialWeatherMoisture = ComputeAmbientWeatherMoisture01();
         int barnX = playerBaseX - 7;
         int barnZ = playerBaseZ + 5;
         int barnY = _stratigraphy.GetSurfaceElevation(barnX, barnZ) + 1;
         _showcaseBarnOrigin = new System.Numerics.Vector3(barnX, barnY, barnZ);
         _detonateEngine.SetGroundPlaneY(barnY);
-        _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
+        _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin, _voxelWorld, initialWeatherMoisture);
 
         int deckX = barnX + 8;
         int deckZ = barnZ;
         int deckY = _stratigraphy.GetSurfaceElevation(deckX, deckZ) + 1;
         _plankDeckOrigin = new System.Numerics.Vector3(deckX, deckY, deckZ);
-        _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin);
+        _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin, _voxelWorld, initialWeatherMoisture);
 
         _detonatePresenter = new DetonateDestructionPresenter();
         AddChild(_detonatePresenter);
         _detonatePresenter.SyncFromEngine(_detonateEngine);
-
-        var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
 
         // 2a. Physical Colony Storage Crate & Hero Expedition Backpack (Law I, IV, VIII, IX & X)
         int crateX = shelterX - 1;
@@ -2345,8 +2357,12 @@ public partial class MainWorld : Node3D
         };
         canvas.AddChild(_scenarioNavigator);
 
-        // 8. Floating In-World 3D Waypoint Beacons & Glowing Landmark Pillars (User Mandate [3])
-        _beaconManager = new InWorldWaypointBeaconManager { Name = "InWorldWaypointBeaconManager" };
+        // 8. Floating In-World 3D Waypoint Beacons & Glowing Landmark Pillars (Default OFF; [B] toggles ON/OFF)
+        _beaconManager = new InWorldWaypointBeaconManager
+        {
+            Name = "InWorldWaypointBeaconManager",
+            BeaconsVisible = false
+        };
         AddChild(_beaconManager);
 
         AddChild(canvas);
@@ -3314,7 +3330,9 @@ public partial class MainWorld : Node3D
                 if (_beaconManager != null)
                 {
                     _beaconManager.BeaconsVisible = !_beaconManager.BeaconsVisible;
-                    TriggerAlertBanner(_beaconManager.BeaconsVisible ? "📍 Waypoint Beacons: Visible" : "📍 Waypoint Beacons: Hidden", 2.0f, new Color(0.2f, 0.9f, 1.0f));
+                    _apexEcologyPresenter?.SetOverlayLabelsVisible(_beaconManager.BeaconsVisible);
+                    _detonatePresenter?.SetOverlayLabelsVisible(_beaconManager.BeaconsVisible);
+                    TriggerAlertBanner(_beaconManager.BeaconsVisible ? "📍 Waypoint Beacons & 3D Labels: Visible" : "📍 Waypoint Beacons & 3D Labels: Hidden", 2.0f, new Color(0.2f, 0.9f, 1.0f));
                     GetViewport().SetInputAsHandled();
                     return;
                 }
@@ -4672,8 +4690,16 @@ public partial class MainWorld : Node3D
                             else
                             {
                                 _accumulatedMiningDamage[key] = priorDamage + outcome.DamageDealt;
-                                // Physical 12.5cm Micro-Voxel Carving (Teardown x Detonate Hybrid): carve CoW 8x8x8 brick, split islands, emit debris
-                                float carveRadius = Math.Clamp(0.18f + outcome.ExcavationProgress * 0.24f, 0.18f, 0.44f);
+                                // Universal Wood Moisture & 12.5cm Micro-Voxel Carving across ALL VoxelWorld materials
+                                // (trees, shelters, player-placed Oak/Pine/Redwood/TowerCap, stone, ore)
+                                var worldCellCenter = new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f);
+                                float worldMoisture01 = MaterialRegistry.IsWood(minedMaterial)
+                                    ? DetonateStructuralJointEngine.SampleWorldMoisture01(_voxelWorld, worldCellCenter, ComputeAmbientWeatherMoisture01())
+                                    : 0.0f;
+                                float moistureSofteningScale = MaterialRegistry.IsWood(minedMaterial)
+                                    ? (1.0f + worldMoisture01 * 0.25f)
+                                    : 1.0f;
+                                float carveRadius = Math.Clamp((0.18f + outcome.ExcavationProgress * 0.24f) * moistureSofteningScale, 0.18f, 0.48f);
                                 _microBrickPool.CarveAtWorldHit(
                                     edit.X, edit.Y, edit.Z,
                                     localHitMeters: new System.Numerics.Vector3(0.5f, 0.55f, 0.5f),
@@ -4685,7 +4711,6 @@ public partial class MainWorld : Node3D
                                     out int detachedCount,
                                     out _);
 
-                                var worldCellCenter = new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f);
                                 if (carvedMicroVoxels > 0)
                                 {
                                     _detonateEngine.EmitTerrainMicroDebris(
@@ -4703,7 +4728,8 @@ public partial class MainWorld : Node3D
                                             worldCellCenter,
                                             in _detachedIslandScratch[isl],
                                             new System.Numerics.Vector3((isl - 0.5f) * 1.1f, 1.8f, 0.6f),
-                                            minedMaterial);
+                                            minedMaterial,
+                                            worldMoisture01);
                                     }
                                     else if (islandPop > 0)
                                     {
@@ -5654,12 +5680,33 @@ public partial class MainWorld : Node3D
                 }
             }
 
-            _detonateEngine.StepMicroTick(_currentSimMicroTick, _voxelWorld);
+            _detonateEngine.StepMicroTick(_currentSimMicroTick, _voxelWorld, ComputeAmbientWeatherMoisture01());
             if (_voxelWorld != null && _microBrickPool.ActiveBrickCount > 0)
             {
                 _microBrickPool.StepFluidMicroSeepage(_voxelWorld, _currentSimMicroTick);
             }
         }
+    }
+
+    private float ComputeAmbientWeatherMoisture01()
+    {
+        float m = 0.0f;
+        if (_weatherEngine != null)
+        {
+            ref readonly var w = ref _weatherEngine.GetCell(8, 8);
+            if (w.Precipitation != DfPrecipitationType.None)
+            {
+                m = MathF.Max(m, Math.Clamp(w.PrecipitationIntensity, 0.0f, 1.0f));
+            }
+        }
+        if (_orographicWeatherEngine != null)
+        {
+            ref readonly var oro = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+            float oroRain01 = Math.Clamp(oro.PrecipitationRateMmHr / 25.0f, 0.0f, 1.0f);
+            float oroCloud01 = Math.Clamp(oro.CloudDensity * 0.35f, 0.0f, 0.35f);
+            m = MathF.Max(m, MathF.Max(oroRain01, oroCloud01));
+        }
+        return Math.Clamp(m, 0.0f, 1.0f);
     }
 
     public override void _Process(double delta)
@@ -8674,10 +8721,11 @@ public partial class MainWorld : Node3D
             var startPos = _plankDeckOrigin + new System.Numerics.Vector3(2.8f, 0.0f, -0.4f);
             var sweepVel = new System.Numerics.Vector3(-2.4f, 0.0f, 0.1f);
             _detonateEngine.StartTornado(startPos, sweepVel, coreRadiusM: 3.8f, peakWindSpeedMs: 74.0f, updraftSpeedMs: 36.0f, durationSeconds: 18.0f);
-            // Advance 90 micro-ticks immediately so planks are dramatically mid-air & snapping in the funnel!
-            for (ulong k = 1; k <= 90; k++) _detonateEngine.StepMicroTick(k);
+            // Advance 90 micro-ticks immediately with live VoxelWorld + weather moisture so planks & world wood respond authentically!
+            float weatherMoisture = ComputeAmbientWeatherMoisture01();
+            for (ulong k = 1; k <= 90; k++) _detonateEngine.StepMicroTick(k, _voxelWorld, weatherMoisture);
             _detonatePresenter?.SyncFromEngine(_detonateEngine);
-            GD.Print($"[MainWorld] Tornado Proof Vortex active: IntactLifted={_detonateEngine.IntactPlanksDetachedCount}, Splits={_detonateEngine.CenterFlexSplitCount}");
+            GD.Print($"[MainWorld] Tornado Proof Vortex active: IntactLifted={_detonateEngine.IntactPlanksDetachedCount}, Splits={_detonateEngine.CenterFlexSplitCount}, WorldWoodDetached={_detonateEngine.WorldWoodBlocksDetachedCount}");
         }
         else if (_autoCaptureFrameCountdown == 10)
         {
@@ -9068,7 +9116,7 @@ public partial class MainWorld : Node3D
             out var telemetry,
             out int displacedCount);
 
-        if (avalanched || displacedCount > 0)
+        if (displacedCount > 0)
         {
             _shelterAvalancheTelemetry = telemetry;
             if (apronCount > 0)
@@ -9077,7 +9125,10 @@ public partial class MainWorld : Node3D
             }
             _needsRemesh = true;
 
-            _commandChat?.AddLogMessage($"[color=#ffb74d]⛰️ Multi-Direction Talus Avalanche:[/color] Mining triggered cliff cascade! Displaced {displacedCount} voxels ({_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1} m³ talus rubble, Peak Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N).");
+            if (telemetry.PeakKineticImpactForceN > 100.0f)
+            {
+                _commandChat?.AddLogMessage($"[color=#ffb74d]⛰️ Multi-Direction Talus Avalanche:[/color] Mining triggered cliff cascade! Displaced {displacedCount} voxels ({_shelterAvalancheTelemetry.TotalDisplacedVolumeM3:F1} m³ talus rubble, Peak Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N).");
+            }
             _lastMiningFeedback = $"[AVALANCHE] Slumped {displacedCount} voxels down slope ({_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0}N impact)!";
         }
     }
@@ -11306,11 +11357,12 @@ public partial class MainWorld : Node3D
                     int bz = (int)MathF.Floor(hp.Z);
                     int by = _stratigraphy.GetSurfaceElevation(bx, bz) + 1;
                     _showcaseBarnOrigin = new System.Numerics.Vector3(bx, by, bz);
+                    float weatherMoisture = ComputeAmbientWeatherMoisture01();
                     _detonateEngine.Clear();
                     _detonateEngine.SetGroundPlaneY(by);
-                    _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin);
+                    _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin, _voxelWorld, weatherMoisture);
                     _plankDeckOrigin = new System.Numerics.Vector3(bx + 8, _stratigraphy.GetSurfaceElevation(bx + 8, bz) + 1, bz);
-                    _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin);
+                    _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin, _voxelWorld, weatherMoisture);
                     _lastMiningFeedback = $"Showcase Barn + Commander Plank Deck respawned at ({bx}, {by}, {bz})! Run /detonate or /tornado in [T] Chat.";
                     _commandChat?.AddLogMessage($"[color=#ffd54f]🏚️ Showcase Barn + 1x4x40 Plank Deck:[/color] Respawned at ({bx}, {by}, {bz}). Use [color=#ffab91]/detonate[/color] or [color=#80deea]/tornado[/color].");
                     GD.Print($"[Chimera.Detonate] Respawned Showcase Barn + Plank Deck at {_showcaseBarnOrigin}.");
@@ -11349,12 +11401,13 @@ public partial class MainWorld : Node3D
                     int dz = (int)MathF.Floor(hp.Z);
                     int dy = _stratigraphy.GetSurfaceElevation(dx, dz) + 1;
                     _plankDeckOrigin = new System.Numerics.Vector3(dx, dy, dz);
+                    float weatherMoisture = ComputeAmbientWeatherMoisture01();
                     _detonateEngine.StopTornado();
                     _detonateEngine.Clear();
                     _detonateEngine.SetGroundPlaneY(dy);
-                    _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin);
-                    _lastMiningFeedback = $"Commander Plank Deck (10x 1x4x40 planks) spawned at ({dx}, {dy}, {dz})! Run /tornado in [T] Chat.";
-                    _commandChat?.AddLogMessage($"[color=#ffd54f]🪵 Commander Plank Deck (1x4x40):[/color] Spawned 10 planks (4 dry nailed, 3 bolted, 3 damp pine) at ({dx}, {dy}, {dz}). Run [color=#80deea]/tornado[/color]!");
+                    _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin, _voxelWorld, weatherMoisture);
+                    _lastMiningFeedback = $"Commander Plank Deck (10x isotropic 4x1x40 planks: Oak/Pine/Redwood/TowerCap, live moisture) spawned at ({dx}, {dy}, {dz})! Run /tornado in [T] Chat.";
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]🪵 Commander Plank Deck (4x1x40 = 160 isotropic 12.5cm voxels):[/color] Spawned 10 planks across all 4 woods (Oak, Pine, Redwood, Tower-Cap) with live world/weather moisture at ({dx}, {dy}, {dz}). Run [color=#80deea]/tornado[/color]!");
                     GD.Print($"[Chimera.Detonate] Spawned Commander Plank Deck at {_plankDeckOrigin}.");
                 }
                 break;
@@ -11802,7 +11855,7 @@ public partial class MainWorld : Node3D
             ref readonly var hb = ref _detonateEngine.Bodies[hoveredBodyId];
             string matName = MaterialRegistry.GetMaterialName(hb.Material);
             string anchorState = hb.IsStaticAnchor ? "Anchored Joist/Pillar" : (hb.IsSupportedByGraph ? "Fastened Plank/Panel" : "Loose Fallen Board");
-            _targetedBlockTelemetry = $"{matName} [{anchorState}] | Integrity: {hb.MicroVoxelCount}/512 | Moisture: {hb.Moisture01 * 100f:F0}% | Dist: {hoveredBodyDist:F1}m [Left-Click to Chop & Break]";
+            _targetedBlockTelemetry = $"{matName} [{anchorState}] | Integrity: {hb.MicroVoxelCount}/{hb.InitialMicroVoxelCount} ({hb.MicroGrid.DimX}x{hb.MicroGrid.DimY}x{hb.MicroGrid.DimZ} @ 12.5cm) | Moisture: {hb.Moisture01 * 100f:F0}% | Dist: {hoveredBodyDist:F1}m [Left-Click to Chop & Break]";
             return;
         }
 
