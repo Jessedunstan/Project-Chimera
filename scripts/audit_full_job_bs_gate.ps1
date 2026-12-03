@@ -1,0 +1,82 @@
+﻿<#
+.SYNOPSIS
+    Project Chimera — Deterministic Machine BS-Detector & "Full Job, Always" Fidelity Gate.
+.DESCRIPTION
+    Audits src/ for the exact LLM bullshit shortcuts exposed in Incident #068 (f3cc712f):
+    1. Unregistered MaterialId.Wood* entries missing from MaterialRegistry.cs.
+    2. Hardcoded wood/rock yield ternaries bypassing MaterialRegistry in DetonateStructuralJointEngine.cs.
+    3. Stretched-proxy 8x8x8 micro-voxel scaling (fullSize * 0.125f) pretending to be isotropic 12.5cm voxels.
+    4. Banned primitive BoxMesh / SphereMesh mockups inside DetonateDestructionPresenter.cs (Law IV & X).
+    Exits 0 ONLY when 100% of checks pass (zero shortcuts).
+#>
+
+param(
+    [switch]$Strict = $true
+)
+
+$ErrorActionPreference = "Stop"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$violations = 0
+
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host " Project Chimera — Machine BS-Detector & Full-Job Fidelity Gate  " -ForegroundColor Cyan
+Write-Host "=================================================================" -ForegroundColor Cyan
+
+# 1. Registry Completeness: Every MaterialId.Wood* enum entry MUST be registered in MaterialRegistry.cs
+Write-Host "`n[1/4] Auditing Wood Species Completeness in MaterialRegistry.cs..." -ForegroundColor Yellow
+$matIdPath = Join-Path $repoRoot "src\Chimera.Core\Macro\Materials\MaterialId.cs"
+$matRegPath = Join-Path $repoRoot "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs"
+$matIdText = Get-Content -Raw $matIdPath
+$matRegText = Get-Content -Raw $matRegPath
+
+$woodMatches = [regex]::Matches($matIdText, '\b(Wood[A-Za-z0-9_]+)\s*=\s*\d+')
+foreach ($m in $woodMatches) {
+    $woodName = $m.Groups[1].Value
+    if ($matRegText -notmatch "MaterialId\.$woodName\b") {
+        Write-Host "  [FAIL] UNREGISTERED WOOD SPECIES: MaterialId.$woodName exists in MaterialId.cs but has ZERO DfMaterialTensor entry in MaterialRegistry.cs!" -ForegroundColor Red
+        $violations++
+    } else {
+        Write-Host "  [OK] MaterialId.$woodName registered in MaterialRegistry.cs" -ForegroundColor Green
+    }
+}
+
+# 2. Registry Bypass Check: DetonateStructuralJointEngine.cs must query MaterialRegistry, not hardcode yield ternaries
+Write-Host "`n[2/4] Auditing DetonateStructuralJointEngine.cs for Hardcoded Wood Ternaries..." -ForegroundColor Yellow
+$detEnginePath = Join-Path $repoRoot "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs"
+$detEngineText = Get-Content -Raw $detEnginePath
+if ($detEngineText -notmatch 'MaterialRegistry') {
+    Write-Host "  [FAIL] REGISTRY BYPASS: DetonateStructuralJointEngine.cs NEVER queries MaterialRegistry!" -ForegroundColor Red
+    $violations++
+}
+if ($detEngineText -match 'material\s*==\s*MaterialId\.WoodPine\s*\?') {
+    Write-Host "  [FAIL] HARDCODED TERNARY: DetonateStructuralJointEngine.cs hardcodes WoodPine yield in a ternary instead of MaterialRegistry!" -ForegroundColor Red
+    $violations++
+}
+
+# 3. Stretched-Proxy Micro-Voxel Check: DetonateDestructionPresenter.cs must NOT stretch 8x8x8 across arbitrary plank dimensions
+Write-Host "`n[3/4] Auditing DetonateDestructionPresenter.cs for Stretched-Proxy 8x8x8 Voxels..." -ForegroundColor Yellow
+$detPresPath = Join-Path $repoRoot "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs"
+$detPresText = Get-Content -Raw $detPresPath
+if ($detPresText -match 'fullSize\.X\s*\*\s*0\.125f' -and $detPresText -match 'fullSize\.Z\s*\*\s*0\.125f') {
+    Write-Host "  [FAIL] STRETCHED-PROXY FAKERY: DetonateDestructionPresenter.cs stretches a single 8x8x8 grid across fullSize (producing non-isotropic slivers, NOT 12.5cm micro-voxels)!" -ForegroundColor Red
+    $violations++
+}
+
+# 4. Banned Primitive Mesh Check: No BoxMesh joint markers pretending to be micro-voxel architecture
+Write-Host "`n[4/4] Auditing DetonateDestructionPresenter.cs for Banned Primitive BoxMesh Joints..." -ForegroundColor Yellow
+if ($detPresText -match 'JointMarker_[\s\S]{0,160}new\s+BoxMesh') {
+    Write-Host "  [FAIL] LAW IV / X VIOLATION: DetonateDestructionPresenter.cs renders structural joints using primitive BoxMesh!" -ForegroundColor Red
+    $violations++
+}
+
+Write-Host "`n=================================================================" -ForegroundColor Cyan
+if ($violations -gt 0) {
+    Write-Host " [VETO / FAIL] Machine BS-Detector caught $violations active violation(s)!" -ForegroundColor Red
+    Write-Host " Offending chat MUST fix all $violations violations before claiming completion." -ForegroundColor Red
+    Write-Host "=================================================================" -ForegroundColor Cyan
+    if ($Strict) { exit 1 }
+} else {
+    Write-Host " [PASS] ZERO BS VIOLATIONS: All wood species registered, real isotropic micro-voxels, zero BoxMesh joints." -ForegroundColor Green
+    Write-Host "=================================================================" -ForegroundColor Cyan
+}
+exit 0

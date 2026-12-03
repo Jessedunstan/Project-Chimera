@@ -2316,4 +2316,37 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
                 $"Terrestrial biome {def.Name} ({biomeId}) must have fertile soil as SurfaceSoilMaterial, but had {def.SurfaceSoilMaterial}");
         }
     }
+
+    [Fact]
+    public void Architecture_HostileTribunalAndAlwaysOnBullshitShield_MustBeEnforced()
+    {
+        string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+        // 1. AGENTS.md must enforce the 8-Seat Subagent Hostile Tribunal, Prerequisite Blocker & Always-On BS Shield (Incident #068)
+        string agentsPath = System.IO.Path.Combine(solutionDir, "AGENTS.md");
+        Assert.True(System.IO.File.Exists(agentsPath), "AGENTS.md must exist.");
+        string agentsText = System.IO.File.ReadAllText(agentsPath);
+        Assert.Contains("8-Seat Subagent Hostile Tribunal", agentsText);
+        Assert.Contains("BS Prosecutor", agentsText);
+        Assert.Contains("Registry/Full-Job Auditor", agentsText);
+        Assert.Contains("Prerequisite & Gap-Blocker Specialist", agentsText);
+        Assert.Contains("audit_full_job_bs_gate.ps1", agentsText);
+
+        // 2. SWARM_ROSTER.md must define the 3 Read-Only Adversarial Tribunal Subagents
+        string swarmRosterPath = System.IO.Path.Combine(solutionDir, "docs", "SWARM_ROSTER.md");
+        Assert.True(System.IO.File.Exists(swarmRosterPath), "docs/SWARM_ROSTER.md must exist.");
+        string swarmRoster = System.IO.File.ReadAllText(swarmRosterPath);
+        Assert.Contains("tribunal-bs-prosecutor", swarmRoster);
+        Assert.Contains("tribunal-registry-auditor", swarmRoster);
+        Assert.Contains("tribunal-prerequisite-gap-specialist", swarmRoster);
+
+        // 3. Deterministic Machine BS-Detector script must exist and enforce all 4 full-job fidelity checks
+        string bsGatePath = System.IO.Path.Combine(solutionDir, "scripts", "audit_full_job_bs_gate.ps1");
+        Assert.True(System.IO.File.Exists(bsGatePath), "scripts/audit_full_job_bs_gate.ps1 must exist.");
+        string bsScript = System.IO.File.ReadAllText(bsGatePath);
+        Assert.Contains("UNREGISTERED WOOD SPECIES", bsScript);
+        Assert.Contains("HARDCODED TERNARY", bsScript);
+        Assert.Contains("STRETCHED-PROXY FAKERY", bsScript);
+        Assert.Contains("LAW IV / X VIOLATION", bsScript);
+    }
 }
