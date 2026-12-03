@@ -70,6 +70,46 @@ public sealed class ShelterEvacuationController
         return nearestDen != null;
     }
 
+    /// <summary>
+    /// Recipe 8 (SIMD Acceleration): Evaluates squared 3D distances from a batch of SoA entity
+    /// coordinates to a target shelter anchor using AVX2/SSE2 Vector&lt;float&gt; (0-byte steady-state GC).
+    /// </summary>
+    public static void EvaluateShelterDistancesSqSimd(
+        ReadOnlySpan<float> entityX,
+        ReadOnlySpan<float> entityY,
+        ReadOnlySpan<float> entityZ,
+        Vector3 shelterAnchor,
+        Span<float> outDistSq)
+    {
+        int n = Math.Min(Math.Min(entityX.Length, entityY.Length), Math.Min(entityZ.Length, outDistSq.Length));
+        int vecWidth = Vector<float>.Count;
+        int i = 0;
+
+        if (Vector.IsHardwareAccelerated && n >= vecWidth)
+        {
+            var vSx = new Vector<float>(shelterAnchor.X);
+            var vSy = new Vector<float>(shelterAnchor.Y);
+            var vSz = new Vector<float>(shelterAnchor.Z);
+
+            for (; i <= n - vecWidth; i += vecWidth)
+            {
+                var dx = new Vector<float>(entityX.Slice(i, vecWidth)) - vSx;
+                var dy = new Vector<float>(entityY.Slice(i, vecWidth)) - vSy;
+                var dz = new Vector<float>(entityZ.Slice(i, vecWidth)) - vSz;
+                var d2 = (dx * dx) + (dy * dy) + (dz * dz);
+                d2.CopyTo(outDistSq.Slice(i, vecWidth));
+            }
+        }
+
+        for (; i < n; i++)
+        {
+            float dx = entityX[i] - shelterAnchor.X;
+            float dy = entityY[i] - shelterAnchor.Y;
+            float dz = entityZ[i] - shelterAnchor.Z;
+            outDistSq[i] = (dx * dx) + (dy * dy) + (dz * dz);
+        }
+    }
+
     public bool TryGetNearestOpenDen(Vector3 position, out ShelterDen nearestDen)
     {
         nearestDen = null!;

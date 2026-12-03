@@ -31,8 +31,8 @@ public static class AabbVoxelCollider
     /// <summary>Matches DualContourMesher surface zero-crossing bias for intact natural terrain gliding.</summary>
     private const float DualContourSurfaceBias = 0.001f;
 
-    /// <summary>Maximum continuous terrain gradient (rise/run ≈ 53.5°) eligible for smooth surface gliding; steeper cliffs use AABB blocking.</summary>
-    private const float MaxWalkableContinuousSlope = 1.35f;
+    /// <summary>Static Coulomb friction coefficient mu_0 (tan(53.5°) ≈ 1.35) governing continuous slope traction vs slip.</summary>
+    public const float DefaultSlopeFrictionMu0 = 1.35f;
 
     private const int AxisX = 0;
 
@@ -137,21 +137,33 @@ public static class AabbVoxelCollider
         float height = 2f * h.Y;
         var flags = KinematicCollisionFlags.None;
 
-        // --- Smooth Continuous Surface Gliding on Intact Natural Terrain (Hook #3) ---
+        // --- Recipe 6: Continuous Slope-Tangent Projection & Coulomb Surface Walking (0B GC) ---
         if (stratigraphy != null && wasGrounded && !inFluid && !input.Jump &&
-            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float curSurfY) &&
-            MathF.Abs(p.Y - curSurfY) <= 1.05f)
+            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float curSurfY, out Vector3 surfNormal, out float effectiveTraction) &&
+            MathF.Abs(p.Y - curSurfY) <= StepHeight)
         {
-            float nx = p.X + v.X * Dt;
-            float nz = p.Z + v.Z * Dt;
-            if (TryEvaluateIntactNaturalSurface(world, stratigraphy, nx, nz, h, out float nextSurfY) &&
-                MathF.Abs(nextSurfY - curSurfY) <= 0.65f &&
+            Vector3 desiredHoriz = new(v.X, 0f, v.Z);
+            Vector3 vTangent = ProjectOntoSlopeTangent(in desiredHoriz, in surfNormal, effectiveTraction, DefaultSlopeFrictionMu0);
+
+            // Steep-cliff Coulomb gravity slip when effective traction approaches zero
+            if (effectiveTraction <= 0f)
+            {
+                Vector3 gravVec = new(0f, -gravity * Dt, 0f);
+                vTangent += gravVec - Vector3.Dot(gravVec, surfNormal) * surfNormal;
+            }
+
+            float nx = p.X + vTangent.X * Dt;
+            float nz = p.Z + vTangent.Z * Dt;
+            if (TryEvaluateIntactNaturalSurface(world, stratigraphy, nx, nz, h, out float nextSurfY, out _, out float nextTraction) &&
+                nextTraction > 0f &&
                 !OverlapsUpperBody(world, stratigraphy, nx, nextSurfY, nz, h, height))
             {
                 p.X = nx;
                 p.Z = nz;
                 p.Y = nextSurfY;
+                v.X = vTangent.X;
                 v.Y = 0f;
+                v.Z = vTangent.Z;
                 flags |= KinematicCollisionFlags.Grounded;
 
                 body.Position = p;
@@ -209,13 +221,14 @@ public static class AabbVoxelCollider
             flags |= KinematicCollisionFlags.WallZ;
         }
 
-        // Smooth landing / settling onto intact continuous natural terrain (matching DualContour surface)
+        // Recipe 6: Continuous manifold landing / settling onto intact natural terrain (no discrete snap cutoffs)
         if (stratigraphy != null && !inFluid && !input.Jump && v.Y <= 0f &&
-            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float landSurfY))
+            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float landSurfY, out _, out float landTraction) &&
+            landTraction > 0f)
         {
-            bool landedFromAbove = p.Y <= landSurfY + 0.05f && prevY >= landSurfY - 0.55f;
-            bool settledOnSlope = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= 1.05f;
-            if ((landedFromAbove || settledOnSlope) && !OverlapsUpperBody(world, stratigraphy, p.X, landSurfY, p.Z, h, height))
+            bool crossedManifold = prevY >= landSurfY - Skin && p.Y <= landSurfY + Skin;
+            bool settledOnManifold = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= StepHeight;
+            if ((crossedManifold || settledOnManifold) && !OverlapsUpperBody(world, stratigraphy, p.X, landSurfY, p.Z, h, height))
             {
                 p.Y = landSurfY;
                 v.Y = 0f;
@@ -430,8 +443,58 @@ public static class AabbVoxelCollider
     private static int CeilToInt(float f) => (int)MathF.Ceiling(f);
 
     /// <summary>
-    /// Evaluates whether (x, z) sits on intact, walkable, non-architectural natural terrain.
-    /// Returns false for architectural buildings, mined craters, overhangs, caverns, or sheer cliffs.
+    /// Recipe 6: Computes continuous Coulomb slope friction mu_eff(theta) = max(0, mu0*cos(theta) - sin(theta))
+    /// from the unit surface normal. Returns 0 when tan(theta) &gt;= mu0 (sheer cliff).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float EvaluateCoulombSlopeTraction(in Vector3 unitNormal, float mu0 = DefaultSlopeFrictionMu0)
+    {
+        float cosTheta = Math.Clamp(unitNormal.Y, 0f, 1f);
+        float sinTheta = MathF.Sqrt(MathF.Max(0f, 1f - cosTheta * cosTheta));
+        return MathF.Max(0f, mu0 * cosTheta - sinTheta);
+    }
+
+    /// <summary>
+    /// Recipe 6: Projects desired horizontal velocity onto the analytical DualContouring surface tangent
+    /// plane while preserving the player's horizontal steering heading (zero unwanted lateral contour drift),
+    /// scaling uphill climb smoothly by normalized Coulomb traction mu_eff(theta) / mu0.
+    /// Guarantees v_parallel . unitNormal == 0.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector3 ProjectOntoSlopeTangent(
+        in Vector3 velocity,
+        in Vector3 unitNormal,
+        float effectiveTraction,
+        float mu0 = DefaultSlopeFrictionMu0)
+    {
+        float horizSpeedSq = velocity.X * velocity.X + velocity.Z * velocity.Z;
+        if (horizSpeedSq < 1e-8f)
+            return Vector3.Zero;
+
+        float ny = MathF.Max(1e-4f, unitNormal.Y);
+        float vyOnPlane = -(velocity.X * unitNormal.X + velocity.Z * unitNormal.Z) / ny;
+        Vector3 tangentDir = new(velocity.X, vyOnPlane, velocity.Z);
+        float tangentLen = tangentDir.Length();
+        if (tangentLen < 1e-6f)
+            return Vector3.Zero;
+
+        float horizSpeed = MathF.Sqrt(horizSpeedSq);
+        Vector3 vParallel = tangentDir * (horizSpeed / tangentLen);
+
+        if (vParallel.Y > 0f && mu0 > 1e-5f)
+        {
+            // Smooth Coulomb uphill resistance (1.0 on flat ground -> 0.0 at critical cliff angle)
+            float tractionScale = Math.Clamp(effectiveTraction / mu0, 0f, 1f);
+            float climbFactor = effectiveTraction <= 0f ? 0f : (0.35f + 0.65f * tractionScale);
+            vParallel *= climbFactor;
+        }
+        return vParallel;
+    }
+
+    /// <summary>
+    /// Evaluates whether (x, z) sits on intact, non-architectural natural terrain and outputs its
+    /// continuous elevation, unit analytical surface normal, and Coulomb slope traction.
+    /// Returns false for architectural buildings, mined craters, overhangs, or caverns.
     /// </summary>
     private static bool TryEvaluateIntactNaturalSurface(
         IVoxelVolume world,
@@ -439,9 +502,14 @@ public static class AabbVoxelCollider
         float x,
         float z,
         Vector3 halfExtents,
-        out float continuousSurfaceY)
+        out float continuousSurfaceY,
+        out Vector3 unitNormal,
+        out float effectiveTraction)
     {
         continuousSurfaceY = stratigraphy.GetContinuousSurfaceElevation(x, z) + DualContourSurfaceBias;
+        unitNormal = Vector3.UnitY;
+        effectiveTraction = DefaultSlopeFrictionMu0;
+
         int ix = FloorToInt(x);
         int iz = FloorToInt(z);
         int surfFloor = FloorToInt(continuousSurfaceY);
@@ -481,8 +549,9 @@ public static class AabbVoxelCollider
                    stratigraphy.GetContinuousSurfaceElevation(x - 0.5f, z);
         float gz = stratigraphy.GetContinuousSurfaceElevation(x, z + 0.5f) -
                    stratigraphy.GetContinuousSurfaceElevation(x, z - 0.5f);
-        if (gx * gx + gz * gz > MaxWalkableContinuousSlope * MaxWalkableContinuousSlope)
-            return false;
+        float invLen = 1.0f / MathF.Sqrt(1.0f + gx * gx + gz * gz);
+        unitNormal = new Vector3(-gx * invLen, invLen, -gz * invLen);
+        effectiveTraction = EvaluateCoulombSlopeTraction(in unitNormal, DefaultSlopeFrictionMu0);
 
         return true;
     }

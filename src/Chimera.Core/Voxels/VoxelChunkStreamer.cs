@@ -341,4 +341,153 @@ public sealed class VoxelChunkStreamer
         _prewarmList.Clear();
         _prewarmIndex = 0;
     }
+
+    /// <summary>
+    /// Recipe 7 (Wave 2 Emergent Unification): Evaluates the continuous blue-noise repulsive potential
+    /// Phi_landmark(x) = sum_j(R_j^2 / (||x - x_j||^2 + eps)) + gamma * ||grad h(x)||^2
+    /// in chunk coordinates with zero heap allocations.
+    /// </summary>
+    public static float EvaluateBlueNoiseLandmarkPotential(
+        float candidateChunkX,
+        float candidateChunkZ,
+        ReadOnlySpan<LandmarkChunkEntry> existingLandmarks,
+        float exclusionRadiusChunks = 3.0f,
+        float slopeGradientSq = 0.0f,
+        float slopePenaltyGamma = 0.35f)
+    {
+        const float eps = 1e-4f;
+        float rSq = exclusionRadiusChunks * exclusionRadiusChunks;
+        float phi = slopePenaltyGamma * MathF.Max(0.0f, slopeGradientSq);
+
+        for (int i = 0; i < existingLandmarks.Length; i++)
+        {
+            float dx = candidateChunkX - existingLandmarks[i].ChunkX;
+            float dz = candidateChunkZ - existingLandmarks[i].ChunkZ;
+            float distSq = (dx * dx) + (dz * dz);
+            phi += rSq / (distSq + eps);
+        }
+
+        return phi;
+    }
+
+    /// <summary>
+    /// Recipe 7: Evaluates the continuous blue-noise repulsive potential against all landmarks
+    /// currently registered in this streamer (0-byte steady-state GC).
+    /// </summary>
+    public float EvaluateRegisteredLandmarkPotential(
+        float candidateChunkX,
+        float candidateChunkZ,
+        float exclusionRadiusChunks = 3.0f,
+        float slopeGradientSq = 0.0f,
+        float slopePenaltyGamma = 0.35f)
+    {
+        const float eps = 1e-4f;
+        float rSq = exclusionRadiusChunks * exclusionRadiusChunks;
+        float phi = slopePenaltyGamma * MathF.Max(0.0f, slopeGradientSq);
+
+        foreach (var pair in _landmarkLookup)
+        {
+            var lm = pair.Value;
+            float dx = candidateChunkX - lm.ChunkX;
+            float dz = candidateChunkZ - lm.ChunkZ;
+            float distSq = (dx * dx) + (dz * dz);
+            phi += rSq / (distSq + eps);
+        }
+
+        return phi;
+    }
+
+    /// <summary>
+    /// Recipe 7: Registers <paramref name="candidate"/> only if its continuous blue-noise repulsive
+    /// potential stays below <paramref name="maxPotentialThreshold"/>, eliminating ridge/gorge landmark
+    /// clustering without ad-hoc grid exclusion tables (0-byte steady-state GC).
+    /// </summary>
+    public bool TryRegisterDeClusteredLandmark(
+        in LandmarkChunkEntry candidate,
+        float exclusionRadiusChunks = 3.0f,
+        float maxPotentialThreshold = 1.25f,
+        float slopeGradientSq = 0.0f,
+        float slopePenaltyGamma = 0.35f)
+    {
+        float phi = EvaluateRegisteredLandmarkPotential(
+            candidate.ChunkX,
+            candidate.ChunkZ,
+            exclusionRadiusChunks,
+            slopeGradientSq,
+            slopePenaltyGamma);
+
+        if (phi > maxPotentialThreshold)
+            return false;
+
+        RegisterLandmark(in candidate);
+        return true;
+    }
+
+    /// <summary>
+    /// Recipe 7: Deterministically de-clusters a batch of candidate landmarks into <paramref name="outputBuffer"/>
+    /// using SplitMix64 tie-breaking and continuous blue-noise repulsive potential relaxation (0-byte GC).
+    /// </summary>
+    public static int ResolveBlueNoiseDeClusteredCandidates(
+        ReadOnlySpan<LandmarkChunkEntry> rawCandidates,
+        Span<LandmarkChunkEntry> outputBuffer,
+        ulong seed,
+        float exclusionRadiusChunks = 3.0f,
+        float maxPotentialThreshold = 1.25f)
+    {
+        int accepted = 0;
+        int n = rawCandidates.Length;
+        if (n == 0 || outputBuffer.Length == 0)
+            return 0;
+
+        // Deterministic SplitMix64 stride so traversal order is seed-derived without allocating an index array
+        ulong mixed = SplitMix64(seed ^ (ulong)n);
+        int startIdx = (int)(mixed % (ulong)n);
+        int stride = n <= 1 ? 1 : FindCoprimeStride(n, (int)((mixed >> 32) % (ulong)n));
+
+        for (int step = 0; step < n && accepted < outputBuffer.Length; step++)
+        {
+            int idx = (startIdx + (step * stride)) % n;
+            ref readonly var cand = ref rawCandidates[idx];
+
+            float phi = EvaluateBlueNoiseLandmarkPotential(
+                cand.ChunkX,
+                cand.ChunkZ,
+                outputBuffer.Slice(0, accepted),
+                exclusionRadiusChunks);
+
+            if (phi <= maxPotentialThreshold)
+            {
+                outputBuffer[accepted++] = cand;
+            }
+        }
+
+        return accepted;
+    }
+
+    private static ulong SplitMix64(ulong x)
+    {
+        x += 0x9E3779B97F4A7C15UL;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
+        return x ^ (x >> 31);
+    }
+
+    private static int FindCoprimeStride(int n, int candidate)
+    {
+        int s = Math.Max(1, candidate | 1);
+        while (Gcd(s, n) != 1)
+            s++;
+        return s;
+    }
+
+    private static int Gcd(int a, int b)
+    {
+        while (b != 0)
+        {
+            int t = a % b;
+            a = b;
+            b = t;
+        }
+        return a;
+    }
 }

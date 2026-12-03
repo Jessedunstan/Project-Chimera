@@ -99,7 +99,7 @@ public sealed class SmoothSurfaceWalkingTests
             int wallFloorY = strat.GetSurfaceElevation(9, z);
             for (int dy = 1; dy <= 3; dy++)
             {
-                var wallVoxel = new Voxel(MaterialId.RockGranite, 255, flags: VoxelFlags.Architectural);
+                var wallVoxel = new Voxel(MaterialId.RockGranite, 293, flags: VoxelFlags.Solid | VoxelFlags.Architectural);
                 world.SetVoxel(9, wallFloorY + dy, z, wallVoxel);
             }
         }
@@ -115,7 +115,7 @@ public sealed class SmoothSurfaceWalkingTests
             AabbVoxelCollider.Step(world, ref body, in input, strat);
         }
 
-        Assert.True(body.Position.X <= 8.72f, $"Architectural wall at X=9 must block hero via exact AABB (got X={body.Position.X:F3}).");
+        Assert.True(body.Position.X <= 8.72f, $"Architectural wall at X=9 must block hero via exact AABB (got pos=({body.Position.X:F3},{body.Position.Y:F3},{body.Position.Z:F3}), wallFloorY={strat.GetSurfaceElevation(9, 6)}, startY={startY:F3}, flags={body.Flags}).");
     }
 
     [Fact]

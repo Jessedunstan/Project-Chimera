@@ -216,6 +216,17 @@ public sealed class ColonistLogisticsEngine
     private readonly StockpileReservationPool _stockpilePool;
     private readonly int _count;
 
+    // Recipe 8 (SIMD Acceleration): Contiguous SoA scratch lanes for AVX2/SSE2 Vector<float> evaluation (0B GC)
+    private readonly float[] _soaHunger;
+    private readonly float[] _soaThirst;
+    private readonly float[] _soaFatigue;
+    private readonly float[] _soaDistEat;
+    private readonly float[] _soaDistDrink;
+    private readonly float[] _soaDistRest;
+    private readonly float[] _soaUtilEat;
+    private readonly float[] _soaUtilDrink;
+    private readonly float[] _soaUtilRest;
+
     // Shared settlement landmarks (derived procedurally from world seed / shelter coordinates)
     public Vector3 DiningStockpilePos { get; set; }
     public Vector3 WellWaterPos { get; set; }
@@ -232,6 +243,16 @@ public sealed class ColonistLogisticsEngine
         _count = Math.Max(1, colonistCount);
         _colonists = new ColonistLogisticsRecord[_count];
         _stockpilePool = new StockpileReservationPool(Math.Max(stockpileCapacity, _count));
+
+        _soaHunger = new float[_count];
+        _soaThirst = new float[_count];
+        _soaFatigue = new float[_count];
+        _soaDistEat = new float[_count];
+        _soaDistDrink = new float[_count];
+        _soaDistRest = new float[_count];
+        _soaUtilEat = new float[_count];
+        _soaUtilDrink = new float[_count];
+        _soaUtilRest = new float[_count];
 
         DiningStockpilePos = new Vector3(12f, 60f, 12f);
         WellWaterPos = new Vector3(20f, 60f, 10f);
@@ -334,25 +355,151 @@ public sealed class ColonistLogisticsEngine
     }
 
     /// <summary>
-    /// Advances all colonists by one discrete 60Hz micro-tick with 0-byte steady-state GC allocation.
+    /// Recipe 8 (SIMD Acceleration): Vectorizes continuous metabolic drift integration
+    /// S_k(t + dt) = min(1, S_k(t) + rate_k * dt) across contiguous SoA float spans using Vector&lt;float&gt; (0B GC).
+    /// </summary>
+    public static void IntegrateSomaticNeedsSimd(
+        Span<float> hunger,
+        Span<float> thirst,
+        Span<float> fatigue,
+        float dt)
+    {
+        int n = Math.Min(hunger.Length, Math.Min(thirst.Length, fatigue.Length));
+        int vecWidth = Vector<float>.Count;
+        int i = 0;
+
+        float dHunger = 0.0008f * dt;
+        float dThirst = 0.0011f * dt;
+        float dFatigue = 0.0006f * dt;
+
+        if (Vector.IsHardwareAccelerated && n >= vecWidth)
+        {
+            var vOne = Vector<float>.One;
+            var vDH = new Vector<float>(dHunger);
+            var vDT = new Vector<float>(dThirst);
+            var vDF = new Vector<float>(dFatigue);
+
+            for (; i <= n - vecWidth; i += vecWidth)
+            {
+                var vh = Vector.Min(vOne, new Vector<float>(hunger.Slice(i, vecWidth)) + vDH);
+                var vt = Vector.Min(vOne, new Vector<float>(thirst.Slice(i, vecWidth)) + vDT);
+                var vf = Vector.Min(vOne, new Vector<float>(fatigue.Slice(i, vecWidth)) + vDF);
+                vh.CopyTo(hunger.Slice(i, vecWidth));
+                vt.CopyTo(thirst.Slice(i, vecWidth));
+                vf.CopyTo(fatigue.Slice(i, vecWidth));
+            }
+        }
+
+        for (; i < n; i++)
+        {
+            hunger[i] = MathF.Min(1.0f, hunger[i] + dHunger);
+            thirst[i] = MathF.Min(1.0f, thirst[i] + dThirst);
+            fatigue[i] = MathF.Min(1.0f, fatigue[i] + dFatigue);
+        }
+    }
+
+    /// <summary>
+    /// Recipe 8 (SIMD Acceleration): Evaluates quadratic utility U = w * clamp(S, 0, 1)^2 - lambda * D
+    /// across contiguous SoA spans via AVX2/SSE2 Vector&lt;float&gt; with 0-byte steady-state GC.
+    /// </summary>
+    public static void EvaluateQuadraticUtilitySimd(
+        ReadOnlySpan<float> somaticNeeds01,
+        ReadOnlySpan<float> travelDistancesM,
+        Span<float> outUtilities,
+        float weight,
+        float effortLambda = 0.0045f)
+    {
+        int n = Math.Min(somaticNeeds01.Length, Math.Min(travelDistancesM.Length, outUtilities.Length));
+        int vecWidth = Vector<float>.Count;
+        int i = 0;
+
+        if (Vector.IsHardwareAccelerated && n >= vecWidth)
+        {
+            var vZero = Vector<float>.Zero;
+            var vOne = Vector<float>.One;
+            var vWeight = new Vector<float>(weight);
+            var vLambda = new Vector<float>(effortLambda);
+
+            for (; i <= n - vecWidth; i += vecWidth)
+            {
+                var s = Vector.Min(vOne, Vector.Max(vZero, new Vector<float>(somaticNeeds01.Slice(i, vecWidth))));
+                var d = new Vector<float>(travelDistancesM.Slice(i, vecWidth));
+                var u = (vWeight * s * s) - (vLambda * d);
+                u.CopyTo(outUtilities.Slice(i, vecWidth));
+            }
+        }
+
+        for (; i < n; i++)
+        {
+            float s = Math.Clamp(somaticNeeds01[i], 0.0f, 1.0f);
+            outUtilities[i] = (weight * s * s) - (effortLambda * travelDistancesM[i]);
+        }
+    }
+
+    /// <summary>
+    /// Advances all colonists by one discrete 60Hz micro-tick with 0-byte steady-state GC allocation
+    /// using Recipe 8 AVX2/SSE2 SoA SIMD need integration and quadratic utility scoring.
     /// </summary>
     public void StepMicroTick(ulong microTickIndex)
     {
         bool isDecisionEpoch = (microTickIndex % 60UL) == 0UL;
 
+        // 1. Gather SoA somatic lanes & SIMD-integrate metabolic drift across all colonists
+        for (int i = 0; i < _count; i++)
+        {
+            ref ColonistLogisticsRecord col = ref _colonists[i];
+            _soaHunger[i] = col.Somatic.Hunger;
+            _soaThirst[i] = col.Somatic.Thirst;
+            _soaFatigue[i] = col.Somatic.Fatigue;
+        }
+
+        IntegrateSomaticNeedsSimd(_soaHunger, _soaThirst, _soaFatigue, DiscreteDt);
+
+        if (isDecisionEpoch)
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                Vector3 pos = _colonists[i].Position;
+                _soaDistEat[i] = Vector3.Distance(pos, DiningStockpilePos);
+                _soaDistDrink[i] = Vector3.Distance(pos, WellWaterPos);
+                _soaDistRest[i] = Vector3.Distance(pos, DormitoryPos);
+            }
+
+            EvaluateQuadraticUtilitySimd(_soaHunger, _soaDistEat, _soaUtilEat, 1.35f);
+            EvaluateQuadraticUtilitySimd(_soaThirst, _soaDistDrink, _soaUtilDrink, 1.45f);
+            EvaluateQuadraticUtilitySimd(_soaFatigue, _soaDistRest, _soaUtilRest, 1.15f);
+        }
+
         for (int i = 0; i < _count; i++)
         {
             ref ColonistLogisticsRecord col = ref _colonists[i];
 
-            // 1. Continuous metabolic & psychological drift ODE
-            col.Somatic.Hunger = MathF.Min(1.0f, col.Somatic.Hunger + 0.0008f * DiscreteDt);
-            col.Somatic.Thirst = MathF.Min(1.0f, col.Somatic.Thirst + 0.0011f * DiscreteDt);
-            col.Somatic.Fatigue = MathF.Min(1.0f, col.Somatic.Fatigue + 0.0006f * DiscreteDt);
+            // Scatter SIMD-integrated somatic drift back to record
+            col.Somatic.Hunger = _soaHunger[i];
+            col.Somatic.Thirst = _soaThirst[i];
+            col.Somatic.Fatigue = _soaFatigue[i];
 
-            // 2. Decision epoch every 60 ticks (1 Hz)
+            // 2. Decision epoch every 60 ticks (1 Hz) consuming SIMD survival utilities
             if (isDecisionEpoch)
             {
-                ColonistUtilityAction chosen = EvaluateOptimalAction(ref col, out Vector3 target, out float score);
+                Vector3 pos = col.Position;
+                float uEat = _soaUtilEat[i];
+                float uDrink = _soaUtilDrink[i];
+                float uRest = _soaUtilRest[i];
+                float uCraft = EvaluateActionUtility(col.Somatic.CraftAffiliation, 0.85f, Vector3.Distance(pos, WorkshopPos));
+                float uSocial = EvaluateActionUtility(col.Somatic.SocialBonding + col.Somatic.CognitiveStress * 0.5f, 0.80f, Vector3.Distance(pos, TavernPos));
+                float uHaul = EvaluateActionUtility(0.65f, 0.78f, Vector3.Distance(pos, OreStockpilePos));
+
+                ColonistUtilityAction chosen = ColonistUtilityAction.EatRation;
+                Vector3 target = DiningStockpilePos;
+                float score = uEat;
+
+                if (uDrink > score) { score = uDrink; chosen = ColonistUtilityAction.DrinkWater; target = WellWaterPos; }
+                if (uRest > score) { score = uRest; chosen = ColonistUtilityAction.RestInBed; target = DormitoryPos; }
+                if (uCraft > score) { score = uCraft; chosen = ColonistUtilityAction.CraftAtWorkshop; target = WorkshopPos; }
+                if (uSocial > score) { score = uSocial; chosen = ColonistUtilityAction.SocializeAtTavern; target = TavernPos; }
+                if (uHaul > score) { score = uHaul; chosen = ColonistUtilityAction.HaulStockpilePayload; target = OreStockpilePos; }
+
                 if (chosen != col.ActiveAction && col.Somatic.ReservedBinId != ushort.MaxValue)
                 {
                     _stockpilePool.ReleaseBin(col.Somatic.ReservedBinId);

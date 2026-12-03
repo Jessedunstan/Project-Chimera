@@ -70,7 +70,7 @@ public sealed class SmoothContinuousSurfaceWalkingTests
         // Build a 3-block tall architectural granite wall blocking +X movement
         for (int z = 2; z <= 6; z++)
             for (int dy = 1; dy <= 3; dy++)
-                world.SetVoxel(wallX, surfY + dy, z, new Voxel(MaterialId.RockGranite, 255, flags: VoxelFlags.Architectural));
+                world.SetVoxel(wallX, surfY + dy, z, new Voxel(MaterialId.RockGranite, 293, flags: VoxelFlags.Solid | VoxelFlags.Architectural));
 
         float startY = strat.GetContinuousSurfaceElevation(5.5f, 4.5f) + 0.001f;
         var body = new KinematicBodyState(new Vector3(5.5f, startY, 4.5f), HeroHalfExtents);
