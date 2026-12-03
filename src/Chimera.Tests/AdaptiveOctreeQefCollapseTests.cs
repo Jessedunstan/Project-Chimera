@@ -1,6 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.Numerics;
+using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 using Chimera.Core.Voxels.DualContouring;
 using Xunit;
 
@@ -108,5 +111,43 @@ public sealed class AdaptiveOctreeQefCollapseTests
         Assert.Equal(0L, gcAfter - gcBefore);
         double elapsedMs = (tsAfter - tsBefore) * 1000.0 / Stopwatch.Frequency;
         Assert.True(elapsedMs < 5.0, $"5,000 QEF octant collapses must finish under 5ms (got {elapsedMs:F3}ms).");
+    }
+
+    [Fact]
+    public void DualContourMesher_LiveAdaptiveOctreeCollapse_ReducesTrianglesOnSmoothTerrainWithZeroGc()
+    {
+        // Build a gently sloping smooth soil hillside passing through the interior of a 16x16x16 chunk (y = 6..10)
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        for (int z = 0; z < VoxelChunk.SizeZ; z++)
+        {
+            for (int x = 0; x < VoxelChunk.SizeX; x++)
+            {
+                int surfY = 7 + (x / 5);
+                for (int y = 0; y <= surfY; y++)
+                {
+                    chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+                }
+            }
+        }
+
+        var mesherUncollapsed = new DualContourMesher() { EnableAdaptiveOctreeCollapse = false };
+        var mesherCollapsed = new DualContourMesher() { EnableAdaptiveOctreeCollapse = true };
+        var meshRaw = new ChunkMeshData();
+        var meshOpt = new ChunkMeshData();
+
+        mesherUncollapsed.GenerateMesh(chunk, meshRaw);
+        mesherCollapsed.GenerateMesh(chunk, meshOpt);
+
+        Assert.True(mesherCollapsed.LastCollapsedOctants > 0, "Smooth terrain chunk must collapse at least one interior 2x2x2 octant.");
+        Assert.True(mesherCollapsed.LastEliminatedTriangles > 0, "Collapsed octants must eliminate redundant triangles.");
+        Assert.True(meshOpt.Indices.Length < meshRaw.Indices.Length,
+            $"Adaptive QEF collapse must reduce triangle count (collapsed={meshOpt.Indices.Length / 3}, raw={meshRaw.Indices.Length / 3}).");
+
+        // Verify 0-byte steady-state GC allocation on repeated GenerateMesh calls
+        for (int i = 0; i < 5; i++) mesherCollapsed.GenerateMesh(chunk, meshOpt);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++) mesherCollapsed.GenerateMesh(chunk, meshOpt);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
     }
 }

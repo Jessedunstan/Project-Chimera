@@ -31,6 +31,21 @@ public sealed class DualContourMesher : IVoxelMesher
     private readonly float[] _columnSurfaceY = new float[CornerStride * CornerStride];
     private readonly GreedyVoxelMesher _fluidMesher = new();
 
+    /// <summary>
+    /// Enables Phase 13.4 bottom-up 2x2x2 interior QEF octree simplification on smooth untouched terrain waveforms
+    /// while preserving bit-exact 17x17x17 chunk seams, sharp cliffs, and crisp 90-degree architectural buildings.
+    /// </summary>
+    public bool EnableAdaptiveOctreeCollapse { get; set; } = true;
+
+    /// <summary>Maximum normalized QEF plane residual error eligible for 2x2x2 octant collapse.</summary>
+    public float AdaptiveCollapseResidualThreshold { get; set; } = 0.0045f;
+
+    /// <summary>Number of interior 2x2x2 smooth octants collapsed during the most recent <see cref="GenerateMesh"/> call.</summary>
+    public int LastCollapsedOctants { get; private set; }
+
+    /// <summary>Number of redundant triangles eliminated by QEF octree vertex unification during the most recent call.</summary>
+    public int LastEliminatedTriangles { get; private set; }
+
     public DualContourMesher(GeologicalStratigraphyGenerator? stratigraphy = null)
     {
         _stratigraphy = stratigraphy;
@@ -416,6 +431,8 @@ public sealed class DualContourMesher : IVoxelMesher
 
         int vertexCount = 0;
         int indexCount = 0;
+        LastCollapsedOctants = 0;
+        LastEliminatedTriangles = 0;
 
         Span<Vector3> edgeIntersections = stackalloc Vector3[12];
         Span<Vector3> edgeNormals = stackalloc Vector3[12];
@@ -559,6 +576,13 @@ public sealed class DualContourMesher : IVoxelMesher
                     }
                 }
             }
+        }
+
+        // Pass 1.5 (Phase 13.4): Bottom-up interior 2x2x2 QEF octree collapse on smooth terrain waveforms.
+        // Strictly excludes chunk boundary cells [0, 1, 15, 16] so 17x17x17 seam stitching remains 100% bit-exact.
+        if (EnableAdaptiveOctreeCollapse && vertexCount > 0)
+        {
+            ApplyInteriorAdaptiveOctreeQefCollapse();
         }
 
         // Pass 2: Connect quads for crossing edges along X, Y, and Z axes.
@@ -776,18 +800,135 @@ public sealed class DualContourMesher : IVoxelMesher
         }
     }
 
+    /// <summary>
+    /// Phase 13.4: Unifies interior 2x2x2 smooth terrain octants whose additive QEF residual error
+    /// falls below <see cref="AdaptiveCollapseResidualThreshold"/> and share a homogeneous material.
+    /// Zero steady-state GC allocation; leaves boundary cells [0, 1, 15, 16] untouched for watertight seams.
+    /// </summary>
+    private void ApplyInteriorAdaptiveOctreeQefCollapse()
+    {
+        Span<QefOctreeCell> octantQefs = stackalloc QefOctreeCell[8];
+        Span<int> activeVertIndices = stackalloc int[8];
+        Span<int> activeCellIndices = stackalloc int[8];
+
+        int collapsedOctants = 0;
+        float threshold = AdaptiveCollapseResidualThreshold;
+
+        for (int oz = 2; oz <= 12; oz += 2)
+        {
+            for (int oy = 2; oy <= 12; oy += 2)
+            {
+                for (int ox = 2; ox <= 12; ox += 2)
+                {
+                    int activeCount = 0;
+                    ushort sharedMat = 0;
+                    bool homogeneousMat = true;
+                    octantQefs.Clear();
+
+                    for (int dz = 0; dz < 2; dz++)
+                    {
+                        for (int dy = 0; dy < 2; dy++)
+                        {
+                            for (int dx = 0; dx < 2; dx++)
+                            {
+                                int cIdx = CellIdx(ox + dx, oy + dy, oz + dz);
+                                int vIdx = _cellVertexMap[cIdx];
+                                if (vIdx < 0) continue;
+
+                                ref readonly DualContourVertex v = ref _vertexBuffer[vIdx];
+                                if (activeCount == 0)
+                                {
+                                    sharedMat = v.MaterialId;
+                                }
+                                else if (v.MaterialId != sharedMat)
+                                {
+                                    homogeneousMat = false;
+                                    break;
+                                }
+
+                                activeVertIndices[activeCount] = vIdx;
+                                activeCellIndices[activeCount] = cIdx;
+                                octantQefs[activeCount].AddPlane(in v.Position, in v.Normal, isArchitectural: false);
+                                activeCount++;
+                            }
+                            if (!homogeneousMat) break;
+                        }
+                        if (!homogeneousMat) break;
+                    }
+
+                    if (!homogeneousMat || activeCount < 2) continue;
+
+                    if (!AdaptiveOctreeQefCollapser.TryCollapseOctant(
+                            octantQefs.Slice(0, activeCount),
+                            threshold,
+                            out _,
+                            out Vector3 collapsedPos,
+                            out _))
+                    {
+                        continue;
+                    }
+
+                    // Average smooth normals & UVs across unified children so shading remains continuous
+                    Vector3 normalSum = Vector3.Zero;
+                    Vector2 uvSum = Vector2.Zero;
+                    for (int k = 0; k < activeCount; k++)
+                    {
+                        ref readonly DualContourVertex v = ref _vertexBuffer[activeVertIndices[k]];
+                        normalSum += v.Normal;
+                        uvSum += v.UV;
+                    }
+
+                    float nLenSq = normalSum.LengthSquared();
+                    Vector3 mergedNormal = nLenSq > 1e-6f ? normalSum / MathF.Sqrt(nLenSq) : Vector3.UnitY;
+                    Vector2 mergedUv = uvSum / activeCount;
+
+                    int keeperVertIdx = activeVertIndices[0];
+                    ref readonly DualContourVertex first = ref _vertexBuffer[keeperVertIdx];
+                    _vertexBuffer[keeperVertIdx] = new DualContourVertex(
+                        collapsedPos,
+                        mergedNormal,
+                        mergedUv,
+                        (MaterialId)first.MaterialId,
+                        first.MoistureByte,
+                        first.GravelByte,
+                        first.TemperatureK,
+                        first.Bioluminescence);
+
+                    for (int k = 1; k < activeCount; k++)
+                    {
+                        _cellVertexMap[activeCellIndices[k]] = keeperVertIdx;
+                    }
+
+                    collapsedOctants++;
+                }
+            }
+        }
+
+        LastCollapsedOctants = collapsedOctants;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void EmitQuad(int c0, int c1, int c2, int c3, bool solidToAir, ref int indexCount)
     {
+        // Watertight QEF Octree Collapse Triangle Reduction:
+        // When interior 2x2x2 octants share a unified vertex index, degenerate triangles (2 identical indices)
+        // are skipped cleanly while boundary-straddling quads emit 1 watertight fan triangle (0 T-junctions!).
+        bool tri1Valid = c0 != c1 && c1 != c2 && c2 != c0;
+        bool tri2Valid = c0 != c2 && c2 != c3 && c3 != c0;
+
+        if (!tri1Valid && !tri2Valid)
+        {
+            LastEliminatedTriangles += 2;
+            return;
+        }
+
         ref readonly DualContourVertex v0 = ref _vertexBuffer[c0];
         ref readonly DualContourVertex v1 = ref _vertexBuffer[c1];
         ref readonly DualContourVertex v2 = ref _vertexBuffer[c2];
         ref readonly DualContourVertex v3 = ref _vertexBuffer[c3];
 
-        // Anti-Sliver Sanity Guard:
-        // In a 1m voxel grid, adjacent dual contour vertices cannot legitimately exceed diagonal distance (~1.73m).
-        // Discard degenerate cross-cell jump quads that create stretched polygon ribbons into the sky.
-        const float maxEdgeDistSq = 2.4f * 2.4f; // 5.76
+        // Anti-Sliver Sanity Guard (accommodates 2x2x2 collapsed octant spans up to 3.6m while rejecting sky ribbons)
+        float maxEdgeDistSq = EnableAdaptiveOctreeCollapse ? (3.6f * 3.6f) : (2.4f * 2.4f);
         if (Vector3.DistanceSquared(v0.Position, v1.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v1.Position, v2.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v2.Position, v3.Position) > maxEdgeDistSq ||
@@ -799,26 +940,53 @@ public sealed class DualContourMesher : IVoxelMesher
         EnsureIndexCapacity(indexCount + 6);
 
         // Strict Godot CW front-facing winding for cull_back
-        // solidToAir: Outward normal must point from solid towards air
         if (solidToAir)
         {
-            _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c2;
-            _indexBuffer[indexCount++] = c1;
+            if (tri1Valid)
+            {
+                _indexBuffer[indexCount++] = c0;
+                _indexBuffer[indexCount++] = c2;
+                _indexBuffer[indexCount++] = c1;
+            }
+            else
+            {
+                LastEliminatedTriangles++;
+            }
 
-            _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c3;
-            _indexBuffer[indexCount++] = c2;
+            if (tri2Valid)
+            {
+                _indexBuffer[indexCount++] = c0;
+                _indexBuffer[indexCount++] = c3;
+                _indexBuffer[indexCount++] = c2;
+            }
+            else
+            {
+                LastEliminatedTriangles++;
+            }
         }
         else
         {
-            _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c1;
-            _indexBuffer[indexCount++] = c2;
+            if (tri1Valid)
+            {
+                _indexBuffer[indexCount++] = c0;
+                _indexBuffer[indexCount++] = c1;
+                _indexBuffer[indexCount++] = c2;
+            }
+            else
+            {
+                LastEliminatedTriangles++;
+            }
 
-            _indexBuffer[indexCount++] = c0;
-            _indexBuffer[indexCount++] = c2;
-            _indexBuffer[indexCount++] = c3;
+            if (tri2Valid)
+            {
+                _indexBuffer[indexCount++] = c0;
+                _indexBuffer[indexCount++] = c2;
+                _indexBuffer[indexCount++] = c3;
+            }
+            else
+            {
+                LastEliminatedTriangles++;
+            }
         }
     }
 
