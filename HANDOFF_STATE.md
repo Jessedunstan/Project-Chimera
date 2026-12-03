@@ -1,15 +1,24 @@
 ﻿# Project Chimera — Current Handoff State
 
-**Current Date / Session:** Sprint 10.2 Volumetric Clouds & Dynamic Weather Lighting Active  
+**Current Date / Session:** Phase 13.2 Landscape & WorldGen Complete — Wave 2 Emergent Unification Staged  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Phase 10 SOTA Gameplay & Presentation Polish (Sprint 10.2 Volumetric Clouds & Dynamic Weather Lighting)  
-**Wiki Status:** Fully initialized living wiki in `wiki/` with master block diagram, waterfall charts, and PRD in `docs/PRD_WIKI_SYSTEM.md`.
+**Current Phase:** Phase 13 SOTA Landscape, Destruction & Emergent Unification (Next: Phase 13.3 Smooth Surface Walking & Landmark De-Clustering)  
+**Wiki Status:** Fully initialized living wiki in `wiki/` (65 pages, 179 links verified; 42 Hypergraph nodes, 25 hyperedges, 0 drift).
 
 ---
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-*(Queue clear — `4 - LANDSCAPE & WORLDGEN` Sprint 1 verified and ingested by `1 - COMMANDER`.)*
+### [READY FOR COMMANDER INGESTION — WAVE 2 EMERGENT UNIFICATION (PHASE 13.3)]
+- **Sprint Name:** `Wave 2 Emergent Unification Recipes 6–8 + Zombie Staging Cleanup (Phase 13.3 Catalyst)`
+- **Origin Chat:** `3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`
+- **Target Subsystem:** `docs/EMERGENT_UNIFICATION_MANIFEST.md`, `src/Chimera.Core/Physics/AabbVoxelCollider.cs`, `src/Chimera.Core/Voxels/VoxelChunkStreamer.cs`, `src/Chimera.Core/Logistics/ColonistLogisticsEngine.cs`
+- **Key Deliverables:**
+  1. **Recipe 6 (Phase 13.3):** Continuous Slope-Tangent Projection & Coulomb Surface Walking (`AabbVoxelCollider.cs` lines 140–224) — replaces 4 magic surface-snap cutoffs (`1.05f`, `0.65f`, `0.05f`, `-0.55f`) with analytical DualContouring surface tangent projection $\mathbf{v}_\parallel$ & continuous slope friction $\mu_{\text{eff}}(\theta)$ (0B GC).
+  2. **Recipe 7 (Phase 13.3):** Blue-Noise Repulsive Potential Landmark De-Clustering (`VoxelChunkStreamer.cs` & `LandmarkChunkEntry.cs`) — continuous potential $\Phi_{\text{landmark}}(\mathbf{x})$ with SplitMix64 sampling eliminating ridge/gorge landmark clustering on TEST SEED `3249654f4f44954` (0B GC).
+  3. **Recipe 8 (SIMD Acceleration):** AVX2/SSE2 SoA `Vector<float>` vectorization for `ColonistLogisticsEngine.cs` & `ShelterEvacuationController.cs` (dropping 256-colonist logistics ticks `< 0.12 ms/tick`, 0B GC).
+  4. **Incident #067 Follow-Up:** Purged remaining zombie Design Lab rules from `chimera-do-all`, `chimera-gap-analysis`, and `chimera-visual-sentinel` skills + added CI skill-hygiene gate. Flagged zombie `src/Staging/WorldGen/MacroGeometry/Scenes/InfiniteSeedLabWorld.cs` (Friction Score 98) for deletion.
+- **Ingestion Command:** `refresh` or `[R]` in `1 - COMMANDER` to ingest Recipes 6–8 into Phase 13.3 and purge zombie `InfiniteSeedLabWorld.cs`.
 
 ---
 

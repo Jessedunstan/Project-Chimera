@@ -14,13 +14,13 @@ When the user says **"GAP ANALYSIS"** or invokes `/gap-analysis`, Antigravity in
 ```mermaid
 flowchart TD
     Trigger["User: 'GAP ANALYSIS' / '/gap-analysis'"] --> Ingest["1. Reference Vision Ingestion\n(2D Pixel Art / PRD Spec / DF Mechanics)"]
-    Ingest --> Inspect["2. Headless Proof Render & State Inspection\n(docs/dashboard/design_lab/testing/<feature>/)"]
+    Ingest --> Inspect["2. Headless Proof Render & State Inspection\n(TESTS/proofs/<feature>/ on TEST SEED 3249654f4f44954)"]
     Inspect --> Measure["3. Gap Delta Calculation\n(Orientation, Scale, Mesh Alignment, Shading, Mechanics)"]
     Measure --> Decision{"Delta == 0% Parity?"}
     Decision -- No --> Sprint["4. Formulate & Execute Scoped Refinement Sprint\n(Adjust Geometry, Winding, Splat Coordinates, Materials)"]
     Sprint --> Rebuild["5. Rebuild & Re-Harvest Headless Proof Capture"]
     Rebuild --> Measure
-    Decision -- Yes --> Log["6. Log Final Verified Dossier to docs/GAP_ANALYSIS_LATEST.md\n& Update design_lab.html"]
+    Decision -- Yes --> Log["6. Log Final Verified Dossier to docs/GAP_ANALYSIS_LATEST.md\n& Update docs/dashboard/test_grounds.html"]
 ```
 
 ---
@@ -43,17 +43,16 @@ flowchart TD
 
 4. **Iterative Refinement Sprints (Autonomous Relay):**
    - Apply targeted code transformations to close the identified gap.
-   - Re-sync sandboxes via `scripts/sync_lab_sandbox.ps1 -Build`.
-   - Re-run automated screenshot captures and inspect results.
-   - Continue autonomously across sprints until visual and functional parity is complete.
+   - Rebuild cleanly via `dotnet build Chimera.sln` and verify inside the real **TEST SEED (`3249654f4f44954`)** world.
+   - Re-run automated screenshot captures into `TESTS/proofs/<feature>/` and inspect results directly with `read_file`.
+   - Continue autonomously across sprints (capped at 3 refinement sprints per global anti-infinity rule) until visual and functional parity is complete.
 
 5. **Permanent Artifact Archival:**
    - Record final findings, metrics, and before/after comparisons into `docs/GAP_ANALYSIS_LATEST.md`.
-   - Update `design_lab.html` visual feeds and thumbnail links.
+   - Update `docs/dashboard/test_grounds.html` and `wiki/presentation/presentation_coverage_matrix.md` as needed.
 
 ---
 
 ## Identity Resolution Rule
-- Specialized sprint and tool chats must declare their real identity:
-  `**Chat Identity:** LAB: <Feature Name>` (e.g. `LAB: 3D Gaussian Splatting & Micro-Voxel Asset Studio`).
+- Specialized sprint chats must strictly declare their canonical identity from `docs/CHAT_ROSTER.md` (legacy `LAB: *` identities are permanently retired per Incident #067).
 - Only the root mainline chat pinned as `1 - COMMANDER` possesses Commander status.

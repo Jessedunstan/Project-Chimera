@@ -2,7 +2,7 @@
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Living Neural Hypergraph Topology \u0026 Relational Cognition Tensor",
     "version":  "1.0.0",
-    "lastUpdated":  "2026-11-28T00:44:29+13:00",
+    "lastUpdated":  "2026-12-03T20:53:55+13:00",
     "engine":  "Autonomous Differential Hypergraph Engine (ADHE)",
     "mathematicalFormalism":  {
                                   "comparativeMetric":  "Delta(A, B) = D_code + lambda1*D_sim + lambda2*D_visual + lambda3*D_control",
@@ -10,11 +10,11 @@
                                   "hebbianUpdate":  "W_e(t+1) = (1 - gamma) * W_e(t) + eta * exp(-tau^2 / (2 * sigma^2)) * R_verified"
                               },
     "summary":  {
-                    "totalNodes":  38,
-                    "totalHyperedges":  21,
+                    "totalNodes":  42,
+                    "totalHyperedges":  25,
                     "highTensionGaps":  3,
-                    "equilibriumBridges":  18,
-                    "meanNetworkTension":  0.151
+                    "equilibriumBridges":  22,
+                    "meanNetworkTension":  0.132
                 },
     "nodes":  [
                   {
@@ -320,6 +320,38 @@
                       "authorityFile":  "src/Chimera.Core/Macro/Mechanisms/OvershotWaterwheelKineticsEngine.cs",
                       "weight":  0.94,
                       "activationLevel":  0.9
+                  },
+                  {
+                      "id":  "node_colonist_logistics",
+                      "label":  "ColonistLogisticsEngine (256-Colonist Somatic Tensor)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Chimera.Core/Logistics/ColonistLogisticsEngine.cs",
+                      "weight":  0.95,
+                      "activationLevel":  0.92
+                  },
+                  {
+                      "id":  "node_simbot_navigation",
+                      "label":  "SimBotPotentialNavigator (Continuous Curl Field)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Chimera.Core/Navigation/SimBotPotentialNavigator.cs",
+                      "weight":  0.96,
+                      "activationLevel":  0.95
+                  },
+                  {
+                      "id":  "node_detonate_micro_voxel",
+                      "label":  "DetonateStructuralJointEngine (12.5cm Micro-Voxel Destruction)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Chimera.Core/Physics/DetonateStructuralJointEngine.cs",
+                      "weight":  0.97,
+                      "activationLevel":  0.96
+                  },
+                  {
+                      "id":  "node_continuous_biome_blender",
+                      "label":  "ContinuousBiomeBlender (Phase 13 Rocky Biomes \u0026 Cliffs)",
+                      "category":  "SimulationCore",
+                      "authorityFile":  "src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs",
+                      "weight":  0.96,
+                      "activationLevel":  0.95
                   }
               ],
     "hyperedges":  [
@@ -414,7 +446,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.125,
-                           "weight":  0.938,
+                           "weight":  0.995,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -434,7 +466,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.801,
+                           "weight":  0.854,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -453,7 +485,7 @@
                                          "node_player_locomotion"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.788,
+                           "weight":  0.841,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -472,7 +504,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.15,
-                           "weight":  0.954,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -491,7 +523,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.894,
+                           "weight":  0.949,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -510,7 +542,7 @@
                                          "node_fluid_shader"
                                      ],
                            "tension":  0.475,
-                           "weight":  0.58,
+                           "weight":  0.606,
                            "gapVector":  {
                                              "syntacticGap":  0.9,
                                              "simGap":  0,
@@ -529,7 +561,7 @@
                                          "node_terrain_shader"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.65,
+                           "weight":  0.709,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -608,7 +640,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.835,
+                           "weight":  0.892,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -628,7 +660,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.66,
+                           "weight":  0.694,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -647,7 +679,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.634,
+                           "weight":  0.669,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -706,7 +738,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.212,
-                           "weight":  0.998,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0.65,
                                              "simGap":  0,
@@ -734,6 +766,84 @@
                                          },
                            "status":  "RESOLVED_EQUILIBRIUM",
                            "description":  "Overshot bucket gravity torque and flume impulse driving colony mechanical grid and millstones across 60Hz discrete ticks."
+                       },
+                       {
+                           "id":  "hyperedge_colonist_somatic_logistics",
+                           "name":  "256-Colonist Somatic Utility \u0026 Lock-Free Stockpile Logistics",
+                           "nodes":  [
+                                         "node_colonist_logistics",
+                                         "node_dwarf_genetics",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.05,
+                           "weight":  1,
+                           "gapVector":  {
+                                             "syntacticGap":  0,
+                                             "simGap":  0,
+                                             "visualGap":  0.1,
+                                             "controlGap":  0.1
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Unmanaged 32-byte ColonistSomaticTensor quadratic utility gradient descent, carried-mass deceleration, and atomic ulong bitmask stockpile reservations."
+                       },
+                       {
+                           "id":  "hyperedge_simbot_autonomous_playtest",
+                           "name":  "Autonomous SimBot Potential Navigation \u0026 TEST SEED Chaos Fuzzing",
+                           "nodes":  [
+                                         "node_simbot_navigation",
+                                         "node_voxel_world",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.025,
+                           "weight":  1,
+                           "gapVector":  {
+                                             "syntacticGap":  0,
+                                             "simGap":  0,
+                                             "visualGap":  0.05,
+                                             "controlGap":  0.05
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Continuous potential field navigation with tangential curl escape and Anti-Sandbagging entropy gates verified on TEST SEED 3249654f4f44954."
+                       },
+                       {
+                           "id":  "hyperedge_detonate_micro_voxel_destruction",
+                           "name":  "Hybrid Teardown x Detonate 12.5cm Micro-Voxel Destruction \u0026 Micro-Seepage",
+                           "nodes":  [
+                                         "node_detonate_micro_voxel",
+                                         "node_voxel_world",
+                                         "node_fluid_shader",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.025,
+                           "weight":  1,
+                           "gapVector":  {
+                                             "syntacticGap":  0,
+                                             "simGap":  0,
+                                             "visualGap":  0.05,
+                                             "controlGap":  0.05
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "64-byte CoW 8x8x8 micro-voxel carving, bitwise flood-fill debris islands, breakable structural joints, buoyancy, and 12.5cm fluid seepage."
+                       },
+                       {
+                           "id":  "hyperedge_phase13_rocky_biomes_and_triplanar",
+                           "name":  "Phase 13 Rocky Biomes, Craggy Cliffs \u0026 Triplanar Micro-Normals",
+                           "nodes":  [
+                                         "node_continuous_biome_blender",
+                                         "node_dual_contour_mesher",
+                                         "node_terrain_shader",
+                                         "node_main_world_presentation"
+                                     ],
+                           "tension":  0.025,
+                           "weight":  1,
+                           "gapVector":  {
+                                             "syntacticGap":  0,
+                                             "simGap":  0,
+                                             "visualGap":  0.05,
+                                             "controlGap":  0.05
+                                         },
+                           "status":  "RESOLVED_EQUILIBRIUM",
+                           "description":  "Continuous Gaussian biome blending, cell-local QEF crag fracture, Core-authoritative UV parity, auto-grounding plinths, and smooth PBR horizon skirts."
                        }
                    ]
 }

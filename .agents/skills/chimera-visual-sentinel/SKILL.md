@@ -104,23 +104,20 @@ Whenever a user attaches screenshots or the automated test runner captures a fra
 
 ---
 
-## 5. Design Lab Visual Verification Feed & Screenshot Documentation Standard
+## 5. Single-Test-Seed Visual Verification & Screenshot Documentation Standard
 
-Mined from **Incident #017**:
-1. **Absolute Path Resolution:** Screenshot captures in Godot must never use relative paths (which fail silently under `--path`). Always resolve via `ProjectSettings.GlobalizePath("res://../../docs/dashboard/design_lab/testing/<scenario>/screenshot_blowout.png")`.
-2. **Chronological Visual Verification Feed:** In `docs/dashboard/design_lab.html`, every scenario must feature a running visual proof history feed beneath the scenario box containing:
-   - Live hardware/agent screenshot embeds (with full-res click-to-expand).
-   - Telemetry conditions (pressure head, material yield strength, breach status).
-   - Multimodal optical audit metrics (clarity, particle count, boundary retention, verdict).
-3. **Real-Seed Grounding:** Proving ground scenes must instantiate real procedural voxel worlds with authentic seeds (using `GeologicalStratigraphyGenerator`) and spawn the player directly into `CameraMode.HeroFirstPerson` with swept AABB kinematics, skipping menus.
+Mined from **Incident #017 & Incident #067**:
+1. **Absolute Path Resolution:** Screenshot captures in Godot must never use relative paths (which fail silently under `--path`). Always resolve into `TESTS/proofs/` via `ProjectSettings.GlobalizePath("res://../../TESTS/proofs/<feature>/screenshot_<feature>.png")`.
+2. **Real-World TEST SEED Grounding:** All visual verification runs inside the authentic **TEST SEED (`3249654f4f44954`)** world (`MainWorld.cs` via `TESTS/Launch_TestGame_Seed_3249654f4f44954.bat`) with 100% production shader, lighting, tonemapping, and material fidelity — never isolated lab scenes.
+3. **Multimodal Eye-Verification:** Every proof capture must be directly inspected via `read_file` for clarity, chunk seam integrity, solid backface culling, and absence of optical defects.
 
 ---
 
 ## 6. Verification Checklist
 
 - [ ] `voxel_terrain.gdshader` uses `cull_back` and `depth_draw_opaque`.
-- [ ] `VoxelEngineTests.cs` includes CCW winding order cross-product assertion.
-- [ ] `ContractsAndArchitectureTests.cs` includes shader linter assertion.
+- [ ] `VoxelEngineTests.cs` includes winding order cross-product assertion.
+- [ ] `ContractsAndArchitectureTests.cs` includes shader linter and Incident #067 eradication assertions.
 - [ ] `MainWorld.cs` resets `u_slice_y = 256.0f` on hero mode transitions.
-- [ ] `design_lab.html` includes visual audit feed with screenshot embeds.
+- [ ] Proof screenshots are saved under `TESTS/proofs/<feature>/` (zero banned `design_lab/testing/` writes).
 - [ ] `scripts/audit_tactile_and_transcript_skills.ps1` verifies `chimera-visual-sentinel`.

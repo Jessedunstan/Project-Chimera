@@ -839,6 +839,18 @@ public class ContractsAndArchitectureTests
             Assert.False(handoffText.Contains("DesignLabWorld", StringComparison.OrdinalIgnoreCase),
                 $"Handoff '{fileName}' must not reference banned DesignLabWorld (Incident #067).");
         }
+
+        // Incident #067 Skill Hygiene: Zero zombie Design Lab instructions in .agents/skills/*/SKILL.md
+        string skillsRoot = System.IO.Path.Combine(solutionDir, ".agents", "skills");
+        foreach (string skillFile in System.IO.Directory.GetFiles(skillsRoot, "SKILL.md", System.IO.SearchOption.AllDirectories))
+        {
+            string skillText = System.IO.File.ReadAllText(skillFile);
+            string skillName = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(skillFile) ?? skillFile);
+            Assert.False(skillText.Contains("docs/dashboard/design_lab/testing/", StringComparison.OrdinalIgnoreCase),
+                $"Skill '{skillName}' must not reference banned docs/dashboard/design_lab/testing/ (Incident #067).");
+            Assert.False(skillText.Contains("sync_lab_sandbox.ps1", StringComparison.OrdinalIgnoreCase),
+                $"Skill '{skillName}' must not reference eradicated sync_lab_sandbox.ps1 (Incident #067).");
+        }
     }
 
     [Fact]
