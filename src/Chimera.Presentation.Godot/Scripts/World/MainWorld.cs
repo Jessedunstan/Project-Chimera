@@ -613,6 +613,7 @@ public partial class MainWorld : Node3D
     private bool _lastHeroInMagma;
     private WorldEnvironment? _worldEnvironment;
     private DirectionalLight3D? _sunLight;
+    private OmniLight3D? _heroCavernLanternLight;
 
     // Game Mash Multi-Block Box Drag Designation (main.ts line 6758)
     private struct DragStartVoxel
@@ -2122,6 +2123,18 @@ public partial class MainWorld : Node3D
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
         };
         AddChild(_sunLight);
+
+        _heroCavernLanternLight = new OmniLight3D
+        {
+            Name = "HeroCavernLanternLight",
+            LightColor = new Color(1.0f, 0.84f, 0.62f),
+            LightEnergy = 0.0f,
+            OmniRange = 16.0f,
+            OmniAttenuation = 1.25f,
+            ShadowEnabled = false,
+            Visible = false
+        };
+        AddChild(_heroCavernLanternLight);
     }
 
     private GpuParticles3D? _cavernSporeParticles;
@@ -5746,30 +5759,33 @@ public partial class MainWorld : Node3D
             TriggerFluidSplash(splashEvents[0].Position, splashEvents[0].IsMagma);
         }
 
-        // Dynamic Horizon Distance Fog & Diluvian Storm Atmospheric Density
+        // Phase 14.1: Continuous Subterranean Atmosphere & Hero Lantern Fill (CavernAtmosphereBlender, 0B GC)
         if (_worldEnvironment?.Environment != null)
         {
             var hPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
-            int hCellX = (int)MathF.Floor(hPos.X);
-            int hCellZ = (int)MathF.Floor(hPos.Z);
-            int hSurfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(hCellX, hCellZ) : 60;
-            bool isHeroUnderground = hPos.Y < (hSurfY - 6.0f);
+            float contSurfY = _stratigraphy != null
+                ? _stratigraphy.GetContinuousSurfaceElevation(hPos.X, hPos.Z)
+                : 60.0f;
+            var cavAtmo = CavernAtmosphereBlender.Evaluate(hPos.Y, contSurfY, in _currentCavernBiomeBlend);
 
-            if (isHeroUnderground)
+            if (_heroCavernLanternLight != null)
             {
-                // Subterranean Cavern Atmosphere: Continuous Gaussian Multi-Biome chromatic tinting (Phase 10 Pillar II)
-                var bw = _currentCavernBiomeBlend.Weights;
-                float rTint = bw.UpperSilt * 0.025f + bw.AbyssalFungi * 0.015f + bw.CrystallineGeode * 0.018f + bw.HydrothermalMagma * 0.14f;
-                float gTint = bw.UpperSilt * 0.022f + bw.AbyssalFungi * 0.042f + bw.CrystallineGeode * 0.028f + bw.HydrothermalMagma * 0.035f;
-                float bTint = bw.UpperSilt * 0.018f + bw.AbyssalFungi * 0.055f + bw.CrystallineGeode * 0.062f + bw.HydrothermalMagma * 0.012f;
+                _heroCavernLanternLight.Position = hPos + new Vector3(0.0f, 1.45f, 0.0f);
+                _heroCavernLanternLight.LightColor = new Color(cavAtmo.LanternRgb.X, cavAtmo.LanternRgb.Y, cavAtmo.LanternRgb.Z);
+                _heroCavernLanternLight.LightEnergy = cavAtmo.LanternEnergy;
+                _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters;
+                _heroCavernLanternLight.Visible = cavAtmo.LanternEnergy > 0.02f;
+            }
 
+            if (cavAtmo.IsSubterraneanDominant)
+            {
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Color;
-                _worldEnvironment.Environment.BackgroundColor = new Color(rTint * 0.35f, gTint * 0.35f, bTint * 0.35f, 1.0f);
-                _worldEnvironment.Environment.AmbientLightColor = new Color(rTint, gTint, bTint, 1.0f);
-                _worldEnvironment.Environment.AmbientLightEnergy = 0.38f + bw.HydrothermalMagma * 0.25f;
+                _worldEnvironment.Environment.BackgroundColor = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
+                _worldEnvironment.Environment.AmbientLightColor = new Color(cavAtmo.AmbientRgb.X, cavAtmo.AmbientRgb.Y, cavAtmo.AmbientRgb.Z, 1.0f);
+                _worldEnvironment.Environment.AmbientLightEnergy = cavAtmo.AmbientEnergy;
                 _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(rTint * 0.65f, gTint * 0.65f, bTint * 0.65f);
-                _worldEnvironment.Environment.FogDensity = 0.012f + _currentCavernBiomeBlend.SporeDensity01 * 0.008f;
+                _worldEnvironment.Environment.FogLightColor = new Color(cavAtmo.FogRgb.X, cavAtmo.FogRgb.Y, cavAtmo.FogRgb.Z);
+                _worldEnvironment.Environment.FogDensity = cavAtmo.FogDensity;
                 _worldEnvironment.Environment.FogSkyAffect = 0.0f;
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = false;
                 if (_cloudRenderer != null) _cloudRenderer.Visible = false;
@@ -5779,10 +5795,14 @@ public partial class MainWorld : Node3D
             else
             {
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
-                _worldEnvironment.Environment.AmbientLightEnergy = 1.0f;
+                _worldEnvironment.Environment.AmbientLightEnergy = 1.0f - (cavAtmo.UndergroundFactor01 * 0.45f);
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
                 if (_cloudRenderer != null) _cloudRenderer.Visible = true;
-                if (_sunLight != null) _sunLight.Visible = true;
+                if (_sunLight != null)
+                {
+                    _sunLight.Visible = true;
+                    _sunLight.LightEnergy = 0.95f * cavAtmo.SunVisibility01;
+                }
                 if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = true;
 
                 var env = _snapshotBuffer?.Current.Environment;
@@ -10937,6 +10957,48 @@ public partial class MainWorld : Node3D
                         var b = _currentCavernBiomeBlend;
                         _commandChat?.AddLogMessage($"[color=#80d8ff]🪨 Gaussian Cavern Tensor:[/color] {b.Weights.DominantBiomeName} [Silt:{b.Weights.UpperSilt:P0} Fungi:{b.Weights.AbyssalFungi:P0} Geode:{b.Weights.CrystallineGeode:P0} Magma:{b.Weights.HydrothermalMagma:P0}] | Temp: {b.AmbientTemperatureK - 273.15f:F1}°C | Tip: /cavern tp <silt|fungi|geode|magma>");
                     }
+                }
+                break;
+
+            case "/chasm":
+            case "/karst":
+                if (_voxelWorld != null)
+                {
+                    int cx = (int)MathF.Floor(_shelterCenterPos.X) + 18;
+                    int cz = (int)MathF.Floor(_shelterCenterPos.Z) - 24;
+                    int rimY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(cx, cz) : (int)MathF.Floor(_shelterCenterPos.Y);
+                    int floorY = rimY - 28;
+                    var chasm = new KarstChasmDescriptor(cx, cz, rimY, floorY, radiusMeters: 6.0f, roughness: 0.30f, seed: _config.Seed);
+
+                    int carved = 0;
+                    for (int y = floorY; y <= rimY + 2; y++)
+                    {
+                        for (int dz = -11; dz <= 11; dz++)
+                        {
+                            for (int dx = -11; dx <= 11; dx++)
+                            {
+                                var sample = KarstChasmErosionEngine.SamplePoint(in chasm, cx + dx, y, cz + dz);
+                                if (sample.IsVoid)
+                                {
+                                    _voxelWorld.SetVoxel(cx + dx, y, cz + dz, Chimera.Core.Voxels.Voxel.Air);
+                                    carved++;
+                                }
+                            }
+                        }
+                    }
+
+                    // Ensure solid cavern landing floor at chasm bottom
+                    for (int dz = -6; dz <= 6; dz++)
+                        for (int dx = -6; dx <= 6; dx++)
+                            if (dx * dx + dz * dz <= 36)
+                                _voxelWorld.SetVoxel(cx + dx, floorY - 1, cz + dz, new Chimera.Core.Voxels.Voxel(MaterialId.RockLimestone, 293));
+
+                    _needsRemesh = true;
+                    float overlookX = cx + 10.5f;
+                    float overlookZ = cz + 0.5f;
+                    float overlookY = _stratigraphy != null ? _stratigraphy.GetContinuousSurfaceElevation(overlookX, overlookZ) + 0.5f : rimY + 1.5f;
+                    TeleportHero(new Vector3(overlookX, overlookY, overlookZ));
+                    _commandChat?.AddLogMessage($"[color=#4dd0e1]🕳️ /chasm (Phase 14.2 Karst Sinkhole):[/color] Eroded natural tortuous shaft at ({cx}, {floorY}..{rimY}, {cz}) — {carved:N0} void voxels carved with rim flare & scree ledge.");
                 }
                 break;
 
