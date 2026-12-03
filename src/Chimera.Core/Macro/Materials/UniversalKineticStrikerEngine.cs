@@ -7,6 +7,47 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Macro.Materials;
 
 /// <summary>
+/// Unmanaged 32-byte Recipe 2 Universal Kinetic Striker &amp; Strain Energy Yield Tensor.
+/// Evaluates continuous Cauchy stress (sigma = m * v / (dt * A)) and elastic strain energy
+/// density (U = sigma^2 / (2 * E)) against material fracture toughness G_c without any discrete
+/// tool/material hardness lookup tables. Zero steady-state GC allocations.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4, Size = 32)]
+public readonly struct KineticStrainYieldTensor
+{
+    public readonly float AppliedCauchyStressPa;        // 4 bytes
+    public readonly float StrainEnergyDensityJm3;       // 4 bytes
+    public readonly float CriticalFractureToughnessJm3; // 4 bytes
+    public readonly float YieldMarginRatio;             // 4 bytes (U / G_c; >= 1.0 => fracture)
+    public readonly float ContactDurationSeconds;       // 4 bytes
+    public readonly float ContactAreaM2;                // 4 bytes
+    public readonly float ImpactMomentumNs;             // 4 bytes
+    public readonly byte FracturesMaterial;             // 1 byte (+ 3 bytes struct pad = 32 bytes)
+
+    public KineticStrainYieldTensor(
+        float appliedCauchyStressPa,
+        float strainEnergyDensityJm3,
+        float criticalFractureToughnessJm3,
+        float yieldMarginRatio,
+        float contactDurationSeconds,
+        float contactAreaM2,
+        float impactMomentumNs,
+        byte fracturesMaterial)
+    {
+        AppliedCauchyStressPa = appliedCauchyStressPa;
+        StrainEnergyDensityJm3 = strainEnergyDensityJm3;
+        CriticalFractureToughnessJm3 = criticalFractureToughnessJm3;
+        YieldMarginRatio = yieldMarginRatio;
+        ContactDurationSeconds = contactDurationSeconds;
+        ContactAreaM2 = contactAreaM2;
+        ImpactMomentumNs = impactMomentumNs;
+        FracturesMaterial = fracturesMaterial;
+    }
+
+    public bool DoesFracture => FracturesMaterial != 0;
+}
+
+/// <summary>
 /// Unmanaged outcome of a voxel kinetic strike and excavation attempt. Blittable, 0 GC allocations.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -801,5 +842,44 @@ public static class UniversalKineticStrikerEngine
         }
 
         return woundCount;
+    }
+
+    /// <summary>
+    /// Recipe 2: Unified continuous Cauchy stress &amp; strain energy density yield evaluation.
+    /// sigma_applied = (m * v * sharpness) / (dt * A_contact); U_strain = sigma^2 / (2 * E_target).
+    /// Zero switch/case hardness tables, 0-byte steady-state GC allocation.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static KineticStrainYieldTensor EvaluateKineticStrainYieldTensor(
+        in StrikerGeometry striker,
+        in RawMaterialProperties target)
+    {
+        float dt = CalculateContactDurationSeconds(in striker, in target);
+        float areaM2 = MathF.Max(1e-7f, striker.ContactAreaMm2 * 1e-6f);
+        float momentumNs = MathF.Max(0.0f, striker.MassKg * striker.VelocityMs);
+        float sharpnessScale = MathF.Max(0.15f, striker.SharpnessRatio);
+
+        // Continuous Cauchy impact stress (Pa)
+        float sigmaAppliedPa = (momentumNs * sharpnessScale) / (dt * areaM2);
+
+        // Target Young's Modulus (Pa) and fracture shear stress (Pa, converted from kPa)
+        float youngsPa = MathF.Max(1e6f, target.TensileYoungsModulusPa);
+        float fracturePa = MathF.Max(1e3f, target.ShearFracture * 1000.0f);
+
+        // Elastic strain energy density U = sigma^2 / (2 * E) vs critical fracture toughness G_c = tau_f^2 / (2 * E)
+        float invTwoE = 0.5f / youngsPa;
+        float uStrain = sigmaAppliedPa * sigmaAppliedPa * invTwoE;
+        float gCritical = fracturePa * fracturePa * invTwoE;
+        float margin = gCritical > 1e-9f ? uStrain / gCritical : 0.0f;
+
+        return new KineticStrainYieldTensor(
+            sigmaAppliedPa,
+            uStrain,
+            gCritical,
+            margin,
+            dt,
+            areaM2,
+            momentumNs,
+            (byte)(margin >= 1.0f ? 1 : 0));
     }
 }
