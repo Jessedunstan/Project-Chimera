@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Common;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -27,6 +28,12 @@ public static class AabbVoxelCollider
     /// <summary>Maximum automatic step-up height (voxel units).</summary>
     public const float StepHeight = 1.0f;
 
+    /// <summary>Matches DualContourMesher surface zero-crossing bias for intact natural terrain gliding.</summary>
+    private const float DualContourSurfaceBias = 0.001f;
+
+    /// <summary>Maximum continuous terrain gradient (rise/run ≈ 53.5°) eligible for smooth surface gliding; steeper cliffs use AABB blocking.</summary>
+    private const float MaxWalkableContinuousSlope = 1.35f;
+
     private const int AxisX = 0;
 
     // Physical fluid constants (SI). Body density is the EFFECTIVE value for a treading human with inflated lungs
@@ -44,8 +51,15 @@ public static class AabbVoxelCollider
 
     /// <summary>
     /// Advances <paramref name="body"/> by exactly one 60 Hz micro-tick against <paramref name="world"/>.
+    /// When <paramref name="stratigraphy"/> is supplied, intact walkable natural terrain glides smoothly
+    /// along the continuous Dual Contouring elevation while architectural structures, mined craters,
+    /// overhangs, sheer cliffs, and underground caverns retain exact 1m AABB voxel collision.
     /// </summary>
-    public static void Step(IVoxelVolume world, ref KinematicBodyState body, in KinematicInput input)
+    public static void Step(
+        IVoxelVolume world,
+        ref KinematicBodyState body,
+        in KinematicInput input,
+        GeologicalStratigraphyGenerator? stratigraphy = null)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -123,6 +137,32 @@ public static class AabbVoxelCollider
         float height = 2f * h.Y;
         var flags = KinematicCollisionFlags.None;
 
+        // --- Smooth Continuous Surface Gliding on Intact Natural Terrain (Hook #3) ---
+        if (stratigraphy != null && wasGrounded && !inFluid && !input.Jump &&
+            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float curSurfY) &&
+            MathF.Abs(p.Y - curSurfY) <= 1.05f)
+        {
+            float nx = p.X + v.X * Dt;
+            float nz = p.Z + v.Z * Dt;
+            if (TryEvaluateIntactNaturalSurface(world, stratigraphy, nx, nz, h, out float nextSurfY) &&
+                MathF.Abs(nextSurfY - curSurfY) <= 0.65f &&
+                !OverlapsUpperBody(world, stratigraphy, nx, nextSurfY, nz, h, height))
+            {
+                p.X = nx;
+                p.Z = nz;
+                p.Y = nextSurfY;
+                v.Y = 0f;
+                flags |= KinematicCollisionFlags.Grounded;
+
+                body.Position = p;
+                body.Velocity = v;
+                body.Flags = flags;
+                return;
+            }
+        }
+
+        float prevY = p.Y;
+
         // --- Y axis ---
         float dy = v.Y * Dt;
         if (dy != 0f)
@@ -167,6 +207,20 @@ public static class AabbVoxelCollider
         {
             v.Z = 0f;
             flags |= KinematicCollisionFlags.WallZ;
+        }
+
+        // Smooth landing / settling onto intact continuous natural terrain (matching DualContour surface)
+        if (stratigraphy != null && !inFluid && !input.Jump && v.Y <= 0f &&
+            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float landSurfY))
+        {
+            bool landedFromAbove = p.Y <= landSurfY + 0.05f && prevY >= landSurfY - 0.55f;
+            bool settledOnSlope = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= 1.05f;
+            if ((landedFromAbove || settledOnSlope) && !OverlapsUpperBody(world, stratigraphy, p.X, landSurfY, p.Z, h, height))
+            {
+                p.Y = landSurfY;
+                v.Y = 0f;
+                flags |= KinematicCollisionFlags.Grounded;
+            }
         }
 
         body.Position = p;
@@ -374,4 +428,99 @@ public static class AabbVoxelCollider
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int CeilToInt(float f) => (int)MathF.Ceiling(f);
+
+    /// <summary>
+    /// Evaluates whether (x, z) sits on intact, walkable, non-architectural natural terrain.
+    /// Returns false for architectural buildings, mined craters, overhangs, caverns, or sheer cliffs.
+    /// </summary>
+    private static bool TryEvaluateIntactNaturalSurface(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator stratigraphy,
+        float x,
+        float z,
+        Vector3 halfExtents,
+        out float continuousSurfaceY)
+    {
+        continuousSurfaceY = stratigraphy.GetContinuousSurfaceElevation(x, z) + DualContourSurfaceBias;
+        int ix = FloorToInt(x);
+        int iz = FloorToInt(z);
+        int surfFloor = FloorToInt(continuousSurfaceY);
+
+        Voxel support = world.GetVoxel(ix, surfFloor, iz);
+        Voxel below = world.GetVoxel(ix, surfFloor - 1, iz);
+        if (!support.IsSolid && !below.IsSolid)
+            return false;
+
+        if (support.IsArchitectural || below.IsArchitectural)
+            return false;
+
+        int headroomVoxels = CeilToInt(2f * halfExtents.Y) + 1;
+        for (int dy = 1; dy <= headroomVoxels; dy++)
+        {
+            Voxel above = world.GetVoxel(ix, surfFloor + dy, iz);
+            if (above.IsSolid || above.IsArchitectural)
+                return false;
+        }
+
+        int xMin = FloorToInt(x - halfExtents.X + Skin);
+        int xMax = FloorToInt(x + halfExtents.X - Skin);
+        int zMin = FloorToInt(z - halfExtents.Z + Skin);
+        int zMax = FloorToInt(z + halfExtents.Z - Skin);
+        for (int cz = zMin; cz <= zMax; cz++)
+        {
+            for (int cx = xMin; cx <= xMax; cx++)
+            {
+                if (world.GetVoxel(cx, surfFloor, cz).IsArchitectural ||
+                    world.GetVoxel(cx, surfFloor + 1, cz).IsArchitectural ||
+                    world.GetVoxel(cx, surfFloor + 2, cz).IsArchitectural)
+                    return false;
+            }
+        }
+
+        float gx = stratigraphy.GetContinuousSurfaceElevation(x + 0.5f, z) -
+                   stratigraphy.GetContinuousSurfaceElevation(x - 0.5f, z);
+        float gz = stratigraphy.GetContinuousSurfaceElevation(x, z + 0.5f) -
+                   stratigraphy.GetContinuousSurfaceElevation(x, z - 0.5f);
+        if (gx * gx + gz * gz > MaxWalkableContinuousSlope * MaxWalkableContinuousSlope)
+            return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks whether the upper body (above knee clearance +0.55m) overlaps any architectural voxel or
+    /// non-surface solid obstruction (walls, ceilings, overhangs) at the candidate continuous position,
+    /// while ignoring the walkable natural hill surface voxel of each column itself.
+    /// </summary>
+    private static bool OverlapsUpperBody(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator stratigraphy,
+        float x,
+        float surfaceY,
+        float z,
+        Vector3 halfExtents,
+        float height)
+    {
+        int xMin = FloorToInt(x - halfExtents.X + Skin);
+        int xMax = FloorToInt(x + halfExtents.X - Skin);
+        int zMin = FloorToInt(z - halfExtents.Z + Skin);
+        int zMax = FloorToInt(z + halfExtents.Z - Skin);
+        int yMin = FloorToInt(surfaceY + 0.55f);
+        int yMax = FloorToInt(surfaceY + height - Skin);
+        for (int cz = zMin; cz <= zMax; cz++)
+        {
+            for (int cx = xMin; cx <= xMax; cx++)
+            {
+                int colSurfFloor = FloorToInt(stratigraphy.GetContinuousSurfaceElevation(cx + 0.5f, cz + 0.5f) + DualContourSurfaceBias);
+                for (int y = yMin; y <= yMax; y++)
+                {
+                    Voxel vx = world.GetVoxel(cx, y, cz);
+                    if (!vx.IsSolid) continue;
+                    if (vx.IsArchitectural || y > colSurfFloor)
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
 }

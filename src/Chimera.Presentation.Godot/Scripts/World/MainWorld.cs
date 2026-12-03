@@ -2362,22 +2362,35 @@ public partial class MainWorld : Node3D
 
         if (_beaconManager != null)
         {
-            _beaconManager.RegisterOrUpdateBeacon("shelter", "🏰 DWARVEN SHELTER", _shelterCenterPos + new Vector3(0, 1.2f, 0), new Color(1.0f, 0.78f, 0.15f));
-            _beaconManager.RegisterOrUpdateBeacon("dam", "🌊 HYDRAULIC DAM", new Vector3(_shelterCenterPos.X - 4.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 4.0f), new Color(0.0f, 0.85f, 1.0f));
-            _beaconManager.RegisterOrUpdateBeacon("talus", "⛰️ TALUS AVALANCHE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.45f, 0.25f));
-            _beaconManager.RegisterOrUpdateBeacon("forge", "⚒️ FORGE & ANVIL", new Vector3(_shelterCenterPos.X + 1.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 1.0f), new Color(1.0f, 0.15f, 0.25f));
-            _beaconManager.RegisterOrUpdateBeacon("shaft", "🌀 VERTICAL SHAFT", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z - 3.0f), new Color(0.85f, 0.2f, 1.0f));
-            _beaconManager.RegisterOrUpdateBeacon("cavern1", "🍄 FUNGAL GROTTO", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 25.0f, _shelterCenterPos.Z), new Color(0.2f, 0.95f, 0.45f));
-            _beaconManager.RegisterOrUpdateBeacon("cavern2", "🌊 SUNKEN SEA", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 50.0f, _shelterCenterPos.Z), new Color(0.25f, 0.65f, 1.0f));
-            _beaconManager.RegisterOrUpdateBeacon("cavern3", "🌋 MAGMA CALDERA", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y - 65.0f, _shelterCenterPos.Z), new Color(1.0f, 0.35f, 0.05f));
-            _beaconManager.RegisterOrUpdateBeacon("magic", "✨ ARCANE MATRIX", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z - 2.0f), new Color(0.85f, 0.45f, 1.0f));
-            _beaconManager.RegisterOrUpdateBeacon("smooth", "🌐 DUAL CONTOURING", new Vector3(_shelterCenterPos.X, _shelterCenterPos.Y + 1.8f, _shelterCenterPos.Z), new Color(0.35f, 0.95f, 0.65f));
-            _beaconManager.RegisterOrUpdateBeacon("crack", "⚡ STRUCTURAL CRACK LATTICE", new Vector3(_shelterCenterPos.X - 3.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 3.0f), new Color(1.0f, 0.85f, 0.2f));
-            _beaconManager.RegisterOrUpdateBeacon("rail", "🚂 MINECART RAIL CIRCUIT", new Vector3(_shelterCenterPos.X - 5.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z + 5.0f), new Color(0.9f, 0.8f, 0.2f));
-            _beaconManager.RegisterOrUpdateBeacon("interior", "🏛️ PROCEDURAL INTERIORS", new Vector3(_shelterCenterPos.X + 3.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 3.0f), new Color(0.75f, 0.65f, 0.95f));
-            _beaconManager.RegisterOrUpdateBeacon("kinematics", "🦴 PROCEDURAL KINEMATICS", new Vector3(_shelterCenterPos.X + 2.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 2.0f), new Color(0.25f, 0.65f, 1.0f));
-            _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", new Vector3(_shelterCenterPos.X - 32.0f, _shelterCenterPos.Y + 1.5f, _shelterCenterPos.Z - 32.0f), new Color(0.25f, 0.75f, 1.0f));
-            _beaconManager.RegisterOrUpdateBeacon("thermo", "🔥 THERMAL THERMODYNAMICS", new Vector3(_shelterCenterPos.X + 4.0f, _shelterCenterPos.Y + 1.2f, _shelterCenterPos.Z + 2.0f), new Color(1.0f, 0.45f, 0.1f));
+            Vector3 GroundedBeacon(float dx, float dz, float yOffset = 1.6f)
+            {
+                float bx = _shelterCenterPos.X + dx;
+                float bz = _shelterCenterPos.Z + dz;
+                float by = _stratigraphy != null
+                    ? _stratigraphy.GetContinuousSurfaceElevation(bx, bz) + yOffset
+                    : _shelterCenterPos.Y + yOffset;
+                return new Vector3(bx, by, bz);
+            }
+
+            // De-clustered landscape-grounded beacon ring (Hook #2: eliminates central ±5m beam blob over Shelter)
+            _beaconManager.RegisterOrUpdateBeacon("shelter", "🏰 DWARVEN SHELTER", _shelterCenterPos + new Vector3(0, 1.4f, 0), new Color(1.0f, 0.78f, 0.15f));
+            _beaconManager.RegisterOrUpdateBeacon("forge", "⚒️ FORGE & ANVIL", GroundedBeacon(14.0f, 10.0f), new Color(1.0f, 0.15f, 0.25f));
+            _beaconManager.RegisterOrUpdateBeacon("rail", "🚂 MINECART RAIL CIRCUIT", GroundedBeacon(-22.0f, 18.0f), new Color(0.9f, 0.8f, 0.2f));
+            _beaconManager.RegisterOrUpdateBeacon("interior", "🏛️ PROCEDURAL INTERIORS", GroundedBeacon(26.0f, 24.0f), new Color(0.75f, 0.65f, 0.95f));
+            _beaconManager.RegisterOrUpdateBeacon("shaft", "🌀 VERTICAL SHAFT", GroundedBeacon(30.0f, -28.0f), new Color(0.85f, 0.2f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("kinematics", "🦴 PROCEDURAL KINEMATICS", GroundedBeacon(42.0f, -6.0f), new Color(0.25f, 0.65f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("dam", "🌊 HYDRAULIC DAM", GroundedBeacon(-44.0f, 32.0f), new Color(0.0f, 0.85f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("talus", "⛰️ TALUS AVALANCHE", GroundedBeacon(-38.0f, -44.0f), new Color(1.0f, 0.45f, 0.25f));
+            _beaconManager.RegisterOrUpdateBeacon("crack", "⚡ STRUCTURAL CRACK LATTICE", GroundedBeacon(-56.0f, -8.0f), new Color(1.0f, 0.85f, 0.2f));
+            _beaconManager.RegisterOrUpdateBeacon("magic", "✨ ARCANE MATRIX", GroundedBeacon(48.0f, 36.0f), new Color(0.85f, 0.45f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("thermo", "🔥 THERMAL THERMODYNAMICS", GroundedBeacon(56.0f, -42.0f), new Color(1.0f, 0.45f, 0.1f));
+            _beaconManager.RegisterOrUpdateBeacon("smooth", "🌐 ALPINE RIDGE OVERLOOK", GroundedBeacon(4.0f, 62.0f), new Color(0.35f, 0.95f, 0.65f));
+            _beaconManager.RegisterOrUpdateBeacon("river", "🏞️ RIVER GORGE", GroundedBeacon(-64.0f, -54.0f), new Color(0.25f, 0.75f, 1.0f));
+
+            // Subterranean expedition beacons offset horizontally so columns never stack on Shelter
+            _beaconManager.RegisterOrUpdateBeacon("cavern1", "🍄 FUNGAL GROTTO", new Vector3(_shelterCenterPos.X + 20.0f, _shelterCenterPos.Y - 25.0f, _shelterCenterPos.Z - 20.0f), new Color(0.2f, 0.95f, 0.45f));
+            _beaconManager.RegisterOrUpdateBeacon("cavern2", "🌊 SUNKEN SEA", new Vector3(_shelterCenterPos.X - 28.0f, _shelterCenterPos.Y - 50.0f, _shelterCenterPos.Z + 18.0f), new Color(0.25f, 0.65f, 1.0f));
+            _beaconManager.RegisterOrUpdateBeacon("cavern3", "🌋 MAGMA CALDERA", new Vector3(_shelterCenterPos.X + 32.0f, _shelterCenterPos.Y - 65.0f, _shelterCenterPos.Z + 28.0f), new Color(1.0f, 0.35f, 0.05f));
         }
     }
 
@@ -5429,7 +5442,7 @@ public partial class MainWorld : Node3D
             var intent = _cameraController.GetHeroInputIntent();
             lock (_heroInputLock)
             {
-                AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent);
+                AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy);
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
                 if (_detonateEngine.ResolveHeroCollision(
                         ref _heroKinematicBody.Position,
@@ -10835,8 +10848,44 @@ public partial class MainWorld : Node3D
             case "/cavern-biome":
                 if (_cavernBiomeTensor != null)
                 {
-                    var b = _currentCavernBiomeBlend;
-                    _commandChat?.AddLogMessage($"[color=#80d8ff]🪨 Gaussian Cavern Tensor:[/color] {b.Weights.DominantBiomeName} [Silt:{b.Weights.UpperSilt:P0} Fungi:{b.Weights.AbyssalFungi:P0} Geode:{b.Weights.CrystallineGeode:P0} Magma:{b.Weights.HydrothermalMagma:P0}] | Temp: {b.AmbientTemperatureK - 273.15f:F1}°C");
+                    if (parts.Length >= 3 && parts[1].Equals("tp", StringComparison.OrdinalIgnoreCase) && _voxelWorld != null)
+                    {
+                        int targetBiome = parts[2].ToLowerInvariant() switch
+                        {
+                            "silt" or "upper" or "0" => 0,
+                            "fungi" or "fungal" or "grotto" or "1" => 1,
+                            "geode" or "crystal" or "crystalline" or "2" => 2,
+                            "magma" or "hydrothermal" or "lava" or "3" => 3,
+                            _ => -1
+                        };
+
+                        if (targetBiome < 0)
+                        {
+                            _commandChat?.AddLogMessage("[color=#ffab40]Usage:[/color] /cavern tp <silt|fungi|geode|magma>");
+                            break;
+                        }
+
+                        int ox = (int)MathF.Floor(_heroKinematicBody.Position.X);
+                        int oz = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+                        int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(ox, oz) : (int)MathF.Floor(_shelterCenterPos.Y);
+
+                        var anchor = _cavernBiomeTensor.FindSafeExpeditionAnchor(_voxelWorld, ox, oz, surfY, targetBiome, searchRadius: 24);
+                        if (anchor.RequiresPocketCarve)
+                        {
+                            CavernBiomeTensorEngine.EnsureSafeExpeditionPocket(_voxelWorld, in anchor);
+                            _needsRemesh = true;
+                        }
+
+                        TeleportHero(new Vector3(anchor.X + 0.5f, anchor.Y + 0.1f, anchor.Z + 0.5f));
+                        var bs = anchor.BiomeSample;
+                        string pocketTag = anchor.RequiresPocketCarve ? "Karst Pocket Carved" : "Natural Cavern Pocket";
+                        _commandChat?.AddLogMessage($"[color=#80d8ff]🪨 /cavern tp {parts[2]}:[/color] Teleported to ({anchor.X}, {anchor.Y}, {anchor.Z}) [{pocketTag}] | {bs.Weights.DominantBiomeName} (Affinity {anchor.BiomeAffinity:P0}) | Temp: {bs.AmbientTemperatureK - 273.15f:F1}°C | Reverb: {bs.AcousticReverbScale:F2}x");
+                    }
+                    else
+                    {
+                        var b = _currentCavernBiomeBlend;
+                        _commandChat?.AddLogMessage($"[color=#80d8ff]🪨 Gaussian Cavern Tensor:[/color] {b.Weights.DominantBiomeName} [Silt:{b.Weights.UpperSilt:P0} Fungi:{b.Weights.AbyssalFungi:P0} Geode:{b.Weights.CrystallineGeode:P0} Magma:{b.Weights.HydrothermalMagma:P0}] | Temp: {b.AmbientTemperatureK - 273.15f:F1}°C | Tip: /cavern tp <silt|fungi|geode|magma>");
+                    }
                 }
                 break;
 

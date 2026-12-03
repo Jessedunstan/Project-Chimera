@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.WorldGen.CavernBiomes;
 
@@ -382,5 +383,167 @@ public sealed class CavernBiomeTensorEngine
             acousticReverb,
             steamFlux,
             dominantMat);
+    }
+
+    /// <summary>
+    /// Deterministically resolves a safe subterranean expedition anchor matching <paramref name="targetBiomeIndex"/>
+    /// (0=UpperSilt, 1=AbyssalFungi, 2=CrystallineGeode, 3=HydrothermalMagma) with solid footing and 2-block
+    /// open-air headroom (Law IV). Zero steady-state heap allocations.
+    /// </summary>
+    public CavernExpeditionAnchor FindSafeExpeditionAnchor(
+        IVoxelVolume world,
+        int originX,
+        int originZ,
+        int surfaceY,
+        int targetBiomeIndex,
+        int searchRadius = 24)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        int biomeIdx = Math.Clamp(targetBiomeIndex, 0, 3);
+
+        (int minOffset, int maxOffset) = biomeIdx switch
+        {
+            0 => (10, 28), // Upper Silt
+            1 => (22, 52), // Abyssal Fungi
+            2 => (40, 76), // Crystalline Geode
+            _ => (58, 96)  // Hydrothermal Magma
+        };
+
+        int yHigh = surfaceY - minOffset;
+        int yLow = surfaceY - maxOffset;
+
+        bool foundNatural = false;
+        float bestNaturalAffinity = -1f;
+        int bestNatX = originX, bestNatY = (yHigh + yLow) / 2, bestNatZ = originZ;
+
+        float bestSolidAffinity = -1f;
+        int bestSolX = originX, bestSolY = (yHigh + yLow) / 2, bestSolZ = originZ;
+
+        int stepXZ = 2;
+        for (int dz = -searchRadius; dz <= searchRadius; dz += stepXZ)
+        {
+            for (int dx = -searchRadius; dx <= searchRadius; dx += stepXZ)
+            {
+                int wx = originX + dx;
+                int wz = originZ + dz;
+
+                for (int wy = yHigh; wy >= yLow; wy -= 2)
+                {
+                    var sample = SampleBiomeBlend(wx, wy, wz);
+                    float affinity = GetAffinityByIndex(in sample.Weights, biomeIdx);
+
+                    if (affinity > bestSolidAffinity)
+                    {
+                        bestSolidAffinity = affinity;
+                        bestSolX = wx;
+                        bestSolY = wy;
+                        bestSolZ = wz;
+                    }
+
+                    // Check authentic natural open-air cavern pocket (solid non-fluid floor + 2-block air headroom)
+                    Voxel floor = world.GetVoxel(wx, wy - 1, wz);
+                    if (!floor.IsSolid || floor.IsFluid) continue;
+                    Voxel feet = world.GetVoxel(wx, wy, wz);
+                    Voxel head = world.GetVoxel(wx, wy + 1, wz);
+                    if (feet.IsSolid || feet.IsFluid || head.IsSolid || head.IsFluid) continue;
+
+                    if (affinity > bestNaturalAffinity)
+                    {
+                        bestNaturalAffinity = affinity;
+                        bestNatX = wx;
+                        bestNatY = wy;
+                        bestNatZ = wz;
+                        foundNatural = true;
+                    }
+                }
+            }
+        }
+
+        if (foundNatural)
+        {
+            var finalSample = SampleBiomeBlend(bestNatX, bestNatY, bestNatZ);
+            return new CavernExpeditionAnchor(bestNatX, bestNatY, bestNatZ, biomeIdx, bestNaturalAffinity, false, in finalSample);
+        }
+
+        var fallbackSample = SampleBiomeBlend(bestSolX, bestSolY, bestSolZ);
+        return new CavernExpeditionAnchor(bestSolX, bestSolY, bestSolZ, biomeIdx, bestSolidAffinity, true, in fallbackSample);
+    }
+
+    /// <summary>
+    /// Ensures a safe natural karst pocket (radius 3m, 3m vaulted headroom, solid biome substrate floor)
+    /// exists at <paramref name="anchor"/> when the subterranean column was completely solid rock.
+    /// </summary>
+    public static void EnsureSafeExpeditionPocket(VoxelWorld world, in CavernExpeditionAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (!anchor.RequiresPocketCarve) return;
+
+        int cx = anchor.X;
+        int cy = anchor.Y;
+        int cz = anchor.Z;
+        MaterialId floorMat = anchor.BiomeSample.DominantSubstrate;
+
+        for (int dz = -3; dz <= 3; dz++)
+        {
+            for (int dx = -3; dx <= 3; dx++)
+            {
+                int r2 = dx * dx + dz * dz;
+                if (r2 > 9) continue;
+
+                // Solid natural substrate footing
+                world.SetVoxel(cx + dx, cy - 1, cz + dz, new Voxel(floorMat, 255));
+
+                // Vaulted open-air headroom (height 3m in center, 2m at rim)
+                int ceilingHeight = r2 <= 4 ? 3 : 2;
+                for (int dy = 0; dy < ceilingHeight; dy++)
+                {
+                    world.SetVoxel(cx + dx, cy + dy, cz + dz, Voxel.Air);
+                }
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float GetAffinityByIndex(in CavernBiomeWeights w, int biomeIndex) => biomeIndex switch
+    {
+        0 => w.UpperSilt,
+        1 => w.AbyssalFungi,
+        2 => w.CrystallineGeode,
+        _ => w.HydrothermalMagma
+    };
+}
+
+/// <summary>
+/// Unmanaged expedition waypoint resolved by <see cref="CavernBiomeTensorEngine.FindSafeExpeditionAnchor"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct CavernExpeditionAnchor
+{
+    public readonly int X;
+    public readonly int Y;
+    public readonly int Z;
+    public readonly int TargetBiomeIndex;
+    public readonly float BiomeAffinity;
+    public readonly byte Flags;
+    public readonly CavernBiomeBlendSample BiomeSample;
+
+    public bool RequiresPocketCarve => (Flags & 0x01) != 0;
+
+    public CavernExpeditionAnchor(
+        int x,
+        int y,
+        int z,
+        int targetBiomeIndex,
+        float biomeAffinity,
+        bool requiresPocketCarve,
+        in CavernBiomeBlendSample biomeSample)
+    {
+        X = x;
+        Y = y;
+        Z = z;
+        TargetBiomeIndex = targetBiomeIndex;
+        BiomeAffinity = biomeAffinity;
+        Flags = requiresPocketCarve ? (byte)0x01 : (byte)0x00;
+        BiomeSample = biomeSample;
     }
 }

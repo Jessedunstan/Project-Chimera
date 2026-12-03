@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-03T16:50:00Z",
-  "stage": "PHASE_13_LANDSCAPE_SPRINT_1_INGESTED_AND_HOOKS_1_4_5_VERIFIED",
+  "lastPulse": "2026-12-03T20:52:30Z",
+  "stage": "PHASE_13_COMPLETE_SMOOTH_WALKING_BEACONS_AND_CAVERN_EXPEDITION_VERIFIED",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -37,10 +37,12 @@
     "Phase_12_4_Recipe1DarcyFluxAndRecipe3SomaticGradients",
     "Phase_12_5_DualContourLivePickaxeCarvingSeamBridge",
     "Phase_13_1_LandscapeWorldGenSprint1RockyBiomesCliffsTriplanarIngested",
-    "Phase_13_2_AutoGroundingPlinthsRiverGorgeGuardAndSmoothHorizonSkirt"
+    "Phase_13_2_AutoGroundingPlinthsRiverGorgeGuardAndSmoothHorizonSkirt",
+    "Phase_13_3_SmoothContinuousSurfaceWalkingAndDeClusteredBeacons",
+    "Phase_13_4_DeepCavernExpeditionWaypoints"
   ],
-  "nextMilestone": "Phase_13_3_SmoothContinuousSurfaceWalkingAndLandmarkDeClustering",
-  "testsPassing": 1131,
+  "nextMilestone": "Phase_14_LandscapeSprint2IngestOrSubterraneanBiomePolish",
+  "testsPassing": 1164,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0
