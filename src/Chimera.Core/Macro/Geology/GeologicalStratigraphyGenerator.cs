@@ -13,8 +13,27 @@ namespace Chimera.Core.Macro.Geology;
 public sealed class GeologicalStratigraphyGenerator
 {
     public const int DefaultSeaLevelY = 56;
+    private const int ColumnCacheSize = 256;
     private readonly ulong _worldSeed;
     private readonly int _seaLevelY;
+
+    private struct ColumnCacheEntry
+    {
+        public ulong Seed;
+        public int WorldX;
+        public int WorldZ;
+        public int SeaLevelY;
+        public float ContSurfaceY;
+        public int SurfaceY;
+        public int SoilThickness;
+        public byte HasSoil;
+        public byte Valid;
+    }
+
+    // Lock-free per-thread direct-mapped 16x16 column cache: eliminates ~300x redundant elevation/slope
+    // recomputations across vertical chunks (Y = -96..220) with 0 steady-state heap allocations.
+    [ThreadStatic]
+    private static ColumnCacheEntry[]? t_columnCache;
 
     public ulong WorldSeed => _worldSeed;
     public int SeaLevelY => _seaLevelY;
@@ -23,6 +42,39 @@ public sealed class GeologicalStratigraphyGenerator
     {
         _worldSeed = worldSeed;
         _seaLevelY = seaLevelY;
+    }
+
+    private static ColumnCacheEntry[] GetThreadColumnCache()
+    {
+        return t_columnCache ??= new ColumnCacheEntry[ColumnCacheSize];
+    }
+
+    private ref ColumnCacheEntry GetOrComputeColumn(int worldX, int worldZ, bool needSoilThickness)
+    {
+        ColumnCacheEntry[] cache = GetThreadColumnCache();
+        int slot = (worldX & 15) | ((worldZ & 15) << 4);
+        ref ColumnCacheEntry entry = ref cache[slot];
+
+        if (entry.Valid == 0 || entry.Seed != _worldSeed || entry.WorldX != worldX || entry.WorldZ != worldZ || entry.SeaLevelY != _seaLevelY)
+        {
+            float contY = ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
+            entry.Seed = _worldSeed;
+            entry.WorldX = worldX;
+            entry.WorldZ = worldZ;
+            entry.SeaLevelY = _seaLevelY;
+            entry.ContSurfaceY = contY;
+            entry.SurfaceY = Math.Clamp((int)MathF.Floor(contY), 16, 220);
+            entry.HasSoil = 0;
+            entry.Valid = 1;
+        }
+
+        if (needSoilThickness && entry.HasSoil == 0)
+        {
+            entry.SoilThickness = ComputeSoilThicknessInternal(worldX, worldZ, entry.SurfaceY, entry.ContSurfaceY);
+            entry.HasSoil = 1;
+        }
+
+        return ref entry;
     }
 
     /// <summary>
@@ -40,7 +92,7 @@ public sealed class GeologicalStratigraphyGenerator
     /// </summary>
     public int GetSurfaceElevation(int worldX, int worldZ)
     {
-        return ContinuousBiomeBlender.CalculateSurfaceElevation(_worldSeed, worldX, worldZ);
+        return GetOrComputeColumn(worldX, worldZ, needSoilThickness: false).SurfaceY;
     }
 
     /// <summary>
@@ -50,6 +102,11 @@ public sealed class GeologicalStratigraphyGenerator
     public float GetSurfaceSlope(int worldX, int worldZ)
     {
         float h0 = GetContinuousSurfaceElevation(worldX, worldZ);
+        return GetSurfaceSlopeFromKnown(worldX, worldZ, h0);
+    }
+
+    private float GetSurfaceSlopeFromKnown(int worldX, int worldZ, float h0)
+    {
         float hx = GetContinuousSurfaceElevation(worldX + 2.0f, worldZ);
         float hz = GetContinuousSurfaceElevation(worldX, worldZ + 2.0f);
 
@@ -59,44 +116,78 @@ public sealed class GeologicalStratigraphyGenerator
     }
 
     /// <summary>
-    /// Computes surface soil layer thickness (0 to 5 meters) adhering to DF specification.
-    /// Steep cliffs, rocky outcrop crags, and high alpine peaks strip soil to 0m so real bedrock
-    /// (Granite, Limestone, Basalt, Sandstone) breaks cleanly through the surface.
+    /// Computes surface soil layer thickness (0 to 5 meters) adhering to DF specification and physical angle of repose.
+    /// Steep cliffs, rocky outcrop ridges/bluffs, stony shores, and high alpine peaks strip soil to 0m in Core simulation
+    /// so real bedrock (Granite, Limestone, Basalt, Sandstone, Shale) breaks authentically through the surface,
+    /// while flat vegetated valleys retain >= 2m soil (eliminating 1m sub-surface contour stepping-stones).
     /// </summary>
     public int GetSoilThickness(int worldX, int worldZ, int surfaceElevation)
     {
-        // High steep mountain peaks have zero eroded soil
-        if (surfaceElevation > 118)
+        ref ColumnCacheEntry entry = ref GetOrComputeColumn(worldX, worldZ, needSoilThickness: false);
+        if (entry.SurfaceY == surfaceElevation)
+        {
+            if (entry.HasSoil == 0)
+            {
+                entry.SoilThickness = ComputeSoilThicknessInternal(worldX, worldZ, surfaceElevation, entry.ContSurfaceY);
+                entry.HasSoil = 1;
+            }
+            return entry.SoilThickness;
+        }
+
+        return ComputeSoilThicknessInternal(worldX, worldZ, surfaceElevation, entry.ContSurfaceY);
+    }
+
+    private int ComputeSoilThicknessInternal(int worldX, int worldZ, int surfaceElevation, float contSurfaceY)
+    {
+        // High steep mountain peaks strip topsoil to bare bedrock
+        if (surfaceElevation > 114)
         {
             return 0;
         }
 
-        // Regional rocky crags & upland outcrops break bedrock cleanly through topsoil (fast early-out)
         float rockyOutcrop = ContinuousBiomeBlender.SampleRockyOutcropIntensity(_worldSeed, worldX, worldZ);
-        if (rockyOutcrop > 0.65f && surfaceElevation > 72)
+
+        // Prominent elevated rocky outcrop crests & craggy upland massifs break cleanly through soil
+        if (rockyOutcrop > 0.74f && surfaceElevation >= _seaLevelY + 6)
         {
             return 0;
         }
 
-        // Steep cliff faces / sharp drops expose real bedrock voxels (only evaluate slope on elevated hillsides)
-        if (surfaceElevation > 66)
+        // Stony coastal headlands: high-outcrop shorelines expose real bedrock ledges right down to water
+        if (surfaceElevation <= _seaLevelY + 2 && surfaceElevation >= _seaLevelY - 2 && rockyOutcrop > 0.54f)
         {
-            float slope = GetSurfaceSlope(worldX, worldZ);
-            if (slope > 0.70f)
+            return 0;
+        }
+
+        // Steep cliff faces, escarpments & rocky outcrop hillsides expose real bedrock directly in Core simulation
+        if (surfaceElevation >= _seaLevelY)
+        {
+            float slope = GetSurfaceSlopeFromKnown(worldX, worldZ, contSurfaceY);
+            if (slope > 0.58f)
             {
                 return 0;
             }
-            if (slope > 0.48f)
+            // Rocky upland flanks strip topsoil at gentler slopes (~16+ deg) without stripping flat valley floors
+            if (rockyOutcrop > 0.46f && slope > 0.28f && surfaceElevation >= _seaLevelY + 3)
             {
-                float sNoise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
-                return Math.Clamp(1 + (int)((sNoise + 1.0f) * 0.75f), 1, 2);
+                return 0;
+            }
+            // Steep earthen embankments retain 2m root-soil mantle (never 1m, preventing subsurface rock poke-through)
+            if (slope > 0.36f)
+            {
+                return 2;
             }
         }
 
+        if (rockyOutcrop > 0.40f && surfaceElevation >= _seaLevelY + 3)
+        {
+            return 2;
+        }
+
         float noise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
-        int thickness = surfaceElevation > 98
-            ? (int)((noise + 1.0f) * 1.5f) // High slopes: 0 to 3 meters
-            : 3 + (int)((noise + 1.0f) * 1.0f); // Plains, forests & valleys: 3 to 5 meters of deep soil
+        int thickness = surfaceElevation > 94
+            ? 2 + (int)((noise + 1.0f) * 0.75f) // High mountain shoulders: 2 to 3 meters
+            : 3 + (int)((noise + 1.0f) * 1.0f); // Plains, forests & valleys: 3 to 5 meters of deep fertile soil
         return Math.Clamp(thickness, 0, 5);
     }
 
@@ -107,7 +198,8 @@ public sealed class GeologicalStratigraphyGenerator
     /// </summary>
     public StratumSample SampleVoxel(int worldX, int worldY, int worldZ)
     {
-        int surfaceY = GetSurfaceElevation(worldX, worldZ);
+        ref ColumnCacheEntry col = ref GetOrComputeColumn(worldX, worldZ, needSoilThickness: false);
+        int surfaceY = col.SurfaceY;
 
         // Above surface -> Check for Pandora Floating Islands or Air
         if (worldY > surfaceY)
@@ -189,14 +281,14 @@ public sealed class GeologicalStratigraphyGenerator
         }
 
         int depthBelowSurface = surfaceY - worldY;
-        int soilThickness = GetSoilThickness(worldX, worldZ, surfaceY);
+        int soilThickness = GetOrComputeColumn(worldX, worldZ, needSoilThickness: true).SoilThickness;
 
         // ----------------------------------------------------
-        // TIER 1: SURFACE SOIL (0 to 5 meters)
+        // TIER 1: SURFACE SOIL / SHORELINE SAND (0 to 5 meters)
         // ----------------------------------------------------
         if (depthBelowSurface < soilThickness)
         {
-            MaterialId soilMat = PickSoilMaterial(worldX, worldZ);
+            MaterialId soilMat = PickSoilMaterial(worldX, worldZ, surfaceY);
             var soilProps = MaterialRegistry.GetProperties(soilMat);
 
             return new StratumSample(
@@ -347,8 +439,19 @@ public sealed class GeologicalStratigraphyGenerator
         );
     }
 
-    private MaterialId PickSoilMaterial(int worldX, int worldZ)
+    private MaterialId PickSoilMaterial(int worldX, int worldZ, int surfaceY)
     {
+        // Authentic coastal beaches, riverbanks & submerged lakebeds (Sim-driven shoreline sediment)
+        if (surfaceY <= _seaLevelY + 2)
+        {
+            float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
+            if (surfaceY <= _seaLevelY - 3)
+            {
+                return shoreNoise > 0.1f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+            }
+            return shoreNoise > -0.35f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+        }
+
         BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(_worldSeed, worldX, worldZ);
         ref readonly var def = ref BiomeRegistry.Get(biome);
         if (def.SurfaceSoilMaterial != MaterialId.None)
@@ -366,11 +469,11 @@ public sealed class GeologicalStratigraphyGenerator
 
     private MaterialId PickSedimentaryRock(int worldX, int worldY, int worldZ)
     {
-        float noise = DeterministicNoise3D.Noise3D(_worldSeed + 606UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
-        if (noise > 0.4f) return MaterialId.RockLimestone;
-        if (noise > 0.1f) return MaterialId.RockSandstone;
-        if (noise > -0.2f) return MaterialId.RockShale;
-        if (noise > -0.5f) return MaterialId.RockDolomite;
+        float noise = DeterministicNoise3D.Noise3D(_worldSeed + 606UL, worldX * 0.018f, worldY * 0.055f, worldZ * 0.018f);
+        if (noise > 0.35f) return MaterialId.RockLimestone;
+        if (noise > 0.02f) return MaterialId.RockSandstone;
+        if (noise > -0.32f) return MaterialId.RockShale;
+        if (noise > -0.68f) return MaterialId.RockDolomite;
         return MaterialId.RockChalk;
     }
 

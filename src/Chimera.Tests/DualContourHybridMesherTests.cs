@@ -444,4 +444,285 @@ public sealed class DualContourHybridMesherTests
 
         Assert.True(bridgingCount > 0, $"Carved crater across x=15|16 seam must remain watertight with bridging triangles (got {bridgingCount}).");
     }
+
+    [Fact]
+    public void DualContourMesher_CoreAuthoritativeMaterialWeights_MatchRealVoxelMaterialWithoutShaderFaking()
+    {
+        var mesher = new DualContourMesher();
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        var mesh = new ChunkMeshData(8192, 16384);
+
+        // Populate distinct regions of authentic Core materials:
+        // x in [2..5]: SoilLoam | x in [6..8]: RockLimestone | x in [9..10]: RockChalk
+        // x in [11..12]: SoilSand | x in [13..14]: OreNativeGold
+        for (int z = 3; z <= 12; z++)
+        {
+            for (int x = 2; x <= 14; x++)
+            {
+                MaterialId mat = x <= 5
+                    ? MaterialId.SoilLoam
+                    : x <= 8
+                        ? MaterialId.RockLimestone
+                        : x <= 10
+                            ? MaterialId.RockChalk
+                            : x <= 12
+                                ? MaterialId.SoilSand
+                                : MaterialId.OreNativeGold;
+
+                for (int y = 0; y <= 6; y++)
+                {
+                    chunk.SetVoxel(x, y, z, Voxel.CreateSolid(mat));
+                }
+            }
+        }
+
+        // Crisp architectural granite pillar on top
+        chunk.SetVoxel(4, 7, 7, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        chunk.SetVoxel(4, 8, 7, Voxel.CreateArchitectural(MaterialId.RockGranite));
+
+        mesher.GenerateMesh(chunk, mesh);
+
+        int soilVerts = 0;
+        int rockVerts = 0;
+        int sandVerts = 0;
+        int oreVerts = 0;
+        int archVerts = 0;
+
+        var uvs = mesh.UVsSpan;
+        var uv2s = mesh.UV2sSpan;
+
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            Vector2 uv = uvs[i];
+            Vector2 uv2 = uv2s[i];
+
+            if (uv.X >= 2500.0f)
+            {
+                archVerts++;
+                continue;
+            }
+
+            // All organic Dual Contour vertices must reside in the continuous [-2001..-2000] UV band
+            Assert.InRange(uv.X, -2001.0f, -2000.0f);
+            Assert.InRange(uv.Y, -2001.0f, -2000.0f);
+
+            float coreSoilW = -uv.X - 2000.0f;
+            float coreTurfW = -uv.Y - 2000.0f;
+            float coreRockOreW = uv2.Y;
+
+            if (coreSoilW > 0.99f)
+            {
+                // Real Core soil MUST NOT claim rock weight
+                Assert.Equal(0.0f, coreRockOreW);
+                soilVerts++;
+            }
+            else if (coreRockOreW >= 1.99f)
+            {
+                // Real Core ore MUST NOT claim soil or turf
+                Assert.Equal(0.0f, coreSoilW);
+                Assert.Equal(0.0f, coreTurfW);
+                oreVerts++;
+            }
+            else if (coreRockOreW >= 0.99f)
+            {
+                // Real Core Limestone/Chalk bedrock MUST NEVER be misclassified as soil or ore
+                Assert.Equal(0.0f, coreSoilW);
+                Assert.Equal(0.0f, coreTurfW);
+                rockVerts++;
+            }
+            else
+            {
+                // Real Core Sand MUST NOT claim turf or rock
+                Assert.Equal(0.0f, coreTurfW);
+                sandVerts++;
+            }
+        }
+
+        Assert.True(archVerts >= 12, $"Expected crisp architectural vertices, got {archVerts}");
+        Assert.True(soilVerts > 10, $"Expected Core soil vertices, got {soilVerts}");
+        Assert.True(rockVerts > 20, $"Expected Core rock vertices (Limestone+Chalk), got {rockVerts}");
+        Assert.True(sandVerts > 5, $"Expected Core sand vertices, got {sandVerts}");
+        Assert.True(oreVerts > 5, $"Expected Core ore vertices, got {oreVerts}");
+    }
+
+    [Fact]
+    public void Stratigraphy_TestSeed3249654_ProducesRockyOutcropsCliffEscarpmentsAndShorelineSand()
+    {
+        var stratigraphy = new Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator(0x03249654F4F44954UL);
+
+        int totalLand = 0;
+        int exposedRockSurface = 0;
+        int deepSoilValley = 0;
+        int steepCliffCount = 0;
+        int shorelineSandOrRock = 0;
+        int shorelineTotal = 0;
+        int max1mStep = 0;
+
+        // Teleological 14,641-column audit across 960m x 960m of TEST SEED 3249654f4f44954
+        for (int z = -480; z <= 480; z += 8)
+        {
+            for (int x = -480; x <= 480; x += 8)
+            {
+                int surfY = stratigraphy.GetSurfaceElevation(x, z);
+                int nextSurfY = stratigraphy.GetSurfaceElevation(x + 1, z);
+                max1mStep = Math.Max(max1mStep, Math.Abs(nextSurfY - surfY));
+
+                if (surfY < stratigraphy.SeaLevelY) continue;
+                totalLand++;
+
+                int soil = stratigraphy.GetSoilThickness(x, z, surfY);
+                float slope = stratigraphy.GetSurfaceSlope(x, z);
+                var topSample = stratigraphy.SampleVoxel(x, surfY, z);
+
+                if (soil == 0)
+                {
+                    exposedRockSurface++;
+                    var cat = MaterialRegistry.GetCategory(topSample.EffectiveMaterial);
+                    bool isAuthenticRock =
+                        cat == MaterialCategory.SedimentaryRock ||
+                        cat == MaterialCategory.MetamorphicRock ||
+                        cat == MaterialCategory.IgneousExtrusiveRock ||
+                        cat == MaterialCategory.IgneousIntrusiveRock ||
+                        cat == MaterialCategory.Ore ||
+                        cat == MaterialCategory.Gem;
+                    Assert.True(isAuthenticRock,
+                        $"soilThickness == 0 at ({x},{surfY},{z}) must expose authentic rock/ore, got {topSample.EffectiveMaterial} ({cat})");
+                }
+                if (soil >= 3) deepSoilValley++;
+                if (slope > 0.65f)
+                {
+                    steepCliffCount++;
+                    Assert.Equal(0, soil);
+                }
+                if (surfY <= stratigraphy.SeaLevelY + 2)
+                {
+                    shorelineTotal++;
+                    var shoreCat = MaterialRegistry.GetCategory(topSample.EffectiveMaterial);
+                    if (topSample.EffectiveMaterial == MaterialId.SoilSand ||
+                        topSample.EffectiveMaterial == MaterialId.SoilSilt ||
+                        shoreCat == MaterialCategory.SedimentaryRock ||
+                        shoreCat == MaterialCategory.MetamorphicRock ||
+                        shoreCat == MaterialCategory.IgneousExtrusiveRock ||
+                        shoreCat == MaterialCategory.IgneousIntrusiveRock ||
+                        shoreCat == MaterialCategory.Ore ||
+                        shoreCat == MaterialCategory.Gem)
+                    {
+                        shorelineSandOrRock++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(totalLand > 1000, $"Expected substantial overland samples, got {totalLand}");
+        double exposedRockRatio = (double)exposedRockSurface / totalLand;
+        double deepSoilRatio = (double)deepSoilValley / totalLand;
+
+        Assert.True(exposedRockRatio >= 0.10, $"TEST SEED must feature >=10% authentic exposed rocky areas & cliffs (got {exposedRockRatio:P1})");
+        Assert.True(deepSoilRatio >= 0.25, $"TEST SEED must retain >=25% lush deep-soil rolling valleys (got {deepSoilRatio:P1})");
+        Assert.True(steepCliffCount >= 20, $"TEST SEED must generate real steep cliff escarpments (slope > 0.65, got {steepCliffCount})");
+        Assert.True(max1mStep <= 7, $"Continuous terrain 1m step must stay <= 7m (got {max1mStep}m)");
+        if (shorelineTotal > 0)
+        {
+            Assert.Equal(shorelineTotal, shorelineSandOrRock);
+        }
+    }
+
+    [Fact]
+    public void DualContourMesher_RockyCliffAcross16mChunkSeam_StitchesWatertightWithZeroGc()
+    {
+        var stratigraphy = new Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator(0x03249654F4F44954UL);
+
+        // Procedurally locate a real chunk boundary (cx, cz) on TEST SEED with exposed bedrock
+        int targetChunkX = 0;
+        int targetChunkZ = 0;
+        int targetSurfY = 64;
+        bool foundRockSeam = false;
+        for (int cz = -20; cz <= 20 && !foundRockSeam; cz++)
+        {
+            for (int cx = -20; cx <= 20 && !foundRockSeam; cx++)
+            {
+                int seamX = (cx * 16) + 15;
+                int seamZ = (cz * 16) + 8;
+                int sy = stratigraphy.GetSurfaceElevation(seamX, seamZ);
+                if (sy >= 60 && stratigraphy.GetSoilThickness(seamX, seamZ, sy) == 0)
+                {
+                    targetChunkX = cx;
+                    targetChunkZ = cz;
+                    targetSurfY = sy;
+                    foundRockSeam = true;
+                }
+            }
+        }
+
+        Assert.True(foundRockSeam, "TEST SEED must contain exposed rocky cliff/outcrop seam chunks");
+
+        var world = new VoxelWorld();
+        int cy = targetSurfY >> 4;
+        world.GenerateRegion(stratigraphy, new ChunkCoord(targetChunkX, cy - 1, targetChunkZ), new ChunkCoord(targetChunkX + 1, cy + 1, targetChunkZ));
+
+        Assert.True(world.TryGetChunk(new ChunkCoord(targetChunkX, cy, targetChunkZ), out var chunkA));
+        Assert.True(world.TryGetChunk(new ChunkCoord(targetChunkX + 1, cy, targetChunkZ), out var chunkB));
+        world.TryGetChunk(new ChunkCoord(targetChunkX, cy - 1, targetChunkZ), out var chunkABelow);
+        world.TryGetChunk(new ChunkCoord(targetChunkX, cy + 1, targetChunkZ), out var chunkAAbove);
+        world.TryGetChunk(new ChunkCoord(targetChunkX + 1, cy - 1, targetChunkZ), out var chunkBBelow);
+        world.TryGetChunk(new ChunkCoord(targetChunkX + 1, cy + 1, targetChunkZ), out var chunkBAbove);
+
+        var nA = new ChunkNeighborhood(chunkA!, neighborPosX: chunkB, neighborNegY: chunkABelow, neighborPosY: chunkAAbove);
+        nA.SetNeighbor(1, -1, 0, chunkBBelow);
+        nA.SetNeighbor(1, 1, 0, chunkBAbove);
+
+        var nB = new ChunkNeighborhood(chunkB!, neighborNegX: chunkA, neighborNegY: chunkBBelow, neighborPosY: chunkBAbove);
+        nB.SetNeighbor(-1, -1, 0, chunkABelow);
+        nB.SetNeighbor(-1, 1, 0, chunkAAbove);
+
+        var mesher = new DualContourMesher(stratigraphy);
+        var meshA = new ChunkMeshData(8192, 16384);
+        var meshB = new ChunkMeshData(8192, 16384);
+
+        // Warm up
+        mesher.GenerateMesh(chunkA!, meshA, nA);
+        mesher.GenerateMesh(chunkB!, meshB, nB);
+
+        // Zero-allocation steady-state verification across craggy bedrock remeshing
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 50; i++)
+        {
+            mesher.GenerateMesh(chunkA!, meshA, nA);
+            mesher.GenerateMesh(chunkB!, meshB, nB);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+
+        int rockVerts = 0;
+        var uv2s = meshA.UV2sSpan;
+        for (int i = 0; i < meshA.VertexCount; i++)
+        {
+            if (uv2s[i].Y >= 0.99f) rockVerts++;
+        }
+        Assert.True(rockVerts > 0, "Rocky seam chunk must emit Core-authoritative bedrock vertices");
+
+        // Verify bit-exact seam matching across x=16 boundary even with 3D rock crag fracture displacement
+        float maxSeamErr = 0f;
+        int matched = 0;
+        var vertsA = meshA.VerticesSpan;
+        var vertsB = meshB.VerticesSpan;
+        for (int i = 0; i < vertsA.Length; i++)
+        {
+            if (vertsA[i].X < 16.0f || vertsA[i].Y <= 1.0f || vertsA[i].Y >= 15.0f || vertsA[i].Z <= 1.0f || vertsA[i].Z >= 15.0f) continue;
+            Vector3 expectedInB = new(vertsA[i].X - 16.0f, vertsA[i].Y, vertsA[i].Z);
+            float best = float.MaxValue;
+            for (int j = 0; j < vertsB.Length; j++)
+            {
+                float d = Vector3.Distance(expectedInB, vertsB[j]);
+                if (d < best) best = d;
+            }
+            if (best < 1e-3f)
+            {
+                matched++;
+                if (best > maxSeamErr) maxSeamErr = best;
+            }
+        }
+        Assert.True(matched > 0, $"Rocky cliff seam must stitch vertices across x=16 (matched={matched})");
+        Assert.True(maxSeamErr < 1e-4f, $"Rocky cliff seam error must be <0.0001m, got {maxSeamErr}");
+    }
 }

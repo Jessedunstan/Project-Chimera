@@ -68,17 +68,46 @@ public static class ContinuousBiomeBlender
     }
 
     /// <summary>
-    /// Samples regional rocky outcrop and craggy cliff intensity [0..1] at (worldX, worldZ).
-    /// Drives both rocky escarpment relief and bedrock exposure through surface topsoil (~18-22% upland coverage).
-    /// Zero heap allocations.
+    /// Samples regional rocky outcrop, craggy knoll, and cliff escarpment intensity [0..1] at (worldX, worldZ).
+    /// Drives both macro rocky provinces/cliff escarpments and localized lowland/upland stony outcrops
+    /// with zero heap allocations and fast early-out in deep lush valleys.
     /// </summary>
     public static float SampleRockyOutcropIntensity(ulong worldSeed, float worldX, float worldZ)
     {
-        float macroZone = DeterministicNoise3D.Noise2D(worldSeed + 6101UL, worldX * 0.0085f, worldZ * 0.0085f);
-        if (macroZone < 0.05f) return 0.0f; // Fast early-out across rolling valleys/meadows
-        float ridgeDetail = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6107UL, worldX * 0.024f, worldZ * 0.024f));
-        float combined = (macroZone * 0.65f) + ((ridgeDetail * ridgeDetail) * 0.55f);
-        return SmoothStep(0.42f, 0.86f, combined);
+        float macroZone = DeterministicNoise3D.Noise2D(worldSeed + 6101UL, worldX * 0.0068f, worldZ * 0.0068f);
+        if (macroZone < -0.32f)
+        {
+            return 0.0f; // Fast early-out across lush rolling valleys and deep meadows
+        }
+
+        float localNoise = DeterministicNoise3D.Noise2D(worldSeed + 6107UL, worldX * 0.023f, worldZ * 0.023f);
+        float ridgeDetail = 1.0f - MathF.Abs(localNoise);
+
+        // Broad rocky uplands & karst escarpment belts
+        float macroRock = SmoothStep(0.06f, 0.56f, macroZone);
+        // Sharp localized boulder-strewn crags & stony shoulders visible even in midland/coastal hills
+        float localKnoll = SmoothStep(0.36f, 0.74f, localNoise) * SmoothStep(-0.32f, 0.14f, macroZone);
+        // Ridged rock spine veins cutting across hillsides
+        float ridgeVein = SmoothStep(0.56f, 0.90f, ridgeDetail) * SmoothStep(-0.12f, 0.34f, macroZone);
+
+        return Math.Clamp(MathF.Max((macroRock * 0.85f) + (ridgeVein * 0.48f), localKnoll * 0.94f), 0.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Evaluates continuous 3D craggy geological rock fracture & strata-shelf micro-displacement in [-1..+1].
+    /// Strictly deterministic across world coordinates so Dual Contouring 17x17x17 chunk boundaries
+    /// stay bit-for-bit watertight while giving exposed bedrock angular shelves and jagged crags.
+    /// Zero heap allocations.
+    /// </summary>
+    public static float SampleRockCragFracture3D(ulong worldSeed, float worldX, float worldY, float worldZ)
+    {
+        // Horizontal sedimentary bedding ledges + oblique tectonic fracture cleavage
+        float strataWarp = DeterministicNoise3D.Noise2D(worldSeed + 6301UL, worldX * 0.08f, worldZ * 0.08f) * 1.45f;
+        float strataLedge = MathF.Sin((worldY + strataWarp) * 1.55f);
+        float crag3D = DeterministicNoise3D.Noise3D(worldSeed + 6311UL, worldX * 0.17f, worldY * 0.14f, worldZ * 0.17f);
+        // Sharp angular ridge fold (1 - 2|n|) produces faceted rock juts rather than round bubbles
+        float angularFold = 1.0f - (2.0f * MathF.Abs(crag3D));
+        return Math.Clamp((strataLedge * 0.42f) + (angularFold * 0.58f), -1.0f, 1.0f);
     }
 
     /// <summary>
@@ -102,14 +131,14 @@ public static class ContinuousBiomeBlender
 
     /// <summary>
     /// Computes exact continuous floating-point surface elevation (meters) without integer quantization.
-    /// Combines rolling continental relief, sharp ridged mountain crests (preserving peak character),
-    /// localized rocky crag escarpments, and occasional natural sedimentary shelves (~15% of hillsides).
-    /// Ranges between 16.0m and 220.0m with zero heap allocations.
+    /// Combines sweeping smooth continental hills, bold ridged alpine spines (never flattened domes),
+    /// steep rocky cliff escarpments, craggy bedrock outcrops, and localized natural sedimentary benches.
+    /// Strictly continuous (1m column deltas stay well within &lt;= 8m). Ranges between 16.0m and 220.0m with zero heap allocations.
     /// </summary>
     public static float CalculateContinuousSurfaceElevation(ulong worldSeed, float worldX, float worldZ)
     {
         // Elevation is driven by the same continuous climate fields that select biomes, so oceans are
-        // genuinely low, plains sit on gentle lowland, and frozen/jagged peaks rise where erosion is low.
+        // genuinely low, plains sit on gentle lowland, and rugged peaks/rocky wastelands rise where erosion is low.
         SampleElevationClimate(worldSeed, worldX, worldZ, out float c, out float erosion);
         float mountains = DeterministicNoise3D.OctaveNoise2D(worldSeed + 202UL, worldX * 0.01f, worldZ * 0.01f, 4, 0.45f);
 
@@ -122,30 +151,46 @@ public static class ContinuousBiomeBlender
         float rugged = Math.Clamp((1.0f - erosion) * 0.5f, 0.0f, 1.0f);
         float relief = mountains * (BaseRelief + (PeakRelief * rugged * rugged)) * inland;
 
-        // Ridged multifractal mountain spine & craggy rocky outcrops:
-        // Preserves sharp mountain peak character and creates natural cliff drops & stony areas.
+        // Ridged multifractal mountain spines, steep cliff escarpments, and craggy rocky outcrops:
+        // Uses quadratic ridged crests (preserving dramatic peaks & cliff drops without crushing into round domes).
         float rockMask = inland > 0.05f ? SampleRockyOutcropIntensity(worldSeed, worldX, worldZ) : 0.0f;
         float cragLift = 0.0f;
-        if (rockMask > 0.001f || rugged > 0.35f)
+        float escarpmentDrop = 0.0f;
+        if (rockMask > 0.01f || rugged > 0.30f)
         {
-            float r1 = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6113UL, worldX * 0.014f, worldZ * 0.014f));
-            float r2 = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6121UL, worldX * 0.032f, worldZ * 0.032f));
-            float ridgedCrest = (r1 * r1 * 0.72f) + (r2 * r2 * 0.28f);
-            cragLift = (ridgedCrest * ridgedCrest) * (18.0f * rockMask + 18.0f * rugged * rugged) * inland;
+            float n1 = DeterministicNoise3D.Noise2D(worldSeed + 6113UL, worldX * 0.012f, worldZ * 0.012f);
+            float n2 = DeterministicNoise3D.Noise2D(worldSeed + 6121UL, worldX * 0.030f, worldZ * 0.030f);
+            float r1 = 1.0f - MathF.Abs(n1);
+            float r2 = 1.0f - MathF.Abs(n2);
+            float ridgedCrest = (r1 * r1 * 0.68f) + (r2 * r2 * 0.32f);
+
+            // Bold alpine peaks + protruding craggy bedrock knolls
+            cragLift = ridgedCrest * ((15.5f * rockMask) + (28.0f * rugged * rugged)) * inland;
+
+            // Asymmetric cliff escarpment / geological fault scarp (~55-72 deg sharp cliff walls while keeping 1m step <= 4m)
+            if (rockMask > 0.18f || rugged > 0.45f)
+            {
+                float faultStrength = MathF.Max(rockMask, SmoothStep(0.45f, 0.85f, rugged));
+                float scarpStep = SmoothStep(-0.15f, 0.15f, n1);
+                float cragBluff = SmoothStep(0.38f, 0.66f, r2) * 4.8f * rockMask;
+                escarpmentDrop = (((scarpStep - 0.5f) * 14.0f * faultStrength) + cragBluff) * inland;
+            }
         }
 
-        float h = baseY + relief + cragLift;
+        float h = baseY + relief + cragLift + escarpmentDrop;
 
-        // Occasional natural geological terraces (~15% of inland hillsides, spaced every ~4.5m vertically)
-        // instead of uniform 1m voxel staircase ripples across every mountain.
-        if (inland > 0.1f)
+        // Occasional localized natural sedimentary shelves / benches (~18% of inland hillsides, spaced ~5.5m vertically)
+        // preserving sweeping smooth mountain flanks while creating authentic layered geological ledges.
+        if (inland > 0.12f && h > 63.0f)
         {
             float terraceRaw = DeterministicNoise3D.Noise2D(worldSeed + 6202UL, worldX * 0.011f, worldZ * 0.011f);
-            if (terraceRaw > 0.46f)
+            if (terraceRaw > 0.40f)
             {
-                float terraceMask = SmoothStep(0.46f, 0.80f, terraceRaw) * inland;
-                float phase = (h / 4.5f) * (MathF.PI * 2.0f);
-                h -= MathF.Sin(phase) * (0.42f * terraceMask);
+                float terraceMask = SmoothStep(0.40f, 0.78f, terraceRaw) * inland;
+                float phase = (h / 5.5f) * (MathF.PI * 2.0f);
+                // Mild second harmonic flattens shelf treads and sharpens bench risers naturally without 1m staircases
+                float shelfWave = MathF.Sin(phase) + (0.28f * MathF.Sin(phase * 2.0f));
+                h -= shelfWave * (0.58f * terraceMask);
             }
         }
 

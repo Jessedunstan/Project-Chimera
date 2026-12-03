@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
@@ -124,14 +125,17 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     /// <summary>
-    /// Enforces crystallographic cleavage facets for hard rock (granite, basalt, obsidian)
+    /// Enforces crystallographic cleavage facets for exposed natural rock (igneous, sedimentary, metamorphic)
     /// while allowing soft soils and sediments to retain smooth organic curvature.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector3 QuantizeToCleavageFacet(Vector3 normal, MaterialId material)
     {
-        // Granite & Basalt: Brittle orthogonal joint sets for extreme sub-vertical cleavage faces
-        if (material == MaterialId.RockGranite || material == MaterialId.RockBasalt || material == MaterialId.RockGabbro)
+        // Igneous crystalline rock (Granite, Basalt, Gabbro, Diorite, Andesite, Dacite, Rhyolite):
+        // Orthogonal joint snapping on steep/flat axes + angular faceted fracture planes on slanted crags
+        if (material == MaterialId.RockGranite || material == MaterialId.RockBasalt || material == MaterialId.RockGabbro ||
+            material == MaterialId.RockDiorite || material == MaterialId.RockAndesite || material == MaterialId.RockDacite ||
+            material == MaterialId.RockRhyolite)
         {
             float ax = MathF.Abs(normal.X);
             float ay = MathF.Abs(normal.Y);
@@ -140,19 +144,103 @@ public sealed class DualContourMesher : IVoxelMesher
             if (ay > 0.95f) return new Vector3(0f, MathF.Sign(normal.Y), 0f);
             if (ax > 0.95f) return new Vector3(MathF.Sign(normal.X), 0f, 0f);
             if (az > 0.95f) return new Vector3(0f, 0f, MathF.Sign(normal.Z));
+
+            Vector3 facet = new(
+                MathF.Round(normal.X * 2.0f) * 0.5f,
+                MathF.Round(normal.Y * 2.0f) * 0.5f,
+                MathF.Round(normal.Z * 2.0f) * 0.5f);
+            float facetLenSq = facet.LengthSquared();
+            if (facetLenSq > 1e-4f)
+            {
+                facet /= MathF.Sqrt(facetLenSq);
+                return Vector3.Normalize(Vector3.Lerp(normal, facet, 0.48f));
+            }
+            return normal;
         }
 
         // Obsidian: Conchoidal fracture scalpel facet
         if (material == MaterialId.RockObsidian)
         {
-            return Vector3.Normalize(new Vector3(
+            Vector3 conchoidal = new(
                 MathF.Round(normal.X * 2.0f) * 0.5f,
                 MathF.Round(normal.Y * 2.0f) * 0.5f,
-                MathF.Round(normal.Z * 2.0f) * 0.5f));
+                MathF.Round(normal.Z * 2.0f) * 0.5f);
+            float lenSq = conchoidal.LengthSquared();
+            return lenSq > 1e-4f ? (conchoidal / MathF.Sqrt(lenSq)) : normal;
         }
 
-        // Natural terrain rock and soils (Loam, Clay, Sand): Retain continuous curvature
+        // Sedimentary rock (Limestone, Sandstone, Shale, Dolomite, Chalk, Mudstone, Chert):
+        // Flatter horizontal bedding ledges + sharper sub-vertical cliff risers
+        if (material == MaterialId.RockLimestone || material == MaterialId.RockSandstone || material == MaterialId.RockShale ||
+            material == MaterialId.RockDolomite || material == MaterialId.RockChalk || material == MaterialId.RockMudstone ||
+            material == MaterialId.RockChert)
+        {
+            float ay = MathF.Abs(normal.Y);
+            if (ay > 0.86f)
+            {
+                return Vector3.Normalize(Vector3.Lerp(normal, new Vector3(0f, MathF.Sign(normal.Y), 0f), 0.52f));
+            }
+            if (ay < 0.55f)
+            {
+                Vector3 steepened = new(normal.X, normal.Y * 0.45f, normal.Z);
+                float lenSq = steepened.LengthSquared();
+                if (lenSq > 1e-4f)
+                {
+                    return Vector3.Normalize(Vector3.Lerp(normal, steepened / MathF.Sqrt(lenSq), 0.42f));
+                }
+            }
+            return normal;
+        }
+
+        // Metamorphic rock (Slate, Gneiss, Schist, Quartzite, Marble, Phyllite): foliated cleavage facets
+        if (material == MaterialId.RockSlate || material == MaterialId.RockGneiss || material == MaterialId.RockSchist ||
+            material == MaterialId.RockQuartzite || material == MaterialId.RockMarble || material == MaterialId.RockPhyllite)
+        {
+            Vector3 foliated = new(
+                MathF.Round(normal.X * 2.5f) * 0.4f,
+                MathF.Round(normal.Y * 2.5f) * 0.4f,
+                MathF.Round(normal.Z * 2.5f) * 0.4f);
+            float lenSq = foliated.LengthSquared();
+            if (lenSq > 1e-4f)
+            {
+                return Vector3.Normalize(Vector3.Lerp(normal, foliated / MathF.Sqrt(lenSq), 0.36f));
+            }
+            return normal;
+        }
+
+        // Natural terrain soils (Loam, Clay, Sand, Silt, Peat, Humus) & Snow: Retain smooth continuous curvature
         return normal;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsRockCategory(MaterialCategory cat) =>
+        cat == MaterialCategory.SedimentaryRock ||
+        cat == MaterialCategory.MetamorphicRock ||
+        cat == MaterialCategory.IgneousExtrusiveRock ||
+        cat == MaterialCategory.IgneousIntrusiveRock;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsNaturalRockVoxel(in Voxel v)
+    {
+        if (!v.IsSolid || IsArchitecturalVoxel(in v)) return false;
+        MaterialCategory cat = MaterialRegistry.GetCategory(v.Material);
+        return IsRockCategory(cat) || cat == MaterialCategory.Ore || cat == MaterialCategory.Gem;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsNaturalExposedRockCorner(IVoxelVolume volume, int cx, int cy, int cz, in Voxel centerVoxel)
+    {
+        if (IsNaturalRockVoxel(in centerVoxel)) return true;
+        if (!centerVoxel.IsAir) return false;
+        Voxel below = volume.GetVoxel(cx, cy - 1, cz);
+        return IsNaturalRockVoxel(in below);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - (2.0f * t));
     }
 
     /// <summary>
@@ -180,15 +268,15 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     /// <summary>
-    /// Computes the continuous analytical trilinear gradient normal directly from cached corner densities.
-    /// Produces bit-for-bit identical smooth normals across chunk seams with zero extra volume lookups.
+    /// Computes the continuous analytical trilinear gradient normal directly from cached corner densities
+    /// using exact cell-local [0..1] coordinates for bit-for-bit identical seam normals across chunk borders.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Vector3 EvaluateTrilinearNormal(int cellX, int cellY, int cellZ, Vector3 p)
+    private Vector3 EvaluateTrilinearNormalLocal(int cellX, int cellY, int cellZ, Vector3 localPos)
     {
-        float fx = Math.Clamp(p.X - cellX, 0f, 1f);
-        float fy = Math.Clamp(p.Y - cellY, 0f, 1f);
-        float fz = Math.Clamp(p.Z - cellZ, 0f, 1f);
+        float fx = Math.Clamp(localPos.X, 0f, 1f);
+        float fy = Math.Clamp(localPos.Y, 0f, 1f);
+        float fz = Math.Clamp(localPos.Z, 0f, 1f);
 
         float omx = 1f - fx;
         float omy = 1f - fy;
@@ -300,12 +388,23 @@ public sealed class DualContourMesher : IVoxelMesher
                     if (useContinuousSdf)
                     {
                         float surfY = _columnSurfaceY[cx + (CornerStride * cz)];
-                        if (MathF.Abs(worldY - surfY) <= 2.5f && IsIntactNaturalSurfaceCorner(queryVolume, cx, cy, cz, chunkWorldX, chunkWorldZ, worldY, surfY))
+                        if (MathF.Abs(worldY - surfY) <= 4.5f && IsIntactNaturalSurfaceCorner(queryVolume, cx, cy, cz, chunkWorldX, chunkWorldZ, worldY, surfY))
                         {
                             // Exact continuous floating-point terrain SDF: eliminates 1m hillside terrace ripples
-                            // while keeping the zero-crossing strictly inside cell y = floor(surfY) so bottom
-                            // corner voxels are ALWAYS solid (zero MaterialId.None grey contour bands!).
-                            _cornerDensities[CornerIdx(cx, cy, cz)] = Math.Clamp((surfY + 0.001f) - worldY, -1.0f, 1.0f);
+                            // while keeping the zero-crossing anchored to solid terrain voxels.
+                            float density = (surfY + 0.001f) - worldY;
+
+                            // Exposed natural bedrock (non-soil, non-architectural): inject world-space 3D crag/strata
+                            // micro-displacement (+/-0.22m) so rock outcrops and cliffs sculpt genuine angular rock geometry
+                            // while staying bit-exact across 17x17x17 chunk seams and aligned with AABB physics.
+                            if (MathF.Abs(density) < 1.15f && IsNaturalExposedRockCorner(queryVolume, cx, cy, cz, in centerVoxel))
+                            {
+                                float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(
+                                    _stratigraphy!.WorldSeed, chunkWorldX + cx, worldY, chunkWorldZ + cz);
+                                density += crag * 0.22f;
+                            }
+
+                            _cornerDensities[CornerIdx(cx, cy, cz)] = Math.Clamp(density, -1.0f, 1.0f);
                             continue;
                         }
                     }
@@ -370,24 +469,38 @@ public sealed class DualContourMesher : IVoxelMesher
 
                     if (crossingCount > 0)
                     {
-                        Voxel sampleVoxel = queryVolume.GetVoxel(x, y, z);
-                        if (sampleVoxel.IsAir || sampleVoxel.IsFluid || IsArchitecturalVoxel(in sampleVoxel))
+                        // Select the topmost surface-exposed solid natural voxel inside the cell [x..x+1, y..y+1, z..z+1]
+                        // (preferring cy=1 over cy=0, and solid voxels adjacent to air) so thin 2m soil slopes
+                        // never accidentally sample subsurface bedrock 1m below the surface!
+                        Voxel sampleVoxel = default;
+                        bool foundExposed = false;
+                        for (int cy = 1; cy >= 0 && !foundExposed; cy--)
                         {
-                            for (int cz = 0; cz <= 1; cz++)
+                            for (int cz = 0; cz <= 1 && !foundExposed; cz++)
                             {
-                                for (int cy = 0; cy <= 1; cy++)
+                                for (int cx = 0; cx <= 1; cx++)
                                 {
-                                    for (int cx = 0; cx <= 1; cx++)
+                                    Voxel candidate = queryVolume.GetVoxel(x + cx, y + cy, z + cz);
+                                    if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
                                     {
-                                        Voxel candidate = queryVolume.GetVoxel(x + cx, y + cy, z + cz);
-                                        if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
+                                        if (sampleVoxel.IsAir)
                                         {
                                             sampleVoxel = candidate;
-                                            goto FoundMaterial;
+                                        }
+                                        Voxel above = queryVolume.GetVoxel(x + cx, y + cy + 1, z + cz);
+                                        if (above.IsAir || above.IsFluid || IsArchitecturalVoxel(in above))
+                                        {
+                                            sampleVoxel = candidate;
+                                            foundExposed = true;
+                                            break;
                                         }
                                     }
                                 }
                             }
+                        }
+
+                        if (sampleVoxel.IsAir || sampleVoxel.IsFluid || IsArchitecturalVoxel(in sampleVoxel))
+                        {
                             // Belt-and-suspenders fallback: probe directly below cell if 27-tap blur lifted surface above solid row
                             Voxel belowCell = queryVolume.GetVoxel(x, y - 1, z);
                             if (belowCell.IsSolid && !IsArchitecturalVoxel(in belowCell))
@@ -395,27 +508,44 @@ public sealed class DualContourMesher : IVoxelMesher
                                 sampleVoxel = belowCell;
                             }
                         }
-                    FoundMaterial:
 
                         bool isArch = false; // Smooth pass exclusively meshes organic terrain and natural rock cliffs
-                        Vector3 optimalPos = QefSolver.Solve(
-                            edgeIntersections, edgeNormals, crossingCount, cellMin, cellSize: 1.0f, isArchitectural: isArch);
+                        // edgeIntersections are already in exact cell-local [0..1] coordinates so boundary cell x=16
+                        // executes bit-for-bit identical floating-point math to neighbor chunk cell x=0 (0.0m seam error!)
+                        Vector3 localOptimalPos = QefSolver.Solve(
+                            edgeIntersections, edgeNormals, crossingCount, Vector3.Zero, cellSize: 1.0f, isArchitectural: isArch);
+                        Vector3 optimalPos = cellMin + localOptimalPos;
 
-                        Vector3 normal = EvaluateTrilinearNormal(x, y, z, optimalPos);
-                        bool isSoil = sampleVoxel.Material == MaterialId.SoilLoam ||
-                                      sampleVoxel.Material == MaterialId.SoilClay ||
-                                      sampleVoxel.Material == MaterialId.SoilSilt ||
-                                      sampleVoxel.Material == MaterialId.SoilPeat ||
-                                      sampleVoxel.Material == MaterialId.SoilHumus;
-                        bool hasGrassTurf = isSoil && normal.Y > 0.56f;
-                        float uvX = hasGrassTurf ? -1000.0f + optimalPos.X : optimalPos.X;
-                        Vector2 uv = new(uvX, optimalPos.Z);
+                        MaterialId mat = sampleVoxel.Material;
+                        MaterialCategory matCat = MaterialRegistry.GetCategory(mat);
+                        bool isEarthSoil = mat == MaterialId.SoilLoam ||
+                                           mat == MaterialId.SoilClay ||
+                                           mat == MaterialId.SoilSilt ||
+                                           mat == MaterialId.SoilPeat ||
+                                           mat == MaterialId.SoilHumus;
+                        bool isNaturalRock = IsRockCategory(matCat);
+
+                        Vector3 smoothNormal = EvaluateTrilinearNormalLocal(x, y, z, localOptimalPos);
+                        // Faceted lighting cleavage on exposed natural rock crags; silky smooth normals on soil/meadows
+                        Vector3 normal = isNaturalRock
+                            ? Vector3.Normalize(Vector3.Lerp(smoothNormal, QuantizeToCleavageFacet(smoothNormal, mat), 0.42f))
+                            : smoothNormal;
+
+                        // Core-authoritative continuous material weights [0..1] in dedicated Dual Contouring UV band [-2001..-2000]
+                        // (disjoint from Greedy [0..16], Greedy Grass [-1000..-984], and Architectural [5000..5016],
+                        // while satisfying legacy grass UV < -10 contract and interpolating smoothly with zero seam lines!).
+                        float aboveShore = useContinuousSdf
+                            ? SmoothStep(_stratigraphy!.SeaLevelY + 0.5f, _stratigraphy.SeaLevelY + 2.5f, chunkWorldY + optimalPos.Y)
+                            : 1.0f;
+                        float coreSoilW = isEarthSoil ? 1.0f : 0.0f;
+                        float coreTurfW = isEarthSoil ? (SmoothStep(0.68f, 0.88f, normal.Y) * aboveShore) : 0.0f;
+                        Vector2 uv = new(-2000.0f - coreSoilW, -2000.0f - coreTurfW);
 
                         DualContourVertex vertex = new(
                             optimalPos,
                             normal,
                             uv,
-                            sampleVoxel.Material,
+                            mat,
                             sampleVoxel.Sliders.MoistureByte,
                             sampleVoxel.Sliders.AggregateGravelByte,
                             sampleVoxel.TemperatureK,
@@ -521,6 +651,7 @@ public sealed class DualContourMesher : IVoxelMesher
         {
             ref readonly DualContourVertex v = ref _vertexBuffer[i];
             MaterialId mat = (MaterialId)v.MaterialId;
+            MaterialCategory matCat = MaterialRegistry.GetCategory(mat);
 
             bool isUpward = v.Normal.Y > 0.80f;
             Vector4 color = VoxelColorPalette.GetVoxelVertexColor(
@@ -530,7 +661,21 @@ public sealed class DualContourMesher : IVoxelMesher
                 0, // MudSilt default
                 isUpward);
 
-            Vector2 uv2 = new(v.Moisture01, v.Gravel01);
+            // Core-authoritative rock/ore indicator in UV2.Y for Dual Contouring:
+            // 0.0 = Soil / Sand / Snow / Ice; 1.0 = Natural Bedrock (Rock*); 2.0 = Ore / Gem
+            // Shoreline wetness smoothly boosts moisture near SeaLevelY.
+            float coreRockOreW = (matCat == MaterialCategory.Ore || matCat == MaterialCategory.Gem)
+                ? 2.0f
+                : (IsRockCategory(matCat) ? 1.0f : 0.0f);
+            float moisture = v.Moisture01;
+            if (useContinuousSdf)
+            {
+                float worldVertY = chunkWorldY + v.Position.Y;
+                float shoreWet = 1.0f - SmoothStep(_stratigraphy!.SeaLevelY - 0.5f, _stratigraphy.SeaLevelY + 2.2f, worldVertY);
+                moisture = MathF.Max(moisture, shoreWet * 0.82f);
+            }
+
+            Vector2 uv2 = new(moisture, coreRockOreW);
 
             outputMesh.AddVertex(v.Position, v.Normal, color, v.UV, uv2);
         }
@@ -618,12 +763,12 @@ public sealed class DualContourMesher : IVoxelMesher
             float denom = d1 - d0;
             float t = MathF.Abs(denom) > 1e-5f ? Math.Clamp(-d0 / denom, 0.05f, 0.95f) : 0.5f;
 
-            Vector3 p0 = new(x, y, z);
-            Vector3 p1 = new(x + dx, y + dy, z + dz);
-            Vector3 intersection = p0 + t * (p1 - p0);
+            // Compute directly in cell-local [0..1] space to eliminate 16.0f float mantissa drift across seams
+            Vector3 localP0 = new(x - cellX, y - cellY, z - cellZ);
+            Vector3 localIntersection = localP0 + t * new Vector3(dx, dy, dz);
 
-            intersections[count] = intersection;
-            Vector3 rawNormal = EvaluateTrilinearNormal(cellX, cellY, cellZ, intersection);
+            intersections[count] = localIntersection;
+            Vector3 rawNormal = EvaluateTrilinearNormalLocal(cellX, cellY, cellZ, localIntersection);
             Voxel sampleVoxel = volume.GetVoxel(x, y, z);
             if (sampleVoxel.IsAir) sampleVoxel = volume.GetVoxel(x + dx, y + dy, z + dz);
             normals[count] = QuantizeToCleavageFacet(rawNormal, sampleVoxel.Material);
