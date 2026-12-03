@@ -360,6 +360,7 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureSimBotProof;
     private bool _autoCaptureLandscapeProof;
     private bool _autoCaptureDetonateProof;
+    private bool _autoCaptureTornadoProof;
 
     // Colonist Humanoid Pawn Simulation (RimWorld Micro Psychology & 3D Voxel Rig)
     private PawnNeedTracker _colonistNeeds = null!;
@@ -552,6 +553,8 @@ public partial class MainWorld : Node3D
             "geyser" or "12" => new Vector3(sx + 6.0f, sy - 60.0f, sz - 4.0f),
             "acoustics" or "echo" or "resonance" or "41" => new Vector3(_shelterAcoustics.ChamberCenter.X, _shelterAcoustics.ChamberCenter.Y + 1.0f, _shelterAcoustics.ChamberCenter.Z),
             "magic" or "arcane" or "spell" or "spellcrafting" or "43" => new Vector3(sx + 2.0f, sy + 1.2f, sz - 2.0f),
+            "detonate" or "detonate_barn" or "barn" or "microvoxel" or "44" => new Vector3(_showcaseBarnOrigin.X + 4.5f, _showcaseBarnOrigin.Y + 1.5f, _showcaseBarnOrigin.Z + 6.5f),
+            "tornado" or "tornado_deck" or "deck" or "plankdeck" or "45" => new Vector3(_plankDeckOrigin.X + 2.5f, _plankDeckOrigin.Y + 1.8f, _plankDeckOrigin.Z + 7.0f),
             "smooth" or "dualcontour" or "dc" or "mesher" or "44" => new Vector3(sx, sy + 1.8f, sz),
             "uniphysics" or "physics" or "lattice" or "45" => new Vector3(sx + 2.0f, sy + 1.2f, sz + 1.0f),
             "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
@@ -1495,8 +1498,9 @@ public partial class MainWorld : Node3D
         {
             for (int tz = trackMinZ; tz <= trackMaxZ; tz++)
             {
-                // Solid stone foundation beneath tracks (architectural masonry — never melted into smooth terrain)
+                // Solid stone foundation beneath tracks + auto-grounded stone plinth down to sloped hillside (Hook #1)
                 _voxelWorld.SetVoxel(tx, mechY - 1, tz, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.RockGranite));
+                VoxelShelterBuilder.GroundFoundationColumn(_voxelWorld, tx, mechY - 1, tz, MaterialId.RockGranite, maxDepth: 12);
                 // Excavate 3 open-air clearance voxels above ballast bed
                 for (int ty = mechY; ty <= mechY + 3; ty++)
                 {
@@ -1914,6 +1918,16 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated Detonate x Teardown Micro-Voxel Blast proof capture active!");
+                break;
+            }
+            if (arg == "--capture-tornado-proof")
+            {
+                _autoCaptureTornadoProof = true;
+                _autoCaptureFrameCountdown = 45;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Commander Plank Deck & Tornado Vortex proof capture active!");
                 break;
             }
             if (arg == "--capture-slurry-proof" || arg == "--capture-alluvial-erosion-proof" || arg == "--capture-fluid-slurry-proof")
@@ -3025,11 +3039,13 @@ public partial class MainWorld : Node3D
         PopulateCavernLayer1Ecosystem(minCx, maxCx, minCz, maxCz);
 
         // 2b. Carve Macro-Geometry River Gorges & Fluvial Lithology into VoxelWorld
+        // Strictly bounded to chunks inside the 512x512 drainage graph [-256..255] (cx, cz in [-16..15])
+        // to eliminate diagonal heightfield-mismatch trenches outside graph bounds (Hook Request #4).
         if (_macroGeometryGen != null && _fluvialDrainageGraph != null)
         {
-            for (int cx = minCx; cx <= maxCx; cx++)
+            for (int cx = Math.Max(minCx, -16); cx <= Math.Min(maxCx, 15); cx++)
             {
-                for (int cz = minCz; cz <= maxCz; cz++)
+                for (int cz = Math.Max(minCz, -16); cz <= Math.Min(maxCz, 15); cz++)
                 {
                     if (cx == centerChunkX && cz == centerChunkZ) continue;
                     for (int cy = -1; cy <= 4; cy++)
@@ -5414,6 +5430,17 @@ public partial class MainWorld : Node3D
             lock (_heroInputLock)
             {
                 AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent);
+                bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
+                if (_detonateEngine.ResolveHeroCollision(
+                        ref _heroKinematicBody.Position,
+                        ref _heroKinematicBody.Velocity,
+                        ref groundedOnDetonateBody,
+                        heroRadius: _heroKinematicBody.HalfExtents.X,
+                        heroHeight: _heroKinematicBody.HalfExtents.Y * 2.0f))
+                {
+                    if (groundedOnDetonateBody)
+                        _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+                }
                 _heroSubmersion.Step(in _heroKinematicBody);
 
                 // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)
@@ -6622,6 +6649,10 @@ public partial class MainWorld : Node3D
         if (_autoCaptureDetonateProof)
         {
             ProcessMainWorldDetonateProofCapture();
+        }
+        if (_autoCaptureTornadoProof)
+        {
+            ProcessMainWorldTornadoProofCapture();
         }
 
         if (_autoCaptureSlurryProof)
@@ -8605,6 +8636,59 @@ public partial class MainWorld : Node3D
         else if (_autoCaptureFrameCountdown <= 0)
         {
             SafeQuitAutomatedCapture("[MainWorld] Automated Detonate x Teardown blast proof capture complete. Quitting.");
+        }
+    }
+
+    private void ProcessMainWorldTornadoProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_cameraController != null)
+        {
+            _cameraController.SetProcess(false);
+            _cameraController.SetPhysicsProcess(false);
+        }
+
+        if (_autoCaptureFrameCountdown == 32)
+        {
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+            var deckPos = new Vector3(_plankDeckOrigin.X, _plankDeckOrigin.Y, _plankDeckOrigin.Z);
+            var camPos = deckPos + new Vector3(4.5f, 5.2f, 10.5f);
+            var target = deckPos + new Vector3(-0.5f, 2.2f, 0.0f);
+            _cameraController?.SetExplicitCameraView(camPos, target);
+
+            // Launch EF4 Rankine Vortex Tornado sweeping across the 10-plank Commander Deck
+            var startPos = _plankDeckOrigin + new System.Numerics.Vector3(2.8f, 0.0f, -0.4f);
+            var sweepVel = new System.Numerics.Vector3(-2.4f, 0.0f, 0.1f);
+            _detonateEngine.StartTornado(startPos, sweepVel, coreRadiusM: 3.8f, peakWindSpeedMs: 74.0f, updraftSpeedMs: 36.0f, durationSeconds: 18.0f);
+            // Advance 90 micro-ticks immediately so planks are dramatically mid-air & snapping in the funnel!
+            for (ulong k = 1; k <= 90; k++) _detonateEngine.StepMicroTick(k);
+            _detonatePresenter?.SyncFromEngine(_detonateEngine);
+            GD.Print($"[MainWorld] Tornado Proof Vortex active: IntactLifted={_detonateEngine.IntactPlanksDetachedCount}, Splits={_detonateEngine.CenterFlexSplitCount}");
+        }
+        else if (_autoCaptureFrameCountdown == 10)
+        {
+            try
+            {
+                var img = GetViewport()?.GetTexture()?.GetImage();
+                if (img != null && !img.IsEmpty())
+                {
+                    string globalRes = ProjectSettings.GlobalizePath("res://");
+                    string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/screenshots"));
+                    if (!System.IO.Directory.Exists(targetDir)) System.IO.Directory.CreateDirectory(targetDir);
+                    string targetFile = System.IO.Path.Combine(targetDir, "tornado_plank_deck.png");
+                    img.SavePng(targetFile);
+                    GD.Print($"[MainWorld] Saved Tornado & Commander Plank Deck proof screenshot: {targetFile}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[MainWorld] Tornado proof capture error: {ex.Message}");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Tornado & Plank Deck proof capture complete. Quitting.");
         }
     }
 
@@ -11196,9 +11280,9 @@ public partial class MainWorld : Node3D
                 else
                 {
                     // Start 6m east of the Commander Plank Deck and sweep straight across the deck & Showcase Barn!
-                    var startPos = _plankDeckOrigin + new System.Numerics.Vector3(6.0f, 0.0f, -1.0f);
-                    var sweepVel = new System.Numerics.Vector3(-1.35f, 0.0f, 0.12f);
-                    _detonateEngine.StartTornado(startPos, sweepVel, coreRadiusM: 3.8f, peakWindSpeedMs: 74.0f, updraftSpeedMs: 36.0f, durationSeconds: 18.0f);
+                    var startPos = _plankDeckOrigin + new System.Numerics.Vector3(6.0f, 0.0f, -0.8f);
+                    var sweepVel = new System.Numerics.Vector3(-1.45f, 0.0f, 0.10f);
+                    _detonateEngine.StartTornado(startPos, sweepVel, coreRadiusM: 4.0f, peakWindSpeedMs: 82.0f, updraftSpeedMs: 42.0f, durationSeconds: 18.0f);
                     _lastMiningFeedback = "TORNADO VORTEX ACTIVE! Watch nailed 1x4x40 planks rip free intact vs damp/bolted planks snap at mid-span!";
                     _commandChat?.AddLogMessage($"[color=#80deea]🌪️ EF4 Rankine Vortex Tornado spawned![/color] Sweeping across Commander Plank Deck & Showcase Barn (run [color=#80deea]/tornado[/color] again to stop, or [color=#ffd54f]/deck[/color] to reset).");
                     TriggerAlertBanner("🌪️ TORNADO VORTEX INBOUND! Watch Plank Flex & Nail Rip-Out", 3.5f, new Color(0.55f, 0.88f, 1.0f));
@@ -11663,7 +11747,16 @@ public partial class MainWorld : Node3D
         _targetedEntityIsPawn = foundEntityIsPawn;
         _targetedEntityDistance = minEntityDist;
 
-        // 2. Targeted Voxel Inspection & Preview
+        // 2. Targeted Voxel Inspection & Preview (Priority: Dynamic Structural Planks/Barn Doors/Fallen Debris)
+        if (_detonateEngine.RaycastStructuralBody(origin, dir, maxDist, out int hoveredBodyId, out _, out _, out float hoveredBodyDist))
+        {
+            ref readonly var hb = ref _detonateEngine.Bodies[hoveredBodyId];
+            string matName = MaterialRegistry.GetMaterialName(hb.Material);
+            string anchorState = hb.IsStaticAnchor ? "Anchored Joist/Pillar" : (hb.IsSupportedByGraph ? "Fastened Plank/Panel" : "Loose Fallen Board");
+            _targetedBlockTelemetry = $"{matName} [{anchorState}] | Integrity: {hb.MicroVoxelCount}/512 | Moisture: {hb.Moisture01 * 100f:F0}% | Dist: {hoveredBodyDist:F1}m [Left-Click to Chop & Break]";
+            return;
+        }
+
         if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
         {
             var hitVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
@@ -11963,8 +12056,33 @@ public partial class MainWorld : Node3D
         SVector3 dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
         float maxDist = 6.5f;
 
-        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit))
+        // Priority: Direct Pickaxe/Tool Strike on ANY Detonate/Teardown Structural Body (Planks on Deck, Bolted Boards, Barn Doors, or Fallen Debris!)
+        bool hitTerrain = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var terrainProbe);
+        float terrainLimitDist = hitTerrain ? terrainProbe.Distance : maxDist;
+        if (_detonateEngine.RaycastStructuralBody(origin, dir, terrainLimitDist, out int struckBodyId, out var struckPos, out _, out _))
         {
+            _cameraController.TriggerHeroActionSwing();
+            _heroArm?.TriggerSwing(0.18f);
+
+            _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+            float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+            var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
+            float strikeForceN = MathF.Max(3400.0f, toolStriker.MassKg * MathF.Max(10.0f, toolStriker.VelocityMs) * 240.0f);
+            if (_detonateEngine.ApplyPlayerToolStrike(struckBodyId, struckPos, dir, strikeForceN, out int carved, out bool split, out bool shattered))
+            {
+                _detonatePresenter?.SyncFromEngine(_detonateEngine);
+                _placementAudioPlayer?.Play();
+                string outcome = shattered ? "SHATTERED into 12.5cm splinters!"
+                               : (split ? "SPLIT cleanly into 2 cohesive halves!" : $"Chipped {carved} 12.5cm micro-voxels!");
+                _lastMiningFeedback = $"Structural Strike: {outcome}";
+                _heroStrikeCooldownTimer = 0.22f;
+                return;
+            }
+        }
+
+        if (hitTerrain)
+        {
+            var hit = terrainProbe;
             var targetVoxel = _voxelWorld.GetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
             if (targetVoxel.IsAir)
             {

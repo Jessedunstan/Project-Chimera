@@ -15,6 +15,34 @@ public static class VoxelShelterBuilder
     public const int ShelterHeight = 4;
 
     /// <summary>
+    /// Auto-grounds an architectural floor/pier column straight down to natural solid terrain (up to maxDepth meters)
+    /// so buildings, trade depots, and railway platforms never hover over sloped hillsides (Hook Request #1).
+    /// </summary>
+    public static void GroundFoundationColumn(
+        VoxelWorld world,
+        int x,
+        int floorY,
+        int z,
+        MaterialId pierMaterial = MaterialId.RockLimestone,
+        int maxDepth = 14)
+    {
+        for (int dy = 1; dy <= maxDepth; dy++)
+        {
+            int py = floorY - dy;
+            if (py < 2) break;
+            Voxel below = world.GetVoxel(x, py, z);
+            if (below.IsSolid && !below.IsArchitectural)
+            {
+                break;
+            }
+            if (!below.IsSolid)
+            {
+                world.SetVoxel(x, py, z, Voxel.CreateArchitectural(pierMaterial));
+            }
+        }
+    }
+
+    /// <summary>
     /// Builds an authentic 5x5 shelter bunker directly in the voxel world.
     /// Features:
     /// - Solid limestone foundation floor
@@ -26,12 +54,13 @@ public static class VoxelShelterBuilder
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        // 1. Foundation Floor (5x5 Limestone)
+        // 1. Foundation Floor (5x5 Limestone) + Auto-Grounded Stone Plinths down to sloped terrain
         for (int dz = 0; dz < ShelterLength; dz++)
         {
             for (int dx = 0; dx < ShelterWidth; dx++)
             {
                 world.SetVoxel(originX + dx, originY, originZ + dz, Voxel.CreateArchitectural(MaterialId.RockLimestone));
+                GroundFoundationColumn(world, originX + dx, originY, originZ + dz, MaterialId.RockLimestone);
             }
         }
 
@@ -101,6 +130,7 @@ public static class VoxelShelterBuilder
                     ? Voxel.CreateSolid(MaterialId.SoilSilt, 293).WithMudSilt(MudSiltDepth.ArableSporeSoil)
                     : Voxel.CreateArchitectural(MaterialId.RockLimestone);
                 world.SetVoxel(originX + dx, originY, originZ + dz, floorVoxel);
+                GroundFoundationColumn(world, originX + dx, originY, originZ + dz, MaterialId.RockLimestone);
             }
         }
 
@@ -164,6 +194,7 @@ public static class VoxelShelterBuilder
             for (int dx = 5; dx <= 8; dx++)
             {
                 world.SetVoxel(originX + dx, originY, originZ + dz, Voxel.CreateArchitectural(MaterialId.RockLimestone));
+                GroundFoundationColumn(world, originX + dx, originY, originZ + dz, MaterialId.RockLimestone);
             }
         }
 

@@ -32,14 +32,19 @@ void fragment() {
         METALLIC = 0.04;
         SPECULAR = 0.8;
     } else {
-        // Natural mountain terrain shading with subtle slope-based rock tint
+        // Natural smooth horizon mountain shading matching voxel_terrain.gdshader PBR palette
         float slope = 1.0 - clamp(v_normal.y, 0.0, 1.0);
-        vec3 rock_tint = vec3(0.48, 0.46, 0.44);
-        vec3 terrain_col = mix(v_color.rgb, rock_tint, smoothstep(0.35, 0.75, slope));
+        float macro = sin(v_world_position.x * 0.025) * cos(v_world_position.z * 0.025) * 0.08;
+        vec3 rock_tint = vec3(0.30, 0.31, 0.33);
+        vec3 shore_sand = vec3(0.64, 0.60, 0.48);
+
+        float shore_blend = 1.0 - smoothstep(sea_level_y + 0.5, sea_level_y + 3.0, v_world_position.y);
+        vec3 terrain_col = mix(v_color.rgb * (1.0 + macro), shore_sand, shore_blend * (1.0 - smoothstep(0.18, 0.35, slope)));
+        terrain_col = mix(terrain_col, rock_tint, smoothstep(0.24, 0.52, slope));
 
         ALBEDO = terrain_col;
-        ROUGHNESS = mix(0.85, 0.95, slope);
+        ROUGHNESS = mix(0.88, 0.96, slope);
         METALLIC = 0.0;
-        SPECULAR = 0.15;
+        SPECULAR = 0.14;
     }
 }

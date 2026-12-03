@@ -9,11 +9,12 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
-*(Queue clear — all queued hand-backs swept, verified, and ingested by `1 - COMMANDER`.)*
+*(Queue clear — `4 - LANDSCAPE & WORLDGEN` Sprint 1 verified and ingested by `1 - COMMANDER`.)*
 
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **`4 - LANDSCAPE & WORLDGEN` Sprint 1 (True Rocky Biomes, Craggy Cliffs, Sim-Driven Material Parity & Triplanar Micro-Normals):** Swept, verified (`28/28` landscape/seam/cartographer tests green, 0B GC, RTX 3060 Ti Vulkan proof eye-verified), and ingested by `1 - COMMANDER` (`ContinuousBiomeBlender`, `GeologicalStratigraphyGenerator` thread-local column cache, `DualContourMesher` cell-local QEF + 3D crag fracture + Core-authoritative UV weights, `voxel_terrain.gdshader` triplanar micro-normals & PBR calibration).
 - **Phase 12.4 & 12.5 Emergent Unification Recipes 1 & 3 + Live DualContour Carving Seam Bridge:** Implemented Recipe 1 continuous Darcy flux & hydrostatic back-pressure equilibrium (`DarcyFluxSample` 16B, `SubterraneanHydrologyCoupler.EvaluateDarcyFlux`, `/darcy`), Recipe 3 continuous somatic potential gradient descent (`SomaticSensoryField` 48B, `CavernLizardEcologyEngine.StepLizardSomaticGradientTick`, `/somatic`), and verified watertight 0-byte GC DualContouring across live pickaxe craters spanning 16m chunk seams (`DualContourMesher_LivePickaxeCarvingAcross16mChunkSeam_StitchesWatertightWithZeroGc`). All 5 Emergent Unification Manifest recipes now 100% live in mainline.
 - **Phase 12.3 Live `VoxelWorld` Terrain Collision, Fluid Buoyancy & 12.5cm Fluid Micro-Seepage:** Coupled `DetonateStructuralJointEngine.StepMicroTick(tick, world)` to live sloping `VoxelWorld` terrain normals, wall deflection, Archimedean buoyancy (wood floats, stone sinks), and `FluidSplashEvent` particles; implemented bitwise 6-neighbor `MicroVoxelBrick8x8x8.ComputeOpenChannelPermeability` + conservative Torricelli-Darcy `StepFluidMicroSeepage` + `/seepage` Command Chat diagnostic (0-byte steady-state GC, 16/16 Detonate & MicroVoxel tests green).
 - **Phase 12.2 Recipe 4 Continuous Enthalpy & Phase Fraction Tensor:** Implemented unmanaged 16-byte `ContinuousPhaseTensor` (`EvaluateLiquidPhaseFraction`, `EvaluateGlassinessFraction`, `EvaluateContinuousPhaseTensor` with smooth sigmoid mushy-zone viscosity, emissivity & latent heat enthalpy, 0B GC) in `MagmaObsidianQuenchingEngine.cs`, `/enthalpy` Command Chat consumer in `MainWorld.cs`, and full xUnit verification.

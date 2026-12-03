@@ -614,16 +614,18 @@ public static class ProceduralStructurePlacer
     {
         int ruinRadius = 5;
 
-        // Cracked flagstone floor
+        // Cracked flagstone floor (never skip floor beneath structural pillars at +/-3, +/-3)
         for (int dz = -ruinRadius; dz <= ruinRadius; dz++)
         {
             for (int dx = -ruinRadius; dx <= ruinRadius; dx++)
             {
                 if ((dx * dx) + (dz * dz) <= ruinRadius * ruinRadius)
                 {
-                    if ((dx + dz) % 3 != 0) // weathering gaps
+                    bool isPillarBase = (dx == -3 || dx == 3) && (dz == -3 || dz == 3);
+                    if (isPillarBase || (dx + dz) % 3 != 0) // weathering gaps everywhere except under load-bearing pillars
                     {
                         world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, out _);
+                        VoxelShelterBuilder.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, maxDepth: 12);
                     }
                 }
             }
