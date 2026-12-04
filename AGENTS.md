@@ -16,7 +16,7 @@
 - **Law IV (Voxel Primacy & Ground Clearance):**
   - Physical structures MUST exist as real discrete voxels in `VoxelWorld` with authentic `MaterialId`.
   - Primitive Godot mesh mockups (`BoxMesh`, `CylinderMesh`) pretending to be architecture are strictly prohibited (§4).
-  - Solid Voxel Backface Culling & Winding: `cull_back` mandatory on solid terrain, strict CCW winding, hero camera Z-slice isolation.
+  - Solid Voxel Backface Culling & Winding: `cull_back` mandatory on solid terrain, strict Godot CW winding, hero camera Z-slice isolation.
   - Procedural spawn resolved within ±500m of origin with solid footing and 2-block open-air headroom.
   - Player positions across game sessions persist via `PlayerSessionPersistence`.
 - **Law V (Zero Hardcoding):**
@@ -81,7 +81,7 @@ Every assistant response across ALL chats MUST follow this exact structure (§7)
    - **Line 2 (Pipeline Banner):** `> 🏷️ **[FLOW-Tier Pipeline]** Evaluated by: <Model> | Status: <Ready/Escalated> | Next Stage: <Role> | Complexity: <Low/Med/High>`
    - **Lines 3–4 (Identity):** `**Chat Identity:** <Canonical Chat Name>` and `**Core Mission:** <1-line summary>`.
 2. **Zero Numbered-List Collision Rule & Deduplication:** Bullets (`-`/`•`) for critiques; numbers (`[1]`, `[2]`) EXCLUSIVELY for selectable user options (§7.2). Pre-Suggestion Deduplication: Audit existing scripts, tools, and docs before offering options to prevent menu-padding busywork (Incident #053).
-3. **Concluding Blocks:** Continuous Safety Assessment, 8-Seat Subagent Hostile Tribunal Audit (5 domain seats + BS Prosecutor + Registry/Full-Job Auditor + **Prerequisite & Gap-Blocker Specialist** — read-only subagent verified, citing `file:line` with unilateral VETO), Summary of Actions, Next Steps, and `👉 WHAT I EXPECT FROM YOU NEXT` (`1 - COMMANDER` ends with `[R]` to sweep `HANDOFF_STATE.md`).
+3. **Concluding Blocks:** Continuous Safety Assessment, 8-Seat Subagent Hostile Tribunal Audit (5 domain seats + BS Prosecutor + Registry/Full-Job Auditor + **Prerequisite & Gap-Blocker Specialist** — read-only subagent, `file:line`, VETO), Summary of Actions, Next Steps, and `👉 WHAT I EXPECT FROM YOU NEXT` (`1 - COMMANDER` ends with `[R]` to sweep `HANDOFF_STATE.md`; omitted mid-relay during `/chimera-do-all`).
 4. **Retirement & Local Commit Mandate:** Specialized chats auto-commit verified green work upon sprint completion without prompting. ONLY `1 - COMMANDER` prompts for mainline integration commits (§13). All chats pulse `docs/STUDIO_RADAR.json` (<50 tokens).
 
 ## 4. Learning Ledger & Permanent Codification Mandate (Unbreakable Invariants §4, §17, §20)

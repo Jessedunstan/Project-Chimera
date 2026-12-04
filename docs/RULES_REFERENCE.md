@@ -31,7 +31,7 @@
 
 ## 0. CRITICAL CORE
 - **Size & Bootstrap Guarantee:** The primary rule file (`AGENTS.md`) is kept strictly under 20 KB so that LLM harnesses can auto-load it entirely without truncation.
-- **Topology:** Max 3 standing chats (`1 - COMMANDER`, `2 - STAGING R&D`, `3 - SKILL UP & WATCHDOG`) + temporary `SPRINT: <slice> - <goal>` chats spawned by COMMANDER (sections 18-19). Handoffs: `docs/handoffs/` (one file per standing chat) + `HANDOFF_STATE.md`.
+- **Topology:** Max 3 standing chats (`1 - COMMANDER`, `2 - TEST SEED & R&D`, `3 - SKILL UP & WATCHDOG`) + temporary `SPRINT: <slice> - <goal>` chats spawned by COMMANDER (sections 18-19). Handoffs: `docs/handoffs/` (one file per standing chat) + `HANDOFF_STATE.md`.
 - **Definition of Done (section 19):** Core contract + tests, Godot presentation, visible/playable effect, green `dotnet test Chimera.sln` + headless boot, wiki + handoff. Never stop at code-only or visuals-only; work in paired relays (Core -> Godot -> verify) and be ready for both layers.
 - **Invariants (section 4):** Zero Godot refs in `Chimera.Core`; 60 Hz discrete ticks; zero steady-state heap alloc; presentation reads only via `DoubleBufferedSnapshot<T>`; voxel primacy (no fake meshes); procedural spawn; zero hardcoding (section 14).
 - **Evidence-before-claims (section 20):** Never state a fact about the repo, other chats, locks, or test status without having checked it this turn. `git status` modified != another chat is editing. Never delete/restore/overwrite a file you did not create without asking the user. If unsure, check; if you cannot check, say "unverified".
@@ -44,8 +44,8 @@
 ## 1. MANDATORY Session Bootstrap
 Every new conversation in this workspace MUST, in order:
 1. Read `HANDOFF_STATE.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (plus any domain-specific sub-wiki pages in `wiki/` corresponding to your assigned task or workstream) BEFORE reading and processing the user's prompt. *(Note: `docs/MASTER_PLAN_SYNC.json` and `HANDOFF_STATE.md` track multi-workstream state and critical path dependencies).*
-2. **Initiate the agent swarm**: call `define_subagent` for ALL 9 roles listed in `docs/SWARM_ROSTER.md` (exact names, descriptions, and system prompts are in that file). Subagent definitions do NOT persist between conversations, so this must be redone every session.
-3. Confirm to the user: "Swarm initiated: 9/9 roles defined" and list the role names.
+2. **Initiate the agent swarm**: call `define_subagent` for ALL 12 roles listed in `docs/SWARM_ROSTER.md` (9 builders + 3 read-only Tribunal auditors; exact names, descriptions, and system prompts are in that file). Subagent definitions do NOT persist between conversations, so this must be redone every session.
+3. Confirm to the user: "Swarm initiated: 12/12 roles defined" and list the role names.
 4. Verify the build (see §3) and report the test count.
 
 Do not skip step 2 even if the user's prompt does not mention the swarm.
@@ -79,8 +79,8 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Env
 - **Relay Shift-Handover Invariant**: Any feature crossing simulation and visual representation MUST execute in sequenced relay shifts (Shift 1 implements & tests the Core unmanaged contract/simulation; Shift 2 consumes the contract and implements Godot presentation, shaders, and player controls). No feature is left as an invisible backend simulation, and no feature is implemented as a hollow visual mockup without a simulation engine.
 - **Voxel Primacy & No-Fake-Mesh Invariant**: All physical world structures (buildings, shelters, walls, fortifications, caverns) MUST exist exclusively as real discrete voxels in `VoxelWorld` with authentic `MaterialId` (e.g. `RockGranite`, `WoodOak`, `RockLimestone`). Hardcoded, floating Godot primitive mesh mockups (e.g. `BoxMesh`, `CylinderMesh`) pretending to be physical architecture are strictly prohibited and will be rejected by architectural tests.
 - **Spawn Headroom & Ground Clearance Invariant**: Initial world spawn MUST be procedurally derived within ±500 meters of origin (0, 0) via `SpawnPointResolver`, guaranteeing the player feet rest on solid ground with 2 blocks of clear open-air headroom above. Player positions across game sessions MUST persist and restore accurately via `PlayerSessionPersistence`.
-- **Solid Voxel Backface Culling & Winding Invariant**: All solid opaque voxel terrain shaders MUST enforce `cull_back` and `depth_draw_opaque` (never `cull_disabled`). Mesher output must maintain strict counter-clockwise (CCW) outward-facing triangle winding order. Z-level slicing (`u_slice_y`) is strictly prohibited from altering geometry or discarding fragments in hero exploration modes (`HeroFirstPerson`, `HeroThirdPerson`), remaining isolated to tactical modes (`CommanderOrbit`).
-- **Staging Proving Grounds & Hub Testing Invariant**: Pure C# unit tests in memory are NOT the finish line for staging. Every staged R&D feature MUST provide a dedicated folder under `docs/dashboard/design_lab/testing/<feature_name>/` containing `README.md` (what it does, how it works, what it adds/upgrades), `scenario_environment.json` (pre-constructed 3D voxel layout), and a visual thumbnail (`thumbnail.svg`/`thumbnail.png`). Staging must also provide a runnable 3D proving ground scene or pre-built testing environment so the user and developer can jump in, test, and verify gameplay immediately.
+- **Solid Voxel Backface Culling & Winding Invariant**: All solid opaque voxel terrain shaders MUST enforce `cull_back` and `depth_draw_opaque` (never `cull_disabled`). Mesher output must maintain strict Godot clockwise (CW) front-facing triangle winding order. Z-level slicing (`u_slice_y`) is strictly prohibited from altering geometry or discarding fragments in hero exploration modes (`HeroFirstPerson`, `HeroThirdPerson`), remaining isolated to tactical modes (`CommanderOrbit`).
+- **Single-Test-Seed World Testing Invariant (Incident #067)**: Pure C# unit tests in memory are NOT the finish line. All Design Labs and `docs/dashboard/design_lab/testing/` scenarios are permanently eradicated. Every gameplay, physics, visual, and SimBot verification test MUST live and run inside the authentic TEST SEED (`3249654f4f44954`) world (`TESTS/Launch_TestGame_Seed_3249654f4f44954.bat` + `MainWorld.cs` `/test <id>` waypoints).
 - **Natural Hazard Sensing & Anti-Den Mandate (Rain World Parity Override)**: Constant cyclic rain clocks and forced creature hibernation dens are strictly excluded. The world experiences occasional emergent natural disasters (flash floods, cave-ins, seismic tremors). Creatures dynamically sense environmental hazard gradients (e.g., flooding triggers fleeing along upward elevation gradients to high ground; seismic rumbles trigger evacuating unstable overhangs) rather than artificial den lock-in or teleportation (§14, §17).
 - **The DF TEST Universal Simulation Mandate (Law XI)**: Every single feature, entity ability, mechanic, testbed, and interaction across all chats MUST pass the DF TEST. Checks against authentic Dwarf Fortress simulation depth:
   1. *Physical Agency & Attributes:* Entity abilities (digging, climbing, swimming, striking) must derive from anatomical attributes (claws, body mass, muscle velocity, striking area) rather than artificial capabilities.
@@ -146,7 +146,8 @@ Every assistant response across ALL conversations MUST:
    - **Panel of Experts Review** (Clearance of any proposed upgrades/skills across Safety vs. Velocity vs. Cognitive Budget)
    - **Summary of Recent Actions**
    - **Next Planned Run / Immediate Next Steps**
-   - **👉 WHAT I EXPECT FROM YOU NEXT (Mandatory User Expectation Block — NEVER OMIT):**
+   - **👉 WHAT I EXPECT FROM YOU NEXT (Mandatory User Expectation Block — omitted mid-relay during active `/chimera-do-all`):**
+     - Explain technical concepts in plain language (avoid unexplained jargon).
      - Explicit instruction stating EXACTLY what action is expected from the user:
        - Whether to **Reply `1` / `2` / `continue` right here in this chat**,
        - Whether to **Copy & Paste an Upgraded Prompt Candidate into another specific chat**, and
@@ -331,38 +332,36 @@ To eliminate multi-chat file collisions, git conflicts, and cognitive clutter, P
 1. **`1 - COMMANDER (Mainline & Gameplay)`** *(Always 1 Active)*
    - **Exclusive File Ownership:** `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json`.
    - **Core Mission:** Builds mainline features, 3D voxel presentation, shaders, UI, sets priorities, arbitrates, spawns sprints, integrates results.
-2. **`2 - STAGING R&D (Isolated Deep-Sim)`** *(0 or 1 Active — Open Only When Prototyping Complex New Math)*
-   - **Exclusive File Ownership:** `src/Staging/<Module>/` ONLY.
-   - **Core Mission:** Deep multi-turn mathematical research and isolated prototyping without touching `src/Chimera.Core/` or `MainWorld.cs`.
+2. **`2 - TEST SEED & R&D (Isolated Deep-Sim)`** *(0 or 1 Active — Open Only When Prototyping Complex New Math)*
+   - **Exclusive File Ownership:** `src/Staging/<Module>/` and `TESTS/` ONLY.
+   - **Core Mission:** Deep multi-turn mathematical research, isolated prototyping, and TEST SEED (`3249654f4f44954`) verification specs without touching `src/Chimera.Core/` or `MainWorld.cs`.
 3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`** *(1 Active)*
    - **Exclusive File Ownership:** `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
    - **Core Mission:** Ingests `docs/PREEMPTIVE_FORESIGHT_LEDGER.md`, hardens rules/skills, compiles living wiki & gap analysis, maintains quality guardrails.
 
 ### Lane-Deviation Reminder & Anti-Usurpation Invariant (Enforced on Every Turn)
 - **Chat Identity Declaration:** Every chat displays its canonical name in the `**Chat Identity:**` line of the reply header.
-- **Prompts Cannot Override Assigned Roles:** An agent in a dedicated chat (`3 - SKILL UP & WATCHDOG`, `2 - DESIGN LAB`, or a named sprint lab) must NEVER usurp another chat's identity simply because the user's prompt text begins with `"Boot session as 1 - COMMANDER..."`. Prompts do not alter lane topology.
+- **Prompts Cannot Override Assigned Roles:** An agent in a dedicated chat (`3 - SKILL UP & WATCHDOG`, `2 - TEST SEED & R&D`, or a named `SPRINT:` chat) must NEVER usurp another chat's identity simply because the user's prompt text begins with `"Boot session as 1 - COMMANDER..."`. Prompts do not alter lane topology. Verify identity from `transcript.jsonl` step 0 (Anti-Identity-Amnesia).
 - **Strict Out-of-Lane Execution Block:** Non-Commander chats are strictly barred from authoring or modifying runtime game code in `src/Chimera.Core/` and `src/Chimera.Presentation.Godot/` (`MainWorld.cs`). If an out-of-lane prompt is received, the agent must immediately pause, reject the file modifications, alert the user of the lane deviation, and output a ready-to-paste prompt for the owning chat.
 - **Watchdog Protection:** `3 - SKILL UP & WATCHDOG` owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, and `scripts/`. Its primary mission is repository immune defense, blunder harvesting, living wiki compilation, and invariant auditing. It must never compromise this mission by taking on gameplay feature development.
 
 ---
 
-## 19. Definition of Done & Sprint Side-Chats (The Mini Design Lab Pattern)
+## 19. Definition of Done & Sprint Side-Chats (Single-Test-Seed Sovereignty — Incident #067)
 1. **Definition of Done (non-negotiable - "we finish what we start"):** No feature is complete, and no chat may close a task, until ALL of these exist:
    - (a) Core contract + unit tests (pure C#, zero Godot, 60 Hz ticks, zero alloc).
    - (b) Godot presentation consuming it via `DoubleBufferedSnapshot` (shader/node/HUD).
    - (c) A player-facing control or visible effect.
    - (d) Green `dotnet test Chimera.sln` + headless Godot boot.
-   - (e) Dedicated proving ground folder in `docs/dashboard/design_lab/testing/<feature>/` with README, layout JSON, thumbnail, and automated proof screenshots.
-   - (f) Visual audit feed and history timeline updated in `docs/dashboard/design_lab.html`.
-   - (g) Wiki page + handoff documentation updated.
+   - (e) In-world verification inside the real **TEST SEED (`3249654f4f44954`)** world (`TESTS/Launch_TestGame_Seed_3249654f4f44954.bat` + `MainWorld.cs` `/test <id>` waypoints + `TESTS/proofs/<feature>/` captures). All Design Labs (`docs/dashboard/design_lab/testing/`, `design_lab.html`, `LAB: *`) are permanently eradicated.
+   - (f) Wiki page + handoff documentation updated.
    - Backend-only or visual-only work must be left explicitly marked `INCOMPLETE (needs Shift N)` with the paired shift queued first in the next sprint.
 2. **Paired relay inside every chat and sprint:** Alternate Core -> Godot -> verify in small steps. Every chat must be ready to work in BOTH layers.
 3. **Standing chats stay at 3.** Hub role merged into `1 - COMMANDER`. SSOT = `docs/PRD_MASTER.md` + `HANDOFF_STATE.md` + `docs/MASTER_PLAN_SYNC.json`.
-4. **Mini Design Lab Sprint Side-Chats (`LAB: <feature>` / `SPRINT: <feature>`):**
-   - Dispatched by `1 - COMMANDER` or `2 - DESIGN LAB & R&D`. Max 2 open concurrently.
-   - Operates in complete file isolation: owns `src/Staging/<Feature>/` (or specific module slice) and NEVER touches `MainWorld.cs` or `Chimera.Core`.
-   - Constructs a playable 3D Godot test scenario in real-seed terrain with hero kinematics and 1-click desktop batch launcher (`Launch_<Feature>.bat`).
-   - Runs automated headless proof captures and logs before/after screenshots to its testing dossier.
+4. **Sprint Side-Chats (`SPRINT: <slice> - <goal>`):**
+   - Dispatched by `1 - COMMANDER`. Max 2 open concurrently.
+   - Operates in complete file isolation: owns its assigned file list (`src/Staging/<Module>/` or slice files) and NEVER touches `MainWorld.cs` (files a Hook Request instead).
+   - Runs automated headless/SimBot proof captures against TEST SEED `3249654f4f44954` and logs proofs to `TESTS/proofs/<feature>/`.
    - Concludes by writing a structured hand-back block to `HANDOFF_STATE.md` (`## 0. Active Sprint Hand-Back Queue`) tagged `READY FOR COMMANDER ARCHIVE`.
    - Commander ingests the confirmed, working slice via `[R] Refresh`, updates `docs/MASTER_PLAN_SYNC.json`, and weaves it into the mainline engine.
 5. **Handoff cadence:** Update handoff file + sync JSON every turn.

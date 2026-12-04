@@ -1,20 +1,20 @@
 ---
 name: chimera-swarm-protocol
 description: >-
-  Standard operating procedure for initializing, coordinating, and delegating work to the 9-role
-  agent swarm in Project Chimera without triggering 429 quota exhaustion or file collisions.
+  Standard operating procedure for initializing, coordinating, and delegating work to the 12-role
+  agent swarm (9 builders + 3 read-only Tribunal auditors) in Project Chimera without triggering 429 quota exhaustion or file collisions.
   Use when starting a session, planning multi-file tasks, or delegating parallel work.
 ---
 
 # Project Chimera — Swarm Coordination Protocol
 
-To maintain architectural purity and avoid context degradation, Project Chimera employs a 9-role agent swarm.
+To maintain architectural purity and avoid context degradation, Project Chimera employs a 12-role agent swarm (9 builders + 3 read-only Tribunal auditors).
 
 ---
 
 ## 1. Mandatory Session Bootstrap
 Every new conversation session starts with a clean subagent registry. As required by `AGENTS.md`:
-1. Call `define_subagent` for all 9 roles documented in `docs/SWARM_ROSTER.md`:
+1. Call `define_subagent` for all 12 roles documented in `docs/SWARM_ROSTER.md` (9 builders with `EnableWriteTools: true` + 3 read-only Tribunal auditors with `EnableWriteTools: false`):
    * `reference-coordinator`
    * `chimera-researcher`
    * `rea-extractor`
@@ -24,7 +24,10 @@ Every new conversation session starts with a clean subagent registry. As require
    * `slider-math-engine`
    * `qa-peer-auditor`
    * `narrator-voice-director`
-2. Confirm to the user: "Swarm initiated: 9/9 roles defined".
+   * `tribunal-bs-prosecutor` (`EnableWriteTools: false`)
+   * `tribunal-registry-auditor` (`EnableWriteTools: false`)
+   * `tribunal-prerequisite-gap-specialist` (`EnableWriteTools: false`)
+2. Confirm to the user: "Swarm initiated: 12/12 roles defined".
 3. Verify the build with `dotnet test Chimera.sln`.
 
 ---

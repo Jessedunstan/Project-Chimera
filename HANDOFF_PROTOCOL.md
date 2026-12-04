@@ -40,7 +40,7 @@ Upon receiving `1`, the agent commits the work, updates `HANDOFF_STATE.md`, and 
 
 
 ### Step 3: Fast-Booting the Next Chat
-In the new conversation, the user pastes the handoff prompt. The new AI reads its chat handoff file in `docs/handoffs/`, `HANDOFF_PROTOCOL.md`, `docs/CHAT_ROSTER.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (and relevant domain sub-wikis), **initiates the 9-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction and complete architectural alignment.
+In the new conversation, the user pastes the handoff prompt. The new AI reads its chat handoff file in `docs/handoffs/`, `HANDOFF_PROTOCOL.md`, `docs/CHAT_ROSTER.md`, `docs/PRD_MASTER.md`, and the living wiki index `wiki/README.md` (and relevant domain sub-wikis), **initiates the 12-role agent swarm from `docs/SWARM_ROSTER.md`** (subagent definitions do not persist between chats), runs the test verification command, and begins execution with zero friction and complete architectural alignment.
 
 > [!IMPORTANT]
 > The root `AGENTS.md` is an always-on rule file that enforces this bootstrap automatically, even if the pasted prompt omits it. Reading the living wiki (`wiki/README.md`) before processing the user's prompt ensures that as the codebase scales, no LLM loses track of architectural invariants, data models, or subsystem contracts. Every handoff prompt must still explicitly include the swarm initiation and wiki reading steps.
@@ -54,7 +54,7 @@ All active conversations operate under the **Canonical 3-Chat Studio Topology** 
 ```mermaid
 flowchart TD
     Cmd["👑 1 - COMMANDER (Mainline & Gameplay)\nOwns: src/Chimera.Core, src/...Godot (MainWorld.cs), Tests, docs/MASTER_PLAN_SYNC.json\nSets priorities, runs qa-peer-auditor, integrates sprints"]
-    Stg["🔬 2 - STAGING R&D (Isolated Deep-Sim)\nOwns: src/Staging/<Module>/ ONLY\nPrototyping complex new math; submits candidates to Commander"]
+    Stg["🔬 2 - TEST SEED & R&D (Isolated Deep-Sim)\nOwns: src/Staging/<Module>/ & TESTS/ ONLY\nPrototyping complex new math; submits candidates to Commander"]
     Wdg["🛡️ 3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)\nOwns: AGENTS.md, .agents/skills/, docs/, wiki/, scripts/\nHardens guardrails, ingests foresight ledger, tracks DoD"]
     Spr["⚡ SPRINT: <slice> - <goal> (Temporary, max 2)\nSpawned by COMMANDER; Paired relay (Core + Godot);\nNever edits MainWorld.cs; hands back via HANDOFF_STATE.md"]
 

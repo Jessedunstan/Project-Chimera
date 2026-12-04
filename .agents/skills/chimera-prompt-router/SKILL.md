@@ -45,7 +45,7 @@ Sprint chats write formal hand-backs directly to `HANDOFF_STATE.md` under `## Ac
    - Expert Panel critiques MUST use bullet points (`•` or `-`).
    - Numbers (`[1]`, `[2]`, `[3]`) are reserved **exclusively** for the user's actionable choices.
 3. **Explicit User Expectation Footer (`👉 WHAT I EXPECT FROM YOU NEXT`):**
-   - Every reply must end with an unmistakable instruction telling the user:
+   - Every standard interactive reply must end with an unmistakable instruction (omitted mid-relay during active `/chimera-do-all` autonomous execution per Anti-Premature-Halt Law) telling the user:
      - Whether to **Reply `1` / `2` / `3` right here in this chat**,
      - Whether to **Copy & Paste a prompt into another specific chat**, and
      - Whether this chat is **Active (keep open)**, **Ready for Checkpoint (`Reply 1`)**, or **Safe to Archive Immediately (no replacement needed)**.

@@ -2,7 +2,7 @@
 name: chimera-visual-sentinel
 description: >-
   Visual Framebuffer, Shader Cull & Optical Integrity Auditor for Project Chimera. Enforces solid voxel
-  backface culling (cull_back), depth_draw_opaque, strict counter-clockwise polygon winding, and hero-mode
+  backface culling (cull_back), depth_draw_opaque, strict Godot clockwise (CW) front-facing polygon winding, and hero-mode
   camera slice isolation. Provides standards for headless SubViewport framebuffer captures, optical integrity
   checks, and multimodal AI verification of uploaded screenshots to prevent see-through terrain, missing top
   surfaces, and inside-out voxel defects.

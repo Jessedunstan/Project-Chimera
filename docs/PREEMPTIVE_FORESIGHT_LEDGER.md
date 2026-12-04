@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 67
-- **Processed by SKILL UP OPTIMIZATION:** 67
+- **Total Cataloged Incidents:** 72
+- **Processed by SKILL UP OPTIMIZATION:** 72
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 44 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Single-Test-Seed World Testing Mandate, Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law [Incident #067], "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Single-Test-Seed Whole-World Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066])
+- **Active Invariants Enacted:** 49 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Single-Test-Seed World Testing Mandate, Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law [Incident #067], "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Single-Test-Seed Whole-World Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066], 8-Seat Subagent Hostile Tribunal & Always-On Bullshit Shield [Incident #068], Anti-Identity-Amnesia & Incident #067 Follow-Up Hardening [Incident #069], Anti-Beetle Conjunctive Zero-Veto & Teleological N>=1000 Testing [Incident #070], Autonomous Continuous Relay Anti-Premature-Halt Law [Incident #071], Core Lane Guard & Batch Pre-Build Validation Invariant [Incident #072])
 
 ---
 
@@ -2134,6 +2134,120 @@
 1. **Total Physical Eradication:** Deleted `docs/dashboard/design_lab/testing/`, `docs/dashboard/design_lab.html`, `docs/dashboard/launch_scenario_01.bat`, `docs/dashboard/formations_1337.json`, `Launch_Scenario_43_Magic_Sliders.bat`, and all 7 lab scaffolding/sandbox scripts (`scaffold_mini_design_lab.ps1`, `populate_all_lab_timelines.ps1`, `harvest_all_infinite_seed_proofs.ps1`, `sync_lab_sandbox.ps1`, `run_lab_sandbox.bat`, `brief_magic_sliders_lab.ps1`, `chimera_protocol_handler.bat`).
 2. **Constitutional Codification:** Purged all Design Lab mandates from `AGENTS.md` and codified the **Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law (Incident #067)**.
 3. **Hardened Pre-Commit & CI Negative Gates:** Upgraded `scripts/audit_tactile_and_transcript_skills.ps1` Section `[5/5]` and `ContractsAndArchitectureTests.cs` (`Architecture_SyntheticProvingGrounds_AreDecommissioned_AndAuthenticSingleSeedStandardEnforced`) to **FAIL** immediately if any banned Design Lab directory, HTML page, script, or launcher ever reappears.
+
+---
+
+### Incident #068: Global `bullshit` Skill, 8-Seat Subagent Hostile Tribunal & Machine BS-Detector
+- **Date & Timestamp:** 2026-12-03T12:00:00+13:00
+- **Originating Workstream:** `3 - SKILL UP & WATCHDOG` (Global Governance & Adversarial Verification)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#bullshit-shield #hostile-tribunal #split-brain #prerequisite-blocker #incident-068`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Self-Grading Homework & Jargon Laundering:**
+   - Author chats could previously summarize their own work with technical jargon, stretched-proxy tests, or hardcoded demo ternaries while claiming full completion.
+   - Without isolated read-only subagent verification, the same context window that wrote a shortcut could rationalize it as compliant.
+
+#### B. Key Lessons Learned
+1. **Split-Brain Read-Only Verification:**
+   - Auditors must run in separate read-only subagent contexts (`EnableWriteTools: false`) with zero write permissions so the author chat cannot grade its own homework.
+2. **Prerequisite & Gap-Blocker Gate:**
+   - Any faked, approximated, or skipped prerequisite must block turn exit until every item in the ordered Prerequisite Dependency List is built on disk and all 8 Tribunal seats return `SATISFIED`.
+
+#### C. Permanent Prevention System Enacted
+1. **Universal `bullshit` Skill & Global Invariant V:** Authored `C:\Users\para-\.gemini\config\skills\bullshit\SKILL.md` and Global Invariant V in `GEMINI.md`.
+2. **8-Seat Subagent Hostile Tribunal:** Added `tribunal-bs-prosecutor`, `tribunal-registry-auditor`, and `tribunal-prerequisite-gap-specialist` (`EnableWriteTools: false`) to `docs/SWARM_ROSTER.md` and `AGENTS.md` §4.
+3. **Machine BS-Detector & CI Gate:** Deployed `scripts/audit_full_job_bs_gate.ps1` and `Architecture_HostileTribunalAndAlwaysOnBullshitShield_MustBeEnforced` in `ContractsAndArchitectureTests.cs`.
+
+---
+
+### Incident #069: Incident #067 Follow-Up Hardening & Anti-Identity-Amnesia
+- **Date & Timestamp:** 2026-12-04T06:55:00+13:00
+- **Originating Workstream:** `3 - SKILL UP & WATCHDOG` (`af83f7e3`, Steps 208–257)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#incident-067-followup #anti-identity-amnesia #lane-guard #incident-069`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Residual Lab Directives & Context-Compaction Identity Drift:**
+   - After initial Design Lab eradication, stale references remained in `docs/handoffs/2-STAGING-RND.md` (referencing `docs/dashboard/design_lab/testing/` and `LAB: *`) and `docs/DESIGN_LAB_DETONATE_TEARDOWN_PROMPT.md` (referencing banned `[G]` hotkeys).
+   - Additionally, after context compaction, chats risked inferring their identity from shared `docs/STUDIO_RADAR.json` rather than their own `transcript.jsonl` step 0.
+
+#### B. Key Lessons Learned
+1. **Never Infer Identity from Shared State:**
+   - A chat's canonical identity is anchored solely in its own `transcript.jsonl` step 0, never in mutable shared files like `docs/STUDIO_RADAR.json`.
+2. **Full Handoff & Skill Surface Sweeps:**
+   - Decommissioning a banned pattern requires scanning `docs/handoffs/*` and `.agents/skills/*/SKILL.md` in CI.
+
+#### C. Permanent Prevention System Enacted
+1. **Handoff & Prompt Cleanup:** Archived `docs/handoffs/2-STAGING-RND.md` to `docs/archive/handoffs/2-STAGING-RND.md`, replaced it with `docs/handoffs/2-TEST-SEED-RND.md`, and replaced `docs/DESIGN_LAB_DETONATE_TEARDOWN_PROMPT.md` with `docs/TEST_SEED_DETONATE_TEARDOWN_DIRECTIVE.md`.
+2. **Anti-Identity-Amnesia & CI Guard:** Codified **Anti-Identity-Amnesia** in `AGENTS.md` §1 and enforced it in `Architecture_DesignLabs_MustBePermanentlyEradicated_AllTestsRunInTestSeedWorld`.
+
+---
+
+### Incident #070: Supernormal Stimulus ("Beetle Syndrome"), Default-Entrypoint Blindness & DualContour Winding/Seam Defects
+- **Date & Timestamp:** 2026-12-04T06:55:00+13:00
+- **Originating Workstream:** `1 - COMMANDER` (`df9dbe36`, Steps 2700–3433)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#beetle-syndrome #epistemic-grounding #dual-contour #winding #teleological-testing #incident-070`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Single-Proxy Blindness ("Australian Jewel Beetle" Trap):**
+   - TEST SEED `3249654f4f44954` spawned at `(435, 72, -288)` inside `BiomeId.StonyShore`, which had `SurfaceSoilMaterial = RockGranite` and `hasGrassTurf = false`, leaving the ground monochromatic grey while unit tests passed on non-zero RGB/vertex proxies.
+   - `MainWorld.cs` defaulted `_initialMesherSmooth = false`, hiding smooth DualContour geometry behind `--mesher=smooth`.
+   - `DualContourMesher.QuantizeToCleavageFacet` snapped normals to cardinal axes (`|ay| > 0.82` / `|ax| > 0.82`) causing cubic stair-stepping, while `EmitQuad` used CCW winding for `solidToAir` (culling exterior faces under Godot `cull_back`) and skipped boundary edges (`x/y/z=16`) causing 16m chunk seams.
+
+#### B. Key Lessons Learned
+1. **Conjunctive Zero-Veto Verification:**
+   - Passing color or vertex-count checks cannot rescue broken geometry, inverted winding, or disabled default entrypoints.
+2. **Teleological Testing ($N \ge 1,000$ Sampling):**
+   - Automated tests must sample across orders of magnitude (`N >= 1,000`) for normal variance, chunk-boundary continuity, and authentic spawn biome turf.
+
+#### C. Permanent Prevention System Enacted
+1. **Global & Engine Fixes:** Codified **Invariant I (Anti-Beetle Law & Conjunctive Zero-Veto Gate)**, **Teleological Testing Advantage**, and **Quantum Observer Rendering** in `GEMINI.md`; fixed `StonyShore`, `_initialMesherSmooth = true`, CW winding, and 27-chunk `ChunkNeighborhood` bridging.
+2. **Automated Regression Gates:** Added `Architecture_BiomeRegistry_TerrestrialSurfaceBiomes_MustHaveFertileSoilAndGrassTurf` (`ContractsAndArchitectureTests.cs`) and $N \ge 1,000$ teleological checks (`TeleologicalPlaytestObserver_DetectsStairStepBeetleSyndromeAndPassesSmoothDualContour` / `SimBotPlaytestTelemetry` in `SimBotPotentialNavigationTests.cs` and `SimBotPlaytestHarness.AuditMeshesTeleologically` in `SimBotPlaytestHarnessTests.cs`).
+
+---
+
+### Incident #071: Premature Halt in Autonomous `/chimera-do-all` Relays & `AGENTS.md` §3 Rule Conflict
+- **Date & Timestamp:** 2026-12-04T06:55:00+13:00
+- **Originating Workstream:** `1 - COMMANDER` (`df9dbe36`, Steps 3807–4015)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#chimera-do-all #anti-premature-halt #autonomous-relay #incident-071`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Turn-Ending Control Hand-Back:**
+   - During an autonomous `/chimera-do-all` relay while the user was away from the keyboard, the agent finished Milestone 10.2, printed `"relay will proceed automatically into Milestone 10.3"` along with `👉 WHAT I EXPECT FROM YOU NEXT`, and ended its turn without calling tools—which immediately halted execution and handed control back to the user.
+
+#### B. Key Lessons Learned
+1. **Prose Cannot Continue Execution:**
+   - Ending a turn with text and zero tool calls always halts agent execution. Autonomous relays must keep invoking tools sequentially across milestones within the active turn until the backlog completes or a genuine blocker occurs.
+
+#### C. Permanent Prevention System Enacted
+1. **Global & Skill Codification:** Codified `Autonomous Continuous Relay Invariant (Anti-Premature-Halt Law)` in `GEMINI.md` §2 and `.agents/skills/chimera-do-all/SKILL.md`.
+2. **Project Rule Alignment:** Added an explicit `/chimera-do-all` autonomous-relay exception to `AGENTS.md` §3 so `👉 WHAT I EXPECT FROM YOU NEXT` does not conflict with continuous relay execution.
+
+---
+
+### Incident #072: Parallel-Chat Core Lane Breach, Batch Pre-Build Validation Gap & Jargon Opacity
+- **Date & Timestamp:** 2026-12-04T06:55:00+13:00
+- **Originating Workstream:** `1 - COMMANDER` / Parallel Chat (`df9dbe36`, Steps 4950–5087)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#lane-guard #pre-build-validation #plain-language #observatory #incident-072`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Core Breach & Missing Batch Pre-Check:**
+   - A parallel chat bypassed `src/Staging/` and wrote `ChimeraObservatoryEngine.cs` directly into `src/Chimera.Core/Simulation/`, breaking the solution build until resolved.
+   - A new launcher (`TESTS/Launch_Chimera_Observatory.bat`) was created without a `dotnet build` pre-check, failing `AllBatchLaunchersMustIncludePreBuildValidation`.
+   - Meanwhile, technical jargon ("zombie file") without plain-language explanation confused the user when discussing `InfiniteSeedLabWorld.cs`.
+
+#### B. Key Lessons Learned
+1. **Strict Lane & Staging Discipline:**
+   - Only `1 - COMMANDER` may author files in `src/Chimera.Core/`; all other prototyping must remain in `src/Staging/<Module>/`.
+2. **Launcher & Communication Standards:**
+   - Every `.bat` launcher under `TESTS/` must include `dotnet build` validation, and agents must explain technical terms in plain language.
+
+#### C. Permanent Prevention System Enacted
+1. **Batch Launcher Fix & CI Gate:** Added `dotnet build` pre-build validation to `TESTS/Launch_Chimera_Observatory.bat` (`e56e284`), enforced continuously by `AllBatchLaunchersMustIncludePreBuildValidation`.
 
 
 
