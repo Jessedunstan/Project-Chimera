@@ -159,11 +159,17 @@ public sealed class GeologicalStratigraphyGenerator
             return 0;
         }
 
-        // Steep cliff faces, escarpments & rocky outcrop hillsides expose real bedrock directly in Core simulation
+        // Steep cliff faces, escarpments, river gorges & rocky outcrop hillsides expose real bedrock directly in Core simulation
         if (surfaceElevation >= _seaLevelY)
         {
             float slope = GetSurfaceSlopeFromKnown(worldX, worldZ, contSurfaceY);
             if (slope > 0.58f)
+            {
+                return 0;
+            }
+            // Carved river gorge walls expose stratified bedrock at steeper cutbanks (~23+ deg)
+            float riverValley = ContinuousBiomeBlender.SampleWatershedValleyFactor(_worldSeed, worldX, worldZ);
+            if (riverValley > 0.30f && slope > 0.42f && surfaceElevation >= _seaLevelY + 2)
             {
                 return 0;
             }
@@ -441,10 +447,27 @@ public sealed class GeologicalStratigraphyGenerator
 
     private MaterialId PickSoilMaterial(int worldX, int worldZ, int surfaceY)
     {
-        // Authentic coastal beaches, riverbanks & submerged lakebeds (Sim-driven shoreline sediment)
+        float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
+        float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.5f);
+
+        // Authentic fluvial riverbeds & fertile alluvial silt floodplains along seed-driven river corridors
+        if (riverChannel > 0.22f && surfaceY <= _seaLevelY + 5)
+        {
+            if (surfaceY < _seaLevelY)
+            {
+                // Submerged riverbed: silty mud & river gravel/sand bars
+                if (shoreNoise > 0.32f) return MaterialId.SoilSand;
+                if (shoreNoise < -0.35f) return MaterialId.SoilClay;
+                return MaterialId.SoilSilt;
+            }
+
+            // Alluvial riverbanks & floodplains: rich SoilSilt with sandy inner-bend point bars
+            return shoreNoise > 0.42f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+        }
+
+        // Authentic coastal beaches & submerged lakebeds (Sim-driven shoreline sediment)
         if (surfaceY <= _seaLevelY + 2)
         {
-            float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
             if (surfaceY <= _seaLevelY - 3)
             {
                 return shoreNoise > 0.1f ? MaterialId.SoilSand : MaterialId.SoilSilt;

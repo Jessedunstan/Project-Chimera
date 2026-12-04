@@ -21,16 +21,36 @@ public sealed class SimBotPlaytestHarnessTests
         var cavernGen = new DfCavernStratigraphyGenerator(seed);
         var world = new VoxelWorld();
 
+        // Procedurally resolve a dry-land spawn anchor above SeaLevelY on Seed 1337UL (Law V: zero hardcoded spawn coords)
         int spawnX = 16;
         int spawnZ = 16;
         int surfY = stratigraphy.GetSurfaceElevation(spawnX, spawnZ);
+        for (int radius = 0; radius <= 96 && surfY <= stratigraphy.SeaLevelY + 3; radius += 8)
+        {
+            for (int dz = -radius; dz <= radius && surfY <= stratigraphy.SeaLevelY + 3; dz += 8)
+            {
+                for (int dx = -radius; dx <= radius; dx += 8)
+                {
+                    int candidateY = stratigraphy.GetSurfaceElevation(16 + dx, 16 + dz);
+                    if (candidateY > stratigraphy.SeaLevelY + 3)
+                    {
+                        spawnX = 16 + dx;
+                        spawnZ = 16 + dz;
+                        surfY = candidateY;
+                        break;
+                    }
+                }
+            }
+        }
+        int baseChunkX = (int)MathF.Floor(spawnX / 16.0f);
         int baseChunkY = (int)MathF.Floor(surfY / 16.0f);
+        int baseChunkZ = (int)MathF.Floor(spawnZ / 16.0f);
 
         for (int cy = baseChunkY - 1; cy <= baseChunkY + 1; cy++)
         {
-            for (int cz = -1; cz <= 3; cz++)
+            for (int cz = baseChunkZ - 2; cz <= baseChunkZ + 2; cz++)
             {
-                for (int cx = -1; cx <= 3; cx++)
+                for (int cx = baseChunkX - 2; cx <= baseChunkX + 2; cx++)
                 {
                     world.GenerateSingleChunk(stratigraphy, cavernGen, new ChunkCoord(cx, cy, cz));
                 }

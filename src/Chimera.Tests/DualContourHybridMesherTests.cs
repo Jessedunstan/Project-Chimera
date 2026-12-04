@@ -397,13 +397,28 @@ public sealed class DualContourHybridMesherTests
         }
 
         var mesher = new DualContourMesher(stratigraphy);
-        var chunkCoordA = new ChunkCoord(0, seamSurfY >> 4, 0);
-        var chunkCoordB = new ChunkCoord(1, seamSurfY >> 4, 0);
+        // Excavated crater spans [seamSurfY - 2 .. seamSurfY + 1]; if seamSurfY sits on a 16m chunk boundary (e.g. y=64),
+        // the crater walls/floor live in (seamSurfY - 2) >> 4. Mesh with vertical neighbors just like MainWorld.
+        int craterChunkY = (seamSurfY - 2) >> 4;
+        var chunkCoordA = new ChunkCoord(0, craterChunkY, 0);
+        var chunkCoordB = new ChunkCoord(1, craterChunkY, 0);
         Assert.True(world.TryGetChunk(chunkCoordA, out var chunkA));
         Assert.True(world.TryGetChunk(chunkCoordB, out var chunkB));
+        world.TryGetChunk(new ChunkCoord(0, craterChunkY + 1, 0), out var chunkAPosY);
+        world.TryGetChunk(new ChunkCoord(1, craterChunkY + 1, 0), out var chunkBPosY);
+        world.TryGetChunk(new ChunkCoord(0, craterChunkY - 1, 0), out var chunkANegY);
+        world.TryGetChunk(new ChunkCoord(1, craterChunkY - 1, 0), out var chunkBNegY);
 
-        var nA = new ChunkNeighborhood(chunkA!, neighborPosX: chunkB);
-        var nB = new ChunkNeighborhood(chunkB!, neighborNegX: chunkA);
+        var nA = new ChunkNeighborhood(
+            chunkA!,
+            neighborPosX: chunkB,
+            neighborPosY: chunkAPosY,
+            neighborNegY: chunkANegY);
+        var nB = new ChunkNeighborhood(
+            chunkB!,
+            neighborNegX: chunkA,
+            neighborPosY: chunkBPosY,
+            neighborNegY: chunkBNegY);
         var meshA = new ChunkMeshData(8192, 16384);
         var meshB = new ChunkMeshData(8192, 16384);
 
@@ -442,7 +457,7 @@ public sealed class DualContourHybridMesherTests
             Assert.True(norms[i].LengthSquared() > 0.5f);
         }
 
-        Assert.True(bridgingCount > 0, $"Carved crater across x=15|16 seam must remain watertight with bridging triangles (got {bridgingCount}).");
+        Assert.True(bridgingCount > 0, $"Carved crater across x=15|16 seam must remain watertight with bridging triangles (got {bridgingCount}, seamSurfY={seamSurfY}, chunkY={seamSurfY >> 4}, vertsA={meshA.VertexCount}, vertsB={meshB.VertexCount}).");
     }
 
     [Fact]
@@ -724,5 +739,145 @@ public sealed class DualContourHybridMesherTests
         }
         Assert.True(matched > 0, $"Rocky cliff seam must stitch vertices across x=16 (matched={matched})");
         Assert.True(maxSeamErr < 1e-4f, $"Rocky cliff seam error must be <0.0001m, got {maxSeamErr}");
+    }
+
+    [Fact]
+    public void ContinuousBiomeBlender_WatershedValleyAndQuilezWarp_DeterministicZeroAllocAndCoherent()
+    {
+        const ulong seed = 0x03249654F4F44954UL;
+        int corridorHits = 0;
+        int adjacentCorridorPairs = 0;
+        int uplandClear = 0;
+        double watershedElevSum = 0.0;
+        int watershedElevCount = 0;
+        double uplandElevSum = 0.0;
+        int uplandElevCount = 0;
+        float max1mStep = 0f;
+
+        // Warm-up
+        _ = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleWatershedValleyFactor(seed, 0f, 0f);
+        _ = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(seed, 0f, 0f);
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        bool allValid = true;
+        for (int z = -400; z <= 400; z += 10)
+        {
+            for (int x = -400; x <= 400; x += 10)
+            {
+                float w1 = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleWatershedValleyFactor(seed, x, z);
+                float w2 = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleWatershedValleyFactor(seed, x, z);
+                float h = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(seed, x, z);
+                float hNext = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(seed, x + 1, z);
+                float step = MathF.Abs(hNext - h);
+                if (step > max1mStep) max1mStep = step;
+
+                if (w1 != w2 || w1 < 0.0f || w1 > 1.0f || !float.IsFinite(h) || h < 16.0f || h > 220.0f)
+                {
+                    allValid = false;
+                }
+
+                if (w1 > 0.55f)
+                {
+                    corridorHits++;
+                    float wNeighbor = MathF.Max(
+                        Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleWatershedValleyFactor(seed, x + 4, z),
+                        Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleWatershedValleyFactor(seed, x, z + 4));
+                    if (wNeighbor > 0.35f) adjacentCorridorPairs++;
+                    if (h > 58.0f)
+                    {
+                        watershedElevSum += h;
+                        watershedElevCount++;
+                    }
+                }
+                else if (w1 < 0.05f)
+                {
+                    uplandClear++;
+                    if (h > 58.0f)
+                    {
+                        uplandElevSum += h;
+                        uplandElevCount++;
+                    }
+                }
+            }
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(allValid, "All watershed and elevation samples must be deterministic, finite, and within [16..220]");
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.True(max1mStep <= 7.0f, $"1m elevation continuity must stay <= 7m (got {max1mStep:F2}m)");
+        Assert.True(corridorHits > 80, $"Watershed field must form coherent winding river-ready corridors (got {corridorHits})");
+        Assert.True(adjacentCorridorPairs > corridorHits / 2, $"Watershed corridors must be spatially contiguous (pairs={adjacentCorridorPairs}, hits={corridorHits})");
+        Assert.True(uplandClear > 2000, $"Watershed corridors must remain narrow relative to uplands (got {uplandClear})");
+        Assert.True(watershedElevCount > 20 && uplandElevCount > 200, "Both watershed and upland land samples must exist");
+        Assert.True((watershedElevSum / watershedElevCount) < (uplandElevSum / uplandElevCount),
+            $"Watershed valley corridors must average lower elevation than uplands ({watershedElevSum / watershedElevCount:F2}m vs {uplandElevSum / uplandElevCount:F2}m)");
+    }
+
+    [Fact]
+    public void SeedDrivenRivers_CarveHydrostaticWaterChannelsAndAlluvialSiltBanks_WithZeroGc()
+    {
+        const ulong seed = 0x03249654F4F44954UL;
+        var stratigraphy = new Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator(seed);
+        int seaLevel = stratigraphy.SeaLevelY;
+
+        // Warm-up thread-static caches
+        _ = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleRiverChannelFactor(seed, 0f, 0f, 0.5f);
+        _ = stratigraphy.SampleVoxel(0, seaLevel, 0);
+
+        int submergedRiverWaterHits = 0;
+        int alluvialSiltBankHits = 0;
+        int floatingWaterViolations = 0;
+        float maxRiver1mStep = 0f;
+        bool allDeterministic = true;
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int z = -450; z <= 450; z += 9)
+        {
+            for (int x = -450; x <= 450; x += 9)
+            {
+                float r1 = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleRiverChannelFactor(seed, x, z, 0.5f);
+                float r2 = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleRiverChannelFactor(seed, x, z, 0.5f);
+                if (r1 != r2 || r1 < 0f || r1 > 1f) allDeterministic = false;
+
+                if (r1 > 0.25f)
+                {
+                    int surfY = stratigraphy.GetSurfaceElevation(x, z);
+                    float cont0 = stratigraphy.GetContinuousSurfaceElevation(x, z);
+                    float contX = stratigraphy.GetContinuousSurfaceElevation(x + 1, z);
+                    float step = MathF.Abs(contX - cont0);
+                    if (step > maxRiver1mStep) maxRiver1mStep = step;
+
+                    if (r1 > 0.52f && surfY < seaLevel)
+                    {
+                        var waterAtSea = stratigraphy.SampleVoxel(x, seaLevel, z);
+                        var aboveSea = stratigraphy.SampleVoxel(x, seaLevel + 1, z);
+                        if (waterAtSea.EffectiveMaterial == MaterialId.LiquidWater)
+                        {
+                            submergedRiverWaterHits++;
+                        }
+                        if (aboveSea.EffectiveMaterial == MaterialId.LiquidWater)
+                        {
+                            floatingWaterViolations++;
+                        }
+                    }
+                    else if (surfY >= seaLevel && surfY <= seaLevel + 4)
+                    {
+                        var bankVoxel = stratigraphy.SampleVoxel(x, surfY, z);
+                        if (bankVoxel.EffectiveMaterial == MaterialId.SoilSilt || bankVoxel.EffectiveMaterial == MaterialId.SoilSand)
+                        {
+                            alluvialSiltBankHits++;
+                        }
+                    }
+                }
+            }
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(allDeterministic, "SampleRiverChannelFactor must be bit-exact deterministic and bounded [0..1]");
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.Equal(0, floatingWaterViolations);
+        Assert.True(maxRiver1mStep <= 7.0f, $"Riverbank 1m slope must stay <= 7.0m (got {maxRiver1mStep:F2}m)");
+        Assert.True(submergedRiverWaterHits > 25, $"TEST SEED must carve genuine submerged LiquidWater river channels (got {submergedRiverWaterHits})");
+        Assert.True(alluvialSiltBankHits > 20, $"Seed-driven riverbanks must emit Core-authoritative SoilSilt/SoilSand (got {alluvialSiltBankHits})");
     }
 }

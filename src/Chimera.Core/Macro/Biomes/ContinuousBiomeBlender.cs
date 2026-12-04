@@ -111,13 +111,56 @@ public static class ContinuousBiomeBlender
     }
 
     /// <summary>
-    /// Fast elevation-only climate sampler extracting bit-exact Continentalness and Erosion
-    /// without computing unused Temperature, Moisture, or Weirdness noise octaves.
+    /// Evaluates the continuous deterministic watershed valley corridor potential [0..1] at (worldX, worldZ).
+    /// Uses Quilez domain-warped zero-crossing creases of tectonic drainage noise to form winding,
+    /// coherent river valleys across the infinite seed with zero heap allocations.
     /// </summary>
-    private static void SampleElevationClimate(ulong worldSeed, float worldX, float worldZ, out float continentalness, out float erosion)
+    public static float SampleWatershedValleyFactor(ulong worldSeed, float worldX, float worldZ)
     {
-        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
-        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
+        float riverCrease = MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6401UL, (worldX + warpX) * 0.0028f, (worldZ + warpZ) * 0.0028f));
+        return 1.0f - SmoothStep(0.0f, 0.11f, riverCrease);
+    }
+
+    /// <summary>
+    /// Evaluates a secondary tributary watershed crease [0..1] that feeds into primary river valleys
+    /// and flares into wide coastal estuaries near shorelines. Zero heap allocations.
+    /// </summary>
+    public static float SampleRiverChannelFactor(ulong worldSeed, float worldX, float worldZ, float inland)
+    {
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
+        float wx = worldX + warpX;
+        float wz = worldZ + warpZ;
+
+        // Primary mainstem river flares smoothly into wider alluvial estuaries as inland -> 0
+        float estuaryFlare = 1.0f + (0.45f * (1.0f - SmoothStep(0.05f, 0.45f, inland)));
+        float primaryCrease = MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6401UL, wx * 0.0028f, wz * 0.0028f));
+        float primary = 1.0f - SmoothStep(0.0f, 0.11f * estuaryFlare, primaryCrease);
+
+        // Secondary tributary streams feeding inland valleys (narrower channels)
+        float tribCrease = MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6419UL, wx * 0.0046f, wz * 0.0046f));
+        float tributary = (1.0f - SmoothStep(0.0f, 0.068f, tribCrease)) * 0.78f;
+
+        return MathF.Max(primary, tributary);
+    }
+
+    /// <summary>
+    /// Fast elevation-only climate sampler extracting bit-exact Continentalness, Erosion,
+    /// and the domain-warped tectonic shear vector without computing unused Temperature, Moisture, or Weirdness.
+    /// </summary>
+    private static void SampleElevationClimate(
+        ulong worldSeed,
+        float worldX,
+        float worldZ,
+        out float continentalness,
+        out float erosion,
+        out float warpX,
+        out float warpZ)
+    {
+        warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
 
         float wx = worldX + warpX;
         float wz = worldZ + warpZ;
@@ -131,16 +174,16 @@ public static class ContinuousBiomeBlender
 
     /// <summary>
     /// Computes exact continuous floating-point surface elevation (meters) without integer quantization.
-    /// Combines sweeping smooth continental hills, bold ridged alpine spines (never flattened domes),
-    /// steep rocky cliff escarpments, craggy bedrock outcrops, and localized natural sedimentary benches.
+    /// Combines Quilez tectonic domain warping, elevation-weighted erosion fBm (sweeping alluvial valleys +
+    /// sharp upland ridge spurs), quadratic ridged mountain spines, asymmetric cliff escarpments,
+    /// coherent watershed valley corridors (pre-river seed foundation), and localized sedimentary benches.
     /// Strictly continuous (1m column deltas stay well within &lt;= 8m). Ranges between 16.0m and 220.0m with zero heap allocations.
     /// </summary>
     public static float CalculateContinuousSurfaceElevation(ulong worldSeed, float worldX, float worldZ)
     {
         // Elevation is driven by the same continuous climate fields that select biomes, so oceans are
         // genuinely low, plains sit on gentle lowland, and rugged peaks/rocky wastelands rise where erosion is low.
-        SampleElevationClimate(worldSeed, worldX, worldZ, out float c, out float erosion);
-        float mountains = DeterministicNoise3D.OctaveNoise2D(worldSeed + 202UL, worldX * 0.01f, worldZ * 0.01f, 4, 0.45f);
+        SampleElevationClimate(worldSeed, worldX, worldZ, out float c, out float erosion, out float warpX, out float warpZ);
 
         float inland = SmoothStep(-0.45f, 0.15f, c);
         float oceanDepth = Math.Clamp((-0.45f - c) / 0.55f, 0.0f, 1.0f);
@@ -148,49 +191,93 @@ public static class ContinuousBiomeBlender
         float landBase = LandBaseY + (LandInlandRise * Math.Clamp(c, 0.0f, 1.0f));
         float baseY = oceanFloor + ((landBase - oceanFloor) * inland);
 
+        // Quilez Tectonic Domain-Warped & Elevation-Weighted Erosion fBm (3 inline octaves):
+        // Sweeping alluvial valley floors stay smooth and river-ready while rising uplands carve eroded spurs.
+        float mwx = worldX + (warpX * 1.45f);
+        float mwz = worldZ + (warpZ * 1.45f);
+        float o0 = DeterministicNoise3D.Noise2D(worldSeed + 202UL, mwx * 0.0085f, mwz * 0.0085f);
+        float uplandWeight = 0.45f + (0.55f * SmoothStep(-0.28f, 0.48f, o0));
+        float o1 = DeterministicNoise3D.Noise2D(worldSeed + 211UL, (mwx + o0 * 14.0f) * 0.019f, (mwz - o0 * 14.0f) * 0.019f);
+        float o2 = DeterministicNoise3D.Noise2D(worldSeed + 223UL, mwx * 0.041f, mwz * 0.041f);
+        float mountains = (o0 * 0.62f) + (o1 * 0.27f * uplandWeight) + (o2 * 0.11f * uplandWeight * uplandWeight);
+
         float rugged = Math.Clamp((1.0f - erosion) * 0.5f, 0.0f, 1.0f);
         float relief = mountains * (BaseRelief + (PeakRelief * rugged * rugged)) * inland;
 
-        // Ridged multifractal mountain spines, steep cliff escarpments, and craggy rocky outcrops:
-        // Uses quadratic ridged crests (preserving dramatic peaks & cliff drops without crushing into round domes).
-        float rockMask = inland > 0.05f ? SampleRockyOutcropIntensity(worldSeed, worldX, worldZ) : 0.0f;
+        // Ridged multifractal mountain spines, steep cliff escarpments, and craggy rocky outcrops
+        // sampled in domain-warped tectonic space for sweeping natural arcs rather than isotropic blobs.
+        float rockMask = inland > 0.05f ? SampleRockyOutcropIntensity(worldSeed, mwx, mwz) : 0.0f;
         float cragLift = 0.0f;
         float escarpmentDrop = 0.0f;
         if (rockMask > 0.01f || rugged > 0.30f)
         {
-            float n1 = DeterministicNoise3D.Noise2D(worldSeed + 6113UL, worldX * 0.012f, worldZ * 0.012f);
-            float n2 = DeterministicNoise3D.Noise2D(worldSeed + 6121UL, worldX * 0.030f, worldZ * 0.030f);
+            float n1 = DeterministicNoise3D.Noise2D(worldSeed + 6113UL, mwx * 0.0115f, mwz * 0.0115f);
+            float n2 = DeterministicNoise3D.Noise2D(worldSeed + 6121UL, mwx * 0.0285f, mwz * 0.0285f);
             float r1 = 1.0f - MathF.Abs(n1);
             float r2 = 1.0f - MathF.Abs(n2);
-            float ridgedCrest = (r1 * r1 * 0.68f) + (r2 * r2 * 0.32f);
+            // Elevation-weighted secondary crest octave gains strength along primary spine crests
+            float ridgedCrest = (r1 * r1 * 0.66f) + (r2 * r2 * (0.20f + 0.22f * r1));
 
             // Bold alpine peaks + protruding craggy bedrock knolls
-            cragLift = ridgedCrest * ((15.5f * rockMask) + (28.0f * rugged * rugged)) * inland;
+            cragLift = ridgedCrest * ((16.5f * rockMask) + (30.0f * rugged * rugged)) * inland;
 
-            // Asymmetric cliff escarpment / geological fault scarp (~55-72 deg sharp cliff walls while keeping 1m step <= 4m)
+            // Asymmetric cliff escarpment / geological fault scarp (~55-72 deg sharp cliff walls while keeping 1m step <= 4.5m)
             if (rockMask > 0.18f || rugged > 0.45f)
             {
                 float faultStrength = MathF.Max(rockMask, SmoothStep(0.45f, 0.85f, rugged));
                 float scarpStep = SmoothStep(-0.15f, 0.15f, n1);
-                float cragBluff = SmoothStep(0.38f, 0.66f, r2) * 4.8f * rockMask;
-                escarpmentDrop = (((scarpStep - 0.5f) * 14.0f * faultStrength) + cragBluff) * inland;
+                float cragBluff = SmoothStep(0.38f, 0.66f, r2) * 5.2f * rockMask;
+                escarpmentDrop = (((scarpStep - 0.5f) * 14.5f * faultStrength) + cragBluff) * inland;
             }
         }
 
         float h = baseY + relief + cragLift + escarpmentDrop;
 
+        // Seed-driven fluvial river networks, alluvial floodplains & coastal estuaries:
+        // Lowland/midland channels incise smoothly below sea level for 100% hydrostatic, zero-floating-water
+        // navigable rivers that connect seamlessly to oceans, while highlands carve coherent alpine valleys.
+        float seaLevelF = GeologicalStratigraphyGenerator.DefaultSeaLevelY;
+        if (inland > 0.04f && h > seaLevelF - 2.0f)
+        {
+            float riverFactor = SampleRiverChannelFactor(worldSeed, worldX, worldZ, inland);
+            if (riverFactor > 0.001f)
+            {
+                // 1) Broad alluvial valley / mountain pass depression
+                float valleyScale = SmoothStep(seaLevelF - 1.0f, seaLevelF + 18.0f, h) * inland;
+                h -= riverFactor * 4.5f * valleyScale;
+
+                // 2) Active submerged river channel incision (climate-gated so ultra-arid deserts stay dry wadis).
+                // Bounded-derivative formulation: dh_final/dh <= 1.0 everywhere (zero slope amplification / zero vertical seams).
+                if (riverFactor > 0.36f && h > seaLevelF - 4.5f)
+                {
+                    float moisture = Math.Clamp(
+                        DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, (worldX + warpX) * 0.0010f, (worldZ + warpZ) * 0.0010f) * ClimateContrast,
+                        -1.0f, 1.0f);
+                    float wetClimate = SmoothStep(-0.68f, -0.28f, moisture);
+                    float channelProfile = SmoothStep(0.36f, 0.90f, riverFactor);
+                    float targetBedY = seaLevelF - 1.2f - (3.3f * channelProfile); // 54.8m banks -> 51.5m thalweg
+                    float bedBlend = channelProfile * wetClimate * SmoothStep(0.04f, 0.22f, inland);
+                    if (bedBlend > 0.001f && h > targetBedY)
+                    {
+                        float neededDrop = MathF.Min(h - targetBedY, 13.5f);
+                        h -= neededDrop * bedBlend;
+                    }
+                }
+            }
+        }
+
         // Occasional localized natural sedimentary shelves / benches (~18% of inland hillsides, spaced ~5.5m vertically)
         // preserving sweeping smooth mountain flanks while creating authentic layered geological ledges.
-        if (inland > 0.12f && h > 63.0f)
+        if (inland > 0.12f && h > seaLevelF + 7.0f)
         {
-            float terraceRaw = DeterministicNoise3D.Noise2D(worldSeed + 6202UL, worldX * 0.011f, worldZ * 0.011f);
+            float terraceRaw = DeterministicNoise3D.Noise2D(worldSeed + 6202UL, mwx * 0.011f, mwz * 0.011f);
             if (terraceRaw > 0.40f)
             {
                 float terraceMask = SmoothStep(0.40f, 0.78f, terraceRaw) * inland;
                 float phase = (h / 5.5f) * (MathF.PI * 2.0f);
                 // Mild second harmonic flattens shelf treads and sharpens bench risers naturally without 1m staircases
                 float shelfWave = MathF.Sin(phase) + (0.28f * MathF.Sin(phase * 2.0f));
-                h -= shelfWave * (0.58f * terraceMask);
+                h -= shelfWave * (0.60f * terraceMask);
             }
         }
 

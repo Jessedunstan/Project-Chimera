@@ -11,8 +11,9 @@ uniform float chromatic_adaptation : hint_range(0.0, 1.0) = 0.0;
 uniform float bioluminescence_boost : hint_range(0.0, 5.0) = 2.0;
 uniform float grid_line_intensity : hint_range(0.0, 1.0) = 0.08;
 
-// --- Z-Level Slicing & Cap Darkening ---
+// --- Z-Level Slicing, Sea Level & Cap Darkening ---
 uniform float u_slice_y = 256.0;
+uniform float u_sea_level_y = 56.0;
 uniform float u_slice_cap_darkness : hint_range(0.0, 1.0) = 0.28;
 
 // --- Bayer-Dithered Roof & Front-Wall Cutaway ---
@@ -164,14 +165,14 @@ void fragment() {
 
     // Legacy RGB classification ONLY for GreedyVoxelMesher / architectural blocks (never misclassifying Core rock on DC!)
     bool is_wood = (!is_dual_contour) && (v_vertex_color.r > 0.50 && v_vertex_color.g > 0.35 && v_vertex_color.b > 0.20 && v_vertex_color.b < 0.35 && v_vertex_color.r > v_vertex_color.g * 1.25);
-    bool is_adamantine = (v_vertex_color.b > 0.85 && v_vertex_color.g > 0.80 && v_vertex_color.r < 0.25);
+    bool is_adamantine = (!is_dual_contour || core_ore_w > 0.5) && (v_vertex_color.b > 0.85 && v_vertex_color.g > 0.80 && v_vertex_color.r < 0.25);
     bool is_soil = is_dual_contour
         ? (core_soil_w > 0.5)
         : (v_vertex_color.r > 0.15 && v_vertex_color.r > v_vertex_color.b * 1.05 && v_vertex_color.g > v_vertex_color.b * 0.95);
     bool is_peat = (is_soil && v_vertex_color.r < 0.35 && v_vertex_color.g < 0.26);
     bool is_clay = (is_soil && v_vertex_color.r > 0.58 && v_vertex_color.g < 0.45);
     bool is_bioluminescent = (v_vertex_color.a > 0.02);
-    bool is_subterranean = (v_world_position.y < 14.0);
+    bool is_subterranean = (v_world_position.y < (u_sea_level_y - 42.0));
 
     // Mineral Ores & Gems: strictly gated on Core ore/gem channel for Dual Contouring (eliminates false opal/rainbow on chalk/snow!)
     bool allow_ore_fx = (!is_dual_contour) || (core_ore_w > 0.5);
@@ -181,7 +182,7 @@ void fragment() {
     bool is_cassiterite = allow_ore_fx && (!is_soil && v_vertex_color.r > 0.30 && v_vertex_color.r < 0.40 && v_vertex_color.g > 0.25 && v_vertex_color.g < 0.35 && v_vertex_color.b < 0.30);
     bool is_diamond = allow_ore_fx && (v_vertex_color.b > 0.92 && v_vertex_color.g > 0.90 && v_vertex_color.r < 0.82 && (v_vertex_color.b - v_vertex_color.r) > 0.15);
     bool is_opal = allow_ore_fx && (v_vertex_color.r > 0.88 && v_vertex_color.g > 0.88 && v_vertex_color.b > 0.90 && abs(v_vertex_color.r - v_vertex_color.g) < 0.04);
-    bool is_obsidian = (!is_soil && v_vertex_color.r < 0.15 && v_vertex_color.g < 0.15 && v_vertex_color.b < 0.18);
+    bool is_obsidian = allow_ore_fx && (!is_soil && v_vertex_color.r < 0.15 && v_vertex_color.g < 0.15 && v_vertex_color.b < 0.18);
     bool is_lapis_lazuli = allow_ore_fx && (v_vertex_color.b > 0.65 && v_vertex_color.r < 0.25 && v_vertex_color.g < 0.35);
 
     float mat_roughness = 0.85;
@@ -219,108 +220,141 @@ void fragment() {
     float surface_specular = mix(0.14, 0.74, moisture);
 
     // -------------------------------------------------------------------------
-    // SIM-DRIVEN NATURAL TERRAIN SHADING (100% Core-Material Grounded!)
+    // SIM-DRIVEN AAA NATURAL TERRAIN SHADING (100% Core-Material Grounded!)
+    // Synthesizes RDR2 / Enshrouded / No Man's Sky / Valheim / BotW techniques:
+    // Height-based material blending, curated painterly biome harmonies, cavity AO,
+    // soft moving cloud shadows, dual-scale distance-adaptive micro-normals, and aerial perspective.
     // Architectural buildings (is_architectural) are completely excluded and retain crisp masonry!
     // -------------------------------------------------------------------------
+    float cam_dist = length(v_world_position - CAMERA_POSITION_WORLD);
+    float micro_detail_fade = 1.0 - smoothstep(14.0, 58.0, cam_dist);
+
     if (is_dual_contour && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         vec3 tri_w = triplanar_weights(world_n);
-        float tri_macro = triplanar_fbm(v_world_position, tri_w, 0.065);
+        float tri_macro = triplanar_fbm(v_world_position, tri_w, 0.055);
         float tri_mid   = triplanar_fbm(v_world_position, tri_w, 0.28);
-        float fine_grain = smooth_noise2D(v_world_position.xz * 3.8 + vec2(v_world_position.y * 1.7, 5.3));
+        float fine_grain = smooth_noise2D(v_world_position.xz * 4.2 + vec2(v_world_position.y * 1.9, 5.3));
+        float micro_grit = smooth_noise2D(v_world_position.xz * 12.5 + vec2(v_world_position.y * 6.3, 1.7));
 
-        // Organic FBM edge jitter breaks up triangle-boundary material transitions seamlessly
-        float border_jitter = (tri_mid - 0.5) * 0.26;
-        float w_rock = clamp(core_rock_w + border_jitter * step(0.01, core_rock_w) * step(core_rock_w, 0.99), 0.0, 1.0);
-        float w_soil = clamp(core_soil_w - border_jitter * step(0.01, core_soil_w) * step(core_soil_w, 0.99), 0.0, 1.0);
-        float w_sedsnow = clamp(core_sediment_snow_w, 0.0, 1.0);
+        // 1. Procedural physical micro-heights for AAA Height-Based Blending (rock ribs punch cleanly through soil/scree!)
+        float h_rock_raw = rock_relief_height(v_world_position, tri_w);
+        float h_rock = clamp(h_rock_raw * 0.55 + 0.52, 0.0, 1.0);
+        float dirt_clod = triplanar_fbm(v_world_position, tri_w, 0.62);
+        float h_soil = clamp(dirt_clod * 0.70 + fine_grain * 0.25, 0.0, 1.0);
+        float h_sedsnow = clamp(fine_grain * 0.55 + tri_mid * 0.35, 0.0, 1.0);
+
+        // Contrast-sharpened height competition strictly bounded to active Core weights (Core Soil NEVER fakes rock!)
+        float s_rock = core_rock_w > 0.001 ? (core_rock_w + h_rock * 0.42) : -1.0;
+        float s_soil = core_soil_w > 0.001 ? (core_soil_w + h_soil * 0.34) : -1.0;
+        float s_sed  = core_sediment_snow_w > 0.001 ? (core_sediment_snow_w + h_sedsnow * 0.30) : -1.0;
+        float s_floor = max(s_rock, max(s_soil, s_sed)) - 0.22;
+        float w_rock = max(s_rock - s_floor, 0.0);
+        float w_soil = max(s_soil - s_floor, 0.0);
+        float w_sedsnow = max(s_sed - s_floor, 0.0);
         float w_sum = max(w_rock + w_soil + w_sedsnow, 0.0001);
         w_rock /= w_sum;
         w_soil /= w_sum;
         w_sedsnow /= w_sum;
 
-        // 1. CORE SOIL: Lush Natural Meadow Grass <-> Root Loam, Forest Moss & Talus Scree Apron
-        // (Strictly renders as Soil/Grass/Moss — NEVER fakes cliff rock over Core Soil!)
+        // 2. CORE SOIL: Curated Painterly Macro Biome Harmonies (NMS-D1 / BotW / RDR2)
+        // Rich valley emeralds, sun-warmed golden-olive ridge meadows, cool pine-moss hollows, root loam & talus scree
+        float macro_biome  = terrain_fbm2D(v_world_position.xz * 0.011 + vec2(3.7, -5.2));
         float macro_meadow = terrain_fbm2D(v_world_position.xz * 0.042);
-        float mid_tuft = terrain_fbm2D(v_world_position.xz * 0.30 + vec2(11.3, 4.7));
-        vec3 grass_shad = vec3(0.11, 0.26, 0.09);
-        vec3 grass_mid  = vec3(0.18, 0.37, 0.12);
-        vec3 grass_warm = vec3(0.32, 0.45, 0.15);
-        vec3 lush_grass = mix(grass_shad, grass_mid, smoothstep(0.18, 0.65, macro_meadow));
-        lush_grass = mix(lush_grass, grass_warm, smoothstep(0.45, 0.88, macro_meadow * 0.6 + mid_tuft * 0.4));
-        lush_grass *= (0.90 + fine_grain * 0.16);
+        float mid_tuft     = terrain_fbm2D(v_world_position.xz * 0.30 + vec2(11.3, 4.7));
+        float alt_warmth   = smoothstep(u_sea_level_y + 4.0, u_sea_level_y + 40.0, v_world_position.y);
 
-        float dirt_clod = triplanar_fbm(v_world_position, tri_w, 0.62);
-        vec3 soil_base_tint = clamp(base_color, vec3(0.16, 0.12, 0.08), vec3(0.66, 0.48, 0.32));
-        vec3 earth_loam = mix(soil_base_tint * 0.72, soil_base_tint * 1.16, dirt_clod);
-        vec3 deep_moss = mix(vec3(0.12, 0.24, 0.09), vec3(0.22, 0.33, 0.12), mid_tuft);
-        float moss_patch = smoothstep(0.40, 0.76, terrain_fbm2D(v_world_position.xz * 0.24 + vec2(v_world_position.y * 0.22)));
-        vec3 slope_earth_moss = mix(earth_loam, deep_moss, moss_patch * 0.56);
+        vec3 grass_deep_hollow = vec3(0.08, 0.21, 0.08);  // Cool shaded valley pine-moss
+        vec3 grass_emerald_mid = vec3(0.16, 0.34, 0.11);  // Lush temperate meadow
+        vec3 grass_sun_olive   = vec3(0.28, 0.41, 0.14);  // Sunlit upland olive grass
+        vec3 grass_gold_crest  = vec3(0.38, 0.43, 0.17);  // Warm dry highland meadow straw
 
-        // Authentic talus scree / gravel transition apron where Core Soil physically borders Core Bedrock
-        float scree_border = clamp(w_soil * w_rock * 4.0, 0.0, 1.0);
-        float pebble_speck = smooth_noise2D(v_world_position.xz * 4.8 + vec2(v_world_position.y * 3.1));
-        vec3 scree_col = mix(vec3(0.34, 0.31, 0.28), vec3(0.52, 0.49, 0.45), pebble_speck);
-        slope_earth_moss = mix(slope_earth_moss, scree_col, scree_border * 0.72);
+        vec3 lush_grass = mix(grass_deep_hollow, grass_emerald_mid, smoothstep(0.18, 0.62, macro_meadow));
+        lush_grass = mix(lush_grass, grass_sun_olive, smoothstep(0.42, 0.85, macro_meadow * 0.55 + mid_tuft * 0.45));
+        lush_grass = mix(lush_grass, grass_gold_crest, smoothstep(0.45, 0.85, macro_biome * 0.65 + alt_warmth * 0.45) * 0.62);
+        // Subtle clover/wild-ochre micro-dapple up close
+        lush_grass *= (0.89 + fine_grain * 0.15 + (micro_grit - 0.5) * 0.08 * micro_detail_fade);
 
-        float turf_w = clamp(core_turf_w + (mid_tuft - 0.5) * 0.22, 0.0, 1.0);
-        turf_w = smoothstep(0.12, 0.78, turf_w) * (1.0 - scree_border * 0.85);
+        vec3 soil_base_tint = clamp(base_color, vec3(0.15, 0.11, 0.07), vec3(0.62, 0.44, 0.28));
+        vec3 earth_loam = mix(soil_base_tint * 0.66, soil_base_tint * 1.14, dirt_clod);
+        vec3 deep_moss = mix(vec3(0.10, 0.22, 0.08), vec3(0.20, 0.31, 0.11), mid_tuft);
+        float moss_patch = smoothstep(0.38, 0.74, terrain_fbm2D(v_world_position.xz * 0.24 + vec2(v_world_position.y * 0.22)));
+        vec3 slope_earth_moss = mix(earth_loam, deep_moss, moss_patch * 0.58);
+
+        // Authentic talus scree / angular gravel apron strictly where Core Soil physically borders Core Bedrock
+        float scree_border = clamp(core_soil_w * core_rock_w * 4.5, 0.0, 1.0);
+        float pebble_speck = smooth_noise2D(v_world_position.xz * 5.2 + vec2(v_world_position.y * 3.4));
+        vec3 scree_col = mix(vec3(0.26, 0.24, 0.21), vec3(0.44, 0.41, 0.37), pebble_speck);
+        slope_earth_moss = mix(slope_earth_moss, scree_col, scree_border * 0.78);
+
+        float turf_w = clamp(core_turf_w + (mid_tuft - 0.5) * 0.24, 0.0, 1.0);
+        turf_w = smoothstep(0.14, 0.76, turf_w) * (1.0 - scree_border * 0.88);
         vec3 soil_final = mix(slope_earth_moss, lush_grass, turf_w);
-        soil_final *= (1.0 - (0.36 * moisture));
+        soil_final *= (1.0 - (0.38 * moisture));
 
-        // 2. CORE BEDROCK: Authentic DF Host Rock Albedo calibrated to physical linear PBR reflectance
-        // (Converts sRGB-bright VoxelColorPalette rock hues into realistic weathered outdoor stone reflectance ~0.12-0.40
-        // so Limestone/Sandstone/Granite/Dolomite look like dramatic stone cliffs, never bleached concrete or snow!)
+        // 3. CORE BEDROCK: Physical Linear PBR Stone + Cavity AO + Sun-Bleached Ridge Edge Wear
         vec3 phys_rock_albedo = pow(clamp(base_color, vec3(0.08), vec3(0.86)), vec3(1.90)) * 0.72;
-        // Subtle natural mineral grounding blends slight cool slate weathering into overly pale chalk/limestone beds
-        phys_rock_albedo = mix(phys_rock_albedo, vec3(0.24, 0.23, 0.21), 0.22);
+        phys_rock_albedo = mix(phys_rock_albedo, vec3(0.23, 0.22, 0.20), 0.20);
+        // Regional mineral warmth/coolness variation across huge cliff faces (iron ochre vs cool alpine slate)
+        vec3 mineral_var = mix(vec3(0.88, 0.92, 0.98), vec3(1.08, 0.98, 0.88), smoothstep(0.25, 0.78, macro_biome));
+        phys_rock_albedo *= mineral_var;
 
         float strata_warp = terrain_fbm2D(v_world_position.xz * 0.08) * 3.6;
         float strata_wave = sin(v_world_position.y * 2.1 + strata_warp);
         float strata_fine = sin(v_world_position.y * 5.8 + strata_warp * 1.4);
         float strata_band = smoothstep(-0.30, 0.38, strata_wave);
 
-        vec3 rock_dark = phys_rock_albedo * 0.48;
+        vec3 rock_dark = phys_rock_albedo * 0.44;
         vec3 rock_mid  = phys_rock_albedo * 0.88;
-        vec3 rock_lite = min(phys_rock_albedo * 1.24 + vec3(0.03, 0.025, 0.02), vec3(0.46, 0.44, 0.40));
-        vec3 rock_col = mix(rock_dark, rock_mid, smoothstep(0.18, 0.78, tri_mid));
-        rock_col = mix(rock_col, rock_lite, strata_band * 0.45);
+        vec3 rock_lite = min(phys_rock_albedo * 1.26 + vec3(0.03, 0.025, 0.02), vec3(0.46, 0.44, 0.40));
+        vec3 rock_col = mix(rock_dark, rock_mid, smoothstep(0.16, 0.78, tri_mid));
+        rock_col = mix(rock_col, rock_lite, strata_band * 0.46);
         rock_col *= (0.90 + strata_fine * 0.10);
 
-        // Tectonic fracture joints & dark crevice ambient occlusion
+        // Cavity AO in deep tectonic fractures + weathered sun-bleached highlight along convex rock edges
         float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.48) - 0.5) * 2.0;
-        float crevice = 1.0 - smoothstep(0.0, 0.15, joint_a);
-        rock_col *= mix(1.0, 0.50, crevice);
+        float crevice = 1.0 - smoothstep(0.0, 0.16, joint_a);
+        float cavity_ao = mix(1.0, 0.46, crevice) * mix(0.84, 1.06, smoothstep(0.18, 0.82, h_rock));
+        float edge_wear = smoothstep(0.68, 0.92, h_rock) * 0.14;
+        rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.28);
+        rock_col *= (0.94 + (micro_grit - 0.5) * 0.12 * micro_detail_fade);
 
-        // Sheltered alpine/forest moss & lichen clinging ONLY to flat horizontal weathered rock shelves
+        // Sheltered alpine/forest moss & lichen clinging ONLY to flat horizontal moist rock shelves (zero moss on bone-dry deserts)
         float ny = world_n.y;
-        float ledge_moss = smoothstep(0.86, 0.96, ny) * smoothstep(0.46, 0.78, mid_tuft)
-                         * smoothstep(58.0, 62.0, v_world_position.y) * (1.0 - smoothstep(106.0, 118.0, v_world_position.y));
-        rock_col = mix(rock_col, vec3(0.14, 0.25, 0.10), ledge_moss * 0.45);
-        rock_col *= (1.0 - (0.30 * moisture));
+        float ledge_moss = smoothstep(0.85, 0.95, ny) * smoothstep(0.44, 0.76, mid_tuft)
+                         * smoothstep(0.18, 0.52, moisture)
+                         * smoothstep(u_sea_level_y + 2.0, u_sea_level_y + 6.0, v_world_position.y)
+                         * (1.0 - smoothstep(u_sea_level_y + 50.0, u_sea_level_y + 62.0, v_world_position.y));
+        rock_col = mix(rock_col, vec3(0.13, 0.24, 0.09), ledge_moss * 0.48);
+        rock_col *= (1.0 - (0.34 * moisture));
 
-        // 3. CORE SAND / ALPINE SNOW / GLACIAL ICE (Calibrated physical PBR reflectance, zero opal glitch!)
-        bool is_cool_snow = (base_color.b >= base_color.r * 0.98 && base_color.g > 0.70);
-        vec3 sed_snow_col;
-        float sed_rough;
-        if (is_cool_snow) {
-            float snow_drift = smooth_noise2D(v_world_position.xz * 0.45 + vec2(v_world_position.y * 0.3));
-            sed_snow_col = mix(vec3(0.68, 0.75, 0.85), vec3(0.88, 0.91, 0.95), smoothstep(0.2, 0.8, snow_drift));
-            sed_rough = 0.78;
-        } else {
-            // Warm natural coastal & desert sand with subtle wind/wave ripples + shoreline pebble shingle
-            float ripple = sin(v_world_position.x * 2.4 + v_world_position.z * 1.9 + tri_macro * 3.0) * 0.5 + 0.5;
-            vec3 dry_sand = mix(vec3(0.38, 0.32, 0.21), vec3(0.50, 0.42, 0.28), ripple * 0.45 + fine_grain * 0.55);
-            vec3 wet_sand = dry_sand * 0.52;
-            sed_snow_col = mix(dry_sand, wet_sand, moisture);
-            sed_rough = mix(0.88, 0.22, moisture * moisture);
+        // Preserve authentic Core VoxelColorPalette albedo for ALL registered Ore & Gem voxels (never overwritten by generic rock!)
+        if (core_ore_w > 0.5) {
+            rock_col = mix(base_color * (0.78 + fine_grain * 0.26), rock_col, 0.22);
         }
+
+        // 4. CORE NON-ROCK/NON-EARTH MATERIALS (Sand, Snow, Ice, Flora): Preserve & modulate Core base_color (zero RGB guessing!)
+        float ripple = sin(v_world_position.x * 2.4 + v_world_position.z * 1.9 + tri_macro * 3.0) * 0.5 + 0.5;
+        vec3 phys_sed_base = pow(clamp(base_color, vec3(0.06), vec3(0.96)), vec3(1.55)) * 0.88;
+        vec3 sed_snow_col = phys_sed_base * (0.86 + ripple * 0.12 + fine_grain * 0.14);
+        sed_snow_col *= (1.0 - (0.44 * moisture));
+        float sed_rough = mix(0.84, 0.18, moisture * moisture);
 
         // Composite final Core-authoritative terrain surface
         base_color = soil_final * w_soil + rock_col * w_rock + sed_snow_col * w_sedsnow;
-        mat_roughness = (mix(0.86, 0.24, moisture * moisture) * w_soil) + (mix(0.92, 0.45, moisture) * w_rock) + (sed_rough * w_sedsnow);
+        mat_roughness = (mix(0.86, 0.18, moisture * moisture) * w_soil) + (mix(0.92, 0.32, moisture * moisture) * w_rock) + (sed_rough * w_sedsnow);
 
-        // Analytical micro-normal bump strength weighted strictly by Core material class
-        bump_strength = (w_rock * 0.36) + (w_soil * mix(0.18, 0.06, turf_w)) + (w_sedsnow * 0.05);
+        // 5. 2D Procedural Cloud Shadow Dapple (gives sweeping hills natural light/shadow depth)
+        float cloud_dapple = terrain_fbm2D(v_world_position.xz * 0.0058 + vec2(TIME * 0.008, TIME * 0.004));
+        float sun_dapple = mix(0.86, 1.04, smoothstep(0.30, 0.72, cloud_dapple));
+        base_color *= sun_dapple;
+
+        // 6. Exponential Distance Aerial Haze on distant terrain
+        float aerial_haze = (1.0 - exp(-max(cam_dist - 48.0, 0.0) * 0.0032)) * 0.38;
+        vec3 horizon_sky = mix(vec3(0.56, 0.68, 0.82), vec3(0.68, 0.76, 0.86), smoothstep(u_sea_level_y, u_sea_level_y + 64.0, v_world_position.y));
+        base_color = mix(base_color, horizon_sky, clamp(aerial_haze, 0.0, 0.42));
+
+        // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class
+        bump_strength = (w_rock * 0.38) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         // Fallback shading path for GreedyVoxelMesher organic terrain mode
@@ -447,8 +481,8 @@ void fragment() {
     }
 
     // Hardware backface culling (cull_back) guarantees only front faces are rasterized.
-    // Apply analytical triplanar micro-normal perturbation strictly on organic natural terrain
-    // (0.0 on crisp architectural masonry/timber/metals).
+    // Apply distance-adaptive dual-scale analytical triplanar micro-normal perturbation
+    // strictly on organic natural terrain (0.0 on crisp architectural masonry/timber/metals).
     vec3 final_world_normal = world_n;
     if (bump_strength > 0.001) {
         vec3 tri_w_n = triplanar_weights(world_n);
@@ -459,6 +493,17 @@ void fragment() {
             rock_relief_height(v_world_position + vec3(0.0, eps, 0.0), tri_w_n) - h0,
             rock_relief_height(v_world_position + vec3(0.0, 0.0, eps), tri_w_n) - h0
         ) / eps;
+        // Layer crisp close-up micro-detail normal gradient (faded cleanly with distance to avoid aliasing)
+        if (micro_detail_fade > 0.02) {
+            float m_eps = 0.025;
+            float m0 = smooth_noise2D(v_world_position.xz * 9.5 + vec2(v_world_position.y * 5.2, 2.3));
+            vec3 dm = vec3(
+                smooth_noise2D((v_world_position.xz + vec2(m_eps, 0.0)) * 9.5 + vec2(v_world_position.y * 5.2, 2.3)) - m0,
+                smooth_noise2D(v_world_position.xz * 9.5 + vec2((v_world_position.y + m_eps) * 5.2, 2.3)) - m0,
+                smooth_noise2D((v_world_position.xz + vec2(0.0, m_eps)) * 9.5 + vec2(v_world_position.y * 5.2, 2.3)) - m0
+            ) / m_eps;
+            dh += dm * (0.14 * micro_detail_fade);
+        }
         vec3 tangent_grad = dh - world_n * dot(dh, world_n);
         final_world_normal = normalize(world_n - tangent_grad * bump_strength);
     }

@@ -40,6 +40,12 @@ public sealed class DualContourMesher : IVoxelMesher
     /// <summary>Maximum normalized QEF plane residual error eligible for 2x2x2 octant collapse.</summary>
     public float AdaptiveCollapseResidualThreshold { get; set; } = 0.0045f;
 
+    /// <summary>
+    /// Enables a second bottom-up 4x4x4 interior QEF octree collapse pass for distant LOD chunks,
+    /// further reducing smooth hillside polygon density while keeping 17x17x17 seams bit-exact.
+    /// </summary>
+    public bool EnableDistantLevel2OctreeCollapse { get; set; } = false;
+
     /// <summary>Number of interior 2x2x2 smooth octants collapsed during the most recent <see cref="GenerateMesh"/> call.</summary>
     public int LastCollapsedOctants { get; private set; }
 
@@ -823,6 +829,7 @@ public sealed class DualContourMesher : IVoxelMesher
                     int activeCount = 0;
                     ushort sharedMat = 0;
                     bool homogeneousMat = true;
+                    Vector3 firstNormal = Vector3.Zero;
                     octantQefs.Clear();
 
                     for (int dz = 0; dz < 2; dz++)
@@ -839,8 +846,9 @@ public sealed class DualContourMesher : IVoxelMesher
                                 if (activeCount == 0)
                                 {
                                     sharedMat = v.MaterialId;
+                                    firstNormal = v.Normal;
                                 }
-                                else if (v.MaterialId != sharedMat)
+                                else if (v.MaterialId != sharedMat || Vector3.Dot(v.Normal, firstNormal) < 0.92f)
                                 {
                                     homogeneousMat = false;
                                     break;
@@ -867,6 +875,12 @@ public sealed class DualContourMesher : IVoxelMesher
                     {
                         continue;
                     }
+
+                    // Clamp collapsed vertex strictly within the 2x2x2 octant bounds to prevent needle/sliver spikes
+                    collapsedPos = new Vector3(
+                        Math.Clamp(collapsedPos.X, ox, ox + 2.0f),
+                        Math.Clamp(collapsedPos.Y, oy, oy + 2.0f),
+                        Math.Clamp(collapsedPos.Z, oz, oz + 2.0f));
 
                     // Average smooth normals & UVs across unified children so shading remains continuous
                     Vector3 normalSum = Vector3.Zero;
@@ -904,6 +918,74 @@ public sealed class DualContourMesher : IVoxelMesher
             }
         }
 
+        // Optional Level-2 (4x4x4) interior QEF collapse for distant LOD chunks (strictly interior 2..13)
+        if (EnableDistantLevel2OctreeCollapse)
+        {
+            Span<int> l2Verts = stackalloc int[64];
+            Span<int> l2Cells = stackalloc int[64];
+            for (int oz = 2; oz <= 10; oz += 4)
+            {
+                for (int oy = 2; oy <= 10; oy += 4)
+                {
+                    for (int ox = 2; ox <= 10; ox += 4)
+                    {
+                        int count = 0;
+                        ushort sharedMat = 0;
+                        Vector3 firstNorm = Vector3.Zero;
+                        bool ok = true;
+                        QefOctreeCell merged = default;
+
+                        for (int dz = 0; dz < 4 && ok; dz++)
+                        {
+                            for (int dy = 0; dy < 4 && ok; dy++)
+                            {
+                                for (int dx = 0; dx < 4; dx++)
+                                {
+                                    int cIdx = CellIdx(ox + dx, oy + dy, oz + dz);
+                                    int vIdx = _cellVertexMap[cIdx];
+                                    if (vIdx < 0) continue;
+                                    ref readonly DualContourVertex v = ref _vertexBuffer[vIdx];
+                                    if (count == 0)
+                                    {
+                                        sharedMat = v.MaterialId;
+                                        firstNorm = v.Normal;
+                                    }
+                                    else if (v.MaterialId != sharedMat || Vector3.Dot(v.Normal, firstNorm) < 0.94f)
+                                    {
+                                        ok = false;
+                                        break;
+                                    }
+                                    l2Verts[count] = vIdx;
+                                    l2Cells[count] = cIdx;
+                                    merged.AddPlane(in v.Position, in v.Normal, isArchitectural: false);
+                                    count++;
+                                }
+                            }
+                        }
+
+                        if (!ok || count < 3) continue;
+                        Vector3 l2Pos = merged.MassPoint;
+                        float residual = merged.EvaluateResidualError(in l2Pos) / merged.SampleCount;
+                        if (residual > threshold) continue;
+
+                        l2Pos = new Vector3(
+                            Math.Clamp(l2Pos.X, ox, ox + 4.0f),
+                            Math.Clamp(l2Pos.Y, oy, oy + 4.0f),
+                            Math.Clamp(l2Pos.Z, oz, oz + 4.0f));
+
+                        int keeper = l2Verts[0];
+                        ref readonly DualContourVertex f = ref _vertexBuffer[keeper];
+                        _vertexBuffer[keeper] = new DualContourVertex(
+                            l2Pos, firstNorm, f.UV, (MaterialId)f.MaterialId,
+                            f.MoistureByte, f.GravelByte, f.TemperatureK, f.Bioluminescence);
+                        for (int k = 1; k < count; k++)
+                            _cellVertexMap[l2Cells[k]] = keeper;
+                        collapsedOctants++;
+                    }
+                }
+            }
+        }
+
         LastCollapsedOctants = collapsedOctants;
     }
 
@@ -927,8 +1009,9 @@ public sealed class DualContourMesher : IVoxelMesher
         ref readonly DualContourVertex v2 = ref _vertexBuffer[c2];
         ref readonly DualContourVertex v3 = ref _vertexBuffer[c3];
 
-        // Anti-Sliver Sanity Guard (accommodates 2x2x2 collapsed octant spans up to 3.6m while rejecting sky ribbons)
-        float maxEdgeDistSq = EnableAdaptiveOctreeCollapse ? (3.6f * 3.6f) : (2.4f * 2.4f);
+        // Anti-Sliver Sanity Guard (tightened to 2.6m for 2x2x2 and 4.6m for Level-2 4x4x4 to eliminate sky needle slivers)
+        float maxEdge = EnableDistantLevel2OctreeCollapse ? 4.6f : (EnableAdaptiveOctreeCollapse ? 2.6f : 2.4f);
+        float maxEdgeDistSq = maxEdge * maxEdge;
         if (Vector3.DistanceSquared(v0.Position, v1.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v1.Position, v2.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v2.Position, v3.Position) > maxEdgeDistSq ||

@@ -140,13 +140,40 @@ public sealed class AdaptiveOctreeQefCollapseTests
 
         Assert.True(mesherCollapsed.LastCollapsedOctants > 0, "Smooth terrain chunk must collapse at least one interior 2x2x2 octant.");
         Assert.True(mesherCollapsed.LastEliminatedTriangles > 0, "Collapsed octants must eliminate redundant triangles.");
-        Assert.True(meshOpt.Indices.Length < meshRaw.Indices.Length,
-            $"Adaptive QEF collapse must reduce triangle count (collapsed={meshOpt.Indices.Length / 3}, raw={meshRaw.Indices.Length / 3}).");
+        Assert.True(meshOpt.IndexCount < meshRaw.IndexCount,
+            $"Adaptive QEF collapse must reduce triangle count (collapsed={meshOpt.IndexCount / 3}, raw={meshRaw.IndexCount / 3}).");
 
         // Verify 0-byte steady-state GC allocation on repeated GenerateMesh calls
         for (int i = 0; i < 5; i++) mesherCollapsed.GenerateMesh(chunk, meshOpt);
         long gcBefore = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 20; i++) mesherCollapsed.GenerateMesh(chunk, meshOpt);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void DualContourMesher_Level2Distant4x4x4Collapse_CompressesFurtherThanLevel1WithZeroGc()
+    {
+        var chunk = new VoxelChunk(new ChunkCoord(0, 0, 0));
+        for (int z = 0; z < VoxelChunk.SizeZ; z++)
+            for (int x = 0; x < VoxelChunk.SizeX; x++)
+                for (int y = 0; y <= 7; y++)
+                    chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+
+        var mesherL1 = new DualContourMesher() { EnableAdaptiveOctreeCollapse = true, EnableDistantLevel2OctreeCollapse = false };
+        var mesherL2 = new DualContourMesher() { EnableAdaptiveOctreeCollapse = true, EnableDistantLevel2OctreeCollapse = true };
+        var meshL1 = new ChunkMeshData();
+        var meshL2 = new ChunkMeshData();
+
+        mesherL1.GenerateMesh(chunk, meshL1);
+        mesherL2.GenerateMesh(chunk, meshL2);
+
+        Assert.True(meshL2.IndexCount < meshL1.IndexCount,
+            $"Level-2 4x4x4 QEF collapse ({meshL2.IndexCount / 3} tris) must compress further than Level-1 ({meshL1.IndexCount / 3} tris).");
+
+        for (int i = 0; i < 5; i++) mesherL2.GenerateMesh(chunk, meshL2);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++) mesherL2.GenerateMesh(chunk, meshL2);
         long gcAfter = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal(0L, gcAfter - gcBefore);
     }
