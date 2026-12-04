@@ -41,7 +41,19 @@ dotnet run --project tools\Chimera.Observatory\Chimera.Observatory.csproj
 
 ---
 
-## 1. The Vision & Direction (Where We Are Going)
+## 1. Immediate Short-Term Goals (What We Are Pushing For Right Now)
+
+If you want to jump straight into what matters **right now**, here are our immediate short-term targets (full dependency breakdown in `docs/PROJECT_GOALS_AND_TODO.md`):
+
+1. **Honest Gap Manifest & Stronger Tests:** Upgrade `FEATURE_GAP_MANIFEST.json` so `LIVE` requires real Godot Presentation wiring + tests, and convert the 44 static-scan tests in `src/Chimera.Tests` into real runtime behavioral tests + 10,000-tick chaos fuzzing.
+2. **Commander Building Mode (`[V]` Key):** Wire blueprint stamping (`BlueprintCatalog` + `ColonyDesignationRegistry`) and AI companion hauling/building (`PawnJobDriver3D` + `ColonistLogisticsEngine`) so your 7 pledged companions actually build and inhabit your settlement.
+3. **Voice-to-Sim & NPC LLM Humanizer:** Build the Semantic Synonym & Entity Resolver (so saying *"hat"* resolves to `"cap"` or referencing any ground item like a *"severed ear"* works), wire `VoiceCommandParser` into `MainWorld.cs`, and humanize NPC speech via Ollama weighted by personality trait sliders.
+4. **Turn On Unwired Core Systems:** Wire `DfAnatomicalDamageEvaluator` into live combat, Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` into creatures, and `CavernFlora` harvesting.
+5. **History & Religion Scaling:** Scale pre-play history from ~250 years toward 2,000+ years and add prayer/sacrifice power scaling to `IdeoligionDogmaAndRituals`.
+
+---
+
+## 2. The Vision & Direction (Where We Are Going)
 
 1. **Simulation First (`Chimera.Core`), Presentation Second (`Chimera.Presentation.Godot`):**
    - Everything real happens in pure C# (`Chimera.Core`) with **zero references to Godot**. Godot is strictly a visual/audio presenter reading immutable lock-free snapshots (`DoubleBufferedSnapshot<T>`).
@@ -64,7 +76,7 @@ dotnet run --project tools\Chimera.Observatory\Chimera.Observatory.csproj
 
 ---
 
-## 2. Complete Map of What Is Already Built vs. What Needs Building
+## 3. Complete Map of What Is Already Built vs. What Needs Building
 
 *(Verified directly from `src/`, `tools/`, and `docs/` on disk.)*
 
@@ -96,7 +108,7 @@ dotnet run --project tools\Chimera.Observatory\Chimera.Observatory.csproj
 
 ---
 
-## 3. What You Need to Know to Do Great Work Here (The 5 Unbreakable Rules)
+## 4. What You Need to Know to Do Great Work Here (The 5 Unbreakable Rules)
 
 1. **Zero `Godot` references inside `Chimera.Core`.**
 2. **Zero heap allocations** inside 60Hz `StepMicroTick` loops (pre-allocate buffers).
@@ -107,7 +119,7 @@ dotnet run --project tools\Chimera.Observatory\Chimera.Observatory.csproj
 
 ---
 
-## 4. The 3-Chat Studio Prompts (Copy-Paste to Start)
+## 5. The 3-Chat Studio Prompts (Copy-Paste to Start)
 
 ### Chat 1: `1 - COMMANDER` (Mainline & Gameplay)
 ```text

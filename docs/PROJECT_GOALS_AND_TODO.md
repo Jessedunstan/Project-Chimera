@@ -4,6 +4,18 @@
 
 ---
 
+## 0. Immediate Short-Term Goals (Active Sprint Targets for Autonomous Chats)
+
+When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner present, prioritize these **immediate short-term goals** in order:
+
+1. **Honest Telemetry & Behavioral Test Hardening:** Make `FEATURE_GAP_MANIFEST.json` require real `Chimera.Presentation.Godot` wiring + runtime tests for `LIVE` status; convert the 44 static source-scan tests in `Chimera.Tests` into runtime behavioral tests + add a 10,000-tick chaos fuzz test.
+2. **Commander Building Mode (`[V]` Key) Vertical Slice:** Wire `BlueprintCatalog` + `ColonyDesignationRegistry` placement in `[V]` mode, then wire `PawnJobDriver3D` + `ColonistLogisticsEngine` so pledged companions haul materials and build blueprints in `TEST SEED 3249654f4f44954`.
+3. **Voice-to-Sim Foundation (DF Synonym Resolver + LLM NPC Humanizer):** Build the pure-C# Semantic Synonym & Entity Resolver (`SimItemArchetypeRegistry`, `MaterialRegistry`, `DfBodyPartAnatomy`), wire `VoiceCommandParser` into `MainWorld.cs`, and prototype the Ollama NPC humanizer weighted by personality trait sliders.
+4. **Wire Already-Built Core Modules into Gameplay:** Connect `DfAnatomicalDamageEvaluator` (combat/severed parts) and Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` + `CavernFlora` harvest loops into Presentation.
+5. **Pre-Play History & Faith Power Foundations:** Scale `ProceduralHistoricalChronicleGenerator` beyond 250 years toward 2,000+ years and add a continuous Faith Power Reservoir (prayer/sacrifice scaling) to `IdeoligionDogmaAndRituals`.
+
+---
+
 ## 1. Long-Term Vision & Direction
 
 1. **Pure C# Core (`Chimera.Core`) + Godot Presentation:** 60Hz/1Hz/Macro deterministic simulation, 0-byte steady-state GC allocation, zero `Godot.*` references in Core, lock-free `DoubleBufferedSnapshot<T>` presentation.
