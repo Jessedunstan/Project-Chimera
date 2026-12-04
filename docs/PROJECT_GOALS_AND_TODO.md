@@ -1,0 +1,57 @@
+# Project Chimera — Authoritative Goals, Direction & Gap-Analysis To-Do
+
+> **Purpose:** This document is the permanent North Star for Project Chimera when autonomous chats or collaborators work without the owner present. Every item below is ordered by **prerequisite dependency** (what must be built *first* so nothing is faked or skipped).
+
+---
+
+## 1. Long-Term Vision & Direction
+
+1. **Pure C# Core (`Chimera.Core`) + Godot Presentation:** 60Hz/1Hz/Macro deterministic simulation, 0-byte steady-state GC allocation, zero `Godot.*` references in Core, lock-free `DoubleBufferedSnapshot<T>` presentation.
+2. **Total Emergence & Connected Neural-Style Sliders:** Continuous `SliderId : ushort` weights; zero hardcoded `if/else` ladders; zero magical spawning unless cast via a real conjuring spell.
+3. **2,000+ Years of Pre-Play History & Belief-Powered Religions:** Evolution, civilization rise/fall, and faiths whose real power scales with belief, prayer, commitment, and sacrifice.
+4. **Voice-to-Sim, DF Synonym Translation & LLM NPC Humanization:** Speak naturally to the computer; resolve synonyms & ground items (e.g. *"hat"* → `"cap"`, *"severed ear"*) into sim directives; humanize NPC responses via local Ollama weighted by personality trait sliders.
+5. **Dual-Mode Play (First-Person Hero ↔ `[V]` Commander Mode):** Gather 7 pledged companions, build settlements from blueprints with AI assistance, and play across **Dwarven Fortresses**, **Elven Giant Trees**, **Human Castles**, **Nomad Giant Roaming Crabs & Flying Mounts**, **Goblins/Giants**, and custom races.
+6. **Quantum States & Predictive-Brain Rendering:** Continuous terrain percentage blends that quantize into 12.5cm micro-voxels on fracture/inspection, with foveated observer-collapse rendering.
+
+---
+
+## 2. Gap-Analysis Dependency-Ordered To-Do (What Must Be Built FIRST)
+
+### Pillar 1: Honest Telemetry & Test Foundation *(Prerequisite for Everything)*
+- **Current Gap:** `FEATURE_GAP_MANIFEST.json` reports `36/36 LIVE` by checking file presence only; 15 modules have unreferenced key classes in Presentation; 44 of 1,080 tests in `Chimera.Tests` are static source-scan checks.
+- **Do First:**
+  1. Update the gap manifest audit so `LIVE` requires a real `Chimera.Presentation.Godot` consumer + at least one runtime behavioral test.
+  2. Convert the 44 static source-scan tests into real runtime behavioral tests + add a 10,000-tick multi-system chaos fuzz test.
+
+### Pillar 2: Commander Building Mode (`[V]` Key) & Settlement Loop
+- **Current Gap:** `[V]` camera toggle, `BlueprintCatalog`, `HolographicBlueprintProjector`, `ArchitectMenu`, and `ColonyDesignationRegistry` exist, but end-to-end blueprint placement + pledged-companion construction + room/settlement habitation is not wired.
+- **Do First:**
+  1. Wire `ColonyDesignationRegistry` + `BlueprintCatalog` placement in `[V]` Commander Mode so players can stamp multi-voxel blueprints in `TEST SEED 3249654f4f44954`.
+  2. Wire `PawnJobDriver3D` + `ColonistLogisticsEngine` to haul matching `MaterialId` blocks from stockpiles/world and construct blueprint voxels on `StartSimulationWorker`.
+  3. Wire the **7 pledged companions** recruitment/oath state and settlement habitation behaviors.
+
+### Pillar 3: Voice-to-Sim, DF Semantic Synonym Engine & LLM NPC Humanizer
+- **Current Gap:** `VoiceCommandParser.cs` (13 keywords) is unwired; no Whisper STT mic capture; no synonym/entity resolver; `OllamaClient` is only used by `DirectorOrchestrator`, not NPCs; `AdventureSocialDialogueEngine` uses 13 hardcoded templates.
+- **Do First:**
+  1. Build a pure-C# **Semantic Synonym & Entity Resolver** in `Chimera.Core` / `Chimera.Voice` indexing `SimItemArchetypeRegistry`, `MaterialRegistry`, and `DfBodyPartAnatomy` (e.g., `"hat"` → `cap`, `"severed ear"` → ground anatomical gib/item).
+  2. Wire `VoiceCommandParser` + Semantic Resolver into `MainWorld.cs` (initially via text/chat + push-to-talk Whisper STT hook) so spoken intent mutates `Chimera.Core`.
+  3. Build an async **Ollama NPC Dialogue Humanizer** conditioned on `TraitPsychologyProfile`, `TriadicInnerSenate`, and `ContinuousMoodModel` sliders, with deterministic fallback when Ollama is offline.
+
+### Pillar 4: Living History (2,000+ Years), Evolution & Belief-Powered Religions
+- **Current Gap:** `ProceduralHistoricalChronicleGenerator` simulates ~250 years; `IdeoligionDogmaAndRituals` has 5 faith memes and mood offsets, but no prayer/sacrifice power accumulation or miracle/blessing system.
+- **Do First:**
+  1. Benchmark and scale `ProceduralHistoricalChronicleGenerator` from 250 years to **2,000+ years** with zero-alloc snapshot compression.
+  2. Add a continuous **Faith Power Reservoir & Miracle/Sacrifice Tensor** to `IdeoligionDogmaAndRituals` driven by `Devotion`, prayer frequency, and sacrifice events.
+  3. Connect `DwarfGenome` / `AtavisticJunkDnaEngine` / `MultiSpeciesGenome` into historical worldgen & live creature spawning so traits actually evolve over centuries.
+
+### Pillar 5: Multi-Race Societies, Giant Roaming Crabs & Ecosystem Loops
+- **Current Gap:** `DfAnatomicalDamageEvaluator` (0 refs in Presentation) and Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` are unwired; giant buildable roaming crabs, flying nomad mounts, and non-dwarf settlement architectures are not yet built.
+- **Do First:**
+  1. Wire `DfAnatomicalDamageEvaluator` + `DfBodyPartAnatomy` into live combat (enabling severed limbs/ears and visceral intimidation).
+  2. Build a **Mobile Structure / Giant Crab Platform** contract in `Chimera.Core` (an articulated creature body carrying a local `VoxelChunk` / `MicroVoxelBrick` buildable grid) + nomad/flying mount AI.
+  3. Wire `VoxelChromaticCamouflageEngine` and `AntiDenDisasterBehavior` into `ApexCavernEcologyPresenter`.
+
+### Pillar 6: Quantum Foveated Presentation
+- **Current Gap:** Terrain stores `VoxelSliderVector` blends and CoW `MicroVoxelBrick8x8x8`, and `AdaptiveOctreeQefCollapser` handles Level-2 4×4×4 LOD, but gaze-cone / velocity-based foveal collapse is not implemented.
+- **Do First:**
+  1. Add observer gaze-cone + angular-velocity priority scoring to `VoxelWorldPresentation` / `DualContourMesher` LOD selection so peripheral chunks stay coarse while foveal chunks instantiate full QEF / micro-voxel detail.
