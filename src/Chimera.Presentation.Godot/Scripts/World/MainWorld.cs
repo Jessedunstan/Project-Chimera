@@ -390,6 +390,7 @@ public partial class MainWorld : Node3D
     private ulong _lastDirectorEvaluationTick = 0;
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(System.Numerics.Vector3 Origin, float PeakOverpressurePa, float FireballRadiusM)> _pendingBlastShockwaves = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<ArchitectDesignationOrder> _pendingArchitectOrders = new();
     private volatile int _queuedColonistOrderCount;
 
@@ -4952,6 +4953,22 @@ public partial class MainWorld : Node3D
                     TriggerNarrativeDirectorEvaluation(microTick, simTick);
                 }
 
+                // Step Detonate x Teardown Destruction Engine exclusively on Simulation Worker Thread
+                // so VoxelWorld removals are 100% thread-safe and trigger immediate chunk remeshing.
+                long prevDetonateWorldMut = _detonateEngine.WorldVoxelsMutatedCount;
+                while (_pendingBlastShockwaves.TryDequeue(out var blast))
+                {
+                    _detonateEngine.ApplyBlastShockwave(blast.Origin, blast.PeakOverpressurePa, blast.FireballRadiusM, _voxelWorld);
+                }
+                var moistureSamplePos = _detonateEngine.IsTornadoActive
+                    ? _detonateEngine.TornadoPosition
+                    : new System.Numerics.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
+                _detonateEngine.StepMicroTick(microTick, _voxelWorld, ComputeAmbientWeatherMoisture01(moistureSamplePos));
+                if (_detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut)
+                {
+                    _needsRemesh = true;
+                }
+
                 // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks
                 List<ChunkMeshData>? dirtyMeshes = null;
                 if (_needsRemesh)
@@ -5693,7 +5710,6 @@ public partial class MainWorld : Node3D
                 }
             }
 
-            _detonateEngine.StepMicroTick(_currentSimMicroTick, _voxelWorld, ComputeAmbientWeatherMoisture01());
             if (_voxelWorld != null && _microBrickPool.ActiveBrickCount > 0)
             {
                 _microBrickPool.StepFluidMicroSeepage(_voxelWorld, _currentSimMicroTick);
@@ -5703,10 +5719,23 @@ public partial class MainWorld : Node3D
 
     private float ComputeAmbientWeatherMoisture01()
     {
+        var samplePos = _detonateEngine.IsTornadoActive
+            ? _detonateEngine.TornadoPosition
+            : new System.Numerics.Vector3(
+                _cameraController?.HeroPosition.X ?? 0f,
+                _cameraController?.HeroPosition.Y ?? 0f,
+                _cameraController?.HeroPosition.Z ?? 0f);
+        return ComputeAmbientWeatherMoisture01(samplePos);
+    }
+
+    private float ComputeAmbientWeatherMoisture01(System.Numerics.Vector3 worldPos)
+    {
         float m = 0.0f;
         if (_weatherEngine != null)
         {
-            ref readonly var w = ref _weatherEngine.GetCell(8, 8);
+            int wx = Math.Clamp((int)MathF.Floor(worldPos.X / AtmosphericWeatherEngine.CellWidthM) + (_weatherEngine.Width / 2), 0, _weatherEngine.Width - 1);
+            int wz = Math.Clamp((int)MathF.Floor(worldPos.Z / AtmosphericWeatherEngine.CellWidthM) + (_weatherEngine.Length / 2), 0, _weatherEngine.Length - 1);
+            ref readonly var w = ref _weatherEngine.GetCell(wx, wz);
             if (w.Precipitation != DfPrecipitationType.None)
             {
                 m = MathF.Max(m, Math.Clamp(w.PrecipitationIntensity, 0.0f, 1.0f));
@@ -5714,10 +5743,24 @@ public partial class MainWorld : Node3D
         }
         if (_orographicWeatherEngine != null)
         {
-            ref readonly var oro = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+            int ox = Math.Clamp((int)MathF.Floor(worldPos.X / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimX / 2), 0, _orographicWeatherEngine.DimX - 1);
+            int oy = Math.Clamp((int)MathF.Floor(worldPos.Y / AtmosphericWeatherEngine.CellHeightM), 0, _orographicWeatherEngine.DimY - 1);
+            int oz = Math.Clamp((int)MathF.Floor(worldPos.Z / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimZ / 2), 0, _orographicWeatherEngine.DimZ - 1);
+            ref readonly var oro = ref _orographicWeatherEngine.GetCell(ox, oy, oz);
             float oroRain01 = Math.Clamp(oro.PrecipitationRateMmHr / 25.0f, 0.0f, 1.0f);
             float oroCloud01 = Math.Clamp(oro.CloudDensity * 0.35f, 0.0f, 0.35f);
             m = MathF.Max(m, MathF.Max(oroRain01, oroCloud01));
+        }
+        if (_hazardCycle != null)
+        {
+            float hazardMoisture = _hazardCycle.CurrentPhase switch
+            {
+                RainHazardPhase.PrecycleTremor => Math.Clamp(_hazardCycle.LightDarkeningFactor * 0.25f, 0.0f, 0.25f),
+                RainHazardPhase.WaterAccumulation => Math.Clamp(0.45f + _hazardCycle.FloodLevelMeters * 0.25f, 0.45f, 0.90f),
+                RainHazardPhase.LethalDownpour => 0.95f,
+                _ => 0.0f
+            };
+            m = MathF.Max(m, hazardMoisture);
         }
         return Math.Clamp(m, 0.0f, 1.0f);
     }
@@ -8689,7 +8732,9 @@ public partial class MainWorld : Node3D
 
             // Trigger authentic Detonate x Teardown blast shockwave
             var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
-            int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+            long prevMut = _detonateEngine.WorldVoxelsMutatedCount;
+            int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f, _voxelWorld);
+            if (_detonateEngine.WorldVoxelsMutatedCount != prevMut) _needsRemesh = true;
             _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
             GD.Print($"[MainWorld] Detonate Proof Blast triggered: {broken} joints snapped, {_detonateEngine.TotalMicroVoxelsCarved} 12.5cm voxels carved.");
         }
@@ -8742,8 +8787,10 @@ public partial class MainWorld : Node3D
             var sweepVel = new System.Numerics.Vector3(-2.4f, 0.0f, 0.1f);
             _detonateEngine.StartTornado(startPos, sweepVel, coreRadiusM: 3.8f, peakWindSpeedMs: 74.0f, updraftSpeedMs: 36.0f, durationSeconds: 18.0f);
             // Advance 90 micro-ticks immediately with live VoxelWorld + weather moisture so planks & world wood respond authentically!
-            float weatherMoisture = ComputeAmbientWeatherMoisture01();
+            float weatherMoisture = ComputeAmbientWeatherMoisture01(startPos);
+            long prevMut = _detonateEngine.WorldVoxelsMutatedCount;
             for (ulong k = 1; k <= 90; k++) _detonateEngine.StepMicroTick(k, _voxelWorld, weatherMoisture);
+            if (_detonateEngine.WorldVoxelsMutatedCount != prevMut) _needsRemesh = true;
             _detonatePresenter?.SyncFromEngine(_detonateEngine);
             GD.Print($"[MainWorld] Tornado Proof Vortex active: IntactLifted={_detonateEngine.IntactPlanksDetachedCount}, Splits={_detonateEngine.CenterFlexSplitCount}, WorldWoodDetached={_detonateEngine.WorldWoodBlocksDetachedCount}");
         }
@@ -9596,7 +9643,9 @@ public partial class MainWorld : Node3D
 
             // Trigger Detonate blast behind hinged barn doors so ripped doors + 12.5cm debris are mid-flight
             var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
-            _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+            long prevMut = _detonateEngine.WorldVoxelsMutatedCount;
+            _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f, _voxelWorld);
+            if (_detonateEngine.WorldVoxelsMutatedCount != prevMut) _needsRemesh = true;
             _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
         }
         else if (_autoCaptureFrameCountdown == 22)
@@ -11400,12 +11449,12 @@ public partial class MainWorld : Node3D
             case "/blast":
                 {
                     var blastCenter = _showcaseBarnOrigin + new System.Numerics.Vector3(0f, 1.35f, -0.55f);
-                    int broken = _detonateEngine.ApplyBlastShockwave(blastCenter, peakOverpressurePa: 8500.0f, fireballRadiusMeters: 2.2f);
+                    _pendingBlastShockwaves.Enqueue((blastCenter, 8500.0f, 2.2f));
                     _detonatePresenter?.TriggerShockwaveVisual(new Vector3(blastCenter.X, blastCenter.Y, blastCenter.Z));
-                    _lastMiningFeedback = $"DETONATE BLAST! Joints snapped: {broken} (Total: {_detonateEngine.BrokenJointCount}) | 12.5cm Voxels carved: {_detonateEngine.TotalMicroVoxelsCarved}";
-                    _commandChat?.AddLogMessage($"[color=#ff7043]💥 Detonate x Teardown Blast:[/color] Snapped {broken} joints (total {_detonateEngine.BrokenJointCount}) | Carved {_detonateEngine.TotalMicroVoxelsCarved} 12.5cm micro-voxels.");
-                    TriggerAlertBanner($"💥 DETONATE! {broken} joints snapped | {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels carved", 3.0f, new Color(1.0f, 0.55f, 0.2f));
-                    GD.Print($"[Chimera.Detonate] Blast at {blastCenter}: snapped {broken} joints, carved {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels.");
+                    _lastMiningFeedback = $"DETONATE BLAST QUEUED! (Total broken: {_detonateEngine.BrokenJointCount}) | 12.5cm Voxels carved: {_detonateEngine.TotalMicroVoxelsCarved}";
+                    _commandChat?.AddLogMessage($"[color=#ff7043]💥 Detonate x Teardown Blast:[/color] Shockwave dispatched to simulation worker at {blastCenter}.");
+                    TriggerAlertBanner($"💥 DETONATE! Shockwave dispatched | {_detonateEngine.TotalMicroVoxelsCarved} micro-voxels carved", 3.0f, new Color(1.0f, 0.55f, 0.2f));
+                    GD.Print($"[Chimera.Detonate] Blast queued for sim thread at {blastCenter}.");
                 }
                 break;
 

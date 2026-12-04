@@ -61,6 +61,20 @@ public static class VoxelColorPalette
         Palette[(int)MaterialId.RockGabbro] = new Vector3(0.30f, 0.32f, 0.32f);
 
         // Ores & Native Metals
+        Palette[(int)MaterialId.MetalIron] = new Vector3(0.45f, 0.47f, 0.50f);
+        Palette[(int)MaterialId.MetalSteel] = new Vector3(0.58f, 0.62f, 0.68f);
+        Palette[(int)MaterialId.MetalPigIron] = new Vector3(0.35f, 0.36f, 0.38f);
+        Palette[(int)MaterialId.MetalBronze] = new Vector3(0.72f, 0.50f, 0.25f);
+        Palette[(int)MaterialId.MetalBismuthBronze] = new Vector3(0.68f, 0.52f, 0.42f);
+        Palette[(int)MaterialId.MetalBrass] = new Vector3(0.80f, 0.68f, 0.28f);
+        Palette[(int)MaterialId.MetalGold] = new Vector3(0.95f, 0.80f, 0.22f);
+        Palette[(int)MaterialId.MetalSilver] = new Vector3(0.86f, 0.88f, 0.92f);
+        Palette[(int)MaterialId.MetalPlatinum] = new Vector3(0.90f, 0.92f, 0.95f);
+        Palette[(int)MaterialId.MetalLead] = new Vector3(0.36f, 0.38f, 0.42f);
+        Palette[(int)MaterialId.MetalTin] = new Vector3(0.70f, 0.72f, 0.75f);
+        Palette[(int)MaterialId.MetalZinc] = new Vector3(0.62f, 0.66f, 0.70f);
+        Palette[(int)MaterialId.MetalNickel] = new Vector3(0.66f, 0.68f, 0.66f);
+        Palette[(int)MaterialId.MetalElectrum] = new Vector3(0.90f, 0.84f, 0.52f);
         Palette[(int)MaterialId.OreHematite] = new Vector3(0.55f, 0.22f, 0.20f);
         Palette[(int)MaterialId.OreMagnetite] = new Vector3(0.25f, 0.25f, 0.28f);
         Palette[(int)MaterialId.OreLimonite] = new Vector3(0.65f, 0.50f, 0.20f);

@@ -18,6 +18,8 @@ public partial class DetonateDestructionPresenter : Node3D
 {
     private readonly List<MeshInstance3D> _bodyMeshes = new();
     private readonly List<int> _bodyMeshedVoxelCounts = new();
+    private readonly List<uint> _bodyMeshedGenerations = new();
+    private readonly List<float> _bodyMeshedMoistures = new();
     private readonly List<MeshInstance3D> _jointMarkers = new();
     private readonly Dictionary<(int X, int Y, int Z), MeshInstance3D> _damagedTerrainMeshes = new();
     private readonly DamagedMicroBrickRecord[] _terrainBrickSnapshotBuf = new DamagedMicroBrickRecord[128];
@@ -226,10 +228,16 @@ public partial class DetonateDestructionPresenter : Node3D
             node.Visible = b.IsActive && b.MicroVoxelCount > 0;
             if (!node.Visible) continue;
 
-            if (revisionChanged && _bodyMeshedVoxelCounts[i] != b.MicroVoxelCount)
+            bool needsRebuild =
+                _bodyMeshedGenerations[i] != b.BodyGeneration ||
+                (revisionChanged && _bodyMeshedVoxelCounts[i] != b.MicroVoxelCount) ||
+                MathF.Abs(_bodyMeshedMoistures[i] - b.Moisture01) >= 0.05f;
+            if (needsRebuild)
             {
                 node.Mesh = BuildIsotropicMicroGridMesh(in b.MicroGrid, GetAuthoritativeColor(b.Material, b.Moisture01));
                 _bodyMeshedVoxelCounts[i] = b.MicroVoxelCount;
+                _bodyMeshedGenerations[i] = b.BodyGeneration;
+                _bodyMeshedMoistures[i] = b.Moisture01;
             }
 
             var pos = new Vector3(b.Position.X, b.Position.Y, b.Position.Z);
@@ -329,6 +337,8 @@ public partial class DetonateDestructionPresenter : Node3D
         foreach (var n in _bodyMeshes) n.QueueFree();
         _bodyMeshes.Clear();
         _bodyMeshedVoxelCounts.Clear();
+        _bodyMeshedGenerations.Clear();
+        _bodyMeshedMoistures.Clear();
 
         for (int i = 0; i < bodies.Length; i++)
         {
@@ -343,6 +353,8 @@ public partial class DetonateDestructionPresenter : Node3D
             AddChild(mi);
             _bodyMeshes.Add(mi);
             _bodyMeshedVoxelCounts.Add(b.MicroVoxelCount);
+            _bodyMeshedGenerations.Add(b.BodyGeneration);
+            _bodyMeshedMoistures.Add(b.Moisture01);
         }
         _syncedBodyCount = bodies.Length;
     }
@@ -470,23 +482,27 @@ public partial class DetonateDestructionPresenter : Node3D
         {
             case StructuralJointType.Hinge:
                 // Iron hinge barrel + 2 strap leaves built from discrete micro-facets
-                EmitMicroCube(st, new Vector3(0f, 0f, 0.04f), new Vector3(0.06f, 0.16f, 0.06f), new Color(0.20f, 0.22f, 0.25f));
-                EmitMicroCube(st, new Vector3(-0.08f, 0f, 0.02f), new Vector3(0.14f, 0.08f, 0.03f), new Color(0.28f, 0.30f, 0.34f));
-                EmitMicroCube(st, new Vector3(0.08f, 0f, 0.02f), new Vector3(0.14f, 0.08f, 0.03f), new Color(0.28f, 0.30f, 0.34f));
+                Color ironCol = GetAuthoritativeColor(MaterialId.MetalIron, 0f);
+                EmitMicroCube(st, new Vector3(0f, 0f, 0.04f), new Vector3(0.06f, 0.16f, 0.06f), ironCol.Darkened(0.18f));
+                EmitMicroCube(st, new Vector3(-0.08f, 0f, 0.02f), new Vector3(0.14f, 0.08f, 0.03f), ironCol);
+                EmitMicroCube(st, new Vector3(0.08f, 0f, 0.02f), new Vector3(0.14f, 0.08f, 0.03f), ironCol);
                 break;
             case StructuralJointType.Nail:
                 // Forged iron nail head + shank
-                EmitMicroCube(st, new Vector3(0f, 0.03f, 0f), new Vector3(0.05f, 0.025f, 0.05f), new Color(0.32f, 0.34f, 0.38f));
-                EmitMicroCube(st, new Vector3(0f, -0.02f, 0f), new Vector3(0.02f, 0.08f, 0.02f), new Color(0.24f, 0.26f, 0.30f));
+                Color nailCol = GetAuthoritativeColor(MaterialId.MetalPigIron, 0f);
+                EmitMicroCube(st, new Vector3(0f, 0.03f, 0f), new Vector3(0.05f, 0.025f, 0.05f), nailCol.Lightened(0.08f));
+                EmitMicroCube(st, new Vector3(0f, -0.02f, 0f), new Vector3(0.02f, 0.08f, 0.02f), nailCol.Darkened(0.10f));
                 break;
             case StructuralJointType.SteelBolt:
                 // Hexagonal-profile steel bolt flange + nut
-                EmitMicroCube(st, new Vector3(0f, 0.03f, 0f), new Vector3(0.09f, 0.04f, 0.09f), new Color(0.42f, 0.46f, 0.52f));
-                EmitMicroCube(st, new Vector3(0f, -0.03f, 0f), new Vector3(0.07f, 0.06f, 0.07f), new Color(0.30f, 0.34f, 0.40f));
+                Color steelCol = GetAuthoritativeColor(MaterialId.MetalSteel, 0f);
+                EmitMicroCube(st, new Vector3(0f, 0.03f, 0f), new Vector3(0.09f, 0.04f, 0.09f), steelCol.Lightened(0.06f));
+                EmitMicroCube(st, new Vector3(0f, -0.03f, 0f), new Vector3(0.07f, 0.06f, 0.07f), steelCol.Darkened(0.16f));
                 break;
             default:
                 // Mortise-tenon timber dowel peg
-                EmitMicroCube(st, Vector3.Zero, new Vector3(0.12f, 0.10f, 0.12f), new Color(0.36f, 0.24f, 0.14f));
+                Color timberCol = GetAuthoritativeColor(MaterialId.WoodOak, 0f);
+                EmitMicroCube(st, Vector3.Zero, new Vector3(0.12f, 0.10f, 0.12f), timberCol.Darkened(0.12f));
                 break;
         }
         return st.Commit();

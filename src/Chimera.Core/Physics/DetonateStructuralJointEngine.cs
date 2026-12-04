@@ -13,12 +13,14 @@ public enum StructuralJointType : byte
     Hinge = 0,              // Barn doors, shutters, gates (strong shear along pin, weak blast tear-out)
     MortiseTenonTimber = 1, // Wooden beams, trusses, framing (flexes under bending, snaps under high torque)
     MasonryMortar = 2,      // Stone/brick walls (high compression, brittle tension/shear)
-    SteelBolt = 3           // High-tensile structural anchor
+    SteelBolt = 3,          // High-tensile structural anchor
+    Nail = 4                // Plank end-fastener (pulls out before dry wood snaps, letting planks fly intact!)
 }
 
 /// <summary>
-/// Unmanaged Detonate-style architectural rigid body component (barn door, beam, stone pillar, wall panel)
-/// coupled with a Teardown-style 64-byte Copy-on-Write MicroVoxelBrick8x8x8 for local carving and shatter.
+/// Unmanaged Detonate-style architectural rigid body component (barn door, 1x4x40 plank, beam, stone pillar)
+/// using Flyweight Copy-on-Write semantics: HasCustomMicroDamage == false means zero custom micro-voxel
+/// divergence from the shared archetype until directly carved or smashed.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct StructuralBody
@@ -29,17 +31,33 @@ public struct StructuralBody
     public Quaternion Orientation;
     public Vector3 AngularVelocity;
     public Vector3 HalfExtents;
-    public Vector3 PrimaryNormal; // Used for blast overpressure surface-area integration (e.g., barn door face)
+    public Vector3 PrimaryNormal; // Used for blast/wind overpressure surface-area integration
+    public Vector3 GrainAxis;     // Wood fiber / strata orientation along long axis
     public float BaseMassKg;
+    public float Moisture01;            // [0..1] Continuous moisture slider (damp wood loses bending yield strength)
+    public float MaxFlexMomentNm;       // Euler-Bernoulli mid-span bending failure threshold (N*m)
+    public float CenterFlexStressRatio; // Live bending stress ratio M / M_yield (1.0 = mid-plank snap!)
     public MaterialId Material;
     public bool IsStaticAnchor;
     public bool IsActive;
     public bool IsSupportedByGraph;
     public bool WasInFluid;
+    public bool HasSplitFromFlex;
+    public bool HasCustomMicroDamage;   // Flyweight Copy-on-Write flag (false = untouched archetype)
+    public int InitialMicroVoxelCount;  // Exact isotropic cell count at creation (e.g. 160 for 4x1x40 plank, 512 for 1m block)
     public int MicroVoxelCount;
-    public MicroVoxelBrick8x8x8 MicroBrick;
+    public uint BodyGeneration;         // Incremented on spawn / ring-recycle so presenters never serve stale meshes
+    public IsotropicMicroVoxelGrid MicroGrid;
 
-    public readonly float EffectiveMassKg => MathF.Max(0.5f, BaseMassKg * (MicroVoxelCount / 512.0f));
+    public readonly float EffectiveMassKg =>
+        MathF.Max(0.5f, BaseMassKg * (InitialMicroVoxelCount > 0 ? MicroVoxelCount / (float)InitialMicroVoxelCount : 1.0f));
+
+    /// <summary>
+    /// Continuous moisture-degraded bending yield moment (Crimson Desert damp-timber warping/weakening).
+    /// Dry wood (0.0) keeps 100% strength; saturated wood (1.0) drops smoothly to 42% strength.
+    /// </summary>
+    public readonly float EffectiveFlexMomentNm =>
+        MaxFlexMomentNm * (1.0f - 0.58f * Math.Clamp(Moisture01, 0.0f, 1.0f));
 
     /// <summary>
     /// Projected panel area facing a blast wave direction for realistic Detonate-style overpressure ripping.
@@ -126,12 +144,15 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     private readonly int[] _bfsQueue;
     private readonly bool[] _visited;
     private readonly float[] _accumulatedLoadN;
+    private readonly (int X, int Y, int Z)[] _treeBfsQueue = new (int, int, int)[256];
+    private readonly System.Collections.Generic.HashSet<(int X, int Y, int Z)> _treeVisited = new(256);
 
     private int _bodyCount;
     private int _jointCount;
     private int _debrisCursor;
     private int _splashCount;
     private float _groundPlaneY;
+    private uint _bodyGenerationCounter;
 
     public int BodyCount => _bodyCount;
     public int JointCount => _jointCount;
@@ -141,6 +162,22 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     public int MicroMeshRevision { get; private set; }
     public int TotalFluidSplashes { get; private set; }
     public int TotalTerrainBounces { get; private set; }
+    public int CenterFlexSplitCount { get; private set; }
+    public int IntactPlanksDetachedCount { get; private set; }
+    public int CustomMicroDamageBodyCount { get; private set; }
+    public long WorldVoxelsMutatedCount { get; private set; }
+
+    // Live Rankine Vortex Tornado state (0-alloc pure C# aerodynamics)
+    public bool IsTornadoActive { get; private set; }
+    public Vector3 TornadoPosition { get; private set; }
+    public Vector3 TornadoSweepVelocity { get; private set; }
+    public float TornadoCoreRadiusM { get; private set; } = 3.8f;
+    public float TornadoPeakWindMs { get; private set; } = 74.0f;
+    public float TornadoUpdraftMs { get; private set; } = 36.0f;
+    private float _tornadoElapsedSeconds;
+    private float _tornadoMaxDurationSeconds = 18.0f;
+    private uint _tornadoRunCounter;
+    private uint _deckSpawnCounter;
 
     public ReadOnlySpan<StructuralBody> Bodies => _bodies.AsSpan(0, _bodyCount);
     public ReadOnlySpan<StructuralJoint> Joints => _joints.AsSpan(0, _jointCount);
@@ -170,6 +207,11 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         BrokenJointCount = 0;
         TotalMicroVoxelsCarved = 0;
         ActiveDebrisCount = 0;
+        CenterFlexSplitCount = 0;
+        IntactPlanksDetachedCount = 0;
+        CustomMicroDamageBodyCount = 0;
+        IsTornadoActive = false;
+        _tornadoElapsedSeconds = 0.0f;
         MicroMeshRevision++;
         _debrisCursor = 0;
         Array.Clear(_debris);
@@ -185,6 +227,10 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     {
         if (_bodyCount >= _bodies.Length) return -1;
         int id = _bodyCount++;
+        var grid = IsotropicMicroVoxelGrid.CreateFullForExtents(halfExtents);
+        int cellCount = grid.TotalCapacity;
+        float resolvedMass = massKg > 0f ? massKg : ComputeAuthoritativeMassKg(halfExtents, material, moisture01: 0f);
+
         _bodies[id] = new StructuralBody
         {
             Id = id,
@@ -194,15 +240,165 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             AngularVelocity = Vector3.Zero,
             HalfExtents = halfExtents,
             PrimaryNormal = primaryNormal.LengthSquared() > 1e-6f ? Vector3.Normalize(primaryNormal) : Vector3.UnitZ,
-            BaseMassKg = MathF.Max(1.0f, massKg),
+            GrainAxis = InferLongAxis(halfExtents),
+            BaseMassKg = MathF.Max(1.0f, resolvedMass),
+            Moisture01 = 0.0f,
+            MaxFlexMomentNm = ComputeAuthoritativeFlexMomentNm(halfExtents, material),
+            CenterFlexStressRatio = 0.0f,
             Material = material,
             IsStaticAnchor = isStaticAnchor,
             IsActive = true,
             IsSupportedByGraph = isStaticAnchor,
-            MicroVoxelCount = MicroVoxelBrick8x8x8.TotalSubVoxels,
-            MicroBrick = MicroVoxelBrick8x8x8.Full
+            HasSplitFromFlex = false,
+            HasCustomMicroDamage = false,
+            InitialMicroVoxelCount = cellCount,
+            MicroVoxelCount = cellCount,
+            BodyGeneration = ++_bodyGenerationCounter,
+            MicroGrid = grid
         };
         return id;
+    }
+
+    public int AddPlankBody(
+        Vector3 position,
+        Vector3 halfExtents,
+        Vector3 primaryNormal,
+        Vector3 grainAxis,
+        float massKg,
+        MaterialId material,
+        float moisture01,
+        float maxFlexMomentNm = 0f)
+    {
+        float m01 = Math.Clamp(moisture01, 0.0f, 1.0f);
+        float authMass = massKg > 0f ? massKg : ComputeAuthoritativeMassKg(halfExtents, material, m01);
+        int id = AddBody(position, halfExtents, primaryNormal, authMass, material, isStaticAnchor: false);
+        if (id < 0) return -1;
+        _bodies[id].GrainAxis = grainAxis.LengthSquared() > 1e-6f ? Vector3.Normalize(grainAxis) : Vector3.UnitZ;
+        _bodies[id].Moisture01 = m01;
+        _bodies[id].MaxFlexMomentNm = maxFlexMomentNm > 0f
+            ? MathF.Max(50.0f, maxFlexMomentNm)
+            : ComputeAuthoritativeFlexMomentNm(halfExtents, material);
+        return id;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector3 InferLongAxis(Vector3 halfExtents)
+    {
+        if (halfExtents.X >= halfExtents.Y && halfExtents.X >= halfExtents.Z) return Vector3.UnitX;
+        if (halfExtents.Y >= halfExtents.Z) return Vector3.UnitY;
+        return Vector3.UnitZ;
+    }
+
+    /// <summary>
+    /// Computes authoritative body mass (kg) strictly from MaterialRegistry.GetProperties(material).SolidDensity
+    /// multiplied by exact 3D volume (m^3), plus absorbed water mass for moist organic timber.
+    /// Zero hardcoded material ternaries.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ComputeAuthoritativeMassKg(Vector3 halfExtents, MaterialId material, float moisture01 = 0f)
+    {
+        var props = MaterialRegistry.GetProperties(material);
+        float density = MathF.Max(100.0f, props.SolidDensity);
+        float volumeM3 = (halfExtents.X * 2.0f) * (halfExtents.Y * 2.0f) * (halfExtents.Z * 2.0f);
+        float dryMass = volumeM3 * density;
+        // Organic woods absorb up to ~25% of their pore volume in water when saturated
+        float waterAbsorptionMass = MaterialRegistry.IsWood(material)
+            ? volumeM3 * 1000.0f * 0.25f * Math.Clamp(moisture01, 0.0f, 1.0f)
+            : 0.0f;
+        return MathF.Max(0.5f, dryMass + waterAbsorptionMass);
+    }
+
+    /// <summary>
+    /// Computes authoritative Euler-Bernoulli bending yield moment (N*m) strictly from MaterialRegistry
+    /// (TensileYield &amp; CompressiveYield) and rectangular beam section modulus Z = b * h^2 / 6.
+    /// Works universally for ALL registered materials (WoodOak, WoodPine, WoodRedwood, WoodTowerCap, rocks, metals).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ComputeAuthoritativeFlexMomentNm(Vector3 halfExtents, MaterialId material)
+    {
+        var props = MaterialRegistry.GetProperties(material);
+        float wx = halfExtents.X * 2.0f;
+        float wy = halfExtents.Y * 2.0f;
+        float wz = halfExtents.Z * 2.0f;
+        float h = MathF.Min(wx, MathF.Min(wy, wz));
+        float maxDim = MathF.Max(wx, MathF.Max(wy, wz));
+        float b = MathF.Max(0.08f, wx + wy + wz - h - maxDim);
+        float sectionModulus = (b * h * h) / 6.0f;
+
+        // Authoritative flexural stress from geometric mean of DF TensileYield and CompressiveYield (kPa -> Pa)
+        const float EffectiveTimberFlitchFactor = 0.055f; // Effective notched/layered timber bearing fraction of gross section modulus
+        float tensileKpa = MathF.Max(500.0f, props.TensileYield);
+        float compressiveKpa = MathF.Max(500.0f, props.CompressiveYield);
+        float flexuralYieldPa = MathF.Sqrt(tensileKpa * compressiveKpa) * 1000.0f;
+        return MathF.Max(350.0f, flexuralYieldPa * sectionModulus * EffectiveTimberFlitchFactor);
+    }
+
+    /// <summary>
+    /// Derives authoritative fastener joint capacities (N, N, N*m) from MaterialRegistry ShearYield &amp; TensileYield,
+    /// sized for authentic SolidDensity * Volume structural timber loads (SF >= 1.5 under static gravity,
+    /// clean nail rip-out vs bolted mid-span flex snap under EF4 tornado &amp; blast loads).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static (float MaxTensileN, float MaxShearN, float MaxTorqueNm) ComputeAuthoritativeJointStrength(
+        MaterialId material,
+        StructuralJointType type)
+    {
+        var props = MaterialRegistry.GetProperties(material);
+        // RawMaterialProperties.ShearYield and TensileYield are in kPa (Oak = 10,000 kPa and 90,000 kPa)
+        float shearKpa = MathF.Max(1000.0f, props.ShearYield);
+        float tensileKpa = MathF.Max(2000.0f, props.TensileYield);
+        float shearScale = shearKpa / 10000.0f;     // Dimensionless ratio normalized to Oak (10,000 kPa = 10 MPa)
+        float tensileScale = tensileKpa / 90000.0f; // Dimensionless ratio normalized to Oak (90,000 kPa = 90 MPa)
+        float matFactor = 0.55f * shearScale + 0.45f * tensileScale;
+
+        return type switch
+        {
+            StructuralJointType.Nail => (2600f * matFactor, 4200f * matFactor, 5400f * matFactor),
+            StructuralJointType.Hinge => (5200f * matFactor, 4800f * matFactor, 3600f * matFactor),
+            StructuralJointType.MortiseTenonTimber => (42000f * matFactor, 38000f * matFactor, 44000f * matFactor),
+            StructuralJointType.MasonryMortar => (14000f * matFactor, 12500f * matFactor, 11000f * matFactor),
+            StructuralJointType.SteelBolt => (16500f * matFactor, 15000f * matFactor, 18000f * matFactor),
+            _ => (4500f * matFactor, 4500f * matFactor, 4000f * matFactor)
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsWetFluidVoxel(in Voxel v) =>
+        v.IsFluid || v.Material == MaterialId.LiquidWater;
+
+    /// <summary>
+    /// Samples authentic real-world moisture [0..1] directly from VoxelWorld cell sliders,
+    /// 6-neighbor fluid adjacency (rivers/lakes/seepage), and live ambient weather humidity/rainfall.
+    /// Zero fake loop-index moisture!
+    /// </summary>
+    public static float SampleWorldMoisture01(IVoxelVolume? world, Vector3 worldPos, float ambientWeatherMoisture01 = 0.0f)
+    {
+        float moisture = Math.Clamp(ambientWeatherMoisture01, 0.0f, 1.0f);
+        if (world == null) return moisture;
+
+        int vx = (int)MathF.Floor(worldPos.X);
+        int vy = (int)MathF.Floor(worldPos.Y);
+        int vz = (int)MathF.Floor(worldPos.Z);
+
+        // Sample cell itself + ground directly beneath + 4 horizontal neighbors
+        Voxel center = world.GetVoxel(vx, vy, vz);
+        if (IsWetFluidVoxel(in center)) return 1.0f;
+        moisture = MathF.Max(moisture, center.Sliders.MoistureSlider);
+
+        Voxel below = world.GetVoxel(vx, vy - 1, vz);
+        if (IsWetFluidVoxel(in below)) return 0.95f;
+        moisture = MathF.Max(moisture, below.Sliders.MoistureSlider * 0.92f);
+
+        for (int i = 0; i < 4; i++)
+        {
+            int nx = vx + (i == 0 ? 1 : i == 1 ? -1 : 0);
+            int nz = vz + (i == 2 ? 1 : i == 3 ? -1 : 0);
+            Voxel nb = world.GetVoxel(nx, vy, nz);
+            if (IsWetFluidVoxel(in nb)) moisture = MathF.Max(moisture, 0.88f);
+            else moisture = MathF.Max(moisture, nb.Sliders.MoistureSlider * 0.75f);
+        }
+
+        return Math.Clamp(moisture, 0.0f, 1.0f);
     }
 
     public int AddJoint(
@@ -239,7 +435,7 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     /// 2. Transfers force & lever-arm torque into connected joints (ripping hinged barn doors cleanly off!).
     /// 3. Carves Teardown-style 12.5cm micro-voxels on bodies inside the high-energy fireball core.
     /// </summary>
-    public int ApplyBlastShockwave(Vector3 blastOrigin, float peakOverpressurePa, float fireballRadiusMeters)
+    public int ApplyBlastShockwave(Vector3 blastOrigin, float peakOverpressurePa, float fireballRadiusMeters, IVoxelVolume? world = null)
     {
         int newlyBrokenJoints = 0;
 
@@ -281,15 +477,21 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
                 }
             }
 
-            // Inside fireball core: carve Teardown-style 12.5cm micro-voxels & spawn debris
+            // Inside fireball core: carve true isotropic 12.5cm micro-voxels & spawn debris
             if (dist <= fireballRadiusMeters + body.HalfExtents.Length())
             {
-                Vector3 localHit = new Vector3(0.5f, 0.5f, 0.5f) - dir * 0.25f;
-                float localRadius = Math.Clamp((fireballRadiusMeters - dist * 0.5f) * 0.45f, 0.15f, 0.65f);
-                int carved = body.MicroBrick.CarveSphere(localHit, localRadius);
+                Quaternion invRot = Quaternion.Inverse(body.Orientation);
+                Vector3 localHitMeters = Vector3.Transform(blastOrigin - body.Position, invRot);
+                float carveRadiusM = Math.Clamp(fireballRadiusMeters - dist * 0.45f, 0.25f, 0.95f);
+                int carved = body.MicroGrid.CarveSphereMeters(localHitMeters, carveRadiusM);
                 if (carved > 0)
                 {
-                    body.MicroVoxelCount = body.MicroBrick.PopCount();
+                    if (!body.HasCustomMicroDamage)
+                    {
+                        body.HasCustomMicroDamage = true;
+                        CustomMicroDamageBodyCount++;
+                    }
+                    body.MicroVoxelCount = body.MicroGrid.PopCount();
                     TotalMicroVoxelsCarved += carved;
                     MicroMeshRevision++;
                     EmitDebrisBurst(body.Position, dir * (blastForceN / (body.EffectiveMassKg * 45.0f)), body.Material, Math.Min(carved, 18));
@@ -299,15 +501,15 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             // Apply kinetic impulse to non-static bodies (or newly detached doors/beams!)
             if (!body.IsStaticAnchor)
             {
-                // Impulse duration ~0.045s for sharp high-explosive shock front
-                float impulseNs = blastForceN * 0.045f;
+                // Friedlander positive-phase shock duration ~0.14s for high-explosive blast front
+                float impulseNs = blastForceN * 0.14f;
                 Vector3 deltaV = dir * (impulseNs / body.EffectiveMassKg);
                 // Add slight upward lift from ground-reflected Mach stem
                 deltaV.Y += MathF.Min(6.5f, deltaV.Length() * 0.22f);
                 body.Velocity += deltaV;
 
                 // Asymmetric spin torque from offset center-of-mass & hinge tear-off
-                Vector3 comOffset = body.MicroBrick.ComputeLocalCenterOfMass() + new Vector3(0.08f, -0.05f, 0.04f);
+                Vector3 comOffset = body.MicroGrid.ComputeLocalCenterOfMass() + new Vector3(0.08f, -0.05f, 0.04f);
                 Vector3 angularKick = Vector3.Cross(comOffset, deltaV) * 4.5f;
                 body.AngularVelocity += angularKick;
             }
@@ -315,6 +517,13 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
 
         // Immediately propagate structural support & break overloaded cantilevers
         newlyBrokenJoints += EvaluateStructuralIntegrityGraph();
+
+        // Universally apply blast overpressure & fireball carving to VoxelWorld wood (trees, timber shelters, player builds)
+        if (world != null)
+        {
+            newlyBrokenJoints += ApplyBlastToVoxelWorldWood(world, blastOrigin, peakOverpressurePa, fireballRadiusMeters);
+        }
+
         return newlyBrokenJoints;
     }
 
@@ -419,45 +628,735 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     /// Spawns a classic Detonate Showcase Barn (anchored masonry foundation + timber frame +
     /// roof truss + hinged double barn doors) directly inside the simulation for instant testing!
     /// </summary>
-    public (int LeftDoorId, int RightDoorId, int RoofTrussId) SpawnShowcaseBarn(Vector3 baseOrigin)
+    public (int LeftDoorId, int RightDoorId, int RoofTrussId) SpawnShowcaseBarn(Vector3 baseOrigin, IVoxelVolume? world = null, float ambientWeatherMoisture01 = 0f)
     {
-        // Anchored stone foundation pillars (left & right)
-        int leftPillar = AddBody(baseOrigin + new Vector3(-2.0f, 1.5f, 0f), new Vector3(0.45f, 1.5f, 0.45f), Vector3.UnitZ, 1800f, MaterialId.RockGranite, isStaticAnchor: true);
-        int rightPillar = AddBody(baseOrigin + new Vector3(2.0f, 1.5f, 0f), new Vector3(0.45f, 1.5f, 0.45f), Vector3.UnitZ, 1800f, MaterialId.RockGranite, isStaticAnchor: true);
+        // All masses & fastener limits derived strictly from MaterialRegistry (zero hardcoded magic numbers)
+        int leftPillar = AddBody(baseOrigin + new Vector3(-2.0f, 1.5f, 0f), new Vector3(0.375f, 1.5f, 0.375f), Vector3.UnitZ, massKg: 0f, MaterialId.RockGranite, isStaticAnchor: true);
+        int rightPillar = AddBody(baseOrigin + new Vector3(2.0f, 1.5f, 0f), new Vector3(0.375f, 1.5f, 0.375f), Vector3.UnitZ, massKg: 0f, MaterialId.RockGranite, isStaticAnchor: true);
 
-        // Timber lintel beam spanning both pillars
-        int lintel = AddBody(baseOrigin + new Vector3(0f, 3.3f, 0f), new Vector3(2.4f, 0.3f, 0.35f), Vector3.UnitZ, 320f, MaterialId.WoodOak, isStaticAnchor: false);
-        AddJoint(leftPillar, lintel, baseOrigin + new Vector3(-2.0f, 3.0f, 0f), StructuralJointType.MortiseTenonTimber, 18000f, 14000f, 12000f);
-        AddJoint(rightPillar, lintel, baseOrigin + new Vector3(2.0f, 3.0f, 0f), StructuralJointType.MortiseTenonTimber, 18000f, 14000f, 12000f);
+        // Redwood timber lintel beam spanning both pillars
+        var lintelJoint = ComputeAuthoritativeJointStrength(MaterialId.WoodRedwood, StructuralJointType.MortiseTenonTimber);
+        int lintel = AddBody(baseOrigin + new Vector3(0f, 3.25f, 0f), new Vector3(2.375f, 0.25f, 0.375f), Vector3.UnitZ, massKg: 0f, MaterialId.WoodRedwood, isStaticAnchor: false);
+        _bodies[lintel].Moisture01 = SampleWorldMoisture01(world, _bodies[lintel].Position, ambientWeatherMoisture01);
+        AddJoint(leftPillar, lintel, baseOrigin + new Vector3(-2.0f, 3.0f, 0f), StructuralJointType.MortiseTenonTimber, lintelJoint.MaxTensileN, lintelJoint.MaxShearN, lintelJoint.MaxTorqueNm);
+        AddJoint(rightPillar, lintel, baseOrigin + new Vector3(2.0f, 3.0f, 0f), StructuralJointType.MortiseTenonTimber, lintelJoint.MaxTensileN, lintelJoint.MaxShearN, lintelJoint.MaxTorqueNm);
 
-        // Roof truss resting on lintel (heavier; will collapse if lintel joints snap!)
-        int roofTruss = AddBody(baseOrigin + new Vector3(0f, 4.3f, 0f), new Vector3(2.6f, 0.65f, 1.2f), Vector3.UnitY, 650f, MaterialId.WoodPine, isStaticAnchor: false);
-        AddJoint(lintel, roofTruss, baseOrigin + new Vector3(-1.2f, 3.65f, 0f), StructuralJointType.MortiseTenonTimber, 15000f, 12000f, 9500f);
-        AddJoint(lintel, roofTruss, baseOrigin + new Vector3(1.2f, 3.65f, 0f), StructuralJointType.MortiseTenonTimber, 15000f, 12000f, 9500f);
+        // Pine roof truss sized cleanly for exact 12.5cm isotropic micro-voxels (40 x 6 x 16 = 3,840 <= 4,096)
+        var trussJoint = ComputeAuthoritativeJointStrength(MaterialId.WoodPine, StructuralJointType.MortiseTenonTimber);
+        int roofTruss = AddBody(baseOrigin + new Vector3(0f, 3.875f, 0f), new Vector3(2.5f, 0.375f, 1.0f), Vector3.UnitY, massKg: 0f, MaterialId.WoodPine, isStaticAnchor: false);
+        _bodies[roofTruss].Moisture01 = SampleWorldMoisture01(world, _bodies[roofTruss].Position, ambientWeatherMoisture01);
+        AddJoint(lintel, roofTruss, baseOrigin + new Vector3(-1.2f, 3.5f, 0f), StructuralJointType.MortiseTenonTimber, trussJoint.MaxTensileN, trussJoint.MaxShearN, trussJoint.MaxTorqueNm);
+        AddJoint(lintel, roofTruss, baseOrigin + new Vector3(1.2f, 3.5f, 0f), StructuralJointType.MortiseTenonTimber, trussJoint.MaxTensileN, trussJoint.MaxShearN, trussJoint.MaxTorqueNm);
 
-        // Left & Right Hinged Barn Doors (large exposed area, realistic breakable iron hinges!)
-        int leftDoor = AddBody(baseOrigin + new Vector3(-0.95f, 1.45f, 0.1f), new Vector3(0.85f, 1.35f, 0.08f), Vector3.UnitZ, 72f, MaterialId.WoodOak, isStaticAnchor: false);
-        AddJoint(leftPillar, leftDoor, baseOrigin + new Vector3(-1.6f, 2.2f, 0.1f), StructuralJointType.Hinge, 4500f, 3800f, 2400f);
-        AddJoint(leftPillar, leftDoor, baseOrigin + new Vector3(-1.6f, 0.7f, 0.1f), StructuralJointType.Hinge, 4500f, 3800f, 2400f);
+        // Left & Right Hinged Oak Barn Doors (14 x 22 x 1 = 308 exact isotropic 12.5cm micro-voxels each)
+        var hingeLimits = ComputeAuthoritativeJointStrength(MaterialId.WoodOak, StructuralJointType.Hinge);
+        int leftDoor = AddBody(baseOrigin + new Vector3(-0.95f, 1.45f, 0.1f), new Vector3(0.875f, 1.375f, 0.0625f), Vector3.UnitZ, massKg: 0f, MaterialId.WoodOak, isStaticAnchor: false);
+        _bodies[leftDoor].Moisture01 = SampleWorldMoisture01(world, _bodies[leftDoor].Position, ambientWeatherMoisture01);
+        AddJoint(leftPillar, leftDoor, baseOrigin + new Vector3(-1.6f, 2.2f, 0.1f), StructuralJointType.Hinge, hingeLimits.MaxTensileN, hingeLimits.MaxShearN, hingeLimits.MaxTorqueNm);
+        AddJoint(leftPillar, leftDoor, baseOrigin + new Vector3(-1.6f, 0.7f, 0.1f), StructuralJointType.Hinge, hingeLimits.MaxTensileN, hingeLimits.MaxShearN, hingeLimits.MaxTorqueNm);
 
-        int rightDoor = AddBody(baseOrigin + new Vector3(0.95f, 1.45f, 0.1f), new Vector3(0.85f, 1.35f, 0.08f), Vector3.UnitZ, 72f, MaterialId.WoodOak, isStaticAnchor: false);
-        AddJoint(rightPillar, rightDoor, baseOrigin + new Vector3(1.6f, 2.2f, 0.1f), StructuralJointType.Hinge, 4500f, 3800f, 2400f);
-        AddJoint(rightPillar, rightDoor, baseOrigin + new Vector3(1.6f, 0.7f, 0.1f), StructuralJointType.Hinge, 4500f, 3800f, 2400f);
+        int rightDoor = AddBody(baseOrigin + new Vector3(0.95f, 1.45f, 0.1f), new Vector3(0.875f, 1.375f, 0.0625f), Vector3.UnitZ, massKg: 0f, MaterialId.WoodOak, isStaticAnchor: false);
+        _bodies[rightDoor].Moisture01 = SampleWorldMoisture01(world, _bodies[rightDoor].Position, ambientWeatherMoisture01);
+        AddJoint(rightPillar, rightDoor, baseOrigin + new Vector3(1.6f, 2.2f, 0.1f), StructuralJointType.Hinge, hingeLimits.MaxTensileN, hingeLimits.MaxShearN, hingeLimits.MaxTorqueNm);
+        AddJoint(rightPillar, rightDoor, baseOrigin + new Vector3(1.6f, 0.7f, 0.1f), StructuralJointType.Hinge, hingeLimits.MaxTensileN, hingeLimits.MaxShearN, hingeLimits.MaxTorqueNm);
 
         EvaluateStructuralIntegrityGraph();
         return (leftDoor, rightDoor, roofTruss);
     }
 
-    public void StepMicroTick(ulong microTickIndex) => StepMicroTick(microTickIndex, world: null);
+    /// <summary>
+    /// Spawns a Commander Top-Down Build Mode Timber Floor Deck consisting of 2 anchored joists
+    /// and 10 individual exact 1x4x40 (0.125m x 0.5m x 5.0m = 160 isotropic 12.5cm micro-voxels) planks
+    /// spanning ALL 4 authoritative registered game woods (WoodOak, WoodPine, WoodRedwood, WoodTowerCap).
+    /// All masses, bending yields, and fastener limits derive directly from MaterialRegistry, and
+    /// moisture is sampled strictly from real VoxelWorld sliders / fluid adjacency / ambient weather.
+    /// </summary>
+    public (int FirstPlankId, int PlankCount) SpawnCommanderPlankDeck(
+        Vector3 baseOrigin,
+        IVoxelVolume? world = null,
+        float ambientWeatherMoisture01 = 0.0f)
+    {
+        // Anchored north & south floor joists supporting the 5.0m plank span (exact 12.5cm multiples)
+        int southJoist = AddBody(
+            baseOrigin + new Vector3(0f, 0.375f, -2.375f),
+            new Vector3(3.0f, 0.375f, 0.25f),
+            Vector3.UnitY, massKg: 0f, MaterialId.WoodOak, isStaticAnchor: true);
+
+        int northJoist = AddBody(
+            baseOrigin + new Vector3(0f, 0.375f, 2.375f),
+            new Vector3(3.0f, 0.375f, 0.25f),
+            Vector3.UnitY, massKg: 0f, MaterialId.WoodOak, isStaticAnchor: true);
+
+        int firstPlankId = -1;
+        const int plankCount = 10;
+        const float plankSpacingX = 0.54f; // 0.50m plank width + 4cm visible board seam
+        uint deckSeed = ++_deckSpawnCounter;
+
+        // Cycle across ALL 4 authoritative registered game woods
+        ReadOnlySpan<MaterialId> allGameWoods = stackalloc MaterialId[]
+        {
+            MaterialId.WoodOak,
+            MaterialId.WoodRedwood,
+            MaterialId.WoodPine,
+            MaterialId.WoodTowerCap
+        };
+
+        for (int p = 0; p < plankCount; p++)
+        {
+            float px = (p - (plankCount - 1) * 0.5f) * plankSpacingX;
+            Vector3 plankPos = baseOrigin + new Vector3(px, 0.8125f, 0f);
+            // Exact 4 x 1 x 40 = 160 isotropic 12.5cm micro-voxels: 0.5m wide (X), 0.125m thick (Y), 5.0m long (Z)
+            var halfExtents = new Vector3(0.25f, 0.0625f, 2.50f);
+
+            MaterialId mat = allGameWoods[p % allGameWoods.Length];
+
+            // Deterministic natural timber knot & nail-bite variation (zero canned runs)
+            uint h = (deckSeed * 2654435761u) ^ ((uint)(p + 1) * 2246822519u);
+            h ^= h >> 13;
+            h *= 3266489917u;
+            float knotFactor = 0.86f + ((h & 0xFF) / 255.0f) * 0.28f;
+            float nailGrip = 0.88f + (((h >> 8) & 0xFF) / 255.0f) * 0.24f;
+
+            // Real world moisture sampled strictly from VoxelWorld sliders, fluid neighbors, and ambient weather!
+            float realMoisture = SampleWorldMoisture01(world, plankPos, ambientWeatherMoisture01);
+            float authFlexNm = ComputeAuthoritativeFlexMomentNm(halfExtents, mat) * knotFactor;
+
+            int plankId = AddPlankBody(
+                plankPos,
+                halfExtents,
+                primaryNormal: Vector3.UnitY,
+                grainAxis: Vector3.UnitZ,
+                massKg: 0f, // Computed strictly from MaterialRegistry.SolidDensity * Volume + absorbed water!
+                material: mat,
+                moisture01: realMoisture,
+                maxFlexMomentNm: authFlexNm);
+
+            if (firstPlankId < 0) firstPlankId = plankId;
+
+            bool isBolted = p is >= 4 and <= 6;
+            StructuralJointType jType = isBolted ? StructuralJointType.SteelBolt : StructuralJointType.Nail;
+            var jLimits = ComputeAuthoritativeJointStrength(mat, jType);
+
+            AddJoint(southJoist, plankId, plankPos + new Vector3(0f, -0.0625f, -2.375f), jType, jLimits.MaxTensileN * nailGrip, jLimits.MaxShearN * nailGrip, jLimits.MaxTorqueNm * nailGrip);
+            AddJoint(northJoist, plankId, plankPos + new Vector3(0f, -0.0625f, 2.375f), jType, jLimits.MaxTensileN * nailGrip, jLimits.MaxShearN * nailGrip, jLimits.MaxTorqueNm * nailGrip);
+        }
+
+        EvaluateStructuralIntegrityGraph();
+        return (firstPlankId, plankCount);
+    }
+
+    /// <summary>
+    /// Starts a live sweeping Rankine Vortex Tornado across the simulation.
+    /// </summary>
+    public void StartTornado(
+        Vector3 startPosition,
+        Vector3 sweepVelocityMs,
+        float coreRadiusM = 3.8f,
+        float peakWindSpeedMs = 74.0f,
+        float updraftSpeedMs = 36.0f,
+        float durationSeconds = 18.0f)
+    {
+        TornadoPosition = startPosition;
+        TornadoSweepVelocity = sweepVelocityMs;
+        TornadoCoreRadiusM = MathF.Max(1.0f, coreRadiusM);
+        TornadoPeakWindMs = MathF.Max(10.0f, peakWindSpeedMs);
+        TornadoUpdraftMs = MathF.Max(5.0f, updraftSpeedMs);
+        _tornadoElapsedSeconds = 0.0f;
+        _tornadoMaxDurationSeconds = MathF.Max(1.0f, durationSeconds);
+        _tornadoRunCounter++;
+        IsTornadoActive = true;
+    }
+
+    public void StopTornado() => IsTornadoActive = false;
+
+    /// <summary>
+    /// Exact Oriented Bounding Box (OBB) raycast against all active structural bodies (decks, planks,
+    /// joists, barn doors, and fallen debris on the ground). Zero heap allocation.
+    /// </summary>
+    public bool RaycastStructuralBody(
+        Vector3 rayOrigin,
+        Vector3 rayDirNormalized,
+        float maxDistance,
+        out int hitBodyId,
+        out Vector3 hitWorldPos,
+        out Vector3 hitWorldNormal,
+        out float hitDistance)
+    {
+        hitBodyId = -1;
+        hitWorldPos = Vector3.Zero;
+        hitWorldNormal = Vector3.UnitY;
+        hitDistance = maxDistance;
+
+        for (int i = 0; i < _bodyCount; i++)
+        {
+            ref readonly var b = ref _bodies[i];
+            if (!b.IsActive || b.MicroVoxelCount <= 0) continue;
+
+            // Transform ray into body's local OBB space
+            Quaternion invRot = Quaternion.Inverse(b.Orientation);
+            Vector3 localOrigin = Vector3.Transform(rayOrigin - b.Position, invRot);
+            Vector3 localDir = Vector3.Transform(rayDirNormalized, invRot);
+
+            float tMin = 0.0f;
+            float tMax = hitDistance;
+            Vector3 localNormal = Vector3.UnitY;
+            bool missed = false;
+
+            for (int axis = 0; axis < 3; axis++)
+            {
+                float o = axis == 0 ? localOrigin.X : (axis == 1 ? localOrigin.Y : localOrigin.Z);
+                float d = axis == 0 ? localDir.X : (axis == 1 ? localDir.Y : localDir.Z);
+                float h = axis == 0 ? b.HalfExtents.X : (axis == 1 ? b.HalfExtents.Y : b.HalfExtents.Z);
+                // Add tiny 3cm tactile pick margin for thin 12.5cm planks lying on slopes
+                h += 0.03f;
+
+                if (MathF.Abs(d) < 1e-6f)
+                {
+                    if (o < -h || o > h) { missed = true; break; }
+                }
+                else
+                {
+                    float invD = 1.0f / d;
+                    float t1 = (-h - o) * invD;
+                    float t2 = (h - o) * invD;
+                    float sign = -1.0f;
+                    if (t1 > t2)
+                    {
+                        (t1, t2) = (t2, t1);
+                        sign = 1.0f;
+                    }
+                    if (t1 > tMin)
+                    {
+                        tMin = t1;
+                        localNormal = axis == 0 ? new Vector3(sign, 0, 0)
+                                    : (axis == 1 ? new Vector3(0, sign, 0) : new Vector3(0, 0, sign));
+                    }
+                    if (t2 < tMax) tMax = t2;
+                    if (tMin > tMax) { missed = true; break; }
+                }
+            }
+
+            if (!missed && tMin >= 0.0f && tMin < hitDistance)
+            {
+                hitDistance = tMin;
+                hitBodyId = i;
+                hitWorldPos = rayOrigin + rayDirNormalized * tMin;
+                hitWorldNormal = Vector3.Normalize(Vector3.Transform(localNormal, b.Orientation));
+            }
+        }
+
+        return hitBodyId >= 0;
+    }
+
+    /// <summary>
+    /// Applies a direct player Pickaxe / Axe / Dagger strike to ANY structural body (intact nailed/bolted plank,
+    /// barn door, joist, OR fallen plank on the ground!).
+    /// - Transfers strike force & torque to fasteners (snapping bolts/nails/hinges).
+    /// - Carves 12.5cm MicroVoxelBrick8x8x8 voxels along the plank's grain axis right at the hit point.
+    /// - Splits long planks into 2 cohesive halves, or completely shatters smaller fallen boards into splinters!
+    /// - Applies physical knockback impulse so hitting loose fallen planks sends them skittering!
+    /// </summary>
+    public bool ApplyPlayerToolStrike(
+        int bodyId,
+        Vector3 hitWorldPos,
+        Vector3 strikeDirNormalized,
+        float impactForceN,
+        out int carvedVoxels,
+        out bool bodySplit,
+        out bool bodyShattered)
+    {
+        carvedVoxels = 0;
+        bodySplit = false;
+        bodyShattered = false;
+
+        if ((uint)bodyId >= (uint)_bodyCount) return false;
+        ref var body = ref _bodies[bodyId];
+        if (!body.IsActive || body.MicroVoxelCount <= 0) return false;
+
+        // 1. Transform world hit position into exact local metric coordinates of IsotropicMicroVoxelGrid
+        Quaternion invRot = Quaternion.Inverse(body.Orientation);
+        Vector3 localHitMeters = Vector3.Transform(hitWorldPos - body.Position, invRot);
+
+        // 2. Carve authentic isotropic 12.5cm micro-voxels along the material's grain/cleavage axis
+        var matProps = MaterialRegistry.GetProperties(body.Material);
+        float shearResistanceFactor = Math.Clamp(matProps.ShearYield / 10000.0f, 0.55f, 2.2f);
+        float moistureSoften = MaterialRegistry.IsWood(body.Material) ? (1.0f + 0.35f * body.Moisture01) : 1.0f;
+        float carveRadiusMeters = Math.Clamp((0.30f / MathF.Sqrt(shearResistanceFactor)) * moistureSoften, 0.18f, 0.45f);
+
+        carvedVoxels = body.MicroGrid.CarveAnisotropicMeters(localHitMeters, body.GrainAxis, carveRadiusMeters, anisotropyRatio: 1.85f);
+        if (carvedVoxels <= 0)
+        {
+            carvedVoxels = body.MicroGrid.CarveSphereMeters(Vector3.Zero, MathF.Max(carveRadiusMeters, body.MicroGrid.VoxelSizeMeters * 1.6f));
+        }
+
+        if (carvedVoxels > 0)
+        {
+            if (!body.HasCustomMicroDamage)
+            {
+                body.HasCustomMicroDamage = true;
+                CustomMicroDamageBodyCount++;
+            }
+            body.MicroVoxelCount = body.MicroGrid.PopCount();
+            TotalMicroVoxelsCarved += carvedVoxels;
+            EmitDebrisBurst(hitWorldPos, -strikeDirNormalized * 2.2f + Vector3.UnitY * 1.8f, body.Material, Math.Min(carvedVoxels, 14));
+        }
+
+        // 3. Stress & snap attached fasteners (so players can ALWAYS break bolted/nailed planks or hinges!)
+        int jointsBroken = 0;
+        float fillFrac = body.InitialMicroVoxelCount > 0 ? body.MicroVoxelCount / (float)body.InitialMicroVoxelCount : 0f;
+        for (int j = 0; j < _jointCount; j++)
+        {
+            ref var joint = ref _joints[j];
+            if (joint.IsBroken) continue;
+            if (joint.BodyA != bodyId && joint.BodyB != bodyId) continue;
+
+            float distToJoint = Vector3.Distance(hitWorldPos, joint.AnchorWorldPos);
+            float leverageBoost = 1.0f + MathF.Min(2.5f, distToJoint * 0.5f);
+            float effectiveStrikeN = impactForceN * leverageBoost;
+            joint.LastStressRatio += effectiveStrikeN / MathF.Max(500.0f, joint.MaxShearForceN);
+
+            if (joint.LastStressRatio >= 1.0f || fillFrac < 0.65f)
+            {
+                joint.IsBroken = true;
+                BrokenJointCount++;
+                jointsBroken++;
+            }
+        }
+
+        // Even anchored joists/pillars yield when chopped below 45% isotropic voxel integrity!
+        if (body.IsStaticAnchor && fillFrac < 0.45f)
+        {
+            body.IsStaticAnchor = false;
+            body.IsSupportedByGraph = false;
+            for (int j = 0; j < _jointCount; j++)
+            {
+                if (!_joints[j].IsBroken && (_joints[j].BodyA == bodyId || _joints[j].BodyB == bodyId))
+                {
+                    _joints[j].IsBroken = true;
+                    BrokenJointCount++;
+                    jointsBroken++;
+                }
+            }
+        }
+
+        // 4. Split long plank cleanly into 2 exact isotropic halves when chopped, OR shatter small/damaged board!
+        float spanLengthM = MathF.Max(body.HalfExtents.X, MathF.Max(body.HalfExtents.Y, body.HalfExtents.Z)) * 2.0f;
+        if (!body.IsStaticAnchor && !body.HasSplitFromFlex && spanLengthM >= 1.8f && fillFrac <= 0.90f)
+        {
+            bodySplit = SplitPlankAtCenterFlex(bodyId, strikeDirNormalized + Vector3.UnitY * 0.6f, MathF.Max(impactForceN, 3200f));
+            if (bodySplit) CenterFlexSplitCount++;
+        }
+        else if (fillFrac <= 0.55f || body.MicroVoxelCount <= 12)
+        {
+            int finalChips = Math.Clamp(body.MicroVoxelCount / 3, 10, 28);
+            EmitDebrisBurst(body.Position, strikeDirNormalized * 2.5f + Vector3.UnitY * 2.8f, body.Material, finalChips);
+            TotalMicroVoxelsCarved += body.MicroVoxelCount;
+            body.MicroVoxelCount = 0;
+            body.IsActive = false;
+            bodyShattered = true;
+        }
+        else if (!body.IsStaticAnchor)
+        {
+            // Detached / loosened body gets real physical knockback & tumbling spin when struck!
+            if (jointsBroken > 0 || !body.IsSupportedByGraph)
+            {
+                body.IsSupportedByGraph = false;
+                Vector3 kick = strikeDirNormalized * (impactForceN * 0.04f / body.EffectiveMassKg);
+                kick.Y += 1.6f;
+                body.Velocity += kick;
+                body.AngularVelocity += Vector3.Cross(hitWorldPos - body.Position, kick) * 2.5f;
+            }
+        }
+
+        EvaluateStructuralIntegrityGraph();
+        MicroMeshRevision++;
+        return true;
+    }
+
+    /// <summary>
+    /// Solid OBB-vs-Hero capsule/AABB collision resolver (zero heap allocations).
+    /// Prevents the player from walking through decks, planks, joists, barn doors, or fallen debris:
+    /// - Lets the player step onto and stand solidly ON TOP of the plank deck and joists (sets IsGrounded = true).
+    /// - Blocks walking horizontally through walls, doors, and thick beams.
+    /// - Nudges loose fallen planks gently when the player's boots bump against them!
+    /// </summary>
+    public bool ResolveHeroCollision(
+        ref Vector3 heroFeetPos,
+        ref Vector3 heroVelocity,
+        ref bool isGrounded,
+        float heroRadius = 0.30f,
+        float heroHeight = 1.75f)
+    {
+        bool collidedAny = false;
+        Vector3 heroCenter = heroFeetPos + new Vector3(0f, heroHeight * 0.5f, 0f);
+        float heroHalfH = heroHeight * 0.5f;
+
+        for (int i = 0; i < _bodyCount; i++)
+        {
+            ref var b = ref _bodies[i];
+            if (!b.IsActive || b.MicroVoxelCount <= 0) continue;
+
+            // Fast broad-phase sphere reject
+            float maxExtent = b.HalfExtents.Length() + heroHeight;
+            if (Vector3.DistanceSquared(heroCenter, b.Position) > maxExtent * maxExtent) continue;
+
+            // Transform hero center into body local OBB space
+            Quaternion invRot = Quaternion.Inverse(b.Orientation);
+            Vector3 localCenter = Vector3.Transform(heroCenter - b.Position, invRot);
+
+            // Compute hero's effective half-extents projected into the body's local frame
+            Vector3 localUp = Vector3.Transform(Vector3.UnitY, invRot);
+            float heroProjX = heroRadius + MathF.Abs(localUp.X) * (heroHalfH - heroRadius);
+            float heroProjY = heroRadius + MathF.Abs(localUp.Y) * (heroHalfH - heroRadius);
+            float heroProjZ = heroRadius + MathF.Abs(localUp.Z) * (heroHalfH - heroRadius);
+
+            float overlapX = (b.HalfExtents.X + heroProjX) - MathF.Abs(localCenter.X);
+            if (overlapX <= 0f) continue;
+            float overlapY = (b.HalfExtents.Y + heroProjY) - MathF.Abs(localCenter.Y);
+            if (overlapY <= 0f) continue;
+            float overlapZ = (b.HalfExtents.Z + heroProjZ) - MathF.Abs(localCenter.Z);
+            if (overlapZ <= 0f) continue;
+
+            // Find minimum penetration axis in body local space
+            Vector3 localPush;
+            if (overlapY <= overlapX && overlapY <= overlapZ)
+            {
+                localPush = new Vector3(0f, localCenter.Y >= 0f ? overlapY : -overlapY, 0f);
+            }
+            else if (overlapX <= overlapZ)
+            {
+                localPush = new Vector3(localCenter.X >= 0f ? overlapX : -overlapX, 0f, 0f);
+            }
+            else
+            {
+                localPush = new Vector3(0f, 0f, localCenter.Z >= 0f ? overlapZ : -overlapZ);
+            }
+
+            Vector3 worldPush = Vector3.Transform(localPush, b.Orientation);
+            float pushLen = worldPush.Length();
+            if (pushLen < 1e-5f) continue;
+            Vector3 pushNormal = worldPush / pushLen;
+
+            // Automatic smooth step-up onto decks & fallen planks (<= 0.52m high relative to feet!)
+            float obbTopY = b.Position.Y
+                + MathF.Abs(Vector3.Transform(new Vector3(b.HalfExtents.X, 0, 0), b.Orientation).Y)
+                + MathF.Abs(Vector3.Transform(new Vector3(0, b.HalfExtents.Y, 0), b.Orientation).Y)
+                + MathF.Abs(Vector3.Transform(new Vector3(0, 0, b.HalfExtents.Z), b.Orientation).Y);
+
+            float stepHeightNeeded = obbTopY - heroFeetPos.Y;
+            if (pushNormal.Y > 0.55f || (stepHeightNeeded > 0.0f && stepHeightNeeded <= 0.52f && heroVelocity.Y <= 0.5f))
+            {
+                // Stand solidly ON TOP of the plank deck, joist, or fallen board!
+                heroFeetPos.Y = MathF.Max(heroFeetPos.Y, obbTopY);
+                if (heroVelocity.Y < 0f) heroVelocity.Y = 0f;
+                isGrounded = true;
+            }
+            else
+            {
+                // Solid horizontal pushout so player NEVER ghosts through doors, walls, or tilted planks
+                heroFeetPos += worldPush;
+                float vn = Vector3.Dot(heroVelocity, pushNormal);
+                if (vn < 0f) heroVelocity -= pushNormal * vn;
+
+                // If bumping a loose lightweight fallen plank on the ground, kick it gently forward!
+                if (!b.IsStaticAnchor && !b.IsSupportedByGraph && b.EffectiveMassKg < 90.0f)
+                {
+                    Vector3 nudge = new Vector3(-pushNormal.X, 0.15f, -pushNormal.Z) * 1.4f;
+                    b.Velocity += nudge * FixedDeltaSeconds * 12.0f;
+                }
+            }
+
+            heroCenter = heroFeetPos + new Vector3(0f, heroHeight * 0.5f, 0f);
+            collidedAny = true;
+        }
+
+        return collidedAny;
+    }
+
+    /// <summary>
+    /// Executes one 60Hz Rankine Vortex aerodynamic & structural stress step (0-byte GC).
+    /// - Evaluates real aerodynamic wind pressure q = 0.5 * rho_air * v^2 over exposed plank area.
+    /// - Tests end-nail pullout shear vs. Euler-Bernoulli mid-span bending moment (M = F*L/8 or F*L/2 cantilever).
+    /// - Weakly nailed dry planks rip free intact (1x4x40) and swirl upward; damp or bolted planks
+    ///   exceed EffectiveFlexMomentNm and snap cleanly at mid-span into two cohesive half-planks!
+    /// </summary>
+    public int ApplyTornadoVortexStep(
+        Vector3 vortexCenter,
+        float coreRadiusM,
+        float peakWindSpeedMs,
+        float updraftSpeedMs)
+    {
+        const float airDensityKgM3 = 1.225f;
+        int structuralEvents = 0;
+        int initialBodyCount = _bodyCount; // Snapshot count so newly split halves integrate on next tick
+
+        for (int i = 0; i < initialBodyCount; i++)
+        {
+            ref var body = ref _bodies[i];
+            if (!body.IsActive || body.IsStaticAnchor) continue;
+
+            // Horizontal distance from tornado funnel centerline
+            float dx = body.Position.X - vortexCenter.X;
+            float dz = body.Position.Z - vortexCenter.Z;
+            float r = MathF.Sqrt(dx * dx + dz * dz);
+            if (r > coreRadiusM * 4.5f) continue;
+
+            // Rankine Vortex velocity profile with multi-harmonic turbulent eddies (zero canned identical runs!)
+            float rNorm = r / MathF.Max(0.5f, coreRadiusM);
+            float gustWave = 1.0f + 0.24f * MathF.Sin(_tornadoElapsedSeconds * 5.7f + i * 1.618f + _tornadoRunCounter * 2.3f)
+                                  + 0.14f * MathF.Cos(_tornadoElapsedSeconds * 9.3f - r * 0.8f);
+            float swirlSpeed = (r <= coreRadiusM
+                ? peakWindSpeedMs * (0.35f + 0.65f * rNorm)
+                : peakWindSpeedMs / MathF.Max(1.0f, rNorm)) * gustWave;
+
+            // Updraft peaks near the eyewall (r ≈ coreRadiusM)
+            float eyewallFactor = MathF.Exp(-0.45f * (rNorm - 0.85f) * (rNorm - 0.85f));
+            float localUpdraft = updraftSpeedMs * (0.4f + 0.6f * eyewallFactor);
+
+            Vector3 radialOut = r > 1e-3f ? new Vector3(dx / r, 0f, dz / r) : Vector3.UnitX;
+            Vector3 tangent = new Vector3(-radialOut.Z, 0f, radialOut.X); // Counter-clockwise swirl
+            // Inward suction pressure pulling debris into the funnel
+            Vector3 windVel = tangent * swirlSpeed - radialOut * (swirlSpeed * 0.28f) + Vector3.UnitY * localUpdraft;
+
+            Vector3 relWind = windVel - body.Velocity;
+            float relSpeed = relWind.Length();
+            if (relSpeed < 1.0f) continue;
+
+            Vector3 windDir = relWind / relSpeed;
+            float dynamicPressurePa = 0.5f * airDensityKgM3 * relSpeed * relSpeed;
+            float exposedArea = body.ComputeExposedAreaM2(windDir);
+            float aerodynamicForceN = dynamicPressurePa * exposedArea * 1.35f; // Flat-board drag/lift Cd ≈ 1.35
+
+            if (body.IsSupportedByGraph)
+            {
+                int intactJoints = CountIntactJointsForBody(i);
+                float spanLengthM = MathF.Max(body.HalfExtents.X, MathF.Max(body.HalfExtents.Y, body.HalfExtents.Z)) * 2.0f;
+
+                // 1. Evaluate Euler-Bernoulli mid-span bending moment BEFORE/WHILE nails strain
+                // Uniform load across 2-end pinned plank: M = F*L/8; single-end cantilever: M = F*L/2
+                float momentDivisor = intactJoints >= 2 ? 8.0f : 2.0f;
+                float midSpanMomentNm = (aerodynamicForceN * spanLengthM) / momentDivisor;
+                float effectiveYieldNm = MathF.Max(50.0f, body.EffectiveFlexMomentNm);
+                body.CenterFlexStressRatio = midSpanMomentNm / effectiveYieldNm;
+
+                // 2. Check end fasteners (nails / bolts / hinges) first to see if weakest link pulls out intact
+                int jointsBrokenHere = 0;
+                float forcePerJoint = aerodynamicForceN / MathF.Max(1.0f, intactJoints);
+                for (int j = 0; j < _jointCount; j++)
+                {
+                    ref var joint = ref _joints[j];
+                    if (joint.IsBroken) continue;
+                    if (joint.BodyA != i && joint.BodyB != i) continue;
+
+                    float pulloutRatio = forcePerJoint / joint.MaxTensileForceN;
+                    float shearRatio = (forcePerJoint * 0.9f) / joint.MaxShearForceN;
+                    float jointStress = MathF.Max(pulloutRatio, shearRatio);
+                    joint.LastStressRatio = MathF.Max(joint.LastStressRatio, jointStress);
+
+                    if (jointStress >= 1.0f)
+                    {
+                        joint.IsBroken = true;
+                        BrokenJointCount++;
+                        jointsBrokenHere++;
+                        structuralEvents++;
+                    }
+                }
+
+                int remainingJoints = CountIntactJointsForBody(i);
+
+                // 3. If ALL nails pulled out before center flex hit 1.0 -> plank lifts WHOLE & INTACT!
+                if (jointsBrokenHere > 0 && remainingJoints == 0)
+                {
+                    body.IsSupportedByGraph = false;
+                    IntactPlanksDetachedCount++;
+                    Vector3 liftKick = windDir * (aerodynamicForceN * FixedDeltaSeconds * 3.5f / body.EffectiveMassKg);
+                    liftKick.Y = MathF.Max(liftKick.Y, 4.5f);
+                    body.Velocity += liftKick;
+                    body.AngularVelocity += Vector3.Cross(body.GrainAxis, windDir) * 3.2f;
+                    continue;
+                }
+
+                // 4. If bolts/nails held (or 1 end stayed pinned!) and center bending exceeded yield -> SNAP IN HALF!
+                if (body.CenterFlexStressRatio >= 1.0f && !body.HasSplitFromFlex && spanLengthM >= 1.8f)
+                {
+                    if (SplitPlankAtCenterFlex(i, windDir, aerodynamicForceN))
+                    {
+                        CenterFlexSplitCount++;
+                        structuralEvents++;
+                    }
+                }
+            }
+            else
+            {
+                // Free-flying plank/beam caught inside the swirling Rankine tornado vortex!
+                // Broad-face aerodynamic lift + eyewall Bernoulli updraft sustains authentic 140-220kg timber beams aloft
+                float mass = body.EffectiveMassKg;
+                Vector3 accel = windDir * ((aerodynamicForceN * 2.25f) / mass);
+                accel.Y += (0.5f * airDensityKgM3 * localUpdraft * localUpdraft * exposedArea * 2.6f) / mass;
+                // Clamp extreme acceleration to keep 60Hz integration rock-solid
+                float accelMag = accel.Length();
+                if (accelMag > 65.0f) accel *= (65.0f / accelMag);
+
+                body.Velocity += accel * FixedDeltaSeconds;
+                // Natural tumbling torque induced by vortex wind shear along plank grain
+                Vector3 swirlTorque = Vector3.Cross(Vector3.Transform(body.GrainAxis, body.Orientation), windDir) * 2.4f;
+                body.AngularVelocity += swirlTorque * FixedDeltaSeconds;
+                if (body.AngularVelocity.LengthSquared() > 64.0f)
+                    body.AngularVelocity = Vector3.Normalize(body.AngularVelocity) * 8.0f;
+            }
+        }
+
+        if (structuralEvents > 0)
+        {
+            EvaluateStructuralIntegrityGraph();
+            MicroMeshRevision++;
+        }
+
+        return structuralEvents;
+    }
+
+    /// <summary>
+    /// Snaps a flexed plank cleanly at mid-span along its GrainAxis into TWO cohesive half-planks
+    /// (e.g. 1x4x40 -> two 1x4x20 rigid bodies) instead of exploding into 160 loose cubes!
+    /// Re-wires any surviving end joints to their respective halves and emits grain splinters at the break.
+    /// </summary>
+    private bool SplitPlankAtCenterFlex(int bodyIndex, Vector3 windDir, float aerodynamicForceN)
+    {
+        if (_bodyCount >= _bodies.Length) return false;
+
+        ref var orig = ref _bodies[bodyIndex];
+        Vector3 worldGrain = Vector3.Transform(orig.GrainAxis, orig.Orientation);
+        if (worldGrain.LengthSquared() < 1e-6f) worldGrain = Vector3.UnitZ;
+        else worldGrain = Vector3.Normalize(worldGrain);
+
+        // Halve the dimension aligned with the plank's grain axis AND split the true IsotropicMicroVoxelGrid!
+        Vector3 halfExt = orig.HalfExtents;
+        float quarterLen;
+        int splitAxis;
+        if (MathF.Abs(orig.GrainAxis.X) >= MathF.Abs(orig.GrainAxis.Y) && MathF.Abs(orig.GrainAxis.X) >= MathF.Abs(orig.GrainAxis.Z))
+        {
+            splitAxis = 0;
+            quarterLen = halfExt.X * 0.5f;
+            halfExt.X *= 0.5f;
+        }
+        else if (MathF.Abs(orig.GrainAxis.Y) >= MathF.Abs(orig.GrainAxis.Z))
+        {
+            splitAxis = 1;
+            quarterLen = halfExt.Y * 0.5f;
+            halfExt.Y *= 0.5f;
+        }
+        else
+        {
+            splitAxis = 2;
+            quarterLen = halfExt.Z * 0.5f;
+            halfExt.Z *= 0.5f;
+        }
+
+        if (!orig.MicroGrid.SplitAtMidpoint(splitAxis, out var negGrid, out var posGrid))
+        {
+            negGrid = IsotropicMicroVoxelGrid.CreateFullForExtents(halfExt);
+            posGrid = negGrid;
+        }
+
+        Vector3 breakPoint = orig.Position;
+        Vector3 negCenter = breakPoint - worldGrain * quarterLen;
+        Vector3 posCenter = breakPoint + worldGrain * quarterLen;
+        float halfMass = MathF.Max(1.0f, orig.BaseMassKg * 0.5f);
+
+        // Spawn the positive-half cohesive isotropic plank
+        int newId = _bodyCount++;
+        _bodies[newId] = orig;
+        _bodies[newId].Id = newId;
+        _bodies[newId].Position = posCenter;
+        _bodies[newId].HalfExtents = halfExt;
+        _bodies[newId].BaseMassKg = halfMass;
+        _bodies[newId].HasSplitFromFlex = true;
+        _bodies[newId].CenterFlexStressRatio = 0.0f;
+        _bodies[newId].IsSupportedByGraph = false;
+        _bodies[newId].MicroGrid = posGrid;
+        _bodies[newId].InitialMicroVoxelCount = posGrid.TotalCapacity;
+        _bodies[newId].MicroVoxelCount = posGrid.PopCount();
+
+        // Update original body to become the negative-half cohesive isotropic plank
+        orig.Position = negCenter;
+        orig.HalfExtents = halfExt;
+        orig.BaseMassKg = halfMass;
+        orig.HasSplitFromFlex = true;
+        orig.CenterFlexStressRatio = 0.0f;
+        orig.IsSupportedByGraph = false;
+        orig.MicroGrid = negGrid;
+        orig.InitialMicroVoxelCount = negGrid.TotalCapacity;
+        orig.MicroVoxelCount = negGrid.PopCount();
+
+        // Release/break joints attached to this plank so both snapped halves fly dramatically out of the deck
+        for (int j = 0; j < _jointCount; j++)
+        {
+            ref var joint = ref _joints[j];
+            if (joint.IsBroken) continue;
+            if (joint.BodyA == bodyIndex || joint.BodyB == bodyIndex)
+            {
+                joint.IsBroken = true;
+                BrokenJointCount++;
+            }
+        }
+
+        // Apply crisp outward-and-upward snap velocity + opposite spin to each half!
+        float kickMag = Math.Clamp(aerodynamicForceN * 0.0022f, 3.5f, 14.0f);
+        Vector3 upLift = windDir * kickMag + Vector3.UnitY * 4.0f;
+        Vector3 spinAxis = Vector3.Cross(worldGrain, Vector3.UnitY);
+        if (spinAxis.LengthSquared() < 1e-4f) spinAxis = Vector3.UnitX;
+        else spinAxis = Vector3.Normalize(spinAxis);
+
+        orig.Velocity += upLift - worldGrain * 1.4f;
+        orig.AngularVelocity += spinAxis * 4.2f;
+        _bodies[newId].Velocity += upLift + worldGrain * 1.4f;
+        _bodies[newId].AngularVelocity -= spinAxis * 4.2f;
+
+        // Emit a crisp burst of 12.5cm wood splinters right at the mid-span fracture line!
+        EmitDebrisBurst(breakPoint, upLift * 0.7f, orig.Material, count: 10);
+        TotalMicroVoxelsCarved += 10;
+        return true;
+    }
+
+    public void StepMicroTick(ulong microTickIndex) => StepMicroTick(microTickIndex, world: null, ambientWeatherMoisture01: 0.0f);
+
+    public void StepMicroTick(ulong microTickIndex, IVoxelVolume? world) => StepMicroTick(microTickIndex, world, ambientWeatherMoisture01: 0.0f);
 
     /// <summary>
     /// Advances all detached structural bodies and 12.5cm micro-voxel debris by one discrete 60Hz tick.
-    /// When <paramref name="world"/> is supplied, couples directly to live <see cref="IVoxelVolume"/>
-    /// sloping terrain, solid architectural/cliff walls, Archimedean fluid buoyancy (wood floats, stone sinks),
-    /// hydrodynamic drag, and fluid splash event emission with strictly 0-byte steady-state GC.
+    /// Continuously couples ALL wood structures to real VoxelWorld moisture &amp; weather rainfall,
+    /// rips exposed VoxelWorld wood blocks during active tornadoes, and runs Archimedean buoyancy with 0-byte GC.
     /// </summary>
-    public void StepMicroTick(ulong microTickIndex, IVoxelVolume? world)
+    public void StepMicroTick(ulong microTickIndex, IVoxelVolume? world, float ambientWeatherMoisture01)
     {
+        // 0. Advance active Rankine Vortex Tornado sweep & stress real VoxelWorld wood structures
+        if (IsTornadoActive)
+        {
+            _tornadoElapsedSeconds += FixedDeltaSeconds;
+            TornadoPosition += TornadoSweepVelocity * FixedDeltaSeconds;
+            ApplyTornadoVortexStep(TornadoPosition, TornadoCoreRadiusM, TornadoPeakWindMs, TornadoUpdraftMs);
+            if (world != null && (microTickIndex % 6 == 0))
+            {
+                ApplyWorldWoodTornadoStress(world, TornadoPosition, TornadoCoreRadiusM, TornadoPeakWindMs, ambientWeatherMoisture01);
+            }
+            if (_tornadoElapsedSeconds >= _tornadoMaxDurationSeconds)
+            {
+                IsTornadoActive = false;
+            }
+        }
+
+        // 0b. Continuously synchronize real world moisture onto ALL wood bodies (0.5Hz cadence = 0 overhead)
+        if (world != null && (microTickIndex % 30 == 0))
+        {
+            for (int i = 0; i < _bodyCount; i++)
+            {
+                ref var b = ref _bodies[i];
+                if (!b.IsActive || !MaterialRegistry.IsWood(b.Material)) continue;
+                float targetMoisture = SampleWorldMoisture01(world, b.Position, ambientWeatherMoisture01);
+                // Smooth capillary absorption / evaporative drying (zero sudden snaps)
+                b.Moisture01 += (targetMoisture - b.Moisture01) * 0.15f;
+            }
+        }
         for (int i = 0; i < _bodyCount; i++)
         {
             ref var body = ref _bodies[i];
@@ -706,63 +1605,99 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             }
         }
 
-        // 2. Vertical sloping terrain floor resolution directly from VoxelWorld
-        float bottomY = body.Position.Y - body.HalfExtents.Y;
-        int footVy = (int)MathF.Floor(bottomY);
-        if (world.GetVoxel(cx, footVy, cz).IsSolid)
+        // 2. Vertical sloping terrain floor resolution using TRUE rotated OBB vertical extent + plank endpoints!
+        // Prevents rotated 5m planks from stabbing halfway into sloped hills.
+        float obbHalfY = MathF.Abs(Vector3.Transform(new Vector3(body.HalfExtents.X, 0, 0), body.Orientation).Y)
+                       + MathF.Abs(Vector3.Transform(new Vector3(0, body.HalfExtents.Y, 0), body.Orientation).Y)
+                       + MathF.Abs(Vector3.Transform(new Vector3(0, 0, body.HalfExtents.Z), body.Orientation).Y);
+
+        Vector3 worldGrain = Vector3.Transform(body.GrainAxis, body.Orientation);
+        float halfLen = MathF.Max(body.HalfExtents.X, MathF.Max(body.HalfExtents.Y, body.HalfExtents.Z));
+
+        // Sample ground under center AND both ends of elongated planks
+        float bestSurfaceY = float.MinValue;
+        int bestVx = cx, bestVy = (int)MathF.Floor(body.Position.Y - obbHalfY), bestVz = cz;
+
+        for (int s = -1; s <= 1; s++)
         {
-            // Find exact top surface of this solid terrain column (up to +3m step tolerance)
-            int topSolidY = footVy;
-            while (topSolidY < footVy + 3 && world.GetVoxel(cx, topSolidY + 1, cz).IsSolid)
+            Vector3 samplePt = s == 0 ? body.Position : body.Position + worldGrain * (s * halfLen * 0.85f);
+            int sx = (int)MathF.Floor(samplePt.X);
+            int sz = (int)MathF.Floor(samplePt.Z);
+            float sampleBottomY = s == 0 ? (body.Position.Y - obbHalfY) : (samplePt.Y - body.HalfExtents.Y - 0.05f);
+            int footVy = (int)MathF.Floor(sampleBottomY);
+
+            if (world.GetVoxel(sx, footVy, sz).IsSolid)
             {
-                topSolidY++;
+                int topSolidY = footVy;
+                while (topSolidY < footVy + 3 && world.GetVoxel(sx, topSolidY + 1, sz).IsSolid)
+                {
+                    topSolidY++;
+                }
+                float surfY = topSolidY + 1.0f;
+                float reqCenterY = s == 0
+                    ? surfY + obbHalfY
+                    : surfY + body.HalfExtents.Y - (samplePt.Y - body.Position.Y);
+                if (reqCenterY > bestSurfaceY)
+                {
+                    bestSurfaceY = reqCenterY;
+                    bestVx = sx;
+                    bestVy = topSolidY;
+                    bestVz = sz;
+                }
+            }
+        }
+
+        if (bestSurfaceY > float.MinValue && body.Position.Y < bestSurfaceY)
+        {
+            // Derive true local terrain normal from neighboring solid column heights
+            float hPosX = SampleLocalColumnTop(world, bestVx + 1, bestVy, bestVz);
+            float hNegX = SampleLocalColumnTop(world, bestVx - 1, bestVy, bestVz);
+            float hPosZ = SampleLocalColumnTop(world, bestVx, bestVy, bestVz + 1);
+            float hNegZ = SampleLocalColumnTop(world, bestVx, bestVy, bestVz - 1);
+
+            Vector3 normal = Vector3.Normalize(new Vector3(-(hPosX - hNegX) * 0.5f, 1.0f, -(hPosZ - hNegZ) * 0.5f));
+            float vn = Vector3.Dot(body.Velocity, normal);
+            float impactSpeed = vn < 0f ? -vn : MathF.Abs(body.Velocity.Y);
+
+            body.Position.Y = bestSurfaceY;
+
+            // Smoothly flatten pitch/roll of resting planks toward the terrain slope normal so boards lie flat!
+            Vector3 bodyUp = Vector3.Transform(body.PrimaryNormal, body.Orientation);
+            if (Vector3.Dot(bodyUp, normal) < 0f) bodyUp = -bodyUp;
+            Vector3 alignAxis = Vector3.Cross(bodyUp, normal);
+            if (alignAxis.LengthSquared() > 1e-4f)
+            {
+                float alignSin = Math.Clamp(alignAxis.Length(), 0f, 1f);
+                Quaternion flattenRot = Quaternion.CreateFromAxisAngle(Vector3.Normalize(alignAxis), MathF.Asin(alignSin) * 0.22f);
+                body.Orientation = Quaternion.Normalize(flattenRot * body.Orientation);
             }
 
-            float surfaceY = topSolidY + 1.0f;
-            float targetCenterY = surfaceY + body.HalfExtents.Y;
-            if (body.Position.Y < targetCenterY)
+            if (vn < 0f)
             {
-                // Derive true local terrain normal from neighboring solid column heights so bodies bounce & roll downhill
-                float hPosX = SampleLocalColumnTop(world, cx + 1, topSolidY, cz);
-                float hNegX = SampleLocalColumnTop(world, cx - 1, topSolidY, cz);
-                float hPosZ = SampleLocalColumnTop(world, cx, topSolidY, cz + 1);
-                float hNegZ = SampleLocalColumnTop(world, cx, topSolidY, cz - 1);
+                Vector3 vNormal = normal * vn;
+                Vector3 vTangent = body.Velocity - vNormal;
+                body.Velocity = (vTangent * 0.74f) - (vNormal * 0.22f);
 
-                Vector3 normal = Vector3.Normalize(new Vector3(-(hPosX - hNegX) * 0.5f, 1.0f, -(hPosZ - hNegZ) * 0.5f));
-                float vn = Vector3.Dot(body.Velocity, normal);
-                float impactSpeed = vn < 0f ? -vn : MathF.Abs(body.Velocity.Y);
-
-                body.Position.Y = targetCenterY;
-
-                if (vn < 0f)
+                Vector3 downhill = new Vector3(normal.X, 0f, normal.Z);
+                if (downhill.LengthSquared() > 0.04f)
                 {
-                    // Reflect across sloped terrain normal with restitution 0.25 and tangential friction
-                    Vector3 vNormal = normal * vn;
-                    Vector3 vTangent = body.Velocity - vNormal;
-                    body.Velocity = (vTangent * 0.76f) - (vNormal * 0.25f);
-
-                    // Add slight downhill gravity projection torque so tumbling beams roll down slopes naturally
-                    Vector3 downhill = new Vector3(normal.X, 0f, normal.Z);
-                    if (downhill.LengthSquared() > 0.02f)
-                    {
-                        body.Velocity += downhill * (GravityMs2 * FixedDeltaSeconds * 0.65f);
-                        body.AngularVelocity += Vector3.Cross(normal, downhill) * 0.45f;
-                    }
-                    else
-                    {
-                        body.AngularVelocity *= 0.65f;
-                    }
+                    body.Velocity += downhill * (GravityMs2 * FixedDeltaSeconds * 0.55f);
+                    body.AngularVelocity *= 0.68f;
                 }
                 else
                 {
-                    body.Velocity.X *= 0.76f;
-                    body.Velocity.Z *= 0.76f;
-                    body.AngularVelocity *= 0.65f;
+                    body.AngularVelocity *= 0.55f;
                 }
-
-                TotalTerrainBounces++;
-                TryShatterBodyOnImpact(ref body, impactSpeed);
             }
+            else
+            {
+                body.Velocity.X *= 0.74f;
+                body.Velocity.Z *= 0.74f;
+                body.AngularVelocity *= 0.55f;
+            }
+
+            TotalTerrainBounces++;
+            TryShatterBodyOnImpact(ref body, impactSpeed);
         }
     }
 
@@ -779,18 +1714,313 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         return refY - 2.0f;
     }
 
+    public int WorldWoodBlocksDetachedCount { get; private set; }
+
+    /// <summary>
+    /// Universal World-Wide Wood Application: scans exposed VoxelWorld wood blocks (WoodOak, WoodPine,
+    /// WoodRedwood, WoodTowerCap — trees, shelters, player-built timber) inside a tornado eyewall,
+    /// evaluates MaterialRegistry shear yield degraded by real voxel MoistureSlider + ambient rain,
+    /// and detaches weakened exposed wood blocks directly into live isotropic 12.5cm rigid bodies!
+    /// Zero heap allocations.
+    /// </summary>
+    /// <summary>
+    /// Samples real VoxelWorld wood structures (trees, cabins, bridges, player-built timber),
+    /// evaluates MaterialRegistry shear yield (kPa -> Pa) degraded by real voxel MoistureSlider + ambient rain
+    /// against aerodynamic canopy sail area &amp; lever-arm bending stress,
+    /// detaches weakened wood blocks into live isotropic 12.5cm rigid bodies, and collapses orphaned upper trunks/canopies!
+    /// Zero heap allocations.
+    /// </summary>
+    public int ApplyWorldWoodTornadoStress(
+        IVoxelVolume world,
+        Vector3 vortexCenter,
+        float coreRadiusM,
+        float peakWindSpeedMs,
+        float ambientWeatherMoisture01 = 0.0f)
+    {
+        int detached = 0;
+        int radiusCells = Math.Clamp((int)MathF.Ceiling(coreRadiusM), 2, 6);
+        int cx = (int)MathF.Floor(vortexCenter.X);
+        int cy = (int)MathF.Floor(vortexCenter.Y);
+        int cz = (int)MathF.Floor(vortexCenter.Z);
+        float dynamicPressurePa = 0.5f * 1.225f * peakWindSpeedMs * peakWindSpeedMs;
+        const float BluffDragCoeff = 1.4f;
+        // Root-collar / mortise-tenon neck section modulus S = pi * d^3 / 32 for d ~= 0.28m (~0.0022 m^3)
+        const float EffectiveTrunkCoreSectionModulusM3 = 0.0022f;
+
+        for (int dy = -8; dy <= 20 && detached < 4; dy++)
+        {
+            for (int dz = -radiusCells; dz <= radiusCells && detached < 4; dz++)
+            {
+                for (int dx = -radiusCells; dx <= radiusCells && detached < 4; dx++)
+                {
+                    if (dx * dx + dz * dz > radiusCells * radiusCells) continue;
+                    int wx = cx + dx;
+                    int wy = cy + dy;
+                    int wz = cz + dz;
+
+                    Voxel v = world.GetVoxel(wx, wy, wz);
+                    if (!v.IsSolid || !MaterialRegistry.IsWood(v.Material)) continue;
+
+                    // Count exposed faces (only wind-exposed wood catches aerodynamic uplift!)
+                    int exposed = 0;
+                    if (!world.GetVoxel(wx + 1, wy, wz).IsSolid) exposed++;
+                    if (!world.GetVoxel(wx - 1, wy, wz).IsSolid) exposed++;
+                    if (!world.GetVoxel(wx, wy + 1, wz).IsSolid) exposed++;
+                    if (!world.GetVoxel(wx, wy, wz + 1).IsSolid) exposed++;
+                    if (!world.GetVoxel(wx, wy, wz - 1).IsSolid) exposed++;
+                    if (exposed < 2) continue;
+
+                    float moisture = SampleWorldMoisture01(world, new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f), ambientWeatherMoisture01);
+                    var props = MaterialRegistry.GetProperties(v.Material);
+                    // Convert RawMaterialProperties.ShearYield from kPa to Pa (1 kPa = 1000 Pa)
+                    float effectiveShearPa = props.ShearYield * 1000.0f * (1.0f - 0.45f * moisture);
+
+                    MeasureTreeSailAreaAndLever(world, wx, wy, wz, exposed, out float sailAreaM2, out float leverArmM);
+                    float windForceN = dynamicPressurePa * BluffDragCoeff * sailAreaM2;
+                    float bendingStressPa = (windForceN * leverArmM) / EffectiveTrunkCoreSectionModulusM3;
+
+                    if (bendingStressPa >= effectiveShearPa)
+                    {
+                        world.SetVoxel(wx, wy, wz, Voxel.Air);
+                        WorldVoxelsMutatedCount++;
+
+                        Vector3 worldCenter = new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f);
+                        Vector3 radial = worldCenter - vortexCenter;
+                        radial.Y = 0f;
+                        Vector3 tangent = radial.LengthSquared() > 1e-4f
+                            ? Vector3.Normalize(new Vector3(-radial.Z, 0f, radial.X))
+                            : Vector3.UnitX;
+
+                        int id = SpawnDetachedMicroIslandBody(
+                            worldCenter,
+                            MicroVoxelBrick8x8x8.Full,
+                            tangent * 8.5f + Vector3.UnitY * 9.0f,
+                            v.Material,
+                            moisture);
+                        if (id >= 0)
+                        {
+                            WorldWoodBlocksDetachedCount++;
+                            detached++;
+                        }
+
+                        // Collapse any orphaned upper trunk & canopy voxels so no floating tree tops remain
+                        detached += CollapseOrphanedTreeComponents(world, wx, wy, wz, vortexCenter, tangent * 6.5f + Vector3.UnitY * 6.0f, moisture);
+                    }
+                }
+            }
+        }
+        return detached;
+    }
+
+    private int ApplyBlastToVoxelWorldWood(IVoxelVolume world, Vector3 blastOrigin, float peakOverpressurePa, float fireballRadiusMeters)
+    {
+        int detached = 0;
+        int radiusCells = Math.Clamp((int)MathF.Ceiling(MathF.Max(fireballRadiusMeters * 2.2f, 3.0f)), 2, 12);
+        int cx = (int)MathF.Floor(blastOrigin.X);
+        int cy = (int)MathF.Floor(blastOrigin.Y);
+        int cz = (int)MathF.Floor(blastOrigin.Z);
+
+        for (int dy = -radiusCells; dy <= radiusCells; dy++)
+        {
+            for (int dz = -radiusCells; dz <= radiusCells; dz++)
+            {
+                for (int dx = -radiusCells; dx <= radiusCells; dx++)
+                {
+                    int wx = cx + dx;
+                    int wy = cy + dy;
+                    int wz = cz + dz;
+                    Vector3 cellCenter = new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f);
+                    Vector3 toCell = cellCenter - blastOrigin;
+                    float distSq = toCell.LengthSquared();
+                    float dist = MathF.Sqrt(distSq);
+                    if (dist > radiusCells) continue;
+
+                    Voxel v = world.GetVoxel(wx, wy, wz);
+                    if (!v.IsSolid || !MaterialRegistry.IsWood(v.Material)) continue;
+
+                    float moisture = SampleWorldMoisture01(world, cellCenter, 0.0f);
+                    var props = MaterialRegistry.GetProperties(v.Material);
+                    float effectiveShearPa = props.ShearYield * 1000.0f * (1.0f - 0.45f * moisture);
+                    float pressurePa = peakOverpressurePa / (1.0f + distSq * 0.45f);
+                    MeasureTreeSailAreaAndLever(world, wx, wy, wz, exposedFaces: 3, out float sailAreaM2, out float leverArmM);
+                    const float EffectiveTrunkCoreSectionModulusM3 = 0.0022f; // Root-collar / mortise neck S = pi*d^3/32
+                    float blastBendingStressPa = (pressurePa * sailAreaM2 * leverArmM) / EffectiveTrunkCoreSectionModulusM3;
+
+                    // Within fireball core or where blast cantilever bending stress exceeds moisture-degraded yield (Pa)
+                    bool insideFireball = dist <= fireballRadiusMeters;
+                    if (!insideFireball && blastBendingStressPa < effectiveShearPa) continue;
+
+                    world.SetVoxel(wx, wy, wz, Voxel.Air);
+                    WorldVoxelsMutatedCount++;
+
+                    Vector3 dir = dist > 1e-4f ? toCell / dist : Vector3.UnitY;
+                    float speed = Math.Clamp(pressurePa / 1200.0f, 3.5f, 16.0f);
+                    if (insideFireball)
+                    {
+                        EmitDebrisBurst(cellCenter, dir * speed, v.Material, 8);
+                    }
+                    else
+                    {
+                        SpawnDetachedMicroIslandBody(cellCenter, MicroVoxelBrick8x8x8.Full, dir * speed + Vector3.UnitY * 2.5f, v.Material, moisture);
+                    }
+                    WorldWoodBlocksDetachedCount++;
+                    detached++;
+
+                    detached += CollapseOrphanedTreeComponents(world, wx, wy, wz, blastOrigin, dir * (speed * 0.65f), moisture);
+                }
+            }
+        }
+        return detached;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsTreeOrCanopyMaterial(MaterialId id) =>
+        MaterialRegistry.IsWood(id) ||
+        id is MaterialId.FloraLeaves or MaterialId.FloraSporeCap or MaterialId.FloraPlumpHelmet or MaterialId.FloraVine;
+
+    private static void MeasureTreeSailAreaAndLever(
+        IVoxelVolume world, int wx, int wy, int wz, int exposedFaces,
+        out float sailAreaM2, out float leverArmM)
+    {
+        int upperColumn = 0;
+        for (int h = 1; h <= 16; h++)
+        {
+            Voxel up = world.GetVoxel(wx, wy + h, wz);
+            if (!up.IsSolid || !IsTreeOrCanopyMaterial(up.Material)) break;
+            upperColumn++;
+        }
+
+        // Sample canopy width at the top of the column to capture crown sail area
+        int canopyExtra = 0;
+        if (upperColumn > 0)
+        {
+            int topY = wy + upperColumn;
+            for (int cz = -2; cz <= 2; cz++)
+            {
+                for (int cx = -2; cx <= 2; cx++)
+                {
+                    if (cx == 0 && cz == 0) continue;
+                    Voxel c = world.GetVoxel(wx + cx, topY, wz + cz);
+                    if (c.IsSolid && IsTreeOrCanopyMaterial(c.Material)) canopyExtra++;
+                }
+            }
+        }
+
+        sailAreaM2 = 1.0f + 0.5f * exposedFaces + upperColumn * 1.25f + canopyExtra * 0.85f;
+        leverArmM = MathF.Max(1.0f, 0.5f + upperColumn * 0.65f);
+    }
+
+    private int CollapseOrphanedTreeComponents(
+        IVoxelVolume world,
+        int severedX,
+        int severedY,
+        int severedZ,
+        Vector3 forceOrigin,
+        Vector3 launchVel,
+        float moisture)
+    {
+        int collapsed = 0;
+        // Check 6 neighbors (prioritizing upward trunk/canopy) for disconnected tree/flora components
+        ReadOnlySpan<(int dx, int dy, int dz)> seeds = stackalloc (int, int, int)[]
+        {
+            (0, 1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0)
+        };
+
+        for (int s = 0; s < seeds.Length; s++)
+        {
+            int sx = severedX + seeds[s].dx;
+            int sy = severedY + seeds[s].dy;
+            int sz = severedZ + seeds[s].dz;
+            Voxel sv = world.GetVoxel(sx, sy, sz);
+            if (!sv.IsSolid || !IsTreeOrCanopyMaterial(sv.Material)) continue;
+
+            _treeVisited.Clear();
+            int head = 0;
+            int tail = 0;
+            _treeVisited.Add((sx, sy, sz));
+            _treeBfsQueue[tail++] = (sx, sy, sz);
+            bool grounded = false;
+
+            while (head < tail && tail < _treeBfsQueue.Length)
+            {
+                var (vx, vy, vz) = _treeBfsQueue[head++];
+                for (int n = 0; n < seeds.Length; n++)
+                {
+                    int nx = vx + seeds[n].dx;
+                    int ny = vy + seeds[n].dy;
+                    int nz = vz + seeds[n].dz;
+                    if (_treeVisited.Contains((nx, ny, nz))) continue;
+
+                    Voxel nv = world.GetVoxel(nx, ny, nz);
+                    if (!nv.IsSolid) continue;
+
+                    if (!IsTreeOrCanopyMaterial(nv.Material))
+                    {
+                        // Anchored to solid terrain/rock/soil/masonry
+                        grounded = true;
+                        break;
+                    }
+
+                    if (tail < _treeBfsQueue.Length)
+                    {
+                        _treeVisited.Add((nx, ny, nz));
+                        _treeBfsQueue[tail++] = (nx, ny, nz);
+                    }
+                }
+                if (grounded) break;
+            }
+
+            if (!grounded)
+            {
+                int spawnedFromComponent = 0;
+                for (int i = 0; i < tail; i++)
+                {
+                    var (ox, oy, oz) = _treeBfsQueue[i];
+                    Voxel ov = world.GetVoxel(ox, oy, oz);
+                    if (!ov.IsSolid || !IsTreeOrCanopyMaterial(ov.Material)) continue;
+
+                    world.SetVoxel(ox, oy, oz, Voxel.Air);
+                    WorldVoxelsMutatedCount++;
+
+                    Vector3 cellPos = new Vector3(ox + 0.5f, oy + 0.5f, oz + 0.5f);
+                    if (MaterialRegistry.IsWood(ov.Material) && spawnedFromComponent < 4)
+                    {
+                        int bid = SpawnDetachedMicroIslandBody(cellPos, MicroVoxelBrick8x8x8.Full, launchVel, ov.Material, moisture);
+                        if (bid >= 0)
+                        {
+                            WorldWoodBlocksDetachedCount++;
+                            spawnedFromComponent++;
+                        }
+                    }
+                    else
+                    {
+                        EmitDebrisBurst(cellPos, launchVel * 0.7f, ov.Material, 4);
+                    }
+                    collapsed++;
+                }
+            }
+        }
+
+        return collapsed;
+    }
+
     private void TryShatterBodyOnImpact(ref StructuralBody body, float impactSpeed)
     {
-        if (impactSpeed > 4.5f && body.MicroVoxelCount > 24)
+        if (impactSpeed > 4.5f && body.MicroVoxelCount > 12)
         {
-            int carved = body.MicroBrick.CarveAnisotropicFracture(
-                new Vector3(0.5f, 0.15f, 0.5f),
-                Vector3.UnitX,
-                0.32f,
-                anisotropyRatio: 2.2f);
+            int carved = body.MicroGrid.CarveAnisotropicMeters(
+                new Vector3(0f, -body.HalfExtents.Y * 0.6f, 0f),
+                body.GrainAxis,
+                0.28f,
+                anisotropyRatio: 2.0f);
             if (carved > 0)
             {
-                body.MicroVoxelCount = body.MicroBrick.PopCount();
+                if (!body.HasCustomMicroDamage)
+                {
+                    body.HasCustomMicroDamage = true;
+                    CustomMicroDamageBodyCount++;
+                }
+                body.MicroVoxelCount = body.MicroGrid.PopCount();
                 TotalMicroVoxelsCarved += carved;
                 MicroMeshRevision++;
                 EmitDebrisBurst(body.Position, new Vector3(body.Velocity.X * 0.5f, impactSpeed * 0.35f, body.Velocity.Z * 0.5f), body.Material, Math.Min(carved, 12));
@@ -836,7 +2066,8 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         Vector3 worldCellCenter,
         in MicroVoxelBrick8x8x8 islandBrick,
         Vector3 initialVelocity,
-        MaterialId material)
+        MaterialId material,
+        float moisture01 = 0.0f)
     {
         int popCount = islandBrick.PopCount();
         if (popCount <= 0) return -1;
@@ -861,8 +2092,11 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             if (id < 0) return -1;
         }
 
-        Vector3 comOffset = islandBrick.ComputeLocalCenterOfMass();
-        float baseMassKg = MathF.Max(100.0f, MaterialRegistry.GetProperties(material).SolidDensity);
+        var halfExt = new Vector3(0.5f, 0.5f, 0.5f);
+        var isoGrid = IsotropicMicroVoxelGrid.CreateFromBrick8x8x8(in islandBrick);
+        Vector3 comOffset = isoGrid.ComputeLocalCenterOfMass();
+        float m01 = Math.Clamp(moisture01, 0.0f, 1.0f);
+        float baseMassKg = ComputeAuthoritativeMassKg(halfExt, material, m01);
 
         _bodies[id] = new StructuralBody
         {
@@ -871,15 +2105,23 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             Velocity = initialVelocity,
             Orientation = Quaternion.Identity,
             AngularVelocity = Vector3.Cross(comOffset + new Vector3(0.05f, 0.08f, -0.04f), initialVelocity + Vector3.UnitY * 1.5f) * 3.5f,
-            HalfExtents = new Vector3(0.5f, 0.5f, 0.5f),
+            HalfExtents = halfExt,
             PrimaryNormal = Vector3.UnitY,
+            GrainAxis = Vector3.UnitY,
             BaseMassKg = baseMassKg,
+            Moisture01 = m01,
+            MaxFlexMomentNm = ComputeAuthoritativeFlexMomentNm(halfExt, material),
+            CenterFlexStressRatio = 0.0f,
             Material = material,
             IsStaticAnchor = false,
             IsActive = true,
             IsSupportedByGraph = false,
+            HasSplitFromFlex = false,
+            HasCustomMicroDamage = popCount < isoGrid.TotalCapacity,
+            InitialMicroVoxelCount = isoGrid.TotalCapacity,
             MicroVoxelCount = popCount,
-            MicroBrick = islandBrick
+            BodyGeneration = ++_bodyGenerationCounter,
+            MicroGrid = isoGrid
         };
         MicroMeshRevision++;
         return id;

@@ -41,6 +41,13 @@ public static class MaterialRegistry
 
     public static MaterialCategory GetCategory(MaterialId id) => GetProperties(id).Category;
 
+    /// <summary>
+    /// Returns true if <paramref name="id"/> is any authoritative timber/wood material registered in the game
+    /// (WoodOak, WoodPine, WoodRedwood, WoodTowerCap). Zero allocations.
+    /// </summary>
+    public static bool IsWood(MaterialId id) =>
+        id is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodRedwood or MaterialId.WoodTowerCap;
+
     public static bool TryGetProperties(MaterialId id, out RawMaterialProperties properties)
     {
         ushort idx = (ushort)id;
@@ -121,6 +128,15 @@ public static class MaterialRegistry
             shearYield: 40f, shearFracture: 80f, shearStrainAtYield: 8000f,
             maxEdge: 50f), "Peat");
 
+        Register(new RawMaterialProperties(
+            MaterialId.SoilHumus, MaterialCategory.Soil,
+            solidDensity: 1300f, specificHeat: 1650f, meltingPointK: 600f, boilingPointK: 900f,
+            impactYield: 320f, impactFracture: 520f, impactStrainAtYield: 7200f,
+            compressiveYield: 320f, compressiveFracture: 520f, compressiveStrainAtYield: 7200f,
+            tensileYield: 30f, tensileFracture: 70f, tensileStrainAtYield: 7200f,
+            shearYield: 60f, shearFracture: 120f, shearStrainAtYield: 7200f,
+            maxEdge: 60f), "Humus");
+
         // ----------------------------------------------------
         // SEDIMENTARY ROCKS
         // ----------------------------------------------------
@@ -170,6 +186,24 @@ public static class MaterialRegistry
             maxEdge: 10000f), "Dolomite");
 
         Register(new RawMaterialProperties(
+            MaterialId.RockChert, MaterialCategory.SedimentaryRock,
+            solidDensity: 2650f, specificHeat: 740f, meltingPointK: 1923f, boilingPointK: 2950f,
+            impactYield: 140000f, impactFracture: 140000f, impactStrainAtYield: 115f,
+            compressiveYield: 140000f, compressiveFracture: 140000f, compressiveStrainAtYield: 115f,
+            tensileYield: 7000f, tensileFracture: 7000f, tensileStrainAtYield: 115f,
+            shearYield: 7000f, shearFracture: 7000f, shearStrainAtYield: 115f,
+            maxEdge: 14000f), "Chert");
+
+        Register(new RawMaterialProperties(
+            MaterialId.RockMudstone, MaterialCategory.SedimentaryRock,
+            solidDensity: 2450f, specificHeat: 880f, meltingPointK: 1420f, boilingPointK: 2550f,
+            impactYield: 45000f, impactFracture: 45000f, impactStrainAtYield: 150f,
+            compressiveYield: 45000f, compressiveFracture: 45000f, compressiveStrainAtYield: 150f,
+            tensileYield: 2200f, tensileFracture: 2200f, tensileStrainAtYield: 150f,
+            shearYield: 2200f, shearFracture: 2200f, shearStrainAtYield: 150f,
+            maxEdge: 7000f), "Mudstone");
+
+        Register(new RawMaterialProperties(
             MaterialId.RockBituminousCoal, MaterialCategory.SedimentaryRock,
             solidDensity: 1340f, specificHeat: 1260f, meltingPointK: 650f, boilingPointK: 900f,
             impactYield: 30000f, impactFracture: 30000f, impactStrainAtYield: 200f,
@@ -186,6 +220,15 @@ public static class MaterialRegistry
             tensileYield: 1000f, tensileFracture: 1000f, tensileStrainAtYield: 220f,
             shearYield: 1000f, shearFracture: 1000f, shearStrainAtYield: 220f,
             maxEdge: 4000f), "Lignite");
+
+        Register(new RawMaterialProperties(
+            MaterialId.RockRockSalt, MaterialCategory.SedimentaryRock,
+            solidDensity: 2165f, specificHeat: 854f, meltingPointK: 1074f, boilingPointK: 1738f,
+            impactYield: 32000f, impactFracture: 32000f, impactStrainAtYield: 180f,
+            compressiveYield: 32000f, compressiveFracture: 32000f, compressiveStrainAtYield: 180f,
+            tensileYield: 1600f, tensileFracture: 1600f, tensileStrainAtYield: 180f,
+            shearYield: 1600f, shearFracture: 1600f, shearStrainAtYield: 180f,
+            maxEdge: 5000f), "Rock Salt");
 
         // ----------------------------------------------------
         // METAMORPHIC ROCKS
@@ -216,6 +259,15 @@ public static class MaterialRegistry
             tensileYield: 6000f, tensileFracture: 6000f, tensileStrainAtYield: 125f,
             shearYield: 6000f, shearFracture: 6000f, shearStrainAtYield: 125f,
             maxEdge: 12000f), "Slate");
+
+        Register(new RawMaterialProperties(
+            MaterialId.RockPhyllite, MaterialCategory.MetamorphicRock,
+            solidDensity: 2730f, specificHeat: 815f, meltingPointK: 1510f, boilingPointK: 2700f,
+            impactYield: 105000f, impactFracture: 105000f, impactStrainAtYield: 122f,
+            compressiveYield: 105000f, compressiveFracture: 105000f, compressiveStrainAtYield: 122f,
+            tensileYield: 6200f, tensileFracture: 6200f, tensileStrainAtYield: 122f,
+            shearYield: 6200f, shearFracture: 6200f, shearStrainAtYield: 122f,
+            maxEdge: 11000f), "Phyllite");
 
         Register(new RawMaterialProperties(
             MaterialId.RockGneiss, MaterialCategory.MetamorphicRock,
@@ -371,6 +423,24 @@ public static class MaterialRegistry
             maxEdge: 10000f), "Bronze");
 
         Register(new RawMaterialProperties(
+            MaterialId.MetalBismuthBronze, MaterialCategory.Metal,
+            solidDensity: 8400f, specificHeat: 340f, meltingPointK: 1180f, boilingPointK: 2450f,
+            impactYield: 602000f, impactFracture: 1008000f, impactStrainAtYield: 528f,
+            compressiveYield: 602000f, compressiveFracture: 1008000f, compressiveStrainAtYield: 528f,
+            tensileYield: 301000f, tensileFracture: 504000f, tensileStrainAtYield: 528f,
+            shearYield: 301000f, shearFracture: 504000f, shearStrainAtYield: 1342f,
+            maxEdge: 10000f), "Bismuth Bronze");
+
+        Register(new RawMaterialProperties(
+            MaterialId.MetalBrass, MaterialCategory.Metal,
+            solidDensity: 8550f, specificHeat: 377f, meltingPointK: 1180f, boilingPointK: 2300f,
+            impactYield: 290000f, impactFracture: 720000f, impactStrainAtYield: 264f,
+            compressiveYield: 290000f, compressiveFracture: 720000f, compressiveStrainAtYield: 264f,
+            tensileYield: 145000f, tensileFracture: 360000f, tensileStrainAtYield: 264f,
+            shearYield: 145000f, shearFracture: 360000f, shearStrainAtYield: 672f,
+            maxEdge: 10000f), "Brass");
+
+        Register(new RawMaterialProperties(
             MaterialId.MetalGold, MaterialCategory.Metal,
             solidDensity: 19320f, specificHeat: 129f, meltingPointK: 1337f, boilingPointK: 3129f,
             impactYield: 175000f, impactFracture: 350000f, impactStrainAtYield: 224f,
@@ -414,6 +484,33 @@ public static class MaterialRegistry
             tensileYield: 15000f, tensileFracture: 30000f, tensileStrainAtYield: 150f,
             shearYield: 15000f, shearFracture: 30000f, shearStrainAtYield: 382f,
             maxEdge: 2000f), "Tin");
+
+        Register(new RawMaterialProperties(
+            MaterialId.MetalZinc, MaterialCategory.Metal,
+            solidDensity: 7135f, specificHeat: 388f, meltingPointK: 693f, boilingPointK: 1180f,
+            impactYield: 175000f, impactFracture: 350000f, impactStrainAtYield: 250f,
+            compressiveYield: 175000f, compressiveFracture: 350000f, compressiveStrainAtYield: 250f,
+            tensileYield: 50000f, tensileFracture: 100000f, tensileStrainAtYield: 250f,
+            shearYield: 50000f, shearFracture: 100000f, shearStrainAtYield: 630f,
+            maxEdge: 4000f), "Zinc");
+
+        Register(new RawMaterialProperties(
+            MaterialId.MetalNickel, MaterialCategory.Metal,
+            solidDensity: 8800f, specificHeat: 444f, meltingPointK: 1728f, boilingPointK: 3186f,
+            impactYield: 175000f, impactFracture: 560000f, impactStrainAtYield: 170f,
+            compressiveYield: 175000f, compressiveFracture: 560000f, compressiveStrainAtYield: 170f,
+            tensileYield: 50000f, tensileFracture: 160000f, tensileStrainAtYield: 170f,
+            shearYield: 50000f, shearFracture: 160000f, shearStrainAtYield: 432f,
+            maxEdge: 10000f), "Nickel");
+
+        Register(new RawMaterialProperties(
+            MaterialId.MetalElectrum, MaterialCategory.Metal,
+            solidDensity: 15000f, specificHeat: 180f, meltingPointK: 1280f, boilingPointK: 2780f,
+            impactYield: 245000f, impactFracture: 490000f, impactStrainAtYield: 300f,
+            compressiveYield: 245000f, compressiveFracture: 490000f, compressiveStrainAtYield: 300f,
+            tensileYield: 70000f, tensileFracture: 140000f, tensileStrainAtYield: 300f,
+            shearYield: 70000f, shearFracture: 140000f, shearStrainAtYield: 760f,
+            maxEdge: 8000f), "Electrum");
 
         Register(new RawMaterialProperties(
             MaterialId.MetalAdamantine, MaterialCategory.Metal,
@@ -677,6 +774,15 @@ public static class MaterialRegistry
             maxEdge: 1000f), "Oak Wood");
 
         Register(new RawMaterialProperties(
+            MaterialId.WoodPine, MaterialCategory.Organic,
+            solidDensity: 510f, specificHeat: 1750f, meltingPointK: 550f, boilingPointK: 680f,
+            impactYield: 32000f, impactFracture: 56000f, impactStrainAtYield: 380f,
+            compressiveYield: 32000f, compressiveFracture: 56000f, compressiveStrainAtYield: 380f,
+            tensileYield: 72000f, tensileFracture: 98000f, tensileStrainAtYield: 380f,
+            shearYield: 8000f, shearFracture: 16000f, shearStrainAtYield: 850f,
+            maxEdge: 900f), "Pine Wood");
+
+        Register(new RawMaterialProperties(
             MaterialId.WoodRedwood, MaterialCategory.Organic,
             solidDensity: 550f, specificHeat: 1800f, meltingPointK: 580f, boilingPointK: 710f,
             impactYield: 48000f, impactFracture: 82000f, impactStrainAtYield: 380f,
@@ -747,5 +853,26 @@ public static class MaterialRegistry
             tensileYield: 500f, tensileFracture: 1200f, tensileStrainAtYield: 2800f,
             shearYield: 400f, shearFracture: 900f, shearStrainAtYield: 2800f,
             maxEdge: 0f), "Bioluminescent Fungus");
+
+        Register(new RawMaterialProperties(
+            MaterialId.Bone, MaterialCategory.Organic,
+            solidDensity: 1900f, specificHeat: 1300f, meltingPointK: 500f, boilingPointK: 750f,
+            impactYield: 140000f, impactFracture: 140000f, impactStrainAtYield: 1000f,
+            compressiveYield: 140000f, compressiveFracture: 140000f, compressiveStrainAtYield: 1000f,
+            tensileYield: 115000f, tensileFracture: 130000f, tensileStrainAtYield: 1000f,
+            shearYield: 50000f, shearFracture: 75000f, shearStrainAtYield: 1200f,
+            maxEdge: 2000f), "Bone");
+
+        // ----------------------------------------------------
+        // MAGMA / MOLTEN SILICATES
+        // ----------------------------------------------------
+        Register(new RawMaterialProperties(
+            MaterialId.LiquidMagma, MaterialCategory.Liquid,
+            solidDensity: 2700f, specificHeat: 1200f, meltingPointK: 1100f, boilingPointK: 2800f,
+            impactYield: 10f, impactFracture: 10f, impactStrainAtYield: 10000f,
+            compressiveYield: 10f, compressiveFracture: 10f, compressiveStrainAtYield: 10000f,
+            tensileYield: 1f, tensileFracture: 1f, tensileStrainAtYield: 10000f,
+            shearYield: 1f, shearFracture: 1f, shearStrainAtYield: 10000f,
+            maxEdge: 0f), "Magma");
     }
 }
