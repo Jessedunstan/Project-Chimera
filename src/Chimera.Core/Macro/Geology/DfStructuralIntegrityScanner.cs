@@ -148,6 +148,11 @@ public static class DfStructuralIntegrityScanner
             }
 
             var voxel = world.GetVoxel(x, checkY, z);
+            if (voxel.Material == Chimera.Core.Macro.Materials.MaterialId.MalachorV &&
+                checkY >= 90 && checkY <= 215 && dy <= 10)
+            {
+                return true; // Magnetically suspended by Malachor V diamagnetic anchor within load/altitude envelope
+            }
             if (voxel.IsAir)
             {
                 return false; // Found air cavity beneath column

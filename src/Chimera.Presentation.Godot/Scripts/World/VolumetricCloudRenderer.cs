@@ -12,8 +12,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class VolumetricCloudRenderer : Node3D
 {
-    private const float DefaultCloudAltitudeM = 185.0f;
-    private const float DefaultCloudThicknessM = 55.0f;
+    private const float DefaultCloudAltitudeM = 108.0f;
+    private const float DefaultCloudThicknessM = 38.0f;
     private const float MeshSizeM = 2400.0f;
 
     private MeshInstance3D? _meshInstance;
@@ -61,6 +61,22 @@ public partial class VolumetricCloudRenderer : Node3D
         AddChild(_meshInstance);
     }
 
+    public void SetCloudLayer(float altitudeMeters, float thicknessMeters)
+    {
+        _cloudAltitude = altitudeMeters;
+        _cloudThickness = thicknessMeters;
+        if (_meshInstance != null)
+        {
+            var pos = _meshInstance.Position;
+            _meshInstance.Position = new Vector3(pos.X, _cloudAltitude, pos.Z);
+        }
+        if (_material != null)
+        {
+            _material.SetShaderParameter("u_cloud_altitude", _cloudAltitude);
+            _material.SetShaderParameter("u_cloud_thickness", _cloudThickness);
+        }
+    }
+
     /// <summary>
     /// Synchronizes continuous simulation weather state with GPU raymarcher every tick.
     /// Evaluates 0 GC allocations.
@@ -85,7 +101,7 @@ public partial class VolumetricCloudRenderer : Node3D
 
         // 3. Map simulation CloudDensity [0..1] into distinct sculpted cumulus coverage [0.28..0.72]
         // Prevents solid white overcast wall while clearly reflecting fair vs storm fronts
-        float mappedCoverage = Mathf.Lerp(0.28f, 0.72f, Mathf.Clamp(cell.CloudDensity, 0.0f, 1.0f));
+        float mappedCoverage = Mathf.Lerp(0.48f, 0.86f, Mathf.Clamp(cell.CloudDensity, 0.0f, 1.0f));
         _material.SetShaderParameter("u_cloud_coverage", mappedCoverage);
         _material.SetShaderParameter("u_wind_offset", _windOffset);
         _material.SetShaderParameter("u_sun_direction", sunDirection);

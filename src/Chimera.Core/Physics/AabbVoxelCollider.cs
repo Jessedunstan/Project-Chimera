@@ -59,7 +59,9 @@ public static class AabbVoxelCollider
         IVoxelVolume world,
         ref KinematicBodyState body,
         in KinematicInput input,
-        GeologicalStratigraphyGenerator? stratigraphy = null)
+        GeologicalStratigraphyGenerator? stratigraphy = null,
+        float carriedMalachorMassKg = 0f,
+        float bodyDryMassKg = 75.0f)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -91,10 +93,25 @@ public static class AabbVoxelCollider
             }
         }
 
-        // --- Fluid immersion (Archimedes buoyancy + viscous drag) ---
+        // --- Fluid immersion (Archimedes buoyancy + viscous drag) & Malachor V magnetic buoyancy ---
         SampleFluid(world, body.Position, body.HalfExtents, out float submerged, out bool headUnder, out float fluidDensity, out float viscosity);
         bool inFluid = submerged > 0f;
         float gravity = input.Gravity;
+        bool malachorFloating = false;
+
+        if (carriedMalachorMassKg > 0.001f)
+        {
+            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(bodyDryMassKg, carriedMalachorMassKg, body.Position.Y);
+            gravity *= mag.EffectiveGravityScale;
+            if (mag.EffectiveGravityScale <= 0.05f)
+            {
+                malachorFloating = true;
+                // Gentle air damping + Jump/Dive vertical control while magnetically levitating
+                v.Y *= 0.96f;
+                if (input.Jump) v.Y = MathF.Min(v.Y + 12.0f * (1.0f / 60.0f), 6.5f);
+                if (input.Dive) v.Y = MathF.Max(v.Y - 12.0f * (1.0f / 60.0f), -6.5f);
+            }
+        }
 
         if (inFluid)
         {
@@ -138,7 +155,7 @@ public static class AabbVoxelCollider
         var flags = KinematicCollisionFlags.None;
 
         // --- Recipe 6: Continuous Slope-Tangent Projection & Coulomb Surface Walking (0B GC) ---
-        if (stratigraphy != null && wasGrounded && !inFluid && !input.Jump &&
+        if (stratigraphy != null && wasGrounded && !inFluid && !malachorFloating && !input.Jump &&
             TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float curSurfY, out Vector3 surfNormal, out float effectiveTraction) &&
             MathF.Abs(p.Y - curSurfY) <= StepHeight)
         {

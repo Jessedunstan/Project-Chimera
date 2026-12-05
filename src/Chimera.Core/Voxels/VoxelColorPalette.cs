@@ -99,6 +99,7 @@ public static class VoxelColorPalette
         Palette[(int)MaterialId.GemAmethyst] = new Vector3(0.60f, 0.25f, 0.75f); // Deep violet quartz amethyst
         Palette[(int)MaterialId.GemOpal] = new Vector3(0.92f, 0.92f, 0.94f); // Hydrated silica opal with iridescent play-of-color
         Palette[(int)MaterialId.GemLapisLazuli] = new Vector3(0.10f, 0.20f, 0.72f); // Ultramarine lazurite matrix with brass pyrite specks
+        Palette[(int)MaterialId.MalachorV] = new Vector3(0.93f, 0.95f, 0.98f); // Pale white Malachor V diamagnetic sky-levitation rock
 
         // Organics & Woods (Oak timber, Pine planks, Redwood, Leaves, Vines, Bone)
         Palette[(int)MaterialId.WoodOak] = new Vector3(0.55f, 0.38f, 0.22f); // Warm oak timber

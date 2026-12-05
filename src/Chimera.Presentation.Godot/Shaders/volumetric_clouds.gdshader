@@ -9,8 +9,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
 uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.52;
 uniform float u_cloud_density : hint_range(0.0, 5.0) = 1.15;
-uniform float u_cloud_altitude : hint_range(50.0, 350.0) = 185.0;
-uniform float u_cloud_thickness : hint_range(10.0, 140.0) = 55.0;
+uniform float u_cloud_altitude : hint_range(50.0, 350.0) = 108.0;
+uniform float u_cloud_thickness : hint_range(10.0, 140.0) = 38.0;
 uniform vec3 u_wind_offset = vec3(0.0);
 
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
@@ -89,9 +89,9 @@ float sampleCloudDensity(vec3 p, out float heightFraction) {
     float sculpted = macroShape - (1.0 - detailErosion) * 0.24 * (0.4 + 0.6 * heightFraction);
 
     // Map coverage [0..1] into distinct puffy cloud formations with clear sky gaps
-    float cov = clamp(u_cloud_coverage, 0.12, 0.78);
-    float threshold = mix(0.62, 0.34, cov);
-    float density = smoothstep(threshold, threshold + 0.22, sculpted) * verticalEnvelope;
+    float cov = clamp(u_cloud_coverage, 0.25, 0.88);
+    float threshold = mix(0.42, 0.18, cov);
+    float density = smoothstep(threshold, threshold + 0.14, sculpted) * verticalEnvelope * 2.2;
     return density * u_cloud_density;
 }
 
@@ -104,28 +104,28 @@ void fragment() {
     vec3 rayOrigin = v_camera_position;
     vec3 rayDir = normalize(v_world_position - rayOrigin);
 
-    // Only render overhead sky deck; smoothly fade near horizon to prevent flat grazing artifacts
-    if (rayDir.y <= 0.04) {
+    // Render cloud deck both from below (rayDir.y > 0.03) and from above (rayDir.y < -0.03, ATMOSFAR cloud sea)
+    if (abs(rayDir.y) <= 0.03) {
         discard;
     }
 
     float layerBottom = u_cloud_altitude;
     float layerTop = u_cloud_altitude + u_cloud_thickness;
 
-    float invDirY = 1.0 / max(0.04, rayDir.y);
+    float invDirY = 1.0 / (rayDir.y >= 0.0 ? max(0.03, rayDir.y) : min(-0.03, rayDir.y));
     float tBottom = (layerBottom - rayOrigin.y) * invDirY;
     float tTop = (layerTop - rayOrigin.y) * invDirY;
 
     float tNear = max(0.0, min(tBottom, tTop));
     float tFar = max(tBottom, tTop);
-    if (tNear >= tFar) {
+    if (tNear >= tFar || tFar <= 0.0) {
         discard;
     }
 
     // Radial horizon distance fade eliminates rectangular mesh edge cutoffs
     vec3 entryPos = rayOrigin + rayDir * tNear;
     float horizDist = length(entryPos.xz - rayOrigin.xz);
-    float horizonFade = (1.0 - smoothstep(420.0, 1080.0, horizDist)) * smoothstep(0.04, 0.16, rayDir.y);
+    float horizonFade = (1.0 - smoothstep(420.0, 1080.0, horizDist)) * smoothstep(0.03, 0.14, abs(rayDir.y));
     if (horizonFade < 0.01) {
         discard;
     }
@@ -167,7 +167,7 @@ void fragment() {
             stepColor += u_sun_color.rgb * hgScatter * lightTransmittance * 0.35;
             stepColor = clamp(stepColor, vec3(0.25), vec3(1.05));
 
-            float stepAlpha = 1.0 - exp(-density * stepSize * 0.032);
+            float stepAlpha = 1.0 - exp(-density * stepSize * 0.085);
             accumColor += (1.0 - accumAlpha) * stepColor * stepAlpha;
             accumAlpha += (1.0 - accumAlpha) * stepAlpha;
 

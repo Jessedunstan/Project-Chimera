@@ -207,57 +207,9 @@ public sealed class GeologicalStratigraphyGenerator
         ref ColumnCacheEntry col = ref GetOrComputeColumn(worldX, worldZ, needSoilThickness: false);
         int surfaceY = col.SurfaceY;
 
-        // Above surface -> Check for Pandora Floating Islands or Air
+        // Above surface -> Air (ATMOSFAR floating Malachor V islands are generated authoritatively by SkyArchipelagoGenerator)
         if (worldY > surfaceY)
         {
-            if (worldY >= 125 && worldY <= 215 && ContinuousBiomeBlender.IsFloatingIslandCell(_worldSeed, worldX, worldY, worldZ, out bool isBottomVines, out bool isWaterfallSpring))
-            {
-                if (isWaterfallSpring)
-                {
-                    var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
-                    return new StratumSample(
-                        StratigraphicLayerType.Air,
-                        MaterialId.LiquidWater,
-                        MaterialId.None,
-                        oreGrade: 0.0f,
-                        isVein: false,
-                        density: waterProps.SolidDensity,
-                        compressiveYieldKpa: waterProps.CompressiveYield,
-                        tensileYieldKpa: waterProps.TensileYield
-                    );
-                }
-                if (isBottomVines)
-                {
-                    var vineProps = MaterialRegistry.GetProperties(MaterialId.FloraVine);
-                    return new StratumSample(
-                        StratigraphicLayerType.Soil,
-                        MaterialId.FloraVine,
-                        MaterialId.None,
-                        oreGrade: 0.0f,
-                        isVein: false,
-                        density: vineProps.SolidDensity,
-                        compressiveYieldKpa: vineProps.CompressiveYield,
-                        tensileYieldKpa: vineProps.TensileYield
-                    );
-                }
-
-                // Check if top surface of floating island
-                bool hasSolidAbove = ContinuousBiomeBlender.IsFloatingIslandCell(_worldSeed, worldX, worldY + 1, worldZ, out _, out _);
-                MaterialId mat = !hasSolidAbove ? MaterialId.SoilLoam : MaterialId.RockQuartzite;
-                var props = MaterialRegistry.GetProperties(mat);
-
-                return new StratumSample(
-                    !hasSolidAbove ? StratigraphicLayerType.Soil : StratigraphicLayerType.Metamorphic,
-                    mat,
-                    MaterialId.None,
-                    oreGrade: 0.0f,
-                    isVein: false,
-                    density: props.SolidDensity,
-                    compressiveYieldKpa: props.CompressiveYield,
-                    tensileYieldKpa: props.TensileYield
-                );
-            }
-
             // Natural surface water basin / ocean filling up to Sea Level (56m)
             if (worldY <= _seaLevelY)
             {

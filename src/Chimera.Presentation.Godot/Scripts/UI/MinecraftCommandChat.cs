@@ -68,8 +68,12 @@ public partial class MinecraftCommandChat : Control
         new("/time", "/time <day|noon|sunset|night>", "Advance world sun angle and day/night cycle", "🌍 World & Geology", "/time noon"),
 
         // 🧪 Proving Ground Scenarios (Design Lab & Sovereign R&D)
-        new("/test", "/test <dam|magma|debris|troglodytes|magic|smooth|river|forge|brewery|farming|spire>", "Execute authentic in-world proving ground scenario on dedicated test seed", "🧪 Proving Grounds", "/test magic"),
+        new("/test", "/test <tornado|detonate|dam|magma|debris|troglodytes|magic|smooth|river|forge|brewery|flora|spire>", "Execute authentic in-world proving ground scenario on dedicated test seed", "🧪 Proving Grounds", "/test tornado"),
         new("/scenario", "/scenario", "Open the visual Proving Ground Scenario Navigator [F4]", "🧪 Proving Grounds"),
+        new("/tornado", "/tornado", "Start/stop sweeping EF4 Rankine Vortex Tornado across the Commander Plank Deck & Barn", "💥 Destruction & Weather"),
+        new("/deck", "/deck", "Spawn/reset 10-plank Commander 1×4×40 Timber Deck (dry oak, bolted, damp pine) in front of you", "💥 Destruction & Weather"),
+        new("/detonate", "/detonate", "Trigger Detonate × Teardown blast shockwave inside the Showcase Barn", "💥 Destruction & Weather"),
+        new("/barn", "/barn", "Spawn/reset Showcase Barn + Commander Plank Deck in front of you", "💥 Destruction & Weather"),
         new("/magic", "/magic", "Open the interactive Spellcrafting Matrix modal lattice [M]", "✨ Magic & Arcana"),
         new("/dam", "/dam", "Spawn/reset authentic dual-material dam across gorge lake outflow", "🧪 Proving Grounds"),
         new("/breach", "/breach", "Mine breach channel through dam to trigger continuous lake flood", "🧪 Proving Grounds"),
@@ -91,6 +95,9 @@ public partial class MinecraftCommandChat : Control
         new("/speed", "/speed <multiplier>", "Adjust avatar walking locomotion speed multiplier", "👤 Avatar & Kinematics", "/speed 2.0"),
         new("/tp", "/tp <x> <y> <z>", "Teleport avatar to authoritative world coordinates", "👤 Avatar & Kinematics", "/tp 0 75 0"),
         new("/spawn", "/spawn", "Reset avatar to surface elevation with 2-block clearance", "👤 Avatar & Kinematics"),
+        new("/sky", "/sky", "Board the SkyLeviathan nomad deck above the 108m cloud sea & inspect Sky Nomad history", "🧪 Proving Grounds"),
+        new("/malachor", "/malachor", "Grant 4 Malachor V shards (10 kg) to experience magnetic buoyancy", "🔬 Physics & Atmosphere"),
+        new("/mount", "/mount", "Mount or dismount the nearest SoarManta or SkyLeviathan", "👤 Avatar & Kinematics"),
 
         // 🧠 Psychology & Mentorship
         new("/teach", "/teach", "Trigger an Elder Dwarf teaching session (cognitive fatigue & joy habit formation)", "🧠 Psychology & Mentorship"),

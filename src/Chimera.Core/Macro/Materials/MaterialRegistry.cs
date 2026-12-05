@@ -734,6 +734,15 @@ public static class MaterialRegistry
             shearYield: 1400000f, shearFracture: 1400000f, shearStrainAtYield: 340f,
             maxEdge: 55000f), "Lapis Lazuli");
 
+        Register(new RawMaterialProperties(
+            MaterialId.MalachorV, MaterialCategory.MetamorphicRock,
+            solidDensity: 2150f, specificHeat: 840f, meltingPointK: 2100f, boilingPointK: 3400f,
+            impactYield: 240000f, impactFracture: 260000f, impactStrainAtYield: 160f,
+            compressiveYield: 240000f, compressiveFracture: 260000f, compressiveStrainAtYield: 160f,
+            tensileYield: 28000f, tensileFracture: 32000f, tensileStrainAtYield: 140f,
+            shearYield: 24000f, shearFracture: 28000f, shearStrainAtYield: 140f,
+            maxEdge: 22000f), "Malachor V");
+
         // ----------------------------------------------------
         // FLUIDS & ORGANICS
         // ----------------------------------------------------

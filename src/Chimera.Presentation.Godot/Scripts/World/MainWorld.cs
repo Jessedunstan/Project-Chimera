@@ -48,6 +48,7 @@ using Chimera.Narrative;
 using Chimera.Voice;
 using Chimera.Presentation.Godot.Audio;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Scripts.Voxel;
 using Chimera.Presentation.Godot.Game;
 using Chimera.Presentation.Godot.UI;
 using Chimera.Presentation.Godot.Voxel;
@@ -155,6 +156,7 @@ public partial class MainWorld : Node3D
     private volatile bool _isPaused;
     private bool _autoCaptureFowProof;
     private bool _autoCaptureMicroVoxelProof;
+    private bool _autoCaptureAtmosfarProof;
     private bool _autoCaptureHorizonProof;
     private bool _autoCaptureMinimapProof;
     private bool _autoCaptureHotbarProof;
@@ -348,6 +350,15 @@ public partial class MainWorld : Node3D
     private ParticleProcessMaterial? _weatherParticleMaterial;
     private AtmosphericWeatherEngine _orographicWeatherEngine = new(16, 8, 16);
     private VolumetricCloudRenderer? _cloudRenderer;
+    private readonly SkyCreatureEcologyEngine _skyCreatureEngine = new(16);
+    private readonly object _skyCreatureSyncLock = new();
+    private readonly SkyCreatureState[][] _skyCreatureSnapshotBuffers = { new SkyCreatureState[16], new SkyCreatureState[16] };
+    private int _skySnapshotBufIdx;
+    private volatile float _skyThrottleInput;
+    private volatile float _skyTurnInput;
+    private volatile float _skyClimbInput;
+    private SkyCreaturePresenter? _skyCreaturePresenter;
+    private int _mountedSkyCreatureId = -1;
     private CavernBiomeTensorEngine _cavernBiomeTensor = null!;
     private CavernBiomeBlendSample _currentCavernBiomeBlend;
     private ColonistLogisticsEngine _colonistLogistics = null!;
@@ -575,6 +586,7 @@ public partial class MainWorld : Node3D
             "sh_radiance" or "radiance" => new Vector3(sx, sy + 1.2f, sz),
             "seismic_shock" or "shock" => new Vector3(sx, sy + 1.2f, sz),
             "spire" or "necromancer" or "tower" => _chronicleGenerator.Spires != null && _chronicleGenerator.Spires.Length > 0 ? new Vector3(_chronicleGenerator.Spires[0].LocationX, _chronicleGenerator.Spires[0].LocationY + 1.0f, _chronicleGenerator.Spires[0].LocationZ + 5.0f) : new Vector3(sx, sy + 20.0f, sz),
+            "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint() + new Vector3(-12f, 5f, -12f),
             "spawn" or "colony" or "surface" or "shelter" => new Vector3(sx, sy + 1.2f, sz),
             _ => null
         };
@@ -677,8 +689,8 @@ public partial class MainWorld : Node3D
         int spireX = 60;
         int spireZ = -60;
         int spireY = _stratigraphy.GetSurfaceElevation(spireX, spireZ);
-        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, worldSeed: _config.Seed, totalYears: 250, necromancerTowerX: spireX, necromancerTowerY: spireY, necromancerTowerZ: spireZ);
-        GD.Print($"[Chimera.History] Generated 250 years of world history: {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Civilizations.Length} civilizations, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} necromancer spires.");
+        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, worldSeed: _config.Seed, totalYears: 2000, necromancerTowerX: spireX, necromancerTowerY: spireY, necromancerTowerZ: spireZ);
+        GD.Print($"[Chimera.History] Generated 2,000 years of world history: {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Civilizations.Length} civilizations, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} spires, Outsiders w/ Sky Nomad Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4.");
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
         _fluvialDrainageGraph = _macroGeometryGen.CreateAndSolveDrainageGraph(-256, -256, 512, 512);
@@ -1304,6 +1316,17 @@ public partial class MainWorld : Node3D
         _cloudRenderer = new VolumetricCloudRenderer();
         AddChild(_cloudRenderer);
 
+        // ATMOSFAR Sky Archipelago Creatures anchored near hero's local sky archipelago
+        _skyCreatureEngine.SpawnCreature(SkyCreatureKind.SkyLeviathan, new SVector3(spawnPos.X - 16f, 162f, spawnPos.Z - 14f), 0.35f);
+        _skyCreatureEngine.SpawnCreature(SkyCreatureKind.SoarManta, new SVector3(spawnPos.X - 6f, 156f, spawnPos.Z - 22f), 0.15f);
+        _skyCreatureEngine.SpawnCreature(SkyCreatureKind.SoarManta, new SVector3(spawnPos.X + 14f, 159f, spawnPos.Z - 18f), -0.45f);
+        if ((_chronicleGenerator?.OutsidersWithSkyTechCount ?? 0) > 0)
+        {
+            _skyCreatureEngine.SpawnCreature(SkyCreatureKind.SoarManta, new SVector3(spawnPos.X + 26f, 164f, spawnPos.Z + 12f), 1.85f);
+        }
+        _skyCreaturePresenter = new SkyCreaturePresenter { Name = "SkyCreaturePresenter" };
+        AddChild(_skyCreaturePresenter);
+
         // Phase 10 Pillar II & III: Multi-Biome Cavern Gaussian Tensor & 256-Colonist DF Logistics Engine
         _cavernBiomeTensor = new CavernBiomeTensorEngine(_config.Seed);
         _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256)
@@ -1624,6 +1647,15 @@ public partial class MainWorld : Node3D
                 _debugOverlayVisible = true;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Micro-Voxel Real Destruction & Detonate proof capture active!");
+                break;
+            }
+            if (arg == "--capture-atmosfar-proof")
+            {
+                _autoCaptureAtmosfarProof = true;
+                _autoCaptureFrameCountdown = 75;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated ATMOSFAR Sky Archipelago proof capture active!");
                 break;
             }
             if (arg == "--capture-horizon-proof")
@@ -3135,7 +3167,7 @@ public partial class MainWorld : Node3D
         {
             for (int cz = minCz; cz <= maxCz; cz++)
             {
-                for (int cy = -6; cy <= 8; cy++)
+                for (int cy = -6; cy <= 14; cy++)
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
                     _streamer.MarkChunkLoaded(coord);
@@ -4331,23 +4363,30 @@ public partial class MainWorld : Node3D
                         }
                         else
                         {
-                            // Select construction material based on active item archetype (Law V & Law VIII Data-Driven Standard)
-                            MaterialId buildMat = heldArchetype switch
-                            {
-                                SimItemArchetypeId.GraniteVoxelBlock => MaterialId.RockGranite,
-                                SimItemArchetypeId.BasaltVoxelBlock => MaterialId.RockBasalt,
-                                SimItemArchetypeId.LimestoneVoxelBlock => MaterialId.RockLimestone,
-                                SimItemArchetypeId.AdamantineWafer => MaterialId.MetalAdamantine,
-                                _ => heldKey switch
+                            // Select construction material from authoritative SimItemArchetypeRegistry (Law V & Law VIII)
+                            var def = SimItemArchetypeRegistry.GetDefinition(heldArchetype);
+                            MaterialId buildMat = def.Classification == SimItemClassification.SolidVoxelBlock && def.DefaultMaterial != MaterialId.None
+                                ? def.DefaultMaterial
+                                : heldKey switch
                                 {
                                     "silt_block" => MaterialId.SoilSilt,
+                                    "adamantine_wafer" => MaterialId.MetalAdamantine,
                                     _ => MaterialId.RockGranite
-                                }
-                            };
+                                };
 
-                            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
-                            _placementAudioPlayer?.Play();
-                            _lastMiningFeedback = $"Constructed {buildMat} at ({placeX}, {placeY}, {placeZ}) [Fortification Construction]";
+                            if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount &&
+                                _skyCreatureEngine.Creatures[_mountedSkyCreatureId].Kind == SkyCreatureKind.SkyLeviathan)
+                            {
+                                float addedMassKg = Math.Max(25f, MaterialRegistry.GetProperties(buildMat).SolidDensity * 0.125f);
+                                _skyCreatureEngine.TryExpandNomadDeck(_mountedSkyCreatureId, addedMassKg);
+                                _lastMiningFeedback = $"Expanded SkyLeviathan Nomad Deck (+{addedMassKg:F0}kg {buildMat}, EqAlt: {_skyCreatureEngine.Creatures[_mountedSkyCreatureId].TargetCruiseAltitudeM:F1}m)";
+                            }
+                            else
+                            {
+                                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, buildMat, IsMine: false));
+                                _placementAudioPlayer?.Play();
+                                _lastMiningFeedback = $"Constructed {buildMat} at ({placeX}, {placeY}, {placeZ}) [Fortification Construction]";
+                            }
                         }
                     }
                 }
@@ -4998,6 +5037,11 @@ public partial class MainWorld : Node3D
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
 
+                // Step Sky Creature Ecology on 60Hz Core Worker Thread & project into DoubleBufferedSnapshot
+                _skySnapshotBufIdx ^= 1;
+                var skyBuf = _skyCreatureSnapshotBuffers[_skySnapshotBufIdx];
+                StepAndCopySkyCreatures(microTick, skyBuf);
+
                 // Publish snapshot atomically
                 var updated = new WorldRenderSnapshot(
                     microTickIndex: microTick,
@@ -5007,7 +5051,8 @@ public partial class MainWorld : Node3D
                     environment: projectedEnv,
                     heroKinematicState: currentHeroBody,
                     caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
-                    heroSubmersionState: _heroSubmersion);
+                    heroSubmersionState: _heroSubmersion,
+                    skyCreatures: skyBuf);
 
                 _snapshotBuffer.Publish(updated);
             }
@@ -5498,7 +5543,18 @@ public partial class MainWorld : Node3D
             var intent = _cameraController.GetHeroInputIntent();
             lock (_heroInputLock)
             {
-                AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy);
+                if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
+                {
+                    var anchor = _skyCreatureEngine.Creatures[_mountedSkyCreatureId].DorsalDeckAnchor;
+                    _heroKinematicBody.Position = anchor;
+                    _heroKinematicBody.Velocity = SVector3.Zero;
+                    _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+                }
+                else
+                {
+                    float carriedMalachorKg = ComputeCarriedMalachorMassKg();
+                    AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
+                }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
                 if (_detonateEngine.ResolveHeroCollision(
                         ref _heroKinematicBody.Position,
@@ -5688,6 +5744,28 @@ public partial class MainWorld : Node3D
                 _orographicWeatherEngine.StepSimulation();
             }
 
+            if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
+            {
+                var mv = _cameraController?.GetHeroInputIntent().MoveDirection ?? System.Numerics.Vector2.Zero;
+                var intentSky = _cameraController?.GetHeroInputIntent() ?? default;
+                float h;
+                lock (_skyCreatureSyncLock)
+                {
+                    h = _skyCreatureEngine.Creatures[_mountedSkyCreatureId].HeadingRad;
+                }
+                float ch = MathF.Cos(h);
+                float sh = MathF.Sin(h);
+                _skyThrottleInput = ch * mv.X + sh * mv.Y;
+                _skyTurnInput = ch * mv.Y - sh * mv.X;
+                _skyClimbInput = (intentSky.Jump ? 1.0f : 0.0f) - (intentSky.Dive ? 1.0f : 0.0f);
+            }
+            else
+            {
+                _skyThrottleInput = 0.35f;
+                _skyTurnInput = 0.08f;
+                _skyClimbInput = 0.0f;
+            }
+
             if (_cavernBiomeTensor != null)
             {
                 _currentCavernBiomeBlend = _cavernBiomeTensor.SampleBiomeBlend(heroX, heroY, heroZ);
@@ -5849,7 +5927,15 @@ public partial class MainWorld : Node3D
                 if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = true;
 
                 var env = _snapshotBuffer?.Current.Environment;
-                if (env.HasValue && env.Value.LethalCrushingRainActive)
+                if (_autoCaptureAtmosfarProof || (_cameraController?.Camera?.GlobalPosition.Y ?? 0f) >= 120.0f)
+                {
+                    // High-altitude ATMOSFAR sky archipelago above cloud sea: crisp sunlit clarity
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.74f, 0.85f, 0.96f);
+                    _worldEnvironment.Environment.FogDensity = 0.0009f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.12f;
+                }
+                else if (env.HasValue && env.Value.LethalCrushingRainActive)
                 {
                     // Violent crushing downpour: dense dark slate storm fog (view distance drops to 18-24m)
                     _worldEnvironment.Environment.FogEnabled = true;
@@ -5900,6 +5986,11 @@ public partial class MainWorld : Node3D
                 float cloudOcclusion = Mathf.Clamp(weatherCell.CloudDensity * 0.75f, 0.0f, 0.80f);
                 _sunLight.LightEnergy = Mathf.Lerp(1.4f, 0.35f, cloudOcclusion);
             }
+        }
+
+        if (_snapshotBuffer.Current.SkyCreatures.Count > 0)
+        {
+            _skyCreaturePresenter?.UpdateFromSnapshot(_snapshotBuffer.Current.SkyCreatures, _snapshotBuffer.Current.MicroTickIndex);
         }
 
         // Live Embodied SimBot Explorer Visual Projection (Phase 11 Sprint 2)
@@ -6614,6 +6705,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureMicroVoxelProof)
         {
             ProcessMicroVoxelProofCapture();
+        }
+
+        if (_autoCaptureAtmosfarProof)
+        {
+            ProcessAtmosfarProofCapture();
         }
 
         if (_autoCaptureHorizonProof)
@@ -9302,6 +9398,7 @@ public partial class MainWorld : Node3D
             MaterialId.RockBasalt or MaterialId.RockObsidian => SimItemArchetypeId.BasaltVoxelBlock,
             MaterialId.RockLimestone or MaterialId.RockSandstone or MaterialId.RockDolomite or MaterialId.RockChalk => SimItemArchetypeId.LimestoneVoxelBlock,
             MaterialId.MetalAdamantine => SimItemArchetypeId.AdamantineWafer,
+            MaterialId.MalachorV => SimItemArchetypeId.MalachorVShard,
             MaterialId.FloraPlumpHelmet => SimItemArchetypeId.PlumpHelmetMushroom,
             _ => SimItemArchetypeId.None
         };
@@ -9675,6 +9772,128 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private void StepAndCopySkyCreatures(ulong microTick, SkyCreatureState[] dest)
+    {
+        lock (_skyCreatureSyncLock)
+        {
+            _skyCreatureEngine.StepMicroTick(microTick, _skyThrottleInput, _skyTurnInput, _voxelWorld, _skyClimbInput);
+            var skySpan = _skyCreatureEngine.Creatures;
+            int skyCount = Math.Min(skySpan.Length, dest.Length);
+            for (int sc = 0; sc < skyCount; sc++) dest[sc] = skySpan[sc];
+        }
+    }
+
+    private float ComputeCarriedMalachorMassKg()
+    {
+        if (_heroBackpack == null) return 0f;
+        float massKg = 0f;
+        for (int i = 0; i < _heroBackpack.Capacity; i++)
+        {
+            if (!_heroBackpack.IsSlotOccupied(i)) continue;
+            ref readonly var slotItem = ref _heroBackpack.GetSlot(i);
+            if (slotItem.Archetype == SimItemArchetypeId.MalachorVShard)
+            {
+                massKg += slotItem.MassKg;
+            }
+        }
+        return massKg;
+    }
+
+    private Vector3 FindNearestSkyIslandPoint()
+    {
+        var heroPos = _cameraController?.HeroPosition ?? Vector3.Zero;
+        int hx = (int)MathF.Floor(heroPos.X);
+        int hz = (int)MathF.Floor(heroPos.Z);
+        if (_voxelWorld == null) return new Vector3(hx + 18f, 158f, hz + 18f);
+
+        Vector3 best = new Vector3(hx + 18f, 158f, hz + 18f);
+        float bestDistSq = float.MaxValue;
+        for (int y = 210; y >= 115; y -= 2)
+        {
+            for (int x = hx - 80; x <= hx + 80; x += 4)
+            {
+                for (int z = hz - 80; z <= hz + 80; z += 4)
+                {
+                    if (_voxelWorld.GetVoxel(x, y, z).Material == MaterialId.MalachorV)
+                    {
+                        float d2 = (x - hx) * (x - hx) + (z - hz) * (z - hz);
+                        if (d2 < bestDistSq)
+                        {
+                            bestDistSq = d2;
+                            best = new Vector3(x, y, z);
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private void ProcessAtmosfarProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        if (_autoCaptureFrameCountdown == 45 && _cameraController != null)
+        {
+            if (_commandChat != null) _commandChat.Visible = false;
+            _cloudRenderer?.SetCloudLayer(108.0f, 38.0f);
+            Vector3 islandFocus = FindNearestSkyIslandPoint();
+            GD.Print($"[MainWorld] ATMOSFAR proof islandFocus={islandFocus}, mat={_voxelWorld?.GetVoxel((int)islandFocus.X, (int)islandFocus.Y, (int)islandFocus.Z).Material}");
+
+            // Place the SkyLeviathan and SoarMantas cleanly in open sky flanking the floating Malachor V island
+            _skyCreatureEngine.TeleportCreature(0, new SVector3(islandFocus.X - 24f, islandFocus.Y + 4f, islandFocus.Z - 12f));
+            _skyCreatureEngine.TeleportCreature(1, new SVector3(islandFocus.X - 8f, islandFocus.Y + 9f, islandFocus.Z - 16f));
+            _skyCreatureEngine.TeleportCreature(2, new SVector3(islandFocus.X + 18f, islandFocus.Y + 5f, islandFocus.Z - 10f));
+            _skyCreaturePresenter?.UpdateFromSnapshot(_skyCreatureEngine.Creatures.ToArray(), _currentSimMicroTick);
+
+            if (_sunLight != null) _sunLight.LightEnergy = 1.75f;
+            if (_worldEnvironment?.Environment != null)
+            {
+                _worldEnvironment.Environment.FogEnabled = true;
+                _worldEnvironment.Environment.FogDensity = 0.0010f;
+                _worldEnvironment.Environment.FogLightColor = new Color(0.76f, 0.86f, 0.96f);
+                _worldEnvironment.Environment.VolumetricFogEnabled = false;
+            }
+
+            // Aim horizontally from behind the SkyLeviathan across the floating Malachor V islands
+            var camPos = new Vector3(islandFocus.X - 34f, islandFocus.Y + 6f, islandFocus.Z - 32f);
+            var lookTarget = new Vector3(islandFocus.X, islandFocus.Y - 2f, islandFocus.Z);
+            _cameraController.SetExplicitCameraView(camPos, lookTarget);
+        }
+        else if (_autoCaptureFrameCountdown == 23 && _cameraController != null)
+        {
+            Vector3 islandFocus = FindNearestSkyIslandPoint();
+            var camPos = new Vector3(islandFocus.X - 34f, islandFocus.Y + 6f, islandFocus.Z - 32f);
+            var lookTarget = new Vector3(islandFocus.X, islandFocus.Y - 2f, islandFocus.Z);
+            _cameraController.SetExplicitCameraView(camPos, lookTarget);
+        }
+        else if (_autoCaptureFrameCountdown == 22)
+        {
+            try
+            {
+                var vp = GetViewport();
+                var img = vp?.GetTexture()?.GetImage();
+                if (img != null && !img.IsEmpty())
+                {
+                    string globalRes = ProjectSettings.GlobalizePath("res://");
+                    string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../TESTS/proofs"));
+                    System.IO.Directory.CreateDirectory(targetDir);
+                    string targetFile = System.IO.Path.Combine(targetDir, "atmosfar_sky_archipelago_proof.png");
+                    img.SavePng(targetFile);
+                    GD.Print($"[MainWorld] Saved Forward+ Vulkan ATMOSFAR sky archipelago proof: {targetFile}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[MainWorld] ATMOSFAR proof capture failed: {ex.Message}");
+            }
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated ATMOSFAR sky archipelago capture complete. Quitting.");
+        }
+    }
+
     private void ProcessMainWorldHorizonProofCapture()
     {
         _autoCaptureFrameCountdown--;
@@ -9987,26 +10206,8 @@ public partial class MainWorld : Node3D
     {
         if (_tactileHotbarHud != null)
         {
-            return _tactileHotbarHud.ActiveItem.Key switch
-            {
-                "pickaxe" => SimItemArchetypeId.IronPickaxe,
-                "scalpel" => SimItemArchetypeId.SurgicalScalpel,
-                "scanner" => SimItemArchetypeId.DiagnosticBioScanner,
-                "torch" => SimItemArchetypeId.MinersSafetyTorch,
-                "feed" or "plump_helmet" => SimItemArchetypeId.PlumpHelmetMushroom,
-                "water_bucket" => SimItemArchetypeId.IronBandedWaterBucket,
-                "magma_crucible" => SimItemArchetypeId.VolcanicMagmaCrucible,
-                "granite_block" => SimItemArchetypeId.GraniteVoxelBlock,
-                "basalt_block" => SimItemArchetypeId.BasaltVoxelBlock,
-                "battleaxe" => SimItemArchetypeId.SteelBattleaxe,
-                "crossbow" => SimItemArchetypeId.HuntingCrossbow,
-                "shield" => SimItemArchetypeId.RoundShield,
-                "warhammer" => SimItemArchetypeId.DwarvenWarhammer,
-                "soul_lantern" => SimItemArchetypeId.SoulSoilLantern,
-                "limestone_block" => SimItemArchetypeId.LimestoneVoxelBlock,
-                "adamantine_wafer" => SimItemArchetypeId.AdamantineWafer,
-                _ => SimItemArchetypeId.IronPickaxe
-            };
+            var resolved = MicroVoxelItemCatalog.ResolveArchetype(_tactileHotbarHud.ActiveItem.Key);
+            if (resolved != SimItemArchetypeId.None) return resolved;
         }
         return SimItemArchetypeId.IronPickaxe;
     }
@@ -11281,11 +11482,11 @@ public partial class MainWorld : Node3D
                 }
                 else
                 {
-                    string era = ProceduralHistoricalChronicleGenerator.GetEraName(250);
-                    _commandChat?.AddLogMessage($"[color=#00e676]📜 World History (Year 250 — {era}):[/color]");
-                    _commandChat?.AddLogMessage($"Events Recorded: {_historicalLedger.Count} | Civilizations: {_chronicleGenerator.Civilizations.Length} | Relics: {_chronicleGenerator.Artifacts.Length} | Spires: {_chronicleGenerator.Spires.Length}");
+                    string era = ProceduralHistoricalChronicleGenerator.GetEraName(2000);
+                    _commandChat?.AddLogMessage($"[color=#00e676]📜 World History (Year 2000 — {era}):[/color]");
+                    _commandChat?.AddLogMessage($"Events Recorded: {_historicalLedger.Count} | Civilizations: {_chronicleGenerator.Civilizations.Length} | Relics: {_chronicleGenerator.Artifacts.Length} | Spires: {_chronicleGenerator.Spires.Length} | Outsiders w/ Sky Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4");
                     _commandChat?.AddLogMessage("[color=#80d8ff]Subcommands:[/color] /chronicle wars | /chronicle artifacts | /chronicle necromancer");
-                    PlaySpeechAudioForBubble($"The world is currently in {era}, two hundred and fifty years after the founding of civilizations.", "DogmaAligned");
+                    PlaySpeechAudioForBubble($"The world stands in {era}, two thousand years after the founding of civilizations.", "DogmaAligned");
                 }
                 break;
 
@@ -11711,6 +11912,52 @@ public partial class MainWorld : Node3D
                 {
                     _scenarioNavigator?.Open();
                     _commandChat?.AddLogMessage("[color=#00e5ff]★ Opening Visual Scenario Navigator [F4]... Click any card to teleport directly![/color]");
+                }
+                break;
+
+            case "/sky":
+                _cloudRenderer?.SetCloudLayer(108.0f, 38.0f);
+                if (_skyCreatureEngine.CreatureCount > 0)
+                {
+                    _mountedSkyCreatureId = 0;
+                    _skyCreatureEngine.TryMountRider(0, true);
+                    var deckPos = _skyCreatureEngine.Creatures[0].DorsalDeckAnchor;
+                    TeleportHero(new Vector3(deckPos.X, deckPos.Y, deckPos.Z));
+                }
+                _commandChat?.AddLogMessage($"[color=#80e5ff]☁️ Sky Archipelago:[/color] Mounted SkyLeviathan Nomad Deck above cloud sea (108m). Sky Nomads 2000-yr outsiders w/ Malachor tech: [b]{_chronicleGenerator?.OutsidersWithSkyTechCount ?? 0}[/b].");
+                break;
+
+            case "/malachor":
+                if (_heroBackpack != null)
+                {
+                    for (int m = 0; m < 4; m++)
+                    {
+                        var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard, quality: SimItemQuality.Standard);
+                        _heroBackpack.TryInsertItem(ref shard, out _);
+                    }
+                }
+                _commandChat?.AddLogMessage($"[color=#e0f7fa]💎 Malachor V:[/color] Carried Malachor V mass = [b]{ComputeCarriedMalachorMassKg():F1} kg[/b] (magnetic buoyancy active in AabbVoxelCollider).");
+                break;
+
+            case "/mount":
+                if (_mountedSkyCreatureId >= 0)
+                {
+                    _skyCreatureEngine.TryMountRider(_mountedSkyCreatureId, false);
+                    _mountedSkyCreatureId = -1;
+                    _commandChat?.AddLogMessage("[color=#ffd54f]🦅 Dismounted sky creature.[/color]");
+                }
+                else
+                {
+                    var hPos = _cameraController?.HeroPosition ?? Vector3.Zero;
+                    int nearestId = _skyCreatureEngine.FindNearestCreature(new SVector3(hPos.X, hPos.Y, hPos.Z), maxRadiusM: 120.0f);
+                    if (nearestId < 0 && _skyCreatureEngine.CreatureCount > 0) nearestId = 0;
+                    if (nearestId >= 0)
+                    {
+                        _mountedSkyCreatureId = nearestId;
+                        _skyCreatureEngine.TryMountRider(nearestId, true);
+                        var kind = _skyCreatureEngine.Creatures[nearestId].Kind;
+                        _commandChat?.AddLogMessage($"[color=#80e5ff]🦅 Mounted {kind} #{nearestId}![/color]");
+                    }
                 }
                 break;
 

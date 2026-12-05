@@ -125,24 +125,31 @@ public sealed class ProceduralHistoricalChronicleGenerator
 {
     public const ulong MicroTicksPerYear = 2_592_000UL; // 12 discrete 60Hz days per historical year
 
-    private readonly HistoricalCivilizationRecord[] _civilizations = new HistoricalCivilizationRecord[4];
+    private readonly HistoricalCivilizationRecord[] _civilizations = new HistoricalCivilizationRecord[5];
     private readonly HistoricalArtifactRecord[] _artifacts = new HistoricalArtifactRecord[16];
     private int _artifactCount;
 
     private readonly NecromancerSpireRecord[] _spires = new NecromancerSpireRecord[4];
     private int _spireCount;
 
+    // Bitmask of outsider civilizations (IDs 1..4) that acquired Sky Nomad Malachor V levitation tech during the 2,000-year sim
+    private uint _outsiderSkyTechMask;
+
     public ReadOnlySpan<HistoricalCivilizationRecord> Civilizations => _civilizations;
     public ReadOnlySpan<HistoricalArtifactRecord> Artifacts => _artifacts.AsSpan(0, _artifactCount);
     public ReadOnlySpan<NecromancerSpireRecord> Spires => _spires.AsSpan(0, _spireCount);
+    public int OutsidersWithSkyTechCount => System.Numerics.BitOperations.PopCount(_outsiderSkyTechMask);
+    public bool OutsiderHasSkyTech(int civilizationId) =>
+        civilizationId >= 1 && civilizationId <= 4 && ((_outsiderSkyTechMask & (1u << (civilizationId - 1))) != 0u);
 
     /// <summary>
-    /// Generates world history from Year 1 to <paramref name="totalYears"/> deterministically based on seed.
+    /// Generates world history from Year 1 to <paramref name="totalYears"/> (default 2,000 years)
+    /// deterministically based on seed, including Sky Nomad isolationism and seed-emergent Malachor V tech leakage.
     /// </summary>
     public void GenerateWorldHistory(
         HistoricalLedger ledger,
         ulong worldSeed,
-        int totalYears = 250,
+        int totalYears = 2000,
         int necromancerTowerX = 80,
         int necromancerTowerY = 64,
         int necromancerTowerZ = -120)
@@ -177,16 +184,33 @@ public sealed class ProceduralHistoricalChronicleGenerator
             new FixedString64("Warlord Snagtooth"),
             -280, 24, -320);
 
-        for (int c = 0; c < 4; c++)
+        int nomadCellX = 1 + (int)(SplitMix64(prng ^ 0x5A70AAADUL) % 4);
+        int nomadCellZ = 1 + (int)(SplitMix64(prng ^ 0xA3C5912BUL) % 4);
+        int nomadCapX = nomadCellX * 64 + 32;
+        int nomadCapZ = nomadCellZ * 64 + 32;
+        int nomadCapY = 148 + (int)(SplitMix64(prng ^ 0x19F3E7UL) % 36);
+
+        _civilizations[4] = new HistoricalCivilizationRecord(
+            5, speciesId: 5, foundedYear: 1,
+            new FixedString64("The High-Altitude Sky Nomads"),
+            new FixedString64("Elder Aetheris Windweaver"),
+            nomadCapX, nomadCapY, nomadCapZ);
+
+        _outsiderSkyTechMask = 0u;
+
+        for (int c = 0; c < _civilizations.Length; c++)
         {
             ref readonly var civ = ref _civilizations[c];
+            string foundingMsg = civ.CivilizationId == 5
+                ? $"The {civ.Name} anchored upon high Malachor V spires under {civ.RulerName}, swearing strict isolationism to never share sky-tech with outsiders."
+                : $"The {civ.Name} established capital under {civ.RulerName}.";
             ledger.RecordEvent(
                 HistoricalEventType.SiteFounded,
                 (long)(civ.FoundedYear * MicroTicksPerYear),
                 civ.CivilizationId,
                 0,
                 civ.CapitalX, civ.CapitalY, civ.CapitalZ,
-                $"The {civ.Name} established capital under {civ.RulerName}.",
+                foundingMsg,
                 metadataFlags: (uint)civ.SpeciesId);
         }
 
@@ -253,6 +277,27 @@ public sealed class ProceduralHistoricalChronicleGenerator
                     metadataFlags: (uint)year);
             }
 
+            // Sky Nomads Isolationism vs. Rare Seed-Emergent Malachor V Tech Leakage (Years 500..2000)
+            // Most seeds keep outsiders grounded or allow only 1-2 factions to salvage/acquire sky-tech over 2,000 years.
+            if (year >= 500 && roll > 0.9988f && OutsidersWithSkyTechCount < 2)
+            {
+                int targetOutsiderIdx = (int)((prng >> 20) % 4); // Civs 1..4
+                uint bit = 1u << targetOutsiderIdx;
+                if ((_outsiderSkyTechMask & bit) == 0u)
+                {
+                    _outsiderSkyTechMask |= bit;
+                    ref readonly var outsider = ref _civilizations[targetOutsiderIdx];
+                    ledger.RecordEvent(
+                        HistoricalEventType.ArtifactCreated,
+                        (long)tick,
+                        outsider.CivilizationId,
+                        5,
+                        outsider.CapitalX, outsider.CapitalY, outsider.CapitalZ,
+                        $"In year {year}, {outsider.Name} breached Sky Nomad isolationism and salvaged Malachor V levitation tech!",
+                        metadataFlags: (uint)MaterialId.MalachorV);
+                }
+            }
+
             // Necromancer Spire Emergence (Age of Necromancy: Year 180+)
             if (year >= 180 && _spireCount == 0)
             {
@@ -306,9 +351,9 @@ public sealed class ProceduralHistoricalChronicleGenerator
     /// </summary>
     public static HistoricalEraKind GetEraKind(int year)
     {
-        if (year <= 50) return HistoricalEraKind.AgeOfMyth;
-        if (year <= 120) return HistoricalEraKind.AgeOfLegends;
-        if (year <= 180) return HistoricalEraKind.AgeOfHeroes;
+        if (year <= 250) return HistoricalEraKind.AgeOfMyth;
+        if (year <= 800) return HistoricalEraKind.AgeOfLegends;
+        if (year <= 1400) return HistoricalEraKind.AgeOfHeroes;
         return HistoricalEraKind.AgeOfNecromancy;
     }
 

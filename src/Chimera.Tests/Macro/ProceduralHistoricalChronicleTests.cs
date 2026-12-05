@@ -15,7 +15,7 @@ public sealed class ProceduralHistoricalChronicleTests
         generator.GenerateWorldHistory(ledger, worldSeed: 42UL, totalYears: 250);
 
         Assert.True(ledger.Count > 10, $"Expected historical events, got {ledger.Count}");
-        Assert.Equal(4, generator.Civilizations.Length);
+        Assert.Equal(5, generator.Civilizations.Length);
         Assert.True(generator.Artifacts.Length > 0, "Expected generated artifacts");
         Assert.Equal(1, generator.Spires.Length);
 
@@ -49,9 +49,9 @@ public sealed class ProceduralHistoricalChronicleTests
 
     [Theory]
     [InlineData(25, HistoricalEraKind.AgeOfMyth, "The Age of Myth")]
-    [InlineData(85, HistoricalEraKind.AgeOfLegends, "The Age of Legends")]
-    [InlineData(150, HistoricalEraKind.AgeOfHeroes, "The Age of Heroes")]
-    [InlineData(220, HistoricalEraKind.AgeOfNecromancy, "The Age of Necromancy")]
+    [InlineData(500, HistoricalEraKind.AgeOfLegends, "The Age of Legends")]
+    [InlineData(1100, HistoricalEraKind.AgeOfHeroes, "The Age of Heroes")]
+    [InlineData(1700, HistoricalEraKind.AgeOfNecromancy, "The Age of Necromancy")]
     public void GetEra_EvaluatesCorrectEpoch(int year, HistoricalEraKind expectedKind, string expectedName)
     {
         Assert.Equal(expectedKind, ProceduralHistoricalChronicleGenerator.GetEraKind(year));
@@ -85,7 +85,7 @@ public sealed class ProceduralHistoricalChronicleTests
             var civs = generator.Civilizations;
             var artifacts = generator.Artifacts;
             var spires = generator.Spires;
-            var era = ProceduralHistoricalChronicleGenerator.GetEraKind(150);
+            var era = ProceduralHistoricalChronicleGenerator.GetEraKind(1100);
             if (civs.Length == 0 || artifacts.Length == 0 || spires.Length == 0 || era != HistoricalEraKind.AgeOfHeroes)
             {
                 throw new InvalidOperationException();

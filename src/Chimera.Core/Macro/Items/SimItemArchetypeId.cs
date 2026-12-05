@@ -86,5 +86,6 @@ public enum SimItemArchetypeId : ushort
     SporeFilterGasMask = 56,
 
     // --- Runic Artifacts & Atmospheric Moisture Transducers (Law XI & Scenario 37/35) ---
-    RunicSpringBucket = 57
+    RunicSpringBucket = 57,
+    MalachorVShard = 58
 }

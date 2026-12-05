@@ -547,6 +547,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
         var chunk = GetOrCreateChunk(coord);
         chunk.PopulateFromStratigraphy(stratigraphy);
+        SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
         if (coord.Y <= 0)
         {
             CavernRegionCarver.CarveChunk(
@@ -586,6 +587,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
         var chunk = GetOrCreateChunk(coord);
         chunk.PopulateFromStratigraphy(stratigraphy);
+        SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
         if (coord.Y <= 0)
         {
             CavernRegionCarver.CarveChunk(
@@ -700,7 +702,9 @@ public sealed class VoxelWorld : IVoxelVolume
                 for (int cx = minChunk.X; cx <= maxChunk.X; cx++)
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
-                    GetOrCreateChunk(coord).PopulateFromStratigraphy(stratigraphy);
+                    var chunk = GetOrCreateChunk(coord);
+                    chunk.PopulateFromStratigraphy(stratigraphy);
+                    SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
                     generated++;
 
                     if (cx == minChunk.X) MarkDirtyIfPresent(coord.Step(-1, 0, 0));

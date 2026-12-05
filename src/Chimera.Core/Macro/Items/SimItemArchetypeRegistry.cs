@@ -137,5 +137,6 @@ public static class SimItemArchetypeRegistry
         // 9. Protective Subterranean Gear & Runic Artifacts (Law I, IV, VIII, IX)
         Register(SimItemArchetypeId.SporeFilterGasMask, "spore_gas_mask", MaterialId.MetalBronze, 1.20f, 0.00f, 150.0f, 3200f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel | SimItemCapabilityFlags.RespiratoryApparatus);
         Register(SimItemArchetypeId.RunicSpringBucket, "runic_spring_bucket", MaterialId.MetalSteel, 3.80f, 0.00f, 300.0f, 5400f, SimItemClassification.Tool, SimItemCapabilityFlags.FluidContainer | SimItemCapabilityFlags.RunicTransducer);
+        Register(SimItemArchetypeId.MalachorVShard, "malachor_v_shard", MaterialId.MalachorV, 2.50f, 0.15f, 120.0f, 24000f, SimItemClassification.SolidVoxelBlock);
     }
 }

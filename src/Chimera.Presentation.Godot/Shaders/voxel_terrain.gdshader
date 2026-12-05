@@ -318,6 +318,11 @@ void fragment() {
         rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.28);
         rock_col *= (0.94 + (micro_grit - 0.5) * 0.12 * micro_detail_fade);
 
+        // Luminous pale-white Malachor V magnetic limestone/cliff preserve (ATMOSFAR silhouette)
+        float is_malachor = smoothstep(0.86, 0.92, min(base_color.r, min(base_color.g, base_color.b)));
+        vec3 malachor_white = vec3(0.84, 0.88, 0.93) * (0.88 + strata_band * 0.14) * mix(0.76, 1.04, cavity_ao);
+        rock_col = mix(rock_col, malachor_white, is_malachor);
+
         // Sheltered alpine/forest moss & lichen clinging ONLY to flat horizontal moist rock shelves (zero moss on bone-dry deserts)
         float ny = world_n.y;
         float ledge_moss = smoothstep(0.85, 0.95, ny) * smoothstep(0.44, 0.76, mid_tuft)

@@ -128,7 +128,7 @@ public static class MicroVoxelItemCatalog
         return mesh;
     }
 
-    private static SimItemArchetypeId ResolveArchetype(string key) => key switch
+    public static SimItemArchetypeId ResolveArchetype(string key) => key switch
     {
         "iron_pickaxe" => SimItemArchetypeId.IronPickaxe,
         "steel_battleaxe" => SimItemArchetypeId.SteelBattleaxe,
@@ -187,6 +187,7 @@ public static class MicroVoxelItemCatalog
         "adamantine_wafer" => SimItemArchetypeId.AdamantineWafer,
         "spore_gas_mask" => SimItemArchetypeId.SporeFilterGasMask,
         "runic_spring_bucket" => SimItemArchetypeId.RunicSpringBucket,
+        "malachor_v_shard" => SimItemArchetypeId.MalachorVShard,
         _ => SimItemArchetypeId.None
     };
 
@@ -198,22 +199,25 @@ public static class MicroVoxelItemCatalog
             item = item with { ArchetypeId = resolved };
         }
 
-        // Automatically bind to unified Master Aesthetic Engine (HLD + BG2) & MicroVoxelExtruder
-        var masterEntry = MasterCatalogSplatGenerator.GetItem(item.Key);
-        if (masterEntry != null)
+        // Automatically bind to unified Master Aesthetic Engine (HLD + BG2) & MicroVoxelExtruder when no custom builder was supplied
+        if (item.VoxelBuilder == null)
         {
-            item = item with { VoxelBuilder = masterEntry.VoxelBuilder };
-        }
-        else
-        {
-            item = item with
+            var masterEntry = MasterCatalogSplatGenerator.GetItem(item.Key);
+            if (masterEntry != null)
             {
-                VoxelBuilder = () => MicroVoxelExtruder.ExtrudePixelGrid(
-                    PixelArtRasterizer.GetPixelGrid(item.Key),
-                    item.Material,
-                    depthLayers: 2,
-                    voxelSize: 0.010f)
-            };
+                item = item with { VoxelBuilder = masterEntry.VoxelBuilder };
+            }
+            else
+            {
+                item = item with
+                {
+                    VoxelBuilder = () => MicroVoxelExtruder.ExtrudePixelGrid(
+                        PixelArtRasterizer.GetPixelGrid(item.Key),
+                        item.Material,
+                        depthLayers: 2,
+                        voxelSize: 0.010f)
+                };
+            }
         }
 
         _registry[item.Key] = item;
@@ -701,6 +705,14 @@ public static class MicroVoxelItemCatalog
             BuildSporeGasMask,
             "DF / RimWorld", "Essential personal protective equipment for expedition into Cavern Layer 1 Spore Forests."
         ));
+
+        Register(new ItemDefinition(
+            "malachor_v_shard", "Malachor V Shard", ItemCategory.Blocks, MaterialId.MalachorV,
+            2.50f, 0.15f, 120.0f, 24000f,
+            "Pale white diamagnetic crystal-rock that generates upward magnetic lift in the planetary field, reducing weight or launching carriers skyward.",
+            BuildMalachorVShard,
+            "ATMOSFAR / Chimera", "Carrying shards lowers effective gravity; high purity shards lift islands and carriers to magnetic equilibrium."
+        ));
     }
 
     // =========================================================================
@@ -1046,6 +1058,16 @@ public static class MicroVoxelItemCatalog
         // Ultra-thin shimmering cyan wafer
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.02f, 0), new Vector3(0.090f, 0.008f, 0.055f), 0xFF00FFFF, MaterialId.MetalAdamantine));
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.024f, 0), new Vector3(0.070f, 0.004f, 0.040f), 0xFFE0FFFF, MaterialId.MetalAdamantine));
+        return voxels.ToArray();
+    }
+
+    private static ToolMicroVoxel[] BuildMalachorVShard()
+    {
+        var voxels = new List<ToolMicroVoxel>(8);
+        // Pale ivory-white Malachor V diamagnetic spire with subtle sky-blue magnetic core
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.03f, 0), new Vector3(0.055f, 0.085f, 0.050f), 0xFFEEF3FA, MaterialId.MalachorV));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0.015f, 0.075f, 0.005f), new Vector3(0.036f, 0.055f, 0.034f), 0xFFFFFFFF, MaterialId.MalachorV));
+        voxels.Add(new ToolMicroVoxel(new Vector3(-0.016f, 0.018f, -0.010f), new Vector3(0.032f, 0.042f, 0.030f), 0xFFD9E6F7, MaterialId.MalachorV));
         return voxels.ToArray();
     }
 

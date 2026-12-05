@@ -116,6 +116,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<SeveredLimbRenderEvent> SeveredLimbs { get; }
     public IReadOnlyList<ProceduralIkTarget> CombatIkTargets { get; }
     public IReadOnlyList<DfCaveInEvent> CaveInEvents { get; }
+    public IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState> SkyCreatures { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -127,7 +128,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<SeveredLimbRenderEvent>? severedLimbs = null,
         IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null,
         IReadOnlyList<DfCaveInEvent>? caveInEvents = null,
-        FluidSubmersionState heroSubmersionState = default)
+        FluidSubmersionState heroSubmersionState = default,
+        IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState>? skyCreatures = null)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -139,5 +141,6 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         SeveredLimbs = severedLimbs ?? System.Array.Empty<SeveredLimbRenderEvent>();
         CombatIkTargets = combatIkTargets ?? System.Array.Empty<ProceduralIkTarget>();
         CaveInEvents = caveInEvents ?? System.Array.Empty<DfCaveInEvent>();
+        SkyCreatures = skyCreatures ?? System.Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
     }
 }

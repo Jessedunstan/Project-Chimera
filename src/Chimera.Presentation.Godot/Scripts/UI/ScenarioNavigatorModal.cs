@@ -412,6 +412,19 @@ public partial class ScenarioNavigatorModal : Control
             "[T] /test thermo  |  [T] /thermo  |  [T] /enthalpy"
         ),
         new(
+            "sky",
+            "ATMOSFAR Sky Archipelago & Malachor V",
+            "☁️",
+            new Vector3(458, 165, -359),
+            "Floating Malachor V Islands, Volumetric Cloud Sea & Rideable Sky Creatures",
+            "Pale white diamagnetic Malachor V floating islands suspended above a 108m volumetric cloud sea, rideable SoarMantas, and buildable SkyLeviathan nomad decks.",
+            "Exploration",
+            "2026-12-06",
+            "atmosfar_sky_archipelago_proof.png",
+            "1. Warp to the floating sky archipelago or type /sky in [T] Command Chat.\n2. Type /malachor for magnetic levitation or /mount to ride a SoarManta / SkyLeviathan.",
+            "[T] /test sky  |  [T] /sky  |  [T] /malachor  |  [T] /mount"
+        ),
+        new(
             "spawn",
             "Surface Colony Spawn Point",
             "🏰",
