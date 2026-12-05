@@ -130,3 +130,10 @@ To uphold **Law IV (Voxel Primacy & Ground Clearance)** and **Law V (Zero Hardco
      - Boots headless Godot engine for 180 ticks (`--quit-after=180`) on Seed `3249654f4f44954`.
      - Executes 1,000-tick multi-pillar chaos fuzzer and 0-byte GC delta benchmark suites.
      - Exports engine health telemetry to `docs/dashboard/seed_3249654f4f44954_health.md`.
+
+## Token-Cheap Agent Tooling (Watchdog scripts)
+
+- [`scripts/run_tests_compact.ps1`](../../scripts/run_tests_compact.ps1): runs `dotnet test` and prints only totals, failing tests with `file:line`, and compile errors (full log stays on disk).
+- [`scripts/chimera_symbol_map.ps1`](../../scripts/chimera_symbol_map.ps1): `-Name <fragment>` finds declarations, `-Outline <file>` lists a file's declarations with line numbers (regex scanner, not a compiler).
+- [`scripts/check_ai_stack.ps1`](../../scripts/check_ai_stack.ps1): hardware gate for AI tools (GPU/RAM, Ollama models, FITS/TIGHT/NO table, Antimatter config check).
+- Related plans: [AI asset pipeline](../../docs/AI_ASSET_PIPELINE_BLUEPRINT.md), [workflow upgrade plan](../../docs/WORKFLOW_PRODUCTIVITY_UPGRADE_PLAN.md).

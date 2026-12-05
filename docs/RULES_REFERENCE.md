@@ -371,6 +371,7 @@ To eliminate multi-chat file collisions, git conflicts, and cognitive clutter, P
 ## 20. Evidence-Before-Claims & Autonomous Self-Learning
 1. **Evidence-before-claims:** Before asserting anything about repository state, other chats, locks, deletions, or test results, verify it THIS turn with a tool (`git status`, `git log`, file timestamps, `dotnet test`).
    - Uncommitted `M`/`??` in `git status` only means "not committed". It is NOT evidence that another chat is currently editing. Evidence of live activity = a held lock, a file modified within the last few minutes, or user confirmation.
+   - **Source grounding (Prompt 7 `/bullshit`):** Never attribute content to a video, page, file, or symbol you did not read this turn. Search-engine summaries are leads, not sources: read page metadata or the on-page transcript through the normal UI (never bypass bot/consent gates), grep every symbol you name, read the target repo's code before proposing features, and run `scripts/check_ai_stack.ps1` before recommending models or tools. Unreadable source = say `NOT SEEN`.
    - An unexplained deletion or modification in the working tree may be user deliberate work. Do NOT `git checkout`/restore/delete it. Ask the user first.
    - If it cannot be verified, say "unverified" rather than guessing.
 2. **Read the whole rule file:** Primary rules file is kept <= 20 KB so auto-loader does not truncate. Grep before claiming a rule is absent.
