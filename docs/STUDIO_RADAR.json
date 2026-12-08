@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
   "lastPulse": "2026-12-08T20:26:40Z",
-  "stage": "WAVE_2_99_0_0_PRESENTATION_CLOSURE_AND_TURN_25_CHECKPOINT",
+  "stage": "PHASE_15_3_ISOTROPIC_MICROVOXEL_AND_CAVERN_BIOLUMINESCENT_FLORA",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -46,10 +46,11 @@
     "ChimeraObservatory_HeadlessDaemon_TribunalAudited",
     "Phase_15_1_LandscapeSprints2And3RiversEstuariesAndAaaTerrainShaderIngested",
     "Phase_15_2_DualContourQefSliverGuardAndLevel2Distant4x4x4LodCollapse",
-    "Wave_2_PresentationClosure_99_0_0_And_Cartographer4xOptimization"
+    "Wave_2_PresentationClosure_99_0_0_And_Cartographer4xOptimization",
+    "Phase_15_3_DeepCavernBioluminescentFloraAndIsotropicMicroVoxelAudit"
   ],
-  "nextMilestone": "Phase_15_3_DeepCavernBioluminescentFloraAndIsotropicMicroVoxelAudit",
-  "testsPassing": 1203,
+  "nextMilestone": "P1_A_DfBeastGenerator_ForgottenBeastsAndTitans",
+  "testsPassing": 1206,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0

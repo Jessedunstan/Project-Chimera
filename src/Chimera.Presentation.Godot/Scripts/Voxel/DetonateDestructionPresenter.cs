@@ -22,7 +22,10 @@ public partial class DetonateDestructionPresenter : Node3D
     private readonly List<float> _bodyMeshedMoistures = new();
     private readonly List<MeshInstance3D> _jointMarkers = new();
     private readonly Dictionary<(int X, int Y, int Z), MeshInstance3D> _damagedTerrainMeshes = new();
-    private readonly DamagedMicroBrickRecord[] _terrainBrickSnapshotBuf = new DamagedMicroBrickRecord[128];
+    private readonly Dictionary<(int X, int Y, int Z), (MaterialId Mat, MicroVoxelBrick8x8x8 Brick)> _syncedBrickStates = new();
+    private readonly HashSet<(int X, int Y, int Z)> _activeBrickKeys = new();
+    private readonly List<(int X, int Y, int Z)> _removeBrickKeys = new();
+    private DamagedMicroBrickRecord[] _terrainBrickSnapshotBuf = new DamagedMicroBrickRecord[128];
 
     private MultiMeshInstance3D _debrisMultiMesh = null!;
     private MultiMesh _multiMeshResource = null!;
@@ -256,6 +259,10 @@ public partial class DetonateDestructionPresenter : Node3D
         {
             ref readonly var jt = ref joints[j];
             _jointMarkers[j].Visible = !jt.IsBroken;
+            if (!jt.IsBroken)
+            {
+                _jointMarkers[j].Position = new Vector3(jt.AnchorWorldPos.X, jt.AnchorWorldPos.Y, jt.AnchorWorldPos.Z);
+            }
         }
 
         var debris = engine.Debris;
@@ -283,22 +290,30 @@ public partial class DetonateDestructionPresenter : Node3D
         if (ver == _syncedTerrainPoolVersion) return;
         _syncedTerrainPoolVersion = ver;
 
+        int activeTotal = pool.ActiveBrickCount;
+        if (activeTotal > _terrainBrickSnapshotBuf.Length)
+        {
+            int newCap = Math.Max(activeTotal, _terrainBrickSnapshotBuf.Length * 2);
+            _terrainBrickSnapshotBuf = new DamagedMicroBrickRecord[newCap];
+        }
         int count = pool.CopyActiveBricks(_terrainBrickSnapshotBuf);
         if (count == 0)
         {
             foreach (var kv in _damagedTerrainMeshes) kv.Value.QueueFree();
             _damagedTerrainMeshes.Clear();
+            _syncedBrickStates.Clear();
             return;
         }
 
-        var activeKeys = new HashSet<(int X, int Y, int Z)>(count);
+        _activeBrickKeys.Clear();
         for (int i = 0; i < count; i++)
         {
             ref readonly var rec = ref _terrainBrickSnapshotBuf[i];
             var key = (rec.X, rec.Y, rec.Z);
-            activeKeys.Add(key);
+            _activeBrickKeys.Add(key);
 
-            if (!_damagedTerrainMeshes.TryGetValue(key, out var mi))
+            bool isNew = !_damagedTerrainMeshes.TryGetValue(key, out var mi);
+            if (isNew)
             {
                 mi = new MeshInstance3D
                 {
@@ -309,26 +324,27 @@ public partial class DetonateDestructionPresenter : Node3D
                 AddChild(mi);
                 _damagedTerrainMeshes[key] = mi;
             }
-            var iso = IsotropicMicroVoxelGrid.CreateFromBrick8x8x8(in rec.Brick);
-            mi.Mesh = BuildIsotropicMicroGridMesh(in iso, GetAuthoritativeColor(rec.Material, 0f));
+
+            if (isNew || !_syncedBrickStates.TryGetValue(key, out var prev) || prev.Mat != rec.Material || !prev.Brick.Equals(rec.Brick))
+            {
+                var iso = IsotropicMicroVoxelGrid.CreateFromBrick8x8x8(in rec.Brick);
+                mi!.Mesh = BuildIsotropicMicroGridMesh(in iso, GetAuthoritativeColor(rec.Material, 0f));
+                _syncedBrickStates[key] = (rec.Material, rec.Brick);
+            }
         }
 
-        List<(int X, int Y, int Z)>? toRemove = null;
+        _removeBrickKeys.Clear();
         foreach (var kv in _damagedTerrainMeshes)
         {
-            if (!activeKeys.Contains(kv.Key))
-            {
-                toRemove ??= new List<(int X, int Y, int Z)>();
-                toRemove.Add(kv.Key);
-            }
+            if (!_activeBrickKeys.Contains(kv.Key))
+                _removeBrickKeys.Add(kv.Key);
         }
-        if (toRemove != null)
+        for (int i = 0; i < _removeBrickKeys.Count; i++)
         {
-            foreach (var k in toRemove)
-            {
-                _damagedTerrainMeshes[k].QueueFree();
-                _damagedTerrainMeshes.Remove(k);
-            }
+            var k = _removeBrickKeys[i];
+            _damagedTerrainMeshes[k].QueueFree();
+            _damagedTerrainMeshes.Remove(k);
+            _syncedBrickStates.Remove(k);
         }
     }
 

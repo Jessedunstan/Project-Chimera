@@ -2,6 +2,8 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Flora;
 
@@ -176,6 +178,24 @@ public static class SporeBioluminescenceEngine
                 node.LightColorRgb = new Vector3(0.28f, 0.25f, 0.85f);
                 break;
 
+            case DfSubterraneanFloraType.BioluminescentFungus:
+                // Deep cavern shelf & shore fungus: Vivid emerald-cyan luciferin (approx 515 nm)
+                node.BaseLuminanceLux = 11.5f * stageMultiplier;
+                node.EffectiveLightRadiusMeters = 6.4f * stageMultiplier;
+                node.LightDecayLambda = 0.10f;
+                node.ActiveSporeCloudDensity = 175.0f * stageMultiplier;
+                node.LightColorRgb = new Vector3(0.18f, 0.88f, 0.56f);
+                break;
+
+            case DfSubterraneanFloraType.SporeCap:
+                // Giant cavern spore cap canopy: Luminous pale spectral green-cyan (approx 525 nm)
+                node.BaseLuminanceLux = 14.0f * stageMultiplier;
+                node.EffectiveLightRadiusMeters = 8.2f * stageMultiplier;
+                node.LightDecayLambda = 0.09f;
+                node.ActiveSporeCloudDensity = 240.0f * stageMultiplier;
+                node.LightColorRgb = new Vector3(0.24f, 0.92f, 0.48f);
+                break;
+
             default:
                 // Generic cavern mycelium: Soft cyan glow
                 node.BaseLuminanceLux = 1.8f * stageMultiplier;
@@ -187,20 +207,57 @@ public static class SporeBioluminescenceEngine
         }
     }
 
+    public const float ExtremophileHumidityQuenchThreshold = 0.10f; // Deep-cavern extremophiles persist down to 10% RH
+
     /// <summary>
-    /// Evaluates non-linear enzymatic activation based on atmospheric Relative Humidity.
-    /// Below 40% RH, activation is 0.0 (desiccated extinction).
-    /// Above 40% RH, activation scales up smoothly towards 1.0 at 90% RH.
+    /// Maps an authoritative voxel MaterialId to its subterranean flora emitter species.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float CalculateHumidityActivationFactor(float humidityRatio)
+    public static bool TryMapMaterialToFloraType(MaterialId material, out DfSubterraneanFloraType floraType)
     {
-        if (humidityRatio <= HumidityQuenchingThreshold)
+        switch (material)
+        {
+            case MaterialId.FloraPlumpHelmet:
+                floraType = DfSubterraneanFloraType.PlumpHelmet;
+                return true;
+            case MaterialId.FloraCaveWheat:
+                floraType = DfSubterraneanFloraType.CaveWheat;
+                return true;
+            case MaterialId.WoodTowerCap:
+                floraType = DfSubterraneanFloraType.TowerCap;
+                return true;
+            case MaterialId.FloraSporeCap:
+                floraType = DfSubterraneanFloraType.SporeCap;
+                return true;
+            case MaterialId.FloraBioluminescentFungus:
+                floraType = DfSubterraneanFloraType.BioluminescentFungus;
+                return true;
+            default:
+                floraType = DfSubterraneanFloraType.None;
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates non-linear enzymatic activation based on atmospheric Relative Humidity and species adaptation.
+    /// Domestic crops quench below 40% RH; deep-cavern extremophiles (BioluminescentFungus, SporeCap, NetherCap)
+    /// retain luciferin oxidation down to 10% RH (resolving AdamantineAbyss 15% RH physics without fake constants).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float CalculateHumidityActivationFactor(float humidityRatio, DfSubterraneanFloraType floraType = DfSubterraneanFloraType.PlumpHelmet)
+    {
+        float threshold = (floraType == DfSubterraneanFloraType.BioluminescentFungus ||
+                           floraType == DfSubterraneanFloraType.SporeCap ||
+                           floraType == DfSubterraneanFloraType.NetherCap)
+            ? ExtremophileHumidityQuenchThreshold
+            : HumidityQuenchingThreshold;
+
+        if (humidityRatio <= threshold)
         {
             return 0.0f;
         }
 
-        float normalized = Math.Clamp((humidityRatio - HumidityQuenchingThreshold) / (OptimalHumidityRatio - HumidityQuenchingThreshold), 0.0f, 1.0f);
+        float normalized = Math.Clamp((humidityRatio - threshold) / (OptimalHumidityRatio - threshold), 0.0f, 1.0f);
         // Enzymatic ramp curve: x^1.5
         return normalized * MathF.Sqrt(normalized);
     }
@@ -217,8 +274,126 @@ public static class SporeBioluminescenceEngine
         // Cyclic spore release breathing: 1 full breath cycle every 256 ticks (~4.26 seconds at 60Hz)
         emitter.SporeReleasePhase = (byte)((emitter.SporeReleasePhase + 1) % 256);
 
-        float humidityFactor = CalculateHumidityActivationFactor(ambientHumidityRatio);
+        float humidityFactor = CalculateHumidityActivationFactor(ambientHumidityRatio, emitter.FloraType);
         emitter.IsActive = humidityFactor > 0.001f ? (byte)1 : (byte)0;
+    }
+
+    /// <summary>
+    /// Scans real <see cref="VoxelWorld"/> voxels within <paramref name="radiusMeters"/> of <paramref name="centerMeters"/>
+    /// for bioluminescent flora (FloraBioluminescentFungus, FloraSporeCap, FloraPlumpHelmet, FloraCaveWheat, WoodTowerCap)
+    /// and populates <paramref name="outEmitters"/> with the closest active emitters. 0-byte steady-state GC allocation.
+    /// </summary>
+    public static int ScanActiveWorldEmitters(
+        VoxelWorld world,
+        in Vector3 centerMeters,
+        float radiusMeters,
+        Span<SporeEmitterNode> outEmitters,
+        float ambientHumidityRatio,
+        ulong microTickIndex = 0)
+    {
+        if (world == null || outEmitters.Length == 0 || radiusMeters <= 0.5f) return 0;
+
+        int r = (int)MathF.Ceiling(radiusMeters);
+        int cx = (int)MathF.Floor(centerMeters.X);
+        int cy = (int)MathF.Floor(centerMeters.Y);
+        int cz = (int)MathF.Floor(centerMeters.Z);
+
+        int minY = Math.Max(int.MinValue + 1, cy - r);
+        int maxY = cy + r;
+        int minChunkX = (cx - r) >> 4;
+        int maxChunkX = (cx + r) >> 4;
+        int minChunkY = minY >> 4;
+        int maxChunkY = maxY >> 4;
+        int minChunkZ = (cz - r) >> 4;
+        int maxChunkZ = (cz + r) >> 4;
+        float rSq = radiusMeters * radiusMeters;
+
+        int count = 0;
+        int worstIdx = 0;
+        float worstDistSq = -1.0f;
+
+        for (int chunkY = minChunkY; chunkY <= maxChunkY; chunkY++)
+        {
+            int baseWorldY = chunkY << 4;
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+            {
+                int baseWorldZ = chunkZ << 4;
+                for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+                {
+                    if (!world.TryGetChunk(new ChunkCoord(chunkX, chunkY, chunkZ), out var chunk))
+                        continue;
+
+                    int baseWorldX = chunkX << 4;
+                    for (int ly = 0; ly < VoxelChunk.SizeY; ly++)
+                    {
+                        int y = baseWorldY + ly;
+                        if (y < minY || y > maxY) continue;
+                        float dy = (y + 0.5f) - centerMeters.Y;
+                        float dySq = dy * dy;
+                        if (dySq > rSq) continue;
+
+                        for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
+                        {
+                            int z = baseWorldZ + lz;
+                            float dz = (z + 0.5f) - centerMeters.Z;
+                            float dyzSq = dySq + dz * dz;
+                            if (dyzSq > rSq) continue;
+
+                            for (int lx = 0; lx < VoxelChunk.SizeX; lx++)
+                            {
+                                int x = baseWorldX + lx;
+                                float dx = (x + 0.5f) - centerMeters.X;
+                                float distSq = dx * dx + dyzSq;
+                                if (distSq > rSq) continue;
+
+                                Voxel v = chunk.GetVoxel(lx, ly, lz);
+                                if (!v.IsSolid || !TryMapMaterialToFloraType(v.Material, out var floraType)) continue;
+
+                                byte bio = v.Bioluminescence;
+                                byte stage = bio >= 220 ? (byte)3 : (bio >= 120 ? (byte)2 : (byte)1);
+                                ulong nodeId = ((ulong)(uint)(x + 524288) << 40) | ((ulong)(uint)(y + 256) << 20) | (uint)(z + 524288);
+
+                                var node = CreateEmitter(nodeId, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), floraType, stage, ambientHumidityRatio);
+                                if (bio > 0)
+                                {
+                                    node.BaseLuminanceLux *= 0.65f + 0.70f * (bio / 255.0f);
+                                }
+                                node.SporeReleasePhase = (byte)((nodeId * 37UL + microTickIndex) % 256UL);
+                                float humAct = CalculateHumidityActivationFactor(ambientHumidityRatio, floraType);
+                                node.IsActive = humAct > 0.001f ? (byte)1 : (byte)0;
+
+                                if (count < outEmitters.Length)
+                                {
+                                    outEmitters[count] = node;
+                                    if (distSq > worstDistSq)
+                                    {
+                                        worstDistSq = distSq;
+                                        worstIdx = count;
+                                    }
+                                    count++;
+                                }
+                                else if (distSq < worstDistSq)
+                                {
+                                    outEmitters[worstIdx] = node;
+                                    worstDistSq = -1.0f;
+                                    for (int k = 0; k < count; k++)
+                                    {
+                                        float d = Vector3.DistanceSquared(outEmitters[k].WorldPosition, centerMeters);
+                                        if (d > worstDistSq)
+                                        {
+                                            worstDistSq = d;
+                                            worstIdx = k;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -239,7 +414,7 @@ public static class SporeBioluminescenceEngine
             return 0.0f;
         }
 
-        float humidityFactor = CalculateHumidityActivationFactor(emitter.RelativeHumidityRatio);
+        float humidityFactor = CalculateHumidityActivationFactor(emitter.RelativeHumidityRatio, emitter.FloraType);
         if (humidityFactor <= 0.0f)
         {
             return 0.0f;

@@ -117,7 +117,7 @@ public static class SimItemArchetypeRegistry
         // 7. Organics, Crops & Severed Gibs
         Register(SimItemArchetypeId.PlumpHelmetMushroom, "plump_helmet", MaterialId.FloraPlumpHelmet, 0.35f, 0.00f, 65.0f, 120f, SimItemClassification.CropOrFood);
         Register(SimItemArchetypeId.PigTailTextileStalk, "pig_tail", MaterialId.FloraSporeCap, 0.25f, 0.00f, 30.0f, 90f, SimItemClassification.CropOrFood);
-        Register(SimItemArchetypeId.CaveWheatSheaf, "cave_wheat", MaterialId.FloraSporeCap, 0.45f, 0.00f, 50.0f, 80f, SimItemClassification.CropOrFood);
+        Register(SimItemArchetypeId.CaveWheatSheaf, "cave_wheat", MaterialId.FloraCaveWheat, 0.45f, 0.00f, 50.0f, 80f, SimItemClassification.CropOrFood);
         Register(SimItemArchetypeId.SweetPodBulb, "sweet_pod", MaterialId.FloraPlumpHelmet, 0.40f, 0.00f, 45.0f, 110f, SimItemClassification.CropOrFood);
         Register(SimItemArchetypeId.WildHealrootSpecimen, "healroot_plant", MaterialId.FloraPlumpHelmet, 0.50f, 0.00f, 40.0f, 140f, SimItemClassification.CropOrFood);
         Register(SimItemArchetypeId.SeveredHumanoidEar, "severed_ear", MaterialId.Bone, 0.05f, 0.00f, 15.0f, 45f, SimItemClassification.OrganicGib);

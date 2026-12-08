@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -210,10 +210,14 @@ public partial class MainWorld : Node3D
     private RunicMechanismDevice _perimeterSpikeTrap;
     private RunicMechanismDevice _defenseLever;
     private bool _autoCaptureMechanismsProof;
-    private SporeEmitterNode[] _sporeEmitters = Array.Empty<SporeEmitterNode>();
+    private SporeEmitterNode[] _sporeEmitters = new SporeEmitterNode[16];
+    private int _activeSporeEmitterCount;
     private OmniLight3D? _sporeBioluminescentLight;
     private SVector3 _sporeLightAnchorPos;
     private float _pendingSporeLightEnergy = 2.8f;
+    private float _pendingSporeLightRange = 8.0f;
+    private float _lastSporeHumidity = 0.65f;
+    private float _lastSporeIlluminanceLux;
     private Color _pendingSporeLightColor = new Color(0.12f, 0.58f, 0.72f);
     private bool _autoCaptureSporeLightProof;
     private RunicInscriptionState _anvilInscription;
@@ -570,7 +574,7 @@ public partial class MainWorld : Node3D
             "interior" or "cantilever" or "grammar" or "room" => GroundedAnchor(26.0f, 24.0f),
             "kinematics" or "ik" or "spine" or "vertebral" or "25" => GroundedAnchor(42.0f, -6.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
-            "spore" or "bioluminescence" or "grotto" or "36" => new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f),
+            "spore" or "bioluminescence" or "grotto" or "36" => ResolveCavernFloraGroveSpawn(),
             "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => GroundedAnchor(-22.0f, 18.0f),
             "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
@@ -1004,13 +1008,7 @@ public partial class MainWorld : Node3D
         _entrancePressurePlate = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 2, shelterY, shelterZ + 5), MechanicalDeviceKind.PressurePlate, MaterialId.RockGranite, linkedTargetIndex: 1, thresholdMassKg: 45.0f);
         _perimeterSpikeTrap = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 2, shelterY, shelterZ + 6), MechanicalDeviceKind.SprungSpikeTrap, MaterialId.MetalSteel);
         _defenseLever = RunicMechanicalNetworkEngine.CreateDevice(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 5), MechanicalDeviceKind.LeverActuator, MaterialId.MetalBronze, linkedTargetIndex: 1);
-        _sporeEmitters = new SporeEmitterNode[4]
-        {
-            SporeBioluminescenceEngine.CreateEmitter(1, new SVector3(shelterX - 2.0f, shelterY + 1.2f, shelterZ + 2.0f), DfSubterraneanFloraType.PlumpHelmet, growthStage: 2, humidityRatio: 0.88f),
-            SporeBioluminescenceEngine.CreateEmitter(2, new SVector3(shelterX - 1.0f, shelterY + 1.2f, shelterZ + 2.0f), DfSubterraneanFloraType.CaveWheat, growthStage: 2, humidityRatio: 0.88f),
-            SporeBioluminescenceEngine.CreateEmitter(3, new SVector3(shelterX - 2.0f, shelterY + 1.2f, shelterZ + 3.0f), DfSubterraneanFloraType.PlumpHelmet, growthStage: 2, humidityRatio: 0.88f),
-            SporeBioluminescenceEngine.CreateEmitter(4, new SVector3(shelterX - 1.0f, shelterY + 1.2f, shelterZ + 3.0f), DfSubterraneanFloraType.CaveWheat, growthStage: 2, humidityRatio: 0.88f)
-        };
+        _activeSporeEmitterCount = 0;
         _sporeLightAnchorPos = new SVector3(shelterX - 1.5f, shelterY + 1.6f, shelterZ + 2.5f);
         _sporeBioluminescentLight = new OmniLight3D
         {
@@ -5124,17 +5122,45 @@ public partial class MainWorld : Node3D
             RunicMechanicalNetworkEngine.TriggerSpikeTrap(ref _perimeterSpikeTrap, triggerSignal: true, out _);
         }
 
-        // Step Subterranean Fungal Spore Bioluminescence & Dynamic Cave Lighting Gradients
-        float cavernHumidity = 0.88f;
-        for (int i = 0; i < _sporeEmitters.Length; i++)
+        // Step Subterranean Fungal Spore Bioluminescence & Dynamic Cave Lighting Gradients (0-byte GC world-coupled)
+        SVector3 heroPos = _heroKinematicBody.Position;
+        float cavernHumidity = 0.65f;
+        if (_cavernBiomeTensor != null)
+        {
+            var bioBlend = _cavernBiomeTensor.SampleBiomeBlend(heroPos.X, heroPos.Y, heroPos.Z);
+            var w = bioBlend.Weights;
+            cavernHumidity = Math.Clamp(w.AbyssalFungi * 0.92f + w.UpperSilt * 0.68f + w.CrystallineGeode * 0.22f + w.HydrothermalMagma * 0.55f, 0.12f, 0.98f);
+        }
+        _lastSporeHumidity = cavernHumidity;
+
+        if (_voxelWorld != null && (microTick % 15UL == 0UL || _activeSporeEmitterCount == 0))
+        {
+            int scanned = SporeBioluminescenceEngine.ScanActiveWorldEmitters(_voxelWorld, in heroPos, 14.0f, _sporeEmitters, cavernHumidity, microTick);
+            _activeSporeEmitterCount = scanned;
+            if (scanned > 0)
+            {
+                _sporeLightAnchorPos = _sporeEmitters[0].WorldPosition;
+            }
+        }
+
+        for (int i = 0; i < _activeSporeEmitterCount; i++)
         {
             SporeBioluminescenceEngine.StepEmitterMicroTick(ref _sporeEmitters[i], microTick, cavernHumidity);
         }
-        if (_sporeEmitters.Length > 0)
+        if (_activeSporeEmitterCount > 0)
         {
-            var sample = SporeBioluminescenceEngine.SampleCavernLightingGradient(_sporeEmitters, in _sporeLightAnchorPos);
-            _pendingSporeLightEnergy = Math.Clamp(sample.TotalIlluminanceLux * 0.45f, 0.2f, 6.0f);
-            _pendingSporeLightColor = new Color(sample.CompositeColorRgb.X, sample.CompositeColorRgb.Y, sample.CompositeColorRgb.Z);
+            var sample = SporeBioluminescenceEngine.SampleCavernLightingGradient(_sporeEmitters.AsSpan(0, _activeSporeEmitterCount), in heroPos);
+            _lastSporeIlluminanceLux = sample.TotalIlluminanceLux;
+            _pendingSporeLightEnergy = Math.Clamp(sample.TotalIlluminanceLux * 0.45f, 0.0f, 6.0f);
+            _pendingSporeLightRange = Math.Clamp(4.5f + sample.TotalIlluminanceLux * 0.65f, 4.5f, 16.0f);
+            _pendingSporeLightColor = sample.TotalIlluminanceLux > 0.001f
+                ? new Color(sample.CompositeColorRgb.X, sample.CompositeColorRgb.Y, sample.CompositeColorRgb.Z)
+                : new Color(0.18f, 0.82f, 0.56f);
+        }
+        else
+        {
+            _lastSporeIlluminanceLux = 0.0f;
+            _pendingSporeLightEnergy = 0.0f;
         }
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
@@ -6060,6 +6086,8 @@ public partial class MainWorld : Node3D
 
         if (_sporeBioluminescentLight != null)
         {
+            _sporeBioluminescentLight.Position = new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z);
+            _sporeBioluminescentLight.OmniRange = _pendingSporeLightRange;
             _sporeBioluminescentLight.LightEnergy = _pendingSporeLightEnergy;
             _sporeBioluminescentLight.LightColor = _pendingSporeLightColor;
         }
@@ -6615,7 +6643,7 @@ public partial class MainWorld : Node3D
                 $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink Climber [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})]\n" +
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
-                $"Spore Lighting: Plump Helmet [6.5 Lux, 505nm Cyan] | Cave Wheat [2.4 Lux, Amber] | RH: 88% | Spore Cloud: Active (Beer-Lambert)\n" +
+                $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
@@ -6999,6 +7027,30 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private static string ResolveProofOutputDirectory(string folderName)
+    {
+        string globalRes = ProjectSettings.GlobalizePath("res://");
+        return System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, $"../../TESTS/proofs/{folderName}"));
+    }
+
+    private Vector3 ResolveCavernFloraGroveSpawn()
+    {
+        if (_cavernBiomeTensor != null && _voxelWorld != null)
+        {
+            int ox = (int)MathF.Floor(_shelterCenterPos.X);
+            int oz = (int)MathF.Floor(_shelterCenterPos.Z);
+            int surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(ox, oz) : (int)MathF.Floor(_shelterCenterPos.Y);
+            var anchor = _cavernBiomeTensor.FindSafeExpeditionAnchor(_voxelWorld, ox, oz, surfY, 1, searchRadius: 24);
+            if (anchor.RequiresPocketCarve)
+            {
+                CavernBiomeTensorEngine.EnsureSafeExpeditionPocket(_voxelWorld, in anchor);
+                _needsRemesh = true;
+            }
+            return new Vector3(anchor.X + 0.5f, anchor.Y + 0.1f, anchor.Z + 0.5f);
+        }
+        return new Vector3(_sporeLightAnchorPos.X, _sporeLightAnchorPos.Y, _sporeLightAnchorPos.Z - 1.5f);
+    }
+
     private void CaptureMatrixProofScreenshot(string folderName, string fileName)
     {
         try
@@ -7009,8 +7061,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, $"../../docs/dashboard/design_lab/testing/{folderName}"));
+            string targetDir = ResolveProofOutputDirectory(folderName);
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7054,8 +7105,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/hotbar_items"));
+            string targetDir = ResolveProofOutputDirectory("hotbar_items");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7094,8 +7144,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/minimap_hud"));
+            string targetDir = ResolveProofOutputDirectory("minimap_hud");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7138,8 +7187,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/24_container_storage_and_item_transfer"));
+            string targetDir = ResolveProofOutputDirectory("24_container_storage_and_item_transfer");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7200,8 +7248,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/14_dwarven_forge"));
+            string targetDir = ResolveProofOutputDirectory("14_dwarven_forge");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7263,8 +7310,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/16_dwarven_foundry"));
+            string targetDir = ResolveProofOutputDirectory("16_dwarven_foundry");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7324,8 +7370,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/runic_alchemy"));
+            string targetDir = ResolveProofOutputDirectory("runic_alchemy");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7387,8 +7432,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/runic_alchemy"));
+            string targetDir = ResolveProofOutputDirectory("runic_alchemy");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7450,8 +7494,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/runic_alchemy"));
+            string targetDir = ResolveProofOutputDirectory("runic_alchemy");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7508,8 +7551,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/27_sunken_sea_hydraulics"));
+            string targetDir = ResolveProofOutputDirectory("27_sunken_sea_hydraulics");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7572,8 +7614,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/28_dwarven_trade_depot"));
+            string targetDir = ResolveProofOutputDirectory("28_dwarven_trade_depot");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7634,8 +7675,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/29_magma_thermocouple_power"));
+            string targetDir = ResolveProofOutputDirectory("29_magma_thermocouple_power");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7702,8 +7742,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/30_crossbow_ballistics"));
+            string targetDir = ResolveProofOutputDirectory("30_crossbow_ballistics");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7788,8 +7827,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/31_aquifer_drainage_and_siphon"));
+            string targetDir = ResolveProofOutputDirectory("31_aquifer_drainage_and_siphon");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7854,8 +7892,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/32_colonist_3d_psychology"));
+            string targetDir = ResolveProofOutputDirectory("32_colonist_3d_psychology");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7924,8 +7961,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/33_cavern_lizard_ecology"));
+            string targetDir = ResolveProofOutputDirectory("33_cavern_lizard_ecology");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -7994,8 +8030,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/34_structural_timber_framing"));
+            string targetDir = ResolveProofOutputDirectory("34_structural_timber_framing");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8064,8 +8099,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/35_runic_mechanical_networks"));
+            string targetDir = ResolveProofOutputDirectory("35_runic_mechanical_networks");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8111,9 +8145,9 @@ public partial class MainWorld : Node3D
 
         if (_autoCaptureFrameCountdown == 60)
         {
-            _commandChat?.AddLogMessage("[color=#80deea]🍄 Subterranean Fungal Bioluminescence:[/color] Plump Helmet [b]6.5 Lux (505nm Cyan)[/b] | Cave Wheat [b]2.4 Lux (Amber)[/b] (RH: [b]88%[/b])");
+            _commandChat?.AddLogMessage($"[color=#80deea]🍄 Subterranean Fungal Bioluminescence:[/color] {_activeSporeEmitterCount} World Emitters | [b]{_lastSporeIlluminanceLux:F2} Lux[/b] (RH: [b]{_lastSporeHumidity * 100f:F0}%[/b])");
             _commandChat?.AddLogMessage("[color=#a7ffeb]Dynamic Cave Lighting:[/color] Enzymatic Luciferin-Luciferase active | Beer-Lambert aerosol falloff | Zero GC alloc");
-            _lastMiningFeedback = "[SPORE LIGHT] Plump Helmet & Cave Wheat Bioluminescence Active | 88% RH | Beer-Lambert Gradient";
+            _lastMiningFeedback = $"[SPORE LIGHT] {_activeSporeEmitterCount} Emitters | {_lastSporeIlluminanceLux:F2} Lux | {_lastSporeHumidity * 100f:F0}% RH | Beer-Lambert";
         }
         else if (_autoCaptureFrameCountdown == 30)
         {
@@ -8135,8 +8169,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/36_spore_bioluminescence"));
+            string targetDir = ResolveProofOutputDirectory("36_spore_bioluminescence");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8206,8 +8239,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/37_runic_anvil_smithing"));
+            string targetDir = ResolveProofOutputDirectory("37_runic_anvil_smithing");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8273,8 +8305,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/38_minecart_track_switching"));
+            string targetDir = ResolveProofOutputDirectory("38_minecart_track_switching");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8336,8 +8367,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/33_minecart_cable_hoist_and_winch_physics"));
+            string targetDir = ResolveProofOutputDirectory("33_minecart_cable_hoist_and_winch_physics");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8407,8 +8437,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/39_dwarven_gear_assemblies"));
+            string targetDir = ResolveProofOutputDirectory("39_dwarven_gear_assemblies");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8478,8 +8507,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/40_geothermal_steam_vents"));
+            string targetDir = ResolveProofOutputDirectory("40_geothermal_steam_vents");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8549,8 +8577,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/41_cavern_acoustic_resonance"));
+            string targetDir = ResolveProofOutputDirectory("41_cavern_acoustic_resonance");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8625,8 +8652,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/24_volumetric_acoustic_wave_propagation"));
+            string targetDir = ResolveProofOutputDirectory("24_volumetric_acoustic_wave_propagation");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -8962,8 +8988,7 @@ public partial class MainWorld : Node3D
                 return;
             }
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/19_atmospheric_weather"));
+            string targetDir = ResolveProofOutputDirectory("19_atmospheric_weather");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9027,8 +9052,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/35_fluid_slurry_and_alluvial_erosion"));
+            string targetDir = ResolveProofOutputDirectory("35_fluid_slurry_and_alluvial_erosion");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9093,8 +9117,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/32_cavern_acoustic_reverberation_and_rt60"));
+            string targetDir = ResolveProofOutputDirectory("32_cavern_acoustic_reverberation_and_rt60");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9159,8 +9182,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/12_geothermal_geyser"));
+            string targetDir = ResolveProofOutputDirectory("12_geothermal_geyser");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9250,8 +9272,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/42_granular_talus_avalanche"));
+            string targetDir = ResolveProofOutputDirectory("42_granular_talus_avalanche");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9530,8 +9551,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/44_dual_contour_smooth"));
+            string targetDir = ResolveProofOutputDirectory("44_dual_contour_smooth");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9596,8 +9616,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/43_magic_slider_spellcrafting"));
+            string targetDir = ResolveProofOutputDirectory("43_magic_slider_spellcrafting");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9697,8 +9716,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/phase9_living_history"));
+            string targetDir = ResolveProofOutputDirectory("phase9_living_history");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -9933,8 +9951,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/horizon_impostors"));
+            string targetDir = ResolveProofOutputDirectory("horizon_impostors");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);
@@ -10036,8 +10053,7 @@ public partial class MainWorld : Node3D
             var img = texture.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string globalRes = ProjectSettings.GlobalizePath("res://");
-            string targetDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(globalRes, "../../docs/dashboard/design_lab/testing/07_subterranean_fog_of_war"));
+            string targetDir = ResolveProofOutputDirectory("07_subterranean_fog_of_war");
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);

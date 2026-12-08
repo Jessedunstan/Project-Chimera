@@ -2,6 +2,10 @@ using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Flora;
+using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.DualContouring;
 using Xunit;
 
 namespace Chimera.Tests;
@@ -135,5 +139,92 @@ public class SporeBioluminescenceEngineTests
         Assert.True(lux1 > 0.0f);
         Assert.Equal(lux0 + lux1, sample.TotalIlluminanceLux, 4);
         Assert.True(sample.SporeCloudAerosolDensity > 0.0f);
+    }
+
+    [Fact]
+    public void DualContourMesher_Carved1x1x1CavernFlora_EmitsCrispVisibleTriangles()
+    {
+        var world = new VoxelWorld();
+        var chunk = world.GetOrCreateChunk(new ChunkCoord(0, 0, 0));
+
+        // Isolated 1x1x1 mushrooms in pure air (zero floor triangles!)
+        chunk.SetVoxel(6, 4, 6, Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, 290, bioluminescence: 235));
+        chunk.SetVoxel(8, 4, 8, Voxel.CreateSolid(MaterialId.FloraSporeCap, 290, bioluminescence: 245));
+        chunk.SetVoxel(10, 4, 10, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 290, bioluminescence: 80));
+
+        var mesher = new DualContourMesher();
+        var mesh = new ChunkMeshData();
+        mesher.GenerateMesh(chunk, mesh, world);
+
+        // Each isolated 1x1x1 flora voxel has 6 faces * 2 triangles * 3 indices = 36 indices -> 108 total
+        Assert.Equal(108, mesh.IndexCount);
+        int bioVerts = 0;
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            if (mesh.Colors[i].W > 0.25f) bioVerts++;
+        }
+        Assert.True(bioVerts >= 24, $"All 3 isolated flora voxels must preserve bioluminescence vertex alpha (got {bioVerts}).");
+    }
+
+    [Fact]
+    public void ScanActiveWorldEmitters_TestSeed3249654f4f44954_ZeroGcAndCavern3GlowsAt15PercentRh()
+    {
+        const ulong seed = 0x03249654F4F44954UL;
+        var world = new VoxelWorld();
+        var cavernGen = new DfCavernStratigraphyGenerator(seed);
+
+        // Real Cavern 3 depth band: world Y = -68..-44 -> chunk Y = -5..-3
+        var minC = new ChunkCoord(-1, -5, -1);
+        var maxC = new ChunkCoord(1, -3, 1);
+        for (int cy = minC.Y; cy <= maxC.Y; cy++)
+            for (int cz = minC.Z; cz <= maxC.Z; cz++)
+                for (int cx = minC.X; cx <= maxC.X; cx++)
+                {
+                    var ch = world.GetOrCreateChunk(new ChunkCoord(cx, cy, cz));
+                    for (int y = 0; y < 16; y++)
+                        for (int z = 0; z < 16; z++)
+                            for (int x = 0; x < 16; x++)
+                                ch.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockBasalt));
+                }
+
+        CavernRegionCarver.CarveRegion(world, cavernGen, minC, maxC);
+
+        // Locate a real CavernRegionCarver-generated Cavern 3 flora voxel (zero synthetic SetVoxel cheat!)
+        Vector3 foundFloraCenter = Vector3.Zero;
+        bool found = false;
+        for (int cy = minC.Y; cy <= maxC.Y && !found; cy++)
+            for (int cz = minC.Z; cz <= maxC.Z && !found; cz++)
+                for (int cx = minC.X; cx <= maxC.X && !found; cx++)
+                {
+                    if (!world.TryGetChunk(new ChunkCoord(cx, cy, cz), out var ch)) continue;
+                    for (int y = 0; y < 16 && !found; y++)
+                        for (int z = 0; z < 16 && !found; z++)
+                            for (int x = 0; x < 16 && !found; x++)
+                            {
+                                var v = ch.GetVoxel(x, y, z);
+                                if (v.IsSolid && (v.Material == MaterialId.FloraBioluminescentFungus || v.Material == MaterialId.FloraSporeCap))
+                                {
+                                    foundFloraCenter = new Vector3((cx << 4) + x + 0.5f, (cy << 4) + y + 0.5f, (cz << 4) + z + 0.5f);
+                                    found = true;
+                                }
+                            }
+                }
+
+        Assert.True(found, "CavernRegionCarver must deterministically generate real Cavern 3 bioluminescent flora on TEST SEED 3249654f4f44954.");
+
+        Span<SporeEmitterNode> buffer = stackalloc SporeEmitterNode[16];
+        int count = SporeBioluminescenceEngine.ScanActiveWorldEmitters(world, in foundFloraCenter, 10.0f, buffer, ambientHumidityRatio: 0.15f, microTickIndex: 1);
+        Assert.True(count >= 1, "World scanner must discover real carved Cavern 3 flora voxels.");
+
+        var sample = SporeBioluminescenceEngine.SampleCavernLightingGradient(buffer.Slice(0, count), in foundFloraCenter);
+        Assert.True(sample.TotalIlluminanceLux > 0.0f, "Cavern 3 extremophile flora must glow at 15% RH.");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int t = 0; t < 100; t++)
+        {
+            _ = SporeBioluminescenceEngine.ScanActiveWorldEmitters(world, in foundFloraCenter, 10.0f, buffer, ambientHumidityRatio: 0.15f, microTickIndex: (ulong)t);
+        }
+        long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, delta);
     }
 }

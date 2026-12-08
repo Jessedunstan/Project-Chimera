@@ -98,7 +98,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         if (!v.IsSolid) return false;
         if (v.IsArchitectural) return true;
         MaterialId mat = v.Material;
-        if (mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodTowerCap)
+        if (mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodRedwood || mat == MaterialId.WoodTowerCap ||
+            mat == MaterialId.FloraPlumpHelmet || mat == MaterialId.FloraSporeCap ||
+            mat == MaterialId.FloraBioluminescentFungus || mat == MaterialId.FloraCaveWheat ||
+            mat == MaterialId.FloraVine)
             return true;
         return MaterialRegistry.GetCategory(mat) == MaterialCategory.Metal;
     }

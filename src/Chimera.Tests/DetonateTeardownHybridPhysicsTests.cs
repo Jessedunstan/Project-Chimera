@@ -656,4 +656,34 @@ public sealed class DetonateTeardownHybridPhysicsTests
         Assert.Equal(512, engine.Bodies[idRecycled].MicroVoxelCount);
         Assert.True(engine.Bodies[idRecycled].BodyGeneration > gen0, "Ring-recycled body must increment BodyGeneration even when MicroVoxelCount is identical.");
     }
+
+    [Fact]
+    public void IsotropicMicroVoxelGrid_SteadyStateCarveCoMSplitAndBrickConvert_ZeroGcAllocations()
+    {
+        var brick = MicroVoxelBrick8x8x8.Full;
+        brick.SetSubVoxel(0, 0, 0, false);
+
+        // Tiered-JIT warmup (64 iterations)
+        for (int w = 0; w < 64; w++)
+        {
+            var warm = IsotropicMicroVoxelGrid.CreateFromBrick8x8x8(in brick);
+            warm.CarveAnisotropicMeters(Vector3.Zero, Vector3.UnitZ, 0.25f, 1.5f);
+            _ = warm.ComputeLocalCenterOfMass();
+            _ = warm.SplitAtMidpoint(2, out _, out _);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            var g = IsotropicMicroVoxelGrid.CreateFromBrick8x8x8(in brick);
+            g.CarveAnisotropicMeters(new Vector3(0.1f, 0f, 0f), Vector3.UnitZ, 0.22f, 1.4f);
+            var com = g.ComputeLocalCenterOfMass();
+            if (g.SplitAtMidpoint(2, out var neg, out var pos))
+            {
+                if (neg.PopCount() + pos.PopCount() + (int)com.X < -999999) throw new InvalidOperationException();
+            }
+        }
+        long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, delta);
+    }
 }

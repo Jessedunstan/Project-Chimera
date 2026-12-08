@@ -17,5 +17,7 @@ public enum DfSubterraneanFloraType : byte
     GoblinCap = 12,
     NetherCap = 13,   // Perpetually 10,000 Urist (0 C)
     Bloodthorn = 14,  // Dense, sinks in water
-    Fungiwood = 15
+    Fungiwood = 15,
+    BioluminescentFungus = 16,
+    SporeCap = 17
 }

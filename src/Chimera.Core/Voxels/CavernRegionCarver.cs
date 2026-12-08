@@ -180,26 +180,28 @@ public static class CavernRegionCarver
                     Voxel voxel = chunk.GetVoxel(x, y, z);
 
                     // 1. Ceiling Shelf Fungi (hanging from natural bedrock ceiling directly into chamber void)
-                    if (voxel.IsAir && y + 1 < VoxelChunk.SizeY)
+                    if (voxel.IsAir && DeepCrustTemperatureK(worldY) < 420)
                     {
                         DfStratumSample sample = cavernGen.SampleVoxel(worldX, worldY + cavernDepthOffset, worldZ);
-                        if (IsCavernChamber(in sample))
+                        if (IsCavernChamber(in sample) && !sample.IsMagma)
                         {
                             DfStratumSample sampleAbove = cavernGen.SampleVoxel(worldX, worldY + 1 + cavernDepthOffset, worldZ);
-                            if (!IsCavernChamber(in sampleAbove) && !sampleAbove.IsWater && !sampleAbove.IsMagma)
+                            bool ceilingSolid = !IsCavernChamber(in sampleAbove) && !sampleAbove.IsWater && !sampleAbove.IsMagma;
+                            if (ceilingSolid)
                             {
-                                if (sample.Layer == DfStratumLayerType.Cavern1 || sample.Layer == DfStratumLayerType.Cavern2)
+                                if (sample.Layer == DfStratumLayerType.Cavern1 || sample.Layer == DfStratumLayerType.Cavern2 || sample.Layer == DfStratumLayerType.Cavern3)
                                 {
                                     uint ceilingHash = (uint)((worldX * 123456789) ^ (worldZ * 987654321) ^ (worldY * 55555555));
-                                    if ((ceilingHash % 100) < 4)
+                                    uint threshold = sample.Layer == DfStratumLayerType.Cavern3 ? 6u : 4u;
+                                    if ((ceilingHash % 100) < threshold)
                                     {
-                                        chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, DeepCrustTemperatureK(worldY), bioluminescence: 230));
+                                        chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, DeepCrustTemperatureK(worldY), bioluminescence: 235));
                                     }
                                 }
                             }
                         }
                     }
-                    if (voxel.IsSolid && voxel.Material != MaterialId.FloraPlumpHelmet && voxel.Material != MaterialId.WoodTowerCap && voxel.Material != MaterialId.FloraSporeCap)
+                    if (voxel.IsSolid && voxel.Material != MaterialId.FloraPlumpHelmet && voxel.Material != MaterialId.WoodTowerCap && voxel.Material != MaterialId.FloraSporeCap && voxel.Material != MaterialId.FloraBioluminescentFungus)
                     {
                         int aboveY = y + 1;
                         int aboveWorldY = worldY + 1;
@@ -270,6 +272,20 @@ public static class CavernRegionCarver
                                     if ((shoreHash % 100) < 3)
                                     {
                                         chunk.SetVoxel(x, y + 1, z, Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, voxel.TemperatureK, bioluminescence: 220));
+                                    }
+                                }
+                                else if (sampleAbove.Layer == DfStratumLayerType.Cavern3 &&
+                                         chunk.GetVoxel(x, y + 1, z).IsAir &&
+                                         DeepCrustTemperatureK(worldY) < 420 &&
+                                         !sampleAbove.IsMagma &&
+                                         !sampleAbove.IsWater)
+                                {
+                                    uint abyssHash = (uint)((worldX * 67867967) ^ (worldZ * 32452843) ^ (worldY * 15485863));
+                                    if ((abyssHash % 100) < 5)
+                                    {
+                                        MaterialId deepFlora = (abyssHash % 4) == 0 ? MaterialId.FloraSporeCap : MaterialId.FloraBioluminescentFungus;
+                                        byte bio = deepFlora == MaterialId.FloraSporeCap ? (byte)245 : (byte)230;
+                                        chunk.SetVoxel(x, y + 1, z, Voxel.CreateSolid(deepFlora, DeepCrustTemperatureK(worldY), bioluminescence: bio));
                                     }
                                 }
                             }
