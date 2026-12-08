@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
   "lastPulse": "2026-12-08T20:26:40Z",
-  "stage": "PHASE_15_3_ISOTROPIC_MICROVOXEL_AND_CAVERN_BIOLUMINESCENT_FLORA",
+  "stage": "P1_A_FORGOTTEN_BEASTS_AND_HERO_SYNDROMES_LIVE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -47,10 +47,11 @@
     "Phase_15_1_LandscapeSprints2And3RiversEstuariesAndAaaTerrainShaderIngested",
     "Phase_15_2_DualContourQefSliverGuardAndLevel2Distant4x4x4LodCollapse",
     "Wave_2_PresentationClosure_99_0_0_And_Cartographer4xOptimization",
-    "Phase_15_3_DeepCavernBioluminescentFloraAndIsotropicMicroVoxelAudit"
+    "Phase_15_3_DeepCavernBioluminescentFloraAndIsotropicMicroVoxelAudit",
+    "P1_A_DfBeastGenerator_ForgottenBeastsAndTitans"
   ],
-  "nextMilestone": "P1_A_DfBeastGenerator_ForgottenBeastsAndTitans",
-  "testsPassing": 1206,
+  "nextMilestone": "P1_B_DfBrewing_And_ArtifactWorkshops",
+  "testsPassing": 1210,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0

@@ -106,7 +106,7 @@ public static class VoxelToolMeshBuilder
             VertexColorUseAsAlbedo = true,
             Roughness = 0.55f,
             Metallic = 0.15f,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            CullMode = BaseMaterial3D.CullModeEnum.Back
         };
     }
 

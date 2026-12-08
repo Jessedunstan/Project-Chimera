@@ -545,6 +545,64 @@ public partial class VoxelWorldPresentation : Node3D
                 humanoidRig.Visible = true;
                 humanoidRig.UpdateFromRenderState(in p);
             }
+            else
+            {
+                if (!_pawnNodes.TryGetValue(p.EntityId, out Node3D? node) || node is not MeshInstance3D pawnMesh)
+                {
+                    if (node != null)
+                    {
+                        node.QueueFree();
+                        _pawnNodes.Remove(p.EntityId);
+                    }
+                    pawnMesh = new MeshInstance3D
+                    {
+                        Name = $"Pawn_{p.EntityId}",
+                        Mesh = GetOrCreatePawnSpeciesMesh((CreatureSpeciesId)p.SpeciesId)
+                    };
+                    AddChild(pawnMesh);
+                    _pawnNodes[p.EntityId] = pawnMesh;
+                }
+
+                pawnMesh.Visible = true;
+                pawnMesh.Position = new global::Godot.Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+                pawnMesh.Rotation = new global::Godot.Vector3(p.RotationEuler.X, p.RotationEuler.Y, p.RotationEuler.Z);
+                pawnMesh.Scale = new global::Godot.Vector3(p.Scale.X, p.Scale.Y, p.Scale.Z);
+
+                if (pawnMesh.MaterialOverride is not StandardMaterial3D pMat)
+                {
+                    pMat = VoxelToolMeshBuilder.CreateMaterial();
+                    pMat.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                    pawnMesh.MaterialOverride = pMat;
+                }
+                if (p.SpeciesId >= (byte)CreatureSpeciesId.ForgottenBeastQuadruped)
+                {
+                    pMat.VertexColorUseAsAlbedo = false;
+                    pMat.AlbedoColor = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
+                }
+                if (p.BioluminescenceIntensity > 0f)
+                {
+                    pMat.EmissionEnabled = true;
+                    pMat.Emission = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
+                    pMat.EmissionEnergyMultiplier = p.BioluminescenceIntensity * 2.5f;
+                }
+                else
+                {
+                    pMat.EmissionEnabled = false;
+                }
+            }
+        }
+
+        _pawnIdsToRemove.Clear();
+        foreach (var kvp in _pawnNodes)
+        {
+            if (!_activePawnIds.Contains(kvp.Key))
+                _pawnIdsToRemove.Add(kvp.Key);
+        }
+        for (int i = 0; i < _pawnIdsToRemove.Count; i++)
+        {
+            ulong remId = _pawnIdsToRemove[i];
+            _pawnNodes[remId].QueueFree();
+            _pawnNodes.Remove(remId);
         }
     }
 

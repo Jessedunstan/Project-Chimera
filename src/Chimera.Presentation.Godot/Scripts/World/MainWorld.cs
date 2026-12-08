@@ -11,6 +11,7 @@ using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Acoustics;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.Economy;
@@ -26,6 +27,7 @@ using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Macro.Structural;
 using Chimera.Core.Macro.Interiors;
 using Chimera.Core.Macro.Structures;
+using Chimera.Core.Macro.Syndromes;
 using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Construction;
 using Chimera.Core.Micro.AI;
@@ -210,6 +212,12 @@ public partial class MainWorld : Node3D
     private RunicMechanismDevice _perimeterSpikeTrap;
     private RunicMechanismDevice _defenseLever;
     private bool _autoCaptureMechanismsProof;
+    private PawnHealthSet _heroHealth = PawnHealthSet.CreateFresh();
+    private readonly DfActiveSyndrome[] _heroSyndromes = new DfActiveSyndrome[8];
+    private int _activeHeroSyndromeCount;
+    private readonly DfBeastInstance[] _forgottenBeasts = new DfBeastInstance[4];
+    private int _activeBeastCount;
+    private ulong _lastBeastFeedbackTick;
     private SporeEmitterNode[] _sporeEmitters = new SporeEmitterNode[16];
     private int _activeSporeEmitterCount;
     private OmniLight3D? _sporeBioluminescentLight;
@@ -1349,6 +1357,7 @@ public partial class MainWorld : Node3D
 
         // Phase 10 Pillar II & III: Multi-Biome Cavern Gaussian Tensor & 256-Colonist DF Logistics Engine (Wave 2 Recipe 8 3D Snapshot)
         _cavernBiomeTensor = new CavernBiomeTensorEngine(_config.Seed);
+        InitializeCavernForgottenBeasts();
         _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256);
         _colonistLogistics.ReanchorSettlement(new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z));
         _colonistLogisticsPresenter = new ColonistLogisticsPresenter { Name = "ColonistLogisticsPresenter" };
@@ -1369,8 +1378,9 @@ public partial class MainWorld : Node3D
         );
 
         var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
-        var initialPawns = new PawnRenderState[_creatureAgents.Length];
+        var initialPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount];
         CreatureRenderProjector.Project(_creatureAgents, initialPawns, out int written);
+        CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), initialPawns, written, out _);
 
         var initialSnapshot = new WorldRenderSnapshot(
             microTickIndex: 0,
@@ -4518,7 +4528,7 @@ public partial class MainWorld : Node3D
             ulong microTick = 0;
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
-            var publishedPawns = new PawnRenderState[_creatureAgents.Length];
+            var publishedPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount];
             var activeCaveIns = new List<DfCaveInEvent>();
             var caveInEvents = new DfCaveInEvent[32];
 
@@ -5029,8 +5039,9 @@ public partial class MainWorld : Node3D
                     }
                 }
 
-                // Project creature agent states into presentation structs (zero steady-state allocation)
+                // Project creature agent states + Forgotten Beasts into presentation structs (zero steady-state allocation)
                 CreatureRenderProjector.Project(_creatureAgents, publishedPawns, out int written);
+                CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), publishedPawns, written, out _);
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
 
@@ -5162,6 +5173,8 @@ public partial class MainWorld : Node3D
             _lastSporeIlluminanceLux = 0.0f;
             _pendingSporeLightEnergy = 0.0f;
         }
+
+        StepForgottenBeastsAndHeroSyndromes(microTick, heroPos);
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
@@ -6644,6 +6657,7 @@ public partial class MainWorld : Node3D
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
+                $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount}\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
@@ -11236,6 +11250,11 @@ public partial class MainWorld : Node3D
                 }
                 break;
 
+            case "/beast":
+            case "/beasts":
+                HandleBeastCommand(parts);
+                break;
+
             case "/chasm":
             case "/karst":
                 if (_voxelWorld != null)
@@ -12217,7 +12236,9 @@ public partial class MainWorld : Node3D
                             }
                             else
                             {
-                                role = agent.SpeciesId == 1 ? "Apex Predator" : (agent.SpeciesId == 2 ? "Herbivore Prey" : "Scavenger");
+                                role = CreatureSpeciesCatalog.TryGetRecord((CreatureSpeciesId)agent.SpeciesId, out var specRec)
+                                    ? specRec.SpeciesId.ToString()
+                                    : $"Species#{agent.SpeciesId}";
                                 agentState = agent.Fear > 0.5f ? "Fleeing" : (agent.Hunger > 0.7f ? "Hunting" : "Idle");
                                 interactPrompt = "";
                             }
@@ -12542,6 +12563,37 @@ public partial class MainWorld : Node3D
         SVector3 dir = new SVector3(camFwd.X, camFwd.Y, camFwd.Z);
         float maxDist = 6.5f;
 
+        // Priority 0: Direct Melee Strike on live Forgotten Beasts & Titans in caverns
+        for (int b = 0; b < _activeBeastCount; b++)
+        {
+            ref var beast = ref _forgottenBeasts[b];
+            if (beast.IsAlive == 0) continue;
+            SVector3 toBeast = beast.Position + new SVector3(0f, beast.BoundingRadiusMeters * 0.6f, 0f) - origin;
+            float along = SVector3.Dot(toBeast, dir);
+            if (along < 0f || along > maxDist + beast.BoundingRadiusMeters) continue;
+            float perpSq = (toBeast - dir * along).LengthSquared();
+            float hitR = beast.BoundingRadiusMeters + 0.45f;
+            if (perpSq <= hitR * hitR)
+            {
+                _cameraController.TriggerHeroActionSwing();
+                _heroArm?.TriggerSwing(0.18f);
+                _heroHealth.CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
+                float hWork = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(hManip, hCons);
+                var (_, bStriker, _, _, _, _) = GetActiveStriker(hWork);
+                float bForce = MathF.Max(4200.0f, bStriker.MassKg * MathF.Max(12.0f, bStriker.VelocityMs) * 280.0f);
+                if (DfBeastSimulationEngine.ApplyKineticStrike(ref beast, bForce, MathF.Max(12.0f, bStriker.ContactAreaM2 * 1e6f), bStriker.SharpnessRatio, out float shearKPa, out bool pierced))
+                {
+                    _placementAudioPlayer?.Play();
+                    string outcome = beast.IsAlive == 0
+                        ? $"SLAIN! ({beast.Descriptor.Morphology} {beast.Descriptor.MaterialClass} shattered)"
+                        : $"{(pierced ? "ARMOR PIERCED" : "GLANCED")} ({shearKPa:F0} kPa vs {beast.Descriptor.NaturalArmorShearFractureKPa:F0} kPa) | Integrity: {beast.StructuralIntegrity01:P0}";
+                    _lastMiningFeedback = $"Beast Strike #{beast.EntityId}: {outcome}";
+                    _heroStrikeCooldownTimer = 0.24f;
+                    return;
+                }
+            }
+        }
+
         // Priority: Direct Pickaxe/Tool Strike on ANY Detonate/Teardown Structural Body (Planks on Deck, Bolted Boards, Barn Doors, or Fallen Debris!)
         bool hitTerrain = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var terrainProbe);
         float terrainLimitDist = hitTerrain ? terrainProbe.Distance : maxDist;
@@ -12777,5 +12829,142 @@ public partial class MainWorld : Node3D
             DateTimeOffset.UtcNow.ToUnixTimeSeconds()
         );
         PlayerSessionPersistence.SaveSession(in state);
+    }
+
+    private void InitializeCavernForgottenBeasts()
+    {
+        uint baseSeed = (uint)(_config.Seed ^ (_config.Seed >> 32));
+        var c2Pos = new SVector3(_shelterCenterPos.X + 24.0f, -26.0f, _shelterCenterPos.Z + 18.0f);
+        var c3Pos = new SVector3(_shelterCenterPos.X - 24.0f, -56.0f, _shelterCenterPos.Z - 22.0f);
+
+        _forgottenBeasts[0] = DfBeastSimulationEngine.SpawnBeast(901, baseSeed ^ 0xB3A57001u, c2Pos, cavernLayer: 2, threatMultiplier: 1.1f);
+        _forgottenBeasts[1] = DfBeastSimulationEngine.SpawnBeast(902, baseSeed ^ 0xB3A57002u, c3Pos, cavernLayer: 3, threatMultiplier: 1.35f);
+        _activeBeastCount = 2;
+
+        if (_voxelWorld != null)
+        {
+            EnsureColossalBeastPocket(_voxelWorld, c2Pos);
+            EnsureColossalBeastPocket(_voxelWorld, c3Pos);
+        }
+    }
+
+    private static void EnsureColossalBeastPocket(VoxelWorld world, SVector3 center)
+    {
+        int cx = (int)MathF.Floor(center.X);
+        int cy = (int)MathF.Floor(center.Y);
+        int cz = (int)MathF.Floor(center.Z);
+        for (int dy = 0; dy <= 5; dy++)
+        {
+            for (int dz = -4; dz <= 4; dz++)
+            {
+                for (int dx = -4; dx <= 4; dx++)
+                {
+                    if (dx * dx + dz * dz > 18) continue;
+                    if (dy == 0)
+                    {
+                        if (!world.GetVoxel(cx + dx, cy - 1, cz + dz).IsSolid)
+                            world.SetVoxel(cx + dx, cy - 1, cz + dz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockBasalt));
+                    }
+                    world.SetVoxel(cx + dx, cy + dy, cz + dz, Chimera.Core.Voxels.Voxel.Air);
+                }
+            }
+        }
+    }
+
+    private void StepForgottenBeastsAndHeroSyndromes(ulong microTick, SVector3 heroPos)
+    {
+        if (_activeHeroSyndromeCount > 0)
+        {
+            DfSyndromeEngine.Step(_heroSyndromes.AsSpan(0, _activeHeroSyndromeCount), microTick);
+            for (int s = 0; s < _activeHeroSyndromeCount; s++)
+            {
+                ref readonly var syn = ref _heroSyndromes[s];
+                if (!syn.IsActive || syn.IsResolved || syn.CurrentSeverity <= 0.05f) continue;
+                if (microTick % 60UL == 0UL)
+                {
+                    _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, syn.CurrentSeverity * 1.5f);
+                }
+            }
+        }
+
+        for (int i = 0; i < _activeBeastCount; i++)
+        {
+            ref var beast = ref _forgottenBeasts[i];
+            DfBeastSimulationEngine.StepMicroTick(ref beast, _voxelWorld, in heroPos, 1.0f / 60.0f, microTick, out var atk);
+            if (atk.Triggered == 1)
+            {
+                _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
+                if (atk.SyndromeId != 0 && DfSyndromeDefinition.TryGetById(atk.SyndromeId, out var synDef))
+                {
+                    InoculateHeroSyndrome(in synDef, microTick);
+                }
+                if (microTick - _lastBeastFeedbackTick > 120UL)
+                {
+                    _lastBeastFeedbackTick = microTick;
+                    _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId}: {atk.AttackVector} (Syndrome #{atk.SyndromeId}) | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+                }
+            }
+        }
+    }
+
+    private void InoculateHeroSyndrome(in DfSyndromeDefinition def, ulong microTick)
+    {
+        for (int i = 0; i < _activeHeroSyndromeCount; i++)
+        {
+            if (_heroSyndromes[i].Definition.SyndromeId == def.SyndromeId && _heroSyndromes[i].IsActive)
+                return;
+        }
+        int slot = _activeHeroSyndromeCount < _heroSyndromes.Length ? _activeHeroSyndromeCount++ : 0;
+        _heroSyndromes[slot] = new DfActiveSyndrome
+        {
+            Definition = def,
+            InoculationMicroTick = microTick,
+            CurrentSeverity = 0f,
+            ActiveSymptoms = DfSymptomFlags.None,
+            IsActive = true,
+            IsResolved = false
+        };
+    }
+
+    private int CountAliveBeasts()
+    {
+        int alive = 0;
+        for (int i = 0; i < _activeBeastCount; i++)
+            if (_forgottenBeasts[i].IsAlive == 1) alive++;
+        return alive;
+    }
+
+    private void HandleBeastCommand(string[] parts)
+    {
+        if (parts.Length >= 3 && parts[1].Equals("tp", StringComparison.OrdinalIgnoreCase))
+        {
+            if (int.TryParse(parts[2], out int idx) && idx >= 0 && idx < _activeBeastCount)
+            {
+                ref readonly var b = ref _forgottenBeasts[idx];
+                if (_voxelWorld != null) EnsureColossalBeastPocket(_voxelWorld, b.Position);
+                TeleportHero(new Vector3(b.Position.X + 4.5f, b.Position.Y + 0.5f, b.Position.Z + 4.5f));
+                _commandChat?.AddLogMessage($"[color=#ff8a65]👹 /beast tp {idx}:[/color] Teleported to Forgotten Beast #{b.EntityId} (Cavern {b.CavernLayer}, {b.Descriptor.Morphology} of {b.Descriptor.MaterialClass}, Integrity {b.StructuralIntegrity01:P0}).");
+                return;
+            }
+        }
+        else if (parts.Length >= 3 && parts[1].Equals("spawn", StringComparison.OrdinalIgnoreCase))
+        {
+            if (uint.TryParse(parts[2], out uint seed))
+            {
+                var pos = _heroKinematicBody.Position + new SVector3(5.0f, 0.5f, 5.0f);
+                int slot = _activeBeastCount < _forgottenBeasts.Length ? _activeBeastCount++ : _forgottenBeasts.Length - 1;
+                _forgottenBeasts[slot] = DfBeastSimulationEngine.SpawnBeast((uint)(901 + slot), seed, pos, cavernLayer: 2, threatMultiplier: 1.0f);
+                if (_voxelWorld != null) EnsureColossalBeastPocket(_voxelWorld, pos);
+                _commandChat?.AddLogMessage($"[color=#ff8a65]👹 /beast spawn {seed}:[/color] Spawned {_forgottenBeasts[slot].Descriptor.Morphology} ({_forgottenBeasts[slot].Descriptor.MaterialClass}, Attack: {_forgottenBeasts[slot].Descriptor.AttackVector}).");
+                return;
+            }
+        }
+
+        for (int i = 0; i < _activeBeastCount; i++)
+        {
+            ref readonly var b = ref _forgottenBeasts[i];
+            _commandChat?.AddLogMessage($"[color=#ff8a65]Beast [{i}] #{b.EntityId}:[/color] Cavern {b.CavernLayer} | {b.Descriptor.Morphology} ({b.Descriptor.MaterialClass}) | Mass: {b.Descriptor.MassKg:F0}kg | Armor: {b.Descriptor.NaturalArmorShearFractureKPa:F0}kPa | Atk: {b.Descriptor.AttackVector} | Integrity: {b.StructuralIntegrity01:P0}");
+        }
+        _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /beast tp <0|1> | /beast spawn <seed>[/color]");
     }
 }

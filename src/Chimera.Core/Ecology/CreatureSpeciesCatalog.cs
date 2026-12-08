@@ -28,7 +28,15 @@ public enum CreatureSpeciesId : byte
     RedLizardApex = 22,
 
     // Micro-Fauna & Swarmers
-    Batfly = 30
+    Batfly = 30,
+
+    // Forgotten Beasts & Titans (6 distinct voxel morphologies)
+    ForgottenBeastQuadruped = 31,
+    ForgottenBeastSerpent = 32,
+    ForgottenBeastBlob = 33,
+    ForgottenBeastArthropod = 34,
+    ForgottenBeastAvian = 35,
+    ForgottenBeastHumanoid = 36
 }
 
 /// <summary>
@@ -54,7 +62,7 @@ public readonly record struct CreatureSpeciesRecord(
 /// </summary>
 public static class CreatureSpeciesCatalog
 {
-    private static readonly CreatureSpeciesRecord[] Records = new CreatureSpeciesRecord[32];
+    private static readonly CreatureSpeciesRecord[] Records = new CreatureSpeciesRecord[64];
 
     static CreatureSpeciesCatalog()
     {
@@ -187,6 +195,14 @@ public static class CreatureSpeciesCatalog
             IsHumanoid: false,
             HasTail: false
         );
+
+        // 31-36. Forgotten Beasts & Titans (distinct morphologies)
+        Records[(int)CreatureSpeciesId.ForgottenBeastQuadruped] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastQuadruped, 4200f, 3.4f, 4, 24, 210, 290, false, true);
+        Records[(int)CreatureSpeciesId.ForgottenBeastSerpent] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastSerpent, 3600f, 4.2f, 4, 28, 190, 290, false, true);
+        Records[(int)CreatureSpeciesId.ForgottenBeastBlob] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastBlob, 2800f, 2.8f, 4, 8, 150, 295, false, false);
+        Records[(int)CreatureSpeciesId.ForgottenBeastArthropod] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastArthropod, 3100f, 3.1f, 4, 32, 230, 288, false, true);
+        Records[(int)CreatureSpeciesId.ForgottenBeastAvian] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastAvian, 2600f, 3.6f, 4, 22, 175, 292, false, true);
+        Records[(int)CreatureSpeciesId.ForgottenBeastHumanoid] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastHumanoid, 3900f, 3.8f, 4, 20, 200, 290, false, false);
     }
 
     public static ref readonly CreatureSpeciesRecord GetRecord(CreatureSpeciesId speciesId)

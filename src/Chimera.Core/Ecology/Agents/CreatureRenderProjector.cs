@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Macro.Beasts;
 using Chimera.Core.MathEngine.Biology;
 using Chimera.Core.Presentation;
 
@@ -47,6 +48,48 @@ public static class CreatureRenderProjector
                 continue;
 
             output[count++] = ProjectAgent(in agent);
+        }
+
+        written = count;
+    }
+
+    /// <summary>
+    /// Projects live Forgotten Beasts &amp; Titans into <paramref name="output"/> starting at <paramref name="startIndex"/>.
+    /// Uses true volumetric scale derived from Beast VolumeM3 (0-byte steady-state GC allocation).
+    /// </summary>
+    public static void ProjectBeasts(
+        ReadOnlySpan<DfBeastInstance> beasts,
+        Span<PawnRenderState> output,
+        int startIndex,
+        out int written)
+    {
+        int count = 0;
+        int idx = Math.Max(0, startIndex);
+
+        for (int i = 0; i < beasts.Length && idx < output.Length; i++)
+        {
+            ref readonly var b = ref beasts[i];
+            if (b.IsAlive == 0) continue;
+
+            float linearScale = Math.Clamp(MathF.Cbrt(MathF.Max(1.0f, b.Descriptor.VolumeM3)) * 0.65f, 1.2f, 3.8f);
+            var color = DfBeastSimulationEngine.GetMaterialColorRgb(b.Descriptor.MaterialClass);
+            float bio = DfBeastSimulationEngine.GetBioluminescence(b.Descriptor.MaterialClass);
+            var species = DfBeastSimulationEngine.GetSpeciesId(b.Descriptor.Morphology);
+
+            output[idx++] = new PawnRenderState(
+                EntityId: b.EntityId,
+                Position: b.Position,
+                RotationEuler: new Vector3(0.0f, Sanitize(b.HeadingRadians, 0.0f), 0.0f),
+                Scale: new Vector3(linearScale, linearScale, linearScale),
+                BaseColor: new Vector4(color.X, color.Y, color.Z, 1.0f),
+                BioluminescenceIntensity: bio,
+                StressLevel: 1.0f - Math.Clamp(b.StructuralIntegrity01, 0f, 1f),
+                IsInMentalBreak: b.TissueFractureCount > 0,
+                LegSwingAngleRad: 0f,
+                ArmSwingAngleRad: 0f,
+                IsHumanoid: false,
+                SpeciesId: (byte)species);
+            count++;
         }
 
         written = count;

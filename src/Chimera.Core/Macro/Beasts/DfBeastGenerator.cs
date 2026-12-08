@@ -55,7 +55,7 @@ public static class DfBeastGenerator
         if (NextFloat() < 0.20f || morphology == DfBeastMorphology.Serpent) flags |= 0x2; // Aquatic
         if (matClass == DfBeastMaterialClass.EphemeralFlame || matClass == DfBeastMaterialClass.SolidMetal) flags |= 0x4; // MagmaImmune
 
-        // 4. Physical Material Properties (Density, Shear Fracture, Temperature)
+        // 4. Physical Material Properties (Grounded in authoritative MaterialRegistry!)
         float densityKgM3;
         float shearFractureKPa;
         float tempUrist;
@@ -64,41 +64,77 @@ public static class DfBeastGenerator
         switch (matClass)
         {
             case DfBeastMaterialClass.SolidMetal:
-                densityKgM3 = 8200.0f; // Bronze / Iron tier
-                shearFractureKPa = 180000.0f; // 180 MPa
+            {
+                MaterialId metalMat = (Next() % 3) switch
+                {
+                    0 => MaterialId.MetalIron,
+                    1 => MaterialId.MetalBronze,
+                    _ => MaterialId.MetalSteel
+                };
+                var props = MaterialRegistry.GetProperties(metalMat);
+                densityKgM3 = props.SolidDensity;
+                shearFractureKPa = MathF.Max(props.ShearFracture, props.ImpactFracture * 0.5f);
                 tempUrist = 10015.0f;
                 break;
+            }
             case DfBeastMaterialClass.SolidMineral:
-                densityKgM3 = 2650.0f; // Granite / Obsidian
-                shearFractureKPa = 65000.0f; // 65 MPa
+            {
+                MaterialId rockMat = (Next() % 3) switch
+                {
+                    0 => MaterialId.RockGranite,
+                    1 => MaterialId.RockBasalt,
+                    _ => MaterialId.RockObsidian
+                };
+                var props = MaterialRegistry.GetProperties(rockMat);
+                densityKgM3 = props.SolidDensity;
+                shearFractureKPa = MathF.Max(props.ShearFracture, props.ImpactFracture * 0.5f);
                 tempUrist = 10015.0f;
                 break;
+            }
             case DfBeastMaterialClass.CrystallineGem:
-                densityKgM3 = 3500.0f; // Diamond / Corundum
-                shearFractureKPa = 250000.0f;
+            {
+                MaterialId gemMat = (Next() % 3) switch
+                {
+                    0 => MaterialId.GemDiamond,
+                    1 => MaterialId.GemRuby,
+                    _ => MaterialId.GemSapphire
+                };
+                var props = MaterialRegistry.GetProperties(gemMat);
+                densityKgM3 = props.SolidDensity;
+                shearFractureKPa = MathF.Max(props.ShearFracture, props.ImpactFracture * 0.5f);
                 tempUrist = 10015.0f;
                 break;
+            }
             case DfBeastMaterialClass.EphemeralFlame:
                 densityKgM3 = 1.2f;
                 shearFractureKPa = 50.0f;
                 tempUrist = 13500.0f; // Fire (>12000 Urist)
                 break;
             case DfBeastMaterialClass.EphemeralSteam:
-                densityKgM3 = 0.6f;
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                densityKgM3 = waterProps.SolidDensity * 0.0006f; // Superheated vapor density
                 shearFractureKPa = 20.0f;
                 tempUrist = 12050.0f; // Boiling steam
                 break;
+            }
             case DfBeastMaterialClass.EphemeralGrime:
-                densityKgM3 = 800.0f;
-                shearFractureKPa = 500.0f;
+            {
+                var mudProps = MaterialRegistry.GetProperties(MaterialId.SoilSilt);
+                densityKgM3 = mudProps.SolidDensity * 0.5f;
+                shearFractureKPa = MathF.Max(250.0f, mudProps.ShearFracture * 0.1f);
                 tempUrist = 10015.0f;
                 break;
+            }
             case DfBeastMaterialClass.OrganicFlesh:
             default:
-                densityKgM3 = 1100.0f; // Flesh / Muscle
-                shearFractureKPa = 5000.0f; // 5 MPa
+            {
+                var boneProps = MaterialRegistry.GetProperties(MaterialId.Bone);
+                densityKgM3 = boneProps.SolidDensity * 0.58f; // ~1100 kg/m3 soft tissue + bone matrix
+                shearFractureKPa = MathF.Max(4500.0f, boneProps.ShearFracture * 0.15f);
                 tempUrist = 10070.0f; // Mammalian body temp (~37 C)
                 break;
+            }
         }
 
         // 5. Volume & Mass Scaling
@@ -128,7 +164,16 @@ public static class DfBeastGenerator
             _ => DfBeastAttackVector.None
         };
 
-        ushort syndromeId = (ushort)(attackVector != DfBeastAttackVector.None ? (Next() % 50 + 1) : 0);
+        ushort syndromeId = attackVector switch
+        {
+            DfBeastAttackVector.PoisonSting => 101,
+            DfBeastAttackVector.DeadlyWeb => 102,
+            DfBeastAttackVector.RotSporeDust => 103,
+            DfBeastAttackVector.FireBreath => 104,
+            DfBeastAttackVector.FrostBreath => 105,
+            DfBeastAttackVector.ParalyzingBreath => 106,
+            _ => 0
+        };
 
         return new DfBeastDescriptor(
             beastId: seed,

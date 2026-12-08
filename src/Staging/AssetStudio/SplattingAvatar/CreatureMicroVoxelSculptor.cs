@@ -799,8 +799,96 @@ public static class CreatureMicroVoxelSculptor
             CreatureSpeciesId.PinkLizard    => BuildCavernLizard(CreatureSpeciesId.PinkLizard),
             CreatureSpeciesId.RedLizardApex => BuildCavernLizard(CreatureSpeciesId.RedLizardApex),
             CreatureSpeciesId.Batfly        => BuildBatfly(),
+            CreatureSpeciesId.ForgottenBeastQuadruped => BuildForgottenBeast(0),
+            CreatureSpeciesId.ForgottenBeastSerpent   => BuildForgottenBeast(1),
+            CreatureSpeciesId.ForgottenBeastBlob      => BuildForgottenBeast(2),
+            CreatureSpeciesId.ForgottenBeastArthropod => BuildForgottenBeast(3),
+            CreatureSpeciesId.ForgottenBeastAvian     => BuildForgottenBeast(4),
+            CreatureSpeciesId.ForgottenBeastHumanoid  => BuildForgottenBeast(5),
             _ => BuildHumanoidPhenotype(HumanoidSpecies.Dwarf)
         };
+    }
+
+    private static ToolMicroVoxel[] BuildForgottenBeast(int morphologyKind)
+    {
+        var voxels = new List<ToolMicroVoxel>(128);
+        const float s = 0.22f;
+        uint bodyCol = Pack(215, 215, 220);
+        uint crestCol = Pack(245, 165, 95);
+        uint eyeCol = Pack(255, 70, 50);
+
+        void Box(int x0, int x1, int y0, int y1, int z0, int z1, uint col, MaterialId mat = MaterialId.RockBasalt)
+        {
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                        voxels.Add(new ToolMicroVoxel(new Vector3(x * s, y * s, z * s), new Vector3(s, s, s), col, mat));
+        }
+
+        switch (morphologyKind)
+        {
+            case 0: // Quadruped: Broad horned torso, 4 pillar legs, sweeping tail
+                Box(-2, 2, 2, 4, -3, 2, bodyCol);
+                Box(-1, 1, 3, 5, 3, 5, bodyCol); // Head
+                Box(-2, -2, 5, 6, 4, 5, crestCol, MaterialId.Bone); // Left horn
+                Box(2, 2, 5, 6, 4, 5, crestCol, MaterialId.Bone);   // Right horn
+                Box(-1, -1, 4, 4, 5, 5, eyeCol, MaterialId.GemRuby);
+                Box(1, 1, 4, 4, 5, 5, eyeCol, MaterialId.GemRuby);
+                Box(-2, -2, 0, 1, -3, -2, bodyCol); Box(2, 2, 0, 1, -3, -2, bodyCol);
+                Box(-2, -2, 0, 1, 1, 2, bodyCol);   Box(2, 2, 0, 1, 1, 2, bodyCol);
+                Box(0, 0, 2, 3, -6, -4, crestCol);
+                break;
+            case 1: // Serpent: Sinuous coiling spine, hooded crest, fanged head
+                for (int seg = -6; seg <= 4; seg++)
+                {
+                    int sx = (int)MathF.Round(MathF.Sin(seg * 0.7f) * 1.6f);
+                    int sy = seg >= 2 ? 2 + (seg - 2) : 1;
+                    Box(sx - 1, sx + 1, sy, sy + 1, seg, seg, seg % 2 == 0 ? bodyCol : crestCol);
+                }
+                Box(-1, 1, 4, 6, 5, 7, bodyCol);
+                Box(-1, -1, 5, 5, 7, 7, eyeCol, MaterialId.GemRuby);
+                Box(1, 1, 5, 5, 7, 7, eyeCol, MaterialId.GemRuby);
+                break;
+            case 2: // Blob: Asymmetric bulbous mass with pseudopod tendrils
+                Box(-3, 3, 0, 3, -3, 3, bodyCol);
+                Box(-2, 2, 4, 5, -2, 2, crestCol);
+                Box(-4, -4, 0, 1, 2, 3, bodyCol);
+                Box(4, 4, 0, 2, -2, -1, bodyCol);
+                Box(-1, 1, 3, 3, 3, 3, eyeCol, MaterialId.GemRuby);
+                break;
+            case 3: // Arthropod: Segmented carapace, 6 chitinous legs, twin mandibles
+                Box(-1, 1, 2, 3, -4, 3, bodyCol);
+                Box(-2, 2, 3, 4, -2, 1, crestCol);
+                for (int side = -1; side <= 1; side += 2)
+                    for (int leg = -3; leg <= 1; leg += 2)
+                    {
+                        Box(side * 2, side * 3, 2, 2, leg, leg, crestCol);
+                        Box(side * 3, side * 3, 0, 1, leg, leg, bodyCol);
+                    }
+                Box(-2, -2, 2, 2, 4, 5, crestCol, MaterialId.Bone);
+                Box(2, 2, 2, 2, 4, 5, crestCol, MaterialId.Bone);
+                Box(-1, 1, 3, 3, 4, 4, eyeCol, MaterialId.GemRuby);
+                break;
+            case 4: // Avian: Tall crested body, wide swept wings, taloned legs
+                Box(-1, 1, 2, 5, -1, 2, bodyCol);
+                Box(-1, 1, 5, 7, 1, 3, crestCol);
+                Box(0, 0, 6, 6, 4, 5, crestCol, MaterialId.Bone); // Beak
+                Box(-6, -2, 4, 5, -1, 1, crestCol); // Left wing
+                Box(2, 6, 4, 5, -1, 1, crestCol);   // Right wing
+                Box(-1, -1, 0, 1, 0, 0, bodyCol); Box(1, 1, 0, 1, 0, 0, bodyCol);
+                break;
+            default: // Humanoid Titan: Towering broad-shouldered colossus
+                Box(-2, 2, 3, 7, -1, 1, bodyCol);
+                Box(-1, 1, 8, 9, -1, 1, crestCol);
+                Box(-1, -1, 9, 9, 1, 1, eyeCol, MaterialId.GemRuby);
+                Box(1, 1, 9, 9, 1, 1, eyeCol, MaterialId.GemRuby);
+                Box(-4, -3, 3, 7, 0, 0, bodyCol); // Left arm
+                Box(3, 4, 3, 7, 0, 0, bodyCol);   // Right arm
+                Box(-2, -1, 0, 2, 0, 0, bodyCol); Box(1, 2, 0, 2, 0, 0, bodyCol);
+                break;
+        }
+
+        return voxels.ToArray();
     }
 
     /// <summary>

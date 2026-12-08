@@ -87,4 +87,64 @@ public readonly struct DfSyndromeDefinition
         totalDurationTicks: 3600,
         peakSeverity: 0.70f
     );
+
+    /// <summary>
+    /// Thermal Breath: Superheated dragon/beast breath causing severe skin blistering, pain, and necrosis.
+    /// </summary>
+    public static DfSyndromeDefinition CreateThermalBreathBurn() => new(
+        syndromeId: 104,
+        vectors: DfTransmissionVector.Contact,
+        symptoms: DfSymptomFlags.Pain | DfSymptomFlags.Blisters | DfSymptomFlags.Necrosis | DfSymptomFlags.Bleeding,
+        incubationTicks: 15,
+        peakStartTicks: 90,
+        peakEndTicks: 900,
+        totalDurationTicks: 1800,
+        peakSeverity: 0.92f,
+        causesTissueNecrosis: true,
+        targetTissueLayer: 1
+    );
+
+    /// <summary>
+    /// Cryo Frostbite: Sub-zero breath inducing peripheral numbness, vascular constriction, and paralysis.
+    /// </summary>
+    public static DfSyndromeDefinition CreateCryoFrostbite() => new(
+        syndromeId: 105,
+        vectors: DfTransmissionVector.Contact,
+        symptoms: DfSymptomFlags.Numbness | DfSymptomFlags.Pain | DfSymptomFlags.Paralysis,
+        incubationTicks: 30,
+        peakStartTicks: 180,
+        peakEndTicks: 1200,
+        totalDurationTicks: 2400,
+        peakSeverity: 0.85f,
+        causesTissueNecrosis: true,
+        targetTissueLayer: 1
+    );
+
+    /// <summary>
+    /// Paralytic Miasma: Inhaled neuro-sedative gas causing rapid drowsiness, numbness, and motor paralysis.
+    /// </summary>
+    public static DfSyndromeDefinition CreateParalyticMiasma() => new(
+        syndromeId: 106,
+        vectors: DfTransmissionVector.Inhaled,
+        symptoms: DfSymptomFlags.Drowsiness | DfSymptomFlags.Numbness | DfSymptomFlags.Paralysis,
+        incubationTicks: 45,
+        peakStartTicks: 240,
+        peakEndTicks: 1500,
+        totalDurationTicks: 3000,
+        peakSeverity: 0.90f
+    );
+
+    public static bool TryGetById(ushort syndromeId, out DfSyndromeDefinition definition)
+    {
+        switch (syndromeId)
+        {
+            case 101: definition = CreateCaveSpiderVenom(); return true;
+            case 102: definition = CreateThrillingSludge(); return true;
+            case 103: definition = CreateRottenCavernSpores(); return true;
+            case 104: definition = CreateThermalBreathBurn(); return true;
+            case 105: definition = CreateCryoFrostbite(); return true;
+            case 106: definition = CreateParalyticMiasma(); return true;
+            default: definition = default; return false;
+        }
+    }
 }
