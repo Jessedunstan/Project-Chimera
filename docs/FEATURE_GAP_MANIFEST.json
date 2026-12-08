@@ -1,6 +1,6 @@
 ﻿{
     "title":  "Project Chimera — Automated Feature Gap \u0026 Ingestion Manifest",
-    "lastUpdated":  "2026-12-03T20:53:55.7522543+13:00",
+    "lastUpdated":  "2026-12-08T19:26:33.2667022+13:00",
     "summary":  {
                     "totalModules":  36,
                     "stagedOnlyCount":  0,
@@ -131,8 +131,8 @@
                         {
                             "name":  "MicroSeismicAcoustics",
                             "status":  "LIVE_IN_MAINLINE",
-                            "totalFiles":  2,
-                            "keyComponents":  "MicroSeismicAcousticsEngine, MicroSeismicAcousticsProvingGround"
+                            "totalFiles":  1,
+                            "keyComponents":  "MicroSeismicAcousticsEngine"
                         },
                         {
                             "name":  "MinecartCableHoist",
@@ -227,7 +227,7 @@
                         {
                             "name":  "WorldGen",
                             "status":  "LIVE_IN_MAINLINE",
-                            "totalFiles":  8,
+                            "totalFiles":  6,
                             "keyComponents":  "KarstChasmDataTypes, KarstChasmErosionEngine, ContinentalNoiseEngine, HydrologicalDrainageGraph"
                         }
                     ]

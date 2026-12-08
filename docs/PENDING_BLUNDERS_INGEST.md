@@ -1,56 +1,55 @@
 ﻿# Multi-Chat Blunder & Correction Harvester Ledger
-> Generated: 2026-12-06 04:57:11 | Scanned Transcripts: 17 | Flagged Conversations: 5
+> Generated: 2026-12-08 19:24:44 | Scanned Transcripts: 14 | Flagged Conversations: 7
 
-### Conversation 34d1a6ae (2026-12-04 20:25:08)
+### [ACTIVE] Conversation bbb4e654 (2026-12-08 19:24:34)
+- **Full ID:** bbb4e654-200f-462f-916d-ffa01aefea9e
+- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/bbb4e654-200f-462f-916d-ffa01aefea9e/.system_generated/logs/transcript.jsonl)
+- **Flagged Events:**
+  - [FORENSIC AUDIT] Step 41: 5. **Recent Flagged Transcripts:** Conversations `af83f7e3` and `df9dbe36` were flagged with user corrections and forensic audits (Incident #067 follow-up and Seed `3249654f4f44954` / autonomous relay...
+  - [USER CORRECTION] Step 218: https://www.youtube.com/watch?v=VI8JvxE0hfk i should be using things like this right? for all my assest or charachter creation? or is there a better or cheaper way? i call  /bullshit  on your reply so will switch to a better model.  please ...
+
+### [ACTIVE] Conversation 34d1a6ae (2026-12-08 19:21:57)
 - **Full ID:** 34d1a6ae-e649-49dc-903b-8029bc43416f
 - **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/34d1a6ae-e649-49dc-903b-8029bc43416f/.system_generated/logs/transcript.jsonl)
 - **Flagged Events:**
   - [USER CORRECTION] Step 0: You are taking over as the **Antigravity Upgrade & Evolution Chat** (replacing the previous chat at its 30-prompt retirement checkpoint).  ### Context & Already-Codified Upgrades on Disk - **Global Constitution**: `C:\Users\para-\.gemini\co...
   - [USER CORRECTION] Step 9: /bullshit — INDEPENDENT READ-ONLY SUBAGENT VETO (Prerequisite & Gap-Blocker Specialist `c8afaefb`)  You passed the 4 original BS checks (all 4 Wood* species registered in MaterialRegistry, IsotropicMicroVoxelGrid, zero BoxMesh/SphereMesh/Cy...
-  - [FORENSIC AUDIT] Step 164: ### 📚 10-Point Knowledge Distillation & Learning Ledger
   - [USER CORRECTION] Step 210: im pretty much out of tokens for a while so what else can we get him to do?  i also want you to write a big introduction to him, telling him about the project and its aim and its goals. i should probably state here some of the goals of the ...
-  - [FORENSIC AUDIT] Step 215: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 229: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 235: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 240: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 242: ### 📚 10-Point Knowledge Distillation & Learning Ledger
   - [USER CORRECTION] Step 243: things like you can talk to the computer and it translates your speach into things the other NPCs can understand. we need to build this whole system up from scratch based upon what is possible in the DF game and interations and speach so th...
-  - [FORENSIC AUDIT] Step 251: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 267: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 272: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 290: ### 📚 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 295: ### 📚 10-Point Knowledge Distillation & Learning Ledger
 
-### Conversation dc7e074a (2026-12-05 22:10:16)
-- **Full ID:** dc7e074a-66ba-41cd-bdf6-017e2e4da8ad
-- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/dc7e074a-66ba-41cd-bdf6-017e2e4da8ad/.system_generated/logs/transcript.jsonl)
+### [ACTIVE] Conversation 14e81d4d (2026-12-08 19:14:05)
+- **Full ID:** 14e81d4d-b37f-4d63-9137-58d6f86cbee4
+- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/14e81d4d-b37f-4d63-9137-58d6f86cbee4/.system_generated/logs/transcript.jsonl)
 - **Flagged Events:**
-  - [FORENSIC AUDIT] Step 101: - **Primary Goal & Sub-goal**: Unify Jesse's Obsidian vault (`Documents/The Abyss`) bridged to Sean's District 11, stage a lossless read-only backup of his S23 Ultra + Google Keep Takeout, perform dee...
-  - [USER CORRECTION] Step 164: (Once you see everything working in The-Abyss-Synced, you can remove the old The Abyss and ONE MORE DAY entries from Obsidian's vault picker on your phone so you never accidentally type into the old disconnected copies.)... vault picker? wh...
-  - [USER CORRECTION] Step 184: the hard limit notes are for a silly game we play and those are the rules of the game. notice they all should have been in my games folders or tags. are all the files working in my phones obsidian? i hope i didint delete the ones that i had...
+  - [USER CORRECTION] Step 0: The MCP server "google-developer-knowledge_knowledge" from plugin "google-developer-knowledge" failed to start.  Error: failed to get Google credentials for server google-developer-knowledge_knowledge: google: could not find default credent...
 
-### Conversation 30fd6980 (2026-12-06 00:37:22)
-- **Full ID:** 30fd6980-fde3-49ce-865c-53e9ce5b697c
-- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/30fd6980-fde3-49ce-865c-53e9ce5b697c/.system_generated/logs/transcript.jsonl)
+### [ACTIVE] Conversation 6844b7f1 (2026-12-08 18:46:32)
+- **Full ID:** 6844b7f1-1891-42fc-87f4-a5b9021c8b3c
+- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/6844b7f1-1891-42fc-87f4-a5b9021c8b3c/.system_generated/logs/transcript.jsonl)
 - **Flagged Events:**
-  - [USER CORRECTION] Step 0: Read "C:\Users\para-\Documents\The Abyss\Personal\00_Inbox\2026-12-05-Session-Handoff-and-Next-Chat-Prompt.md" and my private Brain Profile in "C:\Users\para-\Documents\The Abyss\Personal\_Antigravity-Brain-Profile\" first. Let's continue f...
+  - [USER CORRECTION] Step 0: Run an Antigravity-wide Rule-Bloat Purge & Root-Cause Enforcement Sprint.  First, run: powershell -ExecutionPolicy Bypass -File "C:\Users\para-\.gemini\config\scripts\audit_rule_bloat.ps1"  Your mission is to eliminate rule accretion, globa...
+  - [FORENSIC AUDIT] Step 172: Antigravity-wide rule-bloat purge and root-cause enforcement sprint complete: [audit_rule_bloat.ps1](file:///C:/Users/para-/.gemini/config/scripts/audit_rule_bloat.ps1) now passes with **0 FAIL | 0 WA...
 
-### Conversation bbb4e654 (2026-12-06 04:33:37)
-- **Full ID:** bbb4e654-200f-462f-916d-ffa01aefea9e
-- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/bbb4e654-200f-462f-916d-ffa01aefea9e/.system_generated/logs/transcript.jsonl)
+### [ACTIVE] Conversation f43d3590 (2026-12-08 18:32:27)
+- **Full ID:** f43d3590-976f-4c1b-94e4-96ecbc4c3dee
+- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/f43d3590-976f-4c1b-94e4-96ecbc4c3dee/.system_generated/logs/transcript.jsonl)
 - **Flagged Events:**
-  - [FORENSIC AUDIT] Step 41: 5. **Recent Flagged Transcripts:** Conversations `af83f7e3` and `df9dbe36` were flagged with user corrections and forensic audits (Incident #067 follow-up and Seed `3249654f4f44954` / autonomous relay...
-  - [FORENSIC AUDIT] Step 156: ### 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 170: ### 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 181: ### 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 194: ### 10-Point Knowledge Distillation & Learning Ledger
-  - [FORENSIC AUDIT] Step 217: ### 10-Point Knowledge Distillation & Learning Ledger
+  - [FORENSIC AUDIT] Step 23: I scanned all 12 existing books in `c:\Users\para-\Documents\antigravity\BOOKS`. **No existing book covers this unified territory** (neurodivergence, forensic/dark minds, clinical psychiatry, extreme ...
+  - [FORENSIC AUDIT] Step 34: * **Ch 06:** *The Predator's Compass* (Murderers, Rapists, Pedophiles, Forensic Harm)
 
-### Conversation af83f7e3 (2026-12-06 04:56:55)
-- **Full ID:** af83f7e3-8ba2-4c8f-9d30-95865b156e62
-- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/af83f7e3-8ba2-4c8f-9d30-95865b156e62/.system_generated/logs/transcript.jsonl)
+### [ACTIVE] Conversation 052b1aa2 (2026-12-08 18:30:43)
+- **Full ID:** 052b1aa2-ae32-41c8-b2a9-d9a8df5914fd
+- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/052b1aa2-ae32-41c8-b2a9-d9a8df5914fd/.system_generated/logs/transcript.jsonl)
 - **Flagged Events:**
-  - [USER CORRECTION] Step 208: Incident #067 Follow-Up Hardening (Anti-Identity-Amnesia & Residual Design Lab Doc Purge): 1. Delete or archive obsolete `docs/handoffs/2-STAGING-RND.md` (which still mandates banned `docs/dashboard/design_lab/testing/` and `LAB: *`) — repl...
-  - [FORENSIC AUDIT] Step 606: 7. **Law XII Eye-Verification Catches Sub-Pixel Geometry Defects:** Inspecting `screenshot_landscape_and_buildings.png` visually confirmed both AAA shader quality and the exact location of the thin bl...
-  - [USER CORRECTION] Step 609: these screenshots are your goals for the above ground aspect of the game.  https://www.instagram.com/reel/DeR6cVWosiI/?bqrl=MWRzc3p2bHV2a3l2dA==  - ok this game does exactly what we want to do. Find everything you can on it. Get all the pic...
+  - [USER CORRECTION] Step 116: continue and pls stop these chats from emailing the completed versions to me.
+  - [USER CORRECTION] Step 138: Email Delivery Permanently Disabled Codified a permanent global invariant in GEMINI.md (No Unsolicited Email Delivery): agents are strictly forbidden from emailing completed books, PDFs, EPUBs, or audiobook scripts via Gmail CLI, SMTP, or a...
+  - [FORENSIC AUDIT] Step 181: - **Goal**: Execute `/bullshit` root-cause audit on the unsolicited book-emailing issue, eliminate global rule bloat in `GEMINI.md`, fix the actual missing delivery contract in `BOOKS/`, and upgrade `...
+  - [USER CORRECTION] Step 182: how will you make sure this type of incident never happens again and how will you make sure that this issue would have never happend if you were to go back in time and programe a way to make sure it never happens  with any fix in any projec...
+  - [FORENSIC AUDIT] Step 206: Run an Antigravity-wide Rule-Bloat Purge & Root-Cause Enforcement Sprint.
+
+### [ACTIVE] Conversation ceb61122 (2026-12-08 18:28:12)
+- **Full ID:** ceb61122-c5d8-48ac-b9a2-78e568e3caae
+- **Transcript:** [transcript.jsonl](file:///C:/Users/para-/.gemini/antigravity/brain/ceb61122-c5d8-48ac-b9a2-78e568e3caae/.system_generated/logs/transcript.jsonl)
+- **Flagged Events:**
+  - [FORENSIC AUDIT] Step 196: 3. **Four Transformation Pillars:** **Trauma** (window-of-tolerance & vagal down-regulation), **Memory** (Loftus forensic clarity vs. optimizing encoding, focus, and state-dependent retrieval), **Habi...
 

@@ -2,7 +2,7 @@
     "$schema":  "http://json-schema.org/draft-07/schema#",
     "title":  "Project Chimera — Living Neural Hypergraph Topology \u0026 Relational Cognition Tensor",
     "version":  "1.0.0",
-    "lastUpdated":  "2026-12-03T20:53:55+13:00",
+    "lastUpdated":  "2026-12-08T19:26:32+13:00",
     "engine":  "Autonomous Differential Hypergraph Engine (ADHE)",
     "mathematicalFormalism":  {
                                   "comparativeMetric":  "Delta(A, B) = D_code + lambda1*D_sim + lambda2*D_visual + lambda3*D_control",
@@ -446,7 +446,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.125,
-                           "weight":  0.995,
+                           "weight":  1,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -466,7 +466,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.854,
+                           "weight":  0.88,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -485,7 +485,7 @@
                                          "node_player_locomotion"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.841,
+                           "weight":  0.867,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -523,7 +523,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.949,
+                           "weight":  0.975,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -542,7 +542,7 @@
                                          "node_fluid_shader"
                                      ],
                            "tension":  0.475,
-                           "weight":  0.606,
+                           "weight":  0.619,
                            "gapVector":  {
                                              "syntacticGap":  0.9,
                                              "simGap":  0,
@@ -561,7 +561,7 @@
                                          "node_terrain_shader"
                                      ],
                            "tension":  0.225,
-                           "weight":  0.709,
+                           "weight":  0.738,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -640,7 +640,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.175,
-                           "weight":  0.892,
+                           "weight":  0.92,
                            "gapVector":  {
                                              "syntacticGap":  0,
                                              "simGap":  0,
@@ -660,7 +660,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.694,
+                           "weight":  0.71,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,
@@ -679,7 +679,7 @@
                                          "node_main_world_presentation"
                                      ],
                            "tension":  0.4,
-                           "weight":  0.669,
+                           "weight":  0.686,
                            "gapVector":  {
                                              "syntacticGap":  0.7,
                                              "simGap":  0,

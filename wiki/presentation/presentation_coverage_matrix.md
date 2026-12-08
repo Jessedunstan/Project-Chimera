@@ -2,7 +2,7 @@
 title: "Project Chimera — Simulation-to-Presentation Coverage Matrix"
 category: "presentation"
 status: "stable"
-last_updated: "2026-11-03"
+last_updated: "2026-12-08"
 owner_role: "reference-coordinator"
 source_files:
   - "src/Chimera.Core/Presentation/WorldRenderSnapshot.cs"
@@ -26,9 +26,9 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 35
-    "🟡 Core Ready (Presentation Hook In Flight)" : 0
-    "⚪ Simulation Staged / Planned" : 2
+    "🟢 Fully Rendered & Verified" : 97
+    "🟡 Core Ready (Presentation Hook In Flight)" : 2
+    "⚪ Simulation Staged / Planned" : 0
 ```
 
 ---
@@ -121,6 +121,9 @@ pie title Presentation Actualization Status
 | **Phase 13 Landscape & WorldGen Sprint 1–2** | `ContinuousBiomeBlender.cs`, `GeologicalStratigraphyGenerator.cs`, `DualContourMesher.cs`, `AutoGroundingPlinths` | `MainWorld.cs`, `voxel_terrain.gdshader`, `SmoothPbrHorizonSkirt` | 🟢 Fully Rendered | True rocky biomes, craggy 3D cliff fracture, Core-authoritative material UV parity, triplanar micro-normals, auto-grounding stone plinths, river gorge graph bounds guard, and smooth PBR horizon skirt parity verified on TEST SEED `3249654f4f44954` (0-byte steady-state GC alloc). |
 | **Voxel Stratigraphy & Geological Texturing** | `VoxelStratigraphyContracts.cs`, `VoxelStratigraphyEngine.cs`, `PixelArtRamp` | `MainWorld.cs` (`UpdateDebugOverlay`, `/stratigraphy`, `/strata`) | 🟢 Fully Rendered | Law X hue-shifted pixel-art color ramps (warm $+H$ highlights, cool $-H$ shadows, $\ge 3:1$ contrast), authentic mineral crystal systems, and dynamic capillary wetness ripples with 0-byte steady-state GC alloc. |
 | **ATMOSFAR Sky Archipelago, Malachor V & Sky Creatures** | `MalachorMagneticBuoyancyEngine.cs`, `SkyArchipelagoGenerator.cs`, `SkyCreatureEcologyEngine.cs`, `ProceduralHistoricalChronicleGenerator.cs` | `SkyCreaturePresenter.cs`, `VolumetricCloudRenderer.cs` (108m cloud sea), `MainWorld.cs` (`/sky`, `/malachor`, `/mount`, `--capture-atmosfar-proof`) | 🟢 Fully Rendered | Pale-white diamagnetic `MalachorV` floating islands stabilized by decaying planetary magnetic field, carried-mass buoyancy in `AabbVoxelCollider.Step`, 2,000-year Sky Nomads isolationism & seed-driven tech-leakage chronicle, rideable `SoarManta`s, buildable `SkyLeviathan` nomad decks (`StaticBody3D` + micro-voxel deck planks), and `TESTS/proofs/atmosfar_sky_archipelago_proof.png` verified. |
+| **Wave 2 Recipe 6: Coulomb Slope-Tangent Surface Walking** | `AabbVoxelCollider.cs` (`EvaluateCoulombSlopeTraction`, `ProjectOntoSlopeTangent`, `TryEvaluateIntactNaturalSurface`) | `MainWorld.cs` (`AabbVoxelCollider.Step`) | 🟢 Fully Rendered | Continuous terrain normal projection and Coulomb slope resistance wired into live hero/entity collider stepping (0B steady-state GC). |
+| **Wave 2 Recipe 7: Blue-Noise Landmark De-Clustering** | `VoxelChunkStreamer.cs` (`TryRegisterDeClusteredLandmark`, `ResolveBlueNoiseDeClusteredCandidates`) | `MainWorld.cs` (still calls `_streamer.RegisterLandmark`) | 🟡 Core Ready (Presentation Hook In Flight) | Core blue-noise repulsive potential methods implemented; `MainWorld.cs` landmark registration not yet switched from `RegisterLandmark` to `TryRegisterDeClusteredLandmark`. |
+| **Wave 2 Recipe 8: AVX2/SSE2 SIMD Colonist Logistics** | `ColonistLogisticsEngine.cs` (`IntegrateSomaticNeedsSimd`, `EvaluateQuadraticUtilitySimd`, `StepMicroTick`) | `MainWorld.cs` (F3 / `/logistics` text telemetry; snapshot pending) | 🟡 Core Ready (Presentation Hook In Flight) | Ticked at 60Hz in `MainWorld.cs` with F3 debug HUD and `/logistics` chat readout; `WorldRenderSnapshot.cs` 3D colonist projection not yet wired. |
 
 
 ---
@@ -158,7 +161,7 @@ pie title Presentation Actualization Status
 | **Zero-Starvation Audio Watchdog** | `AmbientMusicManager.cs` | Buffer Priming & Silence Pushing | 🟢 Fully Rendered | Feeds zero-amplitude frames during rests to eliminate WASAPI device re-activation cycles. |
 | **Interactive Music Controls** | Presentation Input Event | `AmbientMusicManager.HandleInput` | 🟢 Fully Rendered | [M] Mute, [N] Skip/Next, [[] Vol-, []] Vol+ with live tactical HUD telemetry. |
 | **In-Game Pause & Options Menu (Esc)** | Presentation UI | `MainWorld.cs`, `GameSettings.cs` | 🟢 Fully Rendered | Full-screen [Esc] options modal with Tabbed Audio controls (Master/Music/SFX/Rumble sliders, Music ON/OFF, Continuous Cavern Drone, Test SFX), Graphics (Render Distance, Mesher Switcher, Fullscreen), Gameplay & Teleport, and Controls Cheat-Sheet with persistent `user://chimera_settings.json`. |
-| **Fluid Immersion & Submersion Hazards** | `FluidSubmersionState.cs`, `AabbVoxelCollider.cs` | `FluidImmersionPresenter.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Full-screen dynamic underwater / magma tint overlay, centered animated breath bubbles (`🫧 Breath: [●●●●●○○○○○]`), drowning alarm, magma warning banners, and surface recovery tracking. |
+| **Fluid Immersion & Submersion Hazards** | `FluidSubmersionState.cs`, `AabbVoxelCollider.cs` | `FluidImmersionPresenter.cs`, `MainWorld.cs` | 🟢 Fully Rendered | Full-screen dynamic underwater / magma tint overlay, centered animated breath bubbles, drowning alarm, magma warning banners, and surface recovery tracking. |
 
 ---
 

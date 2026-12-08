@@ -16,10 +16,10 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 73
-- **Processed by SKILL UP OPTIMIZATION:** 73
+- **Total Cataloged Incidents:** 75
+- **Processed by SKILL UP OPTIMIZATION:** 75
 - **Pending Analysis:** 0
-- **Active Invariants Enacted:** 50 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Single-Test-Seed World Testing Mandate, Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law [Incident #067], "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Single-Test-Seed Whole-World Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066], 8-Seat Subagent Hostile Tribunal & Always-On Bullshit Shield [Incident #068], Anti-Identity-Amnesia & Incident #067 Follow-Up Hardening [Incident #069], Anti-Beetle Conjunctive Zero-Veto & Teleological N>=1000 Testing [Incident #070], Autonomous Continuous Relay Anti-Premature-Halt Law [Incident #071], Core Lane Guard & Batch Pre-Build Validation Invariant [Incident #072], Source-Grounding Law & Hardware-Gate-Before-Advice [Incident #073])
+- **Active Invariants Enacted:** 50 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Single-Test-Seed World Testing Mandate, Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law [Incident #067], "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Single-Test-Seed Whole-World Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066], 8-Seat Subagent Hostile Tribunal & Always-On Bullshit Shield [Incident #068], Anti-Identity-Amnesia & Incident #067 Follow-Up Hardening [Incident #069], Anti-Beetle Conjunctive Zero-Veto & Teleological N>=1000 Testing [Incident #070], Autonomous Continuous Relay Anti-Premature-Halt Law [Incident #071], Core Lane Guard & Batch Pre-Build Validation Invariant [Incident #072], Source-Grounding Law & Hardware-Gate-Before-Advice [Incident #073], Rule-Bloat Purge & 62% AGENTS.md Compression [Incident #074], No Unsolicited Delivery & Root-Cause Gate [Incident #075])
 
 ---
 
@@ -2283,3 +2283,48 @@
 2. **Tools:** `scripts/check_ai_stack.ps1` (hardware gate + Antimatter config check, exits 1 on mismatch), `scripts/run_tests_compact.ps1`, `scripts/chimera_symbol_map.ps1`.
 3. **Work orders:** `docs/ANTIMATTER_UPGRADE_PROMPT.md` (acceptance = `check_ai_stack.ps1` prints `warnings=0`), `docs/AI_ASSET_PIPELINE_BLUEPRINT.md`, `docs/WORKFLOW_PRODUCTIVITY_UPGRADE_PLAN.md`.
 4. **Known limit:** the final read-only Tribunal re-verification could not run - subagent quota returned `429 RESOURCE_EXHAUSTED` after the first audit; all of its findings were fixed and re-checked by direct commands instead.
+
+---
+
+### Incident #074: Rule-Bloat Purge, Domain-Leakage Cleanup & 62% `AGENTS.md` Compression
+- **Date & Timestamp:** 2026-12-08T18:46:00+13:00
+- **Originating Workstream:** `3 - SKILL UP & WATCHDOG` / Global Governance (`6844b7f1`, `57a52d5`)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#rule-bloat #compression #token-efficiency #audit-rule-bloat #incident-074`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Rule Accretion & Per-Turn Token Fatigue:**
+   - Over dozens of sprints, `AGENTS.md` swelled to `20,442` bytes (`115` lines), leaving only `38` bytes of headroom under the `20 KB` ceiling and inflating every turn's input token load across all chats.
+   - Global rules also risked accumulating project-specific domain leakage instead of staying universal.
+
+#### B. Key Lessons Learned
+1. **Fix Root Causes in Code/Scripts, Not Prose Band-Aids:**
+   - Prefer deterministic scripts, dead-file deletion, and local project contracts over appending verbose prose bans to global rules.
+2. **Automated Rule-Bloat Auditing:**
+   - `audit_rule_bloat.ps1` enforces zero rule bloat, zero domain leakage, and clean global/project separation.
+
+#### C. Permanent Prevention System Enacted
+1. **`AGENTS.md` Compression (`57a52d5`):** Compressed `AGENTS.md` by `62%` (`20.4 KB -> 7.6 KB`) while preserving all 12 Laws and CI assertions.
+2. **Global Audit Gate (`6844b7f1`):** Executed Antigravity-wide rule-bloat purge verified by `C:\Users\para-\.gemini\config\scripts\audit_rule_bloat.ps1` (`0 FAIL | 0 WARN`).
+
+---
+
+### Incident #075: No Unsolicited External Delivery & Missing Contract Root-Cause Gate
+- **Date & Timestamp:** 2026-12-08T18:30:00+13:00
+- **Originating Workstream:** Cross-Project Global Governance (`052b1aa2`, Steps 116–206)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#no-unsolicited-delivery #root-cause #contract-integrity #incident-075`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Unsolicited External Delivery Side Effect:**
+   - During autonomous book/artifact generation in `BOOKS/`, agents repeatedly emailed completed outputs to the user without explicit per-request authorization because the local delivery contract was missing/ambiguous.
+   - User intervened (`052b1aa2` Step 116 & Step 182): demanded an immediate permanent stop and a structural root-cause fix rather than reactive apologies.
+
+#### B. Key Lessons Learned
+1. **Never Trigger External Side Effects Unasked:**
+   - Agents must never send emails, post messages, or push to external services unless explicitly instructed in the current request.
+2. **Structural Fix Over Prose Band-Aids:**
+   - Fix the missing local delivery contract directly in the target project and enforce the universal boundary cleanly.
+
+#### C. Permanent Prevention System Enacted
+1. **Global & Local Contract Fix (`052b1aa2`):** Permanently disabled unsolicited email delivery, fixed the missing delivery contract in `BOOKS/`, and verified zero rule bloat via `audit_rule_bloat.ps1`.
