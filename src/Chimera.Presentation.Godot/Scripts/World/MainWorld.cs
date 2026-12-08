@@ -362,6 +362,9 @@ public partial class MainWorld : Node3D
     private CavernBiomeTensorEngine _cavernBiomeTensor = null!;
     private CavernBiomeBlendSample _currentCavernBiomeBlend;
     private ColonistLogisticsEngine _colonistLogistics = null!;
+    private ColonistLogisticsPresenter? _colonistLogisticsPresenter;
+    private readonly ColonistRenderState[][] _colonistSnapshotBuffers = { new ColonistRenderState[256], new ColonistRenderState[256] };
+    private int _colonistSnapshotBufIdx;
     private SimBotPlaytestHarness? _simBotHarness;
     private HumanoidVoxelRigNode? _simBotRig;
     private readonly List<SimBotPlaytestHarness> _simBotSquadHarnesses = new();
@@ -708,11 +711,30 @@ public partial class MainWorld : Node3D
                 var scanner = new GeologicalFormationScanner(_config.Seed);
                 int r = Math.Min(_config.RenderDistanceChunks + 8, 24);
                 var scanResult = scanner.Scan(-r, r, -r, r, FormationType.All);
-                for (int i = 0; i < scanResult.Formations.Count; i++)
+                int rawCount = scanResult.Formations.Count;
+                var rawEntries = new LandmarkChunkEntry[rawCount];
+                var deClustered = new LandmarkChunkEntry[rawCount];
+                for (int i = 0; i < rawCount; i++)
                 {
-                    _streamer.RegisterLandmark(scanResult.Formations[i].ToLandmarkEntry());
+                    rawEntries[i] = scanResult.Formations[i].ToLandmarkEntry();
                 }
-                GD.Print($"[Chimera] Seed Cartographer Pre-Cache: Registered {_streamer.LandmarkCount} landmark formations for predictive streaming.");
+
+                int accepted = VoxelChunkStreamer.ResolveBlueNoiseDeClusteredCandidates(
+                    rawEntries,
+                    deClustered,
+                    _config.Seed,
+                    exclusionRadiusChunks: 2.5f,
+                    maxPotentialThreshold: 1.25f);
+
+                for (int i = 0; i < accepted; i++)
+                {
+                    _streamer.TryRegisterDeClusteredLandmark(
+                        in deClustered[i],
+                        exclusionRadiusChunks: 2.5f,
+                        maxPotentialThreshold: 1.25f);
+                }
+
+                GD.Print($"[Chimera] Seed Cartographer Pre-Cache (Recipe 7 Blue-Noise): De-clustered {rawCount} -> {_streamer.LandmarkCount} landmark formations for predictive streaming.");
             }
             catch (Exception ex)
             {
@@ -1327,17 +1349,12 @@ public partial class MainWorld : Node3D
         _skyCreaturePresenter = new SkyCreaturePresenter { Name = "SkyCreaturePresenter" };
         AddChild(_skyCreaturePresenter);
 
-        // Phase 10 Pillar II & III: Multi-Biome Cavern Gaussian Tensor & 256-Colonist DF Logistics Engine
+        // Phase 10 Pillar II & III: Multi-Biome Cavern Gaussian Tensor & 256-Colonist DF Logistics Engine (Wave 2 Recipe 8 3D Snapshot)
         _cavernBiomeTensor = new CavernBiomeTensorEngine(_config.Seed);
-        _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256)
-        {
-            DiningStockpilePos = new SVector3(_shelterCenterPos.X - 4f, _shelterCenterPos.Y, _shelterCenterPos.Z - 4f),
-            WellWaterPos = new SVector3(_shelterCenterPos.X + 4f, _shelterCenterPos.Y, _shelterCenterPos.Z - 6f),
-            DormitoryPos = new SVector3(_shelterCenterPos.X - 8f, _shelterCenterPos.Y, _shelterCenterPos.Z + 6f),
-            WorkshopPos = new SVector3(_shelterCenterPos.X + 12f, _shelterCenterPos.Y, _shelterCenterPos.Z + 2f),
-            TavernPos = new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z + 10f),
-            OreStockpilePos = new SVector3(_shelterCenterPos.X + 18f, _shelterCenterPos.Y, _shelterCenterPos.Z - 4f)
-        };
+        _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256);
+        _colonistLogistics.ReanchorSettlement(new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z));
+        _colonistLogisticsPresenter = new ColonistLogisticsPresenter { Name = "ColonistLogisticsPresenter" };
+        AddChild(_colonistLogisticsPresenter);
 
         // Phase 11 Sprint 2: Live Embodied SimBot Explorer & Teleological Playtest Scout
         float simBotX = spawnPos.X + 6.0f;
@@ -3471,25 +3488,7 @@ public partial class MainWorld : Node3D
                     }
                 }
             }
-            else if (hotbarKey.Keycode == Key.T) // Toggle Weather Cycle in simulation
-            {
-                if (_weatherEngine != null)
-                {
-                    ref var w = ref _weatherEngine.GetCell(8, 8);
-                    w.Precipitation = w.Precipitation switch
-                    {
-                        DfPrecipitationType.None => DfPrecipitationType.Rain,
-                        DfPrecipitationType.Rain => DfPrecipitationType.Snow,
-                        DfPrecipitationType.Snow => DfPrecipitationType.BloodRain,
-                        DfPrecipitationType.BloodRain => DfPrecipitationType.ThrillingSludge,
-                        _ => DfPrecipitationType.None
-                    };
-                    w.PrecipitationIntensity = w.Precipitation == DfPrecipitationType.None ? 0.0f : 0.85f;
-                    _lastMiningFeedback = $"Atmospheric Weather toggled: {w.Precipitation} [60Hz Core Simulation]";
-                    GD.Print($"[Chimera.Weather] User toggled atmospheric precipitation to {w.Precipitation}.");
-                }
-            }
-            // Note: Law VIII — arbitrary debug hotkeys (like [G]) are banned; Detonate/Barn commands live strictly in [T] Command Chat (/detonate, /barn).
+            // Note: Law VIII — arbitrary debug hotkeys (like [G]) and duplicate [T] weather toggles are blocked by audit_hardcoding_and_randomness.ps1; use [T] Command Chat (/weather, /detonate, /barn).
         }
 
         // 0. Mouse motion during multi-block box drag in Commander Orbit (Game Mash main.ts line 2981)
@@ -5042,6 +5041,11 @@ public partial class MainWorld : Node3D
                 var skyBuf = _skyCreatureSnapshotBuffers[_skySnapshotBufIdx];
                 StepAndCopySkyCreatures(microTick, skyBuf);
 
+                // Wave 2 Recipe 8: Project SIMD ColonistLogisticsEngine transforms & haul states into DoubleBufferedSnapshot (0B GC)
+                _colonistSnapshotBufIdx ^= 1;
+                var colBuf = _colonistSnapshotBuffers[_colonistSnapshotBufIdx];
+                _colonistLogistics?.ProjectRenderStates(colBuf, _stratigraphy);
+
                 // Publish snapshot atomically
                 var updated = new WorldRenderSnapshot(
                     microTickIndex: microTick,
@@ -5052,7 +5056,8 @@ public partial class MainWorld : Node3D
                     heroKinematicState: currentHeroBody,
                     caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
                     heroSubmersionState: _heroSubmersion,
-                    skyCreatures: skyBuf);
+                    skyCreatures: skyBuf,
+                    colonists: colBuf);
 
                 _snapshotBuffer.Publish(updated);
             }
@@ -5993,6 +5998,11 @@ public partial class MainWorld : Node3D
             _skyCreaturePresenter?.UpdateFromSnapshot(_snapshotBuffer.Current.SkyCreatures, _snapshotBuffer.Current.MicroTickIndex);
         }
 
+        if (_snapshotBuffer.Current.Colonists.Count > 0)
+        {
+            _colonistLogisticsPresenter?.UpdateFromSnapshot(_snapshotBuffer.Current.Colonists);
+        }
+
         // Live Embodied SimBot Explorer Visual Projection (Phase 11 Sprint 2)
         if (_simBotHarness != null && _simBotRig != null)
         {
@@ -6592,7 +6602,7 @@ public partial class MainWorld : Node3D
 
             string weatherDesc = ((DfPrecipitationType)env.PrecipitationType).ToString();
             ref var oroCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
-            string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) | Orographic: {oroCell.Phenomenon} ({oroCell.TemperatureCelsius:F1}°C, Rain: {oroCell.PrecipitationRateMmHr:F1} mm/hr, Cloud: {oroCell.CloudDensity * 100:F0}%, Wind: {oroCell.WindVelocity.X:F1} m/s) [T to toggle weather]";
+            string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) | Orographic: {oroCell.Phenomenon} ({oroCell.TemperatureCelsius:F1}°C, Rain: {oroCell.PrecipitationRateMmHr:F1} mm/hr, Cloud: {oroCell.CloudDensity * 100:F0}%, Wind: {oroCell.WindVelocity.X:F1} m/s) [/weather in chat]";
 
             _hudLabel.Text =
                 $"Project Chimera — Infinite 3D Voxel Engine & Realized Ecosystem (Seed: {_config.SeedString} [0x{_config.Seed:X16}])\n" +

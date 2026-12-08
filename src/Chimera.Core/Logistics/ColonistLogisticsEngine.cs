@@ -3,6 +3,8 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Chimera.Core.Macro.Geology;
+using Chimera.Core.Presentation;
 
 namespace Chimera.Core.Logistics;
 
@@ -287,6 +289,68 @@ public sealed class ColonistLogisticsEngine
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref ColonistLogisticsRecord GetColonist(int index) => ref _colonists[index];
+
+    /// <summary>
+    /// Re-anchors all settlement landmarks and colonist starting positions around <paramref name="settlementCenter"/>
+    /// so colonists physically inhabit and haul across the active procedural shelter settlement.
+    /// </summary>
+    public void ReanchorSettlement(Vector3 settlementCenter)
+    {
+        DiningStockpilePos = settlementCenter + new Vector3(-4f, 0f, -4f);
+        WellWaterPos = settlementCenter + new Vector3(4f, 0f, -6f);
+        DormitoryPos = settlementCenter + new Vector3(-8f, 0f, 6f);
+        WorkshopPos = settlementCenter + new Vector3(12f, 0f, 2f);
+        TavernPos = settlementCenter + new Vector3(0f, 0f, 10f);
+        OreStockpilePos = settlementCenter + new Vector3(18f, 0f, -4f);
+
+        for (int i = 0; i < _count; i++)
+        {
+            float angle = i * 2.3999632f;
+            float radius = 3.5f + (i % 16) * 1.45f;
+            _colonists[i].Position = new Vector3(
+                settlementCenter.X + MathF.Cos(angle) * radius,
+                settlementCenter.Y,
+                settlementCenter.Z + MathF.Sin(angle) * radius);
+            _colonists[i].TargetPosition = WorkshopPos;
+        }
+    }
+
+    /// <summary>
+    /// Wave 2 Recipe 8: Projects active colonist transforms, facing yaw, somatic action, and physical
+    /// haul payload states into <paramref name="dest"/> for DoubleBufferedSnapshot presentation (0B GC).
+    /// </summary>
+    public int ProjectRenderStates(
+        Span<ColonistRenderState> dest,
+        GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        int n = Math.Min(_count, dest.Length);
+        for (int i = 0; i < n; i++)
+        {
+            ref readonly var col = ref _colonists[i];
+            Vector3 pos = col.Position;
+            if (stratigraphy != null)
+            {
+                pos.Y = stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z) + 0.02f;
+            }
+
+            Vector3 delta = col.TargetPosition - col.Position;
+            float yaw = (delta.X * delta.X + delta.Z * delta.Z) > 1e-4f
+                ? MathF.Atan2(delta.X, delta.Z)
+                : 0.0f;
+
+            dest[i] = new ColonistRenderState(
+                ColonistId: i,
+                Position: pos,
+                YawRad: yaw,
+                ActiveAction: (byte)col.ActiveAction,
+                EffectiveWalkSpeedMps: col.EffectiveWalkSpeedMps,
+                CarriedMassKg: col.Payload.CarriedMassKg,
+                TransportAssistMode: col.Payload.TransportAssistMode,
+                IsCarrying: col.Payload.IsCarrying);
+        }
+
+        return n;
+    }
 
     /// <summary>
     /// Computes physical locomotion speed under carried mass burden (SliderId.LocomotionMass).

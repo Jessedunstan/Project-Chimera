@@ -26,8 +26,8 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ```mermaid
 pie title Presentation Actualization Status
-    "🟢 Fully Rendered & Verified" : 97
-    "🟡 Core Ready (Presentation Hook In Flight)" : 2
+    "🟢 Fully Rendered & Verified" : 99
+    "🟡 Core Ready (Presentation Hook In Flight)" : 0
     "⚪ Simulation Staged / Planned" : 0
 ```
 
@@ -122,8 +122,8 @@ pie title Presentation Actualization Status
 | **Voxel Stratigraphy & Geological Texturing** | `VoxelStratigraphyContracts.cs`, `VoxelStratigraphyEngine.cs`, `PixelArtRamp` | `MainWorld.cs` (`UpdateDebugOverlay`, `/stratigraphy`, `/strata`) | 🟢 Fully Rendered | Law X hue-shifted pixel-art color ramps (warm $+H$ highlights, cool $-H$ shadows, $\ge 3:1$ contrast), authentic mineral crystal systems, and dynamic capillary wetness ripples with 0-byte steady-state GC alloc. |
 | **ATMOSFAR Sky Archipelago, Malachor V & Sky Creatures** | `MalachorMagneticBuoyancyEngine.cs`, `SkyArchipelagoGenerator.cs`, `SkyCreatureEcologyEngine.cs`, `ProceduralHistoricalChronicleGenerator.cs` | `SkyCreaturePresenter.cs`, `VolumetricCloudRenderer.cs` (108m cloud sea), `MainWorld.cs` (`/sky`, `/malachor`, `/mount`, `--capture-atmosfar-proof`) | 🟢 Fully Rendered | Pale-white diamagnetic `MalachorV` floating islands stabilized by decaying planetary magnetic field, carried-mass buoyancy in `AabbVoxelCollider.Step`, 2,000-year Sky Nomads isolationism & seed-driven tech-leakage chronicle, rideable `SoarManta`s, buildable `SkyLeviathan` nomad decks (`StaticBody3D` + micro-voxel deck planks), and `TESTS/proofs/atmosfar_sky_archipelago_proof.png` verified. |
 | **Wave 2 Recipe 6: Coulomb Slope-Tangent Surface Walking** | `AabbVoxelCollider.cs` (`EvaluateCoulombSlopeTraction`, `ProjectOntoSlopeTangent`, `TryEvaluateIntactNaturalSurface`) | `MainWorld.cs` (`AabbVoxelCollider.Step`) | 🟢 Fully Rendered | Continuous terrain normal projection and Coulomb slope resistance wired into live hero/entity collider stepping (0B steady-state GC). |
-| **Wave 2 Recipe 7: Blue-Noise Landmark De-Clustering** | `VoxelChunkStreamer.cs` (`TryRegisterDeClusteredLandmark`, `ResolveBlueNoiseDeClusteredCandidates`) | `MainWorld.cs` (still calls `_streamer.RegisterLandmark`) | 🟡 Core Ready (Presentation Hook In Flight) | Core blue-noise repulsive potential methods implemented; `MainWorld.cs` landmark registration not yet switched from `RegisterLandmark` to `TryRegisterDeClusteredLandmark`. |
-| **Wave 2 Recipe 8: AVX2/SSE2 SIMD Colonist Logistics** | `ColonistLogisticsEngine.cs` (`IntegrateSomaticNeedsSimd`, `EvaluateQuadraticUtilitySimd`, `StepMicroTick`) | `MainWorld.cs` (F3 / `/logistics` text telemetry; snapshot pending) | 🟡 Core Ready (Presentation Hook In Flight) | Ticked at 60Hz in `MainWorld.cs` with F3 debug HUD and `/logistics` chat readout; `WorldRenderSnapshot.cs` 3D colonist projection not yet wired. |
+| **Wave 2 Recipe 7: Blue-Noise Landmark De-Clustering** | `VoxelChunkStreamer.cs` (`TryRegisterDeClusteredLandmark`, `ResolveBlueNoiseDeClusteredCandidates`) | `MainWorld.cs` (Seed Cartographer pre-cache) | 🟢 Fully Rendered | `MainWorld.cs` switched from raw `RegisterLandmark` to SplitMix64 `ResolveBlueNoiseDeClusteredCandidates` + `TryRegisterDeClusteredLandmark` on TEST SEED `3249654f4f44954` (0B steady-state GC). |
+| **Wave 2 Recipe 8: AVX2/SSE2 SIMD Colonist Logistics** | `ColonistLogisticsEngine.cs` (`IntegrateSomaticNeedsSimd`, `EvaluateQuadraticUtilitySimd`, `ProjectRenderStates`, `StepMicroTick`), `WorldRenderSnapshot.cs` (`ColonistRenderState`) | `ColonistLogisticsPresenter.cs` (3D `MultiMeshInstance3D`), `MainWorld.cs` (`DoubleBufferedSnapshot`, F3 / `/logistics`) | 🟢 Fully Rendered | 256 SIMD-driven colonists & carried haul payloads projected via lock-free `WorldRenderSnapshot.Colonists` into instanced 3D procedural `ArrayMesh` geometry around the shelter settlement in TEST SEED `3249654f4f44954` (`< 0.12 ms/tick`, 0B steady-state GC). |
 
 
 ---

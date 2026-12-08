@@ -99,6 +99,20 @@ public readonly record struct SeveredLimbRenderEvent(
     Vector4 BaseColor);
 
 /// <summary>
+/// Wave 2 Recipe 8: Unmanaged render state projecting a ColonistLogisticsEngine agent's 3D transform,
+/// somatic action, and physical haul payload through DoubleBufferedSnapshot (0-byte steady-state GC).
+/// </summary>
+public readonly record struct ColonistRenderState(
+    int ColonistId,
+    Vector3 Position,
+    float YawRad,
+    byte ActiveAction,
+    float EffectiveWalkSpeedMps,
+    float CarriedMassKg,
+    byte TransportAssistMode,
+    bool IsCarrying);
+
+/// <summary>
 /// Immutable state snapshot passed from the pure C# simulation worker to the Godot presentation thread
 /// via <see cref="DoubleBufferedSnapshot{TSnapshot}"/>.
 /// Guarantees lock-free, zero-tear frame reading.
@@ -117,6 +131,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<ProceduralIkTarget> CombatIkTargets { get; }
     public IReadOnlyList<DfCaveInEvent> CaveInEvents { get; }
     public IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState> SkyCreatures { get; }
+    public IReadOnlyList<ColonistRenderState> Colonists { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -129,7 +144,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null,
         IReadOnlyList<DfCaveInEvent>? caveInEvents = null,
         FluidSubmersionState heroSubmersionState = default,
-        IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState>? skyCreatures = null)
+        IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState>? skyCreatures = null,
+        IReadOnlyList<ColonistRenderState>? colonists = null)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -142,5 +158,6 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         CombatIkTargets = combatIkTargets ?? System.Array.Empty<ProceduralIkTarget>();
         CaveInEvents = caveInEvents ?? System.Array.Empty<DfCaveInEvent>();
         SkyCreatures = skyCreatures ?? System.Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
+        Colonists = colonists ?? System.Array.Empty<ColonistRenderState>();
     }
 }

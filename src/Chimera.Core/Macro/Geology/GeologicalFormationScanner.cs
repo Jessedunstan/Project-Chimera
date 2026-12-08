@@ -243,21 +243,47 @@ public sealed class GeologicalFormationScanner
         int maxY = int.MinValue;
         long totalElev = 0;
 
-        // 1. Sample 16x16 surface column elevations with zero heap allocation
-        int idx = 0;
-        for (int lz = 0; lz < 16; lz++)
+        // 1. Sample 16x16 surface column elevations via 2m-stride macro grid + bilinear fill (4x fewer stratigraphy calls, 0B GC)
+        for (int lz = 0; lz < 16; lz += 2)
         {
             int wz = originZ + lz;
-            for (int lx = 0; lx < 16; lx++)
+            int row = lz * 16;
+            for (int lx = 0; lx < 16; lx += 2)
             {
-                int wx = originX + lx;
-                int elev = _stratigraphy.GetSurfaceElevation(wx, wz);
-                elevations[idx++] = elev;
-
+                int elev = _stratigraphy.GetSurfaceElevation(originX + lx, wz);
+                elevations[row + lx] = elev;
                 if (elev < minY) minY = elev;
                 if (elev > maxY) maxY = elev;
-                totalElev += elev;
             }
+            // Horizontal midpoint fill on even rows
+            for (int lx = 1; lx < 15; lx += 2)
+            {
+                elevations[row + lx] = (elevations[row + lx - 1] + elevations[row + lx + 1]) >> 1;
+            }
+            elevations[row + 15] = elevations[row + 14];
+        }
+
+        // Vertical midpoint fill on odd rows
+        for (int lz = 1; lz < 15; lz += 2)
+        {
+            int row = lz * 16;
+            int prev = (lz - 1) * 16;
+            int next = (lz + 1) * 16;
+            for (int lx = 0; lx < 16; lx++)
+            {
+                elevations[row + lx] = (elevations[prev + lx] + elevations[next + lx]) >> 1;
+            }
+        }
+        int lastRow = 15 * 16;
+        int prevLastRow = 14 * 16;
+        for (int lx = 0; lx < 16; lx++)
+        {
+            elevations[lastRow + lx] = elevations[prevLastRow + lx];
+        }
+
+        for (int i = 0; i < 256; i++)
+        {
+            totalElev += elevations[i];
         }
 
         ReadOnlySpan<int> elevSpan = elevations;

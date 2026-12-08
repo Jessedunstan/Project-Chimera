@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-06T04:45:00Z",
-  "stage": "ATMOSFAR_SKY_ARCHIPELAGO_AND_MALACHOR_V_VERIFIED",
+  "lastPulse": "2026-12-08T20:26:40Z",
+  "stage": "WAVE_2_99_0_0_PRESENTATION_CLOSURE_AND_TURN_25_CHECKPOINT",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -45,10 +45,11 @@
     "Phase_14_2_KarstChasmSinkholeExpeditionCommand",
     "ChimeraObservatory_HeadlessDaemon_TribunalAudited",
     "Phase_15_1_LandscapeSprints2And3RiversEstuariesAndAaaTerrainShaderIngested",
-    "Phase_15_2_DualContourQefSliverGuardAndLevel2Distant4x4x4LodCollapse"
+    "Phase_15_2_DualContourQefSliverGuardAndLevel2Distant4x4x4LodCollapse",
+    "Wave_2_PresentationClosure_99_0_0_And_Cartographer4xOptimization"
   ],
   "nextMilestone": "Phase_15_3_DeepCavernBioluminescentFloraAndIsotropicMicroVoxelAudit",
-  "testsPassing": 1192,
+  "testsPassing": 1203,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0

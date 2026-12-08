@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Numerics;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Logistics;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Physics;
+using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Xunit;
 
@@ -151,5 +153,42 @@ public sealed class Wave2EmergentUnificationTests
         double avgMsPerTick = ((tsAfter - tsBefore) * 1000.0 / Stopwatch.Frequency) / 300.0;
         Assert.Equal(0L, gcDelta);
         Assert.True(avgMsPerTick < 0.12, $"Expected 256-colonist SIMD tick < 0.12 ms/tick, got {avgMsPerTick:F4} ms/tick.");
+    }
+
+    [Fact]
+    public void Recipe8_ColonistRenderSnapshotProjection_ReanchorsAndProjectsZeroGc()
+    {
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var engine = new ColonistLogisticsEngine(colonistCount: 64, stockpileCapacity: 64);
+        var settlement = new Vector3(478f, 58f, -173f);
+        engine.ReanchorSettlement(settlement);
+
+        // Step through a decision epoch so colonists pick diverse actions & haul payloads
+        for (ulong t = 0; t <= 65; t++)
+            engine.StepMicroTick(t);
+
+        var buffer = new ColonistRenderState[64];
+        int written = engine.ProjectRenderStates(buffer, strat);
+        Assert.Equal(64, written);
+
+        // Warmup + verify strictly 0B steady-state GC for ProjectRenderStates
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 60; i++)
+        {
+            engine.ProjectRenderStates(buffer, strat);
+        }
+        long gcDelta = GC.GetAllocatedBytesForCurrentThread() - gcBefore;
+        Assert.Equal(0L, gcDelta);
+
+        // Verify projected colonists live near settlement and wrap cleanly in WorldRenderSnapshot
+        var snapshot = new WorldRenderSnapshot(microTickIndex: 65, simulationTickIndex: 1, colonists: buffer);
+        Assert.Equal(64, snapshot.Colonists.Count);
+        for (int i = 0; i < snapshot.Colonists.Count; i++)
+        {
+            var c = snapshot.Colonists[i];
+            float distXZ = Vector2.Distance(new Vector2(c.Position.X, c.Position.Z), new Vector2(settlement.X, settlement.Z));
+            Assert.True(distXZ < 45.0f, $"Reanchored colonist #{i} should stay near settlement (distXZ={distXZ:F1}m).");
+            Assert.True(float.IsFinite(c.Position.Y) && float.IsFinite(c.YawRad));
+        }
     }
 }
