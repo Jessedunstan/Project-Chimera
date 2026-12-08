@@ -1,0 +1,42 @@
+# Project Chimera - Prioritized Commander Integration & Cleanup Backlog
+
+> **Generated:** 2026-12-08 | **Source:** `docs/UNFINISHED_WORK_TRACKER.md` (`scripts/audit_unfinished_work.ps1`)
+> **Owner:** `1 - COMMANDER (Mainline & Gameplay)` (Watchdog cannot edit `src/` per Law I / §1 Lane Guard)
+
+This document triages the **106 Core-Orphaned**, **2 Tool-Only**, **62 Staging-Linked-Uncalled**, and **39 Staging-Only** files in `docs/UNFINISHED_WORK_TRACKER.md` into an actionable backlog so nothing built by past chats stays forgotten.
+*(Note: Wave 2 Recipes 7 & 8 — `VoxelChunkStreamer.TryRegisterDeClusteredLandmark` at `MainWorld.cs:722-737` and `ColonistRenderState` at `WorldRenderSnapshot.cs:105-113` — are already live in mainline.)*
+
+---
+
+## 1. Priority 1 - Wire Into `MainWorld.cs` / `WorldRenderSnapshot.cs` (High-Value Gameplay)
+
+| Priority | System / File(s) | What It Already Does in Core | Missing Game Hook |
+|---|---|---|---|
+| **P1-A** | `Macro/Beasts/DfBeastGenerator.cs` | Procedural Forgotten Beasts & Titans with anatomical/syndrome tensors | Spawn & render generated beasts in deep caverns via `MainWorld.cs` |
+| **P1-B** | `Macro/Brewing/DfBrewingEngine.cs` & `Macro/Crafting/DfArtifactWorkshopEngine.cs` | Dwarven brewing vats & Strange Mood artifact crafting | Wire in-world workshop stations + HUD/hotbar outputs |
+| **P1-C** | `Macro/Engineering/DfBridgeEngine.cs` & `Macro/Siege/DfSiegeBallisticsEngine.cs` | Raising/retracting drawbridges, atom-smashers, siege ballistics | Wire voxel bridge actuation & siege projectile entities |
+| **P1-D** | `Macro/Diplomacy/DfTradeAndDiplomacyEngine.cs` & `Macro/Syndromes/DfSyndromeEngine.cs` | Caravan trade/diplomacy & toxin/venom syndrome progression | Wire caravan arrivals & combat syndrome inoculation |
+| **P1-E** | `Macro/History/DfNecromancerGrimoireEngine.cs` | Necromancer grimoires & reanimation lore (both Core and Staging copies are currently unwired) | Wire grimoire artifacts & necromancy triggers into `MainWorld.cs` |
+| **P1-F** | `Ecology/Appearance/VoxelChromaticCamouflageEngine.cs` & `Ecology/Kinematics/CyanLizardJetImpulseEngine.cs` | White Lizard camouflage & Cyan Lizard jet-leap impulses | Wire into `CreatureRenderProjector` & lizard AI loop |
+| **P1-G** | `Micro/Psychology/TraumaAndCatharsisSystem.cs`, `SocialInteractionSimulator.cs`, `StorytellerTensionEngine.cs` | Trauma/catharsis, social affinity web, storyteller incident pacing | Wire into `PawnNeedTracker` / `DirectorOrchestrator` |
+| **P1-H** | `Micro/AI/EvolutionaryLevelTesterEngine.cs` | Evolutionary level-tester engine (currently Core-Orphaned with 0 `tools/` or Godot callers) | Wire into `tools/Chimera.SimRunner/` or `MainWorld.cs` if still needed |
+
+---
+
+## 2. Priority 2 - Superseded / Duplicate Engines (Audit for Removal or Consolidation)
+
+| File(s) | Live Counterpart Already in Game | Recommended Action |
+|---|---|---|
+| `WorldGen/LandmarkDeClusteringEngine.cs` | `VoxelChunkStreamer.ResolveBlueNoiseDeClusteredCandidates` (`MainWorld.cs:722`) | Archive/delete standalone engine if superseded by `VoxelChunkStreamer` |
+| `Ecology/FoodWeb/AutonomousOffscreenEcosystem.cs`, `FoodWebEcosystem.cs`, `EcosystemSimulation.cs` | `EcologyRealizer.cs` + `SimdEcosystemKernels.cs` | Confirm if any unique formulas remain, then archive/delete |
+| `Ecology/Hazards/DiluvianRainHazardEngine.cs` | `EnvironmentalHazardCycle.cs` (`MainWorld.cs`) | Confirm tremor audio / flood hooks, then retire duplicate |
+| `Physics/Hydrology/DfPressurizedHydrologyEngine.cs`, `ContinuousHydrologyEngine.cs`, `FluvialHydrologyEngine.cs`, `Macro/Hydrology/DfFluvialBasinEngine.cs` | `DfSubterraneanHydrologyEngine.cs` + `SubterraneanHydrologyCoupler.cs` + `VoxelWorld.EvaluateHydrostaticBreach` + `FluidSlurryErosionEngine` (`MainWorld.cs`) | Merge any missing U-tube/fluvial math or archive superseded prototypes |
+| `Staging/DwarfFortress/Necromancy/DfNecromancyEngine.cs` | Unwired (`Core/Macro/History/DfNecromancerGrimoireEngine.cs` is also Core-Orphaned) | Consolidate into one Core necromancy module or archive |
+| `Staging/RimWorldPsychology/Fantasy/AlchemicalPharmacokineticsEngine.cs` | `src/Chimera.Core/Micro/Fantasy/FantasyAlchemicalRegistry.cs` | Remove staging copy if Core registry supersedes it |
+| `Staging/DwarfFortress/Thermal/GeothermalThermodynamicsEngine.cs` | Linked in `Chimera.Presentation.Godot.csproj` with 0 callers | Either wire into `MainWorld.cs` cavern vents or unlink from `.csproj` |
+
+---
+
+## 3. Priority 3 - Tooling / Runner-Only (Keep As-Is, Matches `UNFINISHED_WORK_TRACKER.md` Section 3)
+- `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs` (used by `tools/Chimera.Observatory/`)
+- `src/Chimera.Core/Simulation/LatentBotHarness.cs` (used by `tools/Chimera.SimRunner/Program.cs:37,43`)
