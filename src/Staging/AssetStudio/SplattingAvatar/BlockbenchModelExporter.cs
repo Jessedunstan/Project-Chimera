@@ -175,7 +175,13 @@ public static class BlockbenchModelExporter
 
     private static string GenerateDeterministicUuid(string key, int index)
     {
-        uint hash1 = (uint)key.GetHashCode(StringComparison.Ordinal);
+        // FNV-1a 32-bit hash. string.GetHashCode is randomized per process in .NET,
+        // so it gave different UUIDs (and dirty tracked .bbmodel files) on every test run.
+        uint hash1 = 2166136261u;
+        foreach (char c in key)
+        {
+            hash1 = (hash1 ^ c) * 16777619u;
+        }
         uint hash2 = (uint)index;
         return $"{hash1:x8}-{hash2:x4}-4bb0-8000-{(hash1 ^ hash2):x12}";
     }
