@@ -194,6 +194,20 @@ foreach ($bat in $bannedBats) {
     Write-Host "  [FAIL] BANNED LAB LAUNCHER DETECTED: $($bat.Name) (All tests must launch via TESTS/Launch_TestGame_Seed_3249654f4f44954.bat)" -ForegroundColor Red
     $failures++
 }
+$deadScriptRefs = Get-ChildItem -Path (Join-Path $repoRoot "scripts") -Include "*.ps1","*.bat" -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ne "audit_tactile_and_transcript_skills.ps1" } |
+    Select-String -Pattern "sync_lab_sandbox\.ps1|_LabPresentationSandbox"
+foreach ($ref in $deadScriptRefs) {
+    Write-Host "  [FAIL] STALE DESIGN LAB SCRIPT REF: $($ref.Filename):L$($ref.LineNumber) ($($ref.Line.Trim()))" -ForegroundColor Red
+    $failures++
+}
+$labClassFiles = Get-ChildItem -Path (Join-Path $repoRoot "src") -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notmatch '\\(bin|obj|\.godot|Chimera\.Tests)\\' } |
+    Select-String -Pattern ":\s*(InfiniteSeedLabWorld|DesignLabWorld)\b"
+foreach ($lc in $labClassFiles) {
+    Write-Host "  [FAIL] BANNED DESIGN LAB INHERITANCE: $($lc.Path):L$($lc.LineNumber) ($($lc.Line.Trim()))" -ForegroundColor Red
+    $failures++
+}
 $testSeedBat = Join-Path $repoRoot "TESTS\Launch_TestGame_Seed_3249654f4f44954.bat"
 if (Test-Path $testSeedBat) {
     Write-Host "  [OK] Zero banned Design Labs found; canonical TEST SEED runner (3249654f4f44954) verified." -ForegroundColor Green

@@ -11,7 +11,7 @@
     6. SAPI COM Thread Hang Rescue (if PNG was saved before COM teardown hung, rescues safely).
     7. PNG Header & Resolution Integrity Verification.
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts/capture_scene_proof.ps1 -Flag "--capture-minimap-proof" -OutputPath "docs/dashboard/design_lab/testing/minimap_hud/screenshot_minimap_hud.png"
+    powershell -ExecutionPolicy Bypass -File scripts/capture_scene_proof.ps1 -Flag "--capture-minimap-proof" -OutputPath "TESTS/proofs/minimap_hud/screenshot_minimap_hud.png"
 #>
 
 param(

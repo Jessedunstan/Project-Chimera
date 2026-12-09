@@ -67,6 +67,7 @@ public sealed class SimBotPlaytestHarness
     public Vector3 Velocity => _body.Velocity;
     public Vector3 CurrentGoal => _navigator.GoalPosition;
     public bool IsGrounded => _body.IsGrounded;
+    public bool InFluid => _body.InFluid;
     public float FacingYawRadians { get; private set; }
     public float WalkCyclePhase { get; private set; }
     public SimBotPlaytestTelemetry Telemetry => _telemetry;

@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$OutputPath = "docs/dashboard/design_lab/testing/cartographer/cartographer_clean_proof.png"
+    [string]$OutputPath = "TESTS/proofs/cartographer/cartographer_clean_proof.png"
 )
 
 $htmlPath = Join-Path $PSScriptRoot "..\docs\dashboard\cartographer.html"

@@ -1,13 +1,17 @@
 # =====================================================================
 # Project Chimera: Automated Multi-Chat Blunder & Correction Harvester
-# Scans conversation transcripts incrementally using watermark timestamps,
-# extracting user corrections, agent blunders, and architectural drift.
+# Scans active, past, and archived conversation transcripts, extracting
+# user corrections, agent blunders, and architectural drift.
 # =====================================================================
 param(
     [string]$WatermarkFile = "$PSScriptRoot\..\docs\transcripts_watermark.json",
     [string]$OutputFile = "$PSScriptRoot\..\docs\PENDING_BLUNDERS_INGEST.md",
     [int]$DefaultLookbackHours = 48,
-    [switch]$ForceAll
+    [switch]$ForceAll,
+    [switch]$IncludeArchived,
+    [switch]$ArchivedOnly,
+    [switch]$UserCorrectionsOnly,
+    [int]$MaxEventsPerConvo = 10
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -19,9 +23,17 @@ if (-not (Test-Path $brainDir)) {
     exit 0
 }
 
-# 1. Determine Watermark
-$lastScanTime = (Get-Date).AddHours(-$DefaultLookbackHours)
-if (-not $ForceAll -and (Test-Path $WatermarkFile)) {
+# 1. Determine Scan Window (Fixed: -ForceAll / -IncludeArchived / -ArchivedOnly scan full history)
+$fullHistory = $ForceAll -or $IncludeArchived -or $ArchivedOnly
+$lastScanTime = if ($fullHistory) {
+    [DateTime]::MinValue
+} else {
+    (Get-Date).AddHours(-$DefaultLookbackHours)
+}
+
+if ($fullHistory) {
+    Write-Host "Full-history scan enabled (including past & archived transcripts)." -ForegroundColor Cyan
+} elseif (Test-Path $WatermarkFile) {
     try {
         $watermarkData = Get-Content $WatermarkFile -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($watermarkData.last_scanned_utc) {
@@ -35,27 +47,56 @@ if (-not $ForceAll -and (Test-Path $WatermarkFile)) {
     Write-Host "Initial scan: looking back $DefaultLookbackHours hours (since $($lastScanTime.ToString('yyyy-MM-dd HH:mm:ss')))" -ForegroundColor Cyan
 }
 
+# 2. Optional Conversation Metadata Lookup (active vs archived) via local Antigravity API
+$convoMeta = @{}
+try {
+    $apiResp = Invoke-RestMethod -Uri "http://127.0.0.1:42000/api/conversations?includeArchived=true" -TimeoutSec 2 -ErrorAction Stop
+    foreach ($c in @($apiResp.conversations)) {
+        if ($c.id) {
+            $convoMeta[$c.id] = @{
+                Title = $c.title
+                Archived = [bool]$c.archived
+            }
+        }
+    }
+} catch {
+    # Offline fallback: infer archive status by age (> 7 days) if API is unavailable
+}
+
 $scanStartTimeUtc = (Get-Date).ToUniversalTime().ToString("o")
 
-# 2. Find Candidates
+# 3. Find Candidate Transcripts (all brain/<id>/.system_generated/logs/transcript.jsonl)
 $transcriptFiles = Get-ChildItem -Path $brainDir -Filter "transcript.jsonl" -Recurse |
-    Where-Object { $_.LastWriteTime -ge $lastScanTime } |
-    Sort-Object LastWriteTime
+    Where-Object {
+        $_.LastWriteTime -ge $lastScanTime -and
+        $_.FullName -notmatch '\\\.system_generated\\logs\\.*\\'
+    } |
+    Sort-Object LastWriteTime -Descending
 
-Write-Host "Evaluating $($transcriptFiles.Count) active transcripts modified since watermark..." -ForegroundColor Yellow
+if ($ArchivedOnly) {
+    $cutoff = (Get-Date).AddDays(-7)
+    $transcriptFiles = $transcriptFiles | Where-Object {
+        $cid = $_.Directory.Parent.Parent.Name
+        if ($convoMeta.ContainsKey($cid)) { $convoMeta[$cid].Archived } else { $_.LastWriteTime -lt $cutoff }
+    }
+}
+
+Write-Host "Evaluating $($transcriptFiles.Count) transcripts..." -ForegroundColor Yellow
 
 $correctionsFound = [System.Collections.Generic.List[PSCustomObject]]::new()
 
-$userCorrectionRegex = '(?i)\b(why did you|how did this happen|blunder|wrong|broken|don''t|stop doing|bug|error|mistake|failed|always|remember|never)\b'
-$assistantAuditRegex = '(?i)\b(forensic|root-cause|lessons learned|how did this happen|prevention system|10-point knowledge distillation)\b'
+$userCorrectionRegex = '(?i)\b(why did you|how did this happen|blunder|wrong|broken|don''t|stop doing|stop these|bug|error|mistake|failed|always|remember|never|bullshit|lazy)\b'
+$assistantAuditRegex = '(?i)\b(forensic|root-cause|lessons learned|how did this happen|prevention system)\b'
 
 foreach ($tf in $transcriptFiles) {
     $convoId = $tf.Directory.Parent.Parent.Name
-    $lines = Get-Content $tf.FullName -Encoding UTF8
-    
+    $lines = Get-Content $tf.FullName -Encoding UTF8 -ErrorAction SilentlyContinue
+    if (-not $lines) { continue }
+
     $convoItems = [System.Collections.Generic.List[PSCustomObject]]::new()
 
     for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($convoItems.Count -ge $MaxEventsPerConvo) { break }
         $line = $lines[$i]
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
 
@@ -65,11 +106,9 @@ foreach ($tf in $transcriptFiles) {
             continue
         }
 
-        # Check for User Corrections or Directives
         if ($step.type -eq "USER_INPUT") {
             $txt = $step.content
             if ($txt -match $userCorrectionRegex) {
-                # Clean up XML tags
                 $clean = $txt -replace '<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>', '' `
                               -replace '</?USER_REQUEST>', '' `
                               -replace '\r?\n', ' '
@@ -84,8 +123,7 @@ foreach ($tf in $transcriptFiles) {
                 })
             }
         }
-        # Check for Assistant Blunder Disclosures / Forensics
-        elseif ($step.type -eq "PLANNER_RESPONSE") {
+        elseif (-not $UserCorrectionsOnly -and $step.type -eq "PLANNER_RESPONSE") {
             $txt = $step.content
             if ($txt -match $assistantAuditRegex) {
                 $linesInContent = $txt -split "\r?\n"
@@ -111,8 +149,14 @@ foreach ($tf in $transcriptFiles) {
     }
 
     if ($convoItems.Count -gt 0) {
+        $meta = $convoMeta[$convoId]
+        $isArchived = if ($meta) { $meta.Archived } else { $tf.LastWriteTime -lt (Get-Date).AddDays(-7) }
+        $title = if ($meta -and $meta.Title) { $meta.Title } else { "" }
+
         $correctionsFound.Add([PSCustomObject]@{
             ConversationId = $convoId
+            Title = $title
+            Archived = $isArchived
             TranscriptPath = $tf.FullName
             LastModified = $tf.LastWriteTime
             Events = $convoItems
@@ -120,19 +164,21 @@ foreach ($tf in $transcriptFiles) {
     }
 }
 
-# 3. Generate Structured Output
+# 4. Generate Structured Output
 $reportLines = [System.Collections.Generic.List[string]]::new()
 $reportLines.Add("# Multi-Chat Blunder & Correction Harvester Ledger")
 $reportLines.Add("> Generated: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) | Scanned Transcripts: $($transcriptFiles.Count) | Flagged Conversations: $($correctionsFound.Count)")
 $reportLines.Add("")
 
 if ($correctionsFound.Count -eq 0) {
-    $reportLines.Add("No new user corrections, blunders, or forensic reports found since last watermark.")
+    $reportLines.Add("No new user corrections, blunders, or forensic reports found in scan window.")
 } else {
     foreach ($entry in $correctionsFound) {
         $shortId = $entry.ConversationId.Substring(0, 8)
         $pathUrl = $entry.TranscriptPath -replace '\\', '/'
-        $reportLines.Add("### Conversation $shortId ($($entry.LastModified.ToString('yyyy-MM-dd HH:mm:ss')))")
+        $stateTag = if ($entry.Archived) { "[ARCHIVED]" } else { "[ACTIVE]" }
+        $titlePart = if ($entry.Title) { " - $($entry.Title)" } else { "" }
+        $reportLines.Add("### $stateTag Conversation $shortId$titlePart ($($entry.LastModified.ToString('yyyy-MM-dd HH:mm:ss')))")
         $reportLines.Add("- **Full ID:** $($entry.ConversationId)")
         $reportLines.Add("- **Transcript:** [transcript.jsonl](file:///$pathUrl)")
         $reportLines.Add("- **Flagged Events:**")
@@ -147,13 +193,15 @@ if ($correctionsFound.Count -eq 0) {
 $utf8Bom = New-Object System.Text.UTF8Encoding $true
 [System.IO.File]::WriteAllLines($OutputFile, $reportLines, $utf8Bom)
 Write-Host "`n[SUCCESS] Harvest report written to $OutputFile" -ForegroundColor Green
-Write-Host "  Found $($correctionsFound.Count) conversations with corrections/blunders." -ForegroundColor Green
+Write-Host "  Scanned $($transcriptFiles.Count) transcripts | Flagged $($correctionsFound.Count) conversations." -ForegroundColor Green
 
-# 4. Save New Watermark
-$newWatermark = [ordered]@{
-    last_scanned_utc = $scanStartTimeUtc
-    scanned_at_local = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-    total_conversations_flagged = $correctionsFound.Count
+# 5. Save New Watermark (skip overwriting incremental watermark during -ArchivedOnly sweeps)
+if (-not $ArchivedOnly) {
+    $newWatermark = [ordered]@{
+        last_scanned_utc = $scanStartTimeUtc
+        scanned_at_local = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        total_conversations_flagged = $correctionsFound.Count
+    }
+    $newWatermark | ConvertTo-Json -Depth 3 | Set-Content -Path $WatermarkFile -Encoding UTF8
+    Write-Host "  Updated watermark: $WatermarkFile" -ForegroundColor Cyan
 }
-$newWatermark | ConvertTo-Json -Depth 3 | Set-Content -Path $WatermarkFile -Encoding UTF8
-Write-Host "  Updated watermark: $WatermarkFile" -ForegroundColor Cyan

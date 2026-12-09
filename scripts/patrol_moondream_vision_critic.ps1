@@ -11,7 +11,7 @@
 #>
 
 param(
-    [string]$TargetFolder = "docs/dashboard/design_lab/testing",
+    [string]$TargetFolder = "TESTS/proofs",
     [string]$SpecificImage = "",
     [switch]$LaunchOllamaIfOffline
 )

@@ -1,6 +1,7 @@
 # Project Chimera — Authoritative Goals, Direction & Gap-Analysis To-Do
 
 > **Purpose:** This document is the permanent North Star for Project Chimera when autonomous chats or collaborators work without the owner present. Every item below is ordered by **prerequisite dependency** (what must be built *first* so nothing is faked or skipped).
+> **Commander Single-Task Rule:** `1 - COMMANDER` does **not** need to read this entire file. Read **only the first unblocked item** in Section 0 (or the next unblocked task after completing it), execute it end-to-end, and advance one by one. Back-queue items (Pillar 7+) are **dependency-locked** until every listed prerequisite (`P0 -> P1 -> P2...`) is verified complete.
 
 ---
 
@@ -67,3 +68,46 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 - **Current Gap:** Terrain stores `VoxelSliderVector` blends and CoW `MicroVoxelBrick8x8x8`, and `AdaptiveOctreeQefCollapser` handles Level-2 4×4×4 LOD, but gaze-cone / velocity-based foveal collapse is not implemented.
 - **Do First:**
   1. Add observer gaze-cone + angular-velocity priority scoring to `VoxelWorldPresentation` / `DualContourMesher` LOD selection so peripheral chunks stay coarse while foveal chunks instantiate full QEF / micro-voxel detail.
+
+---
+
+### Pillar 7 (Back of Queue): Crimson Desert "Go Further" Physical Sandbox & Expansion Systems
+> **Placement & Exclusion Rule:** Placed at the **very back** of the queue per owner direction (2026-12-08). **Excluded:** pet diving helmets and faction helmet disguises. Every item below passed **Recursive Prerequisite Gap-Analysis** (`R0 -> R1 -> R2...` until zero holes remain) and is **LOCKED** until all earlier prerequisites are built.
+
+#### 7A. Hero Physical Traversal & Combat (`CD-1` to `CD-4`)
+- **Locked Until Prerequisites Built (Recursive Chain):**
+  - *Hole Check `R0` (Test & Telemetry Gate):* Pillar 1 (Honest `LIVE` Telemetry + Runtime Behavioral Tests) must be green so new physics aren't static-scan theater.
+  - *Hole Check `R1` (Universal Grapple & Wall-Impact Contract):* Extend existing `PhysicalGrappleJoint.cs` to support **static voxel-face anchors** (with `VoxelWorld` material shear-retention check so hooks rip out of sand/ice) and **entity-to-entity throw release impulses** wired into `UniversalKineticStrikerEngine.cs`.
+  - *Hole Check `R2` (Surface-Grip, Atmospheric Coupling & Sky-Stone Ore):* Expose `VoxelMaterial` surface roughness/wetness for climbing grip; expose `AtmosphericWeatherEngine.WindVelocity` + vertical thermal column queries inside `WorldRenderSnapshot.Environment` (lazy per-glider column, `<0.05ms`); register **Altitude-Locked Magnetic Sky-Stones** underground ($F_y = k_{\text{mag}}(Y_{\text{eq}} - y)$) with NPC/player subterranean discovery & reverse-engineering (since Sky Nomads guard their abundant tech).
+  - *Hole Check `R3` (Lattice Elemental Injection):* Wire `BallisticElementalCoupler` so projectiles/strikes inject thermal/phase deltas into `UniversalPhysicsEngine.cs` (e.g., cryo-bolt freezing water cells into walkable ice) before stacking combinatorial `SimRuneCoreRecord` weapon cores.
+- **Queued Tasks (Execute in Order Only After `R0–R3`):**
+  1. **Voxel Grappling Hook & Surface-Friction Climbing (`CD-1`):** Pendulum swing, reel-in, and roughness×wetness climbing in TEST SEED `3249654f4f44954` (`/test grapple_climb`).
+  2. **Thermal Gliding & Magnetic Sky-Stone Lift Harnesses (`CD-2`):** Era-appropriate wing lift/drag + lava/fire thermal updrafts + **shuttered Altitude-Locked Magnetic Sky-Stone harnesses** (zero sci-fi jetpacks; unlocked by discovering underground stones or learning Sky Nomad tech) (`/test glide_skystone`).
+  3. **Combat Grapple/Throw, Momentum Parry & Boss Gauntlet (`CD-3`):** Wall-slam voxel fracture throws, mass-conserving parries, finishers, and multi-phase Arena Boss Gauntlet (`/test combat_boss`).
+  4. **Elemental Ballistics & Combinatorial Rune-Cores (`CD-4`):** Wind-deflected arrows, water-freezing ice bridges, and multi-slot `SimRuneCoreRecord` ability merging (`/test elemental_runes`).
+
+#### 7B. Living Crimes, Bounties & Allometric Wyvern/Mount Growth (`CD-5` to `CD-6`)
+- **Locked Until Prerequisites Built (Recursive Chain):**
+  - *Hole Check `R0` (Grapple & Habitation):* Requires `7A.R1` (`PhysicalGrappleJoint` rope constraint) + Pillar 2 (`PawnJobDriver3D` / settlement cells) + Pillar 5 (`MountSocketCoupler` / `SegmentedBodyChunk3D` rider link).
+  - *Hole Check `R1` (Allometric Growth & Clockwork Automata Contract):* Add continuous `M^0.75` Kleiber growth state to `CreatureAgent` (scaling mass, wingspan, lift thrust, and saddle capacity from real consumed biomass), AND add a **Dwarven Gear-Train & Runic Soul-Stone Torque Contract** (mechanical gears + magically imbued soul/rune-stone power core — zero sci-fi mechs).
+  - *Hole Check `R2` (Voxel Prison & Bounty Ledger):* Add crime/bounty state in `HistoricalEventLedger` + voxel cell enclosure validation (so prisoners can attempt real digging escapes or gangmate rescues).
+- **Queued Tasks (Execute in Order Only After `R0–R2`):**
+  1. **Dynamic Pickpockets, Rope Hogtying & Voxel Jails (`CD-5`):** City thieves, `PhysicalGrappleJoint` hogtying, carrying bounties to voxel jails (`/test city_bounty`).
+  2. **Allometric Wyvern Raising, Combat Pets, Mounts & Dwarven Clockwork Automata (`CD-6`):** Feed hatchlings into rideable dragons, combat-assisting companions, horses, wagons, and **gear-driven Dwarven Clockwork Automata powered by Runic Soul-Stones** (zero sci-fi mechs) (`/test wyvern_automata`).
+
+#### 7C. Destructible Voxel Vehicles: Ships, Submarines & Sky Airships (`CD-7` to `CD-9`)
+- **Locked Until Prerequisites Built (Recursive Chain):**
+  - *Hole Check `R0` (Isolated Local OBB Voxel Grid):* **CRITICAL ENGINE PREREQUISITE** — Implement multi-volume **Oriented Bounding Box (OBB)** local voxel grids (`Teardown` pattern) with swept collision & fixed 16–32 point buoyancy sampling (`<0.5ms`, 0B GC). Never re-voxelize vehicles into the global 1m grid!
+  - *Hole Check `R1` (Deep Ocean Trenches & Spectral Swells):* Implement unified `WaterSeaLevelY`, `-150m` to `-300m` negative-Y ocean trenches, `SpectralOceanField` storm waves, and hydrostatic crush pressure ($P = P_0 + \rho g h$) before ships/submarines.
+  - *Hole Check `R2` (Fluid Breach, Ballast & Sky-Stone Equilibrium Coupling):* Couple OBB interior compartments to `DfPressurizedFluidCell` (waterline hull breaches flood compartments; submarine ballast tanks flood/purge to dive/surface) and couple **Altitude-Locked Magnetic Sky-Stone** clusters ($F_y = k_{\text{mag}}(Y_{\text{eq}} - y)$) + wind sails for Sky Nomad / player airships.
+- **Queued Tasks (Execute in Order Only After `R0–R2`):**
+  1. **Destructible Voxel Ships, Crew & Naval Combat (`CD-7`):** Build/sail voxel ships with autonomous crew, hull-breach flooding, island stronghold raids, and Ghost Ship hazard (`/test naval_ship`).
+  2. **Abyssal Diving Suits, Floodable Underwater Bases & Voxel Submarines (`CD-8`):** Pressure suits, aquatic mounts, ballast-tank submarines, and siphon-air underwater bases (`/test abyss_sub`).
+  3. **Player-Built Voxel Sky Airships & Nomadic Sky Merchants (`CD-9`):** Era-appropriate voxel airships buoyed by **harnessed Magnetic Sky-Stones** + wind sails (earned via underground stone research or Sky Nomad trade/theft) + dockable Sky Galleon merchant platforms (`/test sky_airship`).
+
+#### 7D. Modular Stronghold Renovation, Colony Businesses & Social/Romance (`CD-10`)
+- **Locked Until Prerequisites Built (Recursive Chain):**
+  - *Hole Check `R0` (Colony Logistics, Blueprints & Dialogue):* Requires Pillar 2 (`BlueprintCatalog` + `PawnJobDriver3D` hauling/building), Pillar 3 (Ollama NPC Dialogue Humanizer + `ContinuousMoodModel`), and Pillar 4 (`DwarfGenome` / `HistoricalEventLedger`).
+  - *Hole Check `R1` (Zero-Fake Enterprise Supply Chain):* Wire real agricultural/foraged inventory + thermodynamic hearth cooking + room beauty/warmth scoring + `1–5` star renown tensor before opening Restaurants, Tailor Shops, or Forges.
+- **Queued Tasks (Execute in Order Only After `R0–R1`):**
+  1. **Stronghold Renovation, Live Businesses & Romance/Weddings (`CD-10`):** Micro-voxel interior/fort customization, staff uniforms, real-ingredient Restaurants/Tailors/Forges, organic ally camp visits, and wedding ceremonies (`/test stronghold_tycoon`).

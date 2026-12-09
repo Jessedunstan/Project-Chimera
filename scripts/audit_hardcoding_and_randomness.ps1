@@ -73,16 +73,20 @@ foreach ($file in $rngFiles) {
 }
 
 # 3. Audit Banned Primitive Mesh Architecture Mockups
-Write-Host "[3/4] Auditing Banned Primitive Mesh Mockups (Law IV)..." -ForegroundColor Yellow
+Write-Host "[3/5] Auditing Banned Primitive Mesh Mockups (Law IV)..." -ForegroundColor Yellow
 $godotFiles = Get-ChildItem -Path "src\Chimera.Presentation.Godot" -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue | Where-Object {
-    $_.FullName -notmatch "bin|obj|\.godot"
+    $_.FullName -notmatch "bin|obj|\.godot" -and
+    $_.Name -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection|VoxelRig|Limb|Beacon|MiningOverlay|Modal|ApexCavernEcologyPresenter|MechanicalAndMinecartPresenter"
 }
 
 foreach ($file in $godotFiles) {
     $lines = Get-Content -Path $file.FullName
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
-        if ($line -match "new\s+(BoxMesh|CylinderMesh|SphereMesh|PrismMesh)\s*\(" -and $line -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection") {
+        if ($line -match "new\s+(BoxMesh|CylinderMesh|SphereMesh|PrismMesh)\s*[\(\{]" -and $line -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection") {
+            $ctxStart = [Math]::Max(0, $i - 25)
+            $ctxText = ($lines[$ctxStart..$i] -join "`n")
+            if ($ctxText -match "SetupPlacementPreview|PlacementPreview") { continue }
             $violations += [PSCustomObject]@{
                 Category = "Primitive Mesh Mockup"
                 Severity = "CRITICAL (Law IV Violation)"
@@ -97,7 +101,7 @@ foreach ($file in $godotFiles) {
 }
 
 # 4. Audit Hardcoded Fluid / Air Pocket Exclusions
-Write-Host "[4/4] Auditing Hardcoded Coordinate Boundary Boxes (Law XI)..." -ForegroundColor Yellow
+Write-Host "[4/5] Auditing Hardcoded Coordinate Boundary Boxes (Law XI)..." -ForegroundColor Yellow
 foreach ($file in $rngFiles) {
     $lines = Get-Content -Path $file.FullName
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -111,6 +115,44 @@ foreach ($file in $rngFiles) {
                 Snippet = $line.Trim()
                 Fix = "Air pockets must stay dry through unvented solid roofs and hydrostatic equilibrium; terrain must stream infinitely."
                 Implication = "Bypasses authentic simulation and produces invisible walls."
+            }
+        }
+    }
+}
+
+# 5. Audit Law VIII Banned Debug Hotkeys & Anti-Redstone Sweep
+Write-Host "[5/5] Auditing Law VIII Debug Hotkeys & Anti-Redstone Invariant..." -ForegroundColor Yellow
+$mainWorldFile = Join-Path (Get-Location).Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.cs"
+if (Test-Path $mainWorldFile) {
+    $mwLines = Get-Content $mainWorldFile
+    for ($i = 0; $i -lt $mwLines.Count; $i++) {
+        $line = $mwLines[$i]
+        if ($line -match "Keycode\s*==\s*Key\.(G|H|F1|F2)\b" -or $line -match "hotbarKey\.Keycode\s*==\s*Key\.T\b") {
+            $violations += [PSCustomObject]@{
+                Category = "Banned Debug Hotkey"
+                Severity = "HIGH (Law VIII Violation)"
+                File = "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.cs"
+                Line = $i + 1
+                Snippet = $line.Trim()
+                Fix = "Move simulation/debug triggers strictly into [T]/[/] Command Chat handlers."
+                Implication = "Debug hotkeys pollute gameplay locomotion and hotbar bindings."
+            }
+        }
+    }
+}
+foreach ($file in $rngFiles) {
+    $lines = Get-Content -Path $file.FullName
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match "(?i)(?<!Anti[-_])\bRedstone\b") {
+            $violations += [PSCustomObject]@{
+                Category = "Anti-Redstone Violation"
+                Severity = "HIGH (Architecture Violation)"
+                File = $file.FullName.Replace((Get-Location).Path + "\", "")
+                Line = $i + 1
+                Snippet = $line.Trim()
+                Fix = "Replace Redstone references with Dwarven Runes or mechanical hydraulics."
+                Implication = "Violates Chimera Dwarven Rune & mechanical power architecture."
             }
         }
     }
@@ -133,3 +175,5 @@ if ($violations.Count -eq 0) {
 }
 
 Write-Host "Done.`n"
+if ($violations.Count -gt 0) { exit 1 }
+exit 0

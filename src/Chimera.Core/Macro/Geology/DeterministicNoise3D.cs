@@ -185,6 +185,13 @@ public static class DeterministicNoise3D
     }
 
     /// <summary>
+    /// Ergonomic fBm 3D alias forwarding to <see cref="OctaveNoise3D"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float Fbm3D(float x, float y, float z, ulong seed, int octaves = 4) =>
+        OctaveNoise3D(seed, x, y, z, octaves);
+
+    /// <summary>
     /// 3D Cellular / Worley noise for discrete ore clusters, geodes, and kimberlite pipes.
     /// Returns the minimum distance to cell center in range [0.0, 1.0] and the cell's hash.
     /// </summary>
