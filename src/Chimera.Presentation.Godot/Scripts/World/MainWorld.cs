@@ -43,6 +43,8 @@ using Chimera.Core.Micro.Needs;
 using Chimera.Core.Micro.Physiology;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Social;
+using Chimera.Core.Micro.SocialWeb;
+using Chimera.Core.Micro.Storyteller;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
@@ -432,6 +434,19 @@ public partial class MainWorld : Node3D
     private AdvancedMentalBreakSystem _colonistMental = null!;
     private PawnJobDriver3D _colonistJobDriver = null!;
     private TraitPsychologyProfile _colonistProfile;
+    private TraitPsychologyProfile _heroProfile;
+    private readonly ThoughtMemoryPool _colonistMemoryPool = new();
+    private readonly ChronicTraumaRecord[] _colonistTraumas = new ChronicTraumaRecord[TraumaAndCatharsisSystem.MaxTraumaSlots];
+    private float _colonistCurrentMood = 0.65f;
+    private readonly UnmanagedSocialMatrix _colonistSocialMatrix = new();
+    private readonly UnmanagedSocialMatrix _heroSocialMatrix = new();
+    private ulong _nextSocialInteractionTick = 120;
+    private SocialInteractionType _lastSocialInteractionType = SocialInteractionType.None;
+    private readonly StorytellerTensionEngine _storyteller = new() { TimeScaleMultiplier = 40.0f };
+    private IncidentEvaluationResult _lastStorytellerIncident;
+    private string _storytellerCmdQueue = string.Empty;
+    private float _lastColonyWealth;
+    private float _lastStorytellerThreatPoints = 40.0f;
     private SVector3 _diningTablePos;
     private SVector3 _strawBedPos;
     private SVector3 _shrinePos;
@@ -1312,13 +1327,25 @@ public partial class MainWorld : Node3D
 
         _colonistProfile = new TraitPsychologyProfile
         {
-            Traits = PawnTraitFlags.None,
-            Neuroticism = 0.35f,
-            Agreeableness = 0.65f,
-            Conscientiousness = 0.70f,
-            Extraversion = 0.50f,
-            Openness = 0.50f
+            Traits = ((_config.Seed >> 3) & 1) == 1 ? PawnTraitFlags.Kind : PawnTraitFlags.None,
+            Neuroticism = 0.25f + (DeterministicUnitFloat(_config.Seed, 901) * 0.45f),
+            Agreeableness = 0.40f + (DeterministicUnitFloat(_config.Seed, 902) * 0.45f),
+            Conscientiousness = 0.50f + (DeterministicUnitFloat(_config.Seed, 903) * 0.40f),
+            Extraversion = 0.35f + (DeterministicUnitFloat(_config.Seed, 904) * 0.50f),
+            Openness = 0.35f + (DeterministicUnitFloat(_config.Seed, 905) * 0.50f)
         };
+        _heroProfile = new TraitPsychologyProfile
+        {
+            Traits = PawnTraitFlags.None,
+            Neuroticism = 0.20f + (DeterministicUnitFloat(_config.Seed, 911) * 0.35f),
+            Agreeableness = 0.45f + (DeterministicUnitFloat(_config.Seed, 912) * 0.40f),
+            Conscientiousness = 0.55f + (DeterministicUnitFloat(_config.Seed, 913) * 0.35f),
+            Extraversion = 0.45f + (DeterministicUnitFloat(_config.Seed, 914) * 0.40f),
+            Openness = 0.45f + (DeterministicUnitFloat(_config.Seed, 915) * 0.40f)
+        };
+        _colonistSocialMatrix.GetOrCreateRecord(1).BaseOpinion = 25.0f;
+        _heroSocialMatrix.GetOrCreateRecord(201).BaseOpinion = 25.0f;
+        _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, 0, _colonistMemoryPool, in _colonistProfile);
         _colonistMental.UpdateThresholds(in _colonistProfile);
 
         int tableX = playerBaseX + 4;
@@ -5200,12 +5227,85 @@ public partial class MainWorld : Node3D
 
             _colonistNeeds.StepSimulationTicks(simTick, 1);
 
-            // Compute mood and evaluate mental state
-            float needOffset = _colonistNeeds.CalculateTotalNeedMoodOffset(out _, out _, out _, out _, out _, out _, out _);
-            float mood = Math.Clamp(0.50f + (needOffset / 100.0f), 0.0f, 1.0f);
-            _colonistMental.StepMentalState((long)microTick, mood, in _colonistProfile, memoryPool: null, elapsedTicks: 60);
+            if (microTick % 60 == 0)
+            {
+                // 1Hz Unified Psychology: Needs + ThoughtMemoryPool + TraumaAndCatharsisSystem -> ContinuousMoodModel -> AdvancedMentalBreakSystem
+                _colonistNeeds.CalculateTotalNeedMoodOffset(
+                    out float hOff, out float rOff, out float jOff, out float cOff, out float bOff, out float rsOff, out _);
+                if (_colonistNeeds.FoodSaturation < 0.02f)
+                {
+                    TraumaAndCatharsisSystem.RecordTrauma(_colonistTraumas, ChronicTraumaKind.ProlongedStarvation, in _colonistProfile, (long)microTick);
+                }
 
-            _creatureAgents[4].Mood = mood;
+                float traumaPenalty = TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)microTick);
+                float memoryMoodSum = _colonistMemoryPool.GetAggregateMoodOffset((long)microTick);
+                float targetMood = ContinuousMoodModel.CalculateTargetMood(
+                    hOff, rOff, jOff, cOff, bOff, rsOff,
+                    painOffset: -_colonistHealth.Pain * 20.0f,
+                    thermalOffset: 0.0f,
+                    memoryMoodSum: memoryMoodSum - traumaPenalty);
+                _colonistCurrentMood = ContinuousMoodModel.StepMoodTowardTarget(_colonistCurrentMood, targetMood, elapsedTicks: 60, isSleeping: false);
+
+                // Pass _colonistMemoryPool so AdvancedMentalBreakSystem.RecoverFromBreak handles Catharsis cleanly (zero double-Catharsis)
+                _colonistMental.StepMentalState((long)microTick, _colonistCurrentMood, in _colonistProfile, memoryPool: _colonistMemoryPool, elapsedTicks: 60);
+                _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, (long)microTick, _colonistMemoryPool, in _colonistProfile);
+                _colonistVisualThought.OpinionOfHero = _colonistOpinionOfHero;
+
+                // SocialInteractionSimulator between Hero (#1) and Colonist (#201) when co-located
+                float distToHero = SVector3.Distance(_heroKinematicBody.Position, _creatureAgents[4].Position);
+                if (distToHero <= 5.5f && microTick >= _nextSocialInteractionTick)
+                {
+                    float socialRoll = DeterministicUnitFloat(_config.Seed ^ microTick, 921);
+                    var socialResult = SocialInteractionSimulator.ExecuteInteraction(
+                        initiatorId: 1,
+                        targetId: 201,
+                        initiatorMood: _colonistCurrentMood,
+                        in _heroProfile,
+                        in _colonistProfile,
+                        _heroSocialMatrix,
+                        _colonistSocialMatrix,
+                        microTick,
+                        socialRoll);
+                    _lastSocialInteractionType = socialResult.Type;
+
+                    ThoughtMemoryDefId memDef = socialResult.Type switch
+                    {
+                        SocialInteractionType.DeepTalk => ThoughtMemoryDefId.DeepTalk,
+                        SocialInteractionType.KindWords => ThoughtMemoryDefId.KindWords,
+                        SocialInteractionType.Slight => ThoughtMemoryDefId.Slighted,
+                        SocialInteractionType.Insult => ThoughtMemoryDefId.Insulted,
+                        SocialInteractionType.SocialFightTriggered => ThoughtMemoryDefId.SocialFight,
+                        _ => ThoughtMemoryDefId.Chitchat
+                    };
+                    // Route mood solely through ThoughtMemoryPool (no double-counting with MoodDeltaTarget)
+                    _colonistMemoryPool.AddMemory(
+                        memDef,
+                        moodOffset: socialResult.MoodDeltaTarget,
+                        opinionOffset: socialResult.OpinionDelta,
+                        currentTick: (long)microTick,
+                        durationTicks: 18000,
+                        halfLifeTicks: 9000.0f,
+                        targetEntityId: 1);
+                    _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, (long)microTick, _colonistMemoryPool, in _colonistProfile);
+                    _colonistVisualThought.OpinionOfHero = _colonistOpinionOfHero;
+
+                    if (socialResult.TriggeredSocialFight)
+                    {
+                        var brawl = new BrawlStrikeAttempt(201, 1, 1, BrawlStrikeType.JabPunch, 70.0f, 1.0f, false, false);
+                        var outcome = SocialBrawlCombatResolver.ResolveBrawlStrike(in brawl, 80.0f, 4.0f, 6.0f);
+                        _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, outcome.WoundSeverity.PainInflicted * 0.25f);
+                        _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(201, "⚔️ Social Fight!", "BrawlInitiated", 3.5f));
+                    }
+
+                    ulong cooldownTicks = (ulong)Math.Clamp((1.5f - _colonistProfile.Extraversion) * 300.0f, 120.0f, 480.0f);
+                    _nextSocialInteractionTick = microTick + cooldownTicks;
+                }
+
+                // StorytellerTensionEngine 1Hz pacing & real-world incident execution
+                StepStorytellerAt1Hz(microTick);
+            }
+
+            _creatureAgents[4].Mood = _colonistCurrentMood;
             _creatureAgents[4].IsInMentalBreak = _colonistMental.IsInMentalBreak;
         }
 
@@ -5541,6 +5641,15 @@ public partial class MainWorld : Node3D
                             contactAreaMm2: 18.0f);
 
                         _creatureAgents[4].ArmSwingAngleRad = -1.25f; // Counter-strike arm swing
+
+                        if (!defenseOutcome.IsDeflected)
+                        {
+                            _colonistHealth.InflictDamage(PawnBodyPartIndex.Torso, defenseOutcome.HealthDamageDealt);
+                            if (defenseOutcome.HealthDamageDealt >= 15.0f)
+                            {
+                                TraumaAndCatharsisSystem.RecordTrauma(_colonistTraumas, ChronicTraumaKind.SevereMutilation, in _colonistProfile, (long)microTick);
+                            }
+                        }
 
                         if (microTick % 120 == 0) // Periodic combat feedback
                         {
@@ -6677,8 +6786,9 @@ public partial class MainWorld : Node3D
             float hunger = _colonistNeeds?.FoodSaturation ?? 0.8f;
             float rest = _colonistNeeds?.RestEnergy ?? 0.9f;
             float joy = _colonistNeeds?.JoyLevel ?? 0.7f;
-            float mood = 0.75f;
-            string needsTel = $"Needs:\n  Food / Hunger: {hunger * 100:F0}%\n  Rest / Energy: {rest * 100:F0}%\n  Recreation:    {joy * 100:F0}%\n  Mood:          {mood * 100:F0}%\n  Mental Break:  None\n\nSkills:\n  Mining:        Level 8 (Skilled Striker)\n  Masonry:       Level 6 (Fortification Builder)\n  Blacksmithing: Level 5 (Anvil Reforging)\n  Agriculture:   Level 4 (Spore Cultivator)";
+            float mood = _colonistCurrentMood;
+            string breakText = _colonistMental != null && _colonistMental.IsInMentalBreak ? _colonistMental.CurrentDirective.Kind.ToString() : "None";
+            string needsTel = $"Needs:\n  Food / Hunger: {hunger * 100:F0}%\n  Rest / Energy: {rest * 100:F0}%\n  Recreation:    {joy * 100:F0}%\n  Mood:          {mood * 100:F0}%\n  Mental Break:  {breakText}\n\nSkills:\n  Mining:        Level 8 (Skilled Striker)\n  Masonry:       Level 6 (Fortification Builder)\n  Blacksmithing: Level 5 (Anvil Reforging)\n  Agriculture:   Level 4 (Spore Cultivator)";
 
             _heroInventoryMenu.UpdateTelemetry(toolTel, healthTel, needsTel);
         }
@@ -6858,7 +6968,8 @@ public partial class MainWorld : Node3D
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
-                $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {(_creatureAgents.Length > 4 ? _creatureAgents[4].Mood * 100 : 0):F0}% | Food: {(_colonistNeeds?.FoodSaturation ?? 0) * 100:F0}% | Rest: {(_colonistNeeds?.RestEnergy ?? 0) * 100:F0}% | Joy: {(_colonistNeeds?.JoyLevel ?? 0) * 100:F0}% | Break: {colonistBreak}\n" +
+                $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
+                $"Storyteller: {_storyteller.Personality} | Tension: {_storyteller.CurrentTension * 100f:F0}% | ThreatPts: {_lastStorytellerThreatPoints:F0} | Wealth: {_lastColonyWealth:F0} | LastIncident: {_lastStorytellerIncident.IncidentId}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
@@ -10321,7 +10432,7 @@ public partial class MainWorld : Node3D
                 name: "Kael",
                 moodSlider: _creatureAgents.Length > 4 ? _creatureAgents[4].Mood : 0.75f,
                 movingCapacity: 1.0f,
-                healthPercentage: 1.0f,
+                healthPercentage: _heroHealth.GetOverallHealthFraction(),
                 mentalBreakImminent: _colonistMental != null && _colonistMental.IsInMentalBreak,
                 dominantThought: _colonistJobDriver?.CurrentJob.ToString() ?? "Wandering"
             )
@@ -10336,9 +10447,9 @@ public partial class MainWorld : Node3D
 
         var snapshot = new SimTelemetrySnapshot(
             microTickIndex: microTick,
-            aggregateTensionSlider: _hazardCycle?.CurrentPhase == RainHazardPhase.LethalDownpour ? 0.95f : 0.45f,
-            currentArcName: _hazardCycle?.CurrentPhase.ToString() ?? "Calm",
-            threatPointsBudget: 250.0f,
+            aggregateTensionSlider: Math.Clamp(MathF.Max(_storyteller.CurrentTension, _hazardCycle?.CurrentPhase == RainHazardPhase.LethalDownpour ? 0.95f : 0.0f), 0.0f, 1.0f),
+            currentArcName: _lastStorytellerIncident.Triggered ? _lastStorytellerIncident.IncidentId.ToString() : (_hazardCycle?.CurrentPhase.ToString() ?? "Calm"),
+            threatPointsBudget: _lastStorytellerThreatPoints,
             ambientTemperatureK: 293.15f,
             weatherIntensity: _hazardCycle != null ? (_hazardCycle.KineticCrushForceNewtons / 15000.0f) : 0.0f,
             focalPawns: focalPawns,
@@ -10371,10 +10482,12 @@ public partial class MainWorld : Node3D
             romanceAttraction: 0.10f,
             currentTick: (long)currentTick);
 
-        var profile = TraitPsychologyProfile.CreateDefault();
-        var result = AdventureSocialDialogueEngine.EvaluateDialogue(in ctx, in profile);
+        var result = AdventureSocialDialogueEngine.EvaluateDialogue(in ctx, in _colonistProfile);
 
-        _colonistOpinionOfHero = Math.Clamp(_colonistOpinionOfHero + result.OpinionDeltaToHero, -100.0f, 100.0f);
+        ref var colRel = ref _colonistSocialMatrix.GetOrCreateRecord(1);
+        colRel.BaseOpinion = Math.Clamp(colRel.BaseOpinion + result.OpinionDeltaToHero, -100.0f, 100.0f);
+        _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, (long)currentTick, _colonistMemoryPool, in _colonistProfile);
+        _colonistVisualThought.OpinionOfHero = _colonistOpinionOfHero;
 
         string speech = result.DirectiveToken switch
         {
@@ -11079,7 +11192,10 @@ public partial class MainWorld : Node3D
         _placementAudioPlayer?.Play();
 
         _colonistRespiratory.EquipGasMask(1.0f);
-        _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 15.0f);
+        ref var rel = ref _colonistSocialMatrix.GetOrCreateRecord(1);
+        rel.BaseOpinion = Math.Clamp(rel.BaseOpinion + 15.0f, -100.0f, 100.0f);
+        _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, (long)_currentSimMicroTick, _colonistMemoryPool, in _colonistProfile);
+        _colonistVisualThought.OpinionOfHero = _colonistOpinionOfHero;
         _lastMiningFeedback = $"[SOCIAL] Equipped colonist with Spore Filter Gas Mask! (+15 Opinion, Airway protected)";
         _commandChat?.AddLogMessage($"[color=#81c784]🛡️ Gas Mask Gifted![/color] Handed a sealed gas mask to the colonist. \"By the ancestors, I can breathe without hacking! My thanks, Commander.\" (+15 Opinion)");
     }
@@ -11103,7 +11219,10 @@ public partial class MainWorld : Node3D
         _placementAudioPlayer?.Play();
 
         _colonistPharmacokinetics.IngestAle(1.0f);
-        _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 15.0f);
+        ref var rel = ref _colonistSocialMatrix.GetOrCreateRecord(1);
+        rel.BaseOpinion = Math.Clamp(rel.BaseOpinion + 15.0f, -100.0f, 100.0f);
+        _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, (long)_currentSimMicroTick, _colonistMemoryPool, in _colonistProfile);
+        _colonistVisualThought.OpinionOfHero = _colonistOpinionOfHero;
         _lastMiningFeedback = $"[SOCIAL] Shared a flagon of Hearty Dwarven Ale with Colonist! (+15 Opinion, Colonist BAC: {_colonistPharmacokinetics.BloodAlcoholConcentration:F3})";
         _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Ale Shared![/color] Poured a drink for the colonist. \"Ah, subterranean liquid gold! To the mountain home!\" (+15 Opinion)");
     }
@@ -11116,7 +11235,10 @@ public partial class MainWorld : Node3D
 
         _colonistPharmacokinetics.ApplyCinderTincture(1.0f);
         _colonistRespiratory.ApplyAntisepticCleansing(0.80f);
-        _colonistOpinionOfHero = Math.Min(100.0f, _colonistOpinionOfHero + 20.0f);
+        ref var rel = ref _colonistSocialMatrix.GetOrCreateRecord(1);
+        rel.BaseOpinion = Math.Clamp(rel.BaseOpinion + 20.0f, -100.0f, 100.0f);
+        _colonistOpinionOfHero = _colonistSocialMatrix.EvaluateOpinion(1, (long)_currentSimMicroTick, _colonistMemoryPool, in _colonistProfile);
+        _colonistVisualThought.OpinionOfHero = _colonistOpinionOfHero;
         _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, 2.0f); // Immediate acute relief
         _lastMiningFeedback = $"[MEDICAL] Treated colonist with Cinder Tincture! (+20 Opinion, Pain: {_colonistHealth.Pain:F2}, Antiseptic: {_colonistPharmacokinetics.ActiveTinctureAntisepticLevel * 100f:F0}%, Spores: {_colonistRespiratory.PulmonarySporeLoad:F2})";
         _commandChat?.AddLogMessage($"[color=#ff7043]🧪 Wounds & Lungs Treated![/color] Applied Cinder Tincture to colonist. \"The fire burns clean! The agony is gone, and my lungs are clear!\" (+20 Opinion)");
@@ -11782,6 +11904,11 @@ public partial class MainWorld : Node3D
             case "/lizard":
             case "lizard":
                 HandleLizardCommand(parts);
+                break;
+
+            case "/storyteller":
+            case "storyteller":
+                HandleStorytellerCommand(parts);
                 break;
 
             case "/teleport":
@@ -13640,5 +13767,121 @@ public partial class MainWorld : Node3D
         _commandChat?.AddLogMessage(
             $"[color=#00e5ff]🦎 Lizard Ecology:[/color] White Camo Stealth={_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}% Tint=({_whiteLizardCamo.CurrentSkinTintRgb.X:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Y:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Z:F2}) | " +
             $"Cyan Jet={_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa) | Usage: /lizard <status|tp white|tp cyan|leap>");
+    }
+
+    private static float DeterministicUnitFloat(ulong seed, ulong salt)
+    {
+        ulong z = seed ^ (salt * 0x9E3779B97F4A7C15UL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        z ^= z >> 31;
+        return (z & 0xFFFFFFUL) / (float)0x1000000UL;
+    }
+
+    private void StepStorytellerAt1Hz(ulong microTick)
+    {
+        float wealth = MathF.Max(0.0f, _tradeDepotState.TotalDepotValue);
+        if (_heroBackpack != null)
+        {
+            for (int i = 0; i < _heroBackpack.Capacity; i++)
+            {
+                if (!_heroBackpack.IsSlotOccupied(i)) continue;
+                ref readonly var item = ref _heroBackpack.GetSlot(i);
+                DwarvenTradeDepotStation.ResolveCommodityFromArchetype(item.Archetype, out float val, out _, out _);
+                wealth += val;
+            }
+        }
+        for (int i = 0; i < _craftedArtifactCount; i++)
+        {
+            wealth += MathF.Max(150.0f, _craftedArtifacts[i].TotalValue);
+        }
+        _lastColonyWealth = wealth;
+
+        string pCmd = Interlocked.Exchange(ref _storytellerCmdQueue, string.Empty);
+        if (!string.IsNullOrEmpty(pCmd))
+        {
+            switch (pCmd)
+            {
+                case "cassandra": _storyteller.Personality = StorytellerPersonality.CassandraClassic; break;
+                case "phoebe": _storyteller.Personality = StorytellerPersonality.PhoebeChillax; break;
+                case "randy": _storyteller.Personality = StorytellerPersonality.RandyRandom; break;
+                case "raid": ExecuteStorytellerIncident(new IncidentEvaluationResult { IncidentId = IncidentDefId.HostileRaid, Category = Chimera.Core.Micro.Storyteller.IncidentCategory.MajorThreat, ThreatPoints = _lastStorytellerThreatPoints, Triggered = true }, microTick); return;
+                case "manhunter": ExecuteStorytellerIncident(new IncidentEvaluationResult { IncidentId = IncidentDefId.ManhunterPack, Category = Chimera.Core.Micro.Storyteller.IncidentCategory.MajorThreat, ThreatPoints = _lastStorytellerThreatPoints, Triggered = true }, microTick); return;
+                case "madanimal": ExecuteStorytellerIncident(new IncidentEvaluationResult { IncidentId = IncidentDefId.MadAnimal, Category = Chimera.Core.Micro.Storyteller.IncidentCategory.MinorThreat, ThreatPoints = _lastStorytellerThreatPoints * 0.4f, Triggered = true }, microTick); return;
+                case "infestation": ExecuteStorytellerIncident(new IncidentEvaluationResult { IncidentId = IncidentDefId.Infestation, Category = Chimera.Core.Micro.Storyteller.IncidentCategory.MajorThreat, ThreatPoints = _lastStorytellerThreatPoints, Triggered = true }, microTick); return;
+                case "cargo": ExecuteStorytellerIncident(new IncidentEvaluationResult { IncidentId = IncidentDefId.CargoPods, Category = Chimera.Core.Micro.Storyteller.IncidentCategory.MiscPositive, ThreatPoints = _lastStorytellerThreatPoints, Triggered = true }, microTick); return;
+            }
+        }
+
+        float roll = DeterministicUnitFloat(_config.Seed ^ microTick, 933);
+        _lastStorytellerThreatPoints = _storyteller.ComputeThreatPoints(1, _lastColonyWealth, _colonistCurrentMood);
+        var incident = _storyteller.StepStoryteller(microTick, colonistCount: 1, _lastColonyWealth, _colonistCurrentMood, elapsedTicks: 60, pseudoRandomRoll01: roll);
+        if (incident.Triggered)
+        {
+            ExecuteStorytellerIncident(in incident, microTick);
+        }
+    }
+
+    private void ExecuteStorytellerIncident(in IncidentEvaluationResult incident, ulong microTick)
+    {
+        _lastStorytellerIncident = incident;
+        switch (incident.IncidentId)
+        {
+            case IncidentDefId.HostileRaid:
+                ReanimateNecromanticThrallNearHero();
+                _lastMiningFeedback = $"[STORYTELLER] Hostile Raid ({incident.ThreatPoints:F0} pts) — Necromantic raiders converging!";
+                break;
+            case IncidentDefId.ManhunterPack:
+                if (_creatureAgents.Length > 0) _creatureAgents[0].Aggression = 1.0f;
+                if (_creatureAgents.Length > 8) _creatureAgents[8].Aggression = 1.0f;
+                if (_creatureAgents.Length > 9) _creatureAgents[9].Aggression = 1.0f;
+                _cyanJetLeapRequested = true;
+                _lastMiningFeedback = $"[STORYTELLER] Manhunter Pack ({incident.ThreatPoints:F0} pts) — Cavern lizards enraged!";
+                break;
+            case IncidentDefId.MadAnimal:
+                if (_creatureAgents.Length > 0) _creatureAgents[0].Aggression = 1.0f;
+                if (_creatureAgents.Length > 1) _creatureAgents[1].Aggression = 1.0f;
+                _lastMiningFeedback = $"[STORYTELLER] Mad Animal ({incident.ThreatPoints:F0} pts) — Apex lizard frenzied!";
+                break;
+            case IncidentDefId.Infestation:
+                if (_creatureAgents.Length > 5)
+                {
+                    _creatureAgents[5].IsAlive = true;
+                    _creatureAgents[5].Aggression = 1.0f;
+                    int ix = (int)MathF.Floor(_heroKinematicBody.Position.X + 8.0f);
+                    int iz = (int)MathF.Floor(_heroKinematicBody.Position.Z + 6.0f);
+                    float iy = (_stratigraphy != null ? _stratigraphy.GetSurfaceElevation(ix, iz) : _heroKinematicBody.Position.Y) + 1.0f;
+                    _creatureAgents[5].Position = new SVector3(ix + 0.5f, MathF.Min(iy, _heroKinematicBody.Position.Y + 2.0f), iz + 0.5f);
+                }
+                _lastMiningFeedback = $"[STORYTELLER] Subterranean Infestation ({incident.ThreatPoints:F0} pts) — Troglodyte swarm emerging!";
+                break;
+            case IncidentDefId.CargoPods:
+                if (_heroBackpack != null)
+                {
+                    var gift = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.PlumpHelmetMushroom, quality: SimItemQuality.Fine);
+                    _heroBackpack.TryInsertItem(ref gift, out _);
+                }
+                _lastMiningFeedback = $"[STORYTELLER] Cargo Pods ({incident.ThreatPoints:F0} pts) — Supply drop recovered (+2 Plump Helmet)!";
+                break;
+        }
+    }
+
+    private void HandleStorytellerCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (sub == "personality" && parts.Length >= 3)
+        {
+            _storytellerCmdQueue = parts[2].ToLowerInvariant();
+            _commandChat?.AddLogMessage($"[color=#ffca28]📜 /storyteller:[/color] Switching storyteller personality to '{parts[2]}'.");
+            return;
+        }
+        if (sub == "trigger" && parts.Length >= 3)
+        {
+            _storytellerCmdQueue = parts[2].ToLowerInvariant();
+            _commandChat?.AddLogMessage($"[color=#ffca28]📜 /storyteller:[/color] Queued incident '{parts[2]}' ({_lastStorytellerThreatPoints:F0} Threat Pts).");
+            return;
+        }
+        _commandChat?.AddLogMessage(
+            $"[color=#ffca28]📜 Storyteller ({_storyteller.Personality}):[/color] Tension={_storyteller.CurrentTension * 100f:F0}% | ThreatPts={_lastStorytellerThreatPoints:F0} | Wealth={_lastColonyWealth:F0} | Mood={_colonistCurrentMood * 100f:F0}% | Opinion={_colonistOpinionOfHero:+0.0;-0.0} | Usage: /storyteller <status|personality cassandra|phoebe|randy|trigger raid|manhunter|madanimal|infestation|cargo>");
     }
 }

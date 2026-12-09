@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Crafting;
 using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
@@ -489,5 +490,30 @@ public static class DwarvenTradeDepotStation
         {
             state.MinimumProfitMargin = Math.Clamp(1.25f / agreement.ValueMultiplier, 0.75f, 1.80f);
         }
+    }
+
+    /// <summary>
+    /// Computes authoritative colony wealth across physical items, artifacts, and depot inventory (0B GC).
+    /// </summary>
+    public static float CalculateColonyWealth(
+        ReadOnlySpan<SimItemInstanceRecord> items,
+        ReadOnlySpan<DfArtifactRecord> artifacts,
+        in DwarvenTradeDepotState depotState)
+    {
+        float total = MathF.Max(0.0f, depotState.TotalDepotValue);
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (items[i].InstanceId == 0 || items[i].Archetype == SimItemArchetypeId.None) continue;
+            ResolveCommodityFromArchetype(items[i].Archetype, out float baseValue, out _, out _);
+            total += baseValue;
+        }
+        for (int i = 0; i < artifacts.Length; i++)
+        {
+            if (artifacts[i].ArtifactId != 0)
+            {
+                total += MathF.Max(150.0f, artifacts[i].TotalValue);
+            }
+        }
+        return total;
     }
 }

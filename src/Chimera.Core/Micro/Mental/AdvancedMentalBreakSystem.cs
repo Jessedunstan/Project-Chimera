@@ -219,7 +219,7 @@ public sealed class AdvancedMentalBreakSystem
     /// </summary>
     public void RecoverFromBreak(long currentTick, ThoughtMemoryPool? memoryPool)
     {
-        if (!IsInMentalBreak) return;
+        if (CurrentDirective.Kind == StagedBreakKind.None) return;
 
         var endingDirective = CurrentDirective;
         CurrentDirective = MentalBreakDirective.None;

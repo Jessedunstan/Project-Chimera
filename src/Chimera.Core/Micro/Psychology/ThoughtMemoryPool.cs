@@ -29,7 +29,8 @@ public enum ThoughtMemoryDefId : ushort
     WitnessedDeath = 18,
     ObservedCorpse = 19,
     IdeologicalConcurrence = 20,
-    IdeologicalDiscord = 21
+    IdeologicalDiscord = 21,
+    SocialFight = 22
 }
 
 /// <summary>

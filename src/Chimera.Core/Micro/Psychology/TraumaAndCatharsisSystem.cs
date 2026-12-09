@@ -72,6 +72,95 @@ public static class TraumaAndCatharsisSystem
     public const int MaxTraumaSlots = 4;
 
     /// <summary>
+    /// Creates a personalized chronic trauma record modulated by Big Five traits (0B GC).
+    /// </summary>
+    public static ChronicTraumaRecord CreateTrauma(
+        ChronicTraumaKind kind,
+        in TraitPsychologyProfile profile,
+        long startTick,
+        long halfLifeTicks = 120000)
+    {
+        float baseInitial = kind switch
+        {
+            ChronicTraumaKind.WitnessedMassacre => 25.0f,
+            ChronicTraumaKind.SevereMutilation => 30.0f,
+            ChronicTraumaKind.ProlongedStarvation => 20.0f,
+            ChronicTraumaKind.TortureOrImprisonment => 35.0f,
+            ChronicTraumaKind.LostBondedKin => 40.0f,
+            ChronicTraumaKind.ColonyDestruction => 45.0f,
+            _ => 15.0f
+        };
+
+        float baseFloor = kind switch
+        {
+            ChronicTraumaKind.SevereMutilation => 6.0f,
+            ChronicTraumaKind.TortureOrImprisonment => 8.0f,
+            ChronicTraumaKind.LostBondedKin => 10.0f,
+            ChronicTraumaKind.ColonyDestruction => 12.0f,
+            _ => 3.0f
+        };
+
+        if (profile.Neuroticism > 0.50f)
+        {
+            float neuroticMult = 1.0f + (profile.Neuroticism - 0.50f) * 1.5f;
+            baseInitial *= neuroticMult;
+            baseFloor *= neuroticMult;
+        }
+
+        if (profile.HasTrait(PawnTraitFlags.Psychopath) &&
+            (kind == ChronicTraumaKind.WitnessedMassacre || kind == ChronicTraumaKind.LostBondedKin))
+        {
+            baseInitial *= 0.10f;
+            baseFloor = 0.0f;
+        }
+
+        return new ChronicTraumaRecord(kind, baseInitial, baseFloor, halfLifeTicks, startTick);
+    }
+
+    /// <summary>
+    /// Inserts or refreshes a chronic trauma record in a fixed-size unmanaged trauma buffer (0B GC).
+    /// </summary>
+    public static void RecordTrauma(
+        Span<ChronicTraumaRecord> traumas,
+        ChronicTraumaKind kind,
+        in TraitPsychologyProfile profile,
+        long currentTick,
+        long halfLifeTicks = 120000)
+    {
+        if (traumas.IsEmpty || kind == ChronicTraumaKind.None) return;
+
+        ChronicTraumaRecord incoming = CreateTrauma(kind, in profile, currentTick, halfLifeTicks);
+        int targetIdx = -1;
+        float lowestPenalty = float.MaxValue;
+
+        for (int i = 0; i < traumas.Length; i++)
+        {
+            if (traumas[i].IsActive && traumas[i].Kind == kind)
+            {
+                traumas[i] = incoming;
+                return;
+            }
+            if (!traumas[i].IsActive && targetIdx == -1)
+            {
+                targetIdx = i;
+            }
+            else if (traumas[i].IsActive)
+            {
+                float p = traumas[i].GetCurrentMoodPenalty(currentTick);
+                if (p < lowestPenalty)
+                {
+                    lowestPenalty = p;
+                    if (targetIdx == -1 || !traumas[targetIdx].IsActive) { }
+                    else targetIdx = i;
+                }
+            }
+        }
+
+        if (targetIdx == -1) targetIdx = 0;
+        traumas[targetIdx] = incoming;
+    }
+
+    /// <summary>
     /// Calculates the net mood offset across all active chronic traumas on an entity.
     /// </summary>
     public static float CalculateNetTraumaMoodPenalty(
@@ -87,6 +176,40 @@ public static class TraumaAndCatharsisSystem
             }
         }
         return totalPenalty;
+    }
+
+    /// <summary>
+    /// Computes aggregate mental-break threshold elevation from active trauma scars (capped at +0.20).
+    /// </summary>
+    public static float EvaluateAggregateBreakThresholdElevation(
+        ReadOnlySpan<ChronicTraumaRecord> traumas,
+        long currentTick)
+    {
+        float totalPenalty = CalculateNetTraumaMoodPenalty(traumas, currentTick);
+        return Math.Clamp(totalPenalty * 0.004f, 0.0f, 0.20f);
+    }
+
+    /// <summary>
+    /// Zero-allocation helper to inject post-break Catharsis directly into a <see cref="ThoughtMemoryPool"/>.
+    /// </summary>
+    public static bool AddCatharsisToPool(ThoughtMemoryPool pool, long currentTick, StagedBreakTier intensity)
+    {
+        float bonus = intensity switch
+        {
+            StagedBreakTier.Extreme => 60.0f,
+            StagedBreakTier.Major => 50.0f,
+            StagedBreakTier.Minor => 40.0f,
+            _ => 25.0f
+        };
+
+        return pool.AddMemory(
+            ThoughtMemoryDefId.Catharsis,
+            moodOffset: bonus,
+            opinionOffset: 0.0f,
+            currentTick: currentTick,
+            durationTicks: 180000,
+            halfLifeTicks: 90000.0f,
+            targetEntityId: 0);
     }
 
     /// <summary>

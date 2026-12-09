@@ -13,6 +13,7 @@ public sealed class StorytellerTensionEngine
 {
     public StorytellerPersonality Personality { get; set; } = StorytellerPersonality.CassandraClassic;
     public float DifficultyMultiplier { get; set; } = 1.0f;
+    public float TimeScaleMultiplier { get; set; } = 1.0f;
 
     // Cycle tracking
     public long CycleTicksElapsed { get; private set; } = 0;
@@ -70,18 +71,19 @@ public sealed class StorytellerTensionEngine
         long elapsedTicks = 1,
         float pseudoRandomRoll01 = 0.5f)
     {
-        CycleTicksElapsed += elapsedTicks;
+        long scaledTicks = Math.Max(1L, (long)(elapsedTicks * Math.Clamp(TimeScaleMultiplier, 0.1f, 120.0f)));
+        CycleTicksElapsed += scaledTicks;
 
         switch (Personality)
         {
             case StorytellerPersonality.CassandraClassic:
-                return StepCassandraPacing(colonistCount, colonyWealth, averageColonyMood01, elapsedTicks, pseudoRandomRoll01);
+                return StepCassandraPacing(colonistCount, colonyWealth, averageColonyMood01, scaledTicks, pseudoRandomRoll01);
 
             case StorytellerPersonality.PhoebeChillax:
-                return StepPhoebePacing(colonistCount, colonyWealth, averageColonyMood01, elapsedTicks, pseudoRandomRoll01);
+                return StepPhoebePacing(colonistCount, colonyWealth, averageColonyMood01, scaledTicks, pseudoRandomRoll01);
 
             case StorytellerPersonality.RandyRandom:
-                return StepRandyPacing(colonistCount, colonyWealth, averageColonyMood01, elapsedTicks, pseudoRandomRoll01);
+                return StepRandyPacing(colonistCount, colonyWealth, averageColonyMood01, scaledTicks, pseudoRandomRoll01);
 
             default:
                 return IncidentEvaluationResult.NoIncident;
