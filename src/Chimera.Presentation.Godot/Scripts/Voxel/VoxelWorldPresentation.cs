@@ -25,6 +25,11 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
+    private readonly Dictionary<uint, MeshInstance3D> _siegeProjectileNodes = new();
+    private readonly HashSet<uint> _activeProjectileIds = new();
+    private readonly List<uint> _projectileIdsToRemove = new();
+    private static ArrayMesh? _siegeBoulderMesh;
+    private static ArrayMesh? _siegeBoltMesh;
     private static readonly Dictionary<CreatureSpeciesId, Mesh> _speciesMeshCache = new();
 
     private static Mesh GetOrCreatePawnSpeciesMesh(CreatureSpeciesId speciesId)
@@ -604,6 +609,79 @@ public partial class VoxelWorldPresentation : Node3D
             _pawnNodes[remId].QueueFree();
             _pawnNodes.Remove(remId);
         }
+
+        SyncSiegeProjectiles(snapshot.SiegeProjectiles);
+    }
+
+    private void SyncSiegeProjectiles(IReadOnlyList<SiegeProjectileRenderState> projectiles)
+    {
+        if (projectiles == null) return;
+        _activeProjectileIds.Clear();
+
+        for (int i = 0; i < projectiles.Count; i++)
+        {
+            var p = projectiles[i];
+            if (!p.IsActive || p.ProjectileId == 0) continue;
+
+            _activeProjectileIds.Add(p.ProjectileId);
+            if (!_siegeProjectileNodes.TryGetValue(p.ProjectileId, out var mi))
+            {
+                mi = new MeshInstance3D
+                {
+                    Name = $"SiegeProj_{p.ProjectileId}",
+                    Mesh = p.EngineType == 0 ? GetOrCreateSiegeBoulderMesh() : GetOrCreateSiegeBoltMesh()
+                };
+                var mat = VoxelToolMeshBuilder.CreateMaterial();
+                mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                mat.VertexColorUseAsAlbedo = false;
+                mat.AlbedoColor = p.EngineType == 0 ? new Color(0.45f, 0.44f, 0.46f) : new Color(0.72f, 0.75f, 0.80f);
+                mi.MaterialOverride = mat;
+                AddChild(mi);
+                _siegeProjectileNodes[p.ProjectileId] = mi;
+            }
+
+            mi.Visible = true;
+            mi.Position = new global::Godot.Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+            if (p.Velocity.LengthSquared() > 0.01f)
+            {
+                var vel = new global::Godot.Vector3(p.Velocity.X, p.Velocity.Y, p.Velocity.Z);
+                if (vel.Normalized().Abs().Dot(global::Godot.Vector3.Up) < 0.98f)
+                    mi.LookAt(mi.Position + vel, global::Godot.Vector3.Up);
+            }
+        }
+
+        _projectileIdsToRemove.Clear();
+        foreach (var kv in _siegeProjectileNodes)
+        {
+            if (!_activeProjectileIds.Contains(kv.Key))
+                _projectileIdsToRemove.Add(kv.Key);
+        }
+        for (int i = 0; i < _projectileIdsToRemove.Count; i++)
+        {
+            uint id = _projectileIdsToRemove[i];
+            _siegeProjectileNodes[id].QueueFree();
+            _siegeProjectileNodes.Remove(id);
+        }
+    }
+
+    private static ArrayMesh GetOrCreateSiegeBoulderMesh()
+    {
+        if (_siegeBoulderMesh != null) return _siegeBoulderMesh;
+        var vox = new[] { new ToolMicroVoxel(System.Numerics.Vector3.Zero, new System.Numerics.Vector3(0.55f, 0.55f, 0.55f), 0xFF706E72u, Chimera.Core.Macro.Materials.MaterialId.RockGranite) };
+        _siegeBoulderMesh = (ArrayMesh)VoxelToolMeshBuilder.BuildMesh(vox);
+        return _siegeBoulderMesh;
+    }
+
+    private static ArrayMesh GetOrCreateSiegeBoltMesh()
+    {
+        if (_siegeBoltMesh != null) return _siegeBoltMesh;
+        var vox = new[]
+        {
+            new ToolMicroVoxel(new System.Numerics.Vector3(0f, 0f, -0.35f), new System.Numerics.Vector3(0.12f, 0.12f, 0.65f), 0xFF8D6E63u, Chimera.Core.Macro.Materials.MaterialId.WoodOak),
+            new ToolMicroVoxel(new System.Numerics.Vector3(0f, 0f, -0.75f), new System.Numerics.Vector3(0.16f, 0.16f, 0.25f), 0xFFB0BEC5u, Chimera.Core.Macro.Materials.MaterialId.MetalSteel)
+        };
+        _siegeBoltMesh = (ArrayMesh)VoxelToolMeshBuilder.BuildMesh(vox);
+        return _siegeBoltMesh;
     }
 
     public bool TryGetPawnRig(ulong entityId, out HumanoidVoxelRigNode? rig)

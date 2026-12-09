@@ -748,7 +748,7 @@ public sealed class DfMacroSimulationTests
             type: DfSiegeEngineType.Catapult,
             position: new Vector3(0, 0, 0),
             aimDirection: new Vector3(1, 0, 0),
-            ammoMaterialId: DfMaterialManifest.MatGranite,
+            ammoMaterialId: (ushort)MaterialId.RockGranite,
             ammoMassKg: 40.0f,
             requiredWindupTicks: 50
         );
@@ -784,7 +784,7 @@ public sealed class DfMacroSimulationTests
             type: DfSiegeEngineType.Ballista,
             position: new Vector3(0, 1.5f, 0),
             aimDirection: new Vector3(1, 0, 0),
-            ammoMaterialId: DfMaterialManifest.MatSteel,
+            ammoMaterialId: (ushort)MaterialId.MetalSteel,
             ammoMassKg: 12.0f,
             requiredWindupTicks: 10
         );

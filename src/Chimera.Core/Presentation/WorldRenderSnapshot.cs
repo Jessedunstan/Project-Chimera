@@ -112,6 +112,14 @@ public readonly record struct ColonistRenderState(
     byte TransportAssistMode,
     bool IsCarrying);
 
+public readonly record struct SiegeProjectileRenderState(
+    uint ProjectileId,
+    byte EngineType,
+    ushort MaterialId,
+    Vector3 Position,
+    Vector3 Velocity,
+    bool IsActive);
+
 /// <summary>
 /// Immutable state snapshot passed from the pure C# simulation worker to the Godot presentation thread
 /// via <see cref="DoubleBufferedSnapshot{TSnapshot}"/>.
@@ -132,6 +140,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<DfCaveInEvent> CaveInEvents { get; }
     public IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState> SkyCreatures { get; }
     public IReadOnlyList<ColonistRenderState> Colonists { get; }
+    public IReadOnlyList<SiegeProjectileRenderState> SiegeProjectiles { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -145,7 +154,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<DfCaveInEvent>? caveInEvents = null,
         FluidSubmersionState heroSubmersionState = default,
         IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState>? skyCreatures = null,
-        IReadOnlyList<ColonistRenderState>? colonists = null)
+        IReadOnlyList<ColonistRenderState>? colonists = null,
+        IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -159,5 +169,6 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         CaveInEvents = caveInEvents ?? System.Array.Empty<DfCaveInEvent>();
         SkyCreatures = skyCreatures ?? System.Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
         Colonists = colonists ?? System.Array.Empty<ColonistRenderState>();
+        SiegeProjectiles = siegeProjectiles ?? System.Array.Empty<SiegeProjectileRenderState>();
     }
 }

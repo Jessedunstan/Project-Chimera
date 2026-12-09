@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
   "lastPulse": "2026-12-08T20:26:40Z",
-  "stage": "P1_B_BREWING_AND_ARTIFACT_WORKSHOPS_LIVE",
+  "stage": "P1_C_DRAWBRIDGES_AND_SIEGE_BALLISTICS_LIVE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -49,10 +49,11 @@
     "Wave_2_PresentationClosure_99_0_0_And_Cartographer4xOptimization",
     "Phase_15_3_DeepCavernBioluminescentFloraAndIsotropicMicroVoxelAudit",
     "P1_A_DfBeastGenerator_ForgottenBeastsAndTitans",
-    "P1_B_DfBrewing_And_ArtifactWorkshops"
+    "P1_B_DfBrewing_And_ArtifactWorkshops",
+    "P1_C_DfBridge_And_SiegeBallistics"
   ],
-  "nextMilestone": "P1_C_DfBridge_And_SiegeBallistics",
-  "testsPassing": 1213,
+  "nextMilestone": "P1_D_DfTradeAndDiplomacy_CaravansAndTreaties",
+  "testsPassing": 1216,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0

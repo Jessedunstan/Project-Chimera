@@ -1,11 +1,12 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Macro.Engineering;
 
 /// <summary>
 /// Unmanaged mutable state of an engineered bridge structure.
-/// Models physical dimensions, state machine transitions, and atom smasher impact physics.
+/// Models physical dimensions, authoritative MaterialId, hinge edge, state machine transitions, and atom smasher impact physics.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct DfBridgeComponent
@@ -13,6 +14,8 @@ public struct DfBridgeComponent
     public uint BridgeId;
     public DfBridgeType Type;
     public DfBridgeState State;
+    public MaterialId Material;
+    public byte HingeEdge; // 0=-Z, 1=+Z, 2=-X, 3=+X
     public Vector3 Origin;
     public int WidthX;
     public int LengthZ;
@@ -26,11 +29,15 @@ public struct DfBridgeComponent
         Vector3 origin,
         int widthX,
         int lengthZ,
-        uint transitionTicks = 40)
+        uint transitionTicks = 40,
+        MaterialId material = MaterialId.WoodOak,
+        byte hingeEdge = 0)
     {
         BridgeId = bridgeId;
         Type = type;
         State = DfBridgeState.Lowered;
+        Material = material;
+        HingeEdge = hingeEdge;
         Origin = origin;
         WidthX = widthX;
         LengthZ = lengthZ;

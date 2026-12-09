@@ -17,6 +17,7 @@ using Chimera.Core.Macro.Brewing;
 using Chimera.Core.Macro.Crafting;
 using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.Economy;
+using Chimera.Core.Macro.Engineering;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Granular;
@@ -28,6 +29,7 @@ using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Macro.Structural;
 using Chimera.Core.Macro.Interiors;
+using Chimera.Core.Macro.Siege;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Macro.Syndromes;
 using Chimera.Core.Macro.Thermodynamics;
@@ -225,6 +227,16 @@ public partial class MainWorld : Node3D
     private readonly DfStrangeMoodState[] _strangeMoods = new DfStrangeMoodState[2];
     private readonly DfArtifactRecord[] _craftedArtifacts = new DfArtifactRecord[8];
     private int _craftedArtifactCount;
+    private DfBridgeComponent _shelterDrawbridge;
+    private bool _drawbridgeSignalActive;
+    private DfPressurePlate _bridgePressurePlate;
+    private DfSiegeEngineState _catapultEngine;
+    private DfSiegeEngineState _ballistaEngine;
+    private readonly DfSiegeProjectile[] _siegeProjectiles = new DfSiegeProjectile[8];
+    private readonly SiegeProjectileRenderState[][] _siegeSnapshotBuffers = new[] { new SiegeProjectileRenderState[8], new SiegeProjectileRenderState[8] };
+    private int _siegeSnapshotBufIdx;
+    private uint _nextSiegeProjectileId = 1;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingBridgeSiegeCommands = new();
     private SporeEmitterNode[] _sporeEmitters = new SporeEmitterNode[16];
     private int _activeSporeEmitterCount;
     private OmniLight3D? _sporeBioluminescentLight;
@@ -585,6 +597,8 @@ public partial class MainWorld : Node3D
             "crossbow" or "ballistics" or "range" or "30" => new Vector3(sx, sy + 1.2f, sz - 5.0f),
             "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
             "hoist" or "winch" or "cable" or "33" or "shaft" => GroundedAnchor(30.0f, -28.0f),
+            "bridge" or "drawbridge" or "atomsmasher" => GroundedAnchor(10.0f, -10.0f),
+            "siege" or "catapult" or "ballista" => GroundedAnchor(16.0f, -14.0f),
             "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
             "interior" or "cantilever" or "grammar" or "room" => GroundedAnchor(26.0f, 24.0f),
             "kinematics" or "ik" or "spine" or "vertebral" or "25" => GroundedAnchor(42.0f, -6.0f),
@@ -1369,6 +1383,7 @@ public partial class MainWorld : Node3D
         // Phase 10 Pillar II & III: Multi-Biome Cavern Gaussian Tensor & 256-Colonist DF Logistics Engine (Wave 2 Recipe 8 3D Snapshot)
         _cavernBiomeTensor = new CavernBiomeTensorEngine(_config.Seed);
         InitializeCavernForgottenBeasts();
+        InitializeBridgeAndSiegeEmplacements();
         _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256);
         _colonistLogistics.ReanchorSettlement(new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z));
         _colonistLogisticsPresenter = new ColonistLogisticsPresenter { Name = "ColonistLogisticsPresenter" };
@@ -5072,6 +5087,10 @@ public partial class MainWorld : Node3D
                 var colBuf = _colonistSnapshotBuffers[_colonistSnapshotBufIdx];
                 _colonistLogistics?.ProjectRenderStates(colBuf, _stratigraphy);
 
+                _siegeSnapshotBufIdx ^= 1;
+                var siegeBuf = _siegeSnapshotBuffers[_siegeSnapshotBufIdx];
+                CopySiegeProjectilesToSnapshot(siegeBuf);
+
                 // Publish snapshot atomically
                 var updated = new WorldRenderSnapshot(
                     microTickIndex: microTick,
@@ -5083,7 +5102,8 @@ public partial class MainWorld : Node3D
                     caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
                     heroSubmersionState: _heroSubmersion,
                     skyCreatures: skyBuf,
-                    colonists: colBuf);
+                    colonists: colBuf,
+                    siegeProjectiles: siegeBuf);
 
                 _snapshotBuffer.Publish(updated);
             }
@@ -5142,8 +5162,8 @@ public partial class MainWorld : Node3D
         StructuralTimberFramingEngine.EvaluateJointStress(ref _kneeBraceJoint, 2400.0f, hasDiagonalKneeBrace: true);
         StructuralTimberFramingEngine.EvaluateJointStress(ref _keystoneArchJoint, 7200.0f, hasDiagonalKneeBrace: false, archRiseMeters: 1.2f);
 
-        // Step Dwarven Runic Mechanical Networks & Perimeter Defense Traps (Anti-Redstone Law)
-        float actorWeightOnPlate = _creatureAgents.Length > 4 && SVector3.Distance(_creatureAgents[4].Position, _entrancePressurePlate.Position) < 1.5f ? _creatureAgents[4].BaseMassKg : 70.0f;
+        // Step Dwarven Runic Mechanical Networks & Perimeter Defense Traps (real entity mass, zero 70kg fallback)
+        float actorWeightOnPlate = EvaluateEntityMassOnPoint(_entrancePressurePlate.Position, 1.5f);
         RunicMechanicalNetworkEngine.EvaluatePressurePlate(ref _entrancePressurePlate, actorWeightOnPlate);
         if (_entrancePressurePlate.IsTripped)
         {
@@ -5193,6 +5213,7 @@ public partial class MainWorld : Node3D
 
         StepForgottenBeastsAndHeroSyndromes(microTick, heroPos);
         StepBrewingAndArtifactWorkshops(microTick);
+        StepBridgeAndSiegeEngines(microTick, heroPos);
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
@@ -6676,6 +6697,7 @@ public partial class MainWorld : Node3D
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
                 $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
+                $"Drawbridge: {_shelterDrawbridge.State} (AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
@@ -11276,6 +11298,17 @@ public partial class MainWorld : Node3D
                 HandleMoodCommand(parts);
                 break;
 
+            case "/bridge":
+            case "/drawbridge":
+                HandleBridgeCommand(parts);
+                break;
+
+            case "/siege":
+            case "/catapult":
+            case "/ballista":
+                HandleSiegeCommand(parts);
+                break;
+
             case "/chasm":
             case "/karst":
                 if (_voxelWorld != null)
@@ -13109,5 +13142,177 @@ public partial class MainWorld : Node3D
         ref readonly var m = ref _strangeMoods[0];
         _commandChat?.AddLogMessage($"[color=#ce93d8]Strange Mood:[/color] {m.MoodType} | Demands: {m.DemandsSatisfied}/{m.DemandsRequired} | Completed: {m.IsCompleted} | Artifacts Forged: {_craftedArtifactCount}");
         _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /mood <trigger|fulfill|status>[/color]");
+    }
+
+    private void InitializeBridgeAndSiegeEmplacements()
+    {
+        int bx = (int)MathF.Floor(_shelterCenterPos.X) + 10;
+        int bz = (int)MathF.Floor(_shelterCenterPos.Z) - 10;
+        int by = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(bx, bz) : (int)MathF.Floor(_shelterCenterPos.Y);
+
+        _shelterDrawbridge = new DfBridgeComponent(
+            bridgeId: 1,
+            type: DfBridgeType.Raising,
+            origin: new SVector3(bx, by, bz),
+            widthX: 3,
+            lengthZ: 4,
+            transitionTicks: 30,
+            material: MaterialId.MetalIron,
+            hingeEdge: 0);
+
+        _bridgePressurePlate = new DfPressurePlate(1, new SVector3(bx - 1, by, bz), DfPressurePlateTriggerType.CreatureWeight, thresholdValue: 40.0f, linkedTargetId: 1);
+
+        int sx = (int)MathF.Floor(_shelterCenterPos.X) + 16;
+        int sz = (int)MathF.Floor(_shelterCenterPos.Z) - 14;
+        int sy = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(sx, sz) : (int)MathF.Floor(_shelterCenterPos.Y);
+
+        _catapultEngine = new DfSiegeEngineState(1, DfSiegeEngineType.Catapult, new SVector3(sx, sy + 1, sz), new SVector3(1f, 0f, 0.3f), (ushort)MaterialId.RockGranite, 45.0f, requiredWindupTicks: 60);
+        _ballistaEngine = new DfSiegeEngineState(2, DfSiegeEngineType.Ballista, new SVector3(sx, sy + 1, sz + 4), new SVector3(1f, 0f, 0f), (ushort)MaterialId.MetalSteel, 12.0f, requiredWindupTicks: 40);
+
+        if (_voxelWorld != null)
+        {
+            // Carve real 3m-deep defensive chasm beneath drawbridge and materialize bridge span
+            for (int dx = 0; dx < _shelterDrawbridge.WidthX; dx++)
+            {
+                for (int dz = 0; dz < _shelterDrawbridge.LengthZ; dz++)
+                {
+                    for (int dy = -3; dy <= -1; dy++)
+                        _voxelWorld.SetVoxel(bx + dx, by + dy, bz + dz, Chimera.Core.Voxels.Voxel.Air);
+                    _voxelWorld.SetVoxel(bx + dx, by, bz + dz, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.MetalIron));
+                }
+            }
+            // Build real physical architectural emplacements for Catapult & Ballista
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    _voxelWorld.SetVoxel(sx + dx, sy, sz + dz, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.WoodOak));
+                    _voxelWorld.SetVoxel(sx + dx, sy, sz + 4 + dz, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.WoodPine));
+                }
+            _voxelWorld.SetVoxel(sx, sy + 1, sz, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.MetalIron));
+            _voxelWorld.SetVoxel(sx, sy + 1, sz + 4, Chimera.Core.Voxels.Voxel.CreateArchitectural(MaterialId.MetalSteel));
+            _needsRemesh = true;
+        }
+    }
+
+    private float EvaluateEntityMassOnPoint(SVector3 point, float radiusM)
+    {
+        float rSq = radiusM * radiusM;
+        float totalKg = 0f;
+        if ((_heroKinematicBody.Position - point).LengthSquared() <= rSq)
+            totalKg += 75.0f;
+        for (int i = 0; i < _creatureAgents.Length; i++)
+        {
+            if (_creatureAgents[i].IsAlive && (_creatureAgents[i].Position - point).LengthSquared() <= rSq)
+                totalKg += _creatureAgents[i].BaseMassKg;
+        }
+        for (int i = 0; i < _activeBeastCount; i++)
+        {
+            if (_forgottenBeasts[i].IsAlive == 1 && (_forgottenBeasts[i].Position - point).LengthSquared() <= rSq)
+                totalKg += _forgottenBeasts[i].Descriptor.MassKg;
+        }
+        return totalKg;
+    }
+
+    private void StepBridgeAndSiegeEngines(ulong microTick, SVector3 heroPos)
+    {
+        while (_pendingBridgeSiegeCommands.TryDequeue(out string? cmd))
+        {
+            if (cmd == "bridge:raise") _drawbridgeSignalActive = true;
+            else if (cmd == "bridge:lower") _drawbridgeSignalActive = false;
+            else if (cmd == "bridge:toggle") _drawbridgeSignalActive = !_drawbridgeSignalActive;
+            else if (cmd == "siege:catapult")
+            {
+                _catapultEngine.IsLoaded = true;
+                _catapultEngine.IsPrimed = true;
+                if (DfSiegeBallisticsEngine.Fire(ref _catapultEngine, out var proj, _nextSiegeProjectileId++, 0.65f))
+                    InsertSiegeProjectile(proj);
+            }
+            else if (cmd == "siege:ballista")
+            {
+                _ballistaEngine.IsLoaded = true;
+                _ballistaEngine.IsPrimed = true;
+                if (DfSiegeBallisticsEngine.Fire(ref _ballistaEngine, out var proj, _nextSiegeProjectileId++, 0.70f))
+                    InsertSiegeProjectile(proj);
+            }
+        }
+
+        if (_voxelWorld != null)
+        {
+            float plateMass = EvaluateEntityMassOnPoint(_bridgePressurePlate.Position, 1.5f);
+            bool plateTripped = DfBridgeEngine.EvaluatePlate(ref _bridgePressurePlate, plateMass);
+            bool effectiveSignal = _drawbridgeSignalActive || plateTripped;
+
+            if (DfBridgeEngine.StepBridgeWorld(ref _shelterDrawbridge, _voxelWorld, effectiveSignal, 0.5f, _forgottenBeasts.AsSpan(0, _activeBeastCount), _creatureAgents))
+            {
+                _needsRemesh = true;
+            }
+
+            DfSiegeBallisticsEngine.Windup(ref _catapultEngine);
+            DfSiegeBallisticsEngine.Windup(ref _ballistaEngine);
+            DfSiegeBallisticsEngine.StepWorld(_siegeProjectiles, _voxelWorld, _forgottenBeasts.AsSpan(0, _activeBeastCount), out int impacts, out int beastHits);
+            if (impacts > 0)
+            {
+                _needsRemesh = true;
+                _lastMiningFeedback = $"SIEGE IMPACT! {impacts} terrain crater(s), {beastHits} beast hit(s)!";
+            }
+        }
+    }
+
+    private void InsertSiegeProjectile(in DfSiegeProjectile proj)
+    {
+        for (int i = 0; i < _siegeProjectiles.Length; i++)
+        {
+            if (!_siegeProjectiles[i].IsActive)
+            {
+                _siegeProjectiles[i] = proj;
+                return;
+            }
+        }
+        _siegeProjectiles[0] = proj;
+    }
+
+    private void CopySiegeProjectilesToSnapshot(SiegeProjectileRenderState[] dst)
+    {
+        for (int i = 0; i < dst.Length; i++)
+        {
+            ref readonly var p = ref _siegeProjectiles[i];
+            dst[i] = new SiegeProjectileRenderState(p.ProjectileId, (byte)p.Type, p.MaterialId, p.Position, p.Velocity, p.IsActive);
+        }
+    }
+
+    private void HandleBridgeCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "toggle";
+        if (sub == "tp")
+        {
+            TeleportHero(new Vector3(_shelterDrawbridge.Origin.X - 2.0f, _shelterDrawbridge.Origin.Y + 1.5f, _shelterDrawbridge.Origin.Z + 1.5f));
+            _commandChat?.AddLogMessage($"[color=#90caf9]🌉 /bridge tp:[/color] Teleported to Drawbridge ({_shelterDrawbridge.State}).");
+            return;
+        }
+        if (sub is "raise" or "lower" or "toggle")
+        {
+            _pendingBridgeSiegeCommands.Enqueue($"bridge:{sub}");
+            _commandChat?.AddLogMessage($"[color=#ffd54f]🌉 /bridge {sub}:[/color] Queued drawbridge actuation on 60Hz worker.");
+            return;
+        }
+        _commandChat?.AddLogMessage($"[color=#90caf9]Bridge State:[/color] {_shelterDrawbridge.State} | AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted} | Usage: /bridge <raise|lower|toggle|tp>");
+    }
+
+    private void HandleSiegeCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "catapult";
+        if (sub == "tp")
+        {
+            TeleportHero(new Vector3(_catapultEngine.Position.X - 3.0f, _catapultEngine.Position.Y + 1.5f, _catapultEngine.Position.Z + 2.0f));
+            _commandChat?.AddLogMessage("[color=#ffab40]🎯 /siege tp:[/color] Teleported to Catapult & Ballista battery.");
+            return;
+        }
+        if (sub is "catapult" or "ballista")
+        {
+            _pendingBridgeSiegeCommands.Enqueue($"siege:{sub}");
+            _commandChat?.AddLogMessage($"[color=#ffab40]🎯 /siege {sub}:[/color] Fired {sub} projectile on 60Hz ballistics worker!");
+            return;
+        }
+        _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /siege <catapult|ballista|tp>[/color]");
     }
 }

@@ -43,12 +43,22 @@ public struct DfSiegeProjectile
         PenetratedTargetsCount = 0;
     }
 
+    public static Materials.MaterialId ResolveAuthoritativeMaterialId(ushort rawId)
+    {
+        if (rawId == DfMaterialManifest.MatGranite) return Materials.MaterialId.RockGranite;
+        if (rawId == DfMaterialManifest.MatSteel) return Materials.MaterialId.MetalSteel;
+        if (rawId == DfMaterialManifest.MatIron) return Materials.MaterialId.MetalIron;
+        var cast = (Materials.MaterialId)rawId;
+        return MaterialRegistry.TryGetProperties(cast, out _) ? cast : Materials.MaterialId.RockGranite;
+    }
+
     /// <summary>
     /// Converts this ballistic siege projectile into continuous <see cref="StrikerGeometry"/>
     /// for unified shear stress excavation and anatomical striking.
     /// </summary>
     public readonly StrikerGeometry ToStrikerGeometry()
     {
+        var authMat = ResolveAuthoritativeMaterialId(MaterialId);
         return Type switch
         {
             DfSiegeEngineType.Catapult => StrikerGeometry.CreateCatapultBoulder(
@@ -56,13 +66,13 @@ public struct DfSiegeProjectile
                 velocityMs: Speed,
                 contactAreaMm2: 1500.0f,
                 sharpnessRatio: 0.02f,
-                stoneMaterial: (Materials.MaterialId)MaterialId),
+                stoneMaterial: authMat),
             _ => StrikerGeometry.CreateBallistaBolt(
                 massKg: MassKg,
                 velocityMs: Speed,
                 tipAreaMm2: 15.0f,
                 sharpnessRatio: 1.15f,
-                tipMaterial: (Materials.MaterialId)MaterialId)
+                tipMaterial: authMat)
         };
     }
 }
