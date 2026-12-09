@@ -6906,6 +6906,7 @@ public partial class MainWorld : Node3D
             _designationOverlayDirty = false;
             _designationOverlay?.Redraw();
         }
+        ApplyPendingHeroLimbLoss();
         UpdateBuildingMode();
 
         _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
@@ -13469,14 +13470,20 @@ public partial class MainWorld : Node3D
         {
             ref var beast = ref _forgottenBeasts[i];
             DfBeastSimulationEngine.StepMicroTick(ref beast, _voxelWorld, in heroPos, 1.0f / 60.0f, microTick, out var atk);
+            if (i == 0) ServiceCommandedBeastStrikes(in beast, in heroPos, microTick);
             if (atk.Triggered == 1)
             {
-                _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
+                // A contact attack is an anatomical strike on one body part. A breath attack keeps the area damage.
+                bool struck = TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, microTick);
+                if (!struck)
+                {
+                    _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
+                }
                 if (atk.SyndromeId != 0 && DfSyndromeDefinition.TryGetById(atk.SyndromeId, out var synDef))
                 {
                     InoculateHeroSyndrome(in synDef, microTick);
                 }
-                if (microTick - _lastBeastFeedbackTick > 120UL)
+                if (!struck && microTick - _lastBeastFeedbackTick > 120UL)
                 {
                     _lastBeastFeedbackTick = microTick;
                     _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId}: {atk.AttackVector} (Syndrome #{atk.SyndromeId}) | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
@@ -13514,6 +13521,11 @@ public partial class MainWorld : Node3D
 
     private void HandleBeastCommand(string[] parts)
     {
+        if (parts.Length >= 2 && parts[1].Equals("strike", StringComparison.OrdinalIgnoreCase))
+        {
+            HandleBeastStrikeCommand(parts);
+            return;
+        }
         if (parts.Length >= 3 && parts[1].Equals("tp", StringComparison.OrdinalIgnoreCase))
         {
             if (int.TryParse(parts[2], out int idx) && idx >= 0 && idx < _activeBeastCount)
