@@ -209,6 +209,34 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyTrophicBiomassDensity, SliderCategory.Ecology, "TrophicBiomassDensity", "biomass units", 0.0f, 10000.0f, 100.0f));
         Register(new SliderDefinition(SliderId.EcologyLineageTier, SliderCategory.Ecology, "LineageTier", "tier index [0..5]", 0.0f, 5.0f, 0.0f));
 
+        // Elven Race Sliders (600 block). These ranges and defaults are the only place where elven trait numbers live.
+        Register(new SliderDefinition(SliderId.ElvenStature, SliderCategory.Biology, "ElvenStature", "m", 1.4f, 2.4f, 1.88f));
+        Register(new SliderDefinition(SliderId.ElvenBodyMassIndex, SliderCategory.Biology, "ElvenBodyMassIndex", "kg/m^2", 12.0f, 26.0f, 16.41f, SliderCurveType.AllometricPower));
+        Register(new SliderDefinition(SliderId.ElvenLegLengthRatio, SliderCategory.Biology, "ElvenLegLengthRatio", "fraction of stature", 0.42f, 0.62f, 0.53f));
+        Register(new SliderDefinition(SliderId.ElvenStrideFroude, SliderCategory.Biology, "ElvenStrideFroude", "Froude number", 0.10f, 0.50f, 0.25f));
+        Register(new SliderDefinition(SliderId.ElvenGripStrength, SliderCategory.Biology, "ElvenGripStrength", "N", 200.0f, 2000.0f, 1100.0f));
+        Register(new SliderDefinition(SliderId.ElvenLifespanYears, SliderCategory.Biology, "ElvenLifespanYears", "years", 100.0f, 3000.0f, 750.0f));
+        Register(new SliderDefinition(SliderId.ElvenCanopyAffinity, SliderCategory.Social, "ElvenCanopyAffinity", "normalized [0..1]", 0.0f, 1.0f, 0.8f));
+        Register(new SliderDefinition(SliderId.ElvenSkyNeed, SliderCategory.Social, "ElvenSkyNeed", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.ElvenNatureSanctity, SliderCategory.Social, "ElvenNatureSanctity", "normalized [-1..1]", -1.0f, 1.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.ElvenSongShapingPower, SliderCategory.Ecology, "ElvenSongShapingPower", "voxels/s per singer", 0.0f, 5.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.ElvenBridgeSpanLimit, SliderCategory.Ecology, "ElvenBridgeSpanLimit", "m", 8.0f, 96.0f, 44.0f));
+        Register(new SliderDefinition(SliderId.ElvenDwellingSpacing, SliderCategory.Ecology, "ElvenDwellingSpacing", "m", 3.0f, 24.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.ElvenForageRange, SliderCategory.Ecology, "ElvenForageRange", "m", 8.0f, 128.0f, 48.0f));
+        Register(new SliderDefinition(SliderId.ElvenVigilance, SliderCategory.Social, "ElvenVigilance", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.ElvenGriefSensitivity, SliderCategory.Social, "ElvenGriefSensitivity", "grief per unit tree health", 0.0f, 500.0f, 50.0f));
+        Register(new SliderDefinition(SliderId.ElvenTraitVariation, SliderCategory.Biology, "ElvenTraitVariation", "std dev fraction", 0.0f, 0.3f, 0.06f));
+        Register(new SliderDefinition(SliderId.ElvenSettlementPopulation, SliderCategory.Social, "ElvenSettlementPopulation", "elves", 1.0f, 64.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.ElvenNeedCycleSeconds, SliderCategory.Biology, "ElvenNeedCycleSeconds", "s", 30.0f, 7200.0f, 300.0f));
+        Register(new SliderDefinition(SliderId.ElvenNeedRecoveryRatio, SliderCategory.Biology, "ElvenNeedRecoveryRatio", "ratio", 1.5f, 20.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.ElvenTalanWidth, SliderCategory.Ecology, "ElvenTalanWidth", "m", 2.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.ElvenBridgeSagRatio, SliderCategory.Ecology, "ElvenBridgeSagRatio", "fraction of span", 0.0f, 0.25f, 0.08f));
+        Register(new SliderDefinition(SliderId.ElvenLanternsPerTalan, SliderCategory.Ecology, "ElvenLanternsPerTalan", "count", 0.0f, 8.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.ElvenLanternGlow, SliderCategory.Ecology, "ElvenLanternGlow", "normalized [0..1]", 0.0f, 1.0f, 0.8f));
+        Register(new SliderDefinition(SliderId.ElvenRitualAnthropophagy, SliderCategory.Social, "ElvenRitualAnthropophagy", "normalized [-1..1]", -1.0f, 1.0f, 0.85f));
+        Register(new SliderDefinition(SliderId.ElvenMercantileHonesty, SliderCategory.Social, "ElvenMercantileHonesty", "normalized [-1..1]", -1.0f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.ElvenSlaveryTolerance, SliderCategory.Social, "ElvenSlaveryTolerance", "normalized [-1..1]", -1.0f, 1.0f, -1.0f));
+
         // Surface Climate Sliders (frost index, snow line, alpine grass)
         Register(new SliderDefinition(SliderId.ClimateSeaLevelMeanTemperature, SliderCategory.Thermodynamics, "ClimateSeaLevelMeanTemperature", "K", 233.15f, 323.15f, 288.15f));
         Register(new SliderDefinition(SliderId.ClimateTemperatureAmplitude, SliderCategory.Thermodynamics, "ClimateTemperatureAmplitude", "K per climate unit", 0.0f, 40.0f, 14.0f));

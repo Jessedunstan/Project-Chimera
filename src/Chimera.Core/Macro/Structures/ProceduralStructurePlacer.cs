@@ -2,6 +2,7 @@ using System;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Macro.Settlements;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Structures;
@@ -15,8 +16,6 @@ namespace Chimera.Core.Macro.Structures;
 /// </summary>
 public static class ProceduralStructurePlacer
 {
-    private const ulong StructureSeedOffset = 0x5752554354555245UL; // "STRUCTURE"
-
     /// <summary>
     /// Evaluates whether a structure spawns in the given chunk and generates its discrete voxels.
     /// Returns the generated structure type (or StructureType.None).
@@ -31,24 +30,13 @@ public static class ProceduralStructurePlacer
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(stratigraphy);
 
-        // Grid-based Poisson candidate cell (1 structure candidate every 3x3 chunks = 48x48 meters)
-        int cellX = Math.DivRem(chunkX, 3, out int modX);
-        int cellZ = Math.DivRem(chunkZ, 3, out int modZ);
-
-        if (modX != 0 || modZ != 0)
+        // Grid-based Poisson candidate cell (1 structure candidate every 3x3 chunks = 48x48 meters).
+        // GiantRedwoodLocator owns the seeded decision so the pure redwood query and this generator cannot diverge.
+        if (!GiantRedwoodLocator.TryGetStructureCandidate(worldSeed, chunkX, chunkZ, out float roll, out int originX, out int originZ))
         {
             return StructureType.None;
         }
 
-        ulong cellSeed = worldSeed ^ StructureSeedOffset ^ ((ulong)(uint)cellX * 73856093UL) ^ ((ulong)(uint)cellZ * 19349663UL);
-        float roll = DeterministicNoise3D.Noise2D(cellSeed, cellX * 0.1f, cellZ * 0.1f);
-        if (roll < 0.20f) // 40% probability per 3x3 region
-        {
-            return StructureType.None;
-        }
-
-        int originX = (chunkX * VoxelChunk.SizeX) + 8;
-        int originZ = (chunkZ * VoxelChunk.SizeZ) + 8;
         int surfaceY = stratigraphy.GetSurfaceElevation(originX, originZ);
 
         BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(worldSeed, originX, originZ);
@@ -56,7 +44,7 @@ public static class ProceduralStructurePlacer
         // Select structure based on environmental biome
         if (biome == BiomeId.GiantRedwoodCanopyGrove)
         {
-            int treeHeight = 70 + (int)(Math.Abs(roll) * 40.0f); // 70m to 110m tall
+            int treeHeight = GiantRedwoodLocator.GetTreeHeightForRoll(roll); // 70m to 110m tall
             GenerateGiantRedwoodTree(world, originX, surfaceY, originZ, treeHeight);
             return StructureType.MountainGiantRedwoodTree;
         }
@@ -126,9 +114,6 @@ public static class ProceduralStructurePlacer
     /// </summary>
     public static void GenerateGiantRedwoodTree(VoxelWorld world, int originX, int surfaceY, int originZ, int height)
     {
-        int trunkRadius = 4;
-        int innerRadius = 2;
-
         // 1. Root buttresses (4 primary diagonal flares)
         for (int r = 0; r <= 8; r++)
         {
@@ -145,9 +130,9 @@ public static class ProceduralStructurePlacer
         // 2. Hollow Trunk and internal spiral climbing vines
         for (int y = surfaceY; y < surfaceY + height; y++)
         {
-            float taper = 1.0f - ((float)(y - surfaceY) / height * 0.35f);
-            int currentR = Math.Max(2, (int)(trunkRadius * taper));
-            int currentInnerR = Math.Max(1, (int)(innerRadius * taper));
+            int relY = y - surfaceY;
+            int currentR = GiantRedwoodLocator.GetTrunkOuterRadius(relY, height);
+            int currentInnerR = GiantRedwoodLocator.GetTrunkInnerRadius(relY, height);
 
             for (int dz = -currentR; dz <= currentR; dz++)
             {
@@ -178,10 +163,9 @@ public static class ProceduralStructurePlacer
             }
 
             // 3. Multi-tier Canopy Branches at 50%, 70%, 90% and 100% height
-            int relY = y - surfaceY;
-            if (relY == (int)(height * 0.5f) || relY == (int)(height * 0.7f) || relY == (int)(height * 0.9f) || relY == height - 1)
+            if (GiantRedwoodLocator.IsCanopyTierRelY(relY, height))
             {
-                int branchSpan = (int)(10.0f * (1.0f - ((float)relY / height * 0.4f)));
+                int branchSpan = GiantRedwoodLocator.GetCanopyBranchSpan(relY, height);
                 GenerateCanopyTier(world, originX, y, originZ, branchSpan);
             }
         }
@@ -200,14 +184,14 @@ public static class ProceduralStructurePlacer
             // Leaf clusters along and at tips of branch arms
             if (b >= branchSpan / 2)
             {
-                GenerateLeafCluster(world, cx + b, cy + 1, cz, radius: 3);
-                GenerateLeafCluster(world, cx - b, cy + 1, cz, radius: 3);
-                GenerateLeafCluster(world, cx, cy + 1, cz + b, radius: 3);
-                GenerateLeafCluster(world, cx, cy + 1, cz - b, radius: 3);
+                GenerateLeafCluster(world, cx + b, cy + GiantRedwoodLocator.ArmLeafClusterRise, cz, radius: GiantRedwoodLocator.ArmLeafClusterRadius);
+                GenerateLeafCluster(world, cx - b, cy + GiantRedwoodLocator.ArmLeafClusterRise, cz, radius: GiantRedwoodLocator.ArmLeafClusterRadius);
+                GenerateLeafCluster(world, cx, cy + GiantRedwoodLocator.ArmLeafClusterRise, cz + b, radius: GiantRedwoodLocator.ArmLeafClusterRadius);
+                GenerateLeafCluster(world, cx, cy + GiantRedwoodLocator.ArmLeafClusterRise, cz - b, radius: GiantRedwoodLocator.ArmLeafClusterRadius);
             }
         }
         // Top cap foliage
-        GenerateLeafCluster(world, cx, cy + 2, cz, radius: 4);
+        GenerateLeafCluster(world, cx, cy + GiantRedwoodLocator.CrownLeafClusterRise, cz, radius: GiantRedwoodLocator.CrownLeafClusterRadius);
     }
 
     private static void GenerateLeafCluster(VoxelWorld world, int cx, int cy, int cz, int radius)
