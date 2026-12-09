@@ -16,9 +16,10 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_linear_mipmap;
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
 
 // --- Water Parameters ---
-uniform vec4 water_deep_color : source_color = vec4(0.08, 0.28, 0.58, 0.88);
-uniform vec4 water_shallow_color : source_color = vec4(0.25, 0.65, 0.85, 0.55);
-uniform float depth_absorption_distance : hint_range(0.5, 20.0) = 4.0;
+uniform vec4 water_deep_color : source_color = vec4(0.04, 0.22, 0.36, 0.94);
+uniform vec4 water_shallow_color : source_color = vec4(0.10, 0.42, 0.58, 0.72);
+uniform vec4 sky_reflection_color : source_color = vec4(0.36, 0.55, 0.84, 1.0);
+uniform float depth_absorption_distance : hint_range(0.5, 20.0) = 2.6;
 uniform float refraction_strength : hint_range(0.0, 0.1) = 0.025;
 uniform float wave_speed : hint_range(0.1, 5.0) = 1.2;
 uniform float wave_amplitude : hint_range(0.005, 0.15) = 0.035;
@@ -165,6 +166,13 @@ void fragment() {
         vec2 d2 = vec2(sin(flow_uv2.x * 6.0 - flow_uv2.y * 3.0), cos(flow_uv2.y * 6.0 + flow_uv2.x * 2.5));
         vec2 flow_distortion = (d1 + d2) * 0.5;
 
+        // Wind-driven capillary ripples: two fine wave trains along the flow directions (fade with distance)
+        float ripple_fade = 1.0 - smoothstep(30.0, 140.0, length(v_world_position - CAMERA_POSITION_WORLD));
+        vec2 cap1 = v_world_position.xz * 2.6 + flow_dir1 * (t * wave_speed * 3.2);
+        vec2 cap2 = v_world_position.xz * 3.7 + flow_dir2 * (t * wave_speed * 2.7);
+        vec2 capillary = vec2(cos(cap1.x + cap1.y * 0.6) + sin(cap2.x * 1.3 - cap2.y), sin(cap1.y + cap1.x * 0.4) + cos(cap2.y * 1.1 + cap2.x)) * 0.5;
+        flow_distortion += capillary * 0.45 * ripple_fade;
+
         // Perturb normal on upward water faces
         vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * 0.2);
         NORMAL = mix(v_normal, perturbed_normal, clamp(v_normal.y, 0.0, 1.0));
@@ -208,10 +216,11 @@ void fragment() {
         // Soft shore fade: smoothly fade alpha near shallow wall intersections
         float shore_softness = smoothstep(0.0, 0.15, water_depth);
 
-        ALBEDO = absorbed_screen;
-        ROUGHNESS = 0.04;
+        // Fresnel sky reflection: at a low view angle the lake takes the colour of the sky
+        ALBEDO = mix(absorbed_screen, sky_reflection_color.rgb, clamp(fresnel * 0.6, 0.0, 0.6) * clamp(v_normal.y, 0.0, 1.0));
+        ROUGHNESS = 0.10;
         METALLIC = 0.02;
-        SPECULAR = 0.85;
+        SPECULAR = 0.50;
 
         // Alpha blends from shallow transparency to deep opacity, boosted by Fresnel reflection
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);

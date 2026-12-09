@@ -18,6 +18,7 @@
 - **Step 1-2 (pushed to `main`):** Test-suite repair + `P1-J`. `dotnet test Chimera.sln`: **1,642 / 1,642 passed** (35 test assemblies; `Chimera.Tests` 1,233 / 1,233). Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Step 3 (PR, branch `feat/building-mode-1`, not merged):** Commander Building Mode part 1. Core `BlueprintConstructionSite.cs` + Godot `MainWorld.BuildingMode.cs` + Architect dock `[Blueprints]` + `/blueprint` + `--capture-building-mode-proof`. Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Step 4 (PR, branch `feat/building-mode-2`, stacked on step 3, not merged):** Building Mode part 2. Core `BlueprintBuilderCrew.cs` + `ConstructionMaterialStockpile.cs`; Godot `BuilderCrewPresenter.cs`; `/stockpile`; `--capture-builder-crew-proof`. Details: `HANDOFF_STATE.md` section 1, first entry.
+- **Step 5 (PR, branch `feat/visual-parity-p1i`, stacked on step 4, not merged):** `P1-I` visual pass 1. Core `AlpineSurfaceClimate.cs` (snow line from climate, no fixed altitude); terrain, far-terrain, water and cloud shaders; `--capture-visual-parity-proof`. Details and open items: `HANDOFF_STATE.md` section 1, first entry.
 - **Rituals skipped by owner decision:** prompt counter, 8-seat Tribunal, 12-role swarm. Code Laws were followed.
 
 ---
@@ -38,7 +39,7 @@
 ## 2. Ready Queue / Automated Execution Next Steps
 - **Automated Verification / CI:** Run `scripts/run_tests_compact.ps1`, `dotnet run --project tools/Chimera.SimRunner`, and `scripts/verify_seed_3249654f4f44954.ps1` cleanly on the current `main`.
 - **Remaining Backlog (`docs/COMMANDER_INTEGRATION_BACKLOG.md`):**
-  - `P1-I`: Visual parity / RTX GPU capture pass on TEST SEED `3249654f4f44954`.
+  - `P1-I`: Visual parity pass 1 is done (PR `feat/visual-parity-p1i`). Pass 2 is open: rock crags, foreground grass detail, cloud quality, water reflection.
   - `P1-J`: **Done (2026-12-10).** All timing test classes run in the serial `Perf` xUnit collection (`src/Chimera.Tests/PerfTestCollection.cs`).
   - **Commander Building Mode part 1: Done (PR `feat/building-mode-1`).** `[V]` -> Architect dock `[Blueprints]` -> hologram -> real voxels, built by the simulation worker.
   - **Commander Building Mode part 2: Done (PR `feat/building-mode-2`).** 7 builders carry block units from the colony stockpile and place the voxels (Survival). Creative keeps the self-assembly.

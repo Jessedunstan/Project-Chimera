@@ -90,7 +90,7 @@ float sampleCloudDensity(vec3 p, out float heightFraction) {
 
     // Map coverage [0..1] into distinct puffy cloud formations with clear sky gaps
     float cov = clamp(u_cloud_coverage, 0.25, 0.88);
-    float threshold = mix(0.42, 0.18, cov);
+    float threshold = mix(0.56, 0.30, cov); // keep equal to cloud_shadow_at() in voxel_terrain.gdshader
     float density = smoothstep(threshold, threshold + 0.14, sculpted) * verticalEnvelope * 2.2;
     return density * u_cloud_density;
 }

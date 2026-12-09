@@ -114,6 +114,7 @@ public partial class MainWorld : Node3D
     private volatile int _streamingCenterChunkY = 3;
     private volatile int _streamingCenterChunkZ;
     private volatile int _loadedChunkCount;
+    private volatile int _pendingChunkLoadCount; // chunks in the streaming queue that are not generated yet
     private float _alertBannerTimer = 0f;
 
     private void TriggerAlertBanner(string message, float durationSeconds, Color color)
@@ -1534,6 +1535,10 @@ public partial class MainWorld : Node3D
             AugmentedPawnEntityId = _creatureAgents[4].EntityId // the colonist; the builder crew has no graft showcase
         };
         AddChild(_voxelPresentation);
+        // Snow thresholds of the Core surface climate: the same values go to the near and the far terrain material.
+        var surfaceClimate = AlpineClimateSettings.Default;
+        _voxelPresentation.SetSurfaceClimate(in surfaceClimate);
+        _horizonSkirtRenderer?.SetSurfaceClimate(in surfaceClimate);
         AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });
 
         // Pre-apply initial chunk meshes so all terrain quads are attached and visible on frame 0
@@ -2196,6 +2201,15 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
+            if (arg == "--capture-visual-parity-proof")
+            {
+                _autoCaptureVisualParityProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated P1-I visual parity (lake, summit, steppe) proof capture active!");
+                break;
+            }
             if (arg == "--capture-building-mode-proof" || arg == "--capture-builder-crew-proof")
             {
                 _autoCaptureBuildingModeProof = true;
@@ -2285,8 +2299,8 @@ public partial class MainWorld : Node3D
         var sky = new Sky();
         var skyMaterial = new ProceduralSkyMaterial
         {
-            SkyTopColor = new Color(0.32f, 0.52f, 0.82f),
-            SkyHorizonColor = new Color(0.72f, 0.82f, 0.92f),
+            SkyTopColor = new Color(0.20f, 0.42f, 0.80f),
+            SkyHorizonColor = new Color(0.58f, 0.73f, 0.92f),
             GroundBottomColor = new Color(0.38f, 0.46f, 0.54f),
             GroundHorizonColor = new Color(0.68f, 0.78f, 0.88f)
         };
@@ -2297,6 +2311,10 @@ public partial class MainWorld : Node3D
         env.AmbientLightColor = new Color(0.85f, 0.90f, 0.98f);
         env.AmbientLightEnergy = 0.38f;
         env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
+        // ACES lowers the saturation of bright surfaces: restore the contrast and colour of sunlit terrain (P1-I).
+        env.AdjustmentEnabled = true;
+        env.AdjustmentContrast = 1.12f;
+        env.AdjustmentSaturation = 1.12f;
         env.SsaoEnabled = true;
 
         // Atmospheric Distance Fog (Natural Mountain Haze replacing the void without washing out terrain albedo)
@@ -2584,6 +2602,7 @@ public partial class MainWorld : Node3D
         AddChild(_beaconManager);
 
         AddChild(canvas);
+        _hudCanvas = canvas;
 
         // 9. Initial Proving Ground Engine Banner & Hotkey Guide (Law VIII & XII)
         TriggerAlertBanner($"⚔️ Project Chimera Test Bed: All 16 Subsystems Active! [F4] Scenario Navigator | [Q] Arcane Hotbar | [M] Spell Matrix | /mesher smooth", 6.0f, new Color(0.20f, 0.85f, 1.0f));
@@ -3361,7 +3380,7 @@ public partial class MainWorld : Node3D
 
         int centerChunkY = (int)MathF.Floor(shelterY / 16.0f);
         _streamer.UpdateCenter(centerChunkX, centerChunkY, centerChunkZ, minChunkY: -6, maxChunkY: 14);
-        _loadedChunkCount = _streamer.LoadedCount;
+        _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount;
 
         var meshList = new List<ChunkMeshData>();
         _voxelWorld.RemeshDirty(_mesher, meshList, _fogOfWar);
@@ -4692,6 +4711,12 @@ public partial class MainWorld : Node3D
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
+                _simWorkerThreadId = System.Environment.CurrentManagedThreadId;
+                if (_teleportPrewarmRequested)
+                {
+                    ServiceTeleportPrewarmOnWorker();
+                }
+
                 if (_isPaused)
                 {
                     continue;
@@ -4781,7 +4806,7 @@ public partial class MainWorld : Node3D
                         loadsThisTick++;
                     }
 
-                    _loadedChunkCount = _streamer.LoadedCount;
+                    _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount;
                 }
 
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
@@ -6315,7 +6340,8 @@ public partial class MainWorld : Node3D
             else
             {
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
-                _worldEnvironment.Environment.AmbientLightEnergy = 1.0f - (cavAtmo.UndergroundFactor01 * 0.45f);
+                // Surface: the sun gives the contrast, the sky fills the shadows (P1-I). Underground value is unchanged (0.55).
+                _worldEnvironment.Environment.AmbientLightEnergy = Mathf.Lerp(0.60f, 0.55f, cavAtmo.UndergroundFactor01);
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
                 if (_cloudRenderer != null) _cloudRenderer.Visible = true;
                 if (_sunLight != null)
@@ -6361,11 +6387,11 @@ public partial class MainWorld : Node3D
                 }
                 else
                 {
-                    // Hero mode: atmospheric mountain haze that preserves sky vibrant clarity
+                    // Hero mode: cool blue-violet aerial perspective. Distant ridges lose colour, not contrast (P1-I).
                     _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = new Color(0.68f, 0.78f, 0.90f);
-                    _worldEnvironment.Environment.FogDensity = 0.0016f;
-                    _worldEnvironment.Environment.FogSkyAffect = 0.20f;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.50f, 0.58f, 0.80f);
+                    _worldEnvironment.Environment.FogDensity = 0.00035f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.10f;
                 }
             }
         }
@@ -6375,15 +6401,22 @@ public partial class MainWorld : Node3D
         {
             ref var weatherCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
             var camPos = _cameraController.Camera?.GlobalPosition ?? _cameraController.HeroPosition;
-            Vector3 sunDir = _sunLight != null ? -_sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);
+            // Direction to the sun: a DirectionalLight3D shines along its -Z axis, so the sun is along +Z.
+            Vector3 sunDir = _sunLight != null ? _sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);
             Color sunCol = _sunLight != null ? _sunLight.LightColor : new Color(0.98f, 0.94f, 0.88f);
             Color ambientCol = _worldEnvironment?.Environment?.AmbientLightColor ?? new Color(0.35f, 0.42f, 0.55f);
             _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta);
 
+            // Near and far terrain get the same cloud deck (cloud shadows) and the regional grass dryness (Core climate).
+            float steppeAridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, camPos.X, camPos.Z);
+            _voxelPresentation?.SetSurfaceAtmosphere(steppeAridity, _cloudRenderer.WindOffset, _cloudRenderer.Coverage, _cloudRenderer.CloudAltitude, _cloudRenderer.CloudThickness, sunDir);
+            _horizonSkirtRenderer?.SetSurfaceAtmosphere(steppeAridity, _cloudRenderer.WindOffset, _cloudRenderer.Coverage, _cloudRenderer.CloudAltitude, _cloudRenderer.CloudThickness, sunDir);
+
             if (_sunLight != null)
             {
                 float cloudOcclusion = Mathf.Clamp(weatherCell.CloudDensity * 0.75f, 0.0f, 0.80f);
-                _sunLight.LightEnergy = Mathf.Lerp(1.4f, 0.35f, cloudOcclusion);
+                // Cloud shadows now fall on the terrain where the clouds are (terrain shaders), so the global dimming is mild.
+                _sunLight.LightEnergy = Mathf.Lerp(1.5f, 0.85f, cloudOcclusion);
             }
         }
 
@@ -7118,6 +7151,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureBuildingModeProof)
         {
             ProcessMainWorldBuildingModeProofCapture();
+        }
+
+        if (_autoCaptureVisualParityProof)
+        {
+            ProcessMainWorldVisualParityProofCapture();
         }
 
         if (_autoCaptureMicroVoxelProof)
@@ -11448,6 +11486,58 @@ public partial class MainWorld : Node3D
         // Synchronous Teleport Prewarm & Meshing (Law IV & Law XII):
         // Ensure destination chunks and cavern walls are generated, discovered, and meshed immediately
         // so the player lands in fully-rendered 3D space with zero black voids or missing walls.
+        // The streamer, the fog of war and the mesher scratch buffers belong to the simulation worker.
+        // While the worker runs, the worker does the prewarm and this thread waits for it (no shared-mesher race).
+        bool workerRuns = _simTask != null && !_simTask.IsCompleted;
+        if (workerRuns && System.Environment.CurrentManagedThreadId != _simWorkerThreadId)
+        {
+            _teleportPrewarmTarget = targetPos;
+            _teleportPrewarmDone.Reset();
+            _teleportPrewarmRequested = true;
+            if (!_teleportPrewarmDone.Wait(TeleportPrewarmWaitMs))
+            {
+                GD.PushWarning("[MainWorld] Teleport prewarm: the simulation worker did not answer in time. Chunk streaming loads the destination.");
+            }
+            return;
+        }
+
+        var teleportDirtyMeshes = new List<ChunkMeshData>();
+        PrewarmTeleportDestination(targetPos, teleportDirtyMeshes);
+        for (int i = 0; i < teleportDirtyMeshes.Count; i++)
+        {
+            if (workerRuns) _completedChunkMeshes.Enqueue(teleportDirtyMeshes[i]);
+            else _voxelPresentation.ApplyChunkMesh(teleportDirtyMeshes[i]);
+        }
+    }
+
+    private const int TeleportPrewarmWaitMs = 30_000; // UI wait bound for one worker tick plus the prewarm
+    private readonly ManualResetEventSlim _teleportPrewarmDone = new(true);
+    private volatile bool _teleportPrewarmRequested;
+    private volatile int _simWorkerThreadId;
+    private Vector3 _teleportPrewarmTarget;
+
+    /// <summary>Runs a teleport prewarm request from the main thread on the simulation worker.</summary>
+    private void ServiceTeleportPrewarmOnWorker()
+    {
+        _teleportPrewarmRequested = false;
+        try
+        {
+            var meshes = new List<ChunkMeshData>();
+            PrewarmTeleportDestination(_teleportPrewarmTarget, meshes);
+            for (int i = 0; i < meshes.Count; i++)
+            {
+                _completedChunkMeshes.Enqueue(meshes[i]);
+            }
+        }
+        finally
+        {
+            _teleportPrewarmDone.Set();
+        }
+    }
+
+    /// <summary>Generates, discovers and meshes the chunks around a teleport destination. One thread at a time.</summary>
+    private void PrewarmTeleportDestination(Vector3 targetPos, List<ChunkMeshData> teleportDirtyMeshes)
+    {
         int centerChunkX = (int)MathF.Floor(targetPos.X / 16.0f);
         int centerChunkY = (int)MathF.Floor(targetPos.Y / 16.0f);
         int centerChunkZ = (int)MathF.Floor(targetPos.Z / 16.0f);
@@ -11479,12 +11569,7 @@ public partial class MainWorld : Node3D
         _fogOfWar.SetHeroSight((int)MathF.Floor(targetPos.X), (int)MathF.Floor(targetPos.Y) + 1, (int)MathF.Floor(targetPos.Z), radius: 36);
         _fogOfWar.UpdateLineOfSight();
 
-        var teleportDirtyMeshes = new List<ChunkMeshData>();
-        int remeshedCount = _voxelWorld.RemeshDirty(_mesher, teleportDirtyMeshes, _fogOfWar);
-        for (int i = 0; i < teleportDirtyMeshes.Count; i++)
-        {
-            _voxelPresentation.ApplyChunkMesh(teleportDirtyMeshes[i]);
-        }
+        _voxelWorld.RemeshDirty(_mesher, teleportDirtyMeshes, _fogOfWar);
     }
 
     /// <summary>
@@ -12572,7 +12657,7 @@ public partial class MainWorld : Node3D
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused)
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof)
         {
             _placementPreviewBox.Visible = false;
             _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
@@ -13270,6 +13355,8 @@ public partial class MainWorld : Node3D
     private void SavePlayerSession()
     {
         if (_cameraController == null) return;
+        // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
+        if (_autoCaptureVisualParityProof) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(

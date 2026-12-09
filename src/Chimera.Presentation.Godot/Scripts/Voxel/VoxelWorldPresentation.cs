@@ -175,6 +175,20 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_camera_pos", cameraPos);
     }
 
+    /// <summary>Core surface climate thresholds for snow (set once, or after a climate slider change).</summary>
+    public void SetSurfaceClimate(in Chimera.Core.Macro.Atmosphere.AlpineClimateSettings settings)
+    {
+        EnsureMaterialLoaded();
+        SurfaceClimateShaderUniforms.ApplyClimate(_terrainMaterial, in settings);
+    }
+
+    /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
+    public void SetSurfaceAtmosphere(float steppeAridity01, global::Godot.Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, global::Godot.Vector3 sunDirection)
+    {
+        EnsureMaterialLoaded();
+        SurfaceClimateShaderUniforms.ApplyAtmosphere(_terrainMaterial, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
+    }
+
     public override void _Process(double delta)
     {
         // 1. Process queued throttled GPU mesh uploads (MaxGpuUploadsPerFrame)

@@ -29,6 +29,19 @@ public static class ContinuousBiomeBlender
         => SampleClimate(worldSeed, (float)worldX, (float)worldZ);
 
     /// <summary>
+    /// Samples only the climate temperature coordinate [-1..1]. The result is equal to
+    /// <see cref="SampleClimate(ulong, float, float)"/>.Temperature, with 3 noise samples in place of 7.
+    /// Zero heap allocations.
+    /// </summary>
+    public static float SampleTemperature(ulong worldSeed, float worldX, float worldZ)
+    {
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, (worldX + warpX) * 0.0008f, (worldZ + warpZ) * 0.0008f);
+        return Math.Clamp(temp * ClimateContrast, -1.0f, 1.0f);
+    }
+
+    /// <summary>
     /// Samples continuous 5D climate coordinates at fractional (worldX, worldZ) coordinates.
     /// Zero heap allocations.
     /// </summary>

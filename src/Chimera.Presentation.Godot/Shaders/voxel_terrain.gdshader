@@ -23,6 +23,19 @@ uniform float u_focus_radius = 12.0;
 uniform float u_focus_height = 10.0;
 uniform vec3 u_camera_pos = vec3(0.0, 0.0, 0.0);
 
+// Surface climate (Core AlpineSurfaceClimate): the frost index arrives per vertex as a negative UV2.x.
+uniform float u_frost_freeze_index : hint_range(0.0, 1.0) = 0.75; // frost index at the freezing point
+uniform float u_snow_hold_cos : hint_range(0.0, 1.0) = 0.848;     // cos of the steepest slope with full snow
+uniform float u_snow_shed_cos : hint_range(0.0, 1.0) = 0.616;     // cos of the slope where snow slides off
+uniform float u_steppe_aridity : hint_range(0.0, 1.0) = 0.35;     // regional dryness from the Core climate
+
+// Cloud shadows: the same cloud field as volumetric_clouds.gdshader, projected along the sun direction.
+uniform vec3 u_cloud_wind_offset = vec3(0.0);
+uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.4;
+uniform float u_cloud_altitude = 108.0;
+uniform float u_cloud_thickness = 38.0;
+uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+
 varying vec3 v_world_position;
 varying vec4 v_vertex_color;
 varying vec3 v_normal;
@@ -95,6 +108,49 @@ float rock_relief_height(vec3 p, vec3 tri_w) {
     // Sharp angular rock fracture fold
     float fracture = abs(grain - 0.5) * 2.0;
     return strata * 0.36 + grain * 0.42 - fracture * 0.28;
+}
+
+// --- Cloud field copy (must stay equal to volumetric_clouds.gdshader: hash3D / noise3D / fbm3D / threshold) ---
+float cloud_hash3D(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float cloud_noise3D(vec3 x) {
+    vec3 p = floor(x);
+    vec3 w = fract(x);
+    vec3 u = w * w * (3.0 - 2.0 * w);
+    return mix(
+        mix(mix(cloud_hash3D(p), cloud_hash3D(p + vec3(1.0, 0.0, 0.0)), u.x),
+            mix(cloud_hash3D(p + vec3(0.0, 1.0, 0.0)), cloud_hash3D(p + vec3(1.0, 1.0, 0.0)), u.x), u.y),
+        mix(mix(cloud_hash3D(p + vec3(0.0, 0.0, 1.0)), cloud_hash3D(p + vec3(1.0, 0.0, 1.0)), u.x),
+            mix(cloud_hash3D(p + vec3(0.0, 1.0, 1.0)), cloud_hash3D(p + vec3(1.0, 1.0, 1.0)), u.x), u.y),
+        u.z);
+}
+
+float cloud_fbm3D(vec3 p) {
+    float f = 0.0;
+    float amp = 0.5;
+    mat3 m = mat3(vec3(0.00, 0.80, 0.60), vec3(-0.80, 0.36, -0.48), vec3(-0.60, -0.48, 0.64));
+    f += amp * cloud_noise3D(p); p = m * p * 2.02; amp *= 0.5;
+    f += amp * cloud_noise3D(p); p = m * p * 2.03; amp *= 0.5;
+    f += amp * cloud_noise3D(p); p = m * p * 2.01; amp *= 0.5;
+    f += amp * cloud_noise3D(p);
+    return f;
+}
+
+// Sun shadow [0..1] of the cloud deck at a world position.
+float cloud_shadow_at(vec3 world_pos) {
+    vec3 sun_dir = normalize(u_sun_direction);
+    if (sun_dir.y < 0.05) return 0.0;
+    float mid_y = u_cloud_altitude + u_cloud_thickness * 0.45;
+    if (world_pos.y >= mid_y) return 0.0;
+    vec3 p = world_pos + sun_dir * ((mid_y - world_pos.y) / sun_dir.y) + u_cloud_wind_offset;
+    float macro_shape = cloud_fbm3D(p * vec3(0.0028, 0.0055, 0.0028));
+    float cov = clamp(u_cloud_coverage, 0.25, 0.88);
+    float threshold = mix(0.56, 0.30, cov);
+    return smoothstep(threshold, threshold + 0.14, macro_shape - 0.07);
 }
 
 void vertex() {
@@ -192,6 +248,7 @@ void fragment() {
 
     // Continuous Physical Sliders decoded from UV2:
     float moisture = clamp(v_uv2.x, 0.0, 1.0);
+    float frost = is_dual_contour ? clamp(-v_uv2.x, 0.0, 1.0) : 0.0;
     float flora_growth_raw = is_dual_contour ? core_turf_w : (floor(v_uv2.y) / 255.0);
     float gravel = is_dual_contour ? 0.0 : clamp(fract(v_uv2.y), 0.0, 1.0);
     float flora_growth = (has_grass_turf && !is_architectural) ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
@@ -271,6 +328,22 @@ void fragment() {
         vec3 lush_grass = mix(grass_deep_hollow, grass_emerald_mid, smoothstep(0.18, 0.62, macro_meadow));
         lush_grass = mix(lush_grass, grass_sun_olive, smoothstep(0.42, 0.85, macro_meadow * 0.55 + mid_tuft * 0.45));
         lush_grass = mix(lush_grass, grass_gold_crest, smoothstep(0.45, 0.85, macro_biome * 0.65 + alt_warmth * 0.45) * 0.62);
+        // Steppe: dry golden-ochre and olive-sage grass. Dryness comes from the Core climate: the regional aridity
+        // and the frost index below the freezing point (alpine grass cures to straw before the snow line).
+        float cold_cure = smoothstep(0.0, max(u_frost_freeze_index, 0.01), frost);
+        float dryness = clamp(max(u_steppe_aridity, cold_cure * 0.92) + (macro_meadow - 0.5) * 0.55 + (mid_tuft - 0.5) * 0.30, 0.0, 1.0);
+        vec3 steppe_sage  = vec3(0.27, 0.30, 0.13);  // olive-sage feather grass
+        vec3 steppe_ochre = vec3(0.45, 0.34, 0.11);  // cured golden-ochre steppe
+        vec3 steppe_straw = vec3(0.53, 0.42, 0.18);  // sun-bleached straw
+        vec3 steppe_grass = mix(steppe_sage, steppe_ochre, smoothstep(0.30, 0.66, dryness + (fine_grain - 0.5) * 0.22));
+        steppe_grass = mix(steppe_grass, steppe_straw, smoothstep(0.62, 0.95, dryness) * (0.45 + mid_tuft * 0.55));
+        lush_grass = mix(lush_grass, steppe_grass, smoothstep(0.22, 0.60, dryness));
+        // Tussock clumps and wind-combed streaks: visible grass structure near the eye (fades with distance, no grid)
+        float tussock = smooth_noise2D(v_world_position.xz * 5.5 + vec2(mid_tuft * 2.0, fine_grain)) * 0.6
+                      + smooth_noise2D(v_world_position.xz * 13.0 + vec2(3.1, 7.9)) * 0.4;
+        float wind_comb = smooth_noise2D(vec2(dot(v_world_position.xz, vec2(0.82, 0.57)) * 0.9, dot(v_world_position.xz, vec2(-0.57, 0.82)) * 7.0));
+        float grass_structure = (smoothstep(0.34, 0.66, tussock) - 0.5) * 0.36 + (wind_comb - 0.5) * 0.16;
+        lush_grass *= (1.0 + grass_structure * mix(0.35, 1.0, micro_detail_fade));
         // Subtle clover/wild-ochre micro-dapple up close
         lush_grass *= (0.89 + fine_grain * 0.15 + (micro_grit - 0.5) * 0.08 * micro_detail_fade);
 
@@ -294,6 +367,8 @@ void fragment() {
         // 3. CORE BEDROCK: Physical Linear PBR Stone + Cavity AO + Sun-Bleached Ridge Edge Wear
         vec3 phys_rock_albedo = pow(clamp(base_color, vec3(0.08), vec3(0.86)), vec3(1.90)) * 0.72;
         phys_rock_albedo = mix(phys_rock_albedo, vec3(0.23, 0.22, 0.20), 0.20);
+        // Weathered crags carry warm iron-oxide and lichen tones (rust-brown outcrops of the alpine steppe reference)
+        phys_rock_albedo = mix(phys_rock_albedo, vec3(0.33, 0.26, 0.21), 0.38) * 1.18;
         // Regional mineral warmth/coolness variation across huge cliff faces (iron ochre vs cool alpine slate)
         vec3 mineral_var = mix(vec3(0.88, 0.92, 0.98), vec3(1.08, 0.98, 0.88), smoothstep(0.25, 0.78, macro_biome));
         phys_rock_albedo *= mineral_var;
@@ -348,18 +423,31 @@ void fragment() {
         base_color = soil_final * w_soil + rock_col * w_rock + sed_snow_col * w_sedsnow;
         mat_roughness = (mix(0.86, 0.18, moisture * moisture) * w_soil) + (mix(0.92, 0.32, moisture * moisture) * w_rock) + (sed_rough * w_sedsnow);
 
-        // 5. 2D Procedural Cloud Shadow Dapple (gives sweeping hills natural light/shadow depth)
-        float cloud_dapple = terrain_fbm2D(v_world_position.xz * 0.0058 + vec2(TIME * 0.008, TIME * 0.004));
-        float sun_dapple = mix(0.86, 1.04, smoothstep(0.30, 0.72, cloud_dapple));
-        base_color *= sun_dapple;
+        // 4b. Slope- and temperature-coupled snow (Core frost index; zero flat altitude cutoffs).
+        // Snow stays on gentle ground and in hollows, slides off steep faces, and rock ribs break through first.
+        float snow_thermal = clamp((frost - u_frost_freeze_index) / max(1.0 - u_frost_freeze_index, 0.001), 0.0, 1.0);
+        float snow_hold = smoothstep(u_snow_shed_cos, u_snow_hold_cos, world_n.y);
+        float snow_amount = snow_thermal * snow_hold;
+        float snow_patch = tri_mid * 0.55 + fine_grain * 0.25 + (1.0 - h_rock) * 0.20 * w_rock + 0.20 * (1.0 - w_rock);
+        float snow_w = smoothstep(0.25, 0.55, snow_amount + (snow_patch - 0.5) * 0.5);
+        vec3 snow_col = mix(vec3(0.72, 0.80, 0.93), vec3(0.90, 0.93, 0.97), smoothstep(0.25, 0.75, fine_grain * 0.6 + tri_macro * 0.4));
+        snow_col *= (0.96 + (micro_grit - 0.5) * 0.06 * micro_detail_fade);
+        base_color = mix(base_color, snow_col, snow_w);
+        mat_roughness = mix(mat_roughness, 0.58, snow_w);
 
-        // 6. Exponential Distance Aerial Haze on distant terrain
-        float aerial_haze = (1.0 - exp(-max(cam_dist - 48.0, 0.0) * 0.0032)) * 0.38;
-        vec3 horizon_sky = mix(vec3(0.56, 0.68, 0.82), vec3(0.68, 0.76, 0.86), smoothstep(u_sea_level_y, u_sea_level_y + 64.0, v_world_position.y));
-        base_color = mix(base_color, horizon_sky, clamp(aerial_haze, 0.0, 0.42));
+        // 5. Cloud shadows: the real cloud deck projected along the sun direction (they drift with the wind).
+        float cloud_shade = cloud_shadow_at(v_world_position);
+        base_color *= mix(1.04, 0.68, cloud_shade);
+        base_color = mix(base_color, base_color * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
+
+        // 6. Aerial perspective: cool blue-violet haze that grows with distance (depth separation, no whiteout).
+        float aerial_haze = (1.0 - exp(-max(cam_dist - 96.0, 0.0) * 0.0012)) * 0.30;
+        vec3 horizon_sky = mix(vec3(0.44, 0.56, 0.78), vec3(0.56, 0.66, 0.84), smoothstep(u_sea_level_y, u_sea_level_y + 64.0, v_world_position.y));
+        base_color = mix(base_color, horizon_sky, clamp(aerial_haze, 0.0, 0.30));
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class
         bump_strength = (w_rock * 0.38) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);
+        bump_strength *= (1.0 - snow_w * 0.72);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         // Fallback shading path for GreedyVoxelMesher organic terrain mode
