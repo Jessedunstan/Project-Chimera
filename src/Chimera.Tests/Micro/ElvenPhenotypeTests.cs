@@ -37,7 +37,7 @@ public sealed class ElvenPhenotypeTests
         var bank = new ContinuousParameterBank();
         foreach (SliderId id in ElvenSliders)
         {
-            Assert.InRange((int)id, 600, 699);
+            Assert.InRange((int)id, 600, 629);
             Assert.True((int)id < 1024);
             Assert.True(ContinuousParameterBank.TryGetDefinition(id, out SliderDefinition def), $"{id} is not registered.");
             Assert.True(def.MinValue < def.MaxValue, $"{id} has an empty range.");
@@ -51,7 +51,7 @@ public sealed class ElvenPhenotypeTests
         int inBlock = 0;
         foreach (SliderId id in Enum.GetValues<SliderId>())
         {
-            if ((int)id >= 600 && (int)id < 700)
+            if ((int)id >= 600 && (int)id < 630) // 630+ is the surface climate block
             {
                 inBlock++;
                 Assert.Contains(id, ElvenSliders);

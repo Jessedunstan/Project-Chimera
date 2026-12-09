@@ -319,6 +319,92 @@ public static class GiantRedwoodLocator
         return count;
     }
 
+    /// <summary>
+    /// Tree origins lie on a grid of <see cref="CandidateCellSpacingVoxels"/>, so groves whose nearest trees differ
+    /// in distance by less than one grid step are equally near. Among those groves this returns the one with the
+    /// most trees (first found wins a tie), sorted nearest first. Returns the tree count, 0 when no tree is in range.
+    /// Zero heap allocations.
+    /// </summary>
+    public static int FindLargestGroveAmongNearest(
+        ulong worldSeed,
+        GeologicalStratigraphyGenerator stratigraphy,
+        int fromX,
+        int fromZ,
+        int maxRadiusChunks,
+        Span<GiantRedwoodSite> output,
+        int linkCells = 1)
+    {
+        int bestCount = FindNearestGrove(worldSeed, stratigraphy, fromX, fromZ, maxRadiusChunks, output, linkCells);
+        if (bestCount == 0)
+        {
+            return 0;
+        }
+
+        double nearestDist = Math.Sqrt(DistanceSq(output[0], fromX, fromZ));
+        double limit = Math.Min(nearestDist + CandidateCellSpacingVoxels, (double)maxRadiusChunks * VoxelChunk.SizeX);
+        long limitSq = (long)(limit * limit);
+
+        // A tree in a cell on ring r is between (r - 1) and (r + 1) * sqrt(2) grid steps away.
+        int fromCellX = FloorDiv(fromX >> 4, CandidateCellChunks);
+        int fromCellZ = FloorDiv(fromZ >> 4, CandidateCellChunks);
+        int minRing = Math.Max(0, (int)(nearestDist / (CandidateCellSpacingVoxels * Math.Sqrt(2.0))) - 1);
+        int maxRing = (int)(limit / CandidateCellSpacingVoxels) + 2;
+
+        Span<GiantRedwoodSite> scratch = stackalloc GiantRedwoodSite[Math.Min(output.Length, 64)];
+        for (int ring = minRing; ring <= maxRing; ring++)
+        {
+            for (int dz = -ring; dz <= ring; dz++)
+            {
+                for (int dx = -ring; dx <= ring; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != ring)
+                    {
+                        continue;
+                    }
+
+                    int chunkX = (fromCellX + dx) * CandidateCellChunks;
+                    int chunkZ = (fromCellZ + dz) * CandidateCellChunks;
+                    if (!TryGetGiantRedwoodAt(worldSeed, stratigraphy, chunkX, chunkZ, out GiantRedwoodSite candidate)
+                        || DistanceSq(candidate, fromX, fromZ) > limitSq)
+                    {
+                        continue;
+                    }
+
+                    bool known = false;
+                    for (int i = 0; i < bestCount; i++)
+                    {
+                        known |= output[i].OriginX == candidate.OriginX && output[i].OriginZ == candidate.OriginZ;
+                    }
+                    if (known)
+                    {
+                        continue;
+                    }
+
+                    int count = FindNearestGrove(worldSeed, stratigraphy, candidate.OriginX, candidate.OriginZ, 1, scratch, linkCells);
+                    if (count > bestCount)
+                    {
+                        scratch[..count].CopyTo(output);
+                        bestCount = count;
+                    }
+                }
+            }
+        }
+
+        for (int i = 1; i < bestCount; i++)
+        {
+            GiantRedwoodSite item = output[i];
+            int j = i - 1;
+            while (j >= 0 && IsNearer(item, output[j], fromX, fromZ))
+            {
+                output[j + 1] = output[j];
+                j--;
+            }
+            output[j + 1] = item;
+        }
+
+        return bestCount;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static long DistanceSq(in GiantRedwoodSite site, int fromX, int fromZ)
     {

@@ -1665,6 +1665,7 @@ public partial class MainWorld : Node3D
         };
         AddChild(_architectMenu);
         SetupBuildingMode();
+        SetupElvenSettlement();
 
         // 6b. Minecraft-Style Command Chat (Law VIII)
         _commandChat = new MinecraftCommandChat { Name = "MinecraftCommandChat" };
@@ -2199,6 +2200,14 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
+                break;
+            }
+            if (arg == "--capture-elven-canopy-proof")
+            {
+                _autoCaptureElvenCanopyProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
             if (arg == "--capture-visual-parity-proof")
@@ -4898,6 +4907,7 @@ public partial class MainWorld : Node3D
                                 activeCaveIns.Add(caveInEvents[i]);
                             }
                             TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
+                            NotifyElvesOfBrokenVoxel(edit.X, edit.Y, edit.Z);
                             TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, minedMaterial);
                             TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
                             EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
@@ -5065,6 +5075,7 @@ public partial class MainWorld : Node3D
 
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);
+                StepElvenSettlement(microTick);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
@@ -6406,6 +6417,7 @@ public partial class MainWorld : Node3D
             Color sunCol = _sunLight != null ? _sunLight.LightColor : new Color(0.98f, 0.94f, 0.88f);
             Color ambientCol = _worldEnvironment?.Environment?.AmbientLightColor ?? new Color(0.35f, 0.42f, 0.55f);
             _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta);
+            UpdateElvenPresentation(sunDir, camPos);
 
             // Near and far terrain get the same cloud deck (cloud shadows) and the regional grass dryness (Core climate).
             float steppeAridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, camPos.X, camPos.Z);
@@ -7050,6 +7062,7 @@ public partial class MainWorld : Node3D
                 $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
                 $"Drawbridge: {_shelterDrawbridge.State} (AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
                 $"Construction Sites: {_constructionHudStatus} | {_builderCrewHudStatus}\n" +
+                $"{_elvenHudStatus}\n" +
                 $"Diplomacy & Trade: {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
@@ -7156,6 +7169,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureVisualParityProof)
         {
             ProcessMainWorldVisualParityProofCapture();
+        }
+
+        if (_autoCaptureElvenCanopyProof)
+        {
+            ProcessMainWorldElvenCanopyProofCapture();
         }
 
         if (_autoCaptureMicroVoxelProof)
@@ -12091,6 +12109,11 @@ public partial class MainWorld : Node3D
                 HandleStockpileCommand(parts);
                 break;
 
+            case "/elves":
+            case "/elf":
+                HandleElvesCommand(parts);
+                break;
+
             case "/teleport":
             case "teleport":
             case "/goto":
@@ -12657,7 +12680,7 @@ public partial class MainWorld : Node3D
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof)
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof)
         {
             _placementPreviewBox.Visible = false;
             _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
@@ -13356,7 +13379,7 @@ public partial class MainWorld : Node3D
     {
         if (_cameraController == null) return;
         // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
-        if (_autoCaptureVisualParityProof) return;
+        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(

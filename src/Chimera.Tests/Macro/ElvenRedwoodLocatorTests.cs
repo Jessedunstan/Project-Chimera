@@ -353,6 +353,36 @@ public sealed class ElvenRedwoodLocatorTests
     }
 
     [Fact]
+    public void FindLargestGroveAmongNearest_TakesTheLargerGrove_WhenTwoGrovesAreEquallyNear()
+    {
+        var stratigraphy = new GeologicalStratigraphyGenerator(TestSeed);
+        Span<GiantRedwoodSite> nearest = stackalloc GiantRedwoodSite[ElvenCanopySettlement.MaxTrees];
+        Span<GiantRedwoodSite> largest = stackalloc GiantRedwoodSite[ElvenCanopySettlement.MaxTrees];
+
+        // From this point a lone redwood is less than one grid step nearer than the grove of two.
+        const int fromX = 480, fromZ = -342;
+        int nearestCount = GiantRedwoodLocator.FindNearestGrove(TestSeed, stratigraphy, fromX, fromZ, 400, nearest);
+        int largestCount = GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, fromX, fromZ, 400, largest);
+
+        Assert.Equal(1, nearestCount);
+        Assert.Equal(2, largestCount);
+        Assert.Equal(new GiantRedwoodSite(392, 93, -2968, 80), largest[0]);
+        Assert.Equal(new GiantRedwoodSite(344, 92, -2968, 80), largest[1]);
+
+        static double Distance(GiantRedwoodSite site) => Math.Sqrt(Math.Pow(site.OriginX - fromX, 2) + Math.Pow(site.OriginZ - fromZ, 2));
+        Assert.True(Distance(largest[0]) - Distance(nearest[0]) < GiantRedwoodLocator.CandidateCellSpacingVoxels);
+
+        // With one nearest grove only, the answer is the same as FindNearestGrove.
+        Assert.Equal(2, GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, 0, 0, 400, largest));
+        Assert.Equal(new GiantRedwoodSite(344, 92, -2968, 80), largest[0]);
+        Assert.Equal(0, GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, 0, 0, 100, largest));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, fromX, fromZ, 400, largest);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void GiantRedwoodLocator_SameSeedSameAnswer_DifferentSeedDifferentForest()
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(TestSeed);

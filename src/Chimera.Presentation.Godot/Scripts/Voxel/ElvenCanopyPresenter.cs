@@ -1,0 +1,113 @@
+using System;
+using Chimera.Core.Macro.Settlements;
+using Chimera.Core.Presentation;
+using Godot;
+using SVector3 = System.Numerics.Vector3;
+using SVector4 = System.Numerics.Vector4;
+
+namespace Chimera.Presentation.Godot.Voxel;
+
+/// <summary>
+/// Draws the elves of an <see cref="ElvenSettlementEngine"/> as articulated humanoid voxel rigs (no primitive mesh
+/// mockups, Law IV). Body height comes from the stature of each elf (Core phenotype, slider-driven). The walk
+/// cycle comes from the distance that the elf moved. A singing elf glows and shows its activity above its head.
+/// </summary>
+public partial class ElvenCanopyPresenter : Node3D
+{
+    /// <summary>Height of the humanoid rig mesh at scale 1 (a property of the rig art).</summary>
+    public const float RigHeightAtUnitScaleM = 1.8f;
+
+    private static readonly SVector3 CalmCloakRgb = new(0.22f, 0.50f, 0.30f);    // leaf-green cloak (art colour)
+    private static readonly SVector3 GrievingCloakRgb = new(0.42f, 0.42f, 0.46f); // ash-grey cloak (art colour)
+    private static readonly string[] ActivityLabels = { "Rests", "Forages", "Sings the wood", "Tends the tree", "Keeps watch", "Mourns" };
+    private static readonly string[] ActivityIcons = { "💤", "🍃", "🎶", "🌿", "👁", "🕯" };
+
+    private readonly HumanoidVoxelRigNode?[] _rigs = new HumanoidVoxelRigNode?[ElvenSettlementEngine.MaxElves];
+    private readonly Vector3[] _lastPositions = new Vector3[ElvenSettlementEngine.MaxElves];
+    private readonly float[] _walkPhases = new float[ElvenSettlementEngine.MaxElves];
+    private readonly float[] _walkBlends = new float[ElvenSettlementEngine.MaxElves];
+    private readonly byte[] _lastLabelKeys = new byte[ElvenSettlementEngine.MaxElves];
+
+    /// <summary>Leg length as a fraction of stature (from the Core slider). One full leg swing covers two leg lengths.</summary>
+    public float LegLengthRatio { get; set; }
+
+    /// <summary>Elves farther than this from the camera are hidden (the streamed terrain radius).</summary>
+    public float VisibleRangeM { get; set; }
+
+    public int VisibleElfCount { get; private set; }
+
+    /// <summary>Main thread, each frame.</summary>
+    public void UpdateFromStates(ElfRenderState[] states, int count, Vector3 cameraPosition)
+    {
+        count = Math.Min(count, Math.Min(states.Length, _rigs.Length));
+        float rangeSq = VisibleRangeM * VisibleRangeM;
+        int visible = 0;
+
+        for (int i = 0; i < _rigs.Length; i++)
+        {
+            HumanoidVoxelRigNode? rig = _rigs[i];
+            if (i >= count)
+            {
+                if (rig != null) rig.Visible = false;
+                continue;
+            }
+
+            ref readonly ElfRenderState state = ref states[i];
+            var position = new Vector3(state.Position.X, state.Position.Y, state.Position.Z);
+            if (position.DistanceSquaredTo(cameraPosition) > rangeSq)
+            {
+                if (rig != null) rig.Visible = false;
+                continue;
+            }
+
+            if (rig == null)
+            {
+                rig = new HumanoidVoxelRigNode { Name = $"Elf_{state.ElfId}" };
+                AddChild(rig);
+                _rigs[i] = rig;
+                _lastPositions[i] = position;
+                _lastLabelKeys[i] = byte.MaxValue;
+            }
+
+            float moved = position.DistanceTo(_lastPositions[i]);
+            _lastPositions[i] = position;
+            float strideM = MathF.Max(state.StatureM * LegLengthRatio * 2.0f, float.Epsilon);
+            _walkPhases[i] = (_walkPhases[i] + (moved / strideM * MathF.Tau)) % MathF.Tau;
+            // The simulation moves an elf at 60 Hz; a render frame with no new tick must not stop the legs.
+            _walkBlends[i] = moved > 0.0f ? 1.0f : _walkBlends[i] * 0.5f;
+            float swing = MathF.Sin(_walkPhases[i]) * (MathF.PI / 6.0f) * _walkBlends[i];
+
+            float scale = state.StatureM / RigHeightAtUnitScaleM;
+            SVector3 cloak = SVector3.Lerp(GrievingCloakRgb, CalmCloakRgb, Math.Clamp(state.Mood01, 0.0f, 1.0f));
+            var pawn = new PawnRenderState(
+                EntityId: (ulong)state.ElfId,
+                Position: state.Position,
+                RotationEuler: new SVector3(0.0f, state.YawRad, 0.0f),
+                Scale: new SVector3(scale, scale, scale),
+                BaseColor: new SVector4(cloak, 1.0f),
+                BioluminescenceIntensity: state.IsSinging ? state.Mood01 : 0.0f,
+                StressLevel: 1.0f - state.Mood01,
+                IsInMentalBreak: false,
+                LegSwingAngleRad: swing,
+                ArmSwingAngleRad: state.IsClimbing ? MathF.PI / 2.0f : -swing,
+                IsHumanoid: true,
+                SpeciesId: 0);
+
+            rig.Visible = true;
+            rig.UpdateFromRenderState(in pawn);
+
+            // The label text changes only when the activity or the mood band changes (no string each frame).
+            byte activity = (byte)Math.Min((int)state.Activity, ActivityLabels.Length - 1);
+            byte labelKey = (byte)((activity * 11) + (int)(Math.Clamp(state.Mood01, 0.0f, 1.0f) * 10.0f));
+            if (labelKey != _lastLabelKeys[i])
+            {
+                _lastLabelKeys[i] = labelKey;
+                rig.UpdateThoughtBubble(ActivityIcons[activity], ActivityLabels[activity], state.Mood01, false);
+            }
+
+            visible++;
+        }
+
+        VisibleElfCount = visible;
+    }
+}

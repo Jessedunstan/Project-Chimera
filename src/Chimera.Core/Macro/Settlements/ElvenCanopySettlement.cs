@@ -277,6 +277,23 @@ public sealed class ElvenCanopySettlement
         return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank);
     }
 
+    /// <summary>
+    /// As <see cref="CreateForNearestGrove"/>, but among the groves that are equally near (see
+    /// <see cref="GiantRedwoodLocator.FindLargestGroveAmongNearest"/>) the elves take the one with the most trees.
+    /// </summary>
+    public static ElvenCanopySettlement? CreateForLargestGroveAmongNearest(
+        ulong worldSeed,
+        GeologicalStratigraphyGenerator stratigraphy,
+        ContinuousParameterBank bank,
+        int fromX,
+        int fromZ,
+        int maxRadiusChunks)
+    {
+        Span<GiantRedwoodSite> grove = stackalloc GiantRedwoodSite[MaxTrees];
+        int count = GiantRedwoodLocator.FindLargestGroveAmongNearest(worldSeed, stratigraphy, fromX, fromZ, maxRadiusChunks, grove);
+        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank);
+    }
+
     public GiantRedwoodSite GetTree(int treeIndex) => _sites[treeIndex];
 
     /// <summary>True when the plan joins this tree to the heart tree (it is the heart tree or a bridge chain reaches it).</summary>

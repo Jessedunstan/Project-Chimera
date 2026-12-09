@@ -2,7 +2,7 @@
 
 **Current Date / Session:** 2026-12-10 — Test-suite repair + `P1-J` complete on macOS (`1,642 / 1,642` tests green across all 35 test assemblies; `1,233 / 1,233` in `Chimera.Tests`)  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 + `P1-I` visual pass 1 (stacked PRs, branches `feat/building-mode-1`, `feat/building-mode-2`, `feat/visual-parity-p1i`) — Next: Elven canopy race wiring (Core done on `feat/elves-core`)  
+**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 + `P1-I` visual pass 1 + Elves of the giant redwoods (stacked PRs, branches `feat/building-mode-1`, `feat/building-mode-2`, `feat/visual-parity-p1i`, `feat/elven-canopy`) — Next: Command Chat thread bug, combat damage wiring, duplicate engine cleanup, chaos fuzz test  
 **Wiki Status:** Fully initialized living wiki in `wiki/` (65 pages, 179 links verified; 42 Hypergraph nodes, 25 hyperedges, 0 drift).
 
 ---
@@ -14,6 +14,11 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **Elves of the giant redwoods (2026-12-10, branch `feat/elven-canopy` on top of `P1-I` pass 1, PR open, not merged):** a new race that lives in the canopy of the giant redwood groves.
+  - **Core (`src/Chimera.Core/Macro/Settlements/`, `src/Chimera.Core/Micro/Races/`):** `GiantRedwoodLocator` (groves from the seed), `ElvenCanopySettlement` (plan of talans, dwellings, bridges; grown as real voxels), `ElvenSettlementEngine` (needs, activities, song-shaping, grief), `ElvenGroveWarden` (tree health), `ElvenGenome`/`ElvenPhenotype`/`ElvenCultureProfile`/`ElvenArborealComfort`. Sliders 600-625. No fixed values: all traits come from the sliders, the grove from the seed. `FindLargestGroveAmongNearest`: among equally near groves the elves take the one with the most trees.
+  - **Godot:** `MainWorld.Elves.cs` (worker step, slider bank, `/elves`, `/elves go`, `/elves sliders`, `/elves set <slider> <value>`, HUD line, beacon), `ElvenCanopyPresenter.cs` (humanoid voxel rigs, height from stature, activity label), `MainWorld.ElvesProof.cs` (`--capture-elven-canopy-proof` -> `TESTS/proofs/47_elven_canopy_settlement/`).
+  - **Rules:** the elves sleep while the grove chunks are not loaded. Harm to a grove tree raises `_elvenDiplomaticFriction` (the value that trade and war read). On the TEST SEED the grove is 2.6 km from the shelter (outside the +-500 m spawn rule): use `/elves go`.
+  - **Open:** no births or deaths; no path from the ground to the talans; no elf speech; a slider change makes a new population but does not change voxels that are grown.
 - **`P1-I` Visual Parity pass 1 (2026-12-10, branch `feat/visual-parity-p1i` on top of Building Mode part 2, PR open, not merged):** first pass against `docs/references/alpine_lake_steppe_target.jpg`. Not full parity: see "Open" below.
   - **Core:** new `src/Chimera.Core/Macro/Atmosphere/AlpineSurfaceClimate.cs` (air temperature = climate + altitude lapse; frost index; slope retention; snow line). Sliders 630-636 (`Climate*`). `ContinuousBiomeBlender.SampleTemperature`. `DualContourMesher` writes the frost index into UV2.x as a negative value (moisture stays positive).
   - **Godot:** `voxel_terrain.gdshader` + `horizon_terrain_skirt.gdshader`: slope- and temperature-coupled snow, cured steppe grass (regional aridity + frost), cloud shadows projected from the real cloud deck, blue aerial haze. Far terrain no longer uses fixed snow (`y > 128`) and rock (`y > 105`) altitudes. `voxel_fluid.gdshader`: deeper lake colours, capillary ripples, Fresnel sky tint. `VolumetricCloudRenderer`: broken cumulus in place of a white overcast sheet. `MainWorld.cs`: sun direction sent to the cloud shader was inverted (fixed), hero fog 0.0016 -> 0.00035, colour adjustment (contrast 1.12, saturation 1.12).
