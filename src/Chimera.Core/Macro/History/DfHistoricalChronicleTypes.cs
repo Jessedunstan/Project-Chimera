@@ -46,6 +46,16 @@ public unsafe struct DfFixedString64 : IEquatable<DfFixedString64>
         }
     }
 
+    public readonly int CopyTo(Span<char> destination)
+    {
+        fixed (byte* ptr = _buffer)
+        {
+            int len = 0;
+            while (len < 63 && ptr[len] != 0) len++;
+            return Encoding.UTF8.GetChars(new ReadOnlySpan<byte>(ptr, len), destination);
+        }
+    }
+
     public bool Equals(DfFixedString64 other)
     {
         fixed (byte* p1 = _buffer)

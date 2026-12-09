@@ -805,8 +805,54 @@ public static class CreatureMicroVoxelSculptor
             CreatureSpeciesId.ForgottenBeastArthropod => BuildForgottenBeast(3),
             CreatureSpeciesId.ForgottenBeastAvian     => BuildForgottenBeast(4),
             CreatureSpeciesId.ForgottenBeastHumanoid  => BuildForgottenBeast(5),
+            CreatureSpeciesId.ThrallSeveredHand       => BuildUndeadThrall(0),
+            CreatureSpeciesId.ThrallSeveredHead       => BuildUndeadThrall(1),
+            CreatureSpeciesId.ThrallSkeletalRemains   => BuildUndeadThrall(2),
             _ => BuildHumanoidPhenotype(HumanoidSpecies.Dwarf)
         };
+    }
+
+    private static ToolMicroVoxel[] BuildUndeadThrall(int thrallKind)
+    {
+        var voxels = new List<ToolMicroVoxel>(48);
+        const float s = 0.08f;
+        uint boneCol = Pack(228, 222, 205);
+        uint darkCol = Pack(95, 32, 48);
+        uint glowCol = Pack(195, 65, 245);
+
+        void Box(int x0, int x1, int y0, int y1, int z0, int z1, uint col, MaterialId mat = MaterialId.Bone)
+        {
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                        voxels.Add(new ToolMicroVoxel(new Vector3(x * s, y * s, z * s), new Vector3(s, s, s), col, mat));
+        }
+
+        if (thrallKind == 0) // Crawling Severed Hand
+        {
+            Box(-1, 1, 0, 1, -1, 1, boneCol); // Palm
+            Box(-1, -1, 0, 1, 2, 4, boneCol); // Finger 1
+            Box(0, 0, 0, 1, 2, 4, boneCol);   // Finger 2
+            Box(1, 1, 0, 1, 2, 3, boneCol);   // Finger 3
+            Box(0, 0, 0, 1, -2, -2, darkCol); // Severed wrist stump
+        }
+        else if (thrallKind == 1) // Biting Severed Head
+        {
+            Box(-2, 2, 1, 4, -2, 2, boneCol);
+            Box(-1, 1, 0, 0, 1, 2, boneCol);  // Jaw
+            Box(-1, -1, 3, 3, 2, 2, glowCol, MaterialId.GemCrystal);
+            Box(1, 1, 3, 3, 2, 2, glowCol, MaterialId.GemCrystal);
+            Box(0, 0, 0, 0, -1, 0, darkCol);  // Neck stump
+        }
+        else // Skeletal Remains
+        {
+            Box(-1, 1, 4, 8, -1, 1, boneCol); // Ribcage
+            Box(-1, 1, 9, 11, -1, 1, boneCol); // Skull
+            Box(-1, -1, 10, 10, 1, 1, glowCol, MaterialId.GemCrystal);
+            Box(1, 1, 10, 10, 1, 1, glowCol, MaterialId.GemCrystal);
+            Box(-1, -1, 0, 3, 0, 0, boneCol); Box(1, 1, 0, 3, 0, 0, boneCol); // Legs
+        }
+        return voxels.ToArray();
     }
 
     private static ToolMicroVoxel[] BuildForgottenBeast(int morphologyKind)

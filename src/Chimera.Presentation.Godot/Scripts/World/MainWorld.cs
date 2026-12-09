@@ -10,6 +10,7 @@ using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Acoustics;
+using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Biomes;
@@ -244,6 +245,9 @@ public partial class MainWorld : Node3D
     private int _treesFelledCount;
     private int _lastEvaluatedTreesFelled;
     private bool _isAtWarWithElves;
+    private NecromancerGrimoireSlab _activeGrimoireSlab;
+    private readonly DfReanimatedThrall[] _necromanticThralls = new DfReanimatedThrall[6];
+    private int _activeThrallCount;
     private SporeEmitterNode[] _sporeEmitters = new SporeEmitterNode[16];
     private int _activeSporeEmitterCount;
     private OmniLight3D? _sporeBioluminescentLight;
@@ -729,10 +733,12 @@ public partial class MainWorld : Node3D
         GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
 
         _stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: _config.Seed);
-        int spireX = 60;
-        int spireZ = -60;
+        int spireX = (int)((long)(_config.Seed % 65UL) - 32L) + 48;
+        int spireZ = (int)((long)((_config.Seed >> 8) % 65UL) - 32L) - 48;
         int spireY = _stratigraphy.GetSurfaceElevation(spireX, spireZ);
+        _activeGrimoireSlab = DfNecromancerGrimoireEngine.GenerateGrimoireSlab(_config.Seed, 666u, 0UL);
         _chronicleGenerator.GenerateWorldHistory(_historicalLedger, worldSeed: _config.Seed, totalYears: 2000, necromancerTowerX: spireX, necromancerTowerY: spireY, necromancerTowerZ: spireZ);
+        DfNecromancerGrimoireEngine.RecordTowerAndGrimoireInLiveLedger(_historicalLedger, in _activeGrimoireSlab, spireX, spireY, spireZ, 1995);
         GD.Print($"[Chimera.History] Generated 2,000 years of world history: {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Civilizations.Length} civilizations, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} spires, Outsiders w/ Sky Nomad Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4.");
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
@@ -1414,9 +1420,10 @@ public partial class MainWorld : Node3D
         );
 
         var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
-        var initialPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount];
+        var initialPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount + _activeThrallCount];
         CreatureRenderProjector.Project(_creatureAgents, initialPawns, out int written);
-        CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), initialPawns, written, out _);
+        CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), initialPawns, written, out int bw);
+        CreatureRenderProjector.ProjectThralls(_necromanticThralls.AsSpan(0, _activeThrallCount), initialPawns, written + bw, out _);
 
         var initialSnapshot = new WorldRenderSnapshot(
             microTickIndex: 0,
@@ -4570,7 +4577,7 @@ public partial class MainWorld : Node3D
             ulong microTick = 0;
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
-            var publishedPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount];
+            var publishedPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount + _activeThrallCount];
             var activeCaveIns = new List<DfCaveInEvent>();
             var caveInEvents = new DfCaveInEvent[32];
 
@@ -5085,9 +5092,10 @@ public partial class MainWorld : Node3D
                     }
                 }
 
-                // Project creature agent states + Forgotten Beasts into presentation structs (zero steady-state allocation)
+                // Project creature agent states + Forgotten Beasts + Necromantic Thralls into presentation structs
                 CreatureRenderProjector.Project(_creatureAgents, publishedPawns, out int written);
-                CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), publishedPawns, written, out _);
+                CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), publishedPawns, written, out int bw);
+                CreatureRenderProjector.ProjectThralls(_necromanticThralls.AsSpan(0, _activeThrallCount), publishedPawns, written + bw, out _);
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
 
@@ -5229,6 +5237,7 @@ public partial class MainWorld : Node3D
         StepBrewingAndArtifactWorkshops(microTick);
         StepBridgeAndSiegeEngines(microTick, heroPos);
         StepTradeAndDiplomacyWorker(microTick);
+        StepNecromanticThralls(microTick, heroPos);
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
@@ -6553,7 +6562,7 @@ public partial class MainWorld : Node3D
         {
             string toolTel = $"Active Tool: [{_activeHotbarSlot}] {activeName} ({activeStriker.MassKg:F2}kg, {massPct:F1}%)\nEdge: {condPct:F1}% (S={activeStriker.SharpnessRatio:F2}/{pristineSharpness:F2}) | Tip: {activeStriker.ContactAreaMm2:F1}mm²\nMom: {activeStriker.MassKg * activeStriker.VelocityMs:F1} N·s | E_k: {0.5f * activeStriker.MassKg * activeStriker.VelocityMs * activeStriker.VelocityMs:F1} J";
 
-            string healthTel = $"• Head: Intact [Brain, Skull, Jaw]\n• Neck: Intact\n• Torso: Intact [Spine, Ribs, Heart, Lungs]\n• Limbs: Functional (Holding {activeName})\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        100%\n  Pain:          0% | Blood: 100%";
+            string healthTel = $"• Head: Intact [Brain, Skull, Jaw]\n• Neck: Intact\n• Torso: Intact [Spine, Ribs, Heart, Lungs]\n• Limbs: Functional (Holding {activeName})\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        100%\n  Pain:          {_heroHealth.Pain * 100:F0}% | Blood: {(1.0f - _heroHealth.BloodLoss) * 100:F0}%";
 
             float hunger = _colonistNeeds?.FoodSaturation ?? 0.8f;
             float rest = _colonistNeeds?.RestEnergy ?? 0.9f;
@@ -11657,20 +11666,7 @@ public partial class MainWorld : Node3D
             case "/grimoire":
             case "slab":
             case "grimoire":
-                var activeSpires = _chronicleGenerator.Spires;
-                if (activeSpires.Length > 0)
-                {
-                    ref readonly var s = ref activeSpires[0];
-                    _commandChat?.AddLogMessage($"[color=#e040fb]📖 Inscribed Dark Slab: '{s.DeathSlabName}'[/color]");
-                    _commandChat?.AddLogMessage($"[color=#ea80fc]Location: {s.TowerName} at ({s.LocationX}, {s.LocationY + 10}, {s.LocationZ})[/color]");
-                    _commandChat?.AddLogMessage($"[color=#ea80fc]Scribed by: {s.NecromancerName} in Year {s.YearErected}[/color]");
-                    _commandChat?.AddLogMessage($"[color=#b388ff]\"He who deciphers the obsidian cipher shall command the pale vessels of bone, transcending mortality.\"[/color]");
-                    PlaySpeechAudioForBubble($"Inscribed upon the dark slab: {s.DeathSlabName}, penned by {s.NecromancerName}.", "Insult");
-                }
-                else
-                {
-                    _commandChat?.AddLogMessage("[color=#ff5252]No dark slabs recorded in historical chronicle.[/color]");
-                }
+                HandleGrimoireCommand(parts);
                 break;
 
             case "/teleport":
@@ -12688,6 +12684,33 @@ public partial class MainWorld : Node3D
             }
         }
 
+        // Priority 0b: Direct Melee Strike on active Necromantic Thralls
+        for (int t = 0; t < _activeThrallCount; t++)
+        {
+            ref var thrall = ref _necromanticThralls[t];
+            if (!thrall.IsActive || thrall.IsDestroyed) continue;
+            SVector3 toThrall = thrall.Position + new SVector3(0f, 0.35f, 0f) - origin;
+            float along = SVector3.Dot(toThrall, dir);
+            if (along < 0f || along > maxDist + 0.6f) continue;
+            float perpSq = (toThrall - dir * along).LengthSquared();
+            if (perpSq <= 0.75f * 0.75f)
+            {
+                _cameraController.TriggerHeroActionSwing();
+                _heroArm?.TriggerSwing(0.18f);
+                var (_, tStriker, _, _, _, _) = GetActiveStriker(GetHeroWorkSpeedMultiplier());
+                float tForce = MathF.Max(2200.0f, tStriker.MassKg * MathF.Max(10.0f, tStriker.VelocityMs) * 180.0f);
+                if (DfNecromancyCoreEngine.ApplyKineticStrikeToThrall(ref thrall, tForce, MathF.Max(12.0f, tStriker.ContactAreaM2 * 1e6f), tStriker.SharpnessRatio, out float shearKPa))
+                {
+                    _placementAudioPlayer?.Play();
+                    _lastMiningFeedback = thrall.IsDestroyed
+                        ? $"PULVERIZED Thrall #{thrall.ThrallId} ({thrall.Kind}) at {shearKPa:F0} kPa!"
+                        : $"Struck Thrall #{thrall.ThrallId} ({thrall.Kind}) | Integrity: {thrall.StructuralIntegrity:P0}";
+                    _heroStrikeCooldownTimer = 0.20f;
+                    return;
+                }
+            }
+        }
+
         // Priority: Direct Pickaxe/Tool Strike on ANY Detonate/Teardown Structural Body (Planks on Deck, Bolted Boards, Barn Doors, or Fallen Debris!)
         bool hitTerrain = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var terrainProbe);
         float terrainLimitDist = hitTerrain ? terrainProbe.Distance : maxDist;
@@ -13424,5 +13447,60 @@ public partial class MainWorld : Node3D
 
         _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Trade & Diplomacy:[/color] {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}");
         _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /trade <elven|dwarf|human|offer|status>[/color]");
+    }
+
+    private void StepNecromanticThralls(ulong microTick, SVector3 heroPos)
+    {
+        for (int i = 0; i < _activeThrallCount; i++)
+        {
+            ref var thrall = ref _necromanticThralls[i];
+            DfNecromancyCoreEngine.StepThrallMicroTick(ref thrall, _voxelWorld, in heroPos, microTick, out bool strike);
+            if (strike)
+            {
+                DfNecromancyCoreEngine.ExecuteThrallStrikeOnHealth(in thrall, ref _heroHealth);
+                _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) struck Hero! Health: {_heroHealth.GetOverallHealthFraction():P0}";
+            }
+        }
+    }
+
+    private void ReanimateNecromanticThrallNearHero()
+    {
+        var part = (_activeThrallCount % 2 == 0)
+            ? DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 4, parentPartId: 2)
+            : DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 1, parentPartId: 0);
+        if (!DfNecromancyCoreEngine.CanReanimateLimb(in part, 0.0025f)) return;
+
+        int slot = _activeThrallCount < _necromanticThralls.Length ? _activeThrallCount++ : 0;
+        var spawnPos = _heroKinematicBody.Position + new SVector3(4.0f + slot * 0.8f, 0.5f, 3.0f);
+        _necromanticThralls[slot] = DfNecromancyCoreEngine.ReanimateLimb((uint)(800 + slot), 666u, in part, spawnPos);
+    }
+
+    private void HandleGrimoireCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "read";
+        if (sub == "raise")
+        {
+            ReanimateNecromanticThrallNearHero();
+            _commandChat?.AddLogMessage($"[color=#e040fb]💀 /grimoire raise:[/color] Recited '{_activeGrimoireSlab.Title}' — reanimated Thrall #{800 + _activeThrallCount - 1}!");
+            return;
+        }
+        if (sub == "tp")
+        {
+            var spires = _chronicleGenerator.Spires;
+            if (spires.Length > 0)
+            {
+                TeleportHero(new Vector3(spires[0].LocationX + 4.0f, spires[0].LocationY + 2.0f, spires[0].LocationZ + 4.0f));
+                _commandChat?.AddLogMessage($"[color=#e040fb]📖 /grimoire tp:[/color] Teleported to {spires[0].TowerName}.");
+            }
+            return;
+        }
+
+        var activeSpires = _chronicleGenerator.Spires;
+        if (activeSpires.Length > 0)
+        {
+            ref readonly var s = ref activeSpires[0];
+            _commandChat?.AddLogMessage($"[color=#e040fb]📖 Grimoire Slab: '{_activeGrimoireSlab.Title}' (Mastery {_activeGrimoireSlab.MasteryLevel})[/color]");
+            _commandChat?.AddLogMessage($"[color=#ea80fc]Tower: {s.TowerName} at ({s.LocationX}, {s.LocationY}, {s.LocationZ}) | Usage: /grimoire <read|raise|tp>[/color]");
+        }
     }
 }

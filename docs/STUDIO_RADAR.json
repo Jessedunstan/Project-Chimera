@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
   "lastPulse": "2026-12-08T20:26:40Z",
-  "stage": "P1_D_TRADE_DIPLOMACY_AND_SYNDROMES_LIVE",
+  "stage": "P1_E_NECROMANCER_GRIMOIRE_AND_THRALLS_LIVE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -51,10 +51,11 @@
     "P1_A_DfBeastGenerator_ForgottenBeastsAndTitans",
     "P1_B_DfBrewing_And_ArtifactWorkshops",
     "P1_C_DfBridge_And_SiegeBallistics",
-    "P1_D_DfTradeAndDiplomacy_CaravansAndTreaties"
+    "P1_D_DfTradeAndDiplomacy_CaravansAndTreaties",
+    "P1_E_DfNecromancerGrimoire_And_Reanimation"
   ],
-  "nextMilestone": "P1_E_DfNecromancerGrimoire_And_Reanimation",
-  "testsPassing": 1219,
+  "nextMilestone": "P1_F_Camouflage_And_CyanLizardJetImpulse",
+  "testsPassing": 1222,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0

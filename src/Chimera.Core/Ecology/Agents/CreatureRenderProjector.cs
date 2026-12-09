@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Macro.Beasts;
+using Chimera.Core.Macro.History;
 using Chimera.Core.MathEngine.Biology;
 using Chimera.Core.Presentation;
 
@@ -85,6 +86,43 @@ public static class CreatureRenderProjector
                 BioluminescenceIntensity: bio,
                 StressLevel: 1.0f - Math.Clamp(b.StructuralIntegrity01, 0f, 1f),
                 IsInMentalBreak: b.TissueFractureCount > 0,
+                LegSwingAngleRad: 0f,
+                ArmSwingAngleRad: 0f,
+                IsHumanoid: false,
+                SpeciesId: (byte)species);
+            count++;
+        }
+
+        written = count;
+    }
+
+    /// <summary>
+    /// Projects live Necromantic Thralls into <paramref name="output"/> starting at <paramref name="startIndex"/>.
+    /// </summary>
+    public static void ProjectThralls(
+        ReadOnlySpan<DfReanimatedThrall> thralls,
+        Span<PawnRenderState> output,
+        int startIndex,
+        out int written)
+    {
+        int count = 0;
+        int idx = Math.Max(0, startIndex);
+
+        for (int i = 0; i < thralls.Length && idx < output.Length; i++)
+        {
+            ref readonly var t = ref thralls[i];
+            if (!t.IsActive || t.IsDestroyed) continue;
+
+            var species = DfNecromancyCoreEngine.GetSpeciesId(t.Kind);
+            output[idx++] = new PawnRenderState(
+                EntityId: t.ThrallId,
+                Position: t.Position,
+                RotationEuler: new Vector3(0.0f, Sanitize(t.HeadingRadians, 0.0f), 0.0f),
+                Scale: new Vector3(1.0f, 1.0f, 1.0f),
+                BaseColor: new Vector4(0.88f, 0.85f, 0.78f, 1.0f),
+                BioluminescenceIntensity: 0.45f,
+                StressLevel: 1.0f - Math.Clamp(t.StructuralIntegrity, 0f, 1f),
+                IsInMentalBreak: false,
                 LegSwingAngleRad: 0f,
                 ArmSwingAngleRad: 0f,
                 IsHumanoid: false,

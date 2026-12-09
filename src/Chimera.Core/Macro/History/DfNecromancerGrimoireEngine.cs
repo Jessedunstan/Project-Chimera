@@ -120,16 +120,37 @@ public static class DfNecromancerGrimoireEngine
             out towerEventId
         );
 
-        // 2. Record Grimoire Inscription
+        // 2. Record Grimoire Inscription (0-byte GC stackalloc copy)
+        Span<char> slabBuf = stackalloc char[64];
+        int titleLen = slab.Title.CopyTo(slabBuf);
         bool okGrimoire = ledger.TryRecordEvent(
             microTick,
             DfHistoricalEventType.SecretsOfLifeAndDeathWritten,
             (ushort)slab.AuthorEntityId,
             (ushort)slab.SlabId,
-            slab.Title.ToString().AsSpan(),
+            slabBuf[..titleLen],
             out grimoireEventId
         );
 
         return okTower && okGrimoire;
+    }
+
+    /// <summary>
+    /// Unified live-ledger bridge: records Necromancer Spire + Dark Slab inscription directly into
+    /// the main world's <see cref="HistoricalLedger"/> so /chronicle and _miniMapHud stay 100% synchronized.
+    /// </summary>
+    public static void RecordTowerAndGrimoireInLiveLedger(
+        HistoricalLedger ledger,
+        in NecromancerGrimoireSlab slab,
+        int worldX,
+        int worldY,
+        int worldZ,
+        long year)
+    {
+        if (ledger == null) return;
+        Span<char> nameBuf = stackalloc char[64];
+        int len = slab.Title.CopyTo(nameBuf);
+        ledger.RecordEvent(HistoricalEventType.NecromancerTowerErected, year, (int)slab.AuthorEntityId, 0, worldX, worldY, worldZ, "Obsidian Spire".AsSpan());
+        ledger.RecordEvent(HistoricalEventType.SlabEngraved, year, (int)slab.AuthorEntityId, 0, worldX, worldY + 10, worldZ, nameBuf[..len]);
     }
 }

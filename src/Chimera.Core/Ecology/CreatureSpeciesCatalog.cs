@@ -36,7 +36,12 @@ public enum CreatureSpeciesId : byte
     ForgottenBeastBlob = 33,
     ForgottenBeastArthropod = 34,
     ForgottenBeastAvian = 35,
-    ForgottenBeastHumanoid = 36
+    ForgottenBeastHumanoid = 36,
+
+    // Necromantic Reanimated Thralls (P1-E)
+    ThrallSeveredHand = 37,
+    ThrallSeveredHead = 38,
+    ThrallSkeletalRemains = 39
 }
 
 /// <summary>
@@ -203,6 +208,11 @@ public static class CreatureSpeciesCatalog
         Records[(int)CreatureSpeciesId.ForgottenBeastArthropod] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastArthropod, 3100f, 3.1f, 4, 32, 230, 288, false, true);
         Records[(int)CreatureSpeciesId.ForgottenBeastAvian] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastAvian, 2600f, 3.6f, 4, 22, 175, 292, false, true);
         Records[(int)CreatureSpeciesId.ForgottenBeastHumanoid] = new CreatureSpeciesRecord(CreatureSpeciesId.ForgottenBeastHumanoid, 3900f, 3.8f, 4, 20, 200, 290, false, false);
+
+        // 37-39. Necromantic Reanimated Thralls
+        Records[(int)CreatureSpeciesId.ThrallSeveredHand] = new CreatureSpeciesRecord(CreatureSpeciesId.ThrallSeveredHand, 1.8f, 0.35f, 3, 5, 110, 275, false, false);
+        Records[(int)CreatureSpeciesId.ThrallSeveredHead] = new CreatureSpeciesRecord(CreatureSpeciesId.ThrallSeveredHead, 4.2f, 0.42f, 3, 2, 130, 275, false, false);
+        Records[(int)CreatureSpeciesId.ThrallSkeletalRemains] = new CreatureSpeciesRecord(CreatureSpeciesId.ThrallSkeletalRemains, 18.0f, 1.45f, 3, 14, 130, 275, false, false);
     }
 
     public static ref readonly CreatureSpeciesRecord GetRecord(CreatureSpeciesId speciesId)
