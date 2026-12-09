@@ -159,9 +159,13 @@ public class TenThousandTickChaosFuzzTests
                 AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in weapon, tick, in combat, anatomy, ref health);
                 strikes++;
                 Assert.True(float.IsFinite(report.DamageApplied) && report.DamageApplied >= 0.0f, $"Strike damage at tick {tick}: {report.DamageApplied}");
-                Assert.True(float.IsFinite(report.BloodLossAdded) && report.BloodLossAdded >= 0.0f, $"Blood loss at tick {tick}: {report.BloodLossAdded}");
+                Assert.True(float.IsFinite(report.BleedRateAddedMlPerTick) && report.BleedRateAddedMlPerTick >= 0.0f, $"Bleed rate at tick {tick}: {report.BleedRateAddedMlPerTick}");
                 Assert.InRange(report.DeepestLayer, -1, 3);
             }
+            AnatomicalCombatResolver.StepBleeding(anatomy, in combat, ref health);
+            health.CalculateCapacities(out float consciousness, out _, out _, out _, out _, out _, out _, out _); // blood loss can kill
+            Assert01(consciousness, "Hero consciousness", tick);
+            Assert.True(float.IsFinite(anatomy.ActiveBleedMlPerTick) && anatomy.ActiveBleedMlPerTick >= 0.0f, $"Open bleed rate at tick {tick}: {anatomy.ActiveBleedMlPerTick}");
             Assert01(health.BloodLoss, "Hero blood loss", tick);
             Assert01(health.Pain, "Hero pain", tick);
             Assert01(health.GetOverallHealthFraction(), "Hero health", tick);

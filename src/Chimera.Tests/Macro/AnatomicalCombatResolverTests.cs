@@ -85,11 +85,11 @@ public class AnatomicalCombatResolverTests
 
             Assert.Equal(a.Part, b.Part); // same seed, same body part
             lightDamage += a.DamageApplied; heavyDamage += b.DamageApplied;
-            lightBlood += a.BloodLossAdded; heavyBlood += b.BloodLossAdded;
+            lightBlood += a.BleedRateAddedMlPerTick; heavyBlood += b.BleedRateAddedMlPerTick;
             lightDepth += a.DeepestLayer; heavyDepth += b.DeepestLayer;
         }
 
-        _output.WriteLine($"light: damage {lightDamage:F1}, blood {lightBlood:F3}, depth {lightDepth} | heavy: damage {heavyDamage:F1}, blood {heavyBlood:F3}, depth {heavyDepth}");
+        _output.WriteLine($"light: damage {lightDamage:F1}, bleed {lightBlood:F3} ml/tick, depth {lightDepth} | heavy: damage {heavyDamage:F1}, bleed {heavyBlood:F3} ml/tick, depth {heavyDepth}");
         Assert.True(heavyDepth > lightDepth);
         Assert.True(heavyDamage > lightDamage);
         Assert.True(heavyBlood > lightBlood);
@@ -103,10 +103,14 @@ public class AnatomicalCombatResolverTests
         for (ulong seed = 0; seed < 400; seed++)
         {
             var health = PawnHealthSet.CreateFresh();
-            var report = AnatomicalCombatResolver.ResolveStrike(in cleaver, seed, in Settings, new HumanoidCombatAnatomy(), ref health);
+            var anatomy = new HumanoidCombatAnatomy();
+            var report = AnatomicalCombatResolver.ResolveStrike(in cleaver, seed, in Settings, anatomy, ref health);
 
             Assert.True(report.DeepestLayer >= 0, "This strike must cut the skin.");
             Assert.True(health.GetPartEfficiency(report.Part) < 1.0f, $"{report.Part} must be wounded.");
+            Assert.Equal(0.0f, health.BloodLoss); // the strike opens the wound; the blood goes out with time
+            Assert.True(anatomy.ActiveBleedMlPerTick > 0.0f);
+            AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
             Assert.True(health.BloodLoss > 0.0f);
             Assert.Equal(health.IsDead, report.VictimDied);
 
@@ -135,15 +139,93 @@ public class AnatomicalCombatResolverTests
         var health = PawnHealthSet.CreateFresh();
         var anatomy = new HumanoidCombatAnatomy();
         int strikes = 0;
+        const int ticksBetweenStrikes = 132; // the 2.2 s attack cooldown of DfBeastSimulationEngine
         while (!health.IsDead && !health.IsDowned && strikes < 500)
         {
             AnatomicalCombatResolver.ResolveStrike(in striker, (ulong)strikes, in Settings, anatomy, ref health);
             strikes++;
+            for (int t = 0; t < ticksBetweenStrikes && !health.IsDead; t++)
+            {
+                AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+                health.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _); // blood loss can kill
+            }
         }
 
         _output.WriteLine($"Beast {beast.BeastId} ({beast.MassKg:F0} kg, sharpness {beast.NaturalSharpnessRatio:F2}, {beast.StrikerContactAreaMm2:F0} mm2): victim down after {strikes} strikes. Health {health.GetOverallHealthFraction():P0}.");
         Assert.True(health.IsDead || health.IsDowned, "A Forgotten Beast must bring a humanoid down.");
         Assert.True(strikes > 1, "One strike must not always end the fight.");
+    }
+
+    [Fact]
+    public void OnlyAppendagesCanBeSevered_TheTrunkAndTheOrgansStayOnTheBody()
+    {
+        foreach (var part in new[] { PawnBodyPartIndex.LeftArm, PawnBodyPartIndex.RightArm, PawnBodyPartIndex.LeftHand, PawnBodyPartIndex.LeftLeg,
+                                     PawnBodyPartIndex.RightFoot, PawnBodyPartIndex.Neck, PawnBodyPartIndex.Head, PawnBodyPartIndex.LeftEar, PawnBodyPartIndex.Nose })
+        {
+            Assert.True(AnatomicalCombatResolver.IsSeverablePart(part), $"{part} is an appendage.");
+        }
+        foreach (var part in new[] { PawnBodyPartIndex.Torso, PawnBodyPartIndex.Ribcage, PawnBodyPartIndex.Spine, PawnBodyPartIndex.Pelvis,
+                                     PawnBodyPartIndex.LeftClavicle, PawnBodyPartIndex.Heart, PawnBodyPartIndex.Brain, PawnBodyPartIndex.Skull })
+        {
+            Assert.False(AnatomicalCombatResolver.IsSeverablePart(part), $"{part} is trunk or organ.");
+        }
+
+        // A blade that severs each limb it hits does not sever the trunk: it breaks the bone.
+        var cleaver = new StrikerGeometry(massKg: 40.0f, velocityMs: 20.0f, contactAreaMm2: 30.0f, sharpnessRatio: 3.0f);
+        int trunkHits = 0;
+        for (ulong seed = 0; seed < 600; seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var report = AnatomicalCombatResolver.ResolveStrike(in cleaver, seed, in Settings, new HumanoidCombatAnatomy(), ref health);
+            Assert.Equal(report.Severed, report.Severed && AnatomicalCombatResolver.IsSeverablePart(report.Part));
+            if (report.Part is PawnBodyPartIndex.Torso or PawnBodyPartIndex.Ribcage or PawnBodyPartIndex.Pelvis)
+            {
+                trunkHits++;
+                Assert.False(report.Severed);
+                Assert.True(report.BoneFractured);
+            }
+        }
+        Assert.True(trunkHits > 100);
+    }
+
+    [Fact]
+    public void Bleeding_RunsOverTime_Clots_AndOneSeveredLimbIsCriticalButNotFatal()
+    {
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+
+        // Find a strike that severs an arm or a leg.
+        var health = PawnHealthSet.CreateFresh();
+        var anatomy = new HumanoidCombatAnatomy();
+        AnatomicalStrikeReport report = default;
+        for (ulong seed = 0; seed < 2000; seed++)
+        {
+            health = PawnHealthSet.CreateFresh();
+            anatomy = new HumanoidCombatAnatomy();
+            report = AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
+            if (report.Severed && report.Part is PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.RightArm or PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.RightLeg) break;
+        }
+        Assert.True(report.Severed, "The beast must sever a limb in 2000 strikes.");
+
+        float startRate = anatomy.ActiveBleedMlPerTick;
+        float expectedLoss = startRate * Settings.ClottingSeconds * 60.0f / Settings.HumanoidBloodVolumeMl;
+
+        // One second: the wound bleeds, the rate falls, the victim lives.
+        for (int t = 0; t < 60; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+        float lossAfterOneSecond = health.BloodLoss;
+        Assert.InRange(lossAfterOneSecond, 0.0001f, expectedLoss);
+        Assert.True(anatomy.ActiveBleedMlPerTick < startRate, "Clotting must lower the bleed rate.");
+
+        // Fourteen clotting times: the wound is closed and the total loss is the integral of the rate.
+        int ticks = (int)(Settings.ClottingSeconds * 60.0f * 14.0f);
+        for (int t = 0; t < ticks; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+        health.CalculateCapacities(out float consciousness, out _, out _, out _, out _, out _, out _, out _);
+        _output.WriteLine($"{report.Part} severed: {startRate * 60f:F0} ml/s at the start, blood loss {lossAfterOneSecond:P1} after 1 s, {health.BloodLoss:P1} at the end, consciousness {consciousness:P0}.");
+
+        Assert.Equal(0.0f, anatomy.ActiveBleedMlPerTick);
+        Assert.InRange(health.BloodLoss, expectedLoss * 0.95f, expectedLoss * 1.05f);
+        Assert.InRange(health.BloodLoss, 0.25f, 0.80f); // critical, not fatal (above 0.8 is fatal shock)
+        Assert.False(health.IsDead);
     }
 
     [Fact]
@@ -158,6 +240,7 @@ public class AnatomicalCombatResolverTests
         for (ulong seed = 2; seed < 300; seed++)
         {
             AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
+            AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
         }
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
@@ -178,7 +261,7 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("SeverLimbOnRig(", combat);                           // the Hero rig loses the limb
 
         string world = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
-        Assert.Contains("TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, microTick);", world);
+        Assert.Contains("TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, BeastStrikeSeed(in beast, microTick));", world);
         Assert.Contains("ApplyPendingHeroLimbLoss();", world);
         Assert.Contains("HandleBeastStrikeCommand(parts);", world);          // Law VIII: test command in Command Chat
     }

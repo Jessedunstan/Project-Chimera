@@ -36,9 +36,18 @@ public partial class MainWorld
     };
 
     private const int MaxCommandedStrikes = 64; // UI bound for one /beast strike command
+    private const long NoCommandedSeed = -1;
     private int _pendingCommandedBeastStrikes; // Command Chat (main thread) -> simulation worker
+    private long _commandedStrikeSeed = NoCommandedSeed; // optional seed of /beast strike, for a repeatable strike
 
-    /// <summary>/beast strike [count]: the first Forgotten Beast strikes the Hero with its natural weapon (test command).</summary>
+    /// <summary>The seed of a strike in normal play: one value for each beast and tick.</summary>
+    private static ulong BeastStrikeSeed(in DfBeastInstance beast, ulong microTick) => ((ulong)beast.EntityId << 32) ^ microTick;
+    private int _heroRigLimbsLost;             // main thread
+
+    /// <summary>
+    /// /beast strike [count] [seed]: the first Forgotten Beast strikes the Hero with its natural weapon (test
+    /// command). With a seed, the same strike hits the same body part each time.
+    /// </summary>
     private void HandleBeastStrikeCommand(string[] parts)
     {
         if (_activeBeastCount == 0)
@@ -47,6 +56,10 @@ public partial class MainWorld
             return;
         }
         int count = parts.Length >= 3 && int.TryParse(parts[2], out int n) ? System.Math.Clamp(n, 1, MaxCommandedStrikes) : 1;
+        if (parts.Length >= 4 && long.TryParse(parts[3], out long seed) && seed >= 0)
+        {
+            System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, seed);
+        }
         System.Threading.Interlocked.Add(ref _pendingCommandedBeastStrikes, count);
         _commandChat?.AddLogMessage($"[color=#ff8a65]👹 /beast strike {count}:[/color] Forgotten Beast #{_forgottenBeasts[0].EntityId} strikes the Hero. Each strike hits one body part.");
     }
@@ -55,10 +68,12 @@ public partial class MainWorld
     private void ServiceCommandedBeastStrikes(in DfBeastInstance beast, in System.Numerics.Vector3 heroPosition, ulong microTick)
     {
         int count = System.Threading.Interlocked.Exchange(ref _pendingCommandedBeastStrikes, 0);
+        long fixedSeed = System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, NoCommandedSeed);
         var contact = new BeastAttackOutcome { Triggered = 1, AttackVector = DfBeastAttackVector.None };
         for (int i = 0; i < count && !_heroHealth.IsDead; i++)
         {
-            TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, microTick + (ulong)i);
+            ulong seed = fixedSeed >= 0 ? (ulong)fixedSeed + (ulong)i : BeastStrikeSeed(in beast, microTick + (ulong)i);
+            TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, seed);
             _commandChat?.AddLogMessage($"[color=#ffab91]{_lastMiningFeedback}[/color]");
         }
     }
@@ -70,13 +85,19 @@ public partial class MainWorld
         {
             if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig))
             {
-                _voxelPresentation.SeverLimbOnRig(rig, HeroCombatEntityId, loss.RigPartId, loss.LinearVelocity, loss.AngularVelocity);
+                if (_voxelPresentation.SeverLimbOnRig(rig, HeroCombatEntityId, loss.RigPartId, loss.LinearVelocity, loss.AngularVelocity))
+                {
+                    _heroRigLimbsLost++;
+                }
             }
         }
     }
 
+    /// <summary>Simulation worker, each tick: the open wounds of the Hero bleed and clot.</summary>
+    private void StepHeroBleeding() => AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+
     /// <summary>Returns true when the attack was a physical strike and this method applied it.</summary>
-    private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong microTick)
+    private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed)
     {
         if (attack.AttackVector is DfBeastAttackVector.FireBreath or DfBeastAttackVector.FrostBreath or DfBeastAttackVector.ParalyzingBreath)
         {
@@ -84,13 +105,12 @@ public partial class MainWorld
         }
 
         var striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast.Descriptor, in _combatSettings);
-        ulong strikeSeed = ((ulong)beast.EntityId << 32) ^ microTick;
         AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
 
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
         string vector = attack.AttackVector == DfBeastAttackVector.None ? "strike" : attack.AttackVector.ToString();
-        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector} -> {report.Part}: {depth}{bone} | blood -{report.BloodLossAdded * 100f:F1}% | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
 
         byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
         if (rigLimb != 0)

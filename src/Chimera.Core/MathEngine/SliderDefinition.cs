@@ -249,7 +249,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         // --- Anatomical Combat (640 - 644) ---
         Register(new SliderDefinition(SliderId.CombatNaturalWeaponMassFraction, SliderCategory.Biology, "CombatNaturalWeaponMassFraction", "ratio", 0.005f, 0.5f, 0.05f));
         Register(new SliderDefinition(SliderId.CombatNaturalStrikeSpeed, SliderCategory.Biology, "CombatNaturalStrikeSpeed", "m/s", 1.0f, 40.0f, 9.0f));
-        Register(new SliderDefinition(SliderId.CombatClottingTime, SliderCategory.Biology, "CombatClottingTime", "s", 1.0f, 600.0f, 20.0f));
+        Register(new SliderDefinition(SliderId.CombatClottingTime, SliderCategory.Biology, "CombatClottingTime", "s", 1.0f, 600.0f, 6.0f));
         Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
     }

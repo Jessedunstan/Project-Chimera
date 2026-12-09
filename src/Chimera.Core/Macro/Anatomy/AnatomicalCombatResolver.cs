@@ -14,7 +14,7 @@ public readonly record struct AnatomicalStrikeReport(
     bool Severed,
     bool PartDestroyed,
     float DamageApplied,
-    float BloodLossAdded,
+    float BleedRateAddedMlPerTick,
     bool VictimDied);
 
 /// <summary>Combat parameters from the slider bank (no fixed values in the resolver).</summary>
@@ -24,7 +24,7 @@ public readonly struct AnatomicalCombatSettings
     public float NaturalWeaponMassFraction { get; }
     /// <summary>Speed of a natural weapon at contact, m/s.</summary>
     public float NaturalStrikeSpeedMs { get; }
-    /// <summary>Time until a wound clots, s. A wound bleeds at its rate for this time.</summary>
+    /// <summary>Clotting time constant, s. The bleed rate of a wound falls to 37% in this time.</summary>
     public float ClottingSeconds { get; }
     /// <summary>Blood volume of a humanoid victim, ml (body mass x blood volume for each kilogram).</summary>
     public float HumanoidBloodVolumeMl { get; }
@@ -69,19 +69,48 @@ public sealed class HumanoidCombatAnatomy
     }
 
     public ref DfBodyPartAnatomy GetPart(PawnBodyPartIndex part) => ref _parts[(int)part];
+
+    /// <summary>Sum of the bleed rates of all open wounds, ml for each 60 Hz tick. Clotting makes it fall.</summary>
+    public float ActiveBleedMlPerTick { get; internal set; }
 }
 
 /// <summary>
 /// Connects <see cref="DfAnatomicalDamageEvaluator"/> (tissue layer physics) to <see cref="PawnHealthSet"/>
 /// (body part health, pain, blood). A strike hits one external body part; the chance of each part is its
-/// frontal area. Zero heap allocations.
+/// frontal area. Wounds bleed over time (<see cref="StepBleeding"/>). Zero heap allocations.
 /// </summary>
 public static class AnatomicalCombatResolver
 {
     private const float TicksPerSecond = 60.0f; // fixed 60 Hz simulation rate (Law I)
+    private const float ClosedWoundMlPerTick = 1e-4f; // below this rate the wound is closed (numeric floor)
 
     // Frontal area (m^2) of each part that an attacker can reach from outside; 0 for a part inside its parent.
     private static readonly float[] ExternalFrontalArea = BuildExternalFrontalAreas();
+
+    // True for an appendage: the centre of the part is outside the box of its parent (arm, leg, hand, neck, head,
+    // ear, nose), or the part is on the outside of an appendage (foot, jaw, eye). The trunk (torso, ribcage,
+    // pelvis, clavicles) and the organs inside a part cannot be severed.
+    private static readonly bool[] Severable = BuildSeverableParts();
+
+    private static bool[] BuildSeverableParts()
+    {
+        var severable = new bool[PawnBodyPartRegistry.TotalParts];
+        for (int i = 0; i < severable.Length; i++)
+        {
+            ref readonly BodyPartInfo part = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i);
+            if (part.ParentIndex < 0) continue;
+            ref readonly BodyPartInfo parent = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)part.ParentIndex);
+            var offset = System.Numerics.Vector3.Abs(part.LocalBoxCenter - parent.LocalBoxCenter);
+            var limit = parent.LocalBoxSize * 0.5f;
+            bool centreOutsideParent = offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z;
+            bool onTheOutsideOfAnAppendage = severable[part.ParentIndex] && ExternalFrontalArea[i] > 0.0f; // a parent has a lower index
+            severable[i] = centreOutsideParent || onTheOutsideOfAnAppendage;
+        }
+        return severable;
+    }
+
+    /// <summary>True when a strike can cut the part off the body (an appendage, not the trunk or an organ).</summary>
+    public static bool IsSeverablePart(PawnBodyPartIndex part) => Severable[(int)part];
 
     private static float[] BuildExternalFrontalAreas()
     {
@@ -147,7 +176,7 @@ public static class AnatomicalCombatResolver
 
     /// <summary>
     /// Resolves one strike: selects the body part, runs the tissue layer physics, and applies the wound to the
-    /// health set (part damage, amputation, blood loss until the wound clots).
+    /// health set (part damage, amputation). The wound adds its bleed rate to the open wounds of the victim.
     /// </summary>
     public static AnatomicalStrikeReport ResolveStrike(
         in StrikerGeometry striker,
@@ -166,8 +195,12 @@ public static class AnatomicalCombatResolver
         float depthFraction = (wound.PenetratedLayerIndex + 1) / (float)Math.Max(1, (int)tissue.LayerCount);
         float damage = info.MaxHp * depthFraction;
 
+        // The trunk cannot leave the body: there, a cut through the bone is a broken bone and a deep wound.
+        bool severed = wound.SeveredLimb && Severable[(int)zone];
+        if (wound.SeveredLimb && !severed) tissue.IsAmputated = false;
+
         bool destroyed;
-        if (wound.SeveredLimb)
+        if (severed)
         {
             health.AmputatePart(zone);
             destroyed = true;
@@ -177,11 +210,25 @@ public static class AnatomicalCombatResolver
             destroyed = health.InflictDamage(zone, damage);
         }
 
-        // Blood: the wound bleeds at its rate until it clots.
-        float bloodVolumeMl = MathF.Max(settings.HumanoidBloodVolumeMl, float.Epsilon);
-        float bloodLoss = wound.BleedRateAddedMlPerTick * settings.ClottingSeconds * TicksPerSecond / bloodVolumeMl;
-        health.BloodLoss = Math.Clamp(health.BloodLoss + bloodLoss, 0.0f, 1.0f);
+        anatomy.ActiveBleedMlPerTick += MathF.Max(0.0f, wound.BleedRateAddedMlPerTick);
 
-        return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, wound.SeveredLimb, destroyed, damage, bloodLoss, health.IsDead);
+        return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, severed, destroyed, damage, wound.BleedRateAddedMlPerTick, health.IsDead);
+    }
+
+    /// <summary>
+    /// One 60 Hz tick of bleeding: the open wounds take blood from the victim, and clotting lowers the bleed rate
+    /// (exponential decay with the clotting time constant). Call it one time for each tick.
+    /// </summary>
+    public static void StepBleeding(HumanoidCombatAnatomy anatomy, in AnatomicalCombatSettings settings, ref PawnHealthSet health)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        float rate = anatomy.ActiveBleedMlPerTick;
+        if (rate <= 0.0f) return;
+
+        float bloodVolumeMl = MathF.Max(settings.HumanoidBloodVolumeMl, float.Epsilon);
+        health.BloodLoss = Math.Clamp(health.BloodLoss + (rate / bloodVolumeMl), 0.0f, 1.0f);
+
+        rate *= MathF.Exp(-1.0f / MathF.Max(settings.ClottingSeconds * TicksPerSecond, 1.0f));
+        anatomy.ActiveBleedMlPerTick = rate < ClosedWoundMlPerTick ? 0.0f : rate;
     }
 }

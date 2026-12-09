@@ -2213,6 +2213,14 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
+            if (arg == "--capture-combat-proof")
+            {
+                _autoCaptureCombatProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                break;
+            }
             if (arg == "--capture-elven-canopy-proof")
             {
                 _autoCaptureElvenCanopyProof = true;
@@ -7191,6 +7199,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureElvenCanopyProof)
         {
             ProcessMainWorldElvenCanopyProofCapture();
+        }
+
+        if (_autoCaptureCombatProof)
+        {
+            ProcessMainWorldCombatProofCapture();
         }
 
         if (_autoCaptureMicroVoxelProof)
@@ -12695,7 +12708,7 @@ public partial class MainWorld : Node3D
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof)
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof)
         {
             _placementPreviewBox.Visible = false;
             _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
@@ -13394,7 +13407,7 @@ public partial class MainWorld : Node3D
     {
         if (_cameraController == null) return;
         // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
-        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof) return;
+        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(
@@ -13466,6 +13479,8 @@ public partial class MainWorld : Node3D
             }
         }
 
+        StepHeroBleeding();
+
         for (int i = 0; i < _activeBeastCount; i++)
         {
             ref var beast = ref _forgottenBeasts[i];
@@ -13474,7 +13489,7 @@ public partial class MainWorld : Node3D
             if (atk.Triggered == 1)
             {
                 // A contact attack is an anatomical strike on one body part. A breath attack keeps the area damage.
-                bool struck = TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, microTick);
+                bool struck = TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, BeastStrikeSeed(in beast, microTick));
                 if (!struck)
                 {
                     _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
