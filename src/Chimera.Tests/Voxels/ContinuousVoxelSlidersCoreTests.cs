@@ -23,6 +23,7 @@ namespace Chimera.Tests.Voxels;
 /// 7. Dynamic mud movement drag and emergent footpath wear.
 /// 8. Striker abrasive dulling scaling with aggregate gravel.
 /// </summary>
+[Collection(Chimera.Tests.PerfTestCollection.Name)]
 public sealed class ContinuousVoxelSlidersCoreTests
 {
     [Fact]

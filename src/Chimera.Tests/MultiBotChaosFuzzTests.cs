@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Chimera.Tests;
 
+[Collection(PerfTestCollection.Name)]
 public sealed class MultiBotChaosFuzzTests
 {
     [Fact]

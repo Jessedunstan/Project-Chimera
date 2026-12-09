@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Chimera.Tests;
 
+[Collection(PerfTestCollection.Name)]
 public sealed class SmoothContinuousSurfaceWalkingTests
 {
     private static readonly Vector3 HeroHalfExtents = new(0.3f, 0.9f, 0.3f);

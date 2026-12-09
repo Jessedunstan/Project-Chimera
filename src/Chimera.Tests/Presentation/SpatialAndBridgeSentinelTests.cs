@@ -16,6 +16,7 @@ using Xunit;
 /// Eliminates the "Paper Rule Fallacy" by turning presentation coverage tracking and 60Hz (16.66ms) spatial
 /// meshing/physics budgets into permanent xUnit CI gates.
 /// </summary>
+[Collection(Chimera.Tests.PerfTestCollection.Name)]
 public class SpatialAndBridgeSentinelTests
 {
     [Fact]

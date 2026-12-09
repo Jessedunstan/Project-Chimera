@@ -21,7 +21,7 @@ This document triages the **106 Core-Orphaned**, **2 Tool-Only**, **62 Staging-L
 | **P1-G** | `Micro/Psychology/TraumaAndCatharsisSystem.cs`, `SocialInteractionSimulator.cs`, `StorytellerTensionEngine.cs` | Trauma/catharsis, social affinity web, storyteller incident pacing | Wire into `PawnNeedTracker` / `DirectorOrchestrator` |
 | **P1-H** | `Micro/AI/EvolutionaryLevelTesterEngine.cs` | Evolutionary level-tester engine (currently Core-Orphaned with 0 `tools/` or Godot callers) | Wire into `tools/Chimera.SimRunner/` or `MainWorld.cs` if still needed |
 | **P1-I** | `docs/SKILL_UP_VISUAL_PARITY_DIRECTIVE.md` + `docs/references/alpine_lake_steppe_target.jpg` | Alpine lake & steppe visual parity target (slope-coupled snow, steppe-to-scree blending, cerulean lake ripples/wet shorelines, aerial haze & cloud shadows) | Run `/gap-analysis` in `MainWorld.cs` / `voxel_terrain.gdshader` / `volumetric_clouds.gdshader` inside TEST SEED `3249654f4f44954` |
-| **P1-J** | `src/Chimera.Tests/ChimeraCartographerTests.cs:66` | `Cartographer_MultithreadedScanning_Scans32x32Region_Under500ms` (passes `9/9` isolated, hit `549.82 ms` under 35-project parallel load) | Stabilize wall-clock threshold or isolate timing assertion |
+| **P1-J** | `src/Chimera.Tests/ChimeraCartographerTests.cs:66` | `Cartographer_MultithreadedScanning_Scans32x32Region_Under500ms` (passes `9/9` isolated, hit `549.82 ms` under 35-project parallel load) | **DONE 2026-12-10:** all `Chimera.Tests` timing classes run in the serial `Perf` xUnit collection (`PerfTestCollection.cs`); Staging timing tests retry with a wait. Budgets unchanged. |
 
 ---
 

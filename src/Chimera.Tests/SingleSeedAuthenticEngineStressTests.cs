@@ -15,6 +15,7 @@ namespace Chimera.Tests;
 /// Executes 1,000-tick continuous chaos fuzzing across simultaneous physics, mining,
 /// structural cave-ins, and verifies 0-byte steady-state GC allocation in discrete 60Hz loops.
 /// </summary>
+[Collection(PerfTestCollection.Name)]
 public class SingleSeedAuthenticEngineStressTests
 {
     private const ulong DedicatedSeed = 0x03249654F4F44954UL;

@@ -52,7 +52,7 @@ $$\vec{X}_{\text{predicted}} = \vec{X}_{\text{target}} + \vec{V}_{\text{target}}
 If the horizontal offset $\|\vec{X}_{\text{predicted}} - \vec{X}_{\text{dropbug.XZ}}\| \le \text{AmbushRadius}$, the Dropbug releases its ceiling grip ($\text{GripFactor} = 0.0$) and accelerates under gravity.
 
 ### 2.3 Kinetic Shear Impact
-Upon connecting with the target's bounding volume, the drop impact delivers shear stress via the [UniversalKineticStrikerEngine](file:///c:/Users/para-/Documents/antigravity/Project Chimera/src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs) formulation:
+Upon connecting with the target's bounding volume, the drop impact delivers shear stress via the [UniversalKineticStrikerEngine](../../src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs) formulation:
 $$\tau = \frac{M_{\text{bug}} \cdot v_{\text{impact}} \cdot \text{Sharpness}}{A_{\text{mandibles}} \cdot \Delta t}$$
 where $A_{\text{mandibles}} = 12\text{ mm}^2$, $\text{Sharpness} = 1.6$, and $\Delta t = 1\text{ ms}$. This delivers $> 30\text{ MPa}$ of localized piercing stress, latching the bug into `MandibularClamp`.
 

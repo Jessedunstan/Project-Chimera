@@ -513,10 +513,12 @@ public class ContractsAndArchitectureTests
     public void Architecture_PresentationScenes_MustUseAuthoritativeAabbColliderForEntities()
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        string scenesDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Scenes");
-        Assert.True(System.IO.Directory.Exists(scenesDir), "Scenes directory must exist.");
+        // Commit 922ad25 removed Scripts/Scenes with the synthetic lab scenes. Entity code can now be in
+        // any presentation script, so this guard scans all of Scripts/.
+        string scriptsDir = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts");
+        Assert.True(System.IO.Directory.Exists(scriptsDir), "Presentation Scripts directory must exist.");
 
-        foreach (string file in System.IO.Directory.GetFiles(scenesDir, "*.cs"))
+        foreach (string file in System.IO.Directory.GetFiles(scriptsDir, "*.cs", System.IO.SearchOption.AllDirectories))
         {
             string code = System.IO.File.ReadAllText(file);
             // If the scene defines simulated animals, wildlife, or dynamic entities, it MUST bind to AabbVoxelCollider

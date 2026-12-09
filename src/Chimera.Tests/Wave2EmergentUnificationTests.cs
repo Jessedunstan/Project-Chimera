@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Chimera.Tests;
 
+[Collection(PerfTestCollection.Name)]
 public sealed class Wave2EmergentUnificationTests
 {
     private const ulong TestSeed = 0x3249654f4f44954UL;

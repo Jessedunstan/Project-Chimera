@@ -16,6 +16,7 @@ namespace Chimera.Tests;
 /// 4. Subterranean ice expansion hoop stress and rock micro-cracking.
 /// 5. Hydrothermal magma-water obsidian quenching.
 /// </summary>
+[Collection(PerfTestCollection.Name)]
 public sealed class ThermalThermodynamicsCoreTests
 {
     [Fact]

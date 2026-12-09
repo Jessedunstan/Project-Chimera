@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Chimera.Tests;
 
+[Collection(PerfTestCollection.Name)]
 public sealed class EmergentUnificationRecipe1Tests
 {
     [Fact]

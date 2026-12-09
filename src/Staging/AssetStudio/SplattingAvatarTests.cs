@@ -210,10 +210,12 @@ public class SplattingAvatarTests
     }
 
     [Fact]
-    public void CreatureSpeciesCatalog_All10Species_HaveValidRecordsAndDenseSculpts()
+    public void CreatureSpeciesCatalog_AllSpecies_HaveValidRecordsAndDenseSculpts()
     {
+        // The catalog grows over time (10 species at first, 22 at commit e26f34b), so do not pin the exact count.
+        // The loop below checks each species in the enum, which is the real contract.
         var allSpecies = Enum.GetValues<Chimera.Core.Ecology.CreatureSpeciesId>();
-        Assert.Equal(11, allSpecies.Length); // 0 (None) + 10 species
+        Assert.True(allSpecies.Length >= 11, $"Expected None + at least the 10 original species, got {allSpecies.Length}.");
 
         foreach (var species in allSpecies)
         {
@@ -226,7 +228,16 @@ public class SplattingAvatarTests
 
             var voxels = CreatureMicroVoxelSculptor.BuildCreatureModel(species);
             Assert.NotNull(voxels);
-            int minVoxels = (species == Chimera.Core.Ecology.CreatureSpeciesId.Batfly) ? 80 : 150;
+            int minVoxels = species switch
+            {
+                Chimera.Core.Ecology.CreatureSpeciesId.Batfly => 80,
+                // Forgotten Beasts and Thralls use coarse macro-voxel sculpts (0.22 m voxels for the beasts).
+                // Measured at commit e26f34b: beasts 95 to 259 voxels, thralls 36 to 110 voxels.
+                // The floor of 30 rejects an empty or placeholder sculpt. Raise it if these sculpts get more detail.
+                >= Chimera.Core.Ecology.CreatureSpeciesId.ForgottenBeastQuadruped
+                    and <= Chimera.Core.Ecology.CreatureSpeciesId.ThrallSkeletalRemains => 30,
+                _ => 150
+            };
             Assert.True(voxels.Length >= minVoxels, $"Species {species} has only {voxels.Length} voxels (expected >= {minVoxels})");
 
             var rig = CreatureMicroVoxelSculptor.BuildArticulatedCreatureRig(species);

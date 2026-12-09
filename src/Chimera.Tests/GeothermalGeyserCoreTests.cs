@@ -13,6 +13,7 @@ namespace Chimera.Tests;
 /// 2. Sub-millisecond execution latency budget (< 1.0 ms per tick).
 /// 3. Deterministic state preservation.
 /// </summary>
+[Collection(PerfTestCollection.Name)]
 public sealed class GeothermalGeyserCoreTests
 {
     [Fact]

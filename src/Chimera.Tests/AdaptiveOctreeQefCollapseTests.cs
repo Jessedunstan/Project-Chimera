@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Chimera.Tests;
 
+[Collection(PerfTestCollection.Name)]
 public sealed class AdaptiveOctreeQefCollapseTests
 {
     [Fact]

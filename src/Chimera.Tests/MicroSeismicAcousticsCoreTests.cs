@@ -17,6 +17,7 @@ namespace Chimera.Tests;
 /// 4. Micro-strain accumulation in over-stressed rock ceilings.
 /// 5. Runic resonator early warning telemetry and continuous canary panic response.
 /// </summary>
+[Collection(PerfTestCollection.Name)]
 public sealed class MicroSeismicAcousticsCoreTests
 {
     [Fact]

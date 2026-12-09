@@ -12,6 +12,7 @@ using Xunit;
 /// Stress-tests <see cref="DfStructuralIntegrityScanner"/> against pillar knockouts,
 /// cantilever beam overhang limits, zero floating blocks, &lt;2ms scan latency, and 0-byte GC allocation.
 /// </summary>
+[Collection(Chimera.Tests.PerfTestCollection.Name)]
 public class StructuralCaveInStressTests
 {
     [Fact]
