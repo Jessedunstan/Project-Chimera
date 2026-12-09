@@ -87,5 +87,17 @@ public enum SimItemArchetypeId : ushort
 
     // --- Runic Artifacts & Atmospheric Moisture Transducers (Law XI & Scenario 37/35) ---
     RunicSpringBucket = 57,
-    MalachorVShard = 58
+    MalachorVShard = 58,
+
+    // --- Dwarven Brews, Crafted Artifacts & Strange Mood Demand Materials (P1-B) ---
+    DwarvenWine = 59,
+    DwarvenBeer = 60,
+    DwarvenRum = 61,
+    CraftedArtifact = 62,
+    TimberWoodLog = 63,
+    RoughGemstone = 64,
+    CutGemstone = 65,
+    ForgedMetalIngot = 66,
+    WovenClothRoll = 67,
+    ChitinShellPlate = 68
 }

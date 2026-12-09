@@ -13,6 +13,8 @@ using Chimera.Core.Macro.Acoustics;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Biomes;
+using Chimera.Core.Macro.Brewing;
+using Chimera.Core.Macro.Crafting;
 using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.Economy;
 using Chimera.Core.Macro.Flora;
@@ -218,6 +220,11 @@ public partial class MainWorld : Node3D
     private readonly DfBeastInstance[] _forgottenBeasts = new DfBeastInstance[4];
     private int _activeBeastCount;
     private ulong _lastBeastFeedbackTick;
+    private readonly DfFermentationVat[] _dfBrewingVats = new DfFermentationVat[4];
+    private float _heroSecondsSinceLastDrink = 120.0f;
+    private readonly DfStrangeMoodState[] _strangeMoods = new DfStrangeMoodState[2];
+    private readonly DfArtifactRecord[] _craftedArtifacts = new DfArtifactRecord[8];
+    private int _craftedArtifactCount;
     private SporeEmitterNode[] _sporeEmitters = new SporeEmitterNode[16];
     private int _activeSporeEmitterCount;
     private OmniLight3D? _sporeBioluminescentLight;
@@ -876,6 +883,10 @@ public partial class MainWorld : Node3D
         _forgeStation = DwarvenForgeStation.CreateDefault(shelterX, shelterY, shelterZ);
         _blastFurnaceStation = DwarvenBlastFurnaceStation.CreateDefault(shelterX, shelterY, shelterZ);
         _alembicStation = DwarvenAlembicStation.CreateDefault(shelterX, shelterY, shelterZ);
+        _dfBrewingVats[0] = DfBrewingEngine.CreateVat(1, DfBeverageType.DwarvenWine, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);
+        _dfBrewingVats[1] = DfBrewingEngine.CreateVat(2, DfBeverageType.DwarvenBeer, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);
+        _dfBrewingVats[2] = DfBrewingEngine.CreateVat(3, DfBeverageType.DwarvenAle, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);
+        _dfBrewingVats[3] = DfBrewingEngine.CreateVat(4, DfBeverageType.DwarvenRum, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);
         _tradeDepotState = DwarvenTradeDepotStation.CreateDefault(new SVector3(shelterX + 6, shelterY + 1, shelterZ + 2));
         DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.AutumnDwarves);
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.DwarvenAle, 15, 18.0f, 2.0f);
@@ -3785,8 +3796,8 @@ public partial class MainWorld : Node3D
                             }
                             else
                             {
-                                _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-                                float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+                                _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = GetHeroWorkSpeedMultiplier();
                                 var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
@@ -3934,7 +3945,13 @@ public partial class MainWorld : Node3D
                                     TriggerToggleGasMask();
                                     return;
                                 case SimItemActionDispatcher.ItemActionOutcomeKind.ConsumeIngest:
-                                    if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) TriggerHeroDrinkAle();
+                                    if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle ||
+                                        heldArchetype == SimItemArchetypeId.DwarvenWine ||
+                                        heldArchetype == SimItemArchetypeId.DwarvenBeer ||
+                                        heldArchetype == SimItemArchetypeId.DwarvenRum)
+                                    {
+                                        TriggerHeroDrinkAle(heldArchetype);
+                                    }
                                     else if (heldArchetype == SimItemArchetypeId.CinderTincture) TriggerHeroApplyTincture();
                                     else
                                     {
@@ -5175,6 +5192,7 @@ public partial class MainWorld : Node3D
         }
 
         StepForgottenBeastsAndHeroSyndromes(microTick, heroPos);
+        StepBrewingAndArtifactWorkshops(microTick);
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
@@ -6491,8 +6509,8 @@ public partial class MainWorld : Node3D
 
         UpdatePlacementPreview();
 
-        _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = GetHeroWorkSpeedMultiplier();
         var (activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass) = GetActiveStriker(workSpeed);
 
         if (_heroInventoryMenu != null && _heroInventoryMenu.IsOpen)
@@ -6657,7 +6675,7 @@ public partial class MainWorld : Node3D
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
-                $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount}\n" +
+                $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
@@ -10484,8 +10502,8 @@ public partial class MainWorld : Node3D
         _cameraController.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.24f);
 
-        _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-        float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = GetHeroWorkSpeedMultiplier();
         var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
 
         var hitNormal = new Vector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
@@ -10709,10 +10727,11 @@ public partial class MainWorld : Node3D
             }
         }
 
-        // If no crop in backpack, provide demo Cave Wheat mash for convenience
         if (cropToBrew == SimItemArchetypeId.None)
         {
-            cropToBrew = SimItemArchetypeId.CaveWheatSheaf;
+            _lastMiningFeedback = "[ALEMBIC RETORT] No brewable crop in backpack! Harvest Plump Helmets or Cave Wheat first.";
+            _commandChat?.AddLogMessage("[color=#ffab40]🏺 Alembic Empty:[/color] Gather Plump Helmets or Cave Wheat into your backpack before loading the retort.");
+            return;
         }
 
         bool loaded = _alembicStation.TryAddMash(cropToBrew, units: 2);
@@ -10759,25 +10778,14 @@ public partial class MainWorld : Node3D
 
         if (_alembicStation.TryDrawDrink(out var drink, out int drinkUnits, out int seedUnits))
         {
-            // Insert drink instances and conserved seeds into hero backpack
             for (int i = 0; i < drinkUnits; i++)
             {
                 var drinkItem = SimItemOwnershipEngine.CreateInstance(drink, quality: SimItemQuality.Standard);
                 _heroBackpack?.TryInsertItem(ref drinkItem, out _);
             }
 
-            // Return preserved seeds (1:1 seed conservation invariant)
-            var seedArchetype = drink == SimItemArchetypeId.HeartyDwarvenAle
-                ? SimItemArchetypeId.CaveWheatSheaf
-                : SimItemArchetypeId.PlumpHelmetMushroom;
-            for (int i = 0; i < seedUnits; i++)
-            {
-                var seedItem = SimItemOwnershipEngine.CreateInstance(seedArchetype, quality: SimItemQuality.Masterwork);
-                _heroBackpack?.TryInsertItem(ref seedItem, out _);
-            }
-
-            _lastMiningFeedback = $"[AGING CASK] Drew {drinkUnits}x {drink} & retrieved {seedUnits}x conserved seeds (1:1 DF Law)!";
-            _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Brew Harvested![/color] Poured {drinkUnits}x [b]{drink}[/b] into flagons! Preserved {seedUnits}x seeds for sustainable agriculture.");
+            _lastMiningFeedback = $"[AGING CASK] Drew {drinkUnits}x {drink} ({seedUnits} spent seeds composted)!";
+            _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Brew Harvested![/color] Poured {drinkUnits}x [b]{drink}[/b] into flagons!");
         }
         else
         {
@@ -10855,15 +10863,18 @@ public partial class MainWorld : Node3D
         }
     }
 
-    private void TriggerHeroDrinkAle()
+    private void TriggerHeroDrinkAle(SimItemArchetypeId drink = SimItemArchetypeId.HeartyDwarvenAle)
     {
         _cameraController.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.25f);
         _placementAudioPlayer?.Play();
 
-        _heroPharmacokinetics.IngestAle(1.0f);
-        _lastMiningFeedback = $"[CONSUMABLE] Quaffed Hearty Dwarven Ale! (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, Mood: +{_heroPharmacokinetics.WarmthAndCamaraderieMood:F1}, Stage: {_heroPharmacokinetics.IntoxicationStage})";
-        _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Quaffed Hearty Dwarven Ale![/color] Warmth & Camaraderie fills your veins (+10 Mood)! Subterranean dread fades. (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3})");
+        float dose = drink == SimItemArchetypeId.DwarvenRum ? 1.4f : (drink == SimItemArchetypeId.DwarvenWine ? 1.1f : 1.0f);
+        _heroPharmacokinetics.IngestAle(dose);
+        _heroSecondsSinceLastDrink = 0.0f;
+        float workMod = DfBrewingEngine.CalculateDwarvenWorkModifier(_heroPharmacokinetics.BloodAlcoholConcentration, _heroSecondsSinceLastDrink);
+        _lastMiningFeedback = $"[CONSUMABLE] Quaffed {drink}! (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3}, WorkMod: {workMod:F2}x, Stage: {_heroPharmacokinetics.IntoxicationStage})";
+        _commandChat?.AddLogMessage($"[color=#ffd700]🍺 Quaffed {drink}![/color] Warmth & Camaraderie fills your veins! Work speed modifier: [b]{workMod:F2}x[/b] (BAC: {_heroPharmacokinetics.BloodAlcoholConcentration:F3})");
     }
 
     private void TriggerToggleGasMask()
@@ -11253,6 +11264,16 @@ public partial class MainWorld : Node3D
             case "/beast":
             case "/beasts":
                 HandleBeastCommand(parts);
+                break;
+
+            case "/brew":
+            case "/brewing":
+                HandleBrewCommand(parts);
+                break;
+
+            case "/mood":
+            case "/artifact":
+                HandleMoodCommand(parts);
                 break;
 
             case "/chasm":
@@ -12415,8 +12436,8 @@ public partial class MainWorld : Node3D
                 var key = (hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                 if (_accumulatedMiningDamage.ContainsKey(key))
                 {
-                    _colonistHealth.CalculateCapacities(out float pCons, out _, out float pManip, out _, out _, out _, out _, out _);
-                    var (_, pStriker, _, _, _, _) = GetActiveStriker(ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(pManip, pCons));
+                    float pWorkSpeed = GetHeroWorkSpeedMultiplier();
+                    var (_, pStriker, _, _, _, _) = GetActiveStriker(pWorkSpeed);
                     float progress = PredictMiningProgress(key, hitVoxel.Material, in pStriker, includeNextStrike: false);
 
                     int exposedMask = CalculateExposedFacesMask(hit.VoxelX, hit.VoxelY, hit.VoxelZ);
@@ -12602,8 +12623,8 @@ public partial class MainWorld : Node3D
             _cameraController.TriggerHeroActionSwing();
             _heroArm?.TriggerSwing(0.18f);
 
-            _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-            float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+            _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = GetHeroWorkSpeedMultiplier();
             var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
             float strikeForceN = MathF.Max(3400.0f, toolStriker.MassKg * MathF.Max(10.0f, toolStriker.VelocityMs) * 240.0f);
             if (_detonateEngine.ApplyPlayerToolStrike(struckBodyId, struckPos, dir, strikeForceN, out int carved, out bool split, out bool shattered))
@@ -12705,8 +12726,8 @@ public partial class MainWorld : Node3D
             }
             else
             {
-                _colonistHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-                float workSpeed = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+                _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float workSpeed = GetHeroWorkSpeedMultiplier();
                 var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
@@ -12966,5 +12987,127 @@ public partial class MainWorld : Node3D
             _commandChat?.AddLogMessage($"[color=#ff8a65]Beast [{i}] #{b.EntityId}:[/color] Cavern {b.CavernLayer} | {b.Descriptor.Morphology} ({b.Descriptor.MaterialClass}) | Mass: {b.Descriptor.MassKg:F0}kg | Armor: {b.Descriptor.NaturalArmorShearFractureKPa:F0}kPa | Atk: {b.Descriptor.AttackVector} | Integrity: {b.StructuralIntegrity01:P0}");
         }
         _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /beast tp <0|1> | /beast spawn <seed>[/color]");
+    }
+
+    private float GetHeroWorkSpeedMultiplier()
+    {
+        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        float capMult = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
+        float brewMult = DfBrewingEngine.CalculateDwarvenWorkModifier(_heroPharmacokinetics.BloodAlcoholConcentration, _heroSecondsSinceLastDrink);
+        return Math.Clamp(capMult * brewMult, 0.25f, 2.5f);
+    }
+
+    private void StepBrewingAndArtifactWorkshops(ulong microTick)
+    {
+        const float dt = 1.0f / 60.0f;
+        _heroSecondsSinceLastDrink += dt;
+
+        // Couple fermentation vats to real Alembic / ambient cavern temperature
+        float tempUrist = _alembicStation.TemperatureUrist > 9000f
+            ? _alembicStation.TemperatureUrist
+            : DfBrewingEngine.OptimalFermentTempUrist;
+
+        for (int i = 0; i < _dfBrewingVats.Length; i++)
+        {
+            _dfBrewingVats[i].CurrentTemperatureUrist = tempUrist;
+            DfBrewingEngine.StepVat(ref _dfBrewingVats[i], dt);
+        }
+
+        int prevCount = _craftedArtifactCount;
+        DfArtifactWorkshopEngine.Step(_strangeMoods, _craftedArtifacts, ref _craftedArtifactCount, microTick);
+        if (_craftedArtifactCount > prevCount)
+        {
+            ref readonly var art = ref _craftedArtifacts[_craftedArtifactCount - 1];
+            var artItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CraftedArtifact, quality: SimItemQuality.Artifact);
+            _heroBackpack?.TryInsertItem(ref artItem, out _);
+            DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MasterworkArtifact, 1, art.TotalValue, 3.2f);
+            _lastMiningFeedback = $"STRANGE MOOD ARTIFACT! Forged '{art.Name}' (Value: {art.TotalValue:F0}☼, Material #{art.PrimaryMaterialId})";
+        }
+
+        for (int m = 0; m < _strangeMoods.Length; m++)
+        {
+            ref var mood = ref _strangeMoods[m];
+            if (mood.InsanityResult != DfInsanityType.None && _colonistMental != null && !_colonistMental.IsInMentalBreak)
+            {
+                var tier = mood.InsanityResult == DfInsanityType.Berserk ? StagedBreakTier.Extreme : StagedBreakTier.Major;
+                _colonistMental.TriggerMentalBreak(tier, (long)microTick, in _colonistProfile);
+                if (_creatureAgents.Length > 4)
+                {
+                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(_creatureAgents[4].EntityId, $"😵 \"{mood.InsanityResult}! The artifact demands drove me mad!\"", "Insult", 4.0f));
+                }
+            }
+        }
+    }
+
+    private void HandleBrewCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (sub == "draw")
+        {
+            int drawnTotal = 0;
+            for (int i = 0; i < _dfBrewingVats.Length; i++)
+            {
+                if (_dfBrewingVats[i].IsCompleted)
+                {
+                    var arch = DfBrewingEngine.MapBeverageToArchetype(_dfBrewingVats[i].BeverageType);
+                    for (int u = 0; u < _dfBrewingVats[i].OutputDrinkUnits; u++)
+                    {
+                        var item = SimItemOwnershipEngine.CreateInstance(arch, quality: SimItemQuality.Standard);
+                        _heroBackpack?.TryInsertItem(ref item, out _);
+                    }
+                    drawnTotal += _dfBrewingVats[i].OutputDrinkUnits;
+                    _dfBrewingVats[i] = DfBrewingEngine.CreateVat((uint)(i + 1), _dfBrewingVats[i].BeverageType, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);
+                }
+            }
+            _commandChat?.AddLogMessage($"[color=#ffd700]🍺 /brew draw:[/color] Bottled {drawnTotal} dwarven drinks into backpack!");
+            return;
+        }
+        if (sub is "wine" or "beer" or "ale" or "rum")
+        {
+            var bev = sub switch
+            {
+                "wine" => DfBeverageType.DwarvenWine,
+                "beer" => DfBeverageType.DwarvenBeer,
+                "rum" => DfBeverageType.DwarvenRum,
+                _ => DfBeverageType.DwarvenAle
+            };
+            int idx = (int)bev % _dfBrewingVats.Length;
+            _dfBrewingVats[idx] = DfBrewingEngine.CreateVat((uint)(idx + 1), bev, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);
+            _commandChat?.AddLogMessage($"[color=#ffd700]🍺 /brew {sub}:[/color] Started fermenting {bev} in Vat #{idx + 1}.");
+            return;
+        }
+
+        for (int i = 0; i < _dfBrewingVats.Length; i++)
+        {
+            ref readonly var v = ref _dfBrewingVats[i];
+            _commandChat?.AddLogMessage($"[color=#ffd54f]Vat #{v.VatId}:[/color] {v.BeverageType} | Progress: {v.FermentationProgress * 100f:F0}% | Done: {v.IsCompleted} | Temp: {v.CurrentTemperatureUrist:F0}°U");
+        }
+        _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /brew <wine|beer|ale|rum|draw>[/color]");
+    }
+
+    private void HandleMoodCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (sub == "trigger")
+        {
+            _strangeMoods[0] = new DfStrangeMoodState(
+                crafterEntityId: (uint)(_creatureAgents.Length > 4 ? _creatureAgents[4].EntityId : 201u),
+                moodType: DfStrangeMoodType.Fey,
+                demandsRequired: DfCraftingDemandFlags.MetalBars | DfCraftingDemandFlags.CutGems,
+                startMicroTick: _currentSimMicroTick,
+                timeoutTicks: 18000);
+            _commandChat?.AddLogMessage("[color=#ce93d8]✨ /mood trigger:[/color] Artisan entered a [b]Fey Strange Mood[/b]! Demands: MetalBars + CutGems.");
+            return;
+        }
+        if (sub == "fulfill")
+        {
+            _strangeMoods[0].DemandsSatisfied = _strangeMoods[0].DemandsRequired;
+            _commandChat?.AddLogMessage("[color=#ffd700]✨ /mood fulfill:[/color] Workshop demands satisfied! Artifact forging imminent.");
+            return;
+        }
+
+        ref readonly var m = ref _strangeMoods[0];
+        _commandChat?.AddLogMessage($"[color=#ce93d8]Strange Mood:[/color] {m.MoodType} | Demands: {m.DemandsSatisfied}/{m.DemandsRequired} | Completed: {m.IsCompleted} | Artifacts Forged: {_craftedArtifactCount}");
+        _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /mood <trigger|fulfill|status>[/color]");
     }
 }

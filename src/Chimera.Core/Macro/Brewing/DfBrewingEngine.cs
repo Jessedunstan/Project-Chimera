@@ -1,4 +1,6 @@
 using System;
+using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Sliders;
 
 namespace Chimera.Core.Macro.Brewing;
 
@@ -106,10 +108,10 @@ public static class DfBrewingEngine
     }
 
     /// <summary>
-    /// Evaluates dwarven work speed efficiency modifier based on blood alcohol and withdrawal time.
-    /// Normal: 1.0. Satisfied drink buffer: 1.10. Withdrawal: drops to 0.50. Stumbling drunk: drops to 0.60.
+    /// Evaluates dwarven work speed efficiency modifier based on blood alcohol, withdrawal time,
+    /// and continuous <see cref="DfSliderDefinitions.DwarvenAlcoholDependencySliderId"/>.
     /// </summary>
-    public static float CalculateDwarvenWorkModifier(float bloodAlcoholPercent, float secondsSinceLastDrink)
+    public static float CalculateDwarvenWorkModifier(float bloodAlcoholPercent, float secondsSinceLastDrink, float alcoholDependencySlider = 0.5f)
     {
         // 1. Inebriation drunkenness penalty
         if (bloodAlcoholPercent >= 0.15f)
@@ -118,22 +120,33 @@ public static class DfBrewingEngine
             return Math.Clamp(1.0f - drunkExcess * 0.50f, 0.40f, 1.0f);
         }
 
-        // 2. Optimal dwarven alcohol buffer (0.02% to 0.12% BAC)
+        // 2. Pleasant buzz: +10% work speed
         if (bloodAlcoholPercent >= 0.02f)
         {
-            return 1.10f; // +10% peak dwarven efficiency
+            return 1.10f;
         }
 
-        // 3. Sobriety / Withdrawal penalty
-        // Dwarves deprived of alcohol slow down progressively after 1800s (30m) down to 50%
-        if (secondsSinceLastDrink > 1800.0f)
+        // 3. Withdrawal penalty modulated by continuous Alcohol Dependency slider
+        float depMult = DfSliderDefinitions.EvaluateSliderMultiplier(
+            DfSliderDefinitions.DwarvenAlcoholDependencySliderId, alcoholDependencySlider);
+        float withdrawalStartSec = 1800.0f / MathF.Max(0.25f, depMult);
+        if (secondsSinceLastDrink > withdrawalStartSec)
         {
-            float withdrawalProgress = Math.Clamp((secondsSinceLastDrink - 1800.0f) / 3600.0f, 0.0f, 1.0f);
-            return 1.0f - (withdrawalProgress * 0.50f); // 1.0 down to 0.50
+            float penaltyRatio = Math.Clamp((secondsSinceLastDrink - withdrawalStartSec) / 3600.0f, 0.0f, 1.0f);
+            return 1.0f - penaltyRatio * 0.50f;
         }
 
         return 1.0f;
     }
+
+    public static SimItemArchetypeId MapBeverageToArchetype(DfBeverageType beverage) => beverage switch
+    {
+        DfBeverageType.DwarvenWine => SimItemArchetypeId.DwarvenWine,
+        DfBeverageType.DwarvenBeer => SimItemArchetypeId.DwarvenBeer,
+        DfBeverageType.DwarvenAle => SimItemArchetypeId.HeartyDwarvenAle,
+        DfBeverageType.DwarvenRum => SimItemArchetypeId.DwarvenRum,
+        _ => SimItemArchetypeId.HeartyDwarvenAle
+    };
 
     /// <summary>
     /// Continuous hepatic clearance of blood alcohol content over time.

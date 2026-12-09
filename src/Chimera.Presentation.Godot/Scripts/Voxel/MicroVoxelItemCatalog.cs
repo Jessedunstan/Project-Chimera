@@ -188,6 +188,16 @@ public static class MicroVoxelItemCatalog
         "spore_gas_mask" => SimItemArchetypeId.SporeFilterGasMask,
         "runic_spring_bucket" => SimItemArchetypeId.RunicSpringBucket,
         "malachor_v_shard" => SimItemArchetypeId.MalachorVShard,
+        "dwarven_wine" => SimItemArchetypeId.DwarvenWine,
+        "dwarven_beer" => SimItemArchetypeId.DwarvenBeer,
+        "dwarven_rum" => SimItemArchetypeId.DwarvenRum,
+        "crafted_artifact" => SimItemArchetypeId.CraftedArtifact,
+        "timber_wood_log" => SimItemArchetypeId.TimberWoodLog,
+        "rough_gemstone" => SimItemArchetypeId.RoughGemstone,
+        "cut_gemstone" => SimItemArchetypeId.CutGemstone,
+        "forged_metal_ingot" => SimItemArchetypeId.ForgedMetalIngot,
+        "woven_cloth_roll" => SimItemArchetypeId.WovenClothRoll,
+        "chitin_shell_plate" => SimItemArchetypeId.ChitinShellPlate,
         _ => SimItemArchetypeId.None
     };
 
@@ -713,6 +723,17 @@ public static class MicroVoxelItemCatalog
             BuildMalachorVShard,
             "ATMOSFAR / Chimera", "Carrying shards lowers effective gravity; high purity shards lift islands and carriers to magnetic equilibrium."
         ));
+
+        Register(new ItemDefinition("dwarven_wine", "Dwarven Wine", ItemCategory.Alchemy, MaterialId.FloraPlumpHelmet, 1.15f, 0.00f, 35.0f, 95f, "Fermented plump helmet wine.", BuildDwarvenAle, "DF", "Dwarven cellar vintage brewed from Plump Helmets."));
+        Register(new ItemDefinition("dwarven_beer", "Dwarven Beer", ItemCategory.Alchemy, MaterialId.FloraCaveWheat, 1.15f, 0.00f, 35.0f, 80f, "Malted cave wheat beer.", BuildDwarvenAle, "DF", "Hearty subterranean beer brewed from Cave Wheat."));
+        Register(new ItemDefinition("dwarven_rum", "Dwarven Rum", ItemCategory.Alchemy, MaterialId.FloraPlumpHelmet, 1.10f, 0.00f, 35.0f, 120f, "Distilled sweet pod rum.", BuildDwarvenAle, "DF", "High-proof cavern rum distilled from Sweet Pods."));
+        Register(new ItemDefinition("crafted_artifact", "Masterwork Artifact", ItemCategory.Weapons, MaterialId.MetalAdamantine, 3.20f, 0.90f, 450.0f, 12000f, "Legendary Strange Mood artifact.", BuildAdamantineBlade, "DF", "Priceless unique dwarven artifact forged during a Strange Mood."));
+        Register(new ItemDefinition("timber_wood_log", "Timber Wood Log", ItemCategory.Blocks, MaterialId.WoodOak, 18.0f, 0.05f, 220.0f, 650f, "Felled timber log.", () => BuildBlock(0xFF7D5333, 0xFF593822, 0xFF3E2616), "DF / MC", "Raw felled timber log for carpentry and Strange Mood demands."));
+        Register(new ItemDefinition("rough_gemstone", "Rough Gemstone", ItemCategory.Blocks, MaterialId.GemSapphire, 0.80f, 0.25f, 120.0f, 3200f, "Uncut mineral gem crystal.", () => BuildBlock(0xFF2858B8, 0xFF1A3A82, 0xFF122658), "DF", "Uncut subterranean gemstone ready for cutting or artifact inlay."));
+        Register(new ItemDefinition("cut_gemstone", "Cut Gemstone", ItemCategory.Blocks, MaterialId.GemSapphire, 0.45f, 0.65f, 120.0f, 6800f, "Faceted jewelcraft gem.", BuildDragonEyeJewel, "DF", "Precision-faceted gemstone for artifact encrusting."));
+        Register(new ItemDefinition("forged_metal_ingot", "Forged Metal Ingot", ItemCategory.Blocks, MaterialId.MetalSteel, 7.80f, 0.35f, 320.0f, 4500f, "Smelted steel bar.", BuildAdamantineWafer, "DF", "Refined metal bar forged in the Dwarven Blast Furnace."));
+        Register(new ItemDefinition("woven_cloth_roll", "Woven Cloth Roll", ItemCategory.Organics, MaterialId.FloraSporeCap, 1.20f, 0.00f, 95.0f, 90f, "Loom-woven pig tail cloth.", BuildPigTail, "DF", "Spun and woven subterranean textile cloth."));
+        Register(new ItemDefinition("chitin_shell_plate", "Chitin Shell Plate", ItemCategory.Organics, MaterialId.Bone, 1.60f, 0.20f, 110.0f, 2400f, "Hardened cavern shell plate.", BuildBone, "DF", "Armored carapace shell harvested from cavern arthropods."));
     }
 
     // =========================================================================

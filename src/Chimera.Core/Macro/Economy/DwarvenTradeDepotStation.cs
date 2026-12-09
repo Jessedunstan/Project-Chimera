@@ -37,7 +37,8 @@ public enum TradeCommodityKind : ushort
     ToolIronPickaxe = 12,
     HuntingCrossbow = 13,
     CrossbowBolts = 14,
-    HerbalTincture = 15
+    HerbalTincture = 15,
+    MasterworkArtifact = 16
 }
 
 /// <summary>
@@ -308,16 +309,19 @@ public static class DwarvenTradeDepotStation
     {
         if (quantity == 0 || commodityKind == 0) return false;
 
-        // Try to stack with existing slot
-        for (int i = 0; i < MaxSlots; i++)
+        // Try to stack with existing slot (unique MasterworkArtifacts never stack)
+        if (commodityKind != (ushort)TradeCommodityKind.MasterworkArtifact)
         {
-            var slot = state.GetDepotSlot(i);
-            if (!slot.IsEmpty && slot.CommodityKind == commodityKind)
+            for (int i = 0; i < MaxSlots; i++)
             {
-                slot.Quantity += quantity;
-                state.SetDepotSlot(i, slot);
-                RecalculateValuations(ref state);
-                return true;
+                var slot = state.GetDepotSlot(i);
+                if (!slot.IsEmpty && slot.CommodityKind == commodityKind)
+                {
+                    slot.Quantity += quantity;
+                    state.SetDepotSlot(i, slot);
+                    RecalculateValuations(ref state);
+                    return true;
+                }
             }
         }
 

@@ -138,5 +138,17 @@ public static class SimItemArchetypeRegistry
         Register(SimItemArchetypeId.SporeFilterGasMask, "spore_gas_mask", MaterialId.MetalBronze, 1.20f, 0.00f, 150.0f, 3200f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel | SimItemCapabilityFlags.RespiratoryApparatus);
         Register(SimItemArchetypeId.RunicSpringBucket, "runic_spring_bucket", MaterialId.MetalSteel, 3.80f, 0.00f, 300.0f, 5400f, SimItemClassification.Tool, SimItemCapabilityFlags.FluidContainer | SimItemCapabilityFlags.RunicTransducer);
         Register(SimItemArchetypeId.MalachorVShard, "malachor_v_shard", MaterialId.MalachorV, 2.50f, 0.15f, 120.0f, 24000f, SimItemClassification.SolidVoxelBlock);
+
+        // 10. Dwarven Brews, Crafted Artifacts & Strange Mood Demand Materials (P1-B)
+        Register(SimItemArchetypeId.DwarvenWine, "dwarven_wine", MaterialId.FloraPlumpHelmet, 1.15f, 0.00f, 35.0f, 95f, SimItemClassification.AlchemicalConsumable);
+        Register(SimItemArchetypeId.DwarvenBeer, "dwarven_beer", MaterialId.FloraCaveWheat, 1.15f, 0.00f, 35.0f, 80f, SimItemClassification.AlchemicalConsumable);
+        Register(SimItemArchetypeId.DwarvenRum, "dwarven_rum", MaterialId.FloraPlumpHelmet, 1.10f, 0.00f, 35.0f, 120f, SimItemClassification.AlchemicalConsumable);
+        Register(SimItemArchetypeId.CraftedArtifact, "crafted_artifact", MaterialId.MetalAdamantine, 3.20f, 0.90f, 450.0f, 12000f, SimItemClassification.WeaponEdged);
+        Register(SimItemArchetypeId.TimberWoodLog, "timber_wood_log", MaterialId.WoodOak, 18.0f, 0.05f, 220.0f, 650f, SimItemClassification.SolidVoxelBlock);
+        Register(SimItemArchetypeId.RoughGemstone, "rough_gemstone", MaterialId.GemSapphire, 0.80f, 0.25f, 120.0f, 3200f, SimItemClassification.SolidVoxelBlock);
+        Register(SimItemArchetypeId.CutGemstone, "cut_gemstone", MaterialId.GemSapphire, 0.45f, 0.65f, 120.0f, 6800f, SimItemClassification.SolidVoxelBlock);
+        Register(SimItemArchetypeId.ForgedMetalIngot, "forged_metal_ingot", MaterialId.MetalSteel, 7.80f, 0.35f, 320.0f, 4500f, SimItemClassification.SolidVoxelBlock);
+        Register(SimItemArchetypeId.WovenClothRoll, "woven_cloth_roll", MaterialId.FloraSporeCap, 1.20f, 0.00f, 95.0f, 90f, SimItemClassification.OrganicGib);
+        Register(SimItemArchetypeId.ChitinShellPlate, "chitin_shell_plate", MaterialId.Bone, 1.60f, 0.20f, 110.0f, 2400f, SimItemClassification.OrganicGib);
     }
 }

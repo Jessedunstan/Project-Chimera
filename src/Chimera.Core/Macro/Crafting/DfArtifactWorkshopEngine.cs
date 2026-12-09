@@ -1,5 +1,7 @@
 using System;
 using Chimera.Core.Macro.History;
+using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Sliders;
 
 namespace Chimera.Core.Macro.Crafting;
@@ -60,12 +62,19 @@ public static class DfArtifactWorkshopEngine
                         _ => "The Unknown Masterwork"
                     };
 
+                    MaterialId primaryMat = ResolvePrimaryMaterial(mood.DemandsRequired, mood.MoodType);
+                    float baseVal = 300.0f;
+                    if (MaterialRegistry.TryGetProperties(primaryMat, out var props))
+                    {
+                        baseVal = MathF.Max(300.0f, props.ImpactFracture * 0.002f + props.SolidDensity * 0.05f);
+                    }
+
                     outArtifacts[artifactCount++] = new DfArtifactRecord(
                         artifactId: artifactId,
                         name: new DfFixedString64(artifactName),
                         creatorEntityId: mood.CrafterEntityId,
-                        primaryMaterialId: 5, // Adamantine / Fine Metal
-                        baseMaterialValue: 300.0f,
+                        primaryMaterialId: (ushort)primaryMat,
+                        baseMaterialValue: baseVal,
                         qualityMultiplier: valueMult,
                         creationMicroTick: currentMicroTick
                     );
@@ -99,6 +108,33 @@ public static class DfArtifactWorkshopEngine
                     }
                 }
             }
+        }
+    }
+
+    public static MaterialId ResolvePrimaryMaterial(DfCraftingDemandFlags demands, DfStrangeMoodType moodType)
+    {
+        if (moodType == DfStrangeMoodType.Fey) return MaterialId.MetalAdamantine;
+        if ((demands & DfCraftingDemandFlags.MetalBars) != 0) return MaterialId.MetalSteel;
+        if ((demands & (DfCraftingDemandFlags.CutGems | DfCraftingDemandFlags.RoughGems)) != 0) return MaterialId.GemSapphire;
+        if ((demands & DfCraftingDemandFlags.RawStone) != 0) return MaterialId.RockGranite;
+        if ((demands & DfCraftingDemandFlags.WoodLogs) != 0) return MaterialId.WoodOak;
+        if ((demands & (DfCraftingDemandFlags.Bones | DfCraftingDemandFlags.Shells)) != 0) return MaterialId.Bone;
+        return MaterialId.MetalAdamantine;
+    }
+
+    public static bool TryGetDemandArchetype(DfCraftingDemandFlags demandBit, out SimItemArchetypeId archetype)
+    {
+        switch (demandBit)
+        {
+            case DfCraftingDemandFlags.WoodLogs: archetype = SimItemArchetypeId.TimberWoodLog; return true;
+            case DfCraftingDemandFlags.CutGems: archetype = SimItemArchetypeId.CutGemstone; return true;
+            case DfCraftingDemandFlags.RoughGems: archetype = SimItemArchetypeId.RoughGemstone; return true;
+            case DfCraftingDemandFlags.MetalBars: archetype = SimItemArchetypeId.ForgedMetalIngot; return true;
+            case DfCraftingDemandFlags.RawStone: archetype = SimItemArchetypeId.GraniteVoxelBlock; return true;
+            case DfCraftingDemandFlags.Cloth: archetype = SimItemArchetypeId.WovenClothRoll; return true;
+            case DfCraftingDemandFlags.Bones: archetype = SimItemArchetypeId.AnimalTibiaBone; return true;
+            case DfCraftingDemandFlags.Shells: archetype = SimItemArchetypeId.ChitinShellPlate; return true;
+            default: archetype = SimItemArchetypeId.None; return false;
         }
     }
 }
