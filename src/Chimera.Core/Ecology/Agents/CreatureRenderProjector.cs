@@ -248,6 +248,49 @@ public static class CreatureRenderProjector
             EvilTaint: evilTaint);
     }
 
+    /// <summary>
+    /// Projects active Evolutionary Level-Tester clockwork automatons into PawnRenderState slots (0B GC).
+    /// </summary>
+    public static void ProjectEvolutionaryRobots(
+        ReadOnlySpan<Chimera.Core.Micro.AI.EvolutionaryRobotState> robots,
+        Span<PawnRenderState> output,
+        int startIndex,
+        out int written)
+    {
+        written = 0;
+        for (int i = 0; i < robots.Length && (startIndex + written) < output.Length; i++)
+        {
+            ref readonly var r = ref robots[i];
+            if (r.IsActive == 0) continue;
+
+            Vector4 color = r.ReachedGoal == 1
+                ? new Vector4(0.18f, 0.95f, 0.45f, 1.0f)
+                : new Vector4(
+                    Clamp01(0.25f + r.AccumulatedDiscomfort * 0.05f),
+                    Clamp01(0.82f - r.AccumulatedDiscomfort * 0.04f),
+                    0.95f,
+                    1.0f);
+
+            float vx = r.Velocity.X, vz = r.Velocity.Z;
+            float heading = (vx * vx + vz * vz) > 0.02f ? MathF.Atan2(vx, vz) : 0.0f;
+
+            output[startIndex + written] = new PawnRenderState(
+                EntityId: 12000UL + (ulong)r.RobotId,
+                Position: r.Position,
+                RotationEuler: new Vector3(0.0f, heading, 0.0f),
+                Scale: new Vector3(1.0f, 1.0f, 1.0f),
+                BaseColor: color,
+                BioluminescenceIntensity: r.ReachedGoal == 1 ? 0.85f : 0.45f,
+                StressLevel: Clamp01(r.AccumulatedDiscomfort * 0.05f),
+                IsInMentalBreak: false,
+                LegSwingAngleRad: 0.0f,
+                ArmSwingAngleRad: 0.0f,
+                IsHumanoid: false,
+                SpeciesId: (byte)CreatureSpeciesId.EvolutionaryRobot);
+            written++;
+        }
+    }
+
     private static float Clamp01(float value) => float.IsFinite(value) ? Math.Clamp(value, 0.0f, 1.0f) : 0.0f;
 
     private static float Sanitize(float value, float fallback) => float.IsFinite(value) ? value : fallback;

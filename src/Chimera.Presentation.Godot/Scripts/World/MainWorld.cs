@@ -447,6 +447,15 @@ public partial class MainWorld : Node3D
     private string _storytellerCmdQueue = string.Empty;
     private float _lastColonyWealth;
     private float _lastStorytellerThreatPoints = 40.0f;
+    private readonly PawnRenderState[] _publishedPawnsScratch = new PawnRenderState[64];
+    private readonly EvolutionaryLevelTesterEngine _evolutionaryTester = new(capacity: 16);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingEvoCommands = new();
+    private bool _evoActive;
+    private SVector3 _evoSpawnPos;
+    private SVector3 _evoGoalPos;
+    private volatile int _evoGenSnapshot;
+    private volatile int _evoActiveSnapshot;
+    private volatile int _evoReachedSnapshot;
     private SVector3 _diningTablePos;
     private SVector3 _strawBedPos;
     private SVector3 _shrinePos;
@@ -4658,7 +4667,6 @@ public partial class MainWorld : Node3D
             ulong microTick = 0;
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
-            var publishedPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount + _activeThrallCount];
             var activeCaveIns = new List<DfCaveInEvent>();
             var caveInEvents = new DfCaveInEvent[32];
 
@@ -5173,10 +5181,47 @@ public partial class MainWorld : Node3D
                     }
                 }
 
-                // Project creature agent states + Forgotten Beasts + Necromantic Thralls into presentation structs
-                CreatureRenderProjector.Project(_creatureAgents, publishedPawns, out int written);
-                CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), publishedPawns, written, out int bw);
-                CreatureRenderProjector.ProjectThralls(_necromanticThralls.AsSpan(0, _activeThrallCount), publishedPawns, written + bw, out _);
+                while (_pendingEvoCommands.TryDequeue(out string? evoCmd))
+                {
+                    if (evoCmd == "start")
+                    {
+                        var hPos = _heroKinematicBody.Position;
+                        _evoSpawnPos = new SVector3(hPos.X + 4.0f, hPos.Y + 0.5f, hPos.Z + 4.0f);
+                        int gx = (int)MathF.Floor(hPos.X + 24.0f);
+                        int gz = (int)MathF.Floor(hPos.Z + 12.0f);
+                        int gy = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(gx, gz) : (int)MathF.Floor(hPos.Y);
+                        _evoGoalPos = new SVector3(gx + 0.5f, gy + 1.0f, gz + 0.5f);
+                        _evolutionaryTester.InitializeWorldPopulation(8, _evoSpawnPos, _voxelWorld, _stratigraphy, _config.Seed ^ microTick);
+                        _evoActive = true;
+                    }
+                    else if (evoCmd == "stop")
+                    {
+                        _evoActive = false;
+                    }
+                }
+
+                if (_evoActive)
+                {
+                    _evolutionaryTester.StepWorldSimulation(_voxelWorld, _evoGoalPos, microTick, _stratigraphy);
+                    _evolutionaryTester.TryAdvanceOrRecoverGeneration(_evoSpawnPos, _config.Seed ^ microTick, _voxelWorld, _stratigraphy);
+                    _evoGenSnapshot = (int)_evolutionaryTester.CurrentGeneration;
+                    _evoActiveSnapshot = _evolutionaryTester.ActiveCount;
+                    _evoReachedSnapshot = _evolutionaryTester.ReachedCount;
+                }
+                else
+                {
+                    _evoActiveSnapshot = 0;
+                }
+
+                // Project creature agent states + Forgotten Beasts + Necromantic Thralls + Evo Robots into pre-allocated 0B-GC buffer
+                Array.Clear(_publishedPawnsScratch, 0, _publishedPawnsScratch.Length);
+                CreatureRenderProjector.Project(_creatureAgents, _publishedPawnsScratch, out int written);
+                CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), _publishedPawnsScratch, written, out int bw);
+                CreatureRenderProjector.ProjectThralls(_necromanticThralls.AsSpan(0, _activeThrallCount), _publishedPawnsScratch, written + bw, out int tw);
+                if (_evoActive)
+                {
+                    CreatureRenderProjector.ProjectEvolutionaryRobots(_evolutionaryTester.Robots, _publishedPawnsScratch, written + bw + tw, out _);
+                }
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
 
@@ -5199,7 +5244,7 @@ public partial class MainWorld : Node3D
                     microTickIndex: microTick,
                     simulationTickIndex: simTick,
                     dirtyMeshes: dirtyMeshes,
-                    pawns: publishedPawns,
+                    pawns: _publishedPawnsScratch,
                     environment: projectedEnv,
                     heroKinematicState: currentHeroBody,
                     caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
@@ -6969,7 +7014,7 @@ public partial class MainWorld : Node3D
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}]\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
-                $"Storyteller: {_storyteller.Personality} | Tension: {_storyteller.CurrentTension * 100f:F0}% | ThreatPts: {_lastStorytellerThreatPoints:F0} | Wealth: {_lastColonyWealth:F0} | LastIncident: {_lastStorytellerIncident.IncidentId}\n" +
+                $"Storyteller: {_storyteller.Personality} | Tension: {_storyteller.CurrentTension * 100f:F0}% | ThreatPts: {_lastStorytellerThreatPoints:F0} | Wealth: {_lastColonyWealth:F0} | LastIncident: {_lastStorytellerIncident.IncidentId} | EvoBots: {(_evoActive ? $"Gen {_evoGenSnapshot} ({_evoReachedSnapshot}/{_evoActiveSnapshot})" : "Idle (/evo start)")}\n" +
                 $"Elder Teaching: {(_elderTeaching.IsActivelyTeaching == 1 ? "Active Mentorship" : (_elderTeaching.FatigueHaltTriggered == 1 ? "Fatigued (Resting)" : "Idle"))} | Stamina: {_elderTeaching.CognitiveEnergy * 100:F0}% | Joy: {_elderTeaching.CumulativeJoyAccumulator:F1} | Habit: {_elderTeaching.TeachingHabitStrength * 100:F0}% | Lessons: {_elderTeaching.TotalLessonsDelivered} [/teach to mentor]\n" +
                 $"{hotbarStr}\n" +
                 $"{strikerTelemetry}\n" +
@@ -11911,6 +11956,11 @@ public partial class MainWorld : Node3D
                 HandleStorytellerCommand(parts);
                 break;
 
+            case "/evo":
+            case "evo":
+                HandleEvoCommand(parts);
+                break;
+
             case "/teleport":
             case "teleport":
             case "/goto":
@@ -13883,5 +13933,30 @@ public partial class MainWorld : Node3D
         }
         _commandChat?.AddLogMessage(
             $"[color=#ffca28]📜 Storyteller ({_storyteller.Personality}):[/color] Tension={_storyteller.CurrentTension * 100f:F0}% | ThreatPts={_lastStorytellerThreatPoints:F0} | Wealth={_lastColonyWealth:F0} | Mood={_colonistCurrentMood * 100f:F0}% | Opinion={_colonistOpinionOfHero:+0.0;-0.0} | Usage: /storyteller <status|personality cassandra|phoebe|randy|trigger raid|manhunter|madanimal|infestation|cargo>");
+    }
+
+    private void HandleEvoCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (sub == "start")
+        {
+            _pendingEvoCommands.Enqueue("start");
+            _commandChat?.AddLogMessage("[color=#00e5ff]🤖 /evo start:[/color] Spawning grounded Evolutionary Automaton squad ahead of Hero via 60Hz AabbVoxelCollider.");
+            return;
+        }
+        if (sub == "stop")
+        {
+            _pendingEvoCommands.Enqueue("stop");
+            _commandChat?.AddLogMessage("[color=#00e5ff]🤖 /evo stop:[/color] Halted Evolutionary Automaton squad.");
+            return;
+        }
+        if (sub == "tp")
+        {
+            TeleportHero(new Vector3(_evoSpawnPos.X - 2.0f, _evoSpawnPos.Y + 1.0f, _evoSpawnPos.Z - 2.0f));
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🤖 /evo tp:[/color] Teleported to Evo Spawn ({_evoSpawnPos.X:F1}, {_evoSpawnPos.Y:F1}, {_evoSpawnPos.Z:F1}).");
+            return;
+        }
+        _commandChat?.AddLogMessage(
+            $"[color=#00e5ff]🤖 Evolutionary Tester:[/color] Active={_evoActive} | Gen={_evoGenSnapshot} | Reached={_evoReachedSnapshot}/{_evoActiveSnapshot} | Usage: /evo <start|stop|tp|status>");
     }
 }

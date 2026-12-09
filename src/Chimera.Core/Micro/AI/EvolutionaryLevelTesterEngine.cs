@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Micro.AI;
 
@@ -44,6 +46,91 @@ public sealed class EvolutionaryLevelTesterEngine
         {
             _robots[i] = EvolutionaryRobotState.Create(_nextRobotId++, spawnPosition, seed + (ulong)i * 31UL);
         }
+    }
+
+    public int ReachedCount
+    {
+        get
+        {
+            int c = 0;
+            for (int i = 0; i < _activeCount; i++) if (_robots[i].ReachedGoal == 1) c++;
+            return c;
+        }
+    }
+
+    public int ActiveAliveCount
+    {
+        get
+        {
+            int c = 0;
+            for (int i = 0; i < _activeCount; i++) if (_robots[i].IsActive == 1 && _robots[i].ReachedGoal == 0) c++;
+            return c;
+        }
+    }
+
+    /// <summary>
+    /// Spawns grounded primordial test robots with >= 2-block headroom (Law IV).
+    /// </summary>
+    public void InitializeWorldPopulation(int count, Vector3 spawnPosition, VoxelWorld world, GeologicalStratigraphyGenerator? stratigraphy = null, ulong seed = 1337UL)
+    {
+        Vector3 grounded = EvolutionaryRobotState.ResolveGroundedSpawn(spawnPosition, world, stratigraphy);
+        InitializePopulation(count, grounded, seed);
+    }
+
+    /// <summary>
+    /// Discrete 60Hz world simulation step for all active robots via AabbVoxelCollider.Step (0B GC).
+    /// </summary>
+    public void StepWorldSimulation(VoxelWorld world, Vector3 goalPos, ulong microTickIndex, GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        for (int i = 0; i < _activeCount; i++)
+        {
+            _robots[i].StepWorldSimulation(world, goalPos, microTickIndex, stratigraphy);
+        }
+    }
+
+    /// <summary>
+    /// Evaluates generation advancement; if all robots reached timeout without reaching goal,
+    /// performs deterministic extinction recovery by recombining the two closest-progress genomes.
+    /// </summary>
+    public bool TryAdvanceOrRecoverGeneration(Vector3 spawnPosition, ulong stepSeed, VoxelWorld? world = null, GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        Vector3 safeSpawn = EvolutionaryRobotState.ResolveGroundedSpawn(spawnPosition, world, stratigraphy);
+        if (TryAdvanceGeneration(safeSpawn, stepSeed))
+        {
+            return true;
+        }
+
+        if (_activeCount == 0 || ActiveAliveCount > 0)
+        {
+            return false;
+        }
+
+        // Extinction recovery: select top-2 closest to goal with lowest discomfort
+        int bestA = 0, bestB = _activeCount > 1 ? 1 : 0;
+        for (int i = 0; i < _activeCount; i++)
+        {
+            if (_robots[i].BestGoalDistanceSq < _robots[bestA].BestGoalDistanceSq)
+            {
+                bestB = bestA;
+                bestA = i;
+            }
+            else if (i != bestA && _robots[i].BestGoalDistanceSq < _robots[bestB].BestGoalDistanceSq)
+            {
+                bestB = i;
+            }
+        }
+
+        DwarfGenome parentA = _robots[bestA].Genome;
+        DwarfGenome parentB = _robots[bestB].Genome;
+        _currentGeneration++;
+        for (int i = 0; i < _activeCount; i++)
+        {
+            var childGenome = DwarfGenome.Recombine(parentA, parentB, stepSeed + (ulong)i * 19UL);
+            var child = EvolutionaryRobotState.Create(_nextRobotId++, safeSpawn, childGenome.LineageHash);
+            child.Genome = childGenome;
+            _robots[i] = child;
+        }
+        return true;
     }
 
     /// <summary>

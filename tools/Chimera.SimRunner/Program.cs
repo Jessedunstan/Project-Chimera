@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Navigation;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
@@ -106,16 +107,49 @@ public static class Program
         var report = chaos.BuildReport();
         Console.WriteLine($"   16-Bot Chaos: Dist={report.AggregateDistanceMeters:F1}m | Carved={report.TotalVoxelsExcavated} | Flood={report.TotalFluidVoxelsInjected} | Normals={report.TotalNormalsSampled} | Seams={report.TotalSeamViolations} | NaNs={report.NanPositionCount}");
 
-        if (anyFailed || gcDelta != 0 || !report.PassedAllChaosInvariants)
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine("\n[4/5] EvolutionaryLevelTesterEngine World-Physics Audit on TEST SEED 3249654f4f44954...");
+        Console.ResetColor();
+
+        var evoEngine = new EvolutionaryLevelTesterEngine(capacity: 16);
+        int evoSpawnY = stratigraphy.GetSurfaceElevation(-10, -10);
+        int evoGoalY = stratigraphy.GetSurfaceElevation(10, 10);
+        Vector3 evoSpawn = new(-9.5f, evoSpawnY + 1.05f, -9.5f);
+        Vector3 evoGoal = new(10.5f, evoGoalY + 1.05f, 10.5f);
+        evoEngine.InitializeWorldPopulation(12, evoSpawn, world, stratigraphy, TestSeed);
+        evoEngine.StepWorldSimulation(world, evoGoal, 0UL, stratigraphy); // warmup
+
+        long evoGcBefore = GC.GetAllocatedBytesForCurrentThread();
+        bool evoEvolved = false;
+        uint totalJumps = 0;
+        for (ulong t = 1; t <= 900UL; t++)
+        {
+            evoEngine.StepWorldSimulation(world, evoGoal, t, stratigraphy);
+            if (evoEngine.TryAdvanceOrRecoverGeneration(evoSpawn, TestSeed ^ t, world, stratigraphy))
+            {
+                evoEvolved = true;
+            }
+        }
+        long evoGcDelta = GC.GetAllocatedBytesForCurrentThread() - evoGcBefore;
+        float bestDistSq = float.MaxValue;
+        var evoSpan = evoEngine.Robots;
+        for (int i = 0; i < evoSpan.Length; i++)
+        {
+            totalJumps += evoSpan[i].JumpCount;
+            if (evoSpan[i].BestGoalDistanceSq < bestDistSq) bestDistSq = evoSpan[i].BestGoalDistanceSq;
+        }
+        Console.WriteLine($"   Evo Robots: Gen={evoEngine.CurrentGeneration} | Reached={evoEngine.ReachedCount} | Evolved={evoEvolved} | BestDist={MathF.Sqrt(bestDistSq):F1}m | Jumps={totalJumps} | GC={evoGcDelta}B");
+
+        if (anyFailed || gcDelta != 0 || evoGcDelta != 0 || !report.PassedAllChaosInvariants || (evoEngine.CurrentGeneration == 0 && bestDistSq > 100.0f))
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine("\nAUDIT FAILED: Anti-Cheat, 0-Byte GC, or Multi-Pillar Chaos invariant violated.");
+            Console.WriteLine("\nAUDIT FAILED: Anti-Cheat, 0-Byte GC, Evo-Physics, or Multi-Pillar Chaos invariant violated.");
             Console.ResetColor();
             return 1;
         }
 
         Console.ForegroundColor = ConsoleColor.Green;
-        Console.WriteLine("\n[4/4] ALL SIMBOT INVARIANTS VERIFIED ON TEST SEED 3249654f4f44954 (0-BYTE GC).");
+        Console.WriteLine("\n[5/5] ALL SIMBOT & EVO INVARIANTS VERIFIED ON TEST SEED 3249654f4f44954 (0-BYTE GC).");
         Console.ResetColor();
         return 0;
     }

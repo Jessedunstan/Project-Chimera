@@ -86,8 +86,6 @@
 - `src/Chimera.Core/MathEngine/Social/SocialMath.cs`
 - `src/Chimera.Core/MathEngine/Social/SocialOpinionParameters.cs`
 - `src/Chimera.Core/MathEngine/Thermodynamics/ReactionMatrix.cs`
-- `src/Chimera.Core/Micro/AI/EvolutionaryLevelTesterEngine.cs`
-- `src/Chimera.Core/Micro/AI/EvolutionaryRobotState.cs`
 - `src/Chimera.Core/Micro/Anatomy/PawnVoxelRigDescriptor.cs`
 - `src/Chimera.Core/Micro/Fantasy/IdeoligionDogmaAndRituals.cs`
 - `src/Chimera.Core/Micro/Genetics/AtavisticJunkDnaEngine.cs`

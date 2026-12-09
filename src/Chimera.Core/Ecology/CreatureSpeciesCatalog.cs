@@ -43,7 +43,10 @@ public enum CreatureSpeciesId : byte
     // Necromantic Reanimated Thralls (P1-E)
     ThrallSeveredHand = 37,
     ThrallSeveredHead = 38,
-    ThrallSkeletalRemains = 39
+    ThrallSkeletalRemains = 39,
+
+    // Clockwork Evolutionary Level-Tester Automaton (P1-H)
+    EvolutionaryRobot = 40
 }
 
 /// <summary>
@@ -241,6 +244,9 @@ public static class CreatureSpeciesCatalog
         Records[(int)CreatureSpeciesId.ThrallSeveredHand] = new CreatureSpeciesRecord(CreatureSpeciesId.ThrallSeveredHand, 1.8f, 0.35f, 3, 5, 110, 275, false, false);
         Records[(int)CreatureSpeciesId.ThrallSeveredHead] = new CreatureSpeciesRecord(CreatureSpeciesId.ThrallSeveredHead, 4.2f, 0.42f, 3, 2, 130, 275, false, false);
         Records[(int)CreatureSpeciesId.ThrallSkeletalRemains] = new CreatureSpeciesRecord(CreatureSpeciesId.ThrallSkeletalRemains, 18.0f, 1.45f, 3, 14, 130, 275, false, false);
+
+        // 40. Evolutionary Clockwork Automaton (P1-H)
+        Records[(int)CreatureSpeciesId.EvolutionaryRobot] = new CreatureSpeciesRecord(CreatureSpeciesId.EvolutionaryRobot, 45.0f, 0.90f, 2, 10, 220, 293, false, false);
     }
 
     public static ref readonly CreatureSpeciesRecord GetRecord(CreatureSpeciesId speciesId)

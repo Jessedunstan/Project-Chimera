@@ -832,8 +832,42 @@ public static class CreatureMicroVoxelSculptor
             CreatureSpeciesId.ThrallSeveredHand       => BuildUndeadThrall(0),
             CreatureSpeciesId.ThrallSeveredHead       => BuildUndeadThrall(1),
             CreatureSpeciesId.ThrallSkeletalRemains   => BuildUndeadThrall(2),
+            CreatureSpeciesId.EvolutionaryRobot       => BuildEvolutionaryRobot(),
             _ => BuildHumanoidPhenotype(HumanoidSpecies.Dwarf)
         };
+    }
+
+    private static ToolMicroVoxel[] BuildEvolutionaryRobot()
+    {
+        var voxels = new List<ToolMicroVoxel>(64);
+        const float s = 0.075f;
+        uint bronzeLight = Pack(212, 168, 92);
+        uint bronzeDark = Pack(128, 88, 42);
+        uint steelCore = Pack(145, 155, 168);
+        uint cyanOptic = Pack(40, 235, 255);
+
+        void Box(int x0, int x1, int y0, int y1, int z0, int z1, uint col, MaterialId mat = MaterialId.MetalBronze)
+        {
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                        voxels.Add(new ToolMicroVoxel(new Vector3(x * s, (y + 0.5f) * s, z * s), new Vector3(s, s, s), col, mat));
+        }
+
+        // Bipedal clockwork legs
+        Box(-2, -1, 0, 3, -1, 0, bronzeDark, MaterialId.MetalSteel);
+        Box(1, 2, 0, 3, -1, 0, bronzeDark, MaterialId.MetalSteel);
+        // Armored brass torso & core
+        Box(-2, 2, 4, 8, -1, 1, bronzeLight);
+        Box(-1, 1, 5, 7, 2, 2, steelCore, MaterialId.MetalSteel);
+        // Articulated stabilizer arms
+        Box(-3, -3, 5, 7, 0, 1, steelCore, MaterialId.MetalSteel);
+        Box(3, 3, 5, 7, 0, 1, steelCore, MaterialId.MetalSteel);
+        // Sensor head & glowing optic visor
+        Box(-1, 1, 9, 11, -1, 1, bronzeLight);
+        Box(-1, 1, 10, 10, 2, 2, cyanOptic);
+
+        return voxels.ToArray();
     }
 
     private static ToolMicroVoxel[] BuildUndeadThrall(int thrallKind)
