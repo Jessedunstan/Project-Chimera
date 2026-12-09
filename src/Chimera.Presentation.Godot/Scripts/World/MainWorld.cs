@@ -1658,6 +1658,7 @@ public partial class MainWorld : Node3D
             _lastMiningFeedback = $"Architect Mode: Selected [{selection.Name}] | Left-Click terrain to apply";
         };
         AddChild(_architectMenu);
+        SetupBuildingMode();
 
         // 6b. Minecraft-Style Command Chat (Law VIII)
         _commandChat = new MinecraftCommandChat { Name = "MinecraftCommandChat" };
@@ -2192,6 +2193,15 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
+                break;
+            }
+            if (arg == "--capture-building-mode-proof")
+            {
+                _autoCaptureBuildingModeProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Commander Building Mode (blueprint hologram -> construction site -> real voxels) proof capture active!");
                 break;
             }
             if (arg == "--capture-magic-sliders-proof")
@@ -3513,6 +3523,12 @@ public partial class MainWorld : Node3D
         if (_musicManager != null && _musicManager.HandleInput(@event))
         {
             GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        // 0d-2. Commander Building Mode: while a blueprint hologram is active, Left-Click places, [R] rotates, Right-Click cancels
+        if (HandleBuildingModeInput(@event))
+        {
             return;
         }
 
@@ -5013,6 +5029,9 @@ public partial class MainWorld : Node3D
                     _colonistJobDriver.EnqueueDesignation(in archOrder);
                 }
                 _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+
+                // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
+                StepBlueprintConstruction(microTick);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
@@ -6817,6 +6836,7 @@ public partial class MainWorld : Node3D
         }
 
         UpdatePlacementPreview();
+        UpdateBuildingMode();
 
         _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
@@ -6987,6 +7007,7 @@ public partial class MainWorld : Node3D
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
                 $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
                 $"Drawbridge: {_shelterDrawbridge.State} (AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
+                $"Construction Sites: {_constructionHudStatus}\n" +
                 $"Diplomacy & Trade: {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
@@ -7083,6 +7104,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureFowProof)
         {
             ProcessMainWorldFowProofCapture();
+        }
+
+        if (_autoCaptureBuildingModeProof)
+        {
+            ProcessMainWorldBuildingModeProofCapture();
         }
 
         if (_autoCaptureMicroVoxelProof)
@@ -11959,6 +11985,11 @@ public partial class MainWorld : Node3D
             case "/evo":
             case "evo":
                 HandleEvoCommand(parts);
+                break;
+
+            case "/blueprint":
+            case "/build":
+                HandleBlueprintCommand(parts);
                 break;
 
             case "/teleport":

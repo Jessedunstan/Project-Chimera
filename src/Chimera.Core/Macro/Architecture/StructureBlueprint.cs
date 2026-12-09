@@ -110,7 +110,7 @@ public sealed class StructureBlueprint
 
     /// <summary>
     /// Stamps all blueprint voxels into the target voxel world.
-    /// Air entries clear voxels; solid entries place authentic materials.
+    /// Air entries clear voxels; solid entries place architectural voxels; water and magma entries place fluid voxels.
     /// </summary>
     public int StampToWorld(VoxelWorld world, int originX, int originY, int originZ, int rotationSteps = 0)
     {
@@ -122,14 +122,9 @@ public sealed class StructureBlueprint
             var bv = Voxels[i];
             var (wx, wy, wz) = TransformVoxel(bv.RelX, bv.RelY, bv.RelZ, originX, originY, originZ, rotationSteps);
 
-            if (bv.Material == MaterialId.None)
-            {
-                world.SetVoxel(wx, wy, wz, Voxel.Air);
-            }
-            else
-            {
-                world.SetVoxel(wx, wy, wz, Voxel.CreateSolid(bv.Material));
-            }
+            // One voxel-writing rule for stamps and construction sites: architectural solids, real fluids, air for doorways.
+            var step = new BlueprintBuildStep(wx, wy, wz, bv.Material, BlueprintLayout.ClassifyAction(bv.Material));
+            BlueprintConstructionSite.ApplyStep(world, in step);
             placedCount++;
         }
 

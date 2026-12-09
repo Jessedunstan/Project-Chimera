@@ -18,6 +18,13 @@ public partial class HolographicBlueprintProjector : Node3D
     private int _rotationSteps = 0;
     private Vector3I _currentOriginVoxel = Vector3I.Zero;
     private bool _isValidPlacement = true;
+    private bool _hasEvaluatedPlacement;
+    private int _evaluatedRotationSteps = -1;
+    private BlueprintLayout? _activeLayout;
+    private BlueprintPlacementReport _placementReport;
+
+    private static readonly Color ValidTagColor = new(0.0f, 0.95f, 1.0f);
+    private static readonly Color InvalidTagColor = new(1.0f, 0.45f, 0.40f);
 
     private MeshInstance3D _hologramMeshInstance = null!;
     private StandardMaterial3D _hologramMaterial = null!;
@@ -28,6 +35,8 @@ public partial class HolographicBlueprintProjector : Node3D
     public bool HasActiveBlueprint => _activeBlueprint != null;
     public int RotationSteps => _rotationSteps;
     public Vector3I CurrentOriginVoxel => _currentOriginVoxel;
+    public bool IsPlacementValid => _hasEvaluatedPlacement && _isValidPlacement;
+    public BlueprintPlacementReport PlacementReport => _placementReport;
 
     public event Action<StructureBlueprint, Vector3I, int>? OnBlueprintPlaced;
     public event Action? OnPlacementCancelled;
@@ -70,8 +79,12 @@ public partial class HolographicBlueprintProjector : Node3D
         _floatingInfoTag = new Label3D
         {
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            FontSize = 18,
-            OutlineSize = 4,
+            // Constant size on screen: the Commander camera is tens of metres away, where world-size text is not readable.
+            FixedSize = true,
+            PixelSize = 0.0015f,
+            NoDepthTest = true,
+            FontSize = 26,
+            OutlineSize = 8,
             Modulate = new Color(0.0f, 0.95f, 1.0f),
             OutlineModulate = new Color(0.0f, 0.05f, 0.15f, 0.9f)
         };
@@ -87,6 +100,8 @@ public partial class HolographicBlueprintProjector : Node3D
     {
         _activeBlueprint = blueprint;
         _rotationSteps = 0;
+        _activeLayout = BlueprintLayout.Resolve(blueprint, _rotationSteps);
+        _hasEvaluatedPlacement = false;
         Visible = true;
         RebuildHologramMesh();
     }
@@ -97,6 +112,8 @@ public partial class HolographicBlueprintProjector : Node3D
     public void CancelPlacement()
     {
         _activeBlueprint = null;
+        _activeLayout = null;
+        _hasEvaluatedPlacement = false;
         Visible = false;
         if (_hologramMeshInstance != null)
         {
@@ -112,6 +129,8 @@ public partial class HolographicBlueprintProjector : Node3D
     {
         if (_activeBlueprint == null) return;
         _rotationSteps = (_rotationSteps + deltaSteps + 4) % 4;
+        _activeLayout = BlueprintLayout.Resolve(_activeBlueprint, _rotationSteps);
+        _hasEvaluatedPlacement = false;
         RebuildHologramMesh();
     }
 
@@ -124,22 +143,64 @@ public partial class HolographicBlueprintProjector : Node3D
 
         var (dimX, dimY, dimZ) = _activeBlueprint.GetRotatedDimensions(_rotationSteps);
 
-        // Center the structure footprint around the hit cursor
+        // Center the structure footprint around the hit cursor.
+        // hitGroundPos is the empty cell above the ground voxel, so the foundation layer sits on the ground.
         int originX = Mathf.FloorToInt(hitGroundPos.X - dimX * 0.5f);
         int originY = Mathf.FloorToInt(hitGroundPos.Y);
         int originZ = Mathf.FloorToInt(hitGroundPos.Z - dimZ * 0.5f);
 
-        _currentOriginVoxel = new Vector3I(originX, originY, originZ);
+        var newOrigin = new Vector3I(originX, originY, originZ);
+        if (newOrigin == _currentOriginVoxel && _evaluatedRotationSteps == _rotationSteps && _hasEvaluatedPlacement)
+        {
+            return; // Same cell and rotation: the placement check result does not change.
+        }
+
+        _currentOriginVoxel = newOrigin;
         GlobalPosition = new Vector3(originX, originY, originZ);
 
-        // Position floating info tag at the top center of the structure
-        _floatingInfoTag.Position = new Vector3(dimX * 0.5f, dimY + 0.8f, dimZ * 0.5f);
-        _floatingInfoTag.Text = $"🏛️ {_activeBlueprint.DisplayName}\n" +
-                                $"Footprint: {dimX} x {dimY} x {dimZ} (Rot: {_rotationSteps * 90}°)\n" +
-                                $"[Left-Click] Dispatch Dwarfs | [R] Rotate 90° | [Right-Click / ESC] Cancel";
+        // The Core placement check decides if the site is valid (ground contact, no fluid under the foundation).
+        if (world != null && _activeLayout != null)
+        {
+            _placementReport = BlueprintConstructionSite.EvaluatePlacement(world, _activeLayout, originX, originY, originZ);
+            _isValidPlacement = _placementReport.IsValid;
+        }
+        else
+        {
+            _placementReport = default;
+            _isValidPlacement = true;
+        }
+        _hasEvaluatedPlacement = true;
+        _evaluatedRotationSteps = _rotationSteps;
 
-        _isValidPlacement = true;
+        string status = _placementReport.Verdict switch
+        {
+            BlueprintPlacementVerdict.FoundationUnsupported => "✖ No ground below the foundation",
+            BlueprintPlacementVerdict.FoundationSubmerged => "✖ Foundation is in a fluid",
+            _ => _placementReport.PlinthVoxels > 0
+                ? $"✔ Valid site (+{_placementReport.PlinthVoxels} foundation plinth voxels)"
+                : "✔ Valid site"
+        };
+
+        // Position floating info tag at the top center of the structure
+        _floatingInfoTag.Position = new Vector3(dimX * 0.5f, dimY + 2.5f, dimZ * 0.5f);
+        _floatingInfoTag.Text = $"🏛️ {_activeBlueprint.DisplayName}\n" +
+                                $"Footprint: {dimX} x {dimY} x {dimZ} (Rot: {_rotationSteps * 90}°) | {status}\n" +
+                                $"[Left-Click] Place | [R] Rotate 90° | [Right-Click] Cancel";
+        _floatingInfoTag.Modulate = _isValidPlacement ? ValidTagColor : InvalidTagColor;
+
         _hologramMeshInstance.MaterialOverride = _isValidPlacement ? _hologramMaterial : _invalidMaterial;
+    }
+
+    /// <summary>
+    /// Confirms the placement at the current cursor cell. Fires <see cref="OnBlueprintPlaced"/> and keeps the
+    /// hologram active, so the player can place the same blueprint again. Returns false if the site is not valid.
+    /// The caller creates the construction site on the simulation thread; this node does not write voxels.
+    /// </summary>
+    public bool TryConfirmPlacement()
+    {
+        if (_activeBlueprint == null || !Visible || !_hasEvaluatedPlacement || !_isValidPlacement) return false;
+        OnBlueprintPlaced?.Invoke(_activeBlueprint, _currentOriginVoxel, _rotationSteps);
+        return true;
     }
 
     /// <summary>

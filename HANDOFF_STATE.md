@@ -2,7 +2,7 @@
 
 **Current Date / Session:** 2026-12-10 — Test-suite repair + `P1-J` complete on macOS (`1,642 / 1,642` tests green across all 35 test assemblies; `1,233 / 1,233` in `Chimera.Tests`)  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) — Next: Commander Building Mode (blueprints), `P1-I` (Visual Parity), Elven canopy race  
+**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode part 1 (PR, branch `feat/building-mode-1`) — Next: Building Mode part 2 (builders carry materials), `P1-I` (Visual Parity), Elven canopy race  
 **Wiki Status:** Fully initialized living wiki in `wiki/` (65 pages, 179 links verified; 42 Hypergraph nodes, 25 hyperedges, 0 drift).
 
 ---
@@ -14,6 +14,12 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **Commander Building Mode part 1 (2026-12-10, branch `feat/building-mode-1`, PR open, not merged):** `[V]` Commander -> Architect dock `[Blueprints]` -> hologram -> Left-Click places a blueprint as real voxels.
+  - **Core:** new `src/Chimera.Core/Macro/Architecture/BlueprintConstructionSite.cs` (`BlueprintLayout`, `BlueprintConstructionSite`, `ColonyConstructionLedger`). Placement check (`EvaluatePlacement`: ground contact, no fluid), bottom-up build order, foundation plinths on uneven ground, 0-byte `StepAssembly`. `StructureBlueprint.StampToWorld` now writes architectural solids and real fluids through the same `ApplyStep`.
+  - **Godot:** new `MainWorld.BuildingMode.cs` (partial class). Main thread: hologram, input (`LMB` place, `[R]` rotate, `RMB` cancel), `/blueprint` chat command. Simulation worker: `StepBlueprintConstruction(microTick)` writes one voxel per tick per site; remesh request each 6 ticks.
+  - **UI upgrades:** Architect dock moved below the top status bar (the Command Chat log and the Hero hotbar covered it at the bottom); the hologram tag has a constant screen size and shows the placement verdict.
+  - **Proof:** `--capture-building-mode-proof` -> `TESTS/proofs/45_commander_building_mode/` (3 screenshots). Tests: 10 new Core tests + 1 contract test; full suite 1,653 / 1,653.
+  - **Found, not fixed here:** the narrative director touches Godot nodes from the simulation worker (`ApplyNarrativeDirective`, `GetCurrentCharacterSensory`); chunk streaming remesh takes 300-500 ms per tick while new chunks load.
 - **Test-Suite Repair + `P1-J` (2026-12-10, first macOS / Apple Silicon session, base `e26f34b`):** The full solution run on `e26f34b` had 7 failures. Fixes:
   - **Wiki link:** `wiki/rain_world/dropbug_and_centipede_kinematics.md` had an absolute `file:///c:/Users/...` link. It is now a relative link.
   - **Deleted folder:** `Architecture_PresentationScenes_MustUseAuthoritativeAabbColliderForEntities` required `Scripts/Scenes` (removed in `922ad25`). The guard now scans all of `Scripts/`.
