@@ -2,8 +2,11 @@ using System;
 using System.Collections.Concurrent;
 using Godot;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Game;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
@@ -11,9 +14,11 @@ namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
 /// Commander Building Mode: [V] (Commander) -> Architect dock -> [Blueprints] -> hologram -> Left-Click.
-/// A placed blueprint becomes a <see cref="BlueprintConstructionSite"/>. The 60 Hz simulation worker builds the
-/// site from the bottom layer up as real architectural voxels in <see cref="VoxelWorld"/> (Law IV).
-/// Main thread: hologram, input, HUD. Simulation worker: all voxel writes (through <see cref="ColonyConstructionLedger"/>).
+/// A placed blueprint becomes a <see cref="BlueprintConstructionSite"/>. The builder crew
+/// (<see cref="BlueprintBuilderCrew"/>) carries block units from the colony stockpile to the site and places
+/// them from the bottom layer up as real architectural voxels in <see cref="VoxelWorld"/> (Laws IV and IX).
+/// In Creative mode the site assembles itself (one voxel per tick, no materials).
+/// Main thread: hologram, input, HUD, carried-block visuals. Simulation worker: crew, stockpile, all voxel writes.
 /// </summary>
 public partial class MainWorld
 {
@@ -34,7 +39,29 @@ public partial class MainWorld
     private const ulong ConstructionRemeshIntervalTicks = 6;
     private bool _constructionRemeshPending; // simulation worker only
 
+    // --- Part 2: builder crew and colony stockpile (simulation worker owns these) ---
+    private const ulong FirstBuilderEntityId = 401;
+    private static readonly System.Numerics.Vector3 BuilderTunicColorRgb = new(0.82f, 0.50f, 0.16f); // amber work tunic (art colour)
+
+    private readonly ConstructionMaterialStockpile _constructionStockpile = new();
+    private BlueprintBuilderCrew? _builderCrew;
+    private volatile bool _builderCrewReady;
+    private readonly ConcurrentQueue<BlueprintMaterialRequirement> _pendingStockpileDeposits = new();
+    private readonly BuilderCarryRenderState[][] _builderCarryBuffers =
+    {
+        new BuilderCarryRenderState[BlueprintBuilderCrew.MaxBuilders],
+        new BuilderCarryRenderState[BlueprintBuilderCrew.MaxBuilders]
+    };
+    private volatile int _builderCarryFrontIndex;
+    private volatile int _builderCarryCount;
+    private BuilderCrewPresenter? _builderCrewPresenter;
+    private bool _stockpileBeaconRegistered;
+    private volatile string _builderCrewHudStatus = "Builders: not mustered";
+
     private bool _autoCaptureBuildingModeProof;
+    private bool _autoCaptureBuilderCrewProof; // set with _autoCaptureBuildingModeProof: builders do the work
+    private bool _buildingProofHaulShotSaved;
+    private ulong _buildingProofStartMs;
     private int _buildingProofLastLoadedChunks;
     private int _buildingProofStreamingStableFrames;
     private Vector3I _buildingProofOrigin;
@@ -47,6 +74,9 @@ public partial class MainWorld
     {
         _blueprintProjector = new HolographicBlueprintProjector { Name = "BlueprintProjector" };
         AddChild(_blueprintProjector);
+
+        _builderCrewPresenter = new BuilderCrewPresenter { Name = "BuilderCrewPresenter" };
+        AddChild(_builderCrewPresenter);
 
         _blueprintProjector.OnBlueprintPlaced += (blueprint, origin, rotationSteps) =>
         {
@@ -87,6 +117,15 @@ public partial class MainWorld
     /// <summary>Main thread, each frame: moves the hologram to the ground cell below the mouse cursor.</summary>
     private void UpdateBuildingMode()
     {
+        _builderCrewPresenter?.UpdateFromStates(_builderCarryBuffers[_builderCarryFrontIndex], _builderCarryCount);
+        if (_builderCrewReady && !_stockpileBeaconRegistered && _beaconManager != null)
+        {
+            // [B] shows the beacons: the stockpile is where the builders load their blocks.
+            var stock = _constructionStockpile.Position;
+            _beaconManager.RegisterOrUpdateBeacon("colony_stockpile", "📦 Colony Stockpile", new Vector3(stock.X, stock.Y + 1.6f, stock.Z), new Color(0.95f, 0.70f, 0.25f));
+            _stockpileBeaconRegistered = true;
+        }
+
         if (_blueprintProjector == null || !_blueprintProjector.HasActiveBlueprint || _blueprintCursorLockedForCapture) return;
         if (_cameraController?.Camera == null || _cameraController.Mode != CameraMode.CommanderOrbit) return;
 
@@ -204,6 +243,17 @@ public partial class MainWorld
             }
         }
 
+        while (_pendingStockpileDeposits.TryDequeue(out var deposit))
+        {
+            _constructionStockpile.Deposit(deposit.Material, deposit.Units);
+        }
+
+        bool creative = GameManager.IsCreativeMode;
+        if (!_builderCrewReady)
+        {
+            TryMusterBuilderCrew();
+        }
+
         if (_constructionLedger.ActiveSiteCount == 0)
         {
             if (_constructionRemeshPending)
@@ -216,11 +266,32 @@ public partial class MainWorld
                 _constructionActiveSites = 0;
                 _constructionLeadSiteProgress = 1f;
             }
+
+            // With no site, the builders walk back to the stockpile.
+            if (_builderCrewReady && !creative)
+            {
+                _builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch);
+                PublishBuilderCrewState(microTick);
+            }
             return;
         }
 
         int completedBefore = _constructionLedger.CompletedSiteCount;
-        int changed = _constructionLedger.StepAssembly(_voxelWorld, stepsPerSite: 1, _constructionModifiedScratch);
+        int changed;
+        if (creative)
+        {
+            // Creative mode: the site assembles itself, one voxel per tick, with no materials.
+            changed = _constructionLedger.StepAssembly(_voxelWorld, stepsPerSite: 1, _constructionModifiedScratch);
+        }
+        else if (_builderCrewReady)
+        {
+            changed = _builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch);
+            PublishBuilderCrewState(microTick);
+        }
+        else
+        {
+            changed = 0; // The stockpile chunk is not loaded yet: the crew is not mustered.
+        }
         if (changed > 0)
         {
             _constructionRemeshPending = true;
@@ -228,7 +299,7 @@ public partial class MainWorld
             for (int i = 0; i < reported; i++)
             {
                 ref readonly var step = ref _constructionModifiedScratch[i];
-                if (step.Action == BlueprintBuildAction.PlaceSolid && _hydrologyEngine != null)
+                if (step.Action != BlueprintBuildAction.ClearToAir && _hydrologyEngine != null)
                 {
                     SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, step.X, step.Y, step.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                 }
@@ -259,10 +330,126 @@ public partial class MainWorld
                 _constructionHudStatus = $"{_constructionLedger.ActiveSiteCount} active | {_constructionLedger.CompletedSiteCount} complete | last: {done.Layout.Blueprint.DisplayName}";
             }
         }
-        else if (lead != null && (lead.NextStepIndex & 15) == 0)
+        else if (lead != null && microTick % HudStatusIntervalTicks == 0)
         {
-            // Refresh the HUD text on each 16th step only: the worker tick must not build a string each tick.
-            _constructionHudStatus = $"{_constructionLedger.ActiveSiteCount} active | {lead.Layout.Blueprint.DisplayName} {lead.NextStepIndex}/{lead.TotalSteps} voxels";
+            // Refresh the HUD text two times each second only: the worker tick must not build a string each tick.
+            _constructionHudStatus = $"{_constructionLedger.ActiveSiteCount} active | {lead.Layout.Blueprint.DisplayName} {lead.CompletedSteps}/{lead.TotalSteps} steps";
+        }
+    }
+
+    private const ulong HudStatusIntervalTicks = 30;
+
+    /// <summary>
+    /// Simulation worker: puts the builders at the colony stockpile when its ground chunk is loaded.
+    /// The stockpile is at the ore stockpile landmark of <see cref="Chimera.Core.Logistics.ColonistLogisticsEngine"/>
+    /// (derived from the shelter position). The first stock is one bill of materials for each catalog blueprint.
+    /// </summary>
+    private void TryMusterBuilderCrew()
+    {
+        if (_colonistLogistics == null || _stratigraphy == null || _heroBackpack == null) return;
+
+        var landmark = _colonistLogistics.OreStockpilePos;
+        int sx = (int)MathF.Floor(landmark.X);
+        int sz = (int)MathF.Floor(landmark.Z);
+        int surfaceY = _stratigraphy.GetSurfaceElevation(sx, sz);
+        if (!_voxelWorld.GetVoxel(sx, surfaceY, sz).IsSolid) return; // chunk not loaded (or the surface was mined): try again
+
+        _constructionStockpile.Position = new SVector3(sx + 0.5f, surfaceY + 1.0f, sz + 0.5f);
+        foreach (var blueprint in BlueprintCatalog.AllBlueprints)
+        {
+            _constructionStockpile.DepositBillOfMaterials(BlueprintLayout.Resolve(blueprint));
+        }
+
+        // A builder carries the same pack as the Hero: the load limit is the backpack weight limit.
+        _builderCrew = new BlueprintBuilderCrew(BlueprintBuilderCrew.MaxBuilders, FirstBuilderEntityId, _heroBackpack.MaxWeightCapacityKg, BuilderTunicColorRgb);
+        _builderCrew.Muster(_voxelWorld, _constructionStockpile.Position);
+        _builderCrewReady = true;
+        GD.Print($"[Chimera.Construction] Builder crew mustered: {_builderCrew.BuilderCount} builders at the stockpile ({sx}, {surfaceY + 1}, {sz}), {_constructionStockpile.TotalUnits} block units in stock, carry limit {_heroBackpack.MaxWeightCapacityKg:F0} kg.");
+    }
+
+    /// <summary>Simulation worker: copies the carried-block states into the back buffer and swaps the buffers.</summary>
+    private void PublishBuilderCrewState(ulong microTick)
+    {
+        var crew = _builderCrew!;
+        int back = _builderCarryFrontIndex ^ 1;
+        _builderCarryCount = crew.ProjectCarryStates(_builderCarryBuffers[back]);
+        _builderCarryFrontIndex = back;
+
+        if (microTick % HudStatusIntervalTicks == 0)
+        {
+            int hauling = crew.CountActivity(BuilderActivity.Loading) + crew.CountActivity(BuilderActivity.HaulingToSite);
+            int placing = crew.CountActivity(BuilderActivity.Placing);
+            int returning = crew.CountActivity(BuilderActivity.ReturningToStockpile);
+            string missing = crew.MissingMaterial != MaterialId.None && _constructionLedger.ActiveSiteCount > 0
+                ? $" | WAITING FOR {crew.MissingMaterial} (use /stockpile add {crew.MissingMaterial} <units>)"
+                : string.Empty;
+            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.CountActivity(BuilderActivity.Idle)} idle | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned) | stock {_constructionStockpile.TotalUnits} units{missing}";
+        }
+    }
+
+    /// <summary>Simulation worker: writes the builder pawns into the last slots of the pawn snapshot buffer.</summary>
+    private void ProjectBuilderCrewPawns(Core.Presentation.PawnRenderState[] pawns)
+    {
+        if (!_builderCrewReady) return;
+        _builderCrew!.ProjectRenderStates(pawns, pawns.Length - BlueprintBuilderCrew.MaxBuilders, out _);
+    }
+
+    /// <summary>Simulation worker: a mined block that does not fit in the Hero backpack goes to the colony stockpile.</summary>
+    private void DepositMinedOverflowToStockpile(MaterialId minedMaterial)
+    {
+        _constructionStockpile.Deposit(minedMaterial, 1);
+        _lastMiningFeedback = $"Fractured {minedMaterial}! Backpack full -> colony stockpile ({_constructionStockpile.GetUnits(minedMaterial)} units)";
+    }
+
+    /// <summary>Command Chat: <c>/stockpile</c>, <c>/stockpile add &lt;material&gt; &lt;units&gt;</c>, <c>/stockpile kit &lt;blueprint id&gt;</c>.</summary>
+    private void HandleStockpileCommand(string[] parts)
+    {
+        string sub = parts.Length > 1 ? parts[1].ToLowerInvariant() : "list";
+        switch (sub)
+        {
+            case "add" when parts.Length >= 4:
+                if (!MaterialRegistry.TryGetIdByName(parts[2], out var material) && !Enum.TryParse(parts[2], ignoreCase: true, out material))
+                {
+                    _commandChat?.AddLogMessage($"[color=#ef5350]Unknown material '{parts[2]}'. Example: /stockpile add RockGranite 50[/color]");
+                    break;
+                }
+                if (!int.TryParse(parts[3], out int units) || units <= 0)
+                {
+                    _commandChat?.AddLogMessage("[color=#ef5350]Units must be a whole number more than 0.[/color]");
+                    break;
+                }
+                _pendingStockpileDeposits.Enqueue(new BlueprintMaterialRequirement(material, units));
+                _commandChat?.AddLogMessage($"[color=#00e676]Stockpile: +{units} {material}.[/color]");
+                break;
+
+            case "kit" when parts.Length >= 3:
+                if (BlueprintCatalog.Get(parts[2].ToLowerInvariant()) is not { } kitBlueprint)
+                {
+                    _commandChat?.AddLogMessage($"[color=#ef5350]Unknown blueprint '{parts[2]}'. Use /blueprint list.[/color]");
+                    break;
+                }
+                int kitUnits = 0;
+                foreach (var cell in BlueprintLayout.Resolve(kitBlueprint).Cells)
+                {
+                    if (cell.Action == BlueprintBuildAction.ClearToAir) continue;
+                    _pendingStockpileDeposits.Enqueue(new BlueprintMaterialRequirement(cell.Material, 1));
+                    kitUnits++;
+                }
+                _commandChat?.AddLogMessage($"[color=#00e676]Stockpile: +{kitUnits} units (materials for one {kitBlueprint.DisplayName}).[/color]");
+                break;
+
+            default:
+                Span<BlueprintMaterialRequirement> lines = stackalloc BlueprintMaterialRequirement[32];
+                int count = _constructionStockpile.CopyStock(lines);
+                var pos = _constructionStockpile.Position;
+                _commandChat?.AddLogMessage($"[color=#4fc3f7]📦 Colony stockpile[/color] at ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0}): {_constructionStockpile.TotalUnits} block units{(GameManager.IsCreativeMode ? " (Creative: materials are not necessary)" : string.Empty)}");
+                for (int i = 0; i < count; i++)
+                {
+                    _commandChat?.AddLogMessage($"  [color=#b0bec5]{lines[i].Material}[/color]: {lines[i].Units}");
+                }
+                _commandChat?.AddLogMessage($"  {_builderCrewHudStatus}");
+                _commandChat?.AddLogMessage("  Add stock: [b]/stockpile add <material> <units>[/b] or [b]/stockpile kit <blueprint id>[/b]");
+                break;
         }
     }
 
@@ -287,6 +474,7 @@ public partial class MainWorld
 
             case "status":
                 _commandChat?.AddLogMessage($"[color=#4fc3f7]🏗 Construction:[/color] {_constructionHudStatus}");
+                _commandChat?.AddLogMessage($"  {_builderCrewHudStatus}");
                 break;
 
             default:
@@ -350,16 +538,20 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// <c>--capture-building-mode-proof</c>: selects a blueprint, shows the hologram, places it, and captures the
+    /// <c>--capture-building-mode-proof</c> (Creative self-assembly) and <c>--capture-builder-crew-proof</c>
+    /// (builders carry the blocks): selects a blueprint, shows the hologram, places it, and captures the
     /// hologram, the site in work, and the complete structure. Stages advance on construction progress, not on a
     /// fixed frame count, because the build runs on the simulation worker.
     /// </summary>
     private void ProcessMainWorldBuildingModeProofCapture()
     {
         _buildingProofFrames++;
-        if (_buildingProofFrames > 14000)
+        if (_buildingProofStartMs == 0) _buildingProofStartMs = Time.GetTicksMsec();
+        // Wall-clock limit: 4 minutes for the self-assembly proof, 12 minutes for the builder crew proof.
+        ulong limitMs = (_autoCaptureBuilderCrewProof ? 12UL : 4UL) * 60_000UL;
+        if (Time.GetTicksMsec() - _buildingProofStartMs > limitMs)
         {
-            GD.PrintErr($"[MainWorld] Building Mode proof capture timed out at stage {_buildingProofStage} (wallMs={Time.GetTicksMsec()}, paused={_isPaused}, simTick={_currentSimMicroTick}, queued={_pendingBlueprintPlacements.Count}, active={_constructionActiveSites}, progress={_constructionLeadSiteProgress:F2}, simFaulted={_simTask?.IsFaulted}, simError={_simTask?.Exception?.InnerException?.Message}).");
+            GD.PrintErr($"[MainWorld] Building Mode proof capture timed out at stage {_buildingProofStage} (wallMs={Time.GetTicksMsec()}, paused={_isPaused}, simTick={_currentSimMicroTick}, queued={_pendingBlueprintPlacements.Count}, active={_constructionActiveSites}, progress={_constructionLeadSiteProgress:F2}, simFaulted={_simTask?.IsFaulted}, simError={_simTask?.Exception?.InnerException?.Message}) | {_builderCrewHudStatus}");
             SafeQuitAutomatedCapture("[MainWorld] Automated Commander Building Mode proof capture stopped (timeout). Quitting.");
             return;
         }
@@ -371,12 +563,16 @@ public partial class MainWorld
         {
             case 0: // Let the world load and the first meshes upload.
                 if (_buildingProofFrames < 60) return;
+                if (_autoCaptureBuilderCrewProof && !_builderCrewReady) return; // the crew musters when the stockpile chunk is loaded
 
-                var blueprint = BlueprintCatalog.Get("dwarven_vaulted_dining_hall")!;
+                var blueprint = BlueprintCatalog.Get(_autoCaptureBuilderCrewProof ? "dwarven_bunker_shelter" : "dwarven_vaulted_dining_hall")!;
                 var layout = BlueprintLayout.Resolve(blueprint);
                 if (_buildingProofSettleFrames == 0)
                 {
-                    if (!TryFindBlueprintSiteNear(layout, _shelterCenterPos, out _buildingProofOrigin))
+                    // Crew proof: a site near the stockpile, so that the haul is in the camera view.
+                    var stock = _constructionStockpile.Position;
+                    Vector3 searchCenter = _autoCaptureBuilderCrewProof ? new Vector3(stock.X, stock.Y, stock.Z) : _shelterCenterPos;
+                    if (!TryFindBlueprintSiteNear(layout, searchCenter, out _buildingProofOrigin))
                     {
                         GD.PrintErr("[MainWorld] Building Mode proof: no valid site near the shelter.");
                         SafeQuitAutomatedCapture("[MainWorld] Automated Commander Building Mode proof capture stopped (no site). Quitting.");
@@ -387,7 +583,17 @@ public partial class MainWorld
                     float span = Math.Max(layout.DimX, layout.DimZ);
                     _cameraController.SetCommanderOrbitView(siteCenter, distance: span * 2.4f);
                     // A low three-quarter view shows the walls and the door; the orbit view above sets the streaming centre.
-                    _cameraController.SetExplicitCameraView(siteCenter + new Vector3(span * 0.95f, span * 0.6f, span * 1.25f), siteCenter);
+                    if (_autoCaptureBuilderCrewProof)
+                    {
+                        // Look from the far side of the site back to the stockpile: the builders walk into the view.
+                        var away = new Vector3(siteCenter.X - stock.X, 0f, siteCenter.Z - stock.Z).Normalized();
+                        var side = new Vector3(-away.Z, 0f, away.X);
+                        _cameraController.SetExplicitCameraView(siteCenter + (away * span * 1.7f) + (side * span * 1.1f) + new Vector3(0f, span * 1.2f, 0f), siteCenter - (away * span * 0.6f));
+                    }
+                    else
+                    {
+                        _cameraController.SetExplicitCameraView(siteCenter + new Vector3(span * 0.95f, span * 0.6f, span * 1.25f), siteCenter);
+                    }
                     if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
                     _buildingProofSettleFrames = 1;
                     return;
@@ -412,7 +618,7 @@ public partial class MainWorld
 
             case 1: // Hologram visible: capture it, then place the blueprint.
                 if (++_buildingProofSettleFrames < 30) return;
-                SaveBuildingModeProofScreenshot("screenshot_1_blueprint_hologram.png");
+                if (!_autoCaptureBuilderCrewProof) SaveBuildingModeProofScreenshot("screenshot_1_blueprint_hologram.png");
                 if (!TryPlaceActiveBlueprint())
                 {
                     GD.PrintErr($"[MainWorld] Building Mode proof: placement failed ({_lastMiningFeedback}).");
@@ -424,10 +630,18 @@ public partial class MainWorld
                 break;
 
             case 2: // Site in work.
+                if (_autoCaptureBuilderCrewProof && !_buildingProofHaulShotSaved && _constructionCompletedSites == 0)
+                {
+                    // First shot: some blocks are in place and one builder or more carries a block.
+                    if (_constructionLeadSiteProgress < 0.12f || (_builderCrewPresenter?.VisibleBlockCount ?? 0) == 0) return;
+                    SaveBuildingModeProofScreenshot("screenshot_4_builders_haul_blocks.png");
+                    _buildingProofHaulShotSaved = true;
+                    return;
+                }
                 if (_constructionCompletedSites == 0 && _constructionLeadSiteProgress < 0.5f) return;
                 if (_constructionCompletedSites == 0)
                 {
-                    SaveBuildingModeProofScreenshot("screenshot_2_construction_in_work.png");
+                    SaveBuildingModeProofScreenshot(_autoCaptureBuilderCrewProof ? "screenshot_5_builders_at_work.png" : "screenshot_2_construction_in_work.png");
                 }
                 _buildingProofStage = 3;
                 break;
@@ -440,8 +654,8 @@ public partial class MainWorld
 
             case 4:
                 if (++_buildingProofSettleFrames < 45) return;
-                SaveBuildingModeProofScreenshot("screenshot_3_structure_complete.png");
-                GD.Print($"[MainWorld] Building Mode proof: {_constructionHudStatus}");
+                SaveBuildingModeProofScreenshot(_autoCaptureBuilderCrewProof ? "screenshot_6_built_by_builders.png" : "screenshot_3_structure_complete.png");
+                GD.Print($"[MainWorld] Building Mode proof: {_constructionHudStatus} | {_builderCrewHudStatus}");
                 _buildingProofStage = 5;
                 break;
 

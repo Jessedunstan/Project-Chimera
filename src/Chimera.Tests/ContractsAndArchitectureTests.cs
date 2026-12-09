@@ -2313,6 +2313,37 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_BuilderCrew_MustHaulMaterialsOnTheSimulationWorker_WithGodotAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string scriptsDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts");
+        string buildingModeText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.BuildingMode.cs"));
+
+        // 1. Survival: the crew builds. Creative: the site assembles itself. No other path writes site voxels.
+        Assert.Contains("_builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile", buildingModeText);
+        Assert.Contains("GameManager.IsCreativeMode", buildingModeText);
+        Assert.Contains("BlueprintBuilderCrew.MaxBuilders", buildingModeText);
+
+        // 2. Godot consumer: builder pawns go through the pawn snapshot; carried blocks have a presenter.
+        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
+        Assert.Contains("ProjectBuilderCrewPawns(_publishedPawnsScratch)", mainWorldText);
+        Assert.Contains("\"/stockpile\"", mainWorldText);
+        Assert.Contains("--capture-builder-crew-proof", mainWorldText);
+        string presenterText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "Voxel", "BuilderCrewPresenter.cs"));
+        Assert.Contains("BuilderCarryRenderState", presenterText);
+        Assert.DoesNotContain("new BoxMesh", presenterText);
+
+        // 3. Living wiki coverage.
+        string matrixContent = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Builder Crew & Colony Stockpile", matrixContent);
+        Assert.Contains("BlueprintBuilderCrew.cs", matrixContent);
+    }
+
+    [Fact]
     public void Architecture_BiomeRegistry_TerrestrialSurfaceBiomes_MustHaveFertileSoilAndGrassTurf()
     {
         // Enforce that terrestrial habitable biomes do not assign igneous/metamorphic raw rock as top soil mantle,

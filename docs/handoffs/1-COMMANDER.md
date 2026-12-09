@@ -17,6 +17,7 @@
 - **Environment:** .NET SDK 8.0.428 + Godot 4.7.2 .NET (Metal, Forward+). The PowerShell scripts (`run_tests_compact.ps1`, `verify_seed_*.ps1`) were not run; the equal commands were run directly (`dotnet build Chimera.sln`, `dotnet test Chimera.sln`, headless Godot boot).
 - **Step 1-2 (pushed to `main`):** Test-suite repair + `P1-J`. `dotnet test Chimera.sln`: **1,642 / 1,642 passed** (35 test assemblies; `Chimera.Tests` 1,233 / 1,233). Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Step 3 (PR, branch `feat/building-mode-1`, not merged):** Commander Building Mode part 1. Core `BlueprintConstructionSite.cs` + Godot `MainWorld.BuildingMode.cs` + Architect dock `[Blueprints]` + `/blueprint` + `--capture-building-mode-proof`. Details: `HANDOFF_STATE.md` section 1, first entry.
+- **Step 4 (PR, branch `feat/building-mode-2`, stacked on step 3, not merged):** Building Mode part 2. Core `BlueprintBuilderCrew.cs` + `ConstructionMaterialStockpile.cs`; Godot `BuilderCrewPresenter.cs`; `/stockpile`; `--capture-builder-crew-proof`. Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Rituals skipped by owner decision:** prompt counter, 8-seat Tribunal, 12-role swarm. Code Laws were followed.
 
 ---
@@ -40,7 +41,8 @@
   - `P1-I`: Visual parity / RTX GPU capture pass on TEST SEED `3249654f4f44954`.
   - `P1-J`: **Done (2026-12-10).** All timing test classes run in the serial `Perf` xUnit collection (`src/Chimera.Tests/PerfTestCollection.cs`).
   - **Commander Building Mode part 1: Done (PR `feat/building-mode-1`).** `[V]` -> Architect dock `[Blueprints]` -> hologram -> real voxels, built by the simulation worker.
-  - **Next gameplay goal:** Building Mode part 2: builders carry materials from a stockpile and place the voxels (replaces the automatic assembly in `MainWorld.BuildingMode.cs` `StepBlueprintConstruction`).
+  - **Commander Building Mode part 2: Done (PR `feat/building-mode-2`).** 7 builders carry block units from the colony stockpile and place the voxels (Survival). Creative keeps the self-assembly.
+  - **Next gameplay goals:** scaffolds for high layers; a mining/hauling source for the stockpile; recruitment of the 7 companions (they exist from world start now).
   - Uncommitted side-lane assets/scripts (`.bbmodel`, `AGENTS.md`, `TESTS/`, `docs/`, `scripts/`) belong to Watchdog/Asset lanes and were intentionally left unstaged (Incident #066).
 
 ---

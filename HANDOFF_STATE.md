@@ -2,7 +2,7 @@
 
 **Current Date / Session:** 2026-12-10 — Test-suite repair + `P1-J` complete on macOS (`1,642 / 1,642` tests green across all 35 test assemblies; `1,233 / 1,233` in `Chimera.Tests`)  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode part 1 (PR, branch `feat/building-mode-1`) — Next: Building Mode part 2 (builders carry materials), `P1-I` (Visual Parity), Elven canopy race  
+**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 (PRs, branches `feat/building-mode-1`, `feat/building-mode-2`) — Next: `P1-I` (Visual Parity), Elven canopy race (Core done on `feat/elves-core`)  
 **Wiki Status:** Fully initialized living wiki in `wiki/` (65 pages, 179 links verified; 42 Hypergraph nodes, 25 hyperedges, 0 drift).
 
 ---
@@ -14,6 +14,14 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **Commander Building Mode part 2 (2026-12-10, branch `feat/building-mode-2` on top of part 1, PR open, not merged):** builders carry the materials and place the voxels.
+  - **Core:** new `src/Chimera.Core/Micro/AI/BlueprintBuilderCrew.cs` (7 builders: claim steps -> load at the stockpile -> walk (A* + `AgentGravityGrounding`) -> place; 0-byte tick) and `src/Chimera.Core/Macro/Architecture/ConstructionMaterialStockpile.cs` (block-unit stock, unit mass from the item registry). `BlueprintConstructionSite` got step claims, out-of-order `ExecuteStep`, and the rule "work in the lowest incomplete layer only".
+  - **Godot:** `MainWorld.BuildingMode.cs` steps the crew on the simulation worker (Survival) or the self-assembly (Creative). Builder pawns use the last 7 slots of the pawn snapshot (humanoid rigs). New `BuilderCrewPresenter.cs` draws the carried blocks. Chat: `/stockpile`, `/stockpile add`, `/stockpile kit`.
+  - **Decisions:** stockpile = ore stockpile landmark of `ColonistLogisticsEngine`; first stock = one bill of materials for each catalog blueprint; carry limit = Hero backpack limit (80 kg -> 2 granite units for each trip); a mined block that does not fit in the backpack now goes to the stockpile (before: lost).
+  - **Limits:** no scaffolds (a builder works from the ground ring around the footprint); no mining source for the stock other than the backpack overflow and the chat command; the crew has its own 8,192-node pathfinder (the 1,024-node colonist pathfinder fails on open ground above about 20 m).
+  - **Recovery:** a builder looks for work at the stockpile only; a walk with no progress for 10 work cycles is a stall; after 6 stalls or failed paths the trip is abandoned, the materials go back to stock, and the work cell is blocked for 200 work cycles. HUD shows the abandoned trip count.
+  - **Tests:** 11 in `src/Chimera.Tests/Micro/BlueprintBuilderCrewTests.cs` + 1 contract test.
+  - **Proof:** `--capture-builder-crew-proof` (bunker: 80 blocks in 32 trips). `--capture-building-mode-proof` now sets Creative mode (self-assembly).
 - **Commander Building Mode part 1 (2026-12-10, branch `feat/building-mode-1`, PR open, not merged):** `[V]` Commander -> Architect dock `[Blueprints]` -> hologram -> Left-Click places a blueprint as real voxels.
   - **Core:** new `src/Chimera.Core/Macro/Architecture/BlueprintConstructionSite.cs` (`BlueprintLayout`, `BlueprintConstructionSite`, `ColonyConstructionLedger`). Placement check (`EvaluatePlacement`: ground contact, no fluid), bottom-up build order, foundation plinths on uneven ground, 0-byte `StepAssembly`. `StructureBlueprint.StampToWorld` now writes architectural solids and real fluids through the same `ApplyStep`.
   - **Godot:** new `MainWorld.BuildingMode.cs` (partial class). Main thread: hologram, input (`LMB` place, `[R]` rotate, `RMB` cancel), `/blueprint` chat command. Simulation worker: `StepBlueprintConstruction(microTick)` writes one voxel per tick per site; remesh request each 6 ticks.
