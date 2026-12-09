@@ -2,7 +2,7 @@
 
 **Current Date / Session:** 2026-12-10 — Test-suite repair + `P1-J` complete on macOS (`1,642 / 1,642` tests green across all 35 test assemblies; `1,233 / 1,233` in `Chimera.Tests`)  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 + `P1-I` visual pass 1 + Elves of the giant redwoods (stacked PRs, branches `feat/building-mode-1`, `feat/building-mode-2`, `feat/visual-parity-p1i`, `feat/elven-canopy`) — Next: Command Chat thread bug, combat damage wiring, duplicate engine cleanup, chaos fuzz test  
+**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 + `P1-I` visual pass 1 + Elves of the giant redwoods (stacked PRs, branches `feat/building-mode-1`, `feat/building-mode-2`, `feat/visual-parity-p1i`, `feat/elven-canopy`, `feat/hardening-step7`) + hardening (thread fix, anatomical combat, chaos fuzz test) — Next: `P1-I` visual pass 2, `ELF-2`, `COMBAT-2`  
 **Wiki Status:** Fully initialized living wiki in `wiki/` (65 pages, 179 links verified; 42 Hypergraph nodes, 25 hyperedges, 0 drift).
 
 ---
@@ -14,6 +14,12 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **Hardening, step 7 (2026-12-10, branch `feat/hardening-step7` on top of the Elves, PR open, not merged):** four items, one commit each.
+  - **Thread fix (Command Chat thread bug):** the simulation worker and the narrative director thread called Godot nodes. `MinecraftCommandChat.AddLogMessage` and `MainWorld.TriggerAlertBanner` now defer to the main thread; the worker sets `_designationOverlayDirty`; `CameraController.HeroPosition` reads the node on the main thread only. Guard: `ThreadAffinityContractTests`.
+  - **Anatomical combat:** `Macro/Anatomy/AnatomicalCombatResolver.cs` links `DfAnatomicalDamageEvaluator` to `PawnHealthSet` (body part by frontal area, tissue layers, amputation of appendages only, bleeding over time with clotting; sliders 640-644). `MainWorld.Combat.cs`: a contact attack of a Forgotten Beast is a strike on one Hero body part; a severed arm, leg or head leaves the Hero rig (`VoxelWorldPresentation.SeverLimbOnRig`). `/beast strike [count] [seed]`; proof `--capture-combat-proof` -> `TESTS/proofs/48_anatomical_combat/`.
+  - **Duplicate engines:** audit in `docs/COMMANDER_INTEGRATION_BACKLOG.md` section 2. Removed: the Staging copy of `AutonomousOffscreenEcosystem` (same as Core, zero users) and the unused Thermal compile link in the Godot project.
+  - **Chaos fuzz test:** `Integration/TenThousandTickChaosFuzzTests.cs`, 10,000 ticks, seven systems on one world, plus a determinism test.
+  - **Open (`COMBAT-2`):** all body parts use the limb tissue thickness, so a Forgotten Beast kills in 1 to 4 strikes; only the Hero is a victim; the game has no state for a dead Hero.
 - **Elves of the giant redwoods (2026-12-10, branch `feat/elven-canopy` on top of `P1-I` pass 1, PR open, not merged):** a new race that lives in the canopy of the giant redwood groves.
   - **Core (`src/Chimera.Core/Macro/Settlements/`, `src/Chimera.Core/Micro/Races/`):** `GiantRedwoodLocator` (groves from the seed), `ElvenCanopySettlement` (plan of talans, dwellings, bridges; grown as real voxels), `ElvenSettlementEngine` (needs, activities, song-shaping, grief), `ElvenGroveWarden` (tree health), `ElvenGenome`/`ElvenPhenotype`/`ElvenCultureProfile`/`ElvenArborealComfort`. Sliders 600-625. No fixed values: all traits come from the sliders, the grove from the seed. `FindLargestGroveAmongNearest`: among equally near groves the elves take the one with the most trees.
   - **Godot:** `MainWorld.Elves.cs` (worker step, slider bank, `/elves`, `/elves go`, `/elves sliders`, `/elves set <slider> <value>`, HUD line, beacon), `ElvenCanopyPresenter.cs` (humanoid voxel rigs, height from stature, activity label), `MainWorld.ElvesProof.cs` (`--capture-elven-canopy-proof` -> `TESTS/proofs/47_elven_canopy_settlement/`).
