@@ -79,6 +79,11 @@ public struct CreatureAgent
     /// <summary>Procedural arm swing angle in radians for presentation animation.</summary>
     public float ArmSwingAngleRad;
 
+    /// <summary>
+    /// Normalized chromatic stealth factor [0..1] where 0 = fully opaque (default) and 1 = maximum camouflage transparency.
+    /// </summary>
+    public float CamouflageStealth01;
+
     /// <summary>False once the agent has died; dead agents are skipped by the render projector.</summary>
     public bool IsAlive;
 

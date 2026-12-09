@@ -119,6 +119,10 @@ public static class VoxelColorPalette
         Palette[(int)MaterialId.SolidIce] = new Vector3(0.75f, 0.88f, 0.95f); // Subglacial blue ice
         Palette[(int)MaterialId.SolidSnow] = new Vector3(0.95f, 0.96f, 0.98f); // Crisp arctic snow
         Palette[(int)MaterialId.LiquidMagma] = new Vector3(0.95f, 0.35f, 0.10f); // Thermal glowing magma
+        Palette[(int)MaterialId.RockSlade] = new Vector3(0.14f, 0.12f, 0.16f); // Indestructible DF underworld bedrock
+        Palette[(int)MaterialId.OreSphalerite] = new Vector3(0.46f, 0.44f, 0.36f); // Resinous zinc ore
+        Palette[(int)MaterialId.OreCinnabar] = new Vector3(0.76f, 0.22f, 0.18f); // Vermilion mercury ore
+        Palette[(int)MaterialId.MineralSlag] = new Vector3(0.28f, 0.30f, 0.28f); // Calcium silicate glassy slag
     }
 
     /// <summary>

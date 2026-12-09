@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
+using Chimera.Core.Ecology.Appearance;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Kinematics;
@@ -208,6 +209,13 @@ public partial class MainWorld : Node3D
     private bool _autoCaptureColonistThoughtProof;
     private CavernLizardState _redApexLizard;
     private CavernLizardState _pinkClimberLizard;
+    private readonly VoxelChromaticCamouflageEngine _whiteLizardCamo = new();
+    private readonly CyanLizardJetImpulseEngine _cyanLizardJet = new();
+    private KinematicBodyState _redLizardBody;
+    private KinematicBodyState _pinkLizardBody;
+    private KinematicBodyState _whiteLizardBody;
+    private KinematicBodyState _cyanLizardBody;
+    private volatile bool _cyanJetLeapRequested;
     private bool _autoCaptureLizardProof;
     private StructuralFramingJoint _timberCrossBeam;
     private StructuralFramingJoint _kneeBraceJoint;
@@ -955,7 +963,7 @@ public partial class MainWorld : Node3D
         _hazardCycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 600);
         _ecologyRealizer = new EcologyRealizer();
 
-        _creatureAgents = new CreatureAgent[8];
+        _creatureAgents = new CreatureAgent[10];
         _agentStates = new RealizedBehaviorState[4];
 
         // Apex Predator: Red, large, aggressive, hungry
@@ -980,7 +988,53 @@ public partial class MainWorld : Node3D
         };
 
         _redApexLizard = CavernLizardEcologyEngine.CreateLizard(101, CavernLizardKind.RedApex, _creatureAgents[0].Position, _creatureAgents[0].HeadingRadians);
-        _pinkClimberLizard = CavernLizardEcologyEngine.CreateLizard(104, CavernLizardKind.PinkClimber, new SVector3(playerBaseX + 8, _stratigraphy.GetSurfaceElevation(playerBaseX + 8, playerBaseZ + 10) + 1, playerBaseZ + 10), 1.57f);
+        _pinkClimberLizard = CavernLizardEcologyEngine.CreateLizard(109, CavernLizardKind.PinkClimber, new SVector3(playerBaseX + 8, _stratigraphy.GetSurfaceElevation(playerBaseX + 8, playerBaseZ + 10) + 1, playerBaseZ + 10), 1.57f);
+        _redLizardBody = new KinematicBodyState { Position = _redApexLizard.Position, HalfExtents = new SVector3(0.35f, 0.30f, 0.35f) };
+        _pinkLizardBody = new KinematicBodyState { Position = _pinkClimberLizard.Position, HalfExtents = new SVector3(0.35f, 0.30f, 0.35f) };
+
+        var whiteLizardPos = new SVector3(playerBaseX + 14, _stratigraphy.GetSurfaceElevation(playerBaseX + 14, playerBaseZ + 8) + 1, playerBaseZ + 8);
+        _creatureAgents[8] = new CreatureAgent
+        {
+            EntityId = 110,
+            SpeciesId = (byte)CreatureSpeciesId.WhiteLizard,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = whiteLizardPos,
+            HeadingRadians = 0.6f,
+            BodySizeSlider = 0.72f,
+            BaseMassKg = 22.0f,
+            BioluminescenceSlider = 0.0f,
+            ChromaticAdaptationRate = 1.0f,
+            BaseColorRgb = new SVector3(0.85f, 0.85f, 0.85f),
+            Hunger = 0.4f,
+            Fear = 0.1f,
+            Aggression = 0.75f,
+            IsPawn = false,
+            Mood = 0.5f,
+            IsAlive = true
+        };
+        _whiteLizardBody = new KinematicBodyState { Position = whiteLizardPos, HalfExtents = new SVector3(0.35f, 0.30f, 0.35f) };
+
+        var cyanLizardPos = new SVector3(playerBaseX + 10, _stratigraphy.GetSurfaceElevation(playerBaseX + 10, playerBaseZ + 14) + 1, playerBaseZ + 14);
+        _creatureAgents[9] = new CreatureAgent
+        {
+            EntityId = 111,
+            SpeciesId = (byte)CreatureSpeciesId.CyanLizard,
+            Trophic = TrophicLevel.ApexPredator,
+            Position = cyanLizardPos,
+            HeadingRadians = -0.8f,
+            BodySizeSlider = 0.70f,
+            BaseMassKg = 20.0f,
+            BioluminescenceSlider = 0.45f,
+            ChromaticAdaptationRate = 0.0f,
+            BaseColorRgb = new SVector3(0.0f, 0.90f, 1.0f),
+            Hunger = 0.5f,
+            Fear = 0.05f,
+            Aggression = 0.85f,
+            IsPawn = false,
+            Mood = 0.6f,
+            IsAlive = true
+        };
+        _cyanLizardBody = new KinematicBodyState { Position = cyanLizardPos, HalfExtents = new SVector3(0.35f, 0.30f, 0.35f) };
 
         // Primary Consumer 1 (Prey): Green, herbivore, agile
         _creatureAgents[1] = new CreatureAgent
@@ -5164,12 +5218,17 @@ public partial class MainWorld : Node3D
             _colonistMental != null ? _colonistMental.CurrentDirective.Kind : StagedBreakKind.None,
             1.0f / 60.0f);
 
-        // Step Rain World Cavern Lizard Dynamic Ecology & Drag Kinematics
+        // Step Rain World Cavern Lizard Dynamic Ecology, Chromatic Camouflage & Cyan Jet Impulse (60Hz AabbVoxelCollider)
         if (_creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
         {
             SVector3 preyPos = _creatureAgents[1].Position;
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _redApexLizard, in preyPos, hasValidPreyTarget: true, isNearVerticalWall: false, 1.0f / 60.0f);
-            _creatureAgents[0].Position = _redApexLizard.Position;
+            _redLizardBody.Velocity = (_redApexLizard.Position - _redLizardBody.Position) * 60.0f;
+            var redHoriz = new System.Numerics.Vector2(_redLizardBody.Velocity.X, _redLizardBody.Velocity.Z);
+            var redInput = new KinematicInput(redHoriz, jump: false, moveSpeed: redHoriz.Length(), gravity: KinematicInput.DefaultGravity);
+            AabbVoxelCollider.Step(_voxelWorld, ref _redLizardBody, in redInput, _stratigraphy, bodyDryMassKg: 38.0f);
+            _redApexLizard.Position = _redLizardBody.Position;
+            _creatureAgents[0].Position = _redLizardBody.Position;
             _creatureAgents[0].HeadingRadians = _redApexLizard.HeadingRad;
         }
 
@@ -5177,6 +5236,57 @@ public partial class MainWorld : Node3D
         {
             SVector3 elevatedPreyPos = new SVector3(_creatureAgents[2].Position.X, _creatureAgents[2].Position.Y + 2.5f, _creatureAgents[2].Position.Z);
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _pinkClimberLizard, in elevatedPreyPos, hasValidPreyTarget: true, isNearVerticalWall: true, 1.0f / 60.0f);
+            _pinkLizardBody.Velocity = (_pinkClimberLizard.Position - _pinkLizardBody.Position) * 60.0f;
+            var pinkHoriz = new System.Numerics.Vector2(_pinkLizardBody.Velocity.X, _pinkLizardBody.Velocity.Z);
+            var pinkInput = new KinematicInput(pinkHoriz, jump: false, moveSpeed: pinkHoriz.Length(), gravity: KinematicInput.DefaultGravity);
+            AabbVoxelCollider.Step(_voxelWorld, ref _pinkLizardBody, in pinkInput, _stratigraphy, bodyDryMassKg: 24.0f);
+            _pinkClimberLizard.Position = _pinkLizardBody.Position;
+        }
+
+        if (_creatureAgents.Length > 8 && _creatureAgents[8].IsAlive)
+        {
+            var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
+            AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
+            _creatureAgents[8].Position = _whiteLizardBody.Position;
+            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, _whiteLizardBody.Velocity, _voxelWorld);
+            _creatureAgents[8].BaseColorRgb = _whiteLizardCamo.CurrentSkinTintRgb;
+            _creatureAgents[8].CamouflageStealth01 = _whiteLizardCamo.CamouflageStealthFactor;
+        }
+
+        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive)
+        {
+            bool leapRequested = _cyanJetLeapRequested;
+            if (leapRequested)
+            {
+                _cyanJetLeapRequested = false;
+                SVector3 targetPos = _heroKinematicBody.Position + new SVector3(0.0f, 1.0f, 0.0f);
+                float distToHero = SVector3.Distance(_cyanLizardBody.Position, targetPos);
+                if (distToHero > 20.0f || distToHero < 1.0f)
+                {
+                    targetPos = _cyanLizardBody.Position + new SVector3(6.0f, 2.0f, 4.0f);
+                }
+                _cyanLizardJet.TryInitiateLeap(_cyanLizardBody.Position, targetPos, microTick);
+            }
+            else if (_cyanLizardJet.State == JetLeapState.Ready && microTick % 300 == 0 && _creatureAgents[1].IsAlive)
+            {
+                _cyanLizardJet.TryInitiateLeap(_cyanLizardBody.Position, _creatureAgents[1].Position, microTick);
+            }
+
+            _cyanLizardJet.StepJetTick(microTick, ref _cyanLizardBody.Velocity, _cyanLizardBody.IsGrounded, out _);
+            if (_cyanLizardJet.State != JetLeapState.Leaping && _cyanLizardBody.IsGrounded)
+            {
+                _cyanLizardBody.Velocity.X *= 0.7f;
+                _cyanLizardBody.Velocity.Z *= 0.7f;
+            }
+            var cyanHoriz = new System.Numerics.Vector2(_cyanLizardBody.Velocity.X, _cyanLizardBody.Velocity.Z);
+            var cyanInput = new KinematicInput(cyanHoriz, jump: false, moveSpeed: cyanHoriz.Length(), gravity: KinematicInput.DefaultGravity);
+            AabbVoxelCollider.Step(_voxelWorld, ref _cyanLizardBody, in cyanInput, _stratigraphy, bodyDryMassKg: 20.0f);
+            _creatureAgents[9].Position = _cyanLizardBody.Position;
+            if (_cyanLizardBody.Velocity.X * _cyanLizardBody.Velocity.X + _cyanLizardBody.Velocity.Z * _cyanLizardBody.Velocity.Z > 0.05f)
+            {
+                _creatureAgents[9].HeadingRadians = MathF.Atan2(_cyanLizardBody.Velocity.X, _cyanLizardBody.Velocity.Z);
+            }
+            _creatureAgents[9].BioluminescenceSlider = (_cyanLizardJet.State == JetLeapState.Charging || _cyanLizardJet.State == JetLeapState.Leaping) ? 0.95f : 0.40f;
         }
 
         // Step Structural Timber Framing & Stone Arch Masonry Stress Mechanics
@@ -6716,7 +6826,7 @@ public partial class MainWorld : Node3D
                 $"{weatherTelemetry}\n" +
                 $"Hazard Phase: {hazardStatus} | Rain Force: {_hazardCycle?.KineticCrushForceNewtons ?? 0:F0} N | Time to Lethal: {env.HazardTimeRemainingSeconds:F0}s\n" +
                 $"Shelter Den Alpha: {lockStatus} ({occupants}/{maxCap} occupants)\n" +
-                $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink Climber [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})]\n" +
+                $"Cavern Lizards: Red Apex [{_redApexLizard.Behavior} (Bite: {_redApexLizard.JawBiteForceNewtons:F0}N, Latched: {_redApexLizard.IsBiteLatched == 1})] | Pink [{_pinkClimberLizard.Behavior} (Climb: {_pinkClimberLizard.IsWallClimbing == 1})] | White Camo [{_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}%] | Cyan Jet [{_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa)]\n" +
                 $"Timber Framing: Cantilever Beam [{_timberCrossBeam.BendingMomentNm:F0} N·m (SF: {_timberCrossBeam.SafetyFactor:F1})] | Arch Keystone [{_keystoneArchJoint.CompressionLoadNewtons:F0} N (SF: {_keystoneArchJoint.SafetyFactor:F1})]\n" +
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
@@ -11669,6 +11779,11 @@ public partial class MainWorld : Node3D
                 HandleGrimoireCommand(parts);
                 break;
 
+            case "/lizard":
+            case "lizard":
+                HandleLizardCommand(parts);
+                break;
+
             case "/teleport":
             case "teleport":
             case "/goto":
@@ -13502,5 +13617,28 @@ public partial class MainWorld : Node3D
             _commandChat?.AddLogMessage($"[color=#e040fb]📖 Grimoire Slab: '{_activeGrimoireSlab.Title}' (Mastery {_activeGrimoireSlab.MasteryLevel})[/color]");
             _commandChat?.AddLogMessage($"[color=#ea80fc]Tower: {s.TowerName} at ({s.LocationX}, {s.LocationY}, {s.LocationZ}) | Usage: /grimoire <read|raise|tp>[/color]");
         }
+    }
+
+    private void HandleLizardCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (sub == "tp")
+        {
+            string kind = parts.Length >= 3 ? parts[2].ToLowerInvariant() : "white";
+            SVector3 targetPos = kind == "cyan" ? _cyanLizardBody.Position : _whiteLizardBody.Position;
+            TeleportHero(new Vector3(targetPos.X + 2.5f, targetPos.Y + 1.0f, targetPos.Z + 2.5f));
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 /lizard tp {kind}:[/color] Teleported near {kind.ToUpperInvariant()} Lizard at ({targetPos.X:F1}, {targetPos.Y:F1}, {targetPos.Z:F1}).");
+            return;
+        }
+        if (sub == "leap")
+        {
+            _cyanJetLeapRequested = true;
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🚀 /lizard leap:[/color] Triggered Cyan Lizard pressurized jet leap (Chamber: {_cyanLizardJet.ChamberPressure:F2} MPa)!");
+            return;
+        }
+
+        _commandChat?.AddLogMessage(
+            $"[color=#00e5ff]🦎 Lizard Ecology:[/color] White Camo Stealth={_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}% Tint=({_whiteLizardCamo.CurrentSkinTintRgb.X:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Y:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Z:F2}) | " +
+            $"Cyan Jet={_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa) | Usage: /lizard <status|tp white|tp cyan|leap>");
     }
 }

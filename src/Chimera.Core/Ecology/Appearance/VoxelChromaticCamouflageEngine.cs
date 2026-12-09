@@ -17,7 +17,8 @@ public sealed class VoxelChromaticCamouflageEngine
     public float CamouflageStealthFactor { get; private set; } // 0.0 = fully visible, 1.0 = completely blended into terrain
     public float AdaptationRateSlider { get; set; } = 1.0f; // SliderId.BioChromaticAdaptationRate (103)
 
-    private Vector3 _targetSkinTintRgb;
+    private Vector3 _targetSkinTintRgb = new(0.85f, 0.85f, 0.85f);
+    private Vector3 _lastValidSurfaceTintRgb = new(0.85f, 0.85f, 0.85f);
     private float _stillnessTicks;
 
     /// <summary>
@@ -39,8 +40,9 @@ public sealed class VoxelChromaticCamouflageEngine
             _stillnessTicks = MathF.Max(0.0f, _stillnessTicks - 3.0f); // Rapidly break camo when moving
         }
 
-        // Sample ground/wall material
-        _targetSkinTintRgb = SampleTerrainTint(creaturePos, volume);
+        // Sample ground, cardinal wall neighbors, and ceiling; retain last valid surface tint when airborne
+        _targetSkinTintRgb = SampleTerrainTint(creaturePos, volume, _lastValidSurfaceTintRgb);
+        _lastValidSurfaceTintRgb = _targetSkinTintRgb;
 
         // Smooth continuous exponential interpolation toward background tint
         float dt = 1.0f / 60.0f;
@@ -55,28 +57,28 @@ public sealed class VoxelChromaticCamouflageEngine
         CamouflageStealthFactor = colorMatch * stillnessRatio;
     }
 
-    private static Vector3 SampleTerrainTint(Vector3 position, IVoxelVolume? volume)
+    private static Vector3 SampleTerrainTint(Vector3 position, IVoxelVolume? volume, Vector3 fallbackTint)
     {
-        if (volume == null) return new Vector3(0.5f, 0.5f, 0.5f);
+        if (volume == null) return fallbackTint;
 
         int bx = (int)MathF.Floor(position.X);
         int by = (int)MathF.Floor(position.Y);
         int bz = (int)MathF.Floor(position.Z);
 
-        // Sample voxels below and around
+        // Probe floor, self-cell, cardinal wall-cling neighbors, and ceiling (0B GC, no arrays)
         Voxel v = volume.GetVoxel(bx, by - 1, bz);
         if (v.IsAir) v = volume.GetVoxel(bx, by, bz);
+        if (v.IsAir) v = volume.GetVoxel(bx + 1, by, bz);
+        if (v.IsAir) v = volume.GetVoxel(bx - 1, by, bz);
+        if (v.IsAir) v = volume.GetVoxel(bx, by, bz + 1);
+        if (v.IsAir) v = volume.GetVoxel(bx, by, bz - 1);
+        if (v.IsAir) v = volume.GetVoxel(bx, by + 1, bz);
 
-        return GetMaterialColorRgb(v.Material);
+        return v.IsAir ? fallbackTint : GetMaterialColorRgb(v.Material);
     }
 
-    public static Vector3 GetMaterialColorRgb(MaterialId mat) => mat switch
+    public static Vector3 GetMaterialColorRgb(MaterialId mat)
     {
-        MaterialId.RockLimestone => new Vector3(0.82f, 0.80f, 0.72f), // Pale beige limestone
-        MaterialId.RockGranite => new Vector3(0.55f, 0.45f, 0.45f),   // Pinkish granite
-        MaterialId.RockBasalt => new Vector3(0.20f, 0.20f, 0.22f),    // Dark basalt
-        MaterialId.SoilLoam => new Vector3(0.40f, 0.30f, 0.18f),      // Rich brown soil
-        MaterialId.RockObsidian => new Vector3(0.10f, 0.10f, 0.12f),  // Glassy obsidian
-        _ => new Vector3(0.5f, 0.5f, 0.5f)                            // Neutral gray
-    };
+        return VoxelColorPalette.GetBaseColor(mat);
+    }
 }

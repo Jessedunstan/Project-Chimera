@@ -218,131 +218,21 @@ public partial class VoxelWorldPresentation : Node3D
         }
 
         // Render active creatures and pawns
-        IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
-        if (pawns != null)
+        SyncPawns(snapshot);
+
+        // Clear prior frame IK targets on humanoid rigs
+        foreach (var node in _pawnNodes.Values)
         {
-            var heroPos = snapshot.HeroKinematicState.Position;
-            _activePawnIds.Clear();
-            for (int i = 0; i < pawns.Count; i++)
+            if (node is HumanoidVoxelRigNode rig)
             {
-                var p = pawns[i];
-
-                // User Mandate: Creatures outside active layer (e.g. surface creatures when player is underground)
-                // run purely on simulation and do NOT render visual meshes.
-                float dy = MathF.Abs(p.Position.Y - heroPos.Y);
-                float dx = p.Position.X - heroPos.X;
-                float dz = p.Position.Z - heroPos.Z;
-                float distSq = dx * dx + dz * dz;
-
-                bool shouldRender = (dy <= 20.0f) && (distSq <= 45.0f * 45.0f);
-                if (!shouldRender)
-                {
-                    if (_pawnNodes.TryGetValue(p.EntityId, out Node3D? hiddenNode))
-                    {
-                        hiddenNode.Visible = false;
-                    }
-                    continue;
-                }
-
-                _activePawnIds.Add(p.EntityId);
-
-                if (p.IsHumanoid)
-                {
-                    if (!_pawnNodes.TryGetValue(p.EntityId, out Node3D? node) || node is not HumanoidVoxelRigNode humanoidRig)
-                    {
-                        if (node != null)
-                        {
-                            node.QueueFree();
-                            _pawnNodes.Remove(p.EntityId);
-                        }
-                        humanoidRig = new HumanoidVoxelRigNode
-                        {
-                            Name = $"Humanoid_{p.EntityId}"
-                        };
-                        AddChild(humanoidRig);
-                        humanoidRig.ApplyRunicGraftAndAlchemy(
-                            RunicAugmentationKind.DwarvenClockworkArm,
-                            FantasySubstanceKind.CinderTincture,
-                            0.82f);
-                        _pawnNodes[p.EntityId] = humanoidRig;
-                    }
-
-                    humanoidRig.Visible = true;
-                    humanoidRig.UpdateFromRenderState(in p);
-                }
-                else
-                {
-                    if (!_pawnNodes.TryGetValue(p.EntityId, out Node3D? node) || node is not MeshInstance3D pawnMesh)
-                    {
-                        if (node != null)
-                        {
-                            node.QueueFree();
-                            _pawnNodes.Remove(p.EntityId);
-                        }
-                        pawnMesh = new MeshInstance3D
-                        {
-                            Name = $"Pawn_{p.EntityId}",
-                            Mesh = GetOrCreatePawnSpeciesMesh((CreatureSpeciesId)p.SpeciesId)
-                        };
-                        AddChild(pawnMesh);
-                        _pawnNodes[p.EntityId] = pawnMesh;
-                    }
-
-                    pawnMesh.Visible = true;
-                    pawnMesh.Position = new global::Godot.Vector3(p.Position.X, p.Position.Y, p.Position.Z);
-                    pawnMesh.Rotation = new global::Godot.Vector3(p.RotationEuler.X, p.RotationEuler.Y, p.RotationEuler.Z);
-                    pawnMesh.Scale = new global::Godot.Vector3(p.Scale.X, p.Scale.Y, p.Scale.Z);
-
-                    if (p.BioluminescenceIntensity > 0f)
-                    {
-                        if (pawnMesh.MaterialOverride is not StandardMaterial3D pMat)
-                        {
-                            pMat = VoxelToolMeshBuilder.CreateMaterial();
-                            pawnMesh.MaterialOverride = pMat;
-                        }
-                        pMat.EmissionEnabled = true;
-                        pMat.Emission = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
-                        pMat.EmissionEnergyMultiplier = p.BioluminescenceIntensity * 2.5f;
-                    }
-                    else if (pawnMesh.MaterialOverride is StandardMaterial3D pMat)
-                    {
-                        pMat.EmissionEnabled = false;
-                    }
-                }
+                rig.ClearIkTargets();
             }
+        }
 
-            // Remove despawned pawns
-            _pawnIdsToRemove.Clear();
-            foreach (var kvp in _pawnNodes)
-            {
-                if (!_activePawnIds.Contains(kvp.Key))
-                {
-                    _pawnIdsToRemove.Add(kvp.Key);
-                }
-            }
-
-            for (int i = 0; i < _pawnIdsToRemove.Count; i++)
-            {
-                ulong id = _pawnIdsToRemove[i];
-                if (_pawnNodes.Remove(id, out var node))
-                {
-                    node.QueueFree();
-                }
-            }
-
-            // Clear prior frame IK targets on humanoid rigs
-            foreach (var node in _pawnNodes.Values)
-            {
-                if (node is HumanoidVoxelRigNode rig)
-                {
-                    rig.ClearIkTargets();
-                }
-            }
-
-            // Apply procedural contact combat IK targets
-            if (snapshot.CombatIkTargets != null && snapshot.CombatIkTargets.Count > 0)
-            {
-                for (int i = 0; i < snapshot.CombatIkTargets.Count; i++)
+        // Apply procedural contact combat IK targets
+        if (snapshot.CombatIkTargets != null && snapshot.CombatIkTargets.Count > 0)
+        {
+            for (int i = 0; i < snapshot.CombatIkTargets.Count; i++)
                 {
                     var ik = snapshot.CombatIkTargets[i];
                     if (_pawnNodes.TryGetValue(ik.AttackerEntityId, out var attackerNode) &&
@@ -392,7 +282,6 @@ public partial class VoxelWorldPresentation : Node3D
                     }
                 }
             }
-        }
 
         // Environmental hazard & lighting feedback
         var env = snapshot.Environment;
@@ -499,6 +388,15 @@ public partial class VoxelWorldPresentation : Node3D
     public void UpdateFromSnapshot(WorldRenderSnapshot snapshot)
     {
         if (snapshot == null) return;
+        _hasRenderedAtLeastOnce = true;
+        _lastRenderedMicroTick = snapshot.MicroTickIndex;
+
+        SyncPawns(snapshot);
+        SyncSiegeProjectiles(snapshot.SiegeProjectiles);
+    }
+
+    private void SyncPawns(WorldRenderSnapshot snapshot)
+    {
         IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
         if (pawns == null) return;
 
@@ -579,11 +477,24 @@ public partial class VoxelWorldPresentation : Node3D
                     pMat.CullMode = BaseMaterial3D.CullModeEnum.Back;
                     pawnMesh.MaterialOverride = pMat;
                 }
-                if (p.SpeciesId >= (byte)CreatureSpeciesId.ForgottenBeastQuadruped)
+
+                bool usesUniformTint = p.SpeciesId >= (byte)CreatureSpeciesId.ForgottenBeastQuadruped
+                    || p.SpeciesId == (byte)CreatureSpeciesId.WhiteLizard;
+                if (usesUniformTint)
                 {
                     pMat.VertexColorUseAsAlbedo = false;
-                    pMat.AlbedoColor = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z);
+                    pMat.AlbedoColor = new global::Godot.Color(p.BaseColor.X, p.BaseColor.Y, p.BaseColor.Z, p.BaseColor.W);
                 }
+                else
+                {
+                    pMat.VertexColorUseAsAlbedo = true;
+                    pMat.AlbedoColor = new global::Godot.Color(1.0f, 1.0f, 1.0f, p.BaseColor.W);
+                }
+
+                pMat.Transparency = p.BaseColor.W < 0.99f
+                    ? BaseMaterial3D.TransparencyEnum.Alpha
+                    : BaseMaterial3D.TransparencyEnum.Disabled;
+
                 if (p.BioluminescenceIntensity > 0f)
                 {
                     pMat.EmissionEnabled = true;
@@ -606,11 +517,11 @@ public partial class VoxelWorldPresentation : Node3D
         for (int i = 0; i < _pawnIdsToRemove.Count; i++)
         {
             ulong remId = _pawnIdsToRemove[i];
-            _pawnNodes[remId].QueueFree();
-            _pawnNodes.Remove(remId);
+            if (_pawnNodes.Remove(remId, out var remNode))
+            {
+                remNode.QueueFree();
+            }
         }
-
-        SyncSiegeProjectiles(snapshot.SiegeProjectiles);
     }
 
     private void SyncSiegeProjectiles(IReadOnlyList<SiegeProjectileRenderState> projectiles)

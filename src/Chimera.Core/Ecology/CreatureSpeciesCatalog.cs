@@ -26,6 +26,8 @@ public enum CreatureSpeciesId : byte
     GreenLizard = 20,
     PinkLizard = 21,
     RedLizardApex = 22,
+    WhiteLizard = 23,
+    CyanLizard = 24,
 
     // Micro-Fauna & Swarmers
     Batfly = 30,
@@ -171,6 +173,32 @@ public static class CreatureSpeciesCatalog
             SkeletalJointCount: 24,
             NaturalArmorDensity: 130,
             ThermalComfortK: 292,
+            IsHumanoid: false,
+            HasTail: true
+        );
+
+        // 23. White Lizard: Chromatic camouflage ambush stalker
+        Records[(int)CreatureSpeciesId.WhiteLizard] = new CreatureSpeciesRecord(
+            SpeciesId: CreatureSpeciesId.WhiteLizard,
+            BaseMassKg: 22.0f,
+            AdultStatureMeters: 0.58f,
+            TrophicLevel: 3,
+            SkeletalJointCount: 24,
+            NaturalArmorDensity: 115,
+            ThermalComfortK: 288,
+            IsHumanoid: false,
+            HasTail: true
+        );
+
+        // 24. Cyan Lizard: Pressurized bio-gas jet-leap aerial predator
+        Records[(int)CreatureSpeciesId.CyanLizard] = new CreatureSpeciesRecord(
+            SpeciesId: CreatureSpeciesId.CyanLizard,
+            BaseMassKg: 20.0f,
+            AdultStatureMeters: 0.56f,
+            TrophicLevel: 3,
+            SkeletalJointCount: 24,
+            NaturalArmorDensity: 120,
+            ThermalComfortK: 295,
             IsHumanoid: false,
             HasTail: true
         );

@@ -586,6 +586,28 @@ public static class CreatureMicroVoxelSculptor
             eyeGlow     = Pack(0, 255, 240);
             dorsalFrill = Pack(255, 0, 165);
         }
+        else if (species == CreatureSpeciesId.WhiteLizard)
+        {
+            // Neutral pale-white ramp so AlbedoColor tints cleanly to sampled terrain tint
+            headShield  = Pack(248, 248, 250);
+            bodyHigh    = Pack(252, 252, 255);
+            bodyMid     = Pack(232, 232, 238);
+            bodyShadow  = Pack(195, 198, 206);
+            throatHigh  = Pack(245, 245, 248);
+            eyeGlow     = Pack(210, 245, 255);
+            dorsalFrill = Pack(240, 242, 248);
+        }
+        else if (species == CreatureSpeciesId.CyanLizard)
+        {
+            // Deep obsidian-slate body with bright electric cyan frills & bioluminescent vent nodes
+            headShield  = Pack(24, 34, 48);
+            bodyHigh    = Pack(36, 48, 66);
+            bodyMid     = Pack(20, 28, 40);
+            bodyShadow  = Pack(10, 14, 22);
+            throatHigh  = Pack(0, 225, 255);
+            eyeGlow     = Pack(120, 255, 255);
+            dorsalFrill = Pack(0, 245, 255);
+        }
         else // Green Lizard (Default terrestrial heavy)
         {
             headShield  = Pack(45, 175, 65);
@@ -798,6 +820,8 @@ public static class CreatureMicroVoxelSculptor
             CreatureSpeciesId.GreenLizard   => BuildCavernLizard(CreatureSpeciesId.GreenLizard),
             CreatureSpeciesId.PinkLizard    => BuildCavernLizard(CreatureSpeciesId.PinkLizard),
             CreatureSpeciesId.RedLizardApex => BuildCavernLizard(CreatureSpeciesId.RedLizardApex),
+            CreatureSpeciesId.WhiteLizard   => BuildCavernLizard(CreatureSpeciesId.WhiteLizard),
+            CreatureSpeciesId.CyanLizard    => BuildCavernLizard(CreatureSpeciesId.CyanLizard),
             CreatureSpeciesId.Batfly        => BuildBatfly(),
             CreatureSpeciesId.ForgottenBeastQuadruped => BuildForgottenBeast(0),
             CreatureSpeciesId.ForgottenBeastSerpent   => BuildForgottenBeast(1),
@@ -952,7 +976,9 @@ public static class CreatureMicroVoxelSculptor
 
         if (speciesId == CreatureSpeciesId.GreenLizard ||
             speciesId == CreatureSpeciesId.PinkLizard ||
-            speciesId == CreatureSpeciesId.RedLizardApex)
+            speciesId == CreatureSpeciesId.RedLizardApex ||
+            speciesId == CreatureSpeciesId.WhiteLizard ||
+            speciesId == CreatureSpeciesId.CyanLizard)
         {
             rig["FullBody"] = BuildCavernLizard(speciesId);
             return rig;

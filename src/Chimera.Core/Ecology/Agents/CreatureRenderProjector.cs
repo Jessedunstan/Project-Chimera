@@ -138,6 +138,8 @@ public static class CreatureRenderProjector
     {
         float scale = ComputeVisualScale(agent.BodySizeSlider);
 
+        float stealth01 = Clamp01(agent.CamouflageStealth01);
+        float alpha = Math.Clamp(1.0f - (stealth01 * 0.85f), 0.15f, 1.0f);
         return new PawnRenderState(
             EntityId: agent.EntityId,
             Position: agent.Position,
@@ -147,7 +149,7 @@ public static class CreatureRenderProjector
                 Clamp01(agent.BaseColorRgb.X),
                 Clamp01(agent.BaseColorRgb.Y),
                 Clamp01(agent.BaseColorRgb.Z),
-                1.0f),
+                alpha),
             BioluminescenceIntensity: Clamp01(agent.BioluminescenceSlider),
             StressLevel: ComputeStress(in agent),
             IsInMentalBreak: agent.IsInMentalBreak,
