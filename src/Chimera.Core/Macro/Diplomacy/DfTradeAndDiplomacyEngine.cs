@@ -84,6 +84,29 @@ public static class DfTradeAndDiplomacyEngine
     }
 
     /// <summary>
+    /// Incremental logging friction: applies friction ONLY for newly felled trees above quota
+    /// between <paramref name="prevFelledTrees"/> and <paramref name="newFelledTrees"/> (zero quadratic compounding).
+    /// </summary>
+    public static void AccumulateIncrementalLoggingFriction(
+        ref float currentFriction,
+        DfEntityEthicProfile neighborEthics,
+        int prevFelledTrees,
+        int newFelledTrees,
+        int allowedTreeQuota = 20)
+    {
+        if (neighborEthics.NatureSanctity <= 0.0f || newFelledTrees <= prevFelledTrees)
+            return;
+
+        int prevExcess = Math.Max(0, prevFelledTrees - allowedTreeQuota);
+        int newExcess = Math.Max(0, newFelledTrees - allowedTreeQuota);
+        int deltaExcess = newExcess - prevExcess;
+        if (deltaExcess > 0)
+        {
+            currentFriction += deltaExcess * (neighborEthics.NatureSanctity * 2.5f);
+        }
+    }
+
+    /// <summary>
     /// Returns true if diplomatic tension has crossed into active warfare.
     /// </summary>
     public static bool IsStateOfWar(float diplomaticFriction)

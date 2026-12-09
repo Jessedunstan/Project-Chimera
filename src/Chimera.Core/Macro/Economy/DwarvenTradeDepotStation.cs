@@ -2,6 +2,8 @@ using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Diplomacy;
+using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Macro.Economy;
 
@@ -38,7 +40,8 @@ public enum TradeCommodityKind : ushort
     HuntingCrossbow = 13,
     CrossbowBolts = 14,
     HerbalTincture = 15,
-    MasterworkArtifact = 16
+    MasterworkArtifact = 16,
+    WoodenGoods = 17
 }
 
 /// <summary>
@@ -281,10 +284,11 @@ public static class DwarvenTradeDepotStation
                 break;
 
             case DfCaravanSeason.SpringElves:
-                // Elves prize herbal tinctures, crops, and gems; ban wood and hate steel
+                // Elves prize herbal tinctures, crops, and gems; ban wood (0x value / taboo) and hate steel
                 if (kind == TradeCommodityKind.HerbalTincture) seasonDemand = 1.8f;
                 else if (kind == TradeCommodityKind.PlumpHelmetCrop) seasonDemand = 1.3f;
                 else if (kind == TradeCommodityKind.CaveWheatCrop) seasonDemand = 1.3f;
+                else if (kind == TradeCommodityKind.WoodenGoods) return 0.0f;
                 break;
 
             case DfCaravanSeason.SummerNomads:
@@ -435,5 +439,55 @@ public static class DwarvenTradeDepotStation
         }
 
         RecalculateValuations(ref state);
+    }
+
+    public static TradeCommodityKind ResolveCommodityFromArchetype(
+        SimItemArchetypeId archetype,
+        out float baseValue,
+        out float unitWeightKg,
+        out bool isWoodenGood)
+    {
+        var def = SimItemArchetypeRegistry.GetDefinition(archetype);
+        unitWeightKg = MathF.Max(0.1f, def.BaseMassKg);
+        isWoodenGood = MaterialRegistry.IsWood(def.DefaultMaterial);
+        float shearKPa = MaterialRegistry.TryGetProperties(def.DefaultMaterial, out var matProps) ? matProps.ShearFracture : 2500.0f;
+        baseValue = isWoodenGood ? 14.0f : (shearKPa * 0.004f + 12.0f);
+
+        if (isWoodenGood) return TradeCommodityKind.WoodenGoods;
+        return archetype switch
+        {
+            SimItemArchetypeId.HeartyDwarvenAle or SimItemArchetypeId.DwarvenWine or SimItemArchetypeId.DwarvenBeer or SimItemArchetypeId.DwarvenRum => TradeCommodityKind.DwarvenAle,
+            SimItemArchetypeId.PlumpHelmetMushroom => TradeCommodityKind.PlumpHelmetCrop,
+            SimItemArchetypeId.CaveWheatSheaf => TradeCommodityKind.CaveWheatCrop,
+            SimItemArchetypeId.SporeFilterGasMask => TradeCommodityKind.SporeGasMask,
+            SimItemArchetypeId.CutGemstone or SimItemArchetypeId.RoughGemstone or SimItemArchetypeId.DragonEyeJewel => TradeCommodityKind.CutGemsSapphire,
+            SimItemArchetypeId.IronPickaxe => TradeCommodityKind.ToolIronPickaxe,
+            SimItemArchetypeId.QuiverOfBolts => TradeCommodityKind.CrossbowBolts,
+            SimItemArchetypeId.CinderTincture or SimItemArchetypeId.HealrootHerbalPoultice => TradeCommodityKind.HerbalTincture,
+            SimItemArchetypeId.CraftedArtifact => TradeCommodityKind.MasterworkArtifact,
+            SimItemArchetypeId.ForgedMetalIngot => TradeCommodityKind.MetalIngotSteel,
+            _ => TradeCommodityKind.MetalIngotBronze
+        };
+    }
+
+    public static void SyncWithDiplomacy(
+        ref DwarvenTradeDepotState state,
+        in DfCaravanRecord caravan,
+        in DfTradeAgreement agreement,
+        float externalFriction)
+    {
+        if (caravan.IsOffended || DfTradeAndDiplomacyEngine.IsStateOfWar(caravan.DiplomaticFriction + externalFriction))
+        {
+            state.Flags |= 0x4; // Offended
+            state.Flags &= unchecked((byte)~0x1); // CaravanPresent = false
+            if (state.CaravanStatus == TradeDepotCaravanStatus.Stationed || state.CaravanStatus == TradeDepotCaravanStatus.Approaching)
+            {
+                state.CaravanStatus = TradeDepotCaravanStatus.PackingUp;
+            }
+        }
+        else if (agreement.ValueMultiplier > 0.0f && state.CaravanStatus == TradeDepotCaravanStatus.Stationed)
+        {
+            state.MinimumProfitMargin = Math.Clamp(1.25f / agreement.ValueMultiplier, 0.75f, 1.80f);
+        }
     }
 }

@@ -237,6 +237,13 @@ public partial class MainWorld : Node3D
     private int _siegeSnapshotBufIdx;
     private uint _nextSiegeProjectileId = 1;
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingBridgeSiegeCommands = new();
+    private DfCaravanRecord _activeCaravan;
+    private DfTradeAgreement _activeTradeAgreement;
+    private DfEntityEthicProfile _activeMerchantEthics;
+    private float _elvenDiplomaticFriction;
+    private int _treesFelledCount;
+    private int _lastEvaluatedTreesFelled;
+    private bool _isAtWarWithElves;
     private SporeEmitterNode[] _sporeEmitters = new SporeEmitterNode[16];
     private int _activeSporeEmitterCount;
     private OmniLight3D? _sporeBioluminescentLight;
@@ -905,6 +912,9 @@ public partial class MainWorld : Node3D
         DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.AutumnDwarves);
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.DwarvenAle, 15, 18.0f, 2.0f);
         DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MetalIngotBronze, 8, 22.0f, 8.8f);
+        _activeCaravan = new DfCaravanRecord(1, DfCaravanSeason.AutumnDwarves, 5000.0f);
+        _activeTradeAgreement = new DfTradeAgreement((ushort)TradeCommodityKind.DwarvenAle, 1.45f, 20);
+        _activeMerchantEthics = DfEntityEthicProfile.CreateDwarvenEthics();
         _thermocoupleState = GeothermalThermocoupleEngine.CreateDefault(new SVector3(shelterX + 3, shelterY + 1, shelterZ + 3), gridComponentId: 200);
         _heroCrossbow = CrossbowBallisticEngine.CreateCrossbow(new SVector3(playerBaseX, groundY + 1.6f, playerBaseZ), initialBolts: 20);
         _sluiceGateState = AquiferDrainageEngine.CreateSluiceGate(new SVector3(shelterX - 5, shelterY + 1, shelterZ + 4), MaterialId.MetalBronze, DrainageConduitKind.DeepSumpSpillway);
@@ -4671,6 +4681,8 @@ public partial class MainWorld : Node3D
                             var targetVoxel = _voxelWorld.GetVoxel(edit.X, edit.Y, edit.Z);
                             if (!targetVoxel.IsAir)
                             {
+                                if (!targetVoxel.IsArchitectural && MaterialRegistry.IsWood(targetVoxel.Material))
+                                    _treesFelledCount++;
                                 _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.Air);
                                 _needsRemesh = true;
                                 _accumulatedMiningDamage.Remove(key);
@@ -4702,6 +4714,8 @@ public partial class MainWorld : Node3D
                             priorDamage,
                             macroWorkScale: macroModifier))
                         {
+                            if (!targetVoxelBefore.IsArchitectural && MaterialRegistry.IsWood(minedMaterial))
+                                _treesFelledCount++;
                             _needsRemesh = true;
                             _accumulatedMiningDamage.Remove(key);
                             _microBrickPool.RemoveBrick(edit.X, edit.Y, edit.Z);
@@ -5214,6 +5228,7 @@ public partial class MainWorld : Node3D
         StepForgottenBeastsAndHeroSyndromes(microTick, heroPos);
         StepBrewingAndArtifactWorkshops(microTick);
         StepBridgeAndSiegeEngines(microTick, heroPos);
+        StepTradeAndDiplomacyWorker(microTick);
 
         // 1c. Step Elder Dwarf Mentorship & Joy Habit Mechanics (Law I, XI)
         _elderTeaching.StepTeachingSession(in _elderGenome, 1.0f / 60.0f, 0.90f);
@@ -5336,6 +5351,7 @@ public partial class MainWorld : Node3D
             _needsRemesh = true;
             if (priorJob is PawnJobKind.MineVoxel or PawnJobKind.FellFlora)
             {
+                if (priorJob == PawnJobKind.FellFlora) _treesFelledCount++;
                 if (_hydrologyEngine != null)
                 {
                     SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
@@ -5690,7 +5706,6 @@ public partial class MainWorld : Node3D
             _forgeStation.StepSimulation((float)delta);
             _blastFurnaceStation.StepTick((float)delta);
             _alembicStation.StepTick((float)delta);
-            DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, (float)delta);
             GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
             AquiferDrainageEngine.StepSluiceGateMechanics(ref _sluiceGateState, _sluiceTargetAperture, 0.5f, (float)delta);
 
@@ -6698,6 +6713,7 @@ public partial class MainWorld : Node3D
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
                 $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
                 $"Drawbridge: {_shelterDrawbridge.State} (AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
+                $"Diplomacy & Trade: {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
@@ -9477,6 +9493,7 @@ public partial class MainWorld : Node3D
 
     private static SimItemArchetypeId MapMaterialToMinedItemArchetype(MaterialId material)
     {
+        if (MaterialRegistry.IsWood(material)) return SimItemArchetypeId.TimberWoodLog;
         return material switch
         {
             MaterialId.RockGranite => SimItemArchetypeId.GraniteVoxelBlock,
@@ -10824,9 +10841,27 @@ public partial class MainWorld : Node3D
 
     private void TriggerTradeDepotInteraction()
     {
-        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan Status: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}).");
-        _commandChat?.AddLogMessage($"[color=#80deea]Colony Depot Stock:[/color] Total Value: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Broker Appraisal Skill: [b]{_tradeDepotState.BrokerAppraisalSkill}[/b].");
-        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Caravan: {_tradeDepotState.TotalCaravanValue:F0}☼";
+        var held = GetActiveHeldSimItemArchetype();
+        if (held != SimItemArchetypeId.None)
+        {
+            var kind = DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out float baseVal, out float weightKg, out bool isWood);
+            bool ok = DfTradeAndDiplomacyEngine.TryExecuteTrade(ref _activeCaravan, ref _activeTradeAgreement, _activeMerchantEthics, baseVal, weightKg, 1, isWood);
+            if (!ok && _activeCaravan.IsOffended)
+            {
+                _elvenDiplomaticFriction += 45.0f;
+                DwarvenTradeDepotStation.SyncWithDiplomacy(ref _tradeDepotState, in _activeCaravan, in _activeTradeAgreement, _elvenDiplomaticFriction);
+                _commandChat?.AddLogMessage($"[color=#ff5252]⚠ TABOO VIOLATION![/color] Offered wooden item [b]{held}[/b] to Nature-Sacred caravan! Friction: [b]{_elvenDiplomaticFriction:F0}[/b].");
+                _lastMiningFeedback = $"[TRADE TABOO] Caravan offended by wooden {held}! Friction: {_elvenDiplomaticFriction:F0}";
+                return;
+            }
+            if (ok)
+            {
+                DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)kind, 1, baseVal, weightKg);
+                _commandChat?.AddLogMessage($"[color=#81c784]⚖ Traded {held}:[/color] +{baseVal:F0}☼ ({kind}) | Agreement: {_activeTradeAgreement.DeliveredUnits}/{_activeTradeAgreement.QuotaTargetUnits}.");
+            }
+        }
+        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}) | Depot: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Elven Friction: [b]{_elvenDiplomaticFriction:F1}/100[/b].");
+        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Friction: {_elvenDiplomaticFriction:F1}";
     }
 
     private void TriggerSluiceGateInteraction()
@@ -11307,6 +11342,11 @@ public partial class MainWorld : Node3D
             case "/catapult":
             case "/ballista":
                 HandleSiegeCommand(parts);
+                break;
+
+            case "/trade":
+            case "/diplomacy":
+                HandleTradeCommand(parts);
                 break;
 
             case "/chasm":
@@ -13314,5 +13354,75 @@ public partial class MainWorld : Node3D
             return;
         }
         _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /siege <catapult|ballista|tp>[/color]");
+    }
+
+    private void StepTradeAndDiplomacyWorker(ulong microTick)
+    {
+        DwarvenTradeDepotStation.StepSimulation(ref _tradeDepotState, 1.0f / 60.0f);
+
+        if (_treesFelledCount > _lastEvaluatedTreesFelled)
+        {
+            DfTradeAndDiplomacyEngine.AccumulateIncrementalLoggingFriction(
+                ref _elvenDiplomaticFriction,
+                DfEntityEthicProfile.CreateElvenEthics(),
+                _lastEvaluatedTreesFelled,
+                _treesFelledCount,
+                allowedTreeQuota: 20);
+            _lastEvaluatedTreesFelled = _treesFelledCount;
+        }
+
+        if (_tradeDepotState.ActiveSeason == DfCaravanSeason.SpringElves)
+        {
+            DwarvenTradeDepotStation.SyncWithDiplomacy(ref _tradeDepotState, in _activeCaravan, in _activeTradeAgreement, _elvenDiplomaticFriction);
+        }
+
+        if (!_isAtWarWithElves && DfTradeAndDiplomacyEngine.IsStateOfWar(_elvenDiplomaticFriction))
+        {
+            _isAtWarWithElves = true;
+            _historicalLedger?.RecordEvent(HistoricalEventType.WarDeclared, 100 + (long)(microTick / 600), 1, 2, (int)_tradeDepotState.AnchorPosition.X, (int)_tradeDepotState.AnchorPosition.Y, (int)_tradeDepotState.AnchorPosition.Z, "Elven Retreat".AsSpan());
+            _lastMiningFeedback = $"WAR DECLARED! Elven logging/trade friction reached {_elvenDiplomaticFriction:F0}/100!";
+        }
+    }
+
+    private void HandleTradeCommand(string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (sub == "elven")
+        {
+            if (_isAtWarWithElves)
+            {
+                _commandChat?.AddLogMessage("[color=#ff5252]⚔ STATE OF WAR:[/color] Elven Retreat refuses all caravans while at war!");
+                return;
+            }
+            DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.SpringElves);
+            _activeCaravan = new DfCaravanRecord(2, DfCaravanSeason.SpringElves, 3500.0f);
+            _activeMerchantEthics = DfEntityEthicProfile.CreateElvenEthics();
+            _commandChat?.AddLogMessage("[color=#81c784]🌿 Elven Caravan Arrived:[/color] NatureSanctity = 1.0 (Wood goods strictly taboo!).");
+            return;
+        }
+        if (sub == "dwarf")
+        {
+            DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.AutumnDwarves);
+            _activeCaravan = new DfCaravanRecord(3, DfCaravanSeason.AutumnDwarves, 6000.0f);
+            _activeMerchantEthics = DfEntityEthicProfile.CreateDwarvenEthics();
+            _commandChat?.AddLogMessage("[color=#ffd54f]⚒ Dwarven Caravan Arrived:[/color] Prizes Ale, Steel & Gems.");
+            return;
+        }
+        if (sub == "human")
+        {
+            DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.WinterHumans);
+            _activeCaravan = new DfCaravanRecord(4, DfCaravanSeason.WinterHumans, 5000.0f);
+            _activeMerchantEthics = DfEntityEthicProfile.CreateHumanEthics();
+            _commandChat?.AddLogMessage("[color=#90caf9]🏰 Human Caravan Arrived:[/color] Pragmatic trade terms active.");
+            return;
+        }
+        if (sub == "offer" || sub == "barter")
+        {
+            TriggerTradeDepotInteraction();
+            return;
+        }
+
+        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Trade & Diplomacy:[/color] {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}");
+        _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /trade <elven|dwarf|human|offer|status>[/color]");
     }
 }
