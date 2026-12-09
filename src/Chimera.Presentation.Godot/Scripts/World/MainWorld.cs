@@ -117,8 +117,19 @@ public partial class MainWorld : Node3D
     private volatile int _pendingChunkLoadCount; // chunks in the streaming queue that are not generated yet
     private float _alertBannerTimer = 0f;
 
+    // Godot makes this node on the main thread. Scene nodes are for the main thread only.
+    private readonly int _mainThreadId = System.Environment.CurrentManagedThreadId;
+    private volatile bool _designationOverlayDirty;
+
     private void TriggerAlertBanner(string message, float durationSeconds, Color color)
     {
+        if (System.Environment.CurrentManagedThreadId != _mainThreadId)
+        {
+            // Called from the simulation worker or the director thread: run it on the main thread.
+            Callable.From(() => TriggerAlertBanner(message, durationSeconds, color)).CallDeferred();
+            return;
+        }
+
         if (_alertBanner != null)
         {
             _alertBanner.Visible = true;
@@ -5705,7 +5716,7 @@ public partial class MainWorld : Node3D
                 _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
             _colonyRegistry.RemoveDesignation(priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, out _);
-            _designationOverlay?.Redraw();
+            _designationOverlayDirty = true; // simulation worker: the main thread redraws the overlay mesh
         }
 
         _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
@@ -6890,6 +6901,11 @@ public partial class MainWorld : Node3D
         }
 
         UpdatePlacementPreview();
+        if (_designationOverlayDirty)
+        {
+            _designationOverlayDirty = false;
+            _designationOverlay?.Redraw();
+        }
         UpdateBuildingMode();
 
         _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
@@ -10505,6 +10521,8 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private const float StorytellerBannerSeconds = 5.0f; // UI display time
+
     private void ApplyNarrativeDirective(in NarrativeDirectiveRecord directive)
     {
         switch (directive.Kind)
@@ -10514,12 +10532,8 @@ public partial class MainWorld : Node3D
                 if (!string.IsNullOrEmpty(directive.ParameterKey))
                 {
                     GD.Print($"[Chimera.Director] Executing incident directive: '{directive.ParameterKey}' (Value={directive.ParameterValue})");
-                    if (_alertBanner != null)
-                    {
-                        _alertBanner.Visible = true;
-                        _alertBanner.Text = $"📜 STORYTELLER INCIDENT: {directive.ParameterKey.ToUpperInvariant()}!";
-                        _alertBanner.AddThemeColorOverride("font_color", new Color(0.95f, 0.8f, 0.2f));
-                    }
+                    // This method runs on the simulation worker: the banner goes through the main-thread path.
+                    TriggerAlertBanner($"📜 STORYTELLER INCIDENT: {directive.ParameterKey.ToUpperInvariant()}!", StorytellerBannerSeconds, new Color(0.95f, 0.8f, 0.2f));
                 }
                 break;
             }

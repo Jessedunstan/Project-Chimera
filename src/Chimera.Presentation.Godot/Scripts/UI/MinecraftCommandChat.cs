@@ -45,6 +45,7 @@ public partial class MinecraftCommandChat : Control
     private readonly List<CommandItemView> _visibleCommandViews = new();
 
     private readonly List<string> _history = new();
+    private readonly int _mainThreadId = System.Environment.CurrentManagedThreadId; // this node is made on the main thread
     private const int MaxHistoryLines = 32;
     private bool _isOpen = false;
 
@@ -541,6 +542,14 @@ public partial class MinecraftCommandChat : Control
 
     public void AddLogMessage(string bbcodeMessage)
     {
+        if (System.Environment.CurrentManagedThreadId != _mainThreadId)
+        {
+            // Called from the simulation worker or a director thread: the history list and the label
+            // belong to the main thread.
+            Callable.From(() => AddLogMessage(bbcodeMessage)).CallDeferred();
+            return;
+        }
+
         _history.Add(bbcodeMessage);
         if (_history.Count > MaxHistoryLines)
         {
