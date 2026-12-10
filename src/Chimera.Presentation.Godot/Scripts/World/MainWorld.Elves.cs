@@ -21,6 +21,8 @@ public partial class MainWorld
     private const int LastElvenSliderId = 629;
     private const int FirstElvenPart2SliderId = 660;
     private const int LastElvenPart2SliderId = 679;
+    private const float ElvenSpeechBubbleSeconds = 4.5f;   // time a speech bubble stays (UI bound)
+    private const float ElvenSpeechPauseSeconds = 2.0f;    // quiet time between two lines (UI bound)
 
     private readonly ContinuousParameterBank _elvenParameterBank = new();
     private readonly ConcurrentQueue<(SliderId Id, float Value)> _pendingElvenSliderChanges = new();
@@ -42,9 +44,13 @@ public partial class MainWorld
     private volatile int _elvenGrowthJobsTotal;
     private volatile string _elvenHudStatus = "Elves: no giant redwood grove in range";
     private volatile string _elvenDetailStatus = string.Empty;
+    private string _elvenLastSpeech = string.Empty;     // main thread
     private bool _elvenRemeshPending;                   // simulation worker only
     private int _elvenSeenBirths;                       // simulation worker only
     private int _elvenSeenDeaths;                       // simulation worker only
+    private ulong _elvenNextSpeechTick;                 // simulation worker only
+    private Vector3 _elvenListenerPos;                  // main thread writes, simulation worker reads
+    private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new();
 
     /// <summary>Main thread, at world start: finds the nearest grove and plans the settlement in it.</summary>
     private void SetupElvenSettlement()
@@ -144,6 +150,7 @@ public partial class MainWorld
         }
 
         ReportElvenBirthsAndDeaths(engine);
+        ChooseElvenSpeech(engine, microTick);
 
         int back = _elfRenderFrontIndex ^ 1;
         _elfRenderCount = engine.ProjectRenderStates(_elfRenderBuffers[back]);
@@ -175,6 +182,23 @@ public partial class MainWorld
         GD.Print($"[Chimera.Elves] {what} Population {engine.Population}, {engine.Births} born, {engine.Deaths} died ({engine.DeathsOfAge} of age, {engine.DeathsOfNeglect} of neglect).");
     }
 
+    /// <summary>
+    /// Simulation worker: when the Hero is near, the nearest elf says one line about its real state (Core
+    /// <see cref="ElvenSpeech"/>). A birth or death is news for one need cycle.
+    /// </summary>
+    private void ChooseElvenSpeech(ElvenSettlementEngine engine, ulong microTick)
+    {
+        if (microTick < _elvenNextSpeechTick) return;
+        Vector3 listener = _elvenListenerPos;
+        float range = _elvenParameterBank.GetSliderValue(SliderId.ElvenSpeechRange);
+        int elf = ElvenSpeech.FindNearestElf(engine, new System.Numerics.Vector3(listener.X, listener.Y, listener.Z), range);
+        if (elf < 0) return;
+
+        ulong newsTicks = (ulong)(_elvenParameterBank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
+        _pendingElvenSpeech.Enqueue((elf, ElvenSpeech.ChooseTopic(engine, elf, microTick, newsTicks)));
+        _elvenNextSpeechTick = microTick + (ulong)((ElvenSpeechBubbleSeconds + ElvenSpeechPauseSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
+    }
+
     /// <summary>Simulation worker: the Hero broke a voxel. The elves look at that place at once.</summary>
     private void NotifyElvesOfBrokenVoxel(int x, int y, int z)
     {
@@ -187,6 +211,24 @@ public partial class MainWorld
         // 1 at noon, 0.5 with the sun on the horizon, 0 at midnight.
         _elvenDaylight01 = Math.Clamp(0.5f + (sunDirection.Y * 0.5f), 0.0f, 1.0f);
         _elvenPresenter?.UpdateFromStates(_elfRenderBuffers[_elfRenderFrontIndex], _elfRenderCount, cameraPosition);
+
+        _elvenListenerPos = cameraPosition;
+        while (_pendingElvenSpeech.TryDequeue(out var speech))
+        {
+            string line = ElvenSpeech.GetLine(speech.Topic);
+            string tone = speech.Topic switch
+            {
+                ElvenSpeechTopic.ChildBorn => "Friendly",
+                ElvenSpeechTopic.ElderDied or ElvenSpeechTopic.KinStarved or ElvenSpeechTopic.Mourns => "Neutral",
+                ElvenSpeechTopic.Hungry or ElvenSpeechTopic.Tired or ElvenSpeechTopic.LongsForSong => "Teaching",
+                _ => "Lore"
+            };
+            if (_elvenPresenter?.ShowSpeech(speech.Elf, $"💬 \"{line}\"", tone, ElvenSpeechBubbleSeconds) == true)
+            {
+                _elvenLastSpeech = $"Elf {speech.Elf}: \"{line}\" ({speech.Topic})";
+                GD.Print($"[Chimera.Elves] {_elvenLastSpeech}");
+            }
+        }
     }
 
     /// <summary>Command Chat: <c>/elves</c>, <c>/elves go</c>, <c>/elves sliders</c>, <c>/elves set &lt;slider&gt; &lt;value&gt;</c>.</summary>

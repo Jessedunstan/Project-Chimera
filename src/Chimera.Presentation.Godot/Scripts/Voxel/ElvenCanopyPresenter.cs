@@ -17,6 +17,9 @@ public partial class ElvenCanopyPresenter : Node3D
     /// <summary>Height of the humanoid rig mesh at scale 1 (a property of the rig art).</summary>
     public const float RigHeightAtUnitScaleM = 1.8f;
 
+    /// <summary>Speech sits this far above the activity label of the rig, so that the two texts do not overlap (UI layout).</summary>
+    private const float SpeechAboveLabelM = 0.35f;
+
     private static readonly SVector3 CalmCloakRgb = new(0.22f, 0.50f, 0.30f);    // leaf-green cloak (art colour)
     private static readonly SVector3 GrievingCloakRgb = new(0.42f, 0.42f, 0.46f); // ash-grey cloak (art colour)
     private static readonly string[] ActivityLabels = { "Rests", "Forages", "Sings the wood", "Tends the tree", "Keeps watch", "Mourns" };
@@ -109,5 +112,34 @@ public partial class ElvenCanopyPresenter : Node3D
         }
 
         VisibleElfCount = visible;
+    }
+
+    /// <summary>
+    /// Main thread: shows a speech bubble over elf <paramref name="index"/> (the same bubble node that colonists use).
+    /// A new line replaces the old one. Returns false when that elf has no visible rig.
+    /// </summary>
+    public bool ShowSpeech(int index, string text, string tone, float durationS)
+    {
+        if (index < 0 || index >= _rigs.Length || _rigs[index] is not { Visible: true } rig)
+        {
+            return false;
+        }
+
+        var holder = rig.GetNodeOrNull<Node3D>("ElfSpeech");
+        if (holder == null)
+        {
+            holder = new Node3D { Name = "ElfSpeech", Position = new Vector3(0.0f, SpeechAboveLabelM, 0.0f) };
+            rig.AddChild(holder);
+        }
+
+        foreach (Node child in holder.GetChildren())
+        {
+            child.QueueFree();
+        }
+
+        var bubble = new UI.SocialSpeechBubbleNode3D();
+        bubble.Setup(text, tone, durationS);
+        holder.AddChild(bubble);
+        return true;
     }
 }
