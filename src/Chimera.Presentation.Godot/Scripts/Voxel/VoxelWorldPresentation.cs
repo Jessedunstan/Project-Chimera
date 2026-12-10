@@ -395,6 +395,12 @@ public partial class VoxelWorldPresentation : Node3D
         SyncSiegeProjectiles(snapshot.SiegeProjectiles);
     }
 
+    /// <summary>
+    /// Entity id of the one humanoid pawn that shows the runic graft and alchemy showcase (the colonist).
+    /// 0 = each humanoid pawn shows it (the behaviour before the builder crew existed).
+    /// </summary>
+    public ulong AugmentedPawnEntityId { get; set; }
+
     private void SyncPawns(WorldRenderSnapshot snapshot)
     {
         IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
@@ -438,10 +444,13 @@ public partial class VoxelWorldPresentation : Node3D
                         Name = $"Humanoid_{p.EntityId}"
                     };
                     AddChild(humanoidRig);
-                    humanoidRig.ApplyRunicGraftAndAlchemy(
-                        RunicAugmentationKind.DwarvenClockworkArm,
-                        FantasySubstanceKind.CinderTincture,
-                        0.82f);
+                    if (AugmentedPawnEntityId == 0 || p.EntityId == AugmentedPawnEntityId)
+                    {
+                        humanoidRig.ApplyRunicGraftAndAlchemy(
+                            RunicAugmentationKind.DwarvenClockworkArm,
+                            FantasySubstanceKind.CinderTincture,
+                            0.82f);
+                    }
                     _pawnNodes[p.EntityId] = humanoidRig;
                 }
 

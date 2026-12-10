@@ -180,7 +180,7 @@ public partial class ColonistLogisticsPresenter : Node3D
     /// <summary>
     /// Builds a clean 12-triangle faceted voxel prism via SurfaceTool (Law IV compliant; zero BoxMesh mockups).
     /// </summary>
-    private static ArrayMesh BuildProceduralVoxelPrismMesh(float width, float height, float depth)
+    internal static ArrayMesh BuildProceduralVoxelPrismMesh(float width, float height, float depth)
     {
         float hx = width * 0.5f;
         float hy = height * 0.5f;

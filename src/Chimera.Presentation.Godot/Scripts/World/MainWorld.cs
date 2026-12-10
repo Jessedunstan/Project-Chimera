@@ -1530,7 +1530,8 @@ public partial class MainWorld : Node3D
         _voxelPresentation = new VoxelWorldPresentation
         {
             Name = "VoxelWorldPresentation",
-            SnapshotBuffer = _snapshotBuffer
+            SnapshotBuffer = _snapshotBuffer,
+            AugmentedPawnEntityId = _creatureAgents[4].EntityId // the colonist; the builder crew has no graft showcase
         };
         AddChild(_voxelPresentation);
         AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });
@@ -2195,9 +2196,12 @@ public partial class MainWorld : Node3D
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
-            if (arg == "--capture-building-mode-proof")
+            if (arg == "--capture-building-mode-proof" || arg == "--capture-builder-crew-proof")
             {
                 _autoCaptureBuildingModeProof = true;
+                _autoCaptureBuilderCrewProof = arg == "--capture-builder-crew-proof";
+                // The self-assembly proof is the Creative mode path; the crew proof is the Survival path.
+                GameManager.IsCreativeMode = !_autoCaptureBuilderCrewProof;
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
@@ -4880,6 +4884,10 @@ public partial class MainWorld : Node3D
                                 {
                                     _lastMiningFeedback = $"Fractured {minedMaterial}! Collected {dropArchetype} -> Backpack ({_heroBackpack.ItemCount}/{_heroBackpack.Capacity})";
                                 }
+                                else
+                                {
+                                    DepositMinedOverflowToStockpile(minedMaterial);
+                                }
                             }
                         }
                         else
@@ -5241,6 +5249,7 @@ public partial class MainWorld : Node3D
                 {
                     CreatureRenderProjector.ProjectEvolutionaryRobots(_evolutionaryTester.Robots, _publishedPawnsScratch, written + bw + tw, out _);
                 }
+                ProjectBuilderCrewPawns(_publishedPawnsScratch);
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
 
@@ -7007,7 +7016,7 @@ public partial class MainWorld : Node3D
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
                 $"Hero Integrity: {_heroHealth.GetOverallHealthFraction() * 100f:F0}% (Pain: {_heroHealth.Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
                 $"Drawbridge: {_shelterDrawbridge.State} (AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
-                $"Construction Sites: {_constructionHudStatus}\n" +
+                $"Construction Sites: {_constructionHudStatus} | {_builderCrewHudStatus}\n" +
                 $"Diplomacy & Trade: {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}\n" +
                 $"Anvil Runesmithing: Rune of Cleaving [{(_anvilInscription.IsCompleted == 1 ? "INSCRIBED" : $"{_anvilInscription.InscriptionProgressPct}%")}] (Sharpness: +{_anvilInscription.SharpnessBonus:F2}, Strikes: {_anvilInscription.StrikeCount}/4, Energy: {_anvilInscription.AccumulatedImpactEnergyJoules:F0}J)\n" +
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
@@ -11990,6 +11999,11 @@ public partial class MainWorld : Node3D
             case "/blueprint":
             case "/build":
                 HandleBlueprintCommand(parts);
+                break;
+
+            case "/stockpile":
+            case "/crew":
+                HandleStockpileCommand(parts);
                 break;
 
             case "/teleport":

@@ -40,7 +40,7 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 - **Current Gap:** `[V]` camera toggle, `BlueprintCatalog`, `HolographicBlueprintProjector`, `ArchitectMenu`, and `ColonyDesignationRegistry` exist, but end-to-end blueprint placement + pledged-companion construction + room/settlement habitation is not wired.
 - **Do First:**
   1. **DONE 2026-12-10 (PR `feat/building-mode-1`):** `BlueprintCatalog` placement in `[V]` Commander Mode (`MainWorld.BuildingMode.cs` + `BlueprintConstructionSite.cs`); players place multi-voxel blueprints in `TEST SEED 3249654f4f44954`.
-  2. Wire `PawnJobDriver3D` + `ColonistLogisticsEngine` to haul matching `MaterialId` blocks from stockpiles/world and construct blueprint voxels on `StartSimulationWorker`.
+  2. **DONE 2026-12-10 (PR `feat/building-mode-2`):** `BlueprintBuilderCrew` (7 builders) hauls matching `MaterialId` block units from `ConstructionMaterialStockpile` and constructs the blueprint voxels on `StartSimulationWorker`. Open: a mining/hauling supply loop for the stockpile and scaffolds (backlog `BM-3`).
   3. Wire the **7 pledged companions** recruitment/oath state and settlement habitation behaviors.
 
 ### Pillar 3: Voice-to-Sim, DF Semantic Synonym Engine & LLM NPC Humanizer

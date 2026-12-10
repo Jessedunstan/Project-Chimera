@@ -204,6 +204,8 @@ public readonly struct BlueprintPlacementReport
 public sealed class BlueprintConstructionSite
 {
     private readonly BlueprintBuildStep[] _steps;
+    private readonly bool[] _done;
+    private readonly short[] _claimOwner;
 
     public BlueprintLayout Layout { get; }
     public int OriginX { get; }
@@ -213,14 +215,20 @@ public sealed class BlueprintConstructionSite
     public ReadOnlySpan<BlueprintBuildStep> Steps => _steps;
     public int TotalSteps => _steps.Length;
 
-    /// <summary>Index of the next step to execute. Equal to <see cref="TotalSteps"/> when the site is complete.</summary>
+    /// <summary>Index of the lowest step that is not done (all steps below it are done). Equal to <see cref="TotalSteps"/> when the site is complete.</summary>
     public int NextStepIndex { get; private set; }
 
     /// <summary>Number of steps that changed a voxel.</summary>
     public int VoxelsWritten { get; private set; }
 
     public bool IsComplete => NextStepIndex >= _steps.Length;
-    public float Progress01 => _steps.Length == 0 ? 1f : (float)NextStepIndex / _steps.Length;
+    public float Progress01 => _steps.Length == 0 ? 1f : (float)CompletedSteps / _steps.Length;
+
+    /// <summary>Number of steps that are done (in order or out of order).</summary>
+    public int CompletedSteps { get; private set; }
+
+    /// <summary>Value of <see cref="GetClaimOwner"/> for a step that no builder has claimed.</summary>
+    public const int NoClaim = -1;
 
     private BlueprintConstructionSite(BlueprintLayout layout, int originX, int originY, int originZ, BlueprintBuildStep[] steps)
     {
@@ -229,6 +237,9 @@ public sealed class BlueprintConstructionSite
         OriginY = originY;
         OriginZ = originZ;
         _steps = steps;
+        _done = new bool[steps.Length];
+        _claimOwner = new short[steps.Length];
+        Array.Fill(_claimOwner, (short)NoClaim);
     }
 
     /// <summary>
@@ -362,10 +373,55 @@ public sealed class BlueprintConstructionSite
             return false;
         }
 
-        step = _steps[NextStepIndex++];
-        bool modified = ApplyStep(world, in step);
-        if (modified) VoxelsWritten++;
+        int index = NextStepIndex;
+        step = _steps[index];
+        ExecuteStep(world, index, out bool modified);
         return modified;
+    }
+
+    public bool IsStepDone(int index) => _done[index];
+
+    /// <summary>The builder id that claimed the step, or <see cref="NoClaim"/>.</summary>
+    public int GetClaimOwner(int index) => _claimOwner[index];
+
+    /// <summary>
+    /// World Y of the lowest layer that still has a pending step. Builders work on this layer only, so that
+    /// no voxel is placed above an incomplete layer. Returns <see cref="int.MaxValue"/> when the site is complete.
+    /// </summary>
+    public int ActiveLayerY => IsComplete ? int.MaxValue : _steps[NextStepIndex].Y;
+
+    /// <summary>True if the step is pending and is in the active (lowest incomplete) layer or below it.</summary>
+    public bool IsStepPlaceable(int index) => !_done[index] && _steps[index].Y <= ActiveLayerY;
+
+    /// <summary>Reserves a pending, unclaimed step for one builder. Returns false if the step is done or claimed.</summary>
+    public bool TryClaimStep(int index, int builderId)
+    {
+        if (_done[index] || _claimOwner[index] != NoClaim) return false;
+        _claimOwner[index] = checked((short)builderId);
+        return true;
+    }
+
+    /// <summary>Removes the reservation of a step (for example when the builder has no material for it).</summary>
+    public void ReleaseClaim(int index) => _claimOwner[index] = NoClaim;
+
+    /// <summary>
+    /// Executes one specific pending step (builders place their claimed steps in this way).
+    /// Returns false if the step was done before. <paramref name="modified"/> is true if the voxel changed.
+    /// </summary>
+    public bool ExecuteStep(VoxelWorld world, int index, out bool modified)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        modified = false;
+        if (_done[index]) return false;
+
+        modified = ApplyStep(world, in _steps[index]);
+        if (modified) VoxelsWritten++;
+
+        _done[index] = true;
+        _claimOwner[index] = NoClaim;
+        CompletedSteps++;
+        while (NextStepIndex < _steps.Length && _done[NextStepIndex]) NextStepIndex++;
+        return true;
     }
 
     /// <summary>
@@ -469,17 +525,33 @@ public sealed class ColonyConstructionLedger
                 }
             }
 
-            if (site.IsComplete)
-            {
-                LastCompletedSite = site;
-                CompletedSiteCount++;
-                ActiveSiteCount--;
-                _sites[s] = _sites[ActiveSiteCount];
-                _sites[ActiveSiteCount] = null;
-                s--;
-            }
         }
 
+        RetireCompletedSites();
         return modifiedCount;
+    }
+
+    /// <summary>
+    /// Removes the complete sites from the active list. Call this after builders execute steps on the sites
+    /// directly (<see cref="BlueprintConstructionSite.ExecuteStep"/>). Returns the number of sites retired.
+    /// </summary>
+    public int RetireCompletedSites()
+    {
+        int retired = 0;
+        for (int s = 0; s < ActiveSiteCount; s++)
+        {
+            var site = _sites[s]!;
+            if (!site.IsComplete) continue;
+
+            LastCompletedSite = site;
+            CompletedSiteCount++;
+            ActiveSiteCount--;
+            _sites[s] = _sites[ActiveSiteCount];
+            _sites[ActiveSiteCount] = null;
+            s--;
+            retired++;
+        }
+
+        return retired;
     }
 }
