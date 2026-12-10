@@ -139,7 +139,9 @@ void fragment() {
     }
 
     // Clamp ray segment length so low elevation rays do not explode step sizes
-    float marchLength = min(tFar - tNear, 240.0);
+    // The march is bounded by twice the layer thickness: a low-angle ray no longer sums a long flat path through the
+    // thin layer (that sum drew each cloud as a long streak). A steep ray crosses the layer in less than this bound.
+    float marchLength = min(tFar - tNear, min(240.0, u_cloud_thickness * 2.0));
     const int numSteps = 20;
     float stepSize = marchLength / float(numSteps);
     vec3 rayStep = rayDir * stepSize;
