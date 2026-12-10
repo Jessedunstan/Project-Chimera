@@ -456,16 +456,8 @@ public partial class MainWorld
     {
         if (_voxelWorld.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir)
         {
-            // Silt bed sowing via 60Hz CavernFloraSimEngine
-            bool planted = _cavernFloraEngine.PlantCrop(hit.PlaceX, hit.PlaceY, hit.PlaceZ, _voxelWorld);
-            if (!planted)
-            {
-                _voxelWorld.SetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
-            }
-            _needsRemesh = true;
-            _lastMiningFeedback = $"[FARMING] Sowed Plump Helmet spores onto arable mud silt bed at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})!";
-            _commandChat?.AddLogMessage("[color=#ce93d8]🌱 Spores Sowed![/color] Planted subterranean crop in fertile mud silt.");
-            _placementAudioPlayer?.Play();
+            // Silt bed sowing via 60Hz CavernFloraSimEngine: the worker owns the engine (MainWorld.HeroFlora.cs).
+            _pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: false, hit.PlaceX, hit.PlaceY, hit.PlaceZ));
         }
     }
 

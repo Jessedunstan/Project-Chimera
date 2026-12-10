@@ -342,23 +342,8 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                _cavernFloraEngine.HarvestCrop(hit.VoxelX, hit.VoxelY, hit.VoxelZ, _voxelWorld, out _);
-                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
-                _needsRemesh = true;
-                var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.PlumpHelmetMushroom, quality: SimItemQuality.Standard);
-                cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
-                cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
-                cropItem.MassKg = 0.45f;
-                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref cropItem, out _))
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom (0.45kg, {cropItem.Quality})! Backpack: {_heroBackpack.ItemCount}/{_heroBackpack.Capacity} slots.";
-                }
-                else
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom (0.45kg)! Dropped on ground at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).";
-                }
-                _commandChat?.AddLogMessage("[color=#ba68c8]🍄 Plump Helmet Harvested![/color] Gathered fresh cavern mushroom & fungal spores (0.45kg).");
-                _placementAudioPlayer?.Play();
+                // The worker owns the flora engine: it harvests, then ApplyHeroFloraResults gives the item (MainWorld.HeroFlora.cs).
+                _pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: true, hit.VoxelX, hit.VoxelY, hit.VoxelZ));
                 _heroStrikeCooldownTimer = 0.25f;
                 return;
             }

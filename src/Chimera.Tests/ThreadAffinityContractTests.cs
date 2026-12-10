@@ -83,6 +83,22 @@ public class ThreadAffinityContractTests
         Assert.DoesNotContain("_colonistLogistics", MethodBody(world, "public override void _PhysicsProcess("));
     }
 
+    [Fact]
+    public void CavernFloraEngine_IsUsedOnTheSimulationWorkerOnly_TheHeroSendsHarvestAndPlantRequests()
+    {
+        // The worker steps the flora engine. The Hero strike and the planting click run on the main thread:
+        // they must send a request to the worker, not call the engine.
+        string world = ReadMainWorld();
+        Assert.DoesNotContain("_cavernFloraEngine.HarvestCrop(", MethodBody(world, "private void TryDeliverHeroMiningStrike("));
+        Assert.DoesNotContain("_cavernFloraEngine.PlantCrop(", MethodBody(world, "private void TriggerCropPlantingInteraction("));
+
+        string worker = ReadGodotScript("World", "MainWorld.SimulationWorker.cs").Replace("\r\n", "\n");
+        int drain = worker.IndexOf("ServiceHeroFloraRequestsOnWorker();", StringComparison.Ordinal);
+        int step = worker.IndexOf("_cavernFloraEngine.StepTick(", StringComparison.Ordinal);
+        Assert.True(drain >= 0 && step > drain, "The simulation worker must serve the Hero flora requests before it steps the flora engine.");
+        Assert.Contains("ApplyHeroFloraResults();", MethodBody(world, "public override void _Process("));
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;
