@@ -391,6 +391,7 @@ public partial class MainWorld
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);
                 StepElvenSettlement(microTick);
+                StepHumanCastle(microTick);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
