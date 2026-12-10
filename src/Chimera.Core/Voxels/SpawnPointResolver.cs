@@ -83,6 +83,29 @@ public static class SpawnPointResolver
         return new Vector3(startX + 0.5f, fallbackY + 1.0f, startZ + 0.5f);
     }
 
+    /// <summary>The search bound for the dry arrival column of a surface teleport, in meters (a bound on the search).</summary>
+    public const int TeleportDryLandSearchRadiusMeters = 64;
+
+    /// <summary>
+    /// The arrival position of a teleport to the surface at (<paramref name="x"/>, <paramref name="z"/>): that column when it is
+    /// dry and standable (<see cref="IsDryStandableColumn"/>), else the nearest dry standable column
+    /// (<see cref="FindNearestDryStandable"/>), so the Hero does not arrive in sea or lake water. Y is the continuous surface
+    /// of the arrival column plus <paramref name="heightAboveSurface"/>.
+    /// </summary>
+    public static Vector3 ResolveDrySurfaceArrival(GeologicalStratigraphyGenerator stratigraphy, float x, float z, float heightAboveSurface, int maxRadiusMeters = TeleportDryLandSearchRadiusMeters)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        int columnX = (int)MathF.Floor(x);
+        int columnZ = (int)MathF.Floor(z);
+        if (!IsDryStandableColumn(stratigraphy, columnX, columnZ, out _))
+        {
+            Vector3 dry = FindNearestDryStandable(stratigraphy, columnX, columnZ, maxRadiusMeters);
+            x = dry.X;
+            z = dry.Z;
+        }
+        return new Vector3(x, stratigraphy.GetContinuousSurfaceElevation(x, z) + heightAboveSurface, z);
+    }
+
     private static bool IsOpenDryAir(StratumSample sample) => sample.IsAir && sample.EffectiveMaterial == Chimera.Core.Macro.Materials.MaterialId.None;
 
     private static ulong DeterministicHash(ulong seed, ulong salt)

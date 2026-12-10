@@ -124,10 +124,17 @@ public partial class VolumetricCloudRenderer : Node3D
         // Prevents solid white overcast wall while clearly reflecting fair vs storm fronts
         float mappedCoverage = Mathf.Lerp(FairWeatherCoverage, OvercastCoverage, Mathf.Clamp(cell.CloudDensity, 0.0f, 1.0f));
         Coverage = mappedCoverage;
-        _material.SetShaderParameter("u_cloud_coverage", mappedCoverage);
-        _material.SetShaderParameter("u_wind_offset", _windOffset);
-        _material.SetShaderParameter("u_sun_direction", sunDirection);
-        _material.SetShaderParameter("u_sun_color", sunColor);
-        _material.SetShaderParameter("u_ambient_color", ambientSkyColor);
+        _material.SetShaderParameter(CloudCoverageName, mappedCoverage);
+        _material.SetShaderParameter(WindOffsetName, _windOffset);
+        _material.SetShaderParameter(SunDirectionName, sunDirection);
+        _material.SetShaderParameter(SunColorName, sunColor);
+        _material.SetShaderParameter(AmbientColorName, ambientSkyColor);
     }
+
+    // Each frame: cached names, so no StringName is made from a string in every call.
+    private static readonly StringName CloudCoverageName = "u_cloud_coverage";
+    private static readonly StringName WindOffsetName = "u_wind_offset";
+    private static readonly StringName SunDirectionName = "u_sun_direction";
+    private static readonly StringName SunColorName = "u_sun_color";
+    private static readonly StringName AmbientColorName = "u_ambient_color";
 }

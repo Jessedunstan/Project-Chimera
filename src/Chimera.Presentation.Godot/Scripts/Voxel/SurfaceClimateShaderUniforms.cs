@@ -44,13 +44,21 @@ public static class SurfaceClimateShaderUniforms
         material.SetShaderParameter("u_sky_horizon_color", skyHorizon);
     }
 
+    // Each frame: cached names, so no StringName is made from a string in every call.
+    private static readonly StringName SteppeAridityName = "u_steppe_aridity";
+    private static readonly StringName CloudWindOffsetName = "u_cloud_wind_offset";
+    private static readonly StringName CloudCoverageName = "u_cloud_coverage";
+    private static readonly StringName CloudAltitudeName = "u_cloud_altitude";
+    private static readonly StringName CloudThicknessName = "u_cloud_thickness";
+    private static readonly StringName SunDirectionName = "u_sun_direction";
+
     public static void ApplyAtmosphere(ShaderMaterial material, float steppeAridity01, Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, Vector3 sunDirection)
     {
-        material.SetShaderParameter("u_steppe_aridity", steppeAridity01);
-        material.SetShaderParameter("u_cloud_wind_offset", cloudWindOffset);
-        material.SetShaderParameter("u_cloud_coverage", cloudCoverage);
-        material.SetShaderParameter("u_cloud_altitude", cloudAltitude);
-        material.SetShaderParameter("u_cloud_thickness", cloudThickness);
-        material.SetShaderParameter("u_sun_direction", sunDirection);
+        material.SetShaderParameter(SteppeAridityName, steppeAridity01);
+        material.SetShaderParameter(CloudWindOffsetName, cloudWindOffset);
+        material.SetShaderParameter(CloudCoverageName, cloudCoverage);
+        material.SetShaderParameter(CloudAltitudeName, cloudAltitude);
+        material.SetShaderParameter(CloudThicknessName, cloudThickness);
+        material.SetShaderParameter(SunDirectionName, sunDirection);
     }
 }

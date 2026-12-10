@@ -414,7 +414,7 @@ public sealed class BlueprintConstructionSite
         modified = false;
         if (_done[index]) return false;
 
-        modified = ApplyStep(world, in _steps[index]);
+        modified = ApplyStep(world, in _steps[index], playerBuilt: true);
         if (modified) VoxelsWritten++;
 
         _done[index] = true;
@@ -428,8 +428,10 @@ public sealed class BlueprintConstructionSite
     /// The single rule for writing a blueprint voxel into the world.
     /// Solids are architectural voxels (sharp 90-degree masonry); soil and flora stay natural.
     /// A solid step replaces terrain that is in its cell. Returns true if the voxel changed.
+    /// A builder's step passes <paramref name="playerBuilt"/> = true (the solid gets <see cref="VoxelFlags.PlayerBuilt"/>);
+    /// a structure stamp keeps the default.
     /// </summary>
-    public static bool ApplyStep(VoxelWorld world, in BlueprintBuildStep step)
+    public static bool ApplyStep(VoxelWorld world, in BlueprintBuildStep step, bool playerBuilt = false)
     {
         Voxel current = world.GetVoxel(step.X, step.Y, step.Z);
         switch (step.Action)
@@ -450,7 +452,7 @@ public sealed class BlueprintConstructionSite
                     if (current.Material == step.Material) return false;
                     world.SetVoxel(step.X, step.Y, step.Z, Voxel.Air);
                 }
-                return world.PlaceOrSealVoxel(step.X, step.Y, step.Z, step.Material, out _);
+                return world.PlaceOrSealVoxel(step.X, step.Y, step.Z, step.Material, out _, playerBuilt: playerBuilt);
         }
     }
 

@@ -110,6 +110,7 @@ public class BlueprintConstructionSiteTests
                         solids++;
                         Assert.True(voxel.IsSolid);
                         Assert.Equal(cell.Material, voxel.Material);
+                        Assert.True(voxel.IsPlayerBuilt, $"{blueprint.Id}: a builder's {cell.Material} must carry the PlayerBuilt mark");
                         if (MaterialRegistry.IsWood(cell.Material) || cell.Material == MaterialId.RockGranite || cell.Material == MaterialId.RockLimestone)
                         {
                             Assert.True(voxel.IsArchitectural, $"{blueprint.Id}: masonry and timber must be architectural voxels");
@@ -360,7 +361,10 @@ public class BlueprintConstructionSiteTests
             var a = stamped.GetVoxel(ox + cell.RelX, oy + cell.RelY, oz + cell.RelZ);
             var b = built.GetVoxel(ox + cell.RelX, oy + cell.RelY, oz + cell.RelZ);
             Assert.Equal(a.Material, b.Material);
-            Assert.Equal(a.Flags, b.Flags);
+            // The same rule, but a builder's solid carries the PlayerBuilt mark and a stamp does not.
+            Assert.Equal(a.Flags, b.Flags & ~VoxelFlags.PlayerBuilt);
+            Assert.False(a.IsPlayerBuilt, "A structure stamp must not mark its voxels as player-built");
+            Assert.Equal(b.IsSolid, b.IsPlayerBuilt);
             if (b.Material == MaterialId.LiquidMagma)
             {
                 sawMagma = true;

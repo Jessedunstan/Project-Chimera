@@ -13,6 +13,7 @@ namespace Chimera.Presentation.Godot.Scripts.Voxel;
 public partial class SkyCreaturePresenter : Node3D
 {
     private readonly List<Node3D> _creatureNodes = new();
+    private readonly List<MeshInstance3D[]?> _deckPlanks = new(); // per creature node: its 24 deck planks (leviathan) or null; no node lookup per frame
     private ArrayMesh? _mantaMesh;
     private ArrayMesh? _leviathanMesh;
     private StandardMaterial3D? _creatureMaterial;
@@ -48,9 +49,11 @@ public partial class SkyCreaturePresenter : Node3D
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.On
             };
             root.AddChild(meshInst);
+            MeshInstance3D[]? planks = null;
 
             if (isLeviathan)
             {
+                planks = new MeshInstance3D[24];
                 var deckBody = new StaticBody3D { Name = "LeviathanDeckCollider", Position = new Vector3(0f, 1.3f, 0f) };
                 deckBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(5.8f, 0.7f, 7.2f) } });
                 root.AddChild(deckBody);
@@ -71,11 +74,13 @@ public partial class SkyCreaturePresenter : Node3D
                         Visible = false
                     };
                     root.AddChild(plank);
+                    planks[b] = plank;
                 }
             }
 
             AddChild(root);
             _creatureNodes.Add(root);
+            _deckPlanks.Add(planks);
         }
 
         for (int i = 0; i < count; i++)
@@ -88,12 +93,12 @@ public partial class SkyCreaturePresenter : Node3D
             float bankAngle = MathF.Sin(c.WingPhaseRad) * (c.Kind == SkyCreatureKind.SoarManta ? 0.14f : 0.04f);
             node.Rotation = new Vector3(0f, -c.HeadingRad + MathF.PI * 0.5f, bankAngle);
 
-            if (c.Kind == SkyCreatureKind.SkyLeviathan)
+            MeshInstance3D[]? planks = _deckPlanks[i];
+            if (c.Kind == SkyCreatureKind.SkyLeviathan && planks != null)
             {
-                for (int b = 0; b < 24; b++)
+                for (int b = 0; b < planks.Length; b++)
                 {
-                    var plank = node.GetNodeOrNull<MeshInstance3D>($"NomadDeckPlank_{b}");
-                    if (plank != null) plank.Visible = b < c.AddedDeckBlockCount;
+                    planks[b].Visible = b < c.AddedDeckBlockCount;
                 }
             }
         }

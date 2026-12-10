@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Numerics;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Navigation;
@@ -25,9 +26,9 @@ public sealed class ShelterDoorWalkableTests
         var strat = new GeologicalStratigraphyGenerator(seed);
         var caverns = new DfCavernStratigraphyGenerator(worldSeed: seed);
         var macro = new MacroGeometryVolumeGenerator(seed);
-        int ox = seedText == TestSeed ? 455 : (int)(seed % 2000) - 1000;
-        int oz = seedText == TestSeed ? -343 : (int)((seed >> 16) % 2000) - 1000;
-        int oy = strat.GetSurfaceElevation(ox, oz);
+        // The real start flow (MainWorld.Startup.cs): the start position, then the shelter site chosen near it.
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+        var (ox, oy, oz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
 
         var world = new VoxelWorld();
         for (int cx = (ox >> 4) - 2; cx <= (ox >> 4) + 2; cx++)
@@ -51,12 +52,7 @@ public sealed class ShelterDoorWalkableTests
             _output.WriteLine($"seed {seedText} at ({ox}, {oy}, {oz}): main {doors.Main.Open} ({doors.Main.Reason}, {doors.Main.DugCells.Count} cells dug), " +
                               $"brewery {doors.Brewery.Open} ({doors.Brewery.Reason}, {doors.Brewery.DugCells.Count} cells dug)");
 
-            if (!doors.Main.Open && seedText != TestSeed && doors.Main.Reason.StartsWith("water at the doorstep", StringComparison.Ordinal))
-            {
-                // The builder may not cut into water: the shelter of this seed has a lake at its door (reported, not hidden).
-                _output.WriteLine($"seed {seedText}: main door opens onto water, no dig: {doors.Main.Reason}");
-                continue;
-            }
+            // The shelter site is chosen so that the main door opens (RainWorldRefuge: the default site's cut was longer than 12 cells).
             Assert.True(doors.Main.Open, $"seed {seedText}: the main door stays closed: {doors.Main.Reason}");
             var outside = doors.Main.OutsideFoot;
             Assert.True(VoxelPathfinder.IsValidStandPosition(world, outside.X, outside.Y, outside.Z),
@@ -72,6 +68,35 @@ public sealed class ShelterDoorWalkableTests
                 Assert.False(NextToWater(world, c.X, c.Y, c.Z), $"seed {seedText}: the dug cell {c} is next to water: the cut could drain the canal or the dam");
             }
         }
+    }
+
+    [Fact]
+    public void TheBreweryWingFloorCentre_IsReachableOnFoot_ThroughTheInsideDoorway_ForTheTestSeedAnd10OtherSeeds()
+    {
+        // Before the inside doorway: the south brewery doorway was CLOSED on 4 of 11 seeds (the dam footprint, a drop), and even
+        // where it was open, the wall above it stopped the step up onto the bed inside: no seed reached the wing floor.
+        var failures = new List<string>();
+        foreach (string seedText in ShelterWaterworksBehaviourTests.Seeds)
+        {
+            var (world, ox, oy, oz, doors) = BuildOnRealTerrain(seedText);
+            var pathfinder = new VoxelPathfinder();
+            Vector3 wing = ZeroAllocPathfinderSteering.ResolveFootBlock(world, new Vector3(ox - 2, oy + 1, oz + 2));
+            Vector3 room = ZeroAllocPathfinderSteering.ResolveFootBlock(world, new Vector3(ox + 2, oy + 1, oz + 2));
+            if (!pathfinder.FindPath(world, room, wing).Success)
+            {
+                failures.Add($"seed {seedText}: no path from the main room floor centre {room} to the brewery wing floor centre {wing}");
+            }
+            if (doors.Main.Open)
+            {
+                var outside = doors.Main.OutsideFoot;
+                Vector3 from = ZeroAllocPathfinderSteering.ResolveFootBlock(world, new Vector3(outside.X, outside.Y + 1, outside.Z));
+                if (!pathfinder.FindPath(world, from, wing).Success)
+                {
+                    failures.Add($"seed {seedText}: no path from outside the main door {from} to the brewery wing floor centre {wing}");
+                }
+            }
+        }
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
     [Fact]

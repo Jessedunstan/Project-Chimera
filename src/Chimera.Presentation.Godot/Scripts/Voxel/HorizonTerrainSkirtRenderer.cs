@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Godot;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
@@ -12,6 +13,8 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// Far-LOD continuous terrain skirt. Fills the gap between the streamed voxel radius and the horizon
 /// with a coarse heightfield sampled from <see cref="GeologicalStratigraphyGenerator.GetSurfaceElevation"/>
 /// (Law V: every height derives from the world seed). Rebuilt only when the snapped centre changes.
+/// The first build runs on the main thread; later rebuilds sample the terrain on a thread-pool task (6561 columns
+/// took up to 172 ms, a stall every 32 m of travel) and the main thread only creates the mesh from the result.
 /// </summary>
 public partial class HorizonTerrainSkirtRenderer : Node3D
 {
@@ -31,6 +34,10 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private AlpineClimateSettings _climate = AlpineClimateSettings.Default;
     private SurfaceLookSettings _look = SurfaceLookSettings.Default;
     private Color _hazeSkyColor = new(0.58f, 0.73f, 0.92f); // default ProceduralSkyMaterial horizon of SetupEnvironment
+    private Task<SkirtArrays?>? _pendingBuild; // the background rebuild in flight, if any
+
+    /// <summary>The vertex data of one skirt build. Built off the main thread; the mesh is created on the main thread.</summary>
+    private sealed record SkirtArrays(Vector3[] Vertices, Color[] Colors, Vector3[] Normals, Vector2[] Uvs);
 
     public int RebuildCount { get; private set; }
 
@@ -94,6 +101,13 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
+        if (_pendingBuild != null)
+        {
+            if (!_pendingBuild.IsCompleted) return; // one build at a time; a newer centre is picked up after it
+            ApplyArrays(_pendingBuild.Result); // Result rethrows a build exception here, on the main thread
+            _pendingBuild = null;
+        }
+
         int sx = (int)MathF.Floor(cameraPos.X / SnapMeters) * SnapMeters;
         int sz = (int)MathF.Floor(cameraPos.Z / SnapMeters) * SnapMeters;
         if (sx == _snapX && sz == _snapZ)
@@ -101,19 +115,49 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
+        bool firstBuild = _meshInstance.Mesh == null;
         _snapX = sx;
         _snapZ = sz;
-        Rebuild(sx, sz);
+        var strat = _strat;
+        int waterLevel = _waterLevel;
+        int innerCells = _innerCells;
+        var climate = _climate;
+        if (firstBuild)
+        {
+            ApplyArrays(BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate)); // the horizon is there in the first frame
+            return;
+        }
+        _pendingBuild = Task.Run(() => BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate));
     }
 
-    private void Rebuild(int centerX, int centerZ)
+    private void ApplyArrays(SkirtArrays? built)
+    {
+        if (built == null)
+        {
+            return;
+        }
+
+        var arrays = new global::Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = built.Vertices;
+        arrays[(int)Mesh.ArrayType.Color] = built.Colors;
+        arrays[(int)Mesh.ArrayType.Normal] = built.Normals;
+        arrays[(int)Mesh.ArrayType.TexUV] = built.Uvs;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        _meshInstance!.Mesh = mesh;
+        RebuildCount++;
+    }
+
+    /// <summary>Any thread: samples the terrain around the centre and builds the skirt vertex data. Reads no field.</summary>
+    private static SkirtArrays? BuildArrays(GeologicalStratigraphyGenerator strat, int centerX, int centerZ, int waterLevel, int innerCells, in AlpineClimateSettings climate)
     {
         int n = GridHalfCells * 2 + 1;
         var heights = new float[n * n];
         var smoothNormals = new Vector3[n * n];
         var vertexColors = new Color[n * n];
         var turfWeights = new float[n * n];
-        ulong seed = _strat!.WorldSeed;
+        ulong seed = strat.WorldSeed;
 
         for (int iz = 0; iz < n; iz++)
         {
@@ -121,9 +165,9 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             {
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
-                float h = _strat.GetContinuousSurfaceElevation(wx, wz);
+                float h = strat.GetContinuousSurfaceElevation(wx, wz);
                 // Without the ring sink: normals, slope and colour use the true surface; the sink moves only the vertex.
-                heights[iz * n + ix] = MathF.Max(h, _waterLevel) - SinkMeters;
+                heights[iz * n + ix] = MathF.Max(h, waterLevel) - SinkMeters;
             }
         }
 
@@ -149,17 +193,17 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 float worldY = heights[iz * n + ix] + SinkMeters;
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
                 // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
-                int surfaceY = _strat.GetSurfaceElevation(wx, wz);
-                int soilThickness = _strat.GetSoilThickness(wx, wz, surfaceY);
+                int surfaceY = strat.GetSurfaceElevation(wx, wz);
+                int soilThickness = strat.GetSoilThickness(wx, wz, surfaceY);
                 bool bedrock = soilThickness <= 0;
                 // The rock colour is the Core palette colour of the bedrock material under the soil (same rule as near rock).
-                MaterialId rockMaterial = _strat.SampleVoxel(wx, surfaceY - Math.Max(soilThickness, 0) - 1, wz).EffectiveMaterial;
+                MaterialId rockMaterial = strat.SampleVoxel(wx, surfaceY - Math.Max(soilThickness, 0) - 1, wz).EffectiveMaterial;
                 System.Numerics.Vector3 rockRgb = VoxelColorPalette.GetBaseColor(rockMaterial);
-                Color ground = ColorForTerrain(worldY, slope, new Color(rockRgb.X, rockRgb.Y, rockRgb.Z));
+                Color ground = ColorForTerrain(worldY, slope, new Color(rockRgb.X, rockRgb.Y, rockRgb.Z), waterLevel);
                 // Core frost index (air temperature from climate and altitude) in the alpha channel: the shader
                 // derives cured alpine grass and slope-coupled snow from it. No fixed snow altitude.
-                float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, _waterLevel, in _climate);
-                ground.A = worldY <= _waterLevel + 0.45f ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in _climate);
+                float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, waterLevel, in climate);
+                ground.A = worldY <= waterLevel + 0.45f ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in climate);
                 vertexColors[iz * n + ix] = ground;
                 turfWeights[iz * n + ix] = bedrock ? 0.0f : 1.0f;
             }
@@ -176,7 +220,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             {
                 int dx = Math.Abs(ix - GridHalfCells);
                 int dz = Math.Abs(iz - GridHalfCells);
-                if (Math.Max(dx, dz) < _innerCells)
+                if (Math.Max(dx, dz) < innerCells)
                 {
                     continue; // covered by real voxel chunks
                 }
@@ -191,10 +235,10 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int i01 = (iz + 1) * n + ix;
                 int i11 = (iz + 1) * n + ix + 1;
 
-                var a = new Vector3(x0, heights[i00] - OverlapRingSink(ix, iz), z0);
-                var b = new Vector3(x1, heights[i10] - OverlapRingSink(ix + 1, iz), z0);
-                var c = new Vector3(x0, heights[i01] - OverlapRingSink(ix, iz + 1), z1);
-                var d = new Vector3(x1, heights[i11] - OverlapRingSink(ix + 1, iz + 1), z1);
+                var a = new Vector3(x0, heights[i00] - OverlapRingSink(ix, iz, innerCells), z0);
+                var b = new Vector3(x1, heights[i10] - OverlapRingSink(ix + 1, iz, innerCells), z0);
+                var c = new Vector3(x0, heights[i01] - OverlapRingSink(ix, iz + 1, innerCells), z1);
+                var d = new Vector3(x1, heights[i11] - OverlapRingSink(ix + 1, iz + 1, innerCells), z1);
 
                 AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
                 uvs.Add(new Vector2(turfWeights[i00], 0f)); uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));
@@ -205,19 +249,10 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
         if (verts.Count == 0)
         {
-            return;
+            return null;
         }
 
-        var arrays = new global::Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs.ToArray();
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        _meshInstance!.Mesh = mesh;
-        RebuildCount++;
+        return new SkirtArrays(verts.ToArray(), colors.ToArray(), normals.ToArray(), uvs.ToArray());
     }
 
     private static void AddSmoothTri(
@@ -238,19 +273,19 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     /// or a lake bowl: there the coarse surface stood above the real terrain and showed as flat triangles. One cell of
     /// sink hides it under the voxel terrain; where a chunk is not loaded yet, the lower skirt still fills the gap.
     /// </summary>
-    private float OverlapRingSink(int ix, int iz)
+    private static float OverlapRingSink(int ix, int iz, int innerCells)
     {
         int ring = Math.Max(Math.Abs(ix - GridHalfCells), Math.Abs(iz - GridHalfCells));
-        return ring <= _innerCells + 1 ? CellSizeMeters : 0.0f;
+        return ring <= innerCells + 1 ? CellSizeMeters : 0.0f;
     }
 
-    private Color ColorForTerrain(float y, float slope, Color rockMaterial)
+    private static Color ColorForTerrain(float y, float slope, Color rockMaterial, int waterLevel)
     {
-        if (y <= _waterLevel + 0.45f)
+        if (y <= waterLevel + 0.45f)
         {
             return new Color(0.07f, 0.25f, 0.38f);          // lake and ocean water
         }
-        if (y <= _waterLevel + 2.6f && slope < 0.25f)
+        if (y <= waterLevel + 2.6f && slope < 0.25f)
         {
             return new Color(0.66f, 0.62f, 0.50f);          // coastal sandy shore matching SoilSand
         }
