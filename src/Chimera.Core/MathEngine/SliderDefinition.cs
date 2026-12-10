@@ -330,5 +330,10 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CloudHorizonFadeLowElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeLowElevation", "deg", 0.0f, 30.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CloudHorizonFadeHighElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeHighElevation", "deg", 0.0f, 45.0f, 14.0f));
         Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
+        // --- Mobile Voxel Platforms (850 - 869): giant crab, ship and airship hulls ---
+        Register(new SliderDefinition(SliderId.MobilePlatformGravity, SliderCategory.Material, "MobilePlatformGravity", "m/s2", 9.81f, 40.0f, 9.81f));
+        Register(new SliderDefinition(SliderId.MobileHullWaterDrag, SliderCategory.Material, "MobileHullWaterDrag", "1/s", 0.1f, 8.0f, 1.2f));
+        Register(new SliderDefinition(SliderId.MobileBuoyancySampleCount, SliderCategory.Material, "MobileBuoyancySampleCount", "points", 16.0f, 32.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.MobileHullContactSpacing, SliderCategory.Material, "MobileHullContactSpacing", "m", 0.5f, 4.0f, 2.0f));
     }
 }

@@ -295,4 +295,10 @@ public enum SliderId : ushort
     CloudHorizonFadeLowElevation = 692,
     CloudHorizonFadeHighElevation = 693,
     WaterSkyReflectionStrength = 694,
+
+    // --- Mobile Voxel Platforms: Giant Crabs, Ships, Airships (850 - 869) ---
+    MobilePlatformGravity = 850,
+    MobileHullWaterDrag = 851,
+    MobileBuoyancySampleCount = 852,
+    MobileHullContactSpacing = 853,
 }
