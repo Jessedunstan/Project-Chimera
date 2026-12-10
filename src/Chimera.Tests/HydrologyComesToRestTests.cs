@@ -1,4 +1,5 @@
 using Chimera.Core.Macro.Hydrology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Xunit;
 
@@ -56,6 +57,35 @@ public class HydrologyComesToRestTests
             if (x > 0) Assert.InRange(rest[x] - rest[x - 1], -1, 1);
         }
         Assert.Equal(volume, TotalWater(hydrology));
+    }
+
+    [Fact]
+    public void RealShelterLayout_WaterComesToRest_AndTheSyncStops()
+    {
+        var world = new VoxelWorld();
+        const int originX = 0, originY = 60, originZ = 0;
+        for (int x = -24; x < 24; x++)
+            for (int z = -24; z < 24; z++)
+                for (int y = originY - 8; y < originY; y++)
+                    world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite, 293)); // flat ground under the shelter
+        VoxelShelterBuilder.ConstructShelter(world, originX, originY, originZ);
+
+        const int ox = -24, oy = originY - 8, oz = -24;
+        var hydrology = new DfSubterraneanHydrologyEngine(48, 24, 48);
+        SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(hydrology, world, ox, oy, oz);
+        Assert.True(TotalWater(hydrology) > 0, "The shelter must put water into the hydrology box.");
+
+        ulong tick = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            hydrology.Step(tick += 6);
+            SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(hydrology, world, ox, oy, oz);
+        }
+        for (int i = 0; i < 60; i++)
+        {
+            hydrology.Step(tick += 6);
+            Assert.Equal(0, SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(hydrology, world, ox, oy, oz));
+        }
     }
 
     [Fact]
