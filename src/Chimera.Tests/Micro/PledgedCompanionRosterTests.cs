@@ -543,4 +543,243 @@ public class PledgedCompanionRosterTests
         Assert.Equal(before, roster.GetOpinion(3));
         Assert.Equal(CompanionOathState.Stranger, roster.GetOath(0));
     }
+
+    // --- Round 3: Hero fall and return, hunger with no food, a 3-day food balance ---
+
+    [Fact]
+    public void HeroFell_GivesGriefOnlyToCompanionsWhoSawIt_AndDoesNotBlameTheHero()
+    {
+        var world = FlatWorld();
+        for (int z = -4; z <= 24; z++) Wall(world, 10, z); // a wall hides companion 1 from the Hero
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var hero = new Vector3(2.5f, FloorY + 1, 2.5f);
+        roster.SetWorkPosition(0, new Vector3(6.5f, FloorY + 1, 2.5f));
+        for (int i = 1; i < 7; i++) roster.SetWorkPosition(i, new Vector3(15.5f, FloorY + 1, 2.5f));
+        float opinionBefore = roster.GetOpinion(0);
+
+        Assert.Equal(1, roster.RecordEventSeenFrom(CompanionEvent.HeroFell, 10, hero, world));
+        Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(10) < 0f);
+        Assert.Equal(0f, roster.GetMemory(1).GetAggregateMoodOffset(10));
+        Assert.Equal(opinionBefore, roster.GetOpinion(0));
+
+        Assert.Equal(1, roster.RecordEventSeenFrom(CompanionEvent.HeroReturned, 20, hero, world));
+        Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(20) > roster.GetMemory(0).GetAggregateMoodOffset(15) - 0.01f + 1f);
+        Assert.Equal(opinionBefore, roster.GetOpinion(0));
+    }
+
+    [Fact]
+    public void NoFood_AStarvedCompanionStopsWork_AndWorksAgainWhenFoodComes()
+    {
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        roster.GetNeeds(0).FoodSaturation = 0f;
+        ulong t = 0;
+        for (int k = 0; k < 120; k++) roster.Step(++t, places, Stockpile, null, pantry);
+        Assert.Equal(CompanionActivity.Hungry, roster.GetActivity(0));
+        Assert.False(roster.IsBuilderWorking(0));
+
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 1);
+        for (int k = 0; k < 60 * 30; k++) roster.Step(++t, places, Stockpile, null, pantry);
+        Assert.Equal(CompanionActivity.Working, roster.GetActivity(0));
+        Assert.True(roster.IsBuilderWorking(0));
+        Assert.Equal(0, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
+    }
+
+    [Fact]
+    public void ThreeGameDays_DefaultSliders_NobodyIsStuck_AndTheStockNeverGoesNegative()
+    {
+        const int SecondsPerDay = 60_000; // NeedConstants.TicksPerDay: one need tick per simulation second
+        var settings = PledgedCompanionSettings.Default;
+        var roster = Roster(in settings);
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Bunker");
+        for (int k = 0; k < 3; k++) places.AddPlace(CompanionPlaceKind.Rest, new Vector3(6f + k, 10f, 4f), hut);
+        int hall = places.AddBuilding("Hall");
+        for (int k = 0; k < 2; k++) places.AddPlace(CompanionPlaceKind.Dining, new Vector3(-6f - k, 10f, 4f), hall);
+        var pantry = new ConstructionMaterialStockpile();
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 12); // less than 3 days of food for 7: the stock runs out
+        for (int i = 0; i < 7; i++) roster.SetWorkPosition(i, Stockpile);
+
+        var walkingSeconds = new int[7];
+        int maxWalk = 0, meals = 0, lastStock = 12;
+        ulong t = 0;
+        for (int second = 0; second < 3 * SecondsPerDay; second++)
+        {
+            if (second == 2 * SecondsPerDay + SecondsPerDay / 2) pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 20); // a harvest arrives
+            for (int k = 0; k < TicksPerSecond; k++) roster.Step(++t, places, Stockpile, null, pantry);
+            int stock = pantry.GetUnits(PledgedCompanionRoster.FoodMaterial);
+            Assert.True(stock >= 0);
+            if (stock < lastStock) meals += lastStock - stock;
+            lastStock = stock;
+            for (int i = 0; i < 7; i++)
+            {
+                var a = roster.GetActivity(i);
+                walkingSeconds[i] = a is CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal ? walkingSeconds[i] + 1 : 0;
+                maxWalk = Math.Max(maxWalk, walkingSeconds[i]);
+            }
+        }
+
+        Assert.True(maxWalk < 60, $"a companion walked for {maxWalk} s without arriving");
+        Assert.True(meals >= 12, $"only {meals} meals in 3 days");
+        for (int i = 0; i < 7; i++)
+        {
+            Assert.NotEqual(CompanionActivity.Hungry, roster.GetActivity(i)); // food came back: nobody stays hungry
+            Assert.True(roster.GetNeeds(i).FoodSaturation > 0f);
+        }
+    }
+
+    [Fact]
+    public void Meals_DoNotEatTheFoodUnitsThatAnActiveSiteStillNeeds()
+    {
+        var world = FlatWorld();
+        var layout = BlueprintLayout.Resolve(BlueprintCatalog.AllBlueprints.First(b => b.Voxels.Any(v => v.Material == PledgedCompanionRoster.FoodMaterial)));
+        var ledger = new ColonyConstructionLedger();
+        Assert.True(ledger.TryAddSite(BlueprintConstructionSite.Create(world, layout, 0, FloorY + 1, 0)));
+        int demand = PledgedCompanionRoster.OpenDemand(ledger, PledgedCompanionRoster.FoodMaterial);
+        Assert.True(demand > 0);
+
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 7f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, demand + 2); // a surplus of 2 meals
+        for (int i = 0; i < 7; i++) roster.GetNeeds(i).FoodSaturation = 0.1f;
+        ulong t = 0;
+        for (int k = 0; k < 60 * 60; k++) roster.Step(++t, places, Stockpile, null, pantry, ledger);
+
+        Assert.Equal(demand, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
+    }
+
+    [Fact]
+    public void PathSearches_AreSpreadOverTheTicks_AtMostOneInATick()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        for (int k = 0; k < 7; k++) places.AddPlace(CompanionPlaceKind.Rest, new Vector3(14.5f, FloorY + 1, 0.5f + 2 * k), hut);
+        var roster = Roster(PledgedCompanionSettings.Default);
+        for (int i = 0; i < 7; i++)
+        {
+            roster.SetWorkPosition(i, new Vector3(1.5f, FloorY + 1, 0.5f + 2 * i));
+            roster.GetNeeds(i).RestEnergy = 0.1f;
+        }
+        int maxInOneTick = 0;
+        for (ulong t = 1; t <= 60 * 20; t++)
+        {
+            int before = roster.PathSearchCount;
+            roster.Step(t, places, Stockpile, world);
+            maxInOneTick = Math.Max(maxInOneTick, roster.PathSearchCount - before);
+        }
+        Assert.True(roster.PathSearchCount >= 7);
+        Assert.Equal(1, maxInOneTick);
+        for (int i = 0; i < 7; i++) Assert.Equal(CompanionActivity.Resting, roster.GetActivity(i));
+    }
+
+    [Fact]
+    public void ACompanionInTheAir_FallsBeforeItRests_AndARestingOneFallsWhenItsFloorIsGone()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(3.5f, FloorY + 1, 5.5f), hut);
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(8.5f, FloorY + 1, 9.5f), hut);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 2f)));
+        roster.SetWorkPosition(0, new Vector3(3.5f, FloorY + 7, 3.5f)); // in the air
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        roster.SetWorkPosition(1, new Vector3(8.5f, FloorY + 1, 8.5f));
+        roster.GetNeeds(1).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 20);
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(0));
+        Assert.InRange(roster.GetPosition(0).Y, FloorY + 0.9f, FloorY + 1.1f);
+
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(1));
+        var p = roster.GetPosition(1);
+        for (int y = FloorY - 3; y <= FloorY; y++) world.SetVoxel((int)MathF.Floor(p.X), y, (int)MathF.Floor(p.Z), Voxel.Air);
+        world.SetVoxel((int)MathF.Floor(p.X), FloorY - 4, (int)MathF.Floor(p.Z), Voxel.CreateSolid(MaterialId.RockGranite));
+        StepSecondsInWorld(roster, places, world, t, 5);
+        Assert.InRange(roster.GetPosition(1).Y, FloorY - 3.1f, FloorY - 2.9f);
+    }
+
+    [Fact]
+    public void AWitnessedEvent_ReachesOnlyCompanionsWithinTheDistance()
+    {
+        var world = FlatWorld();
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var death = new Vector3(2.5f, FloorY + 1, 2.5f);
+        roster.SetWorkPosition(0, new Vector3(5.5f, FloorY + 1, 2.5f));
+        for (int i = 1; i < 7; i++) roster.SetWorkPosition(i, new Vector3(20.5f, FloorY + 1, 2.5f)); // in sight, 18 m away
+
+        Assert.Equal(1, roster.RecordEventSeenFrom(CompanionEvent.WitnessedDeath, 10, death, world, maxDistance: 6f));
+        Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(10) < 0f);
+        Assert.Equal(0f, roster.GetMemory(1).GetAggregateMoodOffset(10));
+    }
+
+    [Fact]
+    public void BuilderGate_SendAll_SendsEachBuilderAgain_ForANewCrew()
+    {
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var sent = new List<(int, bool)>();
+        roster.SyncBuilderGate(7, (b, on) => sent.Add((b, on)));
+        Assert.Empty(sent); // all 7 work, and a crew starts enabled
+        roster.SyncBuilderGate(7, (b, on) => sent.Add((b, on)), sendAll: true);
+        Assert.Equal(7, sent.Count);
+        Assert.All(sent, x => Assert.True(x.Item2));
+    }
+
+    [Fact]
+    public void AnOffWorkCompanion_FollowsItsCarryingBuilder_ThenWalks()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(14.5f, FloorY + 1, 0.5f), hut);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var crew = new Vector3(1.5f, FloorY + 1, 0.5f);
+        roster.SyncCrewBuilder(0, crew, 3);
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 3, tick =>
+        {
+            crew += new Vector3(0f, 0f, 0.01f); // the builder walks the units back
+            roster.SyncCrewBuilder(0, crew, 3);
+        });
+        Assert.Equal(CompanionActivity.WalkingToRest, roster.GetActivity(0));
+        Assert.Equal(crew, roster.GetPosition(0));
+        Assert.False(roster.TryGetOffWorkPose(0, out _, out _, out _));
+
+        roster.SyncCrewBuilder(0, crew, 0); // deposited
+        StepSecondsInWorld(roster, places, world, t, 2);
+        Assert.True(roster.TryGetOffWorkPose(0, out var pose, out _, out _));
+        Assert.True(Vector3.Distance(pose, crew) > 1f);
+    }
+
+    [Fact]
+    public void BackToWork_TheCompanionWalksToItsBuilder_AndTheBuilderStartsOnlyOnArrival()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(14.5f, FloorY + 1, 0.5f), hut);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var builder = new Vector3(1.5f, FloorY + 1, 0.5f);
+        roster.SetWorkPosition(0, builder);
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 15);
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(0));
+
+        roster.GetNeeds(0).RestEnergy = 1f;
+        var last = roster.GetPosition(0);
+        float maxStep = 0f;
+        bool workedBeforeArrival = false;
+        StepSecondsInWorld(roster, places, world, t, 20, tick =>
+        {
+            roster.SetWorkPosition(0, builder);
+            var p = roster.GetPosition(0);
+            maxStep = MathF.Max(maxStep, Vector3.Distance(p, last));
+            last = p;
+            if (roster.IsBuilderWorking(0) && Vector3.Distance(p, builder) > 1f) workedBeforeArrival = true;
+        });
+        Assert.Equal(CompanionActivity.Working, roster.GetActivity(0));
+        Assert.True(maxStep <= 1.05f, $"the companion jumped {maxStep:F1} m in one tick"); // at most the arrival radius (1 voxel)
+        Assert.False(workedBeforeArrival);
+    }
 }

@@ -136,6 +136,7 @@ The result: two agents that work on two features edit different files. They shar
 |---|---|
 | `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
 | `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
+| `MainWorld.CompanionsProof.cs` | Proof capture `--capture-companions-proof` |
 | `MainWorld.FaithProof.cs` | Proof capture `--capture-faith-proof` |
 | `MainWorld.VoiceProof.cs` | Proof capture `--capture-voice-proof` |
 | `MainWorld.TeleportStreaming.cs` | Chunk streaming priority (surface band first), the teleport streaming watch (log of the seconds until each ring is complete) and proof capture `--capture-teleport-streaming-proof` |

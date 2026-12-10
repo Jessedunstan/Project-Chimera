@@ -33,7 +33,11 @@ public enum CompanionActivity : byte
     Working = 1,
     WalkingToRest = 2,
     Resting = 3,
-    WalkingToMeal = 4
+    WalkingToMeal = 4,
+    /// <summary>The food need is at 0 and the stockpile has no food: the companion stops work until food comes.</summary>
+    Hungry = 5,
+    /// <summary>Back to work: the companion walks to its crew builder; the builder starts work when it arrives.</summary>
+    WalkingToWork = 6
 }
 
 /// <summary>Real game events that change the opinion of a companion about the Hero.</summary>
@@ -52,7 +56,11 @@ public enum CompanionEvent : byte
     /// <summary>The companion saw the Hero defeat a hostile creature.</summary>
     HeroDefended = 8,
     /// <summary>The companion saw someone of the colony die.</summary>
-    WitnessedDeath = 9
+    WitnessedDeath = 9,
+    /// <summary>The companion saw the Hero fall. Grief: a mood thought, no opinion change (it does not blame the Hero).</summary>
+    HeroFell = 10,
+    /// <summary>The companion saw the Hero come back after a fall. Relief: a mood thought, no opinion change.</summary>
+    HeroReturned = 11
 }
 
 public enum CompanionPledgeAnswerKind : byte
@@ -169,6 +177,8 @@ public sealed class PledgedCompanionRoster
 
     private const int MicroTicksPerSecond = 60; // fixed simulation rate
     private const float ArrivalRadius = 1.0f;   // one voxel
+    private const float EyeHeightMeters = 1.5f; // eye height of a humanoid pawn above its feet (body geometry)
+    private const float LineOfSightStepsPerMeter = 4.0f; // a quarter voxel: no voxel is skipped
     /// <summary>The food of a meal: one unit of the harvested crop of the colony from the stockpile.</summary>
     public const MaterialId FoodMaterial = MaterialId.FloraPlumpHelmet;
     private const float MinOpinion = -100.0f;   // opinion range of the social model
@@ -208,9 +218,34 @@ public sealed class PledgedCompanionRoster
         public float LegSwing;
         public float ArmSwing;
         public bool BuilderEnabledSent = true; // the crew starts with every builder enabled
+        public Vector3 CrewPosition;           // the position of this companion's crew builder (last sync)
+        public bool CrewCarrying;              // the crew builder still carries units back to the stockpile
     }
 
     private readonly Companion[] _companions;
+    private int _foodSurplus;
+    private ulong _pathSearchTick = ulong.MaxValue; // the tick of the last path search (at most one in each tick)
+
+    /// <summary>The number of path searches since the start (at most one in each tick).</summary>
+    public int PathSearchCount { get; private set; } // pantry food units minus the units that active sites still need (once per second)
+
+    /// <summary>The units of a material that the steps not yet done of the active sites still need. No allocation.</summary>
+    public static int OpenDemand(ColonyConstructionLedger ledger, MaterialId material)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        int units = 0;
+        for (int s = 0; s < ledger.ActiveSiteCount; s++)
+        {
+            var site = ledger.GetActiveSite(s);
+            if (site == null) continue;
+            var steps = site.Steps;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                if (steps[i].Material == material && steps[i].Action == BlueprintBuildAction.PlaceSolid && !site.IsStepDone(i)) units++;
+            }
+        }
+        return units;
+    }
     private readonly VoxelPathfinder _pathfinder = new(BlueprintBuilderCrew.PathSearchNodeBudget); // same budget as the crew
     private int _nextPledgeSequence;
 
@@ -304,11 +339,30 @@ public sealed class PledgedCompanionRoster
 
     /// <summary>
     /// True when the sentence asks the listener to follow or join the Hero ("follow me", "join me").
-    /// With a companion name in the sentence this is the oath question.
+    /// With a companion name in the sentence this is the oath question. A negation ("do not follow me", "don't
+    /// join me", "never follow me") is not.
     /// </summary>
     public static bool AsksToFollow(string sentence) =>
         !string.IsNullOrEmpty(sentence)
-        && (sentence.Contains("follow me", StringComparison.OrdinalIgnoreCase) || sentence.Contains("join me", StringComparison.OrdinalIgnoreCase));
+        && (sentence.Contains("follow me", StringComparison.OrdinalIgnoreCase) || sentence.Contains("join me", StringComparison.OrdinalIgnoreCase))
+        && !IsNegated(sentence);
+
+    private static bool IsNegated(string sentence)
+    {
+        foreach (string word in NegationWords)
+        {
+            int at = sentence.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+            while (at >= 0)
+            {
+                int end = at + word.Length;
+                if ((at == 0 || !char.IsLetter(sentence[at - 1])) && (end >= sentence.Length || !char.IsLetter(sentence[end]))) return true;
+                at = sentence.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        return false;
+    }
+
+    private static readonly string[] NegationWords = { "not", "don't", "dont", "never", "stop" };
 
     /// <summary>The roster index of a name (no case), or -1.</summary>
     public int FindByName(string name)
@@ -364,13 +418,13 @@ public sealed class PledgedCompanionRoster
     /// Sends a change of "this builder may work" to the crew: true only for a Pledged companion at work. Calls
     /// <paramref name="setBuilderEnabled"/> (the crew seam SetBuilderEnabled) only when the value changes.
     /// </summary>
-    public void SyncBuilderGate(int builderCount, Action<int, bool>? setBuilderEnabled)
+    public void SyncBuilderGate(int builderCount, Action<int, bool>? setBuilderEnabled, bool sendAll = false)
     {
         if (setBuilderEnabled == null) return;
         for (int b = 0; b < builderCount && b < _companions.Length; b++)
         {
             bool enabled = IsBuilderWorking(b);
-            if (enabled == _companions[b].BuilderEnabledSent) continue;
+            if (!sendAll && enabled == _companions[b].BuilderEnabledSent) continue; // sendAll: a new crew has its own state
             _companions[b].BuilderEnabledSent = enabled;
             setBuilderEnabled(b, enabled);
         }
@@ -384,9 +438,9 @@ public sealed class PledgedCompanionRoster
     {
         int i = BuilderToCompanion(builderIndex);
         var c = i >= 0 ? _companions[i] : null;
-        if (c == null || c.Activity is CompanionActivity.Working or CompanionActivity.Idle)
+        if (c == null || c.CrewCarrying || c.Activity is CompanionActivity.Working or CompanionActivity.Idle)
         {
-            position = default; legSwing = 0f; armSwing = 0f;
+            position = default; legSwing = 0f; armSwing = 0f; // the crew draws its own builder (a carrying builder walks to the stockpile)
             return false;
         }
         position = c.Position;
@@ -396,10 +450,31 @@ public sealed class PledgedCompanionRoster
     }
 
     /// <summary>A working companion is where the crew puts its builder: the caller copies the builder position here.</summary>
-    public void SetWorkPosition(int i, Vector3 position)
+    /// <summary>
+    /// Simulation thread, each tick: the position and the carried units of companion <paramref name="i"/>'s crew
+    /// builder. A working companion is where its builder is. While the builder carries units back to the stockpile
+    /// (a disabled builder deposits them first), an off-work companion follows it and its walk waits.
+    /// </summary>
+    public void SyncCrewBuilder(int i, Vector3 crewPosition, int carriedUnits)
     {
         var c = _companions[i];
-        if (c.Activity is CompanionActivity.Working or CompanionActivity.Idle) c.Position = position;
+        c.CrewPosition = crewPosition;
+        c.CrewCarrying = carriedUnits > 0;
+        if (c.CrewCarrying || c.Activity is CompanionActivity.Working or CompanionActivity.Idle) c.Position = crewPosition;
+    }
+
+    /// <summary>The position of companion <paramref name="i"/>'s crew builder, with no carried units.</summary>
+    public void SetWorkPosition(int i, Vector3 position) => SyncCrewBuilder(i, position, 0);
+
+    /// <summary>
+    /// An off-work companion goes back to work: it walks to its crew builder first, so the drawn rig does not jump to
+    /// the builder when the gate turns the builder on.
+    /// </summary>
+    private static void ReturnToWork(Companion c)
+    {
+        c.TargetPlace = -1;
+        c.Target = c.CrewPosition;
+        c.Activity = Vector3.Distance(c.Position, c.CrewPosition) <= ArrivalRadius ? CompanionActivity.Working : CompanionActivity.WalkingToWork;
     }
 
     // --- Opinion events and the oath ---
@@ -425,6 +500,39 @@ public sealed class PledgedCompanionRoster
     public void RecordEventForAll(CompanionEvent e, long tick)
     {
         for (int i = 0; i < _companions.Length; i++) RecordEvent(i, e, tick, meeting: false);
+    }
+
+    /// <summary>
+    /// Records an event for each companion that can see <paramref name="point"/>: no solid voxel on the line from
+    /// the companion's eyes to the point, and the point is not farther than <paramref name="maxDistance"/>. It is not
+    /// a meeting. Returns the number of companions that saw it.
+    /// </summary>
+    public int RecordEventSeenFrom(CompanionEvent e, long tick, Vector3 point, IVoxelVolume world, float maxDistance = float.PositiveInfinity)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        int seen = 0;
+        for (int i = 0; i < _companions.Length; i++)
+        {
+            if (Vector3.Distance(_companions[i].Position, point) > maxDistance) continue;
+            if (!HasLineOfSight(world, _companions[i].Position + new Vector3(0f, EyeHeightMeters, 0f), point + new Vector3(0f, EyeHeightMeters, 0f))) continue;
+            RecordEvent(i, e, tick, meeting: false);
+            seen++;
+        }
+        return seen;
+    }
+
+    /// <summary>True when no solid voxel lies on the straight line between two points (steps of a quarter voxel).</summary>
+    public static bool HasLineOfSight(IVoxelVolume world, Vector3 from, Vector3 to)
+    {
+        Vector3 delta = to - from;
+        float length = delta.Length();
+        int steps = (int)MathF.Ceiling(length * LineOfSightStepsPerMeter);
+        for (int s = 1; s < steps; s++)
+        {
+            Vector3 p = from + delta * ((float)s / steps);
+            if (world.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid) return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -522,14 +630,36 @@ public sealed class PledgedCompanionRoster
     /// As above. With a <paramref name="pantry"/>, a meal takes one <see cref="FoodMaterial"/> unit from it, and a
     /// hungry companion goes to eat only while the pantry holds food. With no pantry, a meal needs no food unit.
     /// </summary>
-    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry)
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry) =>
+        Step(microTick, places, groundPosition, world, pantry, null);
+
+    /// <summary>
+    /// As above. With a <paramref name="ledger"/>, the units of <see cref="FoodMaterial"/> that the active sites still
+    /// need are reserved for construction: companions eat only the surplus.
+    /// </summary>
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, ColonyConstructionLedger? ledger)
     {
         long tick = (long)microTick;
+        if (microTick % MicroTicksPerSecond == 0 && pantry != null)
+        {
+            _foodSurplus = pantry.GetUnits(FoodMaterial) - (ledger == null ? 0 : OpenDemand(ledger, FoodMaterial));
+        }
         float stepMeters = Settings.WalkSpeed / MicroTicksPerSecond;
         for (int i = 0; i < _companions.Length; i++)
         {
             var c = _companions[i];
-            if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal)) continue;
+            if (c.CrewCarrying && c.Activity is not (CompanionActivity.Working or CompanionActivity.Idle))
+            {
+                c.Locomotion.CancelPath(); // the builder deposits first; the walk starts where the deposit ends
+                continue;
+            }
+            if (c.Activity is CompanionActivity.Resting or CompanionActivity.Hungry)
+            {
+                // The roster owns the position of an off-work companion: gravity acts when its support is gone.
+                if (world != null) AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity);
+                continue;
+            }
+            if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal or CompanionActivity.WalkingToWork)) continue;
             Vector3 toTarget = c.Target - c.Position;
             float distance = toTarget.Length();
             if (distance <= ArrivalRadius)
@@ -546,23 +676,32 @@ public sealed class PledgedCompanionRoster
             }
         }
 
-        if (microTick % MicroTicksPerSecond != 0) return;
-
-        ClaimRestPlaces(places, world);
+        if (microTick % MicroTicksPerSecond < (ulong)_companions.Length) ClaimRestPlaces(places, world); // before each choice
         for (int i = 0; i < _companions.Length; i++)
         {
+            // Once per second for each companion, on its own tick of the second (companion i on tick i): the choices,
+            // and so the path searches, are spread over the ticks.
+            if (microTick % MicroTicksPerSecond != (ulong)i) continue;
             var c = _companions[i];
             c.Needs.IsSleeping = c.Activity == CompanionActivity.Resting;
             c.Needs.StepSimulationTicks(microTick / MicroTicksPerSecond, 1);
             c.Opinion = EvaluateOpinion(c, tick);
             StepOath(c, places);
             ChooseActivity(c, places, groundPosition, world, pantry);
-            if (tick % (MicroTicksPerSecond * 500L) == 0) c.Memory.CleanExpired(tick); // same cadence as EntityPsychologyTracker
+            if ((tick - i) % (MicroTicksPerSecond * 500L) == 0) c.Memory.CleanExpired(tick); // same cadence as EntityPsychologyTracker
         }
     }
 
     private void WalkOnPath(Companion c, CompanionSettlementPlaces places, IVoxelVolume world, ConstructionMaterialStockpile? pantry, ulong microTick)
     {
+        if (!c.Locomotion.HasActivePath)
+        {
+            // A companion in the air falls first: a path search from an air cell fails, and it must not rest in the air.
+            if (!AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity)) return;
+            if (_pathSearchTick == microTick) return; // one path search in each tick: this companion waits one tick
+            _pathSearchTick = microTick;
+            PathSearchCount++;
+        }
         if (!c.Locomotion.HasActivePath
             && !c.Locomotion.RequestPath(_pathfinder, world, c.Position, c.Target, microTick, BlueprintBuilderCrew.PathSearchNodeBudget))
         {
@@ -575,7 +714,10 @@ public sealed class PledgedCompanionRoster
         c.Locomotion.StepMicroTick(microTick, world, in c.Health, ref c.Position, ref c.Velocity, out c.LegSwing, out c.ArmSwing);
         float beforeY = c.Position.Y;
         bool grounded = AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity);
-        if (!grounded || MathF.Abs(c.Position.Y - beforeY) > 0.05f) c.Locomotion.CancelPath(); // same rule as the crew
+        // A fall, or a height change that the path does not contain, makes the waypoints wrong: search again.
+        // A step up or down to the height of the next waypoint is part of the path.
+        bool offPathHeight = MathF.Abs(c.Position.Y - beforeY) > 0.05f && MathF.Abs(c.Position.Y - c.Locomotion.CurrentTarget.Y) > 0.5f;
+        if (!grounded || offPathHeight) c.Locomotion.CancelPath();
     }
 
     private void StepOath(Companion c, CompanionSettlementPlaces places)
@@ -621,8 +763,9 @@ public sealed class PledgedCompanionRoster
                 c.Activity = CompanionActivity.Working;
                 break;
             case CompanionActivity.Resting:
-                if (c.Needs.RestEnergy >= 1.0f) c.Activity = CompanionActivity.Working; // full rest
+                if (c.Needs.RestEnergy >= 1.0f) ReturnToWork(c); // full rest
                 break;
+            case CompanionActivity.Hungry:
             case CompanionActivity.Working:
                 if (c.Needs.RestEnergy < Settings.NeedSeekThreshold)
                 {
@@ -630,23 +773,36 @@ public sealed class PledgedCompanionRoster
                     c.Target = c.RestPlace >= 0 ? places.Get(c.RestPlace).Position : groundPosition;
                     c.Activity = CompanionActivity.WalkingToRest;
                 }
-                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold && (pantry == null || pantry.GetUnits(FoodMaterial) > 0))
+                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold && (pantry == null || _foodSurplus > 0))
                 {
                     c.TargetPlace = places.FindNearestDiningPlace(c.Position, world);
                     c.Target = c.TargetPlace >= 0 ? places.Get(c.TargetPlace).Position : groundPosition;
                     c.Activity = CompanionActivity.WalkingToMeal;
                 }
+                else if (c.Needs.FoodSaturation <= 0.0f)
+                {
+                    c.Activity = CompanionActivity.Hungry; // no food in stock: off work until food comes
+                }
+                else if (c.Activity == CompanionActivity.Hungry)
+                {
+                    ReturnToWork(c);
+                }
                 break;
         }
     }
 
-    private static void Arrive(Companion c, CompanionSettlementPlaces places, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, long tick)
+    private void Arrive(Companion c, CompanionSettlementPlaces places, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, long tick)
     {
         c.Locomotion.CancelPath();
         c.Velocity = Vector3.Zero;
         c.LegSwing = 0f;
         c.ArmSwing = 0f;
         if (world == null) c.Position = c.Target;
+        if (c.Activity == CompanionActivity.WalkingToWork)
+        {
+            c.Activity = CompanionActivity.Working;
+            return;
+        }
         if (c.TargetPlace >= 0 && world != null && !places.IsUsable(world, c.TargetPlace))
         {
             // The place is gone (mined away or filled): it is no longer this companion's place.
@@ -674,11 +830,16 @@ public sealed class PledgedCompanionRoster
             return;
         }
 
-        c.Activity = CompanionActivity.Working;
-        if (pantry != null && pantry.Withdraw(FoodMaterial, 1) < 1) return; // another companion took the last unit
+        bool atTable = c.TargetPlace >= 0;
+        ReturnToWork(c);
+        if (pantry != null)
+        {
+            if (_foodSurplus <= 0 || pantry.Withdraw(FoodMaterial, 1) < 1) return; // construction needs the rest, or it is gone
+            _foodSurplus--;
+        }
         c.Needs.IngestFood(1.0f - c.Needs.FoodSaturation); // a meal fills the food need
-        c.LastMealThought = c.TargetPlace >= 0 ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
-        if (c.TargetPlace < 0) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
+        c.LastMealThought = atTable ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
+        if (!atTable) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
     }
 
     private static void AddMoodThought(Companion c, StagedThoughtDefId staged, long tick)
@@ -712,6 +873,8 @@ public sealed class PledgedCompanionRoster
         CompanionEvent.Mended => StagedThoughtDefId.RescuedByAlly,
         CompanionEvent.HeroDefended => StagedThoughtDefId.DefeatedHostileEntity,
         CompanionEvent.WitnessedDeath => StagedThoughtDefId.WitnessedDeath,
+        CompanionEvent.HeroFell => StagedThoughtDefId.MyFriendDied,
+        CompanionEvent.HeroReturned => StagedThoughtDefId.RescuedByAlly,
         _ => StagedThoughtDefId.None
     };
 
@@ -727,6 +890,8 @@ public sealed class PledgedCompanionRoster
         CompanionEvent.Mended => ThoughtMemoryDefId.RescuedMe,
         CompanionEvent.HeroDefended => ThoughtMemoryDefId.DefendedByHero,
         CompanionEvent.WitnessedDeath => ThoughtMemoryDefId.WitnessedDeath,
+        CompanionEvent.HeroFell => ThoughtMemoryDefId.HeroFellGrief,
+        CompanionEvent.HeroReturned => ThoughtMemoryDefId.HeroReturnedRelief,
         _ => ThoughtMemoryDefId.None
     };
 

@@ -30,8 +30,10 @@ public partial class MainWorld
     private PledgedCompanionRoster? _companionRoster;                        // simulation worker steps it; names are read-only
     private readonly CompanionSettlementPlaces _companionPlaces = new();     // simulation worker
     private bool _companionColonistWasAlive = true;                          // simulation worker: death watch of colonist slot 4
-    private readonly byte[] _companionBeastWasAlive = new byte[4];           // simulation worker: same size as _forgottenBeasts
     private Label3D[]? _companionLabels;                                     // main thread: name and oath above each builder rig
+    private readonly (CompanionOathState Oath, CompanionActivity Activity)[] _companionLabelState = new (CompanionOathState, CompanionActivity)[PledgedCompanionRoster.MaxCompanions]; // main thread: text cache
+    private readonly CompanionActivity[] _companionLastActivity = new CompanionActivity[PledgedCompanionRoster.MaxCompanions]; // simulation worker
+    private bool _companionHeroWasDead;                                      // simulation worker
     /// <summary>The crew seam SetBuilderEnabled. StepCompanions binds it to the crew.</summary>
     private Action<int, bool>? _companionBuilderGate;
     private readonly PublishedValue<CompanionStatus>[] _companionStatus = CreateCompanionStatusSlots();
@@ -109,6 +111,7 @@ public partial class MainWorld
             CompanionActivity.Resting => "Let me sleep. We talk tomorrow.",
             CompanionActivity.WalkingToRest => "I am tired. I go to my bed.",
             CompanionActivity.WalkingToMeal => "I am hungry. I go to eat.",
+            CompanionActivity.WalkingToWork => "I go back to work.",
             CompanionActivity.Idle when s.Oath == CompanionOathState.OathBroken => "I swore once. You broke that, not me.",
             CompanionActivity.Idle => "I do not work for you. Not yet.",
             _ => s.Opinion >= s.PledgeThreshold ? "Good to see you. The work goes well." : "I work. That is all."
@@ -131,8 +134,8 @@ public partial class MainWorld
             _commandChat?.AddLogMessage($"[color=#a5d6a7]🏠 {line}[/color]");
         }
 
-        WatchCompanionWitnessedEvents();
         long tick = (long)microTick;
+        WatchCompanionWitnessedEvents(tick);
         while (_pendingCompanionEvents.TryDequeue(out var pending))
         {
             if (pending.Index == AllCompanions) roster.RecordEventForAll(pending.Event, tick);
@@ -152,39 +155,53 @@ public partial class MainWorld
         for (int b = 0; b < crew.BuilderCount; b++)
         {
             int c = roster.BuilderToCompanion(b);
-            if (c >= 0) roster.SetWorkPosition(c, crew.GetPosition(b));
+            if (c >= 0) roster.SyncCrewBuilder(c, crew.GetPosition(b), crew.GetCarriedUnits(b));
         }
-        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile);
+        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile, _constructionLedger);
         _companionBuilderGate ??= crew.SetBuilderEnabled;
-        roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate);
+        roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate, sendAll: microTick % 60 == 0); // each second: a new crew gets the gate too
+        ServiceCompanionsProof(roster);
+        for (int i = 0; i < roster.Count; i++)
+        {
+            var activity = roster.GetActivity(i);
+            if (activity == CompanionActivity.Hungry && _companionLastActivity[i] != CompanionActivity.Hungry)
+            {
+                string line = $"{roster.GetName(i)} is starving: the stockpile has no {PledgedCompanionRoster.FoodMaterial}. They stop work until food comes (harvest crops, or /stockpile add {PledgedCompanionRoster.FoodMaterial} 5).";
+                GD.Print($"[MainWorld] Companions: {line}");
+                _commandChat?.AddLogMessage($"[color=#ffb74d]🍄 {ChatMarkup.EscapeBbcode(line)}[/color]");
+            }
+            _companionLastActivity[i] = activity;
+        }
 
         for (int i = 0; i < roster.Count; i++) _companionStatus[i].Publish(roster.GetStatus(i, _companionPlaces));
     }
 
     /// <summary>
-    /// Simulation worker: deaths that the companions see. A Forgotten Beast dies only from the Hero's strikes
-    /// (MainWorld.Mining.cs, DfBeastSimulationEngine.ApplyKineticStrike), so its death is the Hero defending the colony.
-    /// The death of the slot-4 colonist is a witnessed death.
+    /// Simulation worker: deaths and falls that the companions see. The death of the slot-4 colonist is a witnessed
+    /// death; the Hero's fall and return give grief and relief.
     /// </summary>
-    private void WatchCompanionWitnessedEvents()
+    private void WatchCompanionWitnessedEvents(long tick)
     {
-        for (int i = 0; i < _companionBeastWasAlive.Length; i++)
-        {
-            byte alive = i < _activeBeastCount ? _forgottenBeasts[i].IsAlive : (byte)0;
-            if (_companionBeastWasAlive[i] == 1 && alive == 0 && i < _activeBeastCount)
-            {
-                NotifyCompanions(CompanionEvent.HeroDefended);
-                GD.Print($"[MainWorld] Companions: Forgotten Beast #{_forgottenBeasts[i].EntityId} is dead -> HeroDefended for each companion.");
-            }
-            _companionBeastWasAlive[i] = alive;
-        }
+        // HeroDefended comes from the Hero strike path (MainWorld.Mining.cs): a beast that a bridge or a siege engine kills
+        // is not credited to the Hero. A death is seen only within talk distance and with a line of sight.
         bool colonistAlive = _creatureAgents.Length > TalkingColonistSlot && _creatureAgents[TalkingColonistSlot].IsAlive;
-        if (_companionColonistWasAlive && !colonistAlive)
+        if (_companionColonistWasAlive && !colonistAlive && _companionRoster != null)
         {
-            NotifyCompanions(CompanionEvent.WitnessedDeath);
-            GD.Print($"[MainWorld] Companions: {ColonistName} is dead -> WitnessedDeath for each companion.");
+            float reach = _voiceParameterBank.GetSliderValue(SliderId.VoiceColonistTalkDistance);
+            int saw = _companionRoster.RecordEventSeenFrom(CompanionEvent.WitnessedDeath, tick, _creatureAgents[TalkingColonistSlot].Position, _voxelWorld, reach);
+            GD.Print($"[MainWorld] Companions: {ColonistName} is dead -> WitnessedDeath for {saw} companions within {reach:F0} m.");
         }
         _companionColonistWasAlive = colonistAlive;
+
+        // The Hero falls and comes back (MainWorld.Combat.cs: _heroHealth, StepRespawn). Grief and relief, no blame.
+        bool heroDead = _heroHealth.IsDead;
+        if (heroDead != _companionHeroWasDead && _companionRoster != null)
+        {
+            var e = heroDead ? CompanionEvent.HeroFell : CompanionEvent.HeroReturned;
+            int saw = _companionRoster.RecordEventSeenFrom(e, tick, _heroKinematicBody.Position, _voxelWorld);
+            GD.Print($"[MainWorld] Companions: {e}: {saw} companions saw it.");
+        }
+        _companionHeroWasDead = heroDead;
     }
 
     /// <summary>
@@ -229,7 +246,13 @@ public partial class MainWorld
         {
             if (!_companionStatus[i].TryRead(out var s)) { _companionLabels[i].Visible = false; continue; }
             _companionLabels[i].Visible = true;
-            _companionLabels[i].Text = $"{s.Name}\n{s.Oath}";
+            if (_companionLabels[i].Text.Length == 0 || _companionLabelState[i] != (s.Oath, s.Activity))
+            {
+                _companionLabelState[i] = (s.Oath, s.Activity); // build the text only when the state changes
+                _companionLabels[i].Text = s.Activity is CompanionActivity.Working or CompanionActivity.Idle
+                    ? $"{s.Name}\n{s.Oath}"
+                    : $"{s.Name}\n{s.Oath} · {DescribeCompanionActivityShort(s.Activity)}";
+            }
             _companionLabels[i].Modulate = s.Oath switch
             {
                 CompanionOathState.Pledged => new Color(0.65f, 0.84f, 0.65f),
@@ -300,6 +323,16 @@ public partial class MainWorld
         _commandChat?.AddLogMessage(sb.ToString());
     }
 
+    private static string DescribeCompanionActivityShort(CompanionActivity a) => a switch
+    {
+        CompanionActivity.WalkingToRest => "to bed",
+        CompanionActivity.Resting => "sleeps",
+        CompanionActivity.WalkingToMeal => "to eat",
+        CompanionActivity.WalkingToWork => "to work",
+        CompanionActivity.Hungry => "starving",
+        _ => ""
+    };
+
     private static string DescribeCompanionActivity(in CompanionStatus s)
     {
         string now = s.Activity switch
@@ -308,6 +341,8 @@ public partial class MainWorld
             CompanionActivity.WalkingToRest => "walks to rest",
             CompanionActivity.Resting => "sleeps",
             CompanionActivity.WalkingToMeal => "walks to eat",
+            CompanionActivity.WalkingToWork => "walks back to work",
+            CompanionActivity.Hungry => "starving, no work",
             _ => "does no work for you"
         };
         string thought = s.LastRestThought == StagedThoughtDefId.None ? "" : $", last sleep: {ThoughtDefRegistry.GetMetadata(s.LastRestThought).Name}";

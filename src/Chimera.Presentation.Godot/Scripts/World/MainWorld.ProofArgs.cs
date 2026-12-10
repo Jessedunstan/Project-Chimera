@@ -485,6 +485,7 @@ public partial class MainWorld
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
+            if (arg == "--capture-companions-proof") { _autoCaptureCompanionsProof = true; _debugOverlayVisible = false; _ttsAudioEnabled = false; if (_hudLabel != null) _hudLabel.Visible = false; break; }
             if (arg == "--capture-faith-proof")
             {
                 _autoCaptureFaithProof = true;

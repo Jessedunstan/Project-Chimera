@@ -41,6 +41,9 @@ public class CompanionPledgeVoiceTests
     [InlineData("join me, Domas", true)]
     [InlineData("follow the river", false)]
     [InlineData("join the two halves", false)]
+    [InlineData("Kadol, do not follow me", false)]
+    [InlineData("don't join me, Domas", false)]
+    [InlineData("Kadol, never follow me", false)]
     public void FollowMe_IsTheOathQuestionOnlyWithACompanionName(string sentence, bool asks)
     {
         Assert.Equal(asks, Chimera.Core.Micro.Society.PledgedCompanionRoster.AsksToFollow(sentence));
