@@ -590,6 +590,41 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void DisablingABuilderOnTheScaffold_ItsClaimsReturn_TheSiteCompletes_TheScaffoldStaysUnderIt()
+    {
+        var s = CreateWallScenario();
+        int disabled = -1;
+        for (int tick = 0; tick < 80_000 && disabled < 0; tick++)
+        {
+            Step(s);
+            for (int b = 0; b < s.Crew.BuilderCount && disabled < 0; b++)
+            {
+                var p = s.Crew.GetPosition(b);
+                int fx = (int)MathF.Floor(p.X), fy = (int)MathF.Floor(p.Y + 0.01f), fz = (int)MathF.Floor(p.Z);
+                if (s.Crew.GetActivity(b) == BuilderActivity.Placing && s.Crew.IsScaffoldCell(fx, fy - 1, fz) && s.World.GetVoxel(fx, fy - 1, fz).IsSolid)
+                {
+                    s.Crew.SetBuilderEnabled(b, false);
+                    disabled = b;
+                }
+            }
+        }
+        Assert.True(disabled >= 0);
+
+        for (int tick = 0; tick < 150_000 && !s.Site.IsComplete; tick++) Step(s);
+        for (int tick = 0; tick < 40_000; tick++) Step(s);
+
+        // The site completes without it. The scaffold column under the disabled builder is not removed while it stands
+        // there; it is removed after the builder is enabled again.
+        Assert.True(s.Site.IsComplete);
+        var pos = s.Crew.GetPosition(disabled);
+        Assert.True(s.World.GetVoxel((int)MathF.Floor(pos.X), (int)MathF.Floor(pos.Y + 0.01f) - 1, (int)MathF.Floor(pos.Z)).IsSolid, "The cell under the disabled builder was removed.");
+        s.Crew.SetBuilderEnabled(disabled, true);
+        for (int tick = 0; tick < 80_000 && !(s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+        Assert.Equal(0, s.Crew.ScaffoldVoxelsUp);
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(BlueprintBuilderCrew.ScaffoldMaterial));
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);
