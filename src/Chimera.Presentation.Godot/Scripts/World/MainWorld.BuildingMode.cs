@@ -428,9 +428,15 @@ public partial class MainWorld
             int placing = crew.CountActivity(BuilderActivity.Placing);
             int returning = crew.CountActivity(BuilderActivity.ReturningToStockpile);
             var site = crew.GetSiteStatus(_constructionLedger.GetActiveSite(0), _constructionStockpile);
-            string missing = site.MissingMaterial != MaterialId.None && _constructionLedger.ActiveSiteCount > 0
-                ? $" | missing {site.MissingUnits} {site.MissingMaterial}"
-                : string.Empty;
+            string missing = string.Empty;
+            if (_constructionLedger.ActiveSiteCount > 0)
+            {
+                for (int i = 0; i < site.MissingLines.Count; i++)
+                {
+                    var line = site.MissingLines[i];
+                    missing += (i == 0 ? " | missing " : ", ") + $"{line.Units} {line.Material}";
+                }
+            }
             string reason = site.Reason switch
             {
                 BuildWaitReason.MissingMaterial => $" | WAITING FOR {site.ReasonMaterial} ({site.QuarriersAtWork} quarrying; /stockpile add {site.ReasonMaterial} <units>)",
