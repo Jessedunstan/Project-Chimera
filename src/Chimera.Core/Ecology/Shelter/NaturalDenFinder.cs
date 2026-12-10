@@ -126,6 +126,8 @@ public sealed class NaturalDenFinder
     {
         if (!VoxelPathfinder.IsValidStandPosition(volume, x, y, z)) return false;
         if (volume.GetVoxel(x, y, z).IsFluid) return false;
+        // A den under water is no shelter: the body cell and the head cell must not hold fluid.
+        if (volume.GetVoxel(x, y + 1, z).IsFluid || volume.GetVoxel(x, y + 2, z).IsFluid) return false;
 
         bool roofed = false;
         for (int k = 3; k <= settings.MaxRoofHeight + 1; k++) // y + 1 and y + 2 are the body cells (air)

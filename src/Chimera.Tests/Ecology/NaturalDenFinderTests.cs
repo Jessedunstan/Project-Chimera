@@ -102,6 +102,25 @@ public sealed class NaturalDenFinderTests
     }
 
     [Fact]
+    public void RejectsADenCell_WhoseBodyOrHeadCellHoldsWater()
+    {
+        var world = new VoxelWorld();
+        for (int x = -6; x <= 20; x++)
+        {
+            for (int z = -6; z <= 6; z++) Solid(world, x, 0, z);
+        }
+        AddAlcove(world, 8);
+        Assert.True(NaturalDenFinder.IsDenCell(world, 8, 0, 0, in Settings));
+
+        world.SetVoxel(8, 1, 0, new Voxel(MaterialId.LiquidWater)); // flooded body cell
+        Assert.False(NaturalDenFinder.IsDenCell(world, 8, 0, 0, in Settings));
+
+        world.SetVoxel(8, 1, 0, Voxel.Air);
+        world.SetVoxel(8, 2, 0, new Voxel(MaterialId.LiquidWater)); // flooded head cell
+        Assert.False(NaturalDenFinder.IsDenCell(world, 8, 0, 0, in Settings));
+    }
+
+    [Fact]
     public void FindsTheNearestReachableCaveCell_AndSkipsTheSealedPocket()
     {
         var world = CaveWorld();
