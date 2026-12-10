@@ -5,6 +5,7 @@ using Chimera.Core.Common;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Voxels;
+using Chimera.Core.Macro.Evolution;
 
 namespace Chimera.Core.Macro.Settlements;
 
@@ -159,7 +160,13 @@ public sealed class ElvenSettlementEngine
     /// <summary>False until the heart tree is loaded and the foundation dwelling is grown. A dormant engine does nothing.</summary>
     public bool IsAwake => _elvesPlaced;
 
-    public ElvenSettlementEngine(ElvenCanopySettlement settlement, ContinuousParameterBank bank)
+    /// <param name="evolvedLineages">Optional. When given, each elf draws its genome from population
+    /// <paramref name="lineagePopulationId"/> after the evolved span, in place of a founder genome.</param>
+    public ElvenSettlementEngine(
+        ElvenCanopySettlement settlement,
+        ContinuousParameterBank bank,
+        LineageEvolutionEngine? evolvedLineages = null,
+        int lineagePopulationId = -1)
     {
         ArgumentNullException.ThrowIfNull(settlement);
         ArgumentNullException.ThrowIfNull(bank);
@@ -183,7 +190,15 @@ public sealed class ElvenSettlementEngine
             ulong needs = lineage;
             ref ElfState elf = ref _elves[i];
             elf.Lineage = lineage;
-            elf.Phenotype = ElvenPhenotype.FromParameterBank(bank, lineage);
+            if (evolvedLineages != null && lineagePopulationId >= 0)
+            {
+                ElvenGenome evolved = evolvedLineages.SampleElvenGenome(lineagePopulationId, lineage);
+                elf.Phenotype = ElvenPhenotype.FromGenome(bank, in evolved);
+            }
+            else
+            {
+                elf.Phenotype = ElvenPhenotype.FromParameterBank(bank, lineage);
+            }
 
             // Needs start between half and full so that the elves do not all act in step.
             elf.Rest01 = 1.0f - (0.5f * ElvenGenome.NextFloat01(ref needs));
