@@ -224,6 +224,7 @@ public partial class MainWorld
             _heroManaCurrent = Math.Min(_heroManaMax, _heroManaCurrent + 6.0f * (float)delta);
             _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
             ApplyEatenHeroFood();
+            ApplyTakenTradeOffers();
 
             if (_orographicWeatherEngine != null)
             {

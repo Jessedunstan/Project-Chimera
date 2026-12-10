@@ -79,4 +79,18 @@ public class FaithInputContractTests
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(healCase, @"\{ Trigger\w+\(\); return true; \}").Count);
         Assert.Contains("break;", healCase);
     }
+
+    /// <summary>Wiring check (source text): the depot trade asks the worker to take the item; the rules are tested in TradeOfferRulesTests.</summary>
+    [Fact]
+    public void WiringCheck_TradeDepot_TakesTheItemOnTheWorker_AndWarnsBeforeATabooOffer()
+    {
+        string interactions = WorldScript("MainWorld.Interactions.cs");
+        string trigger = Method(interactions, "private void TriggerTradeDepotInteraction(");
+        Assert.Contains("DfTradeAndDiplomacyEngine.ShouldWarnInsteadOfOffering(", trigger);
+        Assert.DoesNotContain("TryExecuteTrade", trigger);
+        Assert.Contains("_pendingTradeOffers.Enqueue(held)", trigger);
+        Assert.Contains("TryExtractFirstOf(offered", Method(interactions, "private void StepHeroTradeRequests()"));
+        Assert.Contains("StepHeroTradeRequests();", WorldScript("MainWorld.SimulationWorker.cs"));
+        Assert.Contains("ApplyTakenTradeOffers();", WorldScript("MainWorld.HeroPhysics.cs"));
+    }
 }

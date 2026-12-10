@@ -118,16 +118,6 @@ public partial class MainWorld
         return true;
     }
 
-    private int FindBackpackSlotOf(SimItemArchetypeId archetype)
-    {
-        if (_heroBackpack == null || archetype == SimItemArchetypeId.None) return -1;
-        for (int i = 0; i < _heroBackpack.Capacity; i++)
-        {
-            if (_heroBackpack.IsSlotOccupied(i) && _heroBackpack.GetSlot(i).Archetype == archetype) return i;
-        }
-        return -1;
-    }
-
     private bool CheckHeroAtAltar(string action)
     {
         if (!_faithAltarPlaced)
@@ -173,8 +163,7 @@ public partial class MainWorld
     /// <summary>Simulation worker: takes one item of the requested kind from the backpack. False when there is none.</summary>
     private bool TryTakeFromHeroBackpack(SimItemArchetypeId archetype)
     {
-        int slot = FindBackpackSlotOf(archetype);
-        return slot >= 0 && _heroBackpack!.TryExtractItem(slot, out _);
+        return _heroBackpack != null && _heroBackpack.TryExtractFirstOf(archetype, out _);
     }
 
     /// <summary>
