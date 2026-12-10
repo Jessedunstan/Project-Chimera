@@ -146,6 +146,16 @@ public sealed class VoxelChunk : IVoxelVolume
                     int index = GetIndex(x, y, z);
 
                     StratumSample sample = stratigraphy.SampleVoxel(worldX, worldY, worldZ);
+                    // Sea and lake water above the surface up to sea level has the Air layer and the LiquidWater
+                    // material, so test it before the Air test. The far terrain draws the same water.
+                    if (sample.EffectiveMaterial == MaterialId.LiquidWater)
+                    {
+                        _voxels[index] = Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: Voxel.StandardRoomTemperatureK, bioluminescence: 0, fluidDepth: 7);
+                        _nonAirCount++;
+                        _fluidCount++;
+                        continue;
+                    }
+
                     if (sample.LayerType == StratigraphicLayerType.Air || sample.EffectiveMaterial == MaterialId.None)
                     {
                         _voxels[index] = Voxel.Air;
@@ -170,14 +180,6 @@ public sealed class VoxelChunk : IVoxelVolume
                             {
                                 bioluminescence = 40;
                             }
-                        }
-
-                        if (sample.EffectiveMaterial == MaterialId.LiquidWater)
-                        {
-                            _voxels[index] = Voxel.CreateFluid(MaterialId.LiquidWater);
-                            _nonAirCount++;
-                            _fluidCount++;
-                            continue;
                         }
 
                         VoxelSliderVector sliders = default;

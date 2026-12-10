@@ -68,4 +68,27 @@ public sealed class StructureLoadOrderTests
 
         Assert.True(mesh.QuadCount > 0, "A chunk with leaves must have faces; the teleport watch counts it as missing until it has a mesh node.");
     }
+
+    [Fact]
+    public void AStructureVoxelUnderTheSea_IsTheSame_WhenItsChunkLoadsBeforeOrAfterTheStructure()
+    {
+        // TEST SEED shore column (-1001, 846): the surface is 52 and generated sea water fills 53 to 56.
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strata = new GeologicalStratigraphyGenerator(seed);
+        var cavern = new DfCavernStratigraphyGenerator(worldSeed: seed);
+        var coord = new ChunkCoord(-1001 >> 4, 54 >> 4, 846 >> 4);
+
+        var loadedFirst = new VoxelWorld();
+        loadedFirst.GenerateSingleChunk(strata, cavern, coord, null, null, -256, -256);
+        Assert.True(loadedFirst.GetVoxel(-1001, 54, 846).IsFluid);
+        Assert.True(loadedFirst.PlaceVoxel(-1001, 54, 846, MaterialId.WoodOak));
+
+        var structureFirst = new VoxelWorld();
+        Assert.True(structureFirst.PlaceVoxel(-1001, 54, 846, MaterialId.WoodOak));
+        structureFirst.GenerateSingleChunk(strata, cavern, coord, null, null, -256, -256);
+
+        Assert.Equal(MaterialId.WoodOak, loadedFirst.GetVoxel(-1001, 54, 846).Material);
+        Assert.Equal(MaterialId.WoodOak, structureFirst.GetVoxel(-1001, 54, 846).Material);
+        Assert.True(structureFirst.GetVoxel(-1001, 55, 846).IsFluid);
+    }
 }
