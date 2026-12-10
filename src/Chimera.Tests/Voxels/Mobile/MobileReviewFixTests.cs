@@ -157,3 +157,34 @@ public class MobileReviewFixTests
         }
     }
 }
+
+public class MobileRiderJumpTests
+{
+    [Fact]
+    public void Rider_JumpingOnAMovingDeck_LandsOnItsCell()
+    {
+        var p = new MobileVoxelPlatform(16, 2, 16, MobilePlatformSettings.Default);
+        p.Fill(0, 0, 0, 15, 0, 15, Voxel.CreateArchitectural(MaterialId.WoodOak));
+        var start = new Vector3(0f, 50f, 0f);
+        p.MoveKinematic(start, Quaternion.Identity);
+        p.MoveKinematic(start, Quaternion.Identity);
+        var body = new Chimera.Core.Physics.KinematicBodyState(p.LocalToWorld(new Vector3(8.5f, 1.01f, 8.5f)), new Vector3(0.3f, 0.9f, 0.3f));
+        bool carried = false;
+        var idle = Chimera.Core.Physics.KinematicInput.Idle;
+        for (int i = 0; i < 10; i++) { p.MoveKinematic(p.Position, Quaternion.Identity); MobilePlatformRider.Step(p, ref body, in idle, 9.81f, ref carried); }
+        Assert.True(carried);
+
+        var jump = new Chimera.Core.Physics.KinematicInput(Vector2.Zero, jump: true);
+        bool wasAirborne = false;
+        for (int t = 0; t < 120; t++)
+        {
+            p.MoveKinematic(p.Position + new Vector3(4.3f / 60f, 0f, 0f), Quaternion.Identity); // 4.3 m/s
+            MobilePlatformContact c = MobilePlatformRider.Step(p, ref body, t == 0 ? jump : idle, 9.81f, ref carried);
+            wasAirborne |= !c.OnDeck;
+        }
+        Assert.True(wasAirborne, "the rider never left the deck");
+        Vector3 local = p.WorldToLocal(body.Position);
+        Assert.True(MathF.Abs(local.X - 8.5f) < 0.05f, $"landed at local x {local.X}, jumped from 8.5");
+        Assert.True(body.IsGrounded);
+    }
+}

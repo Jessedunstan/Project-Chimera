@@ -63,9 +63,22 @@ public static class MobilePlatformRider
     public static MobilePlatformContact Step(
         MobileVoxelPlatform platform, ref KinematicBodyState body, in KinematicInput worldInput, float gravityMs2)
     {
+        bool carried = body.IsGrounded;
+        return Step(platform, ref body, in worldInput, gravityMs2, ref carried);
+    }
+
+    /// <summary>
+    /// As <see cref="Step(MobileVoxelPlatform, ref KinematicBodyState, in KinematicInput, float)"/>, with a
+    /// "carried by this platform" flag. The step sets the flag on deck contact. While it is set, an airborne rider
+    /// (a jump on the deck) keeps the platform frame and lands where it jumped. The caller clears the flag when the
+    /// rider touches other ground.
+    /// </summary>
+    public static MobilePlatformContact Step(
+        MobileVoxelPlatform platform, ref KinematicBodyState body, in KinematicInput worldInput, float gravityMs2, ref bool carried)
+    {
         ArgumentNullException.ThrowIfNull(platform);
 
-        bool wasOnDeck = body.IsGrounded;
+        bool wasOnDeck = carried || body.IsGrounded;
         Vector3 worldFeet = body.Position;
         Vector3 pointVelocity = platform.PointVelocity(worldFeet);
 
@@ -103,6 +116,7 @@ public static class MobilePlatformRider
         body.Flags = local.Flags;
 
         bool onDeck = local.IsGrounded;
+        if (onDeck) carried = true;
         bool blocked = local.HitWallX || local.HitWallZ || local.HitCeiling;
         Vector3 normalLocal = Vector3.Zero;
         if (onDeck) normalLocal = Vector3.UnitY;
