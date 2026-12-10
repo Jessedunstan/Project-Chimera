@@ -187,6 +187,23 @@ public sealed class SimItemContainer
     }
 
     /// <summary>
+    /// Makes this container an exact copy of <paramref name="source"/> (slots, count, mass, name, weight limit).
+    /// Both must have the same capacity. Allocates 0 bytes.
+    /// </summary>
+    public void CopyFrom(SimItemContainer source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.Capacity != Capacity)
+            throw new ArgumentException($"Capacity {source.Capacity} differs from {Capacity}: make the copy with the same capacity.", nameof(source));
+        Array.Copy(source._slots, _slots, Capacity);
+        Array.Copy(source._slotOccupied, _slotOccupied, Capacity);
+        _itemCount = source._itemCount;
+        _totalMassKg = source._totalMassKg;
+        Name = source.Name;
+        MaxWeightCapacityKg = source.MaxWeightCapacityKg;
+    }
+
+    /// <summary>
     /// Copies all active items into a destination buffer with 0 heap allocations.
     /// </summary>
     public void CopyActiveItemsTo(Span<SimItemInstanceRecord> destination, out int count)
