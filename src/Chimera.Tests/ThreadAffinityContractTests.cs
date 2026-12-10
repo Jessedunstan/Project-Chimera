@@ -55,7 +55,7 @@ public class ThreadAffinityContractTests
     private static readonly string[] MainThreadFields =
     {
         "_hudLabel", "_hudCanvas", "_cameraController", "_designationOverlay.", "_designationOverlay?.", "_heroArm",
-        "_beaconManager", "_placementAudioPlayer", "_heroBackpack", "_alertBanner", "GetViewport(", "GetTree(", "AddChild(",
+        "_beaconManager", "_placementAudioPlayer", "_heroBackpack", "_alertBanner", "_colonistCarryPresenter", "GetViewport(", "GetTree(", "AddChild(",
     };
 
     [Theory]
@@ -66,6 +66,7 @@ public class ThreadAffinityContractTests
     [InlineData("private void ShowColonistHaulMessage(")]
     [InlineData("private void ServiceHaulHarvestProofOnWorker(")]
     [InlineData("private bool TryFindHaulProofCell(")]
+    [InlineData("private void PublishColonistCarryState(")]
     public void WorkerEntryMethods_TouchNoNodeFields(string signature)
     {
         // These methods run on the simulation worker. The chat line goes through AddLogMessage (thread guard above).
@@ -166,6 +167,14 @@ public class ThreadAffinityContractTests
         string flora = ReadGodotScript("World", "MainWorld.HeroFlora.cs");
         Assert.DoesNotContain("Dropped on ground", flora);
         Assert.Contains("IsReturn: true", flora);
+    }
+
+    [Fact]
+    public void ColonistCarriedBlock_IsPublishedByTheWorker_AndDrawnByTheMainThread()
+    {
+        string world = ReadMainWorld();
+        Assert.Contains("PublishColonistCarryState();", MethodBody(world, "private void StepColonistMicroTick("));
+        Assert.Contains("UpdateColonistCarryPresenter();", MethodBody(world, "private void UpdateBuildingMode("));
     }
 
     private static int CountOccurrences(string text, string value)

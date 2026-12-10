@@ -80,6 +80,36 @@ public partial class MainWorld
         }
     }
 
+    // Simulation worker -> main thread: the block that the colonist carries (double buffer, one entry).
+    private readonly BuilderCarryRenderState[][] _colonistCarryBuffers = { new BuilderCarryRenderState[1], new BuilderCarryRenderState[1] };
+    private volatile int _colonistCarryFrontIndex;
+    private Chimera.Presentation.Godot.Voxel.BuilderCrewPresenter? _colonistCarryPresenter; // main thread only
+
+    /// <summary>Simulation worker: publishes the carried material, units and the colonist position and heading.</summary>
+    private void PublishColonistCarryState()
+    {
+        var driver = _colonistJobDriver;
+        int back = _colonistCarryFrontIndex ^ 1;
+        _colonistCarryBuffers[back][0] = new BuilderCarryRenderState(
+            0UL, _creatureAgents[4].Position, _creatureAgents[4].HeadingRadians, driver.CarriedMaterial,
+            driver.CarriedMaterial == Chimera.Core.Macro.Materials.MaterialId.None ? 0 : driver.CarriedUnits, BuilderActivity.HaulingToSite);
+        _colonistCarryFrontIndex = back;
+    }
+
+    /// <summary>
+    /// Main thread, each frame: draws the carried load in the colonist's hands with the builder crew carry presenter
+    /// (procedural voxel prism of the material colour, the same path as the builders' blocks).
+    /// </summary>
+    private void UpdateColonistCarryPresenter()
+    {
+        if (_colonistCarryPresenter == null)
+        {
+            _colonistCarryPresenter = new Chimera.Presentation.Godot.Voxel.BuilderCrewPresenter { Name = "ColonistCarryPresenter" };
+            AddChild(_colonistCarryPresenter);
+        }
+        _colonistCarryPresenter.UpdateFromStates(_colonistCarryBuffers[_colonistCarryFrontIndex], 1);
+    }
+
     private void ShowColonistHaulMessage(string text)
     {
         _lastMiningFeedback = text;

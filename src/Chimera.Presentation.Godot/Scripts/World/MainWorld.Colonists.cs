@@ -436,6 +436,7 @@ public partial class MainWorld
         }
         _creatureAgents[4].LegSwingAngleRad = legSwing;
         _creatureAgents[4].ArmSwingAngleRad = armSwing;
+        PublishColonistCarryState();
 
         // 4. Tactical Combat Reaction & Armor Deflection against Cavern Troglodytes (Phase 9 Shift 11)
         if (_cavernTroglodytes != null && _cavernTroglodytes.Count > 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
