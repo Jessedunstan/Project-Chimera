@@ -111,6 +111,7 @@ public partial class MainWorld
             CompanionActivity.Resting => "Let me sleep. We talk tomorrow.",
             CompanionActivity.WalkingToRest => "I am tired. I go to my bed.",
             CompanionActivity.WalkingToMeal => "I am hungry. I go to eat.",
+            CompanionActivity.WalkingToWork => "I go back to work.",
             CompanionActivity.Idle when s.Oath == CompanionOathState.OathBroken => "I swore once. You broke that, not me.",
             CompanionActivity.Idle => "I do not work for you. Not yet.",
             _ => s.Opinion >= s.PledgeThreshold ? "Good to see you. The work goes well." : "I work. That is all."
@@ -327,6 +328,7 @@ public partial class MainWorld
         CompanionActivity.WalkingToRest => "to bed",
         CompanionActivity.Resting => "sleeps",
         CompanionActivity.WalkingToMeal => "to eat",
+        CompanionActivity.WalkingToWork => "to work",
         CompanionActivity.Hungry => "starving",
         _ => ""
     };
@@ -339,6 +341,7 @@ public partial class MainWorld
             CompanionActivity.WalkingToRest => "walks to rest",
             CompanionActivity.Resting => "sleeps",
             CompanionActivity.WalkingToMeal => "walks to eat",
+            CompanionActivity.WalkingToWork => "walks back to work",
             CompanionActivity.Hungry => "starving, no work",
             _ => "does no work for you"
         };

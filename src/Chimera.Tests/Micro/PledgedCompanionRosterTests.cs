@@ -751,4 +751,35 @@ public class PledgedCompanionRosterTests
         Assert.True(roster.TryGetOffWorkPose(0, out var pose, out _, out _));
         Assert.True(Vector3.Distance(pose, crew) > 1f);
     }
+
+    [Fact]
+    public void BackToWork_TheCompanionWalksToItsBuilder_AndTheBuilderStartsOnlyOnArrival()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(14.5f, FloorY + 1, 0.5f), hut);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var builder = new Vector3(1.5f, FloorY + 1, 0.5f);
+        roster.SetWorkPosition(0, builder);
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 15);
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(0));
+
+        roster.GetNeeds(0).RestEnergy = 1f;
+        var last = roster.GetPosition(0);
+        float maxStep = 0f;
+        bool workedBeforeArrival = false;
+        StepSecondsInWorld(roster, places, world, t, 20, tick =>
+        {
+            roster.SetWorkPosition(0, builder);
+            var p = roster.GetPosition(0);
+            maxStep = MathF.Max(maxStep, Vector3.Distance(p, last));
+            last = p;
+            if (roster.IsBuilderWorking(0) && Vector3.Distance(p, builder) > 1f) workedBeforeArrival = true;
+        });
+        Assert.Equal(CompanionActivity.Working, roster.GetActivity(0));
+        Assert.True(maxStep <= 1.05f, $"the companion jumped {maxStep:F1} m in one tick"); // at most the arrival radius (1 voxel)
+        Assert.False(workedBeforeArrival);
+    }
 }

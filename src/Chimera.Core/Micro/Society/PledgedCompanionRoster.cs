@@ -35,7 +35,9 @@ public enum CompanionActivity : byte
     Resting = 3,
     WalkingToMeal = 4,
     /// <summary>The food need is at 0 and the stockpile has no food: the companion stops work until food comes.</summary>
-    Hungry = 5
+    Hungry = 5,
+    /// <summary>Back to work: the companion walks to its crew builder; the builder starts work when it arrives.</summary>
+    WalkingToWork = 6
 }
 
 /// <summary>Real game events that change the opinion of a companion about the Hero.</summary>
@@ -442,10 +444,18 @@ public sealed class PledgedCompanionRoster
         if (c.CrewCarrying || c.Activity is CompanionActivity.Working or CompanionActivity.Idle) c.Position = crewPosition;
     }
 
-    public void SetWorkPosition(int i, Vector3 position)
+    /// <summary>The position of companion <paramref name="i"/>'s crew builder, with no carried units.</summary>
+    public void SetWorkPosition(int i, Vector3 position) => SyncCrewBuilder(i, position, 0);
+
+    /// <summary>
+    /// An off-work companion goes back to work: it walks to its crew builder first, so the drawn rig does not jump to
+    /// the builder when the gate turns the builder on.
+    /// </summary>
+    private static void ReturnToWork(Companion c)
     {
-        var c = _companions[i];
-        if (c.Activity is CompanionActivity.Working or CompanionActivity.Idle) c.Position = position;
+        c.TargetPlace = -1;
+        c.Target = c.CrewPosition;
+        c.Activity = Vector3.Distance(c.Position, c.CrewPosition) <= ArrivalRadius ? CompanionActivity.Working : CompanionActivity.WalkingToWork;
     }
 
     // --- Opinion events and the oath ---
@@ -630,7 +640,7 @@ public sealed class PledgedCompanionRoster
                 if (world != null) AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity);
                 continue;
             }
-            if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal)) continue;
+            if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal or CompanionActivity.WalkingToWork)) continue;
             Vector3 toTarget = c.Target - c.Position;
             float distance = toTarget.Length();
             if (distance <= ArrivalRadius)
@@ -734,7 +744,7 @@ public sealed class PledgedCompanionRoster
                 c.Activity = CompanionActivity.Working;
                 break;
             case CompanionActivity.Resting:
-                if (c.Needs.RestEnergy >= 1.0f) c.Activity = CompanionActivity.Working; // full rest
+                if (c.Needs.RestEnergy >= 1.0f) ReturnToWork(c); // full rest
                 break;
             case CompanionActivity.Hungry:
             case CompanionActivity.Working:
@@ -756,7 +766,7 @@ public sealed class PledgedCompanionRoster
                 }
                 else if (c.Activity == CompanionActivity.Hungry)
                 {
-                    c.Activity = CompanionActivity.Working;
+                    ReturnToWork(c);
                 }
                 break;
         }
@@ -769,6 +779,11 @@ public sealed class PledgedCompanionRoster
         c.LegSwing = 0f;
         c.ArmSwing = 0f;
         if (world == null) c.Position = c.Target;
+        if (c.Activity == CompanionActivity.WalkingToWork)
+        {
+            c.Activity = CompanionActivity.Working;
+            return;
+        }
         if (c.TargetPlace >= 0 && world != null && !places.IsUsable(world, c.TargetPlace))
         {
             // The place is gone (mined away or filled): it is no longer this companion's place.
@@ -796,15 +811,16 @@ public sealed class PledgedCompanionRoster
             return;
         }
 
-        c.Activity = CompanionActivity.Working;
+        bool atTable = c.TargetPlace >= 0;
+        ReturnToWork(c);
         if (pantry != null)
         {
             if (_foodSurplus <= 0 || pantry.Withdraw(FoodMaterial, 1) < 1) return; // construction needs the rest, or it is gone
             _foodSurplus--;
         }
         c.Needs.IngestFood(1.0f - c.Needs.FoodSaturation); // a meal fills the food need
-        c.LastMealThought = c.TargetPlace >= 0 ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
-        if (c.TargetPlace < 0) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
+        c.LastMealThought = atTable ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
+        if (!atTable) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
     }
 
     private static void AddMoodThought(Companion c, StagedThoughtDefId staged, long tick)
