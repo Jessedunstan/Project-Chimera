@@ -425,11 +425,12 @@ public partial class MainWorld
             _flumeEngineState.ReservoirHeadMeters,
             _flumeEngineState.DischargeCoefficient);
 
-        int damX = (int)_shelterCenterPos.X - 5;
-        int surfaceY = (int)_shelterCenterPos.Y;
-        int damZ = (int)_shelterCenterPos.Z + 4;
-        int farmX = (int)_shelterCenterPos.X - 8;
-        int farmZ = (int)_shelterCenterPos.Z + 4;
+        var waterworks = ShelterWaterworks; // one copy of the layout: VoxelShelterBuilder.ComputeWaterworksLayout
+        int damX = waterworks.DamX;
+        int surfaceY = waterworks.SurfaceY;
+        int damZ = waterworks.DamZ;
+        int farmX = waterworks.FarmX;
+        int farmZ = waterworks.FarmZ;
 
         TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, 1.0f / 60.0f);
         TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);

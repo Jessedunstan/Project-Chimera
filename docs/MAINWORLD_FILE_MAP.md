@@ -131,6 +131,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Proofs.Systems.cs` | Drainage, colonist thought, lizard, framing, mechanisms, spore light, runesmithing, minecart switch, cable hoist, gear assembly, steam vent, acoustics |
 | `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |
 | `MainWorld.Proofs.World.cs` | Weather, clouds, sim bots, landscape, detonate, tornado, slurry, cavern reverb, geyser, talus avalanche, dual contour, magic sliders, history tour, micro voxels, atmosphere, horizon, fog of war |
+| `MainWorld.SelfTest.cs` | In-game self-test `--self-test`: runtime checks on live objects (ground, ticks, chunk meshes, shelter voxels, colonist, chat commands, pause), exit code 0 or 1 |
 
 ## How the split was checked
 

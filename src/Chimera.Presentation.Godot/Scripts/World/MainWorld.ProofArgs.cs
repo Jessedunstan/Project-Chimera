@@ -16,7 +16,7 @@ public partial class MainWorld
     {
         foreach (string arg in args)
         {
-            if (arg.StartsWith("--capture-", StringComparison.Ordinal)) return true;
+            if (arg.StartsWith("--capture-", StringComparison.Ordinal) || arg == "--self-test") return true;
         }
         return false;
     }
@@ -532,6 +532,13 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Continuous Magic Sliders & Spellcrafting proof capture active!");
                 break;
             }
+            if (arg == "--self-test")
+            {
+                _autoSelfTest = true;
+                _ttsAudioEnabled = false;
+                GD.Print("[SelfTest] In-game self-test active: runtime checks on live objects, then quit with exit code 0 (all pass) or 1.");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments
@@ -593,7 +600,7 @@ public partial class MainWorld
         }
     }
 
-    private void SafeQuitAutomatedCapture(string message)
+    private void SafeQuitAutomatedCapture(string message, int exitCode = 0)
     {
         GD.Print(message);
         try
@@ -612,7 +619,7 @@ public partial class MainWorld
         catch
         {
         }
-        GetTree().Quit(0);
+        GetTree().Quit(exitCode);
     }
 
     private static string ResolveProofOutputDirectory(string folderName)

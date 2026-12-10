@@ -550,6 +550,9 @@ public partial class MinecraftCommandChat : Control
         _historyLabel.Text = "";
     }
 
+    /// <summary>The number of log lines added on the main thread since start (the in-game self-test reads it).</summary>
+    public int LogMessageCount { get; private set; }
+
     public void AddLogMessage(string bbcodeMessage)
     {
         if (System.Environment.CurrentManagedThreadId != _mainThreadId)
@@ -560,6 +563,7 @@ public partial class MinecraftCommandChat : Control
             return;
         }
 
+        LogMessageCount++;
         _history.Add(bbcodeMessage);
         if (_history.Count > MaxHistoryLines)
         {
