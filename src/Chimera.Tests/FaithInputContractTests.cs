@@ -33,4 +33,15 @@ public class FaithInputContractTests
         string stopBranch = step[step.LastIndexOf("Interlocked.Exchange(ref _heroPrayerTicksLeft, 0)", stop, System.StringComparison.Ordinal)..stop];
         Assert.Contains("heroTicks = 0;", stopBranch);
     }
+
+    [Fact]
+    public void Sacrifice_MainThreadOnlySendsTheRequest_TheWorkerTakesTheItem()
+    {
+        string faith = WorldScript("MainWorld.Faith.cs");
+        string trigger = Method(faith, "private void TriggerFaithSacrifice()");
+        Assert.DoesNotContain("_heroBackpack", trigger);
+        Assert.DoesNotContain("TryExtractItem", trigger);
+        Assert.Contains("_pendingFaithSacrifices.Enqueue", trigger);
+        Assert.Contains("TryTakeFromHeroBackpack(offering.Item)", Method(faith, "private void StepFaith()"));
+    }
 }

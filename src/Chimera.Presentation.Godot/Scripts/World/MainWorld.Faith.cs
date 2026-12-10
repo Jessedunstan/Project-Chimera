@@ -39,7 +39,7 @@ public partial class MainWorld
     private int _colonistPrayerTicksLeft; // simulation worker
     private int _heroPrayerTicksLeft;     // main thread sets it (Interlocked), the simulation worker counts it down
 
-    private readonly record struct FaithSacrificeRequest(SimItemArchetypeId Item, float ValueCoins, float MassKg);
+    private readonly record struct FaithSacrificeRequest(SimItemArchetypeId Item); // the worker takes the item from the backpack
     // Main thread -> simulation worker
     private readonly System.Collections.Concurrent.ConcurrentQueue<FaithSacrificeRequest> _pendingFaithSacrifices = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<FaithBlessingKind> _pendingFaithBlessings = new();
@@ -150,22 +150,23 @@ public partial class MainWorld
         _lastMiningFeedback = $"[FAITH] Praying to the {_heroFaith.Meme} faith for {_faithSettings.PrayerSessionSeconds:F0} s.";
     }
 
-    /// <summary>Main thread: the Hero offers one backpack item of the held kind. Its value and mass give power.</summary>
+    /// <summary>
+    /// Main thread: the Hero offers one backpack item of the held kind. Its value and mass give power. The simulation
+    /// worker takes the item from the backpack (it also puts mined drops in), so this only sends the request.
+    /// </summary>
     private void TriggerFaithSacrifice()
     {
         if (!CheckHeroAtAltar("Sacrifice")) return;
-        var held = GetActiveHeldSimItemArchetype();
-        int slot = FindBackpackSlotOf(held);
-        if (slot < 0 || !_heroBackpack!.TryExtractItem(slot, out _))
-        {
-            _commandChat?.AddLogMessage($"[color=#ffcc80]🔥 Sacrifice:[/color] Your backpack holds no {held}. Hold an item that is in your backpack.");
-            return;
-        }
         _cameraController?.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.25f);
-        DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out float value, out float massKg, out _);
-        _pendingFaithSacrifices.Enqueue(new FaithSacrificeRequest(held, value, massKg));
-        _commandChat?.AddLogMessage($"[color=#ffab40]🔥 You lay {held} on the altar[/color] ({value:F0}☼, {massKg:F1} kg). The item is gone from your backpack.");
+        _pendingFaithSacrifices.Enqueue(new FaithSacrificeRequest(GetActiveHeldSimItemArchetype()));
+    }
+
+    /// <summary>Simulation worker: takes one item of the requested kind from the backpack. False when there is none.</summary>
+    private bool TryTakeFromHeroBackpack(SimItemArchetypeId archetype)
+    {
+        int slot = FindBackpackSlotOf(archetype);
+        return slot >= 0 && _heroBackpack!.TryExtractItem(slot, out _);
     }
 
     /// <summary>
@@ -223,12 +224,18 @@ public partial class MainWorld
 
         while (_pendingFaithSacrifices.TryDequeue(out var offering))
         {
+            if (!TryTakeFromHeroBackpack(offering.Item))
+            {
+                _commandChat?.AddLogMessage($"[color=#ffcc80]🔥 Sacrifice:[/color] Your backpack holds no {offering.Item}. Hold an item that is in your backpack.");
+                continue;
+            }
+            DwarvenTradeDepotStation.ResolveCommodityFromArchetype(offering.Item, out float value, out float massKg, out _);
             ref var reservoir = ref _faithReservoirs[(int)_heroFaith.Meme];
             double before = reservoir.Power;
-            double gain = FaithPowerEngine.OfferSacrifice(ref reservoir, in _faithSettings, offering.ValueCoins, offering.MassKg);
-            string line = $"Faith: sacrifice of {offering.Item} ({offering.ValueCoins:F0} coins, {offering.MassKg:F1} kg) adds {gain:F1} power. {reservoir.Meme} power {before:F1} -> {reservoir.Power:F1}.";
+            double gain = FaithPowerEngine.OfferSacrifice(ref reservoir, in _faithSettings, value, massKg);
+            string line = $"Faith: sacrifice of {offering.Item} ({value:F0} coins, {massKg:F1} kg) adds {gain:F1} power. {reservoir.Meme} power {before:F1} -> {reservoir.Power:F1}.";
             GD.Print($"[MainWorld] {line}");
-            _commandChat?.AddLogMessage($"[color=#ffab40]🔥 The altar takes the offering.[/color] +{gain:F1} power ({reservoir.Meme}: {reservoir.Power:F1}).");
+            _commandChat?.AddLogMessage($"[color=#ffab40]🔥 You lay {offering.Item} on the altar[/color] ({value:F0}☼, {massKg:F1} kg). It is gone from your backpack. +{gain:F1} power ({reservoir.Meme}: {reservoir.Power:F1}).");
         }
 
         while (_pendingFaithBlessings.TryDequeue(out var kind))
