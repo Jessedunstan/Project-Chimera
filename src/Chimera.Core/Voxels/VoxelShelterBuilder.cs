@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Voxels;
@@ -17,6 +18,54 @@ public static class VoxelShelterBuilder
 
     /// <summary>The Z row (from the origin) of the inside doorway between the main room and the brewery wing: the row inside the south wall.</summary>
     public const int InsideDoorwayRow = ShelterLength - 2;
+
+    /// <summary>The default shelter site: this many cells to +X and to +Z of the start column.</summary>
+    public const int ShelterOffsetFromStart = 6;
+
+    /// <summary>The bound of the shelter site search, in cells from the default site (a bound on the search, like a buffer capacity).</summary>
+    public const int ShelterSiteSearchRadius = 24;
+
+    /// <summary>The step between two candidate shelter sites, in cells.</summary>
+    public const int ShelterSiteSearchStep = 4;
+
+    /// <summary>
+    /// Chooses the shelter origin for the start column (<paramref name="startX"/>, <paramref name="startZ"/>): the default site,
+    /// or, if its main door stays closed, the nearest site on square rings around it whose main door opens. Each candidate is
+    /// built in a scratch world of the generated terrain, so the choice uses the real door rule (<see cref="DigDoorApproach"/>).
+    /// The search does not go north (-Z) of the default site: every shelter structure is at most 5 cells north of the origin,
+    /// so the start column stays outside the shelter. If no site opens, returns the default site.
+    /// </summary>
+    public static (int X, int Y, int Z) ChooseShelterOrigin(GeologicalStratigraphyGenerator stratigraphy, int startX, int startZ)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        int baseX = startX + ShelterOffsetFromStart;
+        int baseZ = startZ + ShelterOffsetFromStart;
+        for (int r = 0; r <= ShelterSiteSearchRadius; r += ShelterSiteSearchStep)
+        {
+            for (int dz = 0; dz <= r; dz += ShelterSiteSearchStep)
+            {
+                for (int dx = -r; dx <= r; dx += ShelterSiteSearchStep)
+                {
+                    if (Math.Max(Math.Abs(dx), dz) != r) continue; // ring cells only
+                    int x = baseX + dx, z = baseZ + dz;
+                    int y = stratigraphy.GetSurfaceElevation(x, z);
+                    if (MainDoorOpensOnTerrain(stratigraphy, x, y, z)) return (x, y, z);
+                }
+            }
+        }
+        return (baseX, stratigraphy.GetSurfaceElevation(baseX, baseZ), baseZ);
+    }
+
+    /// <summary>Builds the shelter in a scratch world of the terrain around it and returns whether the main door opens.</summary>
+    private static bool MainDoorOpensOnTerrain(GeologicalStratigraphyGenerator stratigraphy, int originX, int originY, int originZ)
+    {
+        var scratch = new VoxelWorld();
+        // The shelter structures (x - 12 .. x + 9, z - 6 ..) and the main door approach (up to DoorApproachMaxCells south, rising one cell each).
+        var min = VoxelWorld.WorldToChunk(originX - 12, originY - 2, originZ - 6, out _, out _, out _);
+        var max = VoxelWorld.WorldToChunk(originX + 9, originY + DoorApproachMaxCells + 3, originZ + ShelterLength + DoorApproachMaxCells + 1, out _, out _, out _);
+        scratch.GenerateRegion(stratigraphy, min, max);
+        return ConstructShelter(scratch, originX, originY, originZ).Main.Open;
+    }
 
     /// <summary>
     /// Auto-grounds an architectural floor/pier column straight down to natural solid terrain (up to maxDepth meters)

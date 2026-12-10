@@ -111,9 +111,8 @@ public partial class MainWorld
         _miniMapHud?.ConfigureColonyExploration(_colonyExploration);
 
         // 2. Construct Physical Voxel Shelter & Generate Baseline Terrain Chunks centered around (spawnChunkX, spawnChunkZ)
-        int shelterX = playerBaseX + 6;
-        int shelterZ = playerBaseZ + 6;
-        int shelterY = _stratigraphy.GetSurfaceElevation(shelterX, shelterZ);
+        // The site next to the start position, or the nearest site where the main door opens (VoxelShelterBuilder.ChooseShelterOrigin).
+        var (shelterX, shelterY, shelterZ) = VoxelShelterBuilder.ChooseShelterOrigin(_stratigraphy, playerBaseX, playerBaseZ);
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         RefreshDynamicScenarioAnchorsAndBeacons();
 

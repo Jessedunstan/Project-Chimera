@@ -26,9 +26,9 @@ public sealed class ShelterDoorWalkableTests
         var strat = new GeologicalStratigraphyGenerator(seed);
         var caverns = new DfCavernStratigraphyGenerator(worldSeed: seed);
         var macro = new MacroGeometryVolumeGenerator(seed);
-        int ox = seedText == TestSeed ? 455 : (int)(seed % 2000) - 1000;
-        int oz = seedText == TestSeed ? -343 : (int)((seed >> 16) % 2000) - 1000;
-        int oy = strat.GetSurfaceElevation(ox, oz);
+        // The real start flow (MainWorld.Startup.cs): the start position, then the shelter site chosen near it.
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+        var (ox, oy, oz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
 
         var world = new VoxelWorld();
         for (int cx = (ox >> 4) - 2; cx <= (ox >> 4) + 2; cx++)
@@ -52,12 +52,7 @@ public sealed class ShelterDoorWalkableTests
             _output.WriteLine($"seed {seedText} at ({ox}, {oy}, {oz}): main {doors.Main.Open} ({doors.Main.Reason}, {doors.Main.DugCells.Count} cells dug), " +
                               $"brewery {doors.Brewery.Open} ({doors.Brewery.Reason}, {doors.Brewery.DugCells.Count} cells dug)");
 
-            if (!doors.Main.Open && seedText != TestSeed && doors.Main.Reason.StartsWith("water at the doorstep", StringComparison.Ordinal))
-            {
-                // The builder may not cut into water: the shelter of this seed has a lake at its door (reported, not hidden).
-                _output.WriteLine($"seed {seedText}: main door opens onto water, no dig: {doors.Main.Reason}");
-                continue;
-            }
+            // The shelter site is chosen so that the main door opens (RainWorldRefuge: the default site's cut was longer than 12 cells).
             Assert.True(doors.Main.Open, $"seed {seedText}: the main door stays closed: {doors.Main.Reason}");
             var outside = doors.Main.OutsideFoot;
             Assert.True(VoxelPathfinder.IsValidStandPosition(world, outside.X, outside.Y, outside.Z),
