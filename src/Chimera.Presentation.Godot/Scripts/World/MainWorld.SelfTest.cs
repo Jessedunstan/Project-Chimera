@@ -1,6 +1,11 @@
-using Godot;
+﻿using Godot;
 using Chimera.Core.Macro.Materials;
+using System;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Macro.History;
+using Chimera.Core.Physics.Traversal;
 using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.Mobile;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -156,10 +161,200 @@ public partial class MainWorld
                 uint resumedTicks = _currentSimMicroTick - _selfTestTickMark;
                 SelfTestReport("resume_restarts_ticks", resumedTicks >= SelfTestMinTicksInWindow,
                     $"{resumedTicks} worker ticks in {SelfTestTickWindowMs} ms after resume (need {SelfTestMinTicksInWindow})");
-                FinishSelfTest();
+                RunLaneStateChecks();
+                _selfTestCommandIndex = 0;
+                _selfTestStep = 8;
+                return;
+            }
+            case 8:
+                // Lane command checks: one command, then a reply wait, then the check of the reply against live state.
+                _selfTestLogMark = _commandChat.LogMessageCount;
+                string? laneCommand = LaneCommandChecks[_selfTestCommandIndex].Command;
+                if (laneCommand != null) _commandChat.ExecuteDirectly(laneCommand); // null: only wait, then check
+                _selfTestStepStartMs = now;
+                _selfTestTickMark = _currentSimMicroTick;
+                _selfTestStep = 9;
+                return;
+            case 9:
+            {
+                var lane = LaneCommandChecks[_selfTestCommandIndex];
+                uint ticks = _currentSimMicroTick - _selfTestTickMark;
+                bool waited = ticks >= lane.WaitTicks || now - _selfTestStepStartMs > SelfTestLaneWaitLimitMs;
+                if (now - _selfTestStepStartMs < SelfTestReplyWaitMs || !waited) return;
+                int lines = _commandChat.LogMessageCount - _selfTestLogMark;
+                string reply = _commandChat.RecentLogText(lines);
+                RunGuarded(lane.Name, () => lane.Check(this, reply, ticks));
+                _selfTestCommandIndex++;
+                if (_selfTestCommandIndex < LaneCommandChecks.Length) _selfTestStep = 8;
+                else FinishSelfTest();
                 return;
             }
         }
+    }
+
+    private const ulong SelfTestLaneWaitLimitMs = 20000;  // wall-clock limit of one lane command wait on a loaded machine
+    private const float SelfTestGroveBoundM = 250.0f;     // elves must stay within this distance of the heart talan
+
+    private delegate (bool Pass, string Detail) LaneCheck(MainWorld w, string reply, uint ticks);
+
+    /// <summary>Lane checks that need a command: name, command, simulation ticks to wait, check. Hazard is last: it changes the weather.</summary>
+    private static readonly (string Name, string? Command, uint WaitTicks, LaneCheck Check)[] LaneCommandChecks =
+    {
+        ("companions_listed", "/companions", 0, (w, reply, _) =>
+        {
+            if (w._companionRoster == null) return (false, "no companion roster");
+            int named = 0;
+            for (int i = 0; i < w._companionRoster.Count; i++) if (reply.Contains(w._companionRoster.GetName(i), StringComparison.Ordinal)) named++;
+            return (w._companionRoster.Count == 7 && named == 7, $"roster {w._companionRoster.Count}, {named} of them named in the /companions reply");
+        }),
+        ("evolution_reported", "/evolution", 0, (w, reply, _) =>
+        {
+            int pops = w._evolutionPopulations.Length;
+            return (w._evolvedLineages != null && pops > 0 && reply.Length > 0,
+                $"lineages {(w._evolvedLineages == null ? "missing" : "present")}, {pops} populations, reply {reply.Length} chars");
+        }),
+        ("faith_prayer_refused_at_distance", "/pray", 0, (w, reply, _) =>
+        {
+            float d = w.HeroDistanceToAltar();
+            bool far = d > w._faithSettings.AltarReachMeters;
+            bool refused = reply.Contains("Go to the altar", StringComparison.Ordinal);
+            return (far && refused, $"hero {d:F1} m from the altar (reach {w._faithSettings.AltarReachMeters:F1} m), refusal {(refused ? "shown" : "NOT shown")}");
+        }),
+        ("grapple_throw_and_release", "/grapple", 30, (w, reply, ticks) =>
+        {
+            // /grapple throws the hook along the camera aim through the real path; the check then lets go of the rope.
+            GrapplePhase after;
+            lock (w._heroInputLock)
+            {
+                after = w._heroGrapple.Phase;
+                GrappleHookEngine.Release(ref w._heroGrapple);
+            }
+            return (w._selfTestGrappleBefore == GrapplePhase.Stowed && after != GrapplePhase.Stowed,
+                $"hook {w._selfTestGrappleBefore} before, {after} {ticks} simulation ticks after /grapple, then released");
+        }),
+        ("castle_off", "/castle", 0, (w, reply, _) =>
+            (w._castleEngine == null && w._castleStatus.Contains("off", StringComparison.Ordinal), $"engine {(w._castleEngine == null ? "none" : "RUNNING")}; status: {w._castleStatus}")),
+        ("crab_spawned_feet_on_ground", "/crab", 120, (w, reply, ticks) =>
+        {
+            GiantCrabPose pose = w._crabLatestPose;
+            int planted = 0, onTop = 0;
+            for (int i = 0; i < pose.LegCount; i++)
+            {
+                if ((pose.PlantedMask & (1 << i)) == 0) continue;
+                planted++;
+                System.Numerics.Vector3 f = pose.Feet[i];
+                var below = w._voxelWorld.GetVoxel((int)MathF.Floor(f.X), (int)MathF.Floor(f.Y - 0.25f), (int)MathF.Floor(f.Z));
+                var at = w._voxelWorld.GetVoxel((int)MathF.Floor(f.X), (int)MathF.Floor(f.Y + 0.25f), (int)MathF.Floor(f.Z));
+                if (below.IsSolid && !at.IsSolid) onTop++;
+            }
+            w._selfTestCrabCenter = pose.BodyCenter;
+            return (w._crabSpawnCount > w._selfTestCrabSpawnsBefore && pose.LegCount > 0 && planted > 0 && onTop == planted,
+                $"spawns {w._selfTestCrabSpawnsBefore} -> {w._crabSpawnCount}, {pose.LegCount} legs, {planted} planted, {onTop} of them on a solid voxel top, after {ticks} simulation ticks");
+        }),
+        ("crab_moves", null, 600, (w, reply, ticks) =>
+        {
+            float moved = System.Numerics.Vector3.Distance(w._crabLatestPose.BodyCenter, w._selfTestCrabCenter);
+            return (moved >= 1.0f, $"body moved {moved:F2} m in {ticks} simulation ticks (need 1 m; no command removes the crab, so it stays)");
+        }),
+        ("hazard_next_moves_phase", "/hazard next", 60, (w, reply, ticks) =>
+            (w._hazardCycle.CurrentPhase != w._selfTestHazardPhaseBefore,
+             $"phase {w._selfTestHazardPhaseBefore} -> {w._hazardCycle.CurrentPhase} after {ticks} simulation ticks (not restored: the cycle moves on by itself)")),
+    };
+
+    private RainHazardPhase _selfTestHazardPhaseBefore;
+    private GrapplePhase _selfTestGrappleBefore;
+    private int _selfTestCrabSpawnsBefore;
+    private System.Numerics.Vector3 _selfTestCrabCenter;
+
+    /// <summary>Runs one check; an exception is a FAIL with its message, so one lane cannot stop the others.</summary>
+    private void RunGuarded(string name, Func<(bool Pass, string Detail)> check)
+    {
+        try
+        {
+            var (pass, detail) = check();
+            SelfTestReport(name, pass, detail);
+        }
+        catch (Exception ex)
+        {
+            SelfTestReport(name, false, $"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Lane checks that read live state only, with no command.</summary>
+    private void RunLaneStateChecks()
+    {
+        _selfTestHazardPhaseBefore = _hazardCycle.CurrentPhase;
+        _selfTestGrappleBefore = _heroGrapple.Phase;
+        _selfTestCrabSpawnsBefore = _crabSpawnCount;
+
+        RunGuarded("companions_roster", () =>
+        {
+            int n = _companionRoster?.Count ?? 0;
+            return (n == 7, $"{n} companions in the roster (need 7; positions are not published, so no ground check)");
+        });
+
+        RunGuarded("history_ruins", () =>
+        {
+            int ruins = _historicalRuins?.Count ?? 0;
+            int span = _chronicleGenerator.SpanYears;
+            if (ruins == 0) return (false, $"chronicle {span} years, no ruin in the registry");
+            // The ruin nearest the Hero: its chunks are loaded, so its plan voxels must be in the voxel world.
+            Vector3 hero = _cameraController.HeroPosition;
+            int best = 0;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < ruins; i++)
+            {
+                var r = _historicalRuins![i];
+                float d = new Vector2((r.MinX + r.MaxX) / 2 - hero.X, (r.MinZ + r.MaxZ) / 2 - hero.Z).Length();
+                if (d < bestDist) { bestDist = d; best = i; }
+            }
+            var plan = _historicalRuins![best];
+            var first = plan.Voxels[0];
+            bool firstPresent = _voxelWorld.GetVoxel(first.X, first.Y, first.Z).Material == first.Material;
+            int voxels = CountRuinVoxelsInWorld(plan);
+            bool chunkLoaded = _voxelWorld.TryGetChunk(VoxelWorld.WorldToChunk(first.X, first.Y, first.Z, out _, out _, out _), out _);
+            return (span == ChronicleHistorySettings.Default.SpanYears && firstPresent,
+                $"chronicle {span} years (settings {ChronicleHistorySettings.Default.SpanYears}), {ruins} ruins in the registry (start-up log prints the same field), " +
+                $"nearest ruin {best} at {bestDist:F0} m: first plan voxel ({first.X}, {first.Y}, {first.Z}) {first.Material} present {firstPresent} (chunk loaded {chunkLoaded}), {voxels} of {plan.Voxels.Length} plan voxels in the world");
+        });
+
+        RunGuarded(_elfRenderCount > 0 ? "elves_in_grove" : "elves_settlement_planned", () =>
+        {
+            int count = _elfRenderCount;
+            if (count == 0)
+            {
+                float groveDistance = _elvenHeartTalanPos.DistanceTo(_shelterCenterPos);
+                return (_elvenSettlement != null, $"settlement {(_elvenSettlement == null ? "missing" : "planned")}, heart talan {groveDistance:F0} m from the shelter; " +
+                    $"no elf is projected out of range, so elf positions are NOT checked; HUD: {_elvenHudStatus}");
+            }
+            var elves = _elfRenderBuffers[_elfRenderFrontIndex];
+            int inSolid = 0, outside = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var p = elves[i].Position;
+                if (_voxelWorld.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y + 0.5f), (int)MathF.Floor(p.Z)).IsSolid) inSolid++;
+                if (new Vector3(p.X, p.Y, p.Z).DistanceTo(_elvenHeartTalanPos) > SelfTestGroveBoundM) outside++;
+            }
+            return (count > 0 && inSolid == 0 && outside == 0, $"{count} elves, {inSolid} inside a solid voxel, {outside} beyond {SelfTestGroveBoundM} m of the heart talan");
+        });
+
+        RunGuarded("combat_hero_healthy", () =>
+        {
+            var h = HeroHealthView();
+            return (!h.IsDead && h.BloodLoss < 0.01f, $"dead {h.IsDead}, blood loss {h.BloodLoss:F3}, health {h.GetOverallHealthFraction():P0} (state only: wound and heal not driven)");
+        });
+
+        RunGuarded("faith_altar_voxels", () =>
+        {
+            bool solid = _faithAltarPlaced && _voxelWorld.GetVoxel(_faithAltarX, _faithAltarMaxY, _faithAltarZ).IsSolid;
+            return (solid, $"altar placed {_faithAltarPlaced}, top voxel ({_faithAltarX}, {_faithAltarMaxY}, {_faithAltarZ}) solid {solid}");
+        });
+
+        RunGuarded("hero_backpack_view", () =>
+        {
+            bool ok = _heroBackpackView != null;
+            return (ok, $"published backpack view {(ok ? "present" : "missing")} (state only: no insert and take round trip yet)");
+        });
     }
 
     private void FinishSelfTest()

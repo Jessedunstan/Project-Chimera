@@ -553,6 +553,10 @@ public partial class MinecraftCommandChat : Control
     /// <summary>The number of log lines added on the main thread since start (the in-game self-test reads it).</summary>
     public int LogMessageCount { get; private set; }
 
+    /// <summary>The text of the newest log lines, oldest first (the in-game self-test reads command replies).</summary>
+    public string RecentLogText(int lines) =>
+        string.Join("\n", _history.Skip(Math.Max(0, _history.Count - Math.Max(0, lines))));
+
     public void AddLogMessage(string bbcodeMessage)
     {
         if (System.Environment.CurrentManagedThreadId != _mainThreadId)
