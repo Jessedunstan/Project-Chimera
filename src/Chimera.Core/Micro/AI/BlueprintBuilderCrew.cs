@@ -476,6 +476,10 @@ public sealed partial class BlueprintBuilderCrew
                 ref readonly BlueprintBuildStep step = ref steps[i];
                 if (step.Y > layerY) continue;
 
+                // A cell of a scaffold (of another site) waits until that scaffold is removed: a blueprint voxel never
+                // replaces a scaffold voxel, and a scaffold voxel never counts as a blueprint voxel.
+                if (FindScaffoldCell(step.X, step.Y, step.Z) >= 0) continue;
+
                 Voxel current = world.GetVoxel(step.X, step.Y, step.Z);
                 bool needsNoWork = step.Action == BlueprintBuildAction.ClearToAir
                     ? current.IsAir

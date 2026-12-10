@@ -525,7 +525,7 @@ public sealed partial class BlueprintBuilderCrew
             int neededSteps = neededFeetY - _planBaseY[plan];
             if (_planSteps[plan] >= neededSteps) return true;
             if (neededSteps + 1 > ring) return false;
-            if (!ValidateStair(world, site, _planStart[plan], _planBaseY[plan], _planSteps[plan] + 1, neededSteps, out int cells) || cells > CountScaffoldCells(ScaffoldFree)) return false;
+            if (!ValidateStair(world, ledger, site, _planStart[plan], _planBaseY[plan], _planSteps[plan] + 1, neededSteps, out int cells) || cells > CountScaffoldCells(ScaffoldFree)) return false;
             AddStairCells(world, site, plan, _planSteps[plan] + 1, neededSteps);
             return true;
         }
@@ -543,7 +543,7 @@ public sealed partial class BlueprintBuilderCrew
             int baseY = (int)MathF.Floor(baseStand.Y);
             int steps = neededFeetY - baseY;
             if (steps <= 0 || steps + 1 > ring) continue;
-            if (!ValidateStair(world, site, start, baseY, 1, steps, out int cells) || cells > freeCells || cells >= bestCells) continue;
+            if (!ValidateStair(world, ledger, site, start, baseY, 1, steps, out int cells) || cells > freeCells || cells >= bestCells) continue;
             bestStart = start; bestBase = baseY; bestSteps = steps; bestCells = cells;
         }
         if (bestStart < 0) return false;
@@ -561,7 +561,7 @@ public sealed partial class BlueprintBuilderCrew
     /// Checks the stair steps <paramref name="fromStep"/> to <paramref name="toStep"/>: each column top is free to stand on
     /// (2 air cells above it) and the air cells below the top rest on solid ground. A scaffold never replaces a non-air voxel.
     /// </summary>
-    private static bool ValidateStair(VoxelWorld world, BlueprintConstructionSite site, int start, int groundFeetY, int fromStep, int toStep, out int newCells)
+    private bool ValidateStair(VoxelWorld world, ColonyConstructionLedger ledger, BlueprintConstructionSite site, int start, int groundFeetY, int fromStep, int toStep, out int newCells)
     {
         newCells = 0;
         int lowestY = groundFeetY - site.Layout.DimY - 1;
@@ -571,9 +571,13 @@ public sealed partial class BlueprintBuilderCrew
             int topY = groundFeetY + k - 1;
             if (!world.GetVoxel(x, topY + 1, z).IsAir || !world.GetVoxel(x, topY + 2, z).IsAir) return false;
 
+            // A stair cell or its head room must not be a cell of another stair or of a blueprint (this or another site).
+            if (IsReservedCell(ledger, x, topY + 1, z) || IsReservedCell(ledger, x, topY + 2, z)) return false;
+
             int y = topY;
             while (y >= lowestY && world.GetVoxel(x, y, z).IsAir)
             {
+                if (IsReservedCell(ledger, x, y, z)) return false;
                 newCells++;
                 y--;
             }
@@ -581,6 +585,9 @@ public sealed partial class BlueprintBuilderCrew
         }
         return true;
     }
+
+    private bool IsReservedCell(ColonyConstructionLedger ledger, int x, int y, int z) =>
+        FindScaffoldCell(x, y, z) >= 0 || IsBlueprintCell(ledger, x, y, z);
 
     private void AddStairCells(VoxelWorld world, BlueprintConstructionSite site, int plan, int fromStep, int toStep)
     {

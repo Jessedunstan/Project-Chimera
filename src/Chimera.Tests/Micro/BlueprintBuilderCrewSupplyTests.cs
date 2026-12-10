@@ -473,6 +473,35 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void ASiteOverAnotherSitesScaffold_WaitsForItsRemoval_NoUnitLost_NoHole()
+    {
+        var s = CreateWallScenario();
+        for (int tick = 0; tick < 80_000 && s.Crew.ScaffoldVoxelsUp == 0; tick++) Step(s);
+        Assert.True(s.Crew.ScaffoldVoxelsUp > 0);
+
+        // The player places a pine tower (site B) on a column of the scaffold of site A.
+        int bx = 0, bz = 0;
+        bool found = false;
+        for (int x = 18; x <= 34 && !found; x++)
+            for (int z = 18; z <= 26 && !found; z++)
+                if (s.Crew.IsScaffoldCell(x, FloorY + 1, z) && s.World.GetVoxel(x, FloorY + 1, z).IsSolid) { bx = x; bz = z; found = true; }
+        Assert.True(found);
+        var voxels = new List<BlueprintVoxel>();
+        for (int y = 0; y < 3; y++) voxels.Add(new BlueprintVoxel(0, y, 0, BlueprintBuilderCrew.ScaffoldMaterial));
+        var layoutB = BlueprintLayout.Resolve(new StructureBlueprint("test_pine_post", "t", "Test", 1, 3, 1, "t", "t", voxels));
+        var siteB = BlueprintConstructionSite.Create(s.World, layoutB, bx, FloorY + 1, bz);
+        Assert.True(s.Ledger.TryAddSite(siteB));
+        s.Stockpile.DepositBillOfMaterials(layoutB);
+
+        for (int tick = 0; tick < 150_000 && !(s.Site.IsComplete && siteB.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+
+        Assert.True(s.Site.IsComplete && siteB.IsComplete, $"A {s.Site.CompletedSteps}/{s.Site.TotalSteps}, B {siteB.CompletedSteps}/{siteB.TotalSteps}.");
+        Assert.Equal(8 * 6, CountMaterial(s.World, MaterialId.RockGranite, 22, 29, FloorY + 1, FloorY + 6, 22, 22));
+        Assert.Equal(3, CountMaterial(s.World, BlueprintBuilderCrew.ScaffoldMaterial, bx, bx, FloorY + 1, FloorY + 3, bz, bz)); // no hole in B
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(BlueprintBuilderCrew.ScaffoldMaterial)); // all scaffold units back
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);
