@@ -99,6 +99,18 @@ public class ThreadAffinityContractTests
         Assert.Contains("ApplyHeroFloraResults();", MethodBody(world, "public override void _Process("));
     }
 
+    [Fact]
+    public void SimBotHarnesses_UseTheMainThreadTick_NotTheWorkerTick()
+    {
+        // The main thread owns the SimBot harnesses (step in _PhysicsProcess; rig, overlay and commands read them).
+        // The worker tick can repeat or jump between two physics frames: the 10-tick stuck watchdog then
+        // runs two times in a row or not at all. The harnesses use a tick that the main thread counts.
+        string physics = MethodBody(ReadMainWorld(), "public override void _PhysicsProcess(");
+        Assert.DoesNotContain("StepMicroTick(_currentSimMicroTick, _voxelWorld)", physics);
+        Assert.Contains("_simBotHarness.StepMicroTick(_simBotTick, _voxelWorld)", physics);
+        Assert.Contains("_simBotTick++;", physics);
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;

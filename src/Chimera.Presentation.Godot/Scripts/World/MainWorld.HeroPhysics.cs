@@ -256,15 +256,17 @@ public partial class MainWorld
                 _currentCavernBiomeBlend = _cavernBiomeTensor.SampleBiomeBlend(heroX, heroY, heroZ);
             }
 
+            // The main thread owns the SimBot harnesses and counts their tick (the worker tick can repeat or jump here).
+            _simBotTick++;
             if (_simBotHarness != null && _voxelWorld != null)
             {
-                _simBotHarness.StepMicroTick(_currentSimMicroTick, _voxelWorld);
+                _simBotHarness.StepMicroTick(_simBotTick, _voxelWorld);
             }
             if (_simBotSquadHarnesses.Count > 0 && _voxelWorld != null)
             {
                 for (int sb = 0; sb < _simBotSquadHarnesses.Count; sb++)
                 {
-                    _simBotSquadHarnesses[sb].StepMicroTick(_currentSimMicroTick, _voxelWorld);
+                    _simBotSquadHarnesses[sb].StepMicroTick(_simBotTick, _voxelWorld);
                 }
             }
 
