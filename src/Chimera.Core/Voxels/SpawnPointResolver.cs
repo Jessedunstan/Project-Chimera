@@ -31,30 +31,59 @@ public static class SpawnPointResolver
             int x = (int)((hash & 0xFFFF_FFFFUL) % (ulong)(maxRadiusMeters * 2 + 1)) - maxRadiusMeters;
             int z = (int)(((hash >> 32) & 0xFFFF_FFFFUL) % (ulong)(maxRadiusMeters * 2 + 1)) - maxRadiusMeters;
 
-            int surfaceY = stratigraphy.GetSurfaceElevation(x, z);
-
-            // Validate that ground at surfaceY is solid
-            var groundSample = stratigraphy.SampleVoxel(x, surfaceY, z);
-            if (!groundSample.IsSolid)
-            {
-                continue;
-            }
-
-            // Validate that headroom at surfaceY+1 and surfaceY+2 are open Air
-            var head1 = stratigraphy.SampleVoxel(x, surfaceY + 1, z);
-            var head2 = stratigraphy.SampleVoxel(x, surfaceY + 2, z);
-
-            if (head1.IsAir && head2.IsAir)
+            if (IsDryStandableColumn(stratigraphy, x, z, out int surfaceY))
             {
                 // Safe spawn found! Feet rest on top face of surfaceY (surfaceY + 1.0f)
                 return new Vector3(x + 0.5f, surfaceY + 1.0f, z + 0.5f);
             }
         }
 
-        // Fallback: Origin (0, 0) surface elevation with air headroom
-        int fallbackY = stratigraphy.GetSurfaceElevation(0, 0);
-        return new Vector3(0.5f, fallbackY + 1.0f, 0.5f);
+        // Fallback: the nearest dry column to the origin, then the origin.
+        return FindNearestDryStandable(stratigraphy, 0, 0, maxRadiusMeters);
     }
+
+    /// <summary>
+    /// True when the column has solid ground at its surface, and the feet and head cells above it are open air: not
+    /// sea or lake water (the generator fills each cell above the surface up to sea level with water).
+    /// </summary>
+    public static bool IsDryStandableColumn(GeologicalStratigraphyGenerator stratigraphy, int x, int z, out int surfaceY)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        surfaceY = stratigraphy.GetSurfaceElevation(x, z);
+        if (surfaceY < stratigraphy.SeaLevelY) return false;
+        if (!stratigraphy.SampleVoxel(x, surfaceY, z).IsSolid) return false;
+        return IsOpenDryAir(stratigraphy.SampleVoxel(x, surfaceY + 1, z)) && IsOpenDryAir(stratigraphy.SampleVoxel(x, surfaceY + 2, z));
+    }
+
+    /// <summary>
+    /// Searches square rings of 4 m steps outward from (<paramref name="startX"/>, <paramref name="startZ"/>) for the
+    /// nearest dry standable column, at most <paramref name="maxRadiusMeters"/> away. Returns the feet position. If there
+    /// is none, returns the start column surface.
+    /// </summary>
+    public static Vector3 FindNearestDryStandable(GeologicalStratigraphyGenerator stratigraphy, int startX, int startZ, int maxRadiusMeters = DefaultSpawnRadiusMeters)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        const int step = 4;
+        for (int r = 0; r <= maxRadiusMeters; r += step)
+        {
+            for (int dz = -r; dz <= r; dz += step)
+            {
+                for (int dx = -r; dx <= r; dx += step)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue; // ring cells only
+                    if (IsDryStandableColumn(stratigraphy, startX + dx, startZ + dz, out int surfaceY))
+                    {
+                        return new Vector3(startX + dx + 0.5f, surfaceY + 1.0f, startZ + dz + 0.5f);
+                    }
+                }
+            }
+        }
+
+        int fallbackY = stratigraphy.GetSurfaceElevation(startX, startZ);
+        return new Vector3(startX + 0.5f, fallbackY + 1.0f, startZ + 0.5f);
+    }
+
+    private static bool IsOpenDryAir(StratumSample sample) => sample.IsAir && sample.EffectiveMaterial == Chimera.Core.Macro.Materials.MaterialId.None;
 
     private static ulong DeterministicHash(ulong seed, ulong salt)
     {

@@ -145,7 +145,8 @@ public partial class MainWorld
     /// <summary>Stand rule of a spawn point: within 24 m of the standing height over the ground surface, and above 8 m.</summary>
     private bool IsStandableSpawn(float x, float y, float z)
     {
-        int surfaceY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(x), (int)MathF.Floor(z));
+        // A saved position on a sea or lake column is not standable: the start search then finds a dry column.
+        if (!SpawnPointResolver.IsDryStandableColumn(_stratigraphy, (int)MathF.Floor(x), (int)MathF.Floor(z), out int surfaceY)) return false;
         return MathF.Abs(y - (surfaceY + 1.0f)) <= 24.0f && y > 8.0f;
     }
 
