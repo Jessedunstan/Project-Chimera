@@ -233,5 +233,14 @@ public enum SliderId : ushort
     FaithBelieverDevotionMin = 755,
     FaithBelieverDevotionMax = 756,
     FaithRitualAskThreshold = 757,
-    FaithSerenityMoodNeed = 758
+    FaithSerenityMoodNeed = 758,
+
+    // --- Voice-to-Sim: Synonym & Entity Resolver, Colonist Talk (720 - 726) ---
+    VoiceAmbiguityMargin = 720,
+    VoiceMinimumConfidence = 721,
+    VoiceTypoPenaltyPerEdit = 722,
+    VoiceCharactersPerTypoEdit = 723,
+    VoiceQueryCoverageWeight = 724,
+    VoiceColonistTalkDistance = 725,
+    VoiceHumanizerTimeout = 726,
 }

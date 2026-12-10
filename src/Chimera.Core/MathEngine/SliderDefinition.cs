@@ -274,5 +274,13 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.FaithBelieverDevotionMax, SliderCategory.Social, "FaithBelieverDevotionMax", "normalized [0..1]", 0.0f, 1.0f, 0.95f));
         Register(new SliderDefinition(SliderId.FaithRitualAskThreshold, SliderCategory.Social, "FaithRitualAskThreshold", "urgency x strength", 0.0f, 1.0f, 0.1f));
         Register(new SliderDefinition(SliderId.FaithSerenityMoodNeed, SliderCategory.Social, "FaithSerenityMoodNeed", "mood [0..1]", 0.0f, 1.0f, 0.35f));
+        // --- Voice-to-Sim Resolver and Colonist Talk (720 - 726) ---
+        Register(new SliderDefinition(SliderId.VoiceAmbiguityMargin, SliderCategory.Social, "VoiceAmbiguityMargin", "score", 0.0f, 0.5f, 0.08f));
+        Register(new SliderDefinition(SliderId.VoiceMinimumConfidence, SliderCategory.Social, "VoiceMinimumConfidence", "score", 0.1f, 0.95f, 0.5f));
+        Register(new SliderDefinition(SliderId.VoiceTypoPenaltyPerEdit, SliderCategory.Social, "VoiceTypoPenaltyPerEdit", "score", 0.0f, 0.5f, 0.15f));
+        Register(new SliderDefinition(SliderId.VoiceCharactersPerTypoEdit, SliderCategory.Social, "VoiceCharactersPerTypoEdit", "chars", 2.0f, 12.0f, 5.0f));
+        Register(new SliderDefinition(SliderId.VoiceQueryCoverageWeight, SliderCategory.Social, "VoiceQueryCoverageWeight", "ratio", 0.0f, 0.6f, 0.2f));
+        Register(new SliderDefinition(SliderId.VoiceColonistTalkDistance, SliderCategory.Social, "VoiceColonistTalkDistance", "m", 1.0f, 30.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.VoiceHumanizerTimeout, SliderCategory.Social, "VoiceHumanizerTimeout", "s", 0.5f, 30.0f, 4.0f));
     }
 }

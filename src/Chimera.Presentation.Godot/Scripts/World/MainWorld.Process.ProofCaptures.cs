@@ -38,6 +38,11 @@ public partial class MainWorld
             ProcessMainWorldFaithProofCapture();
         }
 
+        if (_autoCaptureVoiceProof)
+        {
+            ProcessMainWorldVoiceProofCapture();
+        }
+
         if (_autoCaptureMicroVoxelProof)
         {
             ProcessMicroVoxelProofCapture();

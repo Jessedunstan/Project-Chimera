@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="VoiceSynonyms.txt" LogicalName="Chimera.Voice.VoiceSynonyms.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Chimera.Core\Chimera.Core.csproj" />
   </ItemGroup>
 

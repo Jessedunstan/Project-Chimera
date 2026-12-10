@@ -159,8 +159,9 @@ public partial class MinecraftCommandChat : Control
         _historyLabel = new RichTextLabel
         {
             BbcodeEnabled = true,
-            FitContent = true,
+            FitContent = false, // a fixed height: the label must not grow below the bottom of the screen
             ScrollActive = false,
+            ScrollFollowing = true, // show the newest lines
             CustomMinimumSize = new Vector2(560, 160)
         };
         _historyLabel.AddThemeFontSizeOverride("normal_font_size", 13);

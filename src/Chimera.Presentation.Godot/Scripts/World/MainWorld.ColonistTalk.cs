@@ -1,0 +1,108 @@
+using Godot;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
+using Chimera.Narrative;
+using Chimera.Voice;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Colonist talk: a sentence to the colonist (by name, "ask the colonist ...", or "hello" / "you ..." near them) gets an
+/// answer from that colonist. The answer comes from their real state (ColonistAnswerComposer). A local Ollama model
+/// can say it again in their voice (ColonistDialogueHumanizer) on a background task; offline, the composed answer stays.
+/// </summary>
+public partial class MainWorld
+{
+    private const int TalkingColonistSlot = 4;            // _creatureAgents slot of the colonist with the full psychology
+    private const float ColonistAnswerBubbleSeconds = 6.0f; // UI display time
+    private string? _colonistName;
+    private ColonistDialogueHumanizer? _colonistHumanizer;
+    private int _colonistAnswersSent;      // main thread
+    private int _colonistHumanizerResults; // background tasks: humanized lines + fallbacks (Interlocked)
+
+    private string ColonistName
+    {
+        get
+        {
+            if (_colonistName != null) return _colonistName;
+            var names = VoiceParser.Index.PersonNames;
+            _colonistName = names.Count == 0 ? "Colonist" : names[(int)(_config.Seed % (ulong)names.Count)];
+            return _colonistName;
+        }
+    }
+
+    /// <summary>Answers as the colonist when the sentence speaks to them. Returns false when the sentence is for something else.</summary>
+    private bool TryHandleColonistConversation(string sentence, in VoiceDirective d)
+    {
+        if (_creatureAgents.Length <= TalkingColonistSlot || !_creatureAgents[TalkingColonistSlot].IsAlive || _colonistNeeds == null) return false;
+
+        ColonistQuestion question = ColonistAnswerComposer.Classify(sentence);
+        bool toColonistActor = d.Verb == VoiceVerbClass.Tell && d.Target.Kind == VoiceEntityKind.Actor
+            && (VoiceActor)d.Target.Id == VoiceActor.Colonist && d.SubVerb is not (VoiceVerbClass.Build or VoiceVerbClass.Give);
+        bool byName = ContainsWord(sentence, ColonistName);
+        var colonistPos = _creatureAgents[TalkingColonistSlot].Position;
+        float distance = _cameraController.HeroPosition.DistanceTo(new Vector3(colonistPos.X, colonistPos.Y, colonistPos.Z));
+        float talkDistance = _voiceParameterBank.GetSliderValue(SliderId.VoiceColonistTalkDistance);
+        bool spokenNear = distance <= talkDistance
+            && (question == ColonistQuestion.Greeting || ContainsWord(sentence, "you") || ContainsWord(sentence, "your"))
+            && d.Verb is VoiceVerbClass.Unknown or VoiceVerbClass.Status or VoiceVerbClass.Tell;
+        if (!toColonistActor && !byName && !spokenNear) return false;
+
+        long tick = (long)(_snapshotBuffer.Current?.MicroTickIndex ?? 0);
+        _colonistMemoryPool.TryGetStrongestMemory(tick, out var thought, out float thoughtMood);
+        var health = _colonistHealth; // a copy: the simulation worker writes the original
+        ColonistSpeechState.CountParts(in health, out int lost, out int wounded);
+        var state = new ColonistSpeechState(
+            ColonistName, _colonistProfile, _colonistCurrentMood, _colonistMental?.IsInMentalBreak ?? false,
+            _colonistNeeds.FoodSaturation, _colonistNeeds.RestEnergy, _colonistNeeds.JoyLevel, _colonistNeeds.ComfortLevel,
+            _colonistJobDriver?.CurrentJob ?? PawnJobKind.Idle, health.GetOverallHealthFraction(), health.Pain, lost, wounded,
+            _colonistOpinionOfHero, thought, thoughtMood);
+
+        ColonistAnswer answer = ColonistAnswerComposer.Compose(in state, question);
+        string facts = ColonistAnswerComposer.DescribeFacts(in state, question);
+        ulong colonistId = _creatureAgents[TalkingColonistSlot].EntityId;
+        _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ColonistName} ({answer.Tone}):[/color] \"{answer.Text}\"");
+        _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(colonistId, $"💬 \"{answer.Text}\"", answer.Tone, ColonistAnswerBubbleSeconds));
+        _colonistAnswersSent++;
+        GD.Print($"[MainWorld] Colonist talk: '{sentence}' -> {ColonistName} ({question}, {answer.Tone}, {distance:F1} m): \"{answer.Text}\" | {facts}");
+
+        StartColonistHumanizer(answer, facts, sentence, colonistId);
+        return true;
+    }
+
+    /// <summary>Asks Ollama on a background task. The main thread and the simulation worker never wait for it.</summary>
+    private void StartColonistHumanizer(ColonistAnswer answer, string facts, string sentence, ulong colonistId)
+    {
+        _colonistHumanizer ??= new ColonistDialogueHumanizer(new OllamaClient(), TimeSpan.FromSeconds(_voiceParameterBank.GetSliderValue(SliderId.VoiceHumanizerTimeout)));
+        var humanizer = _colonistHumanizer;
+        string name = ColonistName;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            string? line = await humanizer.HumanizeAsync(answer, facts, sentence).ConfigureAwait(false);
+            System.Threading.Interlocked.Increment(ref _colonistHumanizerResults);
+            if (line == null)
+            {
+                GD.Print($"[MainWorld] Colonist talk: no humanized line (Ollama offline, slow or bad output). The composed answer stays.");
+                return;
+            }
+            // The queue and AddLogMessage are safe from any thread; the main thread shows the bubble.
+            _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(colonistId, $"💬 \"{line}\"", answer.Tone, ColonistAnswerBubbleSeconds));
+            _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {name}:[/color] \"{line}\"");
+            GD.Print($"[MainWorld] Colonist talk humanized: \"{line}\"");
+        });
+    }
+
+    private static bool ContainsWord(string sentence, string word)
+    {
+        int i = 0;
+        while ((i = sentence.IndexOf(word, i, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            bool startOk = i == 0 || !char.IsLetter(sentence[i - 1]);
+            int end = i + word.Length;
+            bool endOk = end >= sentence.Length || !char.IsLetter(sentence[end]);
+            if (startOk && endOk) return true;
+            i = end;
+        }
+        return false;
+    }
+}

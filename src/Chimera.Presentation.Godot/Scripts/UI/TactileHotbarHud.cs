@@ -66,6 +66,8 @@ public partial class TactileHotbarHud : Control
     public bool IsActiveSlotTier2 => _slotTier[_activeSlotIndex];
     public HotbarItem ActiveItem => _slotTier[_activeSlotIndex] ? _secondaryItems[_activeSlotIndex] : _primaryItems[_activeSlotIndex];
     public HotbarItem GetSlotItem(int index) => (index >= 0 && index < SlotCount) ? (_slotTier[index] ? _secondaryItems[index] : _primaryItems[index]) : _primaryItems[0];
+    /// <summary>The item of one tier of a slot (tier 2 is the double-tap item), whichever tier is active.</summary>
+    public HotbarItem GetSlotItem(int index, bool tier2) => (index >= 0 && index < SlotCount) ? (tier2 ? _secondaryItems[index] : _primaryItems[index]) : _primaryItems[0];
 
     public override void _Ready()
     {

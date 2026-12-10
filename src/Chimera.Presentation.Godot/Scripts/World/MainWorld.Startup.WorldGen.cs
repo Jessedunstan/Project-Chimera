@@ -144,6 +144,7 @@ public partial class MainWorld
             {
                 spawnPos = new Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
                 _activeHotbarSlot = savedSession.ActiveHotbarSlot;
+                _tactileHotbarHud.SelectSlot(_activeHotbarSlot - 1); // the HUD exists already (SetupHud) and starts on slot 1
             }
             else
             {
