@@ -1,5 +1,6 @@
 using Godot;
 using Chimera.Core.Macro.Beasts;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Granular;
 using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Items;
@@ -396,6 +397,15 @@ public partial class MainWorld
         float workSpeed = GetHeroWorkSpeedMultiplier();
                 var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
+
+                if (TreeChopEngine.IsNaturalWood(in targetVoxel))
+                {
+                    // A living tree: the worker carves a notch where the blade lands (MainWorld.TreeFelling.cs).
+                    SVector3 localHit = TreeChopEngine.LocalHitPoint(origin, dir, hit.Distance, hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                    _pendingTreeChops.Enqueue(new TreeChopRequest(hit.VoxelX, hit.VoxelY, hit.VoxelZ, localHit, hit.Normal, toolStriker));
+                    _heroStrikeCooldownTimer = Math.Max(0.10f, 0.22f / Math.Max(0.5f, workSpeed));
+                    return;
+                }
 
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false));
 

@@ -487,6 +487,10 @@ public partial class MainWorld
         AddChild(_placementAudioPlayer);
     }
 
+    private const float HeroSplashParticles = 32f;     // the Hero splash
+    private const float SplashParticleCapacity = 512f; // buffer capacity: the largest splash
+    private const float SplashMaxScale = 4f;           // emitter scale of the largest splash (ring radius and drop speed)
+
     private void SetupFluidSplashParticles()
     {
         var quadMesh = new QuadMesh
@@ -527,7 +531,8 @@ public partial class MainWorld
         _fluidSplashParticles = new GpuParticles3D
         {
             Name = "FluidSplashParticles",
-            Amount = 32,
+            Amount = (int)SplashParticleCapacity,
+            AmountRatio = HeroSplashParticles / SplashParticleCapacity,
             Lifetime = 0.65f,
             OneShot = true,
             Explosiveness = 0.95f,
@@ -538,10 +543,16 @@ public partial class MainWorld
         AddChild(_fluidSplashParticles);
     }
 
-    private void TriggerFluidSplash(SVector3 pos, bool inMagma)
+    /// <summary>
+    /// Plays the splash at <paramref name="pos"/>. <paramref name="size01"/> 0 is the Hero splash; 1 is the splash of the
+    /// full splash energy (slider <c>TreeSplashFullEnergyJoules</c>): more particles, a wider ring and faster drops.
+    /// </summary>
+    private void TriggerFluidSplash(SVector3 pos, bool inMagma, float size01 = 0f)
     {
         if (_fluidSplashParticles == null) return;
         _fluidSplashParticles.GlobalPosition = new Vector3(pos.X, pos.Y, pos.Z);
+        _fluidSplashParticles.AmountRatio = (1f + (size01 * (SplashParticleCapacity / HeroSplashParticles - 1f))) * HeroSplashParticles / SplashParticleCapacity;
+        _fluidSplashParticles.Scale = Vector3.One * (1f + (size01 * (SplashMaxScale - 1f)));
         _fluidSplashParticles.ProcessMaterial = inMagma ? _magmaSplashMaterial : _waterSplashMaterial;
         _fluidSplashParticles.Restart();
         _fluidSplashParticles.Emitting = true;

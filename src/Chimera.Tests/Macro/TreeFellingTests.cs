@@ -5,6 +5,7 @@ using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.Mobile;
 using Xunit;
 
 namespace Chimera.Tests.Macro;
@@ -315,6 +316,27 @@ public class TreeFellingTests
     }
 
     [Fact]
+    public void CrabDeck_WalkingIntoASmallTree_PushesItOver_WithTheDeckMass()
+    {
+        var world = new VoxelWorld();
+        var pool = new CopyOnWriteMicroBrickPool();
+        Ground(world, -16, 24);
+        Tree(world, 4, 8);
+        MobileVoxelPlatform deck = GiantCrabWalker.BuildDeck(8, 8, MobilePlatformSettings.Default);
+        // The deck front face (local +Z) stops 0.01 m short of the canopy (z = 6), level with the leaf cells.
+        deck.Position = new Vector3(0f, 5f, 6f - deck.SizeZ - 0.01f);
+        var engine = Engine();
+        var verdict = engine.PushByPlatform(world, pool, deck, new Vector3(0f, 0f, 3f));
+        Assert.Equal(TreeSectionState.Fails, verdict.State);
+        Assert.True(engine.IsFalling);
+        Assert.True(verdict.FallDirection.Z > 0.7f);
+
+        var far = new MobileVoxelPlatform(8, 3, 8, MobilePlatformSettings.Default);
+        far.Position = new Vector3(-40f, 5f, -40f);
+        Assert.Equal(TreeSectionState.NotEvaluated, Engine().PushByPlatform(world, pool, far, new Vector3(0f, 0f, 3f)).State);
+    }
+
+    [Fact]
     public void Fall_AcrossAChunkBorder_LandsInTheNextChunk_WithMassConserved()
     {
         var world = new VoxelWorld();
@@ -373,6 +395,27 @@ public class TreeFellingTests
         Assert.True(landed.SplashEnergyJoules > 0f);
         Assert.Equal(water, FluidUnits(world));
         Assert.Equal(engine.FallStartMassKg, engine.FallLandedMassKg, engine.FallStartMassKg * 1e-5f);
+    }
+
+    [Fact]
+    public void TreeColumnRule_WithoutTheWorld_MatchesTheGenerator()
+    {
+        // A flat ground at y = 80 in every candidate column; the predicate must say yes exactly where the generator plants.
+        var world = new VoxelWorld();
+        const ulong seed = 0x3249654f4f44954UL;
+        int planted = 0;
+        for (int cx = -20; cx <= 20; cx++)
+            for (int cz = -20; cz <= 20; cz++)
+            {
+                int x = (cx * VoxelChunk.SizeX) + 8, z = (cz * VoxelChunk.SizeZ) + 8;
+                world.SetVoxel(x, 80, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+                var biome = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.GetBiomeAt(seed, x, z);
+                bool predicted = ProceduralTreeGrowthEngine.IsBiomeTreeColumn(seed, x, 80, z, biome);
+                bool grew = ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(world, seed, x, 80, z, biome);
+                Assert.Equal(predicted, grew);
+                if (grew) planted++;
+            }
+        Assert.True(planted > 0, "some columns grow a tree");
     }
 
     private static long FluidUnits(VoxelWorld world)

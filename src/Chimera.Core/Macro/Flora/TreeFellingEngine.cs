@@ -238,6 +238,28 @@ public sealed class TreeFellingEngine
         return EvaluateSection(world, pool, bx, by, bz, world.GetVoxel(bx, by, bz).Material, new Vector3(push.X, 0f, push.Y), push, kinetic, height, initialOmega: speed / height);
     }
 
+    /// <summary>
+    /// A moving voxel body (for example a crab deck) at <paramref name="velocity"/>: the first hull contact point that
+    /// enters a tree cell in the next tick pushes that tree with the body mass. Returns <see cref="TreeSectionState.NotEvaluated"/>
+    /// when no tree is in the way.
+    /// </summary>
+    public TreeSectionVerdict PushByPlatform(VoxelWorld world, CopyOnWriteMicroBrickPool pool, MobileVoxelPlatform platform, Vector3 velocity)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        Vector3 step = velocity * TickSeconds;
+        ReadOnlySpan<Vector3> points = platform.ContactPointsLocal;
+        for (int i = 0; i < points.Length; i++)
+        {
+            Vector3 now = platform.LocalToWorld(points[i]);
+            Vector3 next = now + step;
+            int x = (int)MathF.Floor(next.X), y = (int)MathF.Floor(next.Y), z = (int)MathF.Floor(next.Z);
+            Voxel cell = world.GetVoxel(x, y, z);
+            if (!TreeChopEngine.IsNaturalTree(in cell)) continue;
+            return Push(world, pool, x, y, z, velocity, platform.MassKg);
+        }
+        return default;
+    }
+
     /// <summary>From a wood or canopy cell, the lowest cell of the trunk: wood that stands on a solid that is not tree wood.</summary>
     private bool TryFindTrunkBase(VoxelWorld world, int x, int y, int z, out int bx, out int by, out int bz)
     {
