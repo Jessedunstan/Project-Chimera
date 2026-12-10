@@ -153,7 +153,7 @@ public sealed class ObserverDetailScorerTests
         var noMargin = new FoveationSettings(defaults.Enabled, defaults.ConeHalfAngleDeg, defaults.AcuityHalfEccentricityDeg,
             defaults.Level1MinAcuity, 0f, 0f, defaults.SaccadeSpeedDegPerSec, defaults.FastTravelSpeedMetersPerSec,
             defaults.SettleTimeSeconds, defaults.Level0Budget, defaults.Level1Budget, defaults.Level0MinPixelsPerVoxel,
-            defaults.Level1MinPixelsPerVoxel, defaults.CoarseResidualScale);
+            defaults.Level1MinPixelsPerVoxel, defaults.CoarseResidualScale, defaults.ReselectIntervalTicks, defaults.MaxRemeshPerSelect);
         int flipsWithout = CountFlips(noMargin);
 
         Assert.Equal(0, flipsWith);
@@ -194,7 +194,7 @@ public sealed class ObserverDetailScorerTests
         var settings = new FoveationSettings(true, d.ConeHalfAngleDeg, d.AcuityHalfEccentricityDeg, d.Level1MinAcuity,
             d.HysteresisMarginDeg, d.HysteresisPixelMargin, d.SaccadeSpeedDegPerSec, d.FastTravelSpeedMetersPerSec,
             d.SettleTimeSeconds, level0Budget: 3, level1Budget: 4, d.Level0MinPixelsPerVoxel, d.Level1MinPixelsPerVoxel,
-            d.CoarseResidualScale);
+            d.CoarseResidualScale, d.ReselectIntervalTicks, d.MaxRemeshPerSelect);
 
         // Ten small targets inside the cone. Smaller eccentricity = better score. The indices are shuffled.
         float[] yaws = { 3.0f, 0.5f, 4.5f, 1.0f, 2.0f, 0.0f, 4.0f, 1.5f, 3.5f, 2.5f };
@@ -309,7 +309,7 @@ public sealed class ObserverDetailScorerTests
             bankMax.SetSliderValue(def.Id, def.MaxValue);
         }
 
-        Assert.Equal(14, found);
+        Assert.Equal(16, found);
 
         FoveationSettings[] all = { FoveationSettings.FromBank(bankMin), FoveationSettings.FromBank(bankMax), FoveationSettings.Default };
         ObserverView[] views =
@@ -548,5 +548,104 @@ public sealed class ObserverDetailScorerTests
 
             return hash;
         }
+    }
+
+    // ---- Chunk selector: budgeted levels drive the meshes, bounded remesh work ----
+
+    private static FoveationSettings SelectorSettings(int maxRemesh)
+    {
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.FoveaDetailEnabled, 1f);
+        bank.SetSliderValue(SliderId.FoveaMaxRemeshPerSelect, maxRemesh);
+        return FoveationSettings.FromBank(bank);
+    }
+
+    [Fact]
+    public void ChunkSelector_ReportsChangedChunksOnce_AndRespectsTheRemeshLimit()
+    {
+        var front = new ChunkCoord(0, 0, 4);  // on the gaze axis
+        var behind = new ChunkCoord(0, 0, -6); // behind the observer
+        ChunkCoord[] chunks = { behind, front };
+        var changed = new ChunkCoord[chunks.Length];
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(front).Centre);
+
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings all = SelectorSettings(16);
+
+        Assert.Equal(2, selector.Select(in view, true, in all, chunks, mesher, changed));
+        Assert.Equal(1, selector.LevelCounts[0]);
+        Assert.Equal(1, selector.LevelCounts[2]);
+        Assert.Equal(0, selector.Select(in view, true, in all, chunks, mesher, changed));
+
+        // With a limit of one remesh per call, the best-scored chunk changes first.
+        var limited = new FoveatedChunkSelector(16);
+        FoveationSettings one = SelectorSettings(1);
+        Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
+        Assert.Equal(front, changed[0]);
+        Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
+        Assert.Equal(behind, changed[0]);
+        Assert.Equal(0, limited.Select(in view, true, in one, chunks, mesher, changed));
+
+        // A fast turn lowers the level of the foveal chunk: it must get a new mesh.
+        Assert.Equal(1, selector.Select(in view, false, in all, chunks, mesher, changed));
+        Assert.Equal(front, changed[0]);
+    }
+
+    [Fact]
+    public void ChunkSelector_SteadyState_DoesNotAllocate()
+    {
+        var chunks = new ChunkCoord[4096];
+        int n = 0;
+        for (int x = 0; x < 16; x++)
+            for (int y = 0; y < 16; y++)
+                for (int z = 0; z < 16; z++)
+                    chunks[n++] = new ChunkCoord(x - 8, y - 8, z - 8);
+
+        var changed = new ChunkCoord[chunks.Length];
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(256));
+        var selector = new FoveatedChunkSelector(chunks.Length);
+        FoveationSettings settings = SelectorSettings(256);
+        ObserverView view = ForwardView();
+
+        // Warm-up: every chunk gets a last level and an assigned level.
+        for (int i = 0; i < 40; i++)
+        {
+            selector.Select(in view, true, in settings, chunks, mesher, changed);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10; i++)
+        {
+            view.GazeDirection = DirectionAtYaw(i * 3f);
+            selector.Select(in view, (i & 1) == 0, in settings, chunks, mesher, changed);
+        }
+
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, after - before);
+    }
+
+    [Fact]
+    public void FoveatedMesher_AssignedLevel_WinsOverTheOwnScore()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        var plain = new ChunkMeshData();
+        new DualContourMesher().GenerateMesh(chunk, plain);
+
+        var foveated = new FoveatedDetailMesher(new DualContourMesher(), EnabledSettings());
+        Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        foveated.PublishObserver(ViewLookingAt(centre + new Vector3(0f, 20f, -40f), centre), settled: true);
+
+        foveated.SetAssignedLevel(chunk.Coord, 2);
+        var coarse = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, coarse);
+        Assert.Equal(2, foveated.LastLevel);
+        Assert.True(coarse.IndexCount < plain.IndexCount);
+
+        foveated.ClearAssignedLevel(chunk.Coord);
+        var full = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, full);
+        Assert.Equal(0, foveated.LastLevel);
+        Assert.Equal(MeshHash(plain), MeshHash(full));
     }
 }

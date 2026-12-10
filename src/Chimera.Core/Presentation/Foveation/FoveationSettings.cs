@@ -3,7 +3,7 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Presentation.Foveation;
 
 /// <summary>
-/// Slider values for observer-driven mesh detail (sliders 910 to 923). Read once from a <see cref="ContinuousParameterBank"/>.
+/// Slider values for observer-driven mesh detail (sliders 910 to 925). Read once from a <see cref="ContinuousParameterBank"/>.
 /// </summary>
 public readonly struct FoveationSettings
 {
@@ -49,10 +49,16 @@ public readonly struct FoveationSettings
     /// <summary>Multiplier on the mesher QEF collapse residual threshold for levels 1 and 2.</summary>
     public readonly float CoarseResidualScale;
 
+    /// <summary>Simulation ticks between two chunk selections.</summary>
+    public readonly int ReselectIntervalTicks;
+
+    /// <summary>Maximum number of chunks that one selection sends to a new mesh (bounds the remesh cost of a turn).</summary>
+    public readonly int MaxRemeshPerSelect;
+
     public FoveationSettings(bool enabled, float coneHalfAngleDeg, float acuityHalfEccentricityDeg, float level1MinAcuity,
         float hysteresisMarginDeg, float hysteresisPixelMargin, float saccadeSpeedDegPerSec, float fastTravelSpeedMetersPerSec,
         float settleTimeSeconds, int level0Budget, int level1Budget, float level0MinPixelsPerVoxel, float level1MinPixelsPerVoxel,
-        float coarseResidualScale)
+        float coarseResidualScale, int reselectIntervalTicks, int maxRemeshPerSelect)
     {
         Enabled = enabled;
         ConeHalfAngleDeg = coneHalfAngleDeg;
@@ -68,6 +74,8 @@ public readonly struct FoveationSettings
         Level0MinPixelsPerVoxel = level0MinPixelsPerVoxel;
         Level1MinPixelsPerVoxel = level1MinPixelsPerVoxel;
         CoarseResidualScale = coarseResidualScale;
+        ReselectIntervalTicks = reselectIntervalTicks;
+        MaxRemeshPerSelect = maxRemeshPerSelect;
     }
 
     public static FoveationSettings FromBank(ContinuousParameterBank bank) => new(
@@ -84,7 +92,9 @@ public readonly struct FoveationSettings
         (int)bank.GetSliderValue(SliderId.FoveaLevel1Budget),
         bank.GetSliderValue(SliderId.FoveaLevel0MinPixelsPerVoxel),
         bank.GetSliderValue(SliderId.FoveaLevel1MinPixelsPerVoxel),
-        bank.GetSliderValue(SliderId.FoveaCoarseResidualScale));
+        bank.GetSliderValue(SliderId.FoveaCoarseResidualScale),
+        (int)bank.GetSliderValue(SliderId.FoveaReselectInterval),
+        (int)bank.GetSliderValue(SliderId.FoveaMaxRemeshPerSelect));
 
     /// <summary>The settings from the registered slider defaults.</summary>
     public static FoveationSettings Default { get; } = FromBank(new ContinuousParameterBank());

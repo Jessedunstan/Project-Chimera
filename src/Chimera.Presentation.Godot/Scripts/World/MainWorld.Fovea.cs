@@ -13,7 +13,7 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int FoveaMaxTargets = 4096; // buffer capacity for the /fovea level count
+    private const int FoveaMaxTargets = 4096; // buffer capacity: the most chunks that one selection scores
 
     private readonly ContinuousParameterBank _foveaBank = new();
     private FoveatedDetailMesher? _foveatedMesher;
@@ -21,6 +21,13 @@ public partial class MainWorld
     private ObserverView _foveaView;
     private bool _foveaSettled = true;
     private bool _foveaHasView;
+    private readonly ChunkCoord[] _foveaChunks = new ChunkCoord[FoveaMaxTargets];
+    private readonly ChunkCoord[] _foveaChanged = new ChunkCoord[FoveaMaxTargets];
+    private int _foveaChunkCount;
+    private ChunkCoord _foveaScanCentre;
+    private int _foveaScanNodeCount = -1;
+    private ulong _foveaLastSelectTick;
+    private FoveatedChunkSelector? _foveaSelector;
 
     /// <summary>Frame hook: reads the camera into the observer state and publishes it to the foveated mesher.</summary>
     private void UpdateFoveaObserver()
@@ -60,6 +67,72 @@ public partial class MainWorld
         if (_foveatedMesher != null && ReferenceEquals(_mesher, _foveatedMesher))
         {
             _foveatedMesher.PublishObserver(in _foveaView, _foveaSettled);
+            int interval = System.Math.Max(1, settings.ReselectIntervalTicks);
+            if (tick >= _foveaLastSelectTick + (ulong)interval || tick < _foveaLastSelectTick)
+            {
+                _foveaLastSelectTick = tick;
+                ReselectFoveatedChunks(in settings);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the budgeted selection over the loaded chunk nodes and marks the chunks with a new level dirty, so that the
+    /// simulation worker meshes them again at that level. It changes no voxel.
+    /// </summary>
+    private void ReselectFoveatedChunks(in FoveationSettings settings)
+    {
+        if (_foveatedMesher == null || _voxelWorld == null)
+        {
+            return;
+        }
+
+        RefreshFoveaChunkList();
+        _foveaSelector ??= new FoveatedChunkSelector(FoveaMaxTargets);
+        int changed = _foveaSelector.Select(in _foveaView, _foveaSettled, in settings,
+            _foveaChunks.AsSpan(0, _foveaChunkCount), _foveatedMesher, _foveaChanged);
+        for (int i = 0; i < changed; i++)
+        {
+            _voxelWorld.MarkChunkDirty(_foveaChanged[i]);
+        }
+    }
+
+    /// <summary>
+    /// Fills the candidate list from the chunk nodes of the presentation around the camera (read-only). It scans again only
+    /// when the camera chunk or the chunk node count changes.
+    /// </summary>
+    private void RefreshFoveaChunkList()
+    {
+        ChunkCoord centre = VoxelWorld.WorldToChunk(
+            Mathf.FloorToInt(_foveaView.Position.X), Mathf.FloorToInt(_foveaView.Position.Y), Mathf.FloorToInt(_foveaView.Position.Z), out _, out _, out _);
+        int nodeCount = _voxelPresentation?.ActiveChunkNodeCount ?? 0;
+        if (nodeCount == _foveaScanNodeCount && centre.Equals(_foveaScanCentre))
+        {
+            return;
+        }
+
+        _foveaScanCentre = centre;
+        _foveaScanNodeCount = nodeCount;
+        _foveaChunkCount = 0;
+        if (_voxelPresentation == null)
+        {
+            return;
+        }
+
+        int radius = _config.UnloadDistanceChunks;
+        for (int dx = -radius; dx <= radius && _foveaChunkCount < FoveaMaxTargets; dx++)
+        {
+            for (int dy = -radius; dy <= radius && _foveaChunkCount < FoveaMaxTargets; dy++)
+            {
+                for (int dz = -radius; dz <= radius && _foveaChunkCount < FoveaMaxTargets; dz++)
+                {
+                    var coord = new ChunkCoord(centre.X + dx, centre.Y + dy, centre.Z + dz);
+                    if (_voxelPresentation.HasChunkNode(coord))
+                    {
+                        _foveaChunks[_foveaChunkCount++] = coord;
+                    }
+                }
+            }
         }
     }
 
@@ -86,6 +159,12 @@ public partial class MainWorld
 
         if (on)
         {
+            if (_mesher is FoveatedDetailMesher)
+            {
+                _commandChat?.AddLogMessage("[color=#00e5ff]Foveated mesh detail:[/color] already ON.");
+                return;
+            }
+
             if (_mesher is not DualContourMesher dc)
             {
                 _commandChat?.AddLogMessage("[color=#ff9800]/fovea on:[/color] the terrain mesher is not Dual Contouring. Switch to the smooth mesher first.");
@@ -98,6 +177,8 @@ public partial class MainWorld
                 _foveatedMesher.PublishObserver(in _foveaView, _foveaSettled);
             }
 
+            _foveaSelector = null; // a new mesher has no assigned levels: start the selection again
+            _foveaScanNodeCount = -1;
             _mesher = _foveatedMesher;
         }
         else if (_foveatedMesher != null)
@@ -108,9 +189,13 @@ public partial class MainWorld
             }
 
             _foveatedMesher = null;
+            _foveaSelector = null;
+
+            // Coarse chunks get the mesh of today again.
+            _voxelWorld?.MarkAllChunksDirty();
         }
 
-        _commandChat?.AddLogMessage($"[color=#00e5ff]Foveated mesh detail:[/color] {(on ? "ON" : "OFF")}. Chunks take the new detail when they are meshed again.");
+        _commandChat?.AddLogMessage($"[color=#00e5ff]Foveated mesh detail:[/color] {(on ? "ON: chunks change level a few at a time." : "OFF: all chunks get the full mesh again.")}");
         GD.Print($"[MainWorld] Foveated mesh detail {(on ? "on" : "off")}.");
     }
 
@@ -127,33 +212,18 @@ public partial class MainWorld
         float degPerSec = _foveaMotion.AngularSpeedRadPerSec * ObserverDetailScorer.RadToDeg;
         bool active = _foveatedMesher != null && ReferenceEquals(_mesher, _foveatedMesher);
 
-        // Candidate targets: the chunk nodes of the presentation around the camera (read-only).
-        var targets = new DetailTarget[FoveaMaxTargets];
-        int count = 0;
-        int radius = _config.UnloadDistanceChunks;
-        ChunkCoord centre = VoxelWorld.WorldToChunk(
-            Mathf.FloorToInt(_foveaView.Position.X), Mathf.FloorToInt(_foveaView.Position.Y), Mathf.FloorToInt(_foveaView.Position.Z), out _, out _, out _);
-        for (int dx = -radius; dx <= radius && count < FoveaMaxTargets; dx++)
+        // A preview: the budgeted selection now, without the hysteresis and the remesh limit of the live selection.
+        RefreshFoveaChunkList();
+        int count = _foveaChunkCount;
+        var targets = new DetailTarget[count];
+        for (int i = 0; i < count; i++)
         {
-            for (int dy = -radius; dy <= radius && count < FoveaMaxTargets; dy++)
-            {
-                for (int dz = -radius; dz <= radius && count < FoveaMaxTargets; dz++)
-                {
-                    var coord = new ChunkCoord(centre.X + dx, centre.Y + dy, centre.Z + dz);
-                    if (_voxelPresentation != null && _voxelPresentation.HasChunkNode(coord))
-                    {
-                        targets[count++] = FoveatedDetailMesher.ChunkTarget(coord);
-                    }
-                }
-            }
+            targets[i] = FoveatedDetailMesher.ChunkTarget(_foveaChunks[i]);
         }
 
         var levels = new byte[count];
         System.Array.Fill(levels, ObserverDetailScorer.NoLastLevel);
-        var order = new int[count];
-        var scratch = new ulong[count];
-        ObserverDetailScorer.SelectBatch(in _foveaView, _foveaSettled, in settings, targets.AsSpan(0, count), levels, order, scratch);
-
+        ObserverDetailScorer.SelectBatch(in _foveaView, _foveaSettled, in settings, targets, levels, new int[count], new ulong[count]);
         int l0 = 0, l1 = 0, l2 = 0;
         for (int i = 0; i < count; i++)
         {

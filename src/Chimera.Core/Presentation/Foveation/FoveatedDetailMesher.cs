@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Chimera.Core.Common;
 using Chimera.Core.Voxels;
 using Chimera.Core.Voxels.DualContouring;
@@ -9,6 +10,7 @@ namespace Chimera.Core.Presentation.Foveation;
 /// An <see cref="IVoxelMesher"/> that sets the QEF collapse of a <see cref="DualContourMesher"/> for each chunk from the
 /// observer gaze (<see cref="ObserverDetailScorer"/>). Level 0 gives the mesh of the inner mesher without change.
 /// Level 1 multiplies the collapse residual threshold. Level 2 also turns on the Level-2 4x4x4 collapse.
+/// A level that the caller assigns (<see cref="SetAssignedLevel"/>, from a budgeted batch) wins over the own score of a chunk.
 /// When <see cref="FoveationSettings.Enabled"/> is false, or no observer is published, the output is the inner mesh.
 /// It reads the voxels only; it never writes them.
 /// </summary>
@@ -19,6 +21,7 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
     private bool _settled = true;
     private bool _hasObserver;
     private FoveationSettings _settings;
+    private readonly Dictionary<ChunkCoord, byte> _assignedLevels = new();
 
     public FoveatedDetailMesher(DualContourMesher inner, in FoveationSettings settings)
     {
@@ -53,6 +56,27 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
         }
     }
 
+    /// <summary>
+    /// Sets the level of a chunk from a budgeted <see cref="ObserverDetailScorer.SelectBatch"/>. The next mesh of the chunk
+    /// uses it in place of its own score. Safe to call from any thread.
+    /// </summary>
+    public void SetAssignedLevel(ChunkCoord coord, byte level)
+    {
+        lock (_observerLock)
+        {
+            _assignedLevels[coord] = Math.Min(level, ObserverDetailScorer.CoarsestLevel);
+        }
+    }
+
+    /// <summary>Removes the assigned level of a chunk (for example when the chunk unloads). Safe to call from any thread.</summary>
+    public void ClearAssignedLevel(ChunkCoord coord)
+    {
+        lock (_observerLock)
+        {
+            _assignedLevels.Remove(coord);
+        }
+    }
+
     public void GenerateMesh(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
         ArgumentNullException.ThrowIfNull(chunk);
@@ -61,12 +85,14 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
         bool settled;
         bool active;
         FoveationSettings settings;
+        byte assigned;
         lock (_observerLock)
         {
             view = _view;
             settled = _settled;
             active = _hasObserver && _settings.Enabled;
             settings = _settings;
+            assigned = _assignedLevels.TryGetValue(chunk.Coord, out byte a) ? a : ObserverDetailScorer.NoLastLevel;
         }
 
         if (!active)
@@ -76,7 +102,9 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
         }
 
         DetailTarget target = ChunkTarget(chunk.Coord);
-        byte level = ObserverDetailScorer.Score(in view, settled, in target, ObserverDetailScorer.NoLastLevel, in settings).Level;
+        byte level = assigned <= ObserverDetailScorer.CoarsestLevel
+            ? assigned
+            : ObserverDetailScorer.Score(in view, settled, in target, ObserverDetailScorer.NoLastLevel, in settings).Level;
         LastLevel = level;
         LevelCounts[level]++;
 

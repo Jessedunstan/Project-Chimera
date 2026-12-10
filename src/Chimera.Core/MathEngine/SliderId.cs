@@ -296,7 +296,7 @@ public enum SliderId : ushort
     CloudHorizonFadeHighElevation = 693,
     WaterSkyReflectionStrength = 694,
 
-    // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 923) ---
+    // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 925) ---
     FoveaDetailEnabled = 910,
     FoveaConeHalfAngle = 911,
     FoveaAcuityHalfEccentricity = 912,
@@ -311,4 +311,6 @@ public enum SliderId : ushort
     FoveaLevel0MinPixelsPerVoxel = 921,
     FoveaLevel1MinPixelsPerVoxel = 922,
     FoveaCoarseResidualScale = 923,
+    FoveaReselectInterval = 924,
+    FoveaMaxRemeshPerSelect = 925,
 }

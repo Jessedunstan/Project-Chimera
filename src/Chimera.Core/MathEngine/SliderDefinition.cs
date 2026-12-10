@@ -331,7 +331,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CloudHorizonFadeHighElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeHighElevation", "deg", 0.0f, 45.0f, 14.0f));
         Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
 
-        // Foveated Detail (910 - 923): mesh detail from the observer gaze cone, acuity curve and gaze motion.
+        // Foveated Detail (910 - 925): mesh detail from the observer gaze cone, acuity curve and gaze motion.
         Register(new SliderDefinition(SliderId.FoveaDetailEnabled, SliderCategory.Material, "FoveaDetailEnabled", "flag", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.FoveaConeHalfAngle, SliderCategory.Material, "FoveaConeHalfAngle", "deg", 1.0f, 30.0f, 5.0f));
         Register(new SliderDefinition(SliderId.FoveaAcuityHalfEccentricity, SliderCategory.Material, "FoveaAcuityHalfEccentricity", "deg", 0.5f, 10.0f, 2.0f));
@@ -346,5 +346,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.FoveaLevel0MinPixelsPerVoxel, SliderCategory.Material, "FoveaLevel0MinPixelsPerVoxel", "px", 0.0f, 64.0f, 2.0f));
         Register(new SliderDefinition(SliderId.FoveaLevel1MinPixelsPerVoxel, SliderCategory.Material, "FoveaLevel1MinPixelsPerVoxel", "px", 0.0f, 64.0f, 0.5f));
         Register(new SliderDefinition(SliderId.FoveaCoarseResidualScale, SliderCategory.Material, "FoveaCoarseResidualScale", "ratio", 1.0f, 100.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.FoveaReselectInterval, SliderCategory.Material, "FoveaReselectInterval", "ticks", 1.0f, 120.0f, 10.0f));
+        Register(new SliderDefinition(SliderId.FoveaMaxRemeshPerSelect, SliderCategory.Material, "FoveaMaxRemeshPerSelect", "chunks", 0.0f, 256.0f, 16.0f));
     }
 }
