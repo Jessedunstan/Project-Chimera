@@ -265,6 +265,9 @@ public sealed class ChunkStreamingPriorityTests
         Assert.Equal((int)bank.GetSliderValue(SliderId.StreamingOffBandVerticalWeight), settings.OffBandVerticalWeight);
         Assert.True(settings.ChunkLoadsPerTick > 0 && settings.ChunkUnloadsPerTick > 0);
         Assert.Equal(ChunkStreamingSettings.ResolveGenerationThreads((int)bank.GetSliderValue(SliderId.StreamingGenerationThreads), Environment.ProcessorCount), settings.GenerationThreads);
+        // The default is the single-thread path: the pool can read a reused chunk (F2) and load order changes structure overlaps (F4).
+        Assert.Equal(1f, bank.GetSliderValue(SliderId.StreamingGenerationThreads));
+        Assert.Equal(1, settings.GenerationThreads);
     }
 
     [Fact]

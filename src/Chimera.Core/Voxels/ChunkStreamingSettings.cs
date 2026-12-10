@@ -27,7 +27,8 @@ public readonly struct ChunkStreamingSettings
     public readonly int TeleportPrewarmMaxFrameWaitMs;
 
     /// <summary>
-    /// Chunk generation threads. 1 is the single-thread path of the simulation worker. More than 1 runs the pure per-chunk
+    /// Chunk generation threads. 1 (the slider default) is the single-thread path of the simulation worker; no pool
+    /// threads start. 0 on the slider is the opt-in auto value. More than 1 runs the pure per-chunk
     /// generation on a <see cref="ChunkGenerationPool"/>; the simulation worker still inserts the chunks in the streamer order.
     /// </summary>
     public readonly int GenerationThreads;
