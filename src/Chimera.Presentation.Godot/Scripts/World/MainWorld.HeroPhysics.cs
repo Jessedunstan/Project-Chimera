@@ -228,6 +228,7 @@ public partial class MainWorld
             // Continuous Hero Mana & Stamina Regeneration ODE
             _heroManaCurrent = Math.Min(_heroManaMax, _heroManaCurrent + 6.0f * (float)delta);
             _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
+            ApplyEatenHeroFood();
 
             if (_orographicWeatherEngine != null)
             {

@@ -1,5 +1,6 @@
 using System;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 
 namespace Chimera.Core.Micro.Fantasy;
@@ -292,6 +293,12 @@ public static class FaithPowerEngine
         float need = Math.Clamp(settings.SerenityMoodNeed, 1e-3f, 1.0f);
         return Math.Clamp((need - mood01) / need, 0.0f, 1.0f);
     }
+
+    /// <summary>
+    /// True when a new job ends the prayer of a believer: an order (architect work), a need (food, bed) or a mental
+    /// break. Only idle and recreation wait until the prayer ends.
+    /// </summary>
+    public static bool JobEndsPrayer(PawnJobKind job) => job is not (PawnJobKind.Idle or PawnJobKind.SeekRecreation);
 
     /// <summary>
     /// The ritual rule. A praying believer asks for a blessing when desire = urgency x strength of the next blessing
