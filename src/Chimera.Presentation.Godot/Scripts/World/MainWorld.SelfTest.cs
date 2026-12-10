@@ -167,8 +167,9 @@ public partial class MainWorld
         _selfTestStep = 99;
         int exitCode = _selfTestFailed == 0 && _selfTestPassed > 0 ? 0 : 1;
         SafeQuitAutomatedCapture(
-            $"[SelfTest] SUMMARY {(exitCode == 0 ? "PASS" : "FAIL")}: {_selfTestPassed} passed, {_selfTestFailed} failed, {(Time.GetTicksMsec() - _selfTestStartMs) / 1000.0:F1} s. Exit code {exitCode}.",
-            exitCode);
+            $"[SelfTest] SUMMARY {(exitCode == 0 ? "PASS" : "FAIL")}: {_selfTestPassed} passed, {_selfTestFailed} failed, {(Time.GetTicksMsec() - _selfTestStartMs) / 1000.0:F1} s. Exit code {exitCode}.");
+        // The shared quit asks for exit code 0; a later Quit call sets the exit code of the same quit.
+        if (exitCode != 0) GetTree().Quit(exitCode);
     }
 
     /// <summary>The Hero stands on a solid voxel and has 2 free voxels of head room (Law IV spawn rule).</summary>

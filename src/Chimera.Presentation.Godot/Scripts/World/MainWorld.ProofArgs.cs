@@ -16,7 +16,8 @@ public partial class MainWorld
     {
         foreach (string arg in args)
         {
-            if (arg.StartsWith("--capture-", StringComparison.Ordinal) || arg == "--self-test") return true;
+            if (arg.StartsWith("--capture-", StringComparison.Ordinal)) return true;
+            if (arg == "--self-test") return true;
         }
         return false;
     }
@@ -600,7 +601,7 @@ public partial class MainWorld
         }
     }
 
-    private void SafeQuitAutomatedCapture(string message, int exitCode = 0)
+    private void SafeQuitAutomatedCapture(string message)
     {
         GD.Print(message);
         try
@@ -619,7 +620,7 @@ public partial class MainWorld
         catch
         {
         }
-        GetTree().Quit(exitCode);
+        GetTree().Quit(0);
     }
 
     private static string ResolveProofOutputDirectory(string folderName)
