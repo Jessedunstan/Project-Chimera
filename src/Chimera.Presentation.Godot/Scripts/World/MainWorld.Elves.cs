@@ -96,7 +96,7 @@ public partial class MainWorld
         }
         if (slidersChanged)
         {
-            engine = CreateEvolvedElvenEngine(settlement, buildLineagesFirst: false);
+            engine = RebuildEvolvedElvenEngine(settlement);
             _elvenEngine = engine;
         }
 
