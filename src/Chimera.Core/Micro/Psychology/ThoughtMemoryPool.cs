@@ -31,7 +31,12 @@ public enum ThoughtMemoryDefId : ushort
     IdeologicalConcurrence = 20,
     IdeologicalDiscord = 21,
     SocialFight = 22,
-    DivineBlessing = 23 // a Serenity blessing of the pawn's faith (FaithPowerEngine)
+    DivineBlessing = 23, // a Serenity blessing of the pawn's faith (FaithPowerEngine)
+    DefendedByHero = 24, // the pawn saw the Hero defeat a hostile creature (PledgedCompanionRoster)
+    SleptOnGround = 25,  // habitation thoughts (PledgedCompanionRoster); metadata in ThoughtDefRegistry
+    SleptInBarracks = 26,
+    DecentBedroom = 27,
+    AteWithoutTable = 28
 }
 
 /// <summary>
@@ -203,6 +208,27 @@ public sealed class ThoughtMemoryPool
             if (MathF.Abs(offset) > MathF.Abs(moodOffset))
             {
                 moodOffset = offset;
+                defId = _records[i].DefId;
+            }
+        }
+        return defId != ThoughtMemoryDefId.None;
+    }
+
+    /// <summary>
+    /// Finds the active memory about the target with the largest opinion effect (plus or minus) at the given tick.
+    /// Zero allocations.
+    /// </summary>
+    public bool TryGetStrongestOpinionMemory(ulong targetEntityId, long currentTick, out ThoughtMemoryDefId defId, out float opinionOffset)
+    {
+        defId = ThoughtMemoryDefId.None;
+        opinionOffset = 0.0f;
+        for (int i = 0; i < MaxMemories; i++)
+        {
+            if (!_records[i].IsActive || _records[i].TargetEntityId != targetEntityId) continue;
+            float offset = _records[i].GetCurrentOpinionOffset(currentTick);
+            if (MathF.Abs(offset) > MathF.Abs(opinionOffset))
+            {
+                opinionOffset = offset;
                 defId = _records[i].DefId;
             }
         }
