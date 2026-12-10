@@ -111,11 +111,13 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.ColonistTalk.cs` | The colonist answers a spoken or typed question from its real state, in a speech bubble |
 | `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
+| `MainWorld.Companions.cs` | The 7 pledged companions: roster, oath, habitation, `/companions` and `/pledge` |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |
 | `MainWorld.Ecology.cs` | Cavern ecology: the hazard cycle, lizard den trips, camouflage, and the proof capture `--capture-cavern-ecology-proof` |
 | `MainWorld.Elves.cs` | The Elves of the giant redwoods: settlement plan, growth, presenter |
 | `MainWorld.Evolution.cs` | Lineage evolution at start-up (dwarf holds, elf grove) and the `/evolution` command |
 | `MainWorld.Faith.cs` | Faith power: prayer at the altar, sacrifice, blessings, and the ritual |
+| `MainWorld.Fovea.cs` | Foveated mesh detail: the observer state from the camera, chunk level selection, `/fovea` |
 | `MainWorld.HaulHarvestProof.cs` | Proof capture `--capture-haul-harvest-proof`: a colonist hauls a block and harvests a crop into the stockpile |
 | `MainWorld.HeroFlora.cs` | Hero crop harvest and planting: main thread -> worker request queue, result back to the main thread |
 | `MainWorld.Narrative.cs` | Narrative director, speech audio and the storyteller |
