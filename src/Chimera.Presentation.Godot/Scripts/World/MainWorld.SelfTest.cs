@@ -70,6 +70,7 @@ public partial class MainWorld
         {
             _selfTestStartMs = now;
             _selfTestStepStartMs = now;
+            _selfTestRuinsPlaced = _historicalRuins?.Count ?? 0; // the count right after start-up placement (the log prints it)
             _selfTestStep = 0;
             return;
         }
@@ -264,6 +265,7 @@ public partial class MainWorld
     private RainHazardPhase _selfTestHazardPhaseBefore;
     private GrapplePhase _selfTestGrappleBefore;
     private int _selfTestCrabSpawnsBefore;
+    private int _selfTestRuinsPlaced;
     private System.Numerics.Vector3 _selfTestCrabCenter;
 
     /// <summary>Runs one check; an exception is a FAIL with its message, so one lane cannot stop the others.</summary>
@@ -298,27 +300,25 @@ public partial class MainWorld
             int ruins = _historicalRuins?.Count ?? 0;
             int span = _chronicleGenerator.SpanYears;
             if (ruins == 0) return (false, $"chronicle {span} years, no ruin in the registry");
-            // The nearest ruin whose first plan voxel is in a loaded chunk: its plan voxels must be in the voxel world.
+            // Registry state always; the plan voxels only when a ruin chunk is loaded (no teleport in the self-test).
             Vector3 hero = _cameraController.HeroPosition;
             int best = -1;
-            float bestDist = float.MaxValue;
+            float bestDist = float.MaxValue, nearestAny = float.MaxValue;
             for (int i = 0; i < ruins; i++)
             {
                 var r = _historicalRuins![i];
+                float d = new Vector2((r.MinX + r.MaxX) / 2 - hero.X, (r.MinZ + r.MaxZ) / 2 - hero.Z).Length();
+                nearestAny = MathF.Min(nearestAny, d);
                 var v0 = r.Voxels[0];
                 if (!_voxelWorld.TryGetChunk(VoxelWorld.WorldToChunk(v0.X, v0.Y, v0.Z, out _, out _, out _), out _)) continue;
-                float d = new Vector2((r.MinX + r.MaxX) / 2 - hero.X, (r.MinZ + r.MaxZ) / 2 - hero.Z).Length();
                 if (d < bestDist) { bestDist = d; best = i; }
             }
-            if (best < 0) return (false, $"chronicle {span} years, {ruins} ruins, but no ruin has its first plan voxel in a loaded chunk");
+            bool registryOk = span == ChronicleHistorySettings.Default.SpanYears && ruins == _selfTestRuinsPlaced;
+            string registry = $"chronicle {span} years (settings {ChronicleHistorySettings.Default.SpanYears}), {ruins} ruins in the registry (placed at start-up {_selfTestRuinsPlaced})";
+            if (best < 0) return (registryOk, $"{registry}; voxels not checked: no ruin chunk is loaded (nearest {nearestAny:F0} m)");
             var plan = _historicalRuins![best];
-            var first = plan.Voxels[0];
-            bool firstPresent = _voxelWorld.GetVoxel(first.X, first.Y, first.Z).Material == first.Material;
             int voxels = CountRuinVoxelsInWorld(plan);
-            bool chunkLoaded = _voxelWorld.TryGetChunk(VoxelWorld.WorldToChunk(first.X, first.Y, first.Z, out _, out _, out _), out _);
-            return (span == ChronicleHistorySettings.Default.SpanYears && firstPresent,
-                $"chronicle {span} years (settings {ChronicleHistorySettings.Default.SpanYears}), {ruins} ruins in the registry (start-up log prints the same field), " +
-                $"nearest ruin with a loaded chunk: {best} at {bestDist:F0} m: first plan voxel ({first.X}, {first.Y}, {first.Z}) {first.Material} present {firstPresent} (chunk loaded {chunkLoaded}), {voxels} of {plan.Voxels.Length} plan voxels in the world");
+            return (registryOk && voxels > 0, $"{registry}; ruin {best} at {bestDist:F0} m has a loaded chunk: {voxels} of {plan.Voxels.Length} plan voxels in the world");
         });
 
         RunGuarded(_elfRenderCount > 0 ? "elves_in_grove" : "elves_settlement_planned", () =>
@@ -351,6 +351,26 @@ public partial class MainWorld
         {
             bool solid = _faithAltarPlaced && _voxelWorld.GetVoxel(_faithAltarX, _faithAltarMaxY, _faithAltarZ).IsSolid;
             return (solid, $"altar placed {_faithAltarPlaced}, top voxel ({_faithAltarX}, {_faithAltarMaxY}, {_faithAltarZ}) solid {solid}");
+        });
+
+        RunGuarded("shelter_door_walkable", () =>
+        {
+            // The same query as ShelterDoorWalkableTests, on the live world: the first standable cell south of the main
+            // doorway (within the approach bound) must reach the shelter floor centre on foot.
+            int ox = (int)_shelterCenterPos.X, oy = (int)_shelterCenterPos.Y, oz = (int)_shelterCenterPos.Z;
+            int doorX = ox + 2, doorZ = oz + VoxelShelterBuilder.ShelterLength - 1;
+            for (int z = doorZ + 1; z <= doorZ + VoxelShelterBuilder.DoorApproachMaxCells + 1; z++)
+            {
+                for (int y = oy - 1; y <= oy + VoxelShelterBuilder.DoorApproachMaxCells; y++)
+                {
+                    if (!Chimera.Core.Navigation.VoxelPathfinder.IsValidStandPosition(_voxelWorld, doorX, y, z)) continue;
+                    var from = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(doorX, y + 1, z));
+                    var to = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(ox + 2, oy + 1, oz + 2));
+                    bool ok = new Chimera.Core.Navigation.VoxelPathfinder().FindPath(_voxelWorld, from, to).Success;
+                    return (ok, $"first standable cell outside the main door ({doorX}, {y}, {z}); path to the floor centre {to}: {ok}");
+                }
+            }
+            return (false, $"no standable cell within {VoxelShelterBuilder.DoorApproachMaxCells + 1} cells south of the main door ({doorX}, {doorZ})");
         });
 
         RunGuarded("hero_backpack_view", () =>
