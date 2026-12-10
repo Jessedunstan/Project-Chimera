@@ -295,4 +295,11 @@ public enum SliderId : ushort
     CloudHorizonFadeLowElevation = 692,
     CloudHorizonFadeHighElevation = 693,
     WaterSkyReflectionStrength = 694,
+
+    // --- Builder Crew: Scaffolds and Quarry Supply Loop (870 - 874) ---
+    BuilderReachAboveFeet = 870,
+    BuilderScaffoldsEnabled = 871,
+    BuilderQuarryEnabled = 872,
+    BuilderQuarrySearchRadius = 873,
+    BuilderNoSourceRetryCycles = 874,
 }

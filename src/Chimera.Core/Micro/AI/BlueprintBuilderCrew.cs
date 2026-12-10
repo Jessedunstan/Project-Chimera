@@ -20,7 +20,9 @@ public enum BuilderActivity : byte
     Loading = 2,
     HaulingToSite = 3,
     Placing = 4,
-    WaitingForLayer = 5
+    WaitingForLayer = 5,
+    Quarrying = 6,
+    Dismantling = 7
 }
 
 /// <summary>Render data for the block that a builder carries. <see cref="CarriedUnits"/> is 0 for empty hands.</summary>
@@ -38,10 +40,11 @@ public readonly record struct BuilderCarryRenderState(
 /// from the <see cref="ConstructionMaterialStockpile"/>, walks to the site (A* path + gravity grounding) and
 /// places the claimed voxels one at a time. Builders work in the lowest incomplete layer only.
 ///
-/// Known limit: there are no scaffolds. A builder works from the nearest free ground cell outside the footprint.
+/// A builder works from a cell on the ring around the footprint, and only on voxels in its reach (part 3: scaffolds
+/// and the quarry supply loop are in BlueprintBuilderCrew.Supply.cs).
 /// <see cref="StepMicroTick"/> does not allocate.
 /// </summary>
-public sealed class BlueprintBuilderCrew
+public sealed partial class BlueprintBuilderCrew
 {
     /// <summary>Buffer capacity: the 7 pledged companions of the design goals.</summary>
     public const int MaxBuilders = 7;
@@ -58,6 +61,9 @@ public sealed class BlueprintBuilderCrew
 
     // Same goal distance as the default interaction distance of PawnJobDriver3D.StepJobMicroTick.
     private const float ArrivalDistanceMeters = 1.20f;
+
+    // Half a voxel: two feet positions on different voxel floors differ by 1 m or more.
+    private const float SameFloorToleranceMeters = 0.5f;
 
     // A trip is abandoned after this number of failed path requests or stalls in sequence. The materials go back to stock.
     private const int MaxPathFailuresPerTrip = 6;
@@ -91,6 +97,15 @@ public sealed class BlueprintBuilderCrew
         public int CarriedUnits;
         public Vector3 MusterPosition;
         public Vector3 StandPosition;
+        public CrewTripKind Kind;
+        public int QuarryX;
+        public int QuarryY;
+        public int QuarryZ;
+        public MaterialId QuarryMaterial;
+        public float QuarryDamage;
+        public int QuarryStrikes;
+        public MaterialId ReturnMaterial;
+        public int ReturnUnits;
         public PawnHealthSet Health = PawnHealthSet.CreateFresh();
         public readonly UnifiedHumanoidLocomotionEngine Locomotion = new();
     }
@@ -248,15 +263,30 @@ public sealed class BlueprintBuilderCrew
                 }
 
                 b.Activity = BuilderActivity.Idle;
-                if (tick >= b.NextClaimTick && (tick + (ulong)b.Index) % (ulong)WorkCycleTicks == 0 && TryClaimTrip(b, tick, world, ledger, stockpile))
+                if (b.ReturnUnits > 0)
                 {
-                    if (b.UnitsToLoad > 0)
+                    // A quarried block or removed scaffold units go into the stock at the stockpile.
+                    if (b.ReturnMaterial == ScaffoldMaterial) ScaffoldUnitsReturned += b.ReturnUnits;
+                    stockpile.Deposit(b.ReturnMaterial, b.ReturnUnits);
+                    b.ReturnUnits = 0;
+                    b.ReturnMaterial = MaterialId.None;
+                }
+                if (tick >= b.NextClaimTick && (tick + (ulong)b.Index) % (ulong)WorkCycleTicks == 0)
+                {
+                    if (TryClaimTrip(b, tick, world, ledger, stockpile) || TryClaimScaffoldWork(b, stockpile))
                     {
-                        SetActivity(b, BuilderActivity.Loading, tick);
+                        if (b.UnitsToLoad > 0)
+                        {
+                            SetActivity(b, BuilderActivity.Loading, tick);
+                        }
+                        else if (!BeginHaul(b, tick, world))
+                        {
+                            AbandonTrip(b, tick, stockpile);
+                        }
                     }
-                    else if (!BeginHaul(b, tick, world))
+                    else
                     {
-                        AbandonTrip(b, tick, stockpile);
+                        TryBeginQuarry(b, tick, world, ledger, stockpile);
                     }
                 }
                 break;
@@ -279,21 +309,31 @@ public sealed class BlueprintBuilderCrew
             case BuilderActivity.HaulingToSite:
                 if (AdvanceTo(b, b.StandPosition, tick, world))
                 {
-                    SetActivity(b, BuilderActivity.Placing, tick);
+                    SetActivity(b, b.Kind == CrewTripKind.Quarry ? BuilderActivity.Quarrying : BuilderActivity.Placing, tick);
                 }
                 else if (b.PathFailures >= MaxPathFailuresPerTrip)
                 {
                     // No builder selects this work cell for some time: this builder could not get to it.
-                    _blockedStands[_blockedStandCursor] = b.StandPosition;
-                    _blockedStandExpiryTicks[_blockedStandCursor] = tick + (ulong)(WorkCycleTicks * BlockedStandWorkCycles);
-                    _blockedStandCursor = (_blockedStandCursor + 1) % MaxBlockedStands;
+                    BlockStand(b.StandPosition, tick);
                     AbandonTrip(b, tick, stockpile);
                 }
                 break;
 
             case BuilderActivity.Placing:
             case BuilderActivity.WaitingForLayer:
-                StepPlacing(b, tick, world, stockpile, modified, ref modifiedCount);
+            case BuilderActivity.Dismantling:
+                if (b.Kind == CrewTripKind.Blueprint)
+                {
+                    StepPlacing(b, tick, world, stockpile, modified, ref modifiedCount);
+                }
+                else
+                {
+                    StepScaffoldWork(b, tick, world, stockpile, modified, ref modifiedCount);
+                }
+                break;
+
+            case BuilderActivity.Quarrying:
+                StepQuarrying(b, tick, world, modified, ref modifiedCount);
                 break;
         }
     }
@@ -377,11 +417,10 @@ public sealed class BlueprintBuilderCrew
     /// </summary>
     private bool TryClaimTrip(Builder b, ulong tick, VoxelWorld world, ColonyConstructionLedger ledger, ConstructionMaterialStockpile stockpile)
     {
-        // One "missing material" report for each round of work searches.
+        // One "missing material" report (and one wait reason) for each round of work searches.
         if (_lastClaimRoundTick == ulong.MaxValue || tick - _lastClaimRoundTick >= (ulong)WorkCycleTicks)
         {
-            MissingMaterial = _missingMaterialThisRound;
-            _missingMaterialThisRound = MaterialId.None;
+            BeginClaimRound();
             _lastClaimRoundTick = tick;
         }
 
@@ -391,6 +430,8 @@ public sealed class BlueprintBuilderCrew
             if (site.IsComplete) continue;
 
             int layerY = site.ActiveLayerY;
+            int maxReachY = ResolveMaxReachY(world, site, tick);
+            int lowestOutOfReachY = int.MaxValue;
             var steps = site.Steps;
             float loadKg = 0f;
             int claims = 0;
@@ -413,6 +454,12 @@ public sealed class BlueprintBuilderCrew
                     continue;
                 }
 
+                if (step.Y > maxReachY)
+                {
+                    lowestOutOfReachY = Math.Min(lowestOutOfReachY, step.Y);
+                    continue;
+                }
+
                 if (step.Action != BlueprintBuildAction.ClearToAir)
                 {
                     float unitKg = ConstructionMaterialStockpile.GetUnitMassKg(step.Material);
@@ -421,6 +468,7 @@ public sealed class BlueprintBuilderCrew
                     if (stockpile.Withdraw(step.Material, 1) == 0)
                     {
                         _missingMaterialThisRound = step.Material;
+                        NoteReason(BuildWaitReason.MissingMaterial, step.Material);
                         continue;
                     }
 
@@ -432,8 +480,22 @@ public sealed class BlueprintBuilderCrew
                 b.Claims[claims++] = i;
             }
 
+            if (claims == 0 && lowestOutOfReachY != int.MaxValue)
+            {
+                // The next voxels are out of reach: plan (or raise) the scaffold stair of the site.
+                if (!Settings.ScaffoldsEnabled)
+                {
+                    NoteReason(BuildWaitReason.ScaffoldsOff, MaterialId.None);
+                }
+                else if (!TryPlanScaffold(world, site, lowestOutOfReachY - Settings.ReachAboveFeetVoxels))
+                {
+                    NoteReason(BuildWaitReason.NoRoomForScaffold, MaterialId.None);
+                }
+            }
+
             if (claims > 0)
             {
+                b.Kind = CrewTripKind.Blueprint;
                 b.Site = site;
                 b.ClaimCount = claims;
                 b.NextClaim = 0;
@@ -449,9 +511,21 @@ public sealed class BlueprintBuilderCrew
 
     private bool BeginHaul(Builder b, ulong tick, VoxelWorld world)
     {
-        var site = b.Site!;
-        ref readonly BlueprintBuildStep first = ref site.Steps[b.Claims[b.NextClaim]];
-        if (!TryResolveSiteStandPosition(world, site, in first, b, tick, out b.StandPosition))
+        bool resolved;
+        if (b.Kind == CrewTripKind.Blueprint)
+        {
+            var site = b.Site!;
+            ref readonly BlueprintBuildStep first = ref site.Steps[b.Claims[b.NextClaim]];
+            int maxY = first.Y;
+            for (int c = b.NextClaim; c < b.ClaimCount; c++) maxY = Math.Max(maxY, site.Steps[b.Claims[c]].Y);
+            resolved = TryResolveSiteStandPosition(world, site, first.X, first.Z, maxY, int.MinValue, int.MinValue, avoidScaffoldWork: false, b, tick, out b.StandPosition);
+        }
+        else
+        {
+            resolved = BeginScaffoldHaul(b, tick, world);
+        }
+
+        if (!resolved)
         {
             return false;
         }
@@ -479,8 +553,14 @@ public sealed class BlueprintBuilderCrew
         b.NextClaimTick = tick + (ulong)(WorkCycleTicks * MaxPathFailuresPerTrip);
     }
 
-    private static void ReturnUnusedMaterials(Builder b, ConstructionMaterialStockpile stockpile)
+    private void ReturnUnusedMaterials(Builder b, ConstructionMaterialStockpile stockpile)
     {
+        if (b.Kind == CrewTripKind.ScaffoldBuild || b.Kind == CrewTripKind.ScaffoldStrip)
+        {
+            ReturnUnusedScaffoldClaims(b, stockpile);
+            return;
+        }
+
         var site = b.Site;
         if (site == null) return;
 
@@ -501,6 +581,7 @@ public sealed class BlueprintBuilderCrew
 
     private static void ClearTrip(Builder b, ulong tick)
     {
+        b.Kind = CrewTripKind.Blueprint;
         b.Site = null;
         b.ClaimCount = 0;
         b.NextClaim = 0;
@@ -523,7 +604,9 @@ public sealed class BlueprintBuilderCrew
     {
         float dx = target.X - b.Position.X;
         float dz = target.Z - b.Position.Z;
-        if ((dx * dx) + (dz * dz) <= ArrivalDistanceMeters * ArrivalDistanceMeters)
+        // The builder must also be on the floor of the target (a work cell on a scaffold is above the ground beside it).
+        bool sameFloor = MathF.Abs(target.Y - b.Position.Y) < SameFloorToleranceMeters;
+        if ((dx * dx) + (dz * dz) <= ArrivalDistanceMeters * ArrivalDistanceMeters && sameFloor)
         {
             b.Locomotion.CancelPath();
             b.Velocity = Vector3.Zero;
@@ -559,6 +642,7 @@ public sealed class BlueprintBuilderCrew
         if (!b.Locomotion.HasActivePath && tick >= b.NextPathTick)
         {
             b.NextPathTick = tick + (ulong)WorkCycleTicks;
+            PathRequests++;
             if (!b.Locomotion.RequestPath(_pathfinder, world, b.Position, target, tick, PathSearchNodeBudget))
             {
                 b.PathFailures++;
@@ -624,7 +708,19 @@ public sealed class BlueprintBuilderCrew
         return false;
     }
 
-    private bool TryResolveSiteStandPosition(VoxelWorld world, BlueprintConstructionSite site, in BlueprintBuildStep step, Builder self, ulong tick, out Vector3 standPosition)
+    private void BlockStand(Vector3 stand, ulong tick)
+    {
+        _blockedStands[_blockedStandCursor] = stand;
+        _blockedStandExpiryTicks[_blockedStandCursor] = tick + (ulong)(WorkCycleTicks * BlockedStandWorkCycles);
+        _blockedStandCursor = (_blockedStandCursor + 1) % MaxBlockedStands;
+    }
+
+    /// <summary>
+    /// Finds the work cell on the ring nearest to the target column, from which the builder reaches
+    /// <paramref name="maxTargetY"/>. The column (<paramref name="excludeX"/>, <paramref name="excludeZ"/>) is not used,
+    /// and with <paramref name="avoidScaffoldWork"/> no column with scaffold cells still to place is used.
+    /// </summary>
+    private bool TryResolveSiteStandPosition(VoxelWorld world, BlueprintConstructionSite site, int targetX, int targetZ, int maxTargetY, int excludeX, int excludeZ, bool avoidScaffoldWork, Builder self, ulong tick, out Vector3 standPosition)
     {
         int minX = site.OriginX - 1;
         int maxX = site.OriginX + site.Layout.DimX;
@@ -641,11 +737,14 @@ public sealed class BlueprintBuilderCrew
             {
                 bool onRing = x == minX || x == maxX || z == minZ || z == maxZ;
                 if (!onRing) continue;
+                if (x == excludeX && z == excludeZ) continue;
+                if (avoidScaffoldWork && IsColumnUnderScaffoldWork(x, z)) continue;
                 if (!TryResolveStandCell(world, x, site.OriginY, z, verticalSearch, out var candidate)) continue;
+                if (maxTargetY > (int)MathF.Floor(candidate.Y) + Settings.ReachAboveFeetVoxels) continue;
                 if (IsBlockedStand(candidate, tick)) continue;
 
-                float dx = (x + 0.5f) - (step.X + 0.5f);
-                float dz = (z + 0.5f) - (step.Z + 0.5f);
+                float dx = (x + 0.5f) - (targetX + 0.5f);
+                float dz = (z + 0.5f) - (targetZ + 0.5f);
                 float score = (dx * dx) + (dz * dz);
 
                 for (int o = 0; o < _builders.Length; o++)
@@ -723,7 +822,16 @@ public sealed class BlueprintBuilderCrew
         {
             var b = _builders[i];
             MaterialId material = MaterialId.None;
-            if (b.Site != null && b.CarriedUnits > 0)
+            if (b.ReturnUnits > 0)
+            {
+                output[i] = new BuilderCarryRenderState(b.EntityId, b.Position, b.Heading, b.ReturnMaterial, b.ReturnUnits, b.Activity);
+                continue;
+            }
+            if (b.Kind == CrewTripKind.ScaffoldBuild && b.CarriedUnits > 0)
+            {
+                material = ScaffoldMaterial;
+            }
+            else if (b.Site != null && b.CarriedUnits > 0)
             {
                 for (int c = b.NextClaim; c < b.ClaimCount; c++)
                 {
