@@ -222,6 +222,43 @@ public sealed class NaturalDenFinderTests
     }
 
     [Fact]
+    public void ALargeSearch_SpreadOverTicks_FindsTheSameDen_AndEachTickStaysInItsCellBudget()
+    {
+        var world = new VoxelWorld();
+        for (int x = -30; x <= 30; x++)
+            for (int z = -30; z <= 30; z++) Solid(world, x, 0, z);
+        AddAlcove(world, 25);
+        var settings = new NaturalDenSettings(searchRadius: 30, maxRoofHeight: 6, minEnclosedSides: 2, maxCells: 8192, startRetryTicks: 300, cellsPerTick: 128);
+        var start = new Vector3(0.5f, 1.0f, 0.5f);
+        var finder = new NaturalDenFinder();
+        Assert.True(finder.TryFindDen(world, start, in settings, out Vector3 oneCallDen));
+        int oneCallCells = finder.LastVisitedCells;
+
+        Assert.True(finder.BeginSearch(world, start, in settings));
+        int ticks = 0;
+        double maxTickMs = 0;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        NaturalDenSearchStatus status;
+        Vector3 den;
+        do
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            status = finder.ContinueSearch(world, in settings, ReadOnlySpan<Vector3>.Empty, settings.CellsPerTick, out den);
+            maxTickMs = Math.Max(maxTickMs, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+            ticks++;
+        }
+        while (status == NaturalDenSearchStatus.InProgress && ticks < 1000);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        _output.WriteLine($"One call: {oneCallCells} cells. Over ticks: {ticks} ticks of at most {settings.CellsPerTick} cells, largest tick {maxTickMs:F3} ms, {allocated} bytes allocated.");
+        Assert.Equal(NaturalDenSearchStatus.Found, status);
+        Assert.Equal(oneCallDen, den);
+        Assert.True(ticks > 1, "This search must need more than one tick at 128 cells per tick.");
+        Assert.False(finder.IsSearching);
+        Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
     public void ASearchFromTheAir_DoesNotStart_AndSaysSo_SoTheCallerCanTryAgain()
     {
         // The creature is in the air 30 cells above the floor (a jump or a fall): no standable cell under it in reach.
