@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Voxels;
 using Chimera.Core.Voxels.DualContouring;
@@ -145,6 +146,25 @@ public class SurfaceLookPass2Tests
         // Same climate model and the same open-sky rule: the highest frost index agrees within one metre of altitude.
         Assert.True(smooth > 0f);
         Assert.InRange(greedy, smooth * 0.85f, MathF.Min(1f, smooth * 1.15f));
+    }
+
+    private sealed class OverhangVolume : IVoxelVolume
+    {
+        // Sandstone floor at y = -1, granite overhang at y = +2, air in the cell layers 0 and 1.
+        public Voxel GetVoxel(int x, int y, int z) => y switch
+        {
+            -1 => Voxel.CreateSolid(MaterialId.RockSandstone),
+            2 => Voxel.CreateSolid(MaterialId.RockGranite),
+            _ => Voxel.Air
+        };
+    }
+
+    [Fact]
+    public void FindNearestNaturalSolid_PrefersTheFloorBelowOverAnOverhangAbove()
+    {
+        Voxel found = DualContourMesher.FindNearestNaturalSolid(new OverhangVolume(), 0, 0, 0);
+
+        Assert.Equal(MaterialId.RockSandstone, found.Material);
     }
 
     [Fact]

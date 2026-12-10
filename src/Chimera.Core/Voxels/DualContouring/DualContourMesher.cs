@@ -244,19 +244,25 @@ public sealed class DualContourMesher : IVoxelMesher
         cat == MaterialCategory.IgneousExtrusiveRock ||
         cat == MaterialCategory.IgneousIntrusiveRock;
 
+    // Search order of FindNearestNaturalSolid: the cell's own layer, then the floor below, then the layers above;
+    // in each layer the cell corners (0, +1) before the outer ring (-1, +2).
+    private static readonly int[] NearestDy = { 0, -1, 1, 2 };
+    private static readonly int[] NearestDxz = { 0, 1, -1, 2 };
+
     /// <summary>
-    /// Finds a solid natural voxel around cell (x, y, z): the 4 x 4 x 4 block from -1 to +2 on each axis, the highest
-    /// layer first. Returns <see cref="Voxel.Air"/> (room temperature) if the block has no solid natural voxel.
+    /// Finds a solid natural voxel around cell (x, y, z) in the 4 x 4 x 4 block from -1 to +2 on each axis. The nearest
+    /// layer wins and the floor below comes before the layers above, so an overhang or a trunk 2 voxels above does
+    /// not give the ground vertex its material. Returns <see cref="Voxel.Air"/> if the block has no solid natural voxel.
     /// </summary>
-    private static Voxel FindNearestNaturalSolid(IVoxelVolume volume, int x, int y, int z)
+    public static Voxel FindNearestNaturalSolid(IVoxelVolume volume, int x, int y, int z)
     {
-        for (int dy = 2; dy >= -1; dy--)
+        for (int iy = 0; iy < NearestDy.Length; iy++)
         {
-            for (int dz = -1; dz <= 2; dz++)
+            for (int iz = 0; iz < NearestDxz.Length; iz++)
             {
-                for (int dx = -1; dx <= 2; dx++)
+                for (int ix = 0; ix < NearestDxz.Length; ix++)
                 {
-                    Voxel candidate = volume.GetVoxel(x + dx, y + dy, z + dz);
+                    Voxel candidate = volume.GetVoxel(x + NearestDxz[ix], y + NearestDy[iy], z + NearestDxz[iz]);
                     if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
                     {
                         return candidate;
