@@ -214,7 +214,7 @@ public enum SliderId : ushort
     CombatHumanoidBodyMass = 644,
     CombatHeroRespawnDelay = 645,
 
-    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 805) ---
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 805) ---
     EcologyCamouflageConcealThreshold = 790,
     EcologyCamouflageStillSpeed = 791,
     EcologyDenMoveSpeed = 792,
@@ -224,6 +224,11 @@ public enum SliderId : ushort
     EcologyDenSearchRadius = 796,
     EcologyDenMaxRoofHeight = 797,
     EcologyDenMinEnclosedSides = 798,
+    EcologyStormBuildUpRate = 799,
+    EcologyStormDrainRate = 800,
+    EcologyStormCloudThreshold = 801,
+    EcologyStormStartBudget = 802,
+    EcologyStormMaxBudget = 803,
     EcologyHomeReturnTimeoutTicks = 804,
     EcologyDenSearchMaxCells = 805
 }
