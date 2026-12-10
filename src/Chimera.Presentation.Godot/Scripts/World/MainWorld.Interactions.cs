@@ -437,9 +437,8 @@ public partial class MainWorld
         int farmZ = (int)_shelterCenterPos.Z + 4;
 
         TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, 1.0f / 60.0f);
-        TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+        RequestFlumeVoxelUpdate(damX, surfaceY, damZ, farmX, farmZ); // the worker writes the voxels
         _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
-        _needsRemesh = true;
 
         float aquiferQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
         _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Actuated:[/color] Blade [b]{(_sluiceTargetAperture > 0.5f ? "RAISED (Open)" : "LOWERED (Closed)")}[/b] (Target: {_sluiceTargetAperture * 100:F0}%).");

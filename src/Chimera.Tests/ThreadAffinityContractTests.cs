@@ -244,6 +244,7 @@ public class ThreadAffinityContractTests
         "private bool TryHandleMagmaCrucibleInput(",
         "private void TryDeliverHeroMiningStrike(",
         "public override void _PhysicsProcess(",
+        "private void TriggerSluiceGateInteraction(",
     };
 
     [Theory]
@@ -255,6 +256,7 @@ public class ThreadAffinityContractTests
         Assert.DoesNotContain("_voxelWorld.MineVoxel", body);
         Assert.DoesNotContain("_voxelWorld.PlaceVoxel(", body);
         Assert.DoesNotContain("_voxelWorld.PlaceOrSealVoxel(", body);
+        Assert.DoesNotContain("ApplyFlumeVoxelUpdates(", body); // it writes voxels: the worker calls it
     }
 
     [Fact]

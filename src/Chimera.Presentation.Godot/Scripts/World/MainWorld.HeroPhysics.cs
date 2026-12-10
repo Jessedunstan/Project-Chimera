@@ -117,8 +117,7 @@ public partial class MainWorld
                 int damZ = (int)_shelterCenterPos.Z + 4;
                 int farmX = (int)_shelterCenterPos.X - 8;
                 int farmZ = (int)_shelterCenterPos.Z + 4;
-                TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
-                _needsRemesh = true;
+                RequestFlumeVoxelUpdate(damX, surfaceY, damZ, farmX, farmZ); // the worker writes the voxels
             }
             float wheelInflowQ = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].VolumetricFlowM3S : 0.0f;
             float wheelImpactV = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].FlowVelocityMetersPerSecond : 0.0f;
