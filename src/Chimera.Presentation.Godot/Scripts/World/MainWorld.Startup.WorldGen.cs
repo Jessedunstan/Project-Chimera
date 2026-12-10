@@ -2,6 +2,7 @@ using Godot;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.History;
+using Chimera.Core.Macro.Settlements;
 using Chimera.Core.Navigation;
 using Chimera.Core.Voxels;
 using Chimera.Core.WorldGen.MacroGeometry;
@@ -64,10 +65,14 @@ public partial class MainWorld
         int spireY = _stratigraphy.GetSurfaceElevation(spireX, spireZ);
         _activeGrimoireSlab = DfNecromancerGrimoireEngine.GenerateGrimoireSlab(_config.Seed, 666u, 0UL);
         var historyWatch = System.Diagnostics.Stopwatch.StartNew();
-        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, _config.Seed, ChronicleHistorySettings.Default, spireX, spireY, spireZ, _stratigraphy.GetSurfaceElevation);
+        // The elven founding capital goes near the redwood grove nearest to the world origin (read-only query of the structure generator).
+        System.Span<GiantRedwoodSite> grove = stackalloc GiantRedwoodSite[1];
+        int groveCount = GiantRedwoodLocator.FindNearestGrove(_config.Seed, _stratigraphy, 0, 0, maxRadiusChunks: 32, grove); // search radius: 512 m covers the +/-500 m landmark bound
+        var terrain = new ChronicleTerrainQuery(_stratigraphy.GetSurfaceElevation, _stratigraphy.SeaLevelY, groveCount > 0, grove[0].OriginX, grove[0].OriginZ);
+        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, _config.Seed, ChronicleHistorySettings.Default, spireX, spireY, spireZ, terrain);
         historyWatch.Stop();
         DfNecromancerGrimoireEngine.RecordTowerAndGrimoireInLiveLedger(_historicalLedger, in _activeGrimoireSlab, spireX, spireY, spireZ, 1995);
-        GD.Print($"[Chimera.History] Generated {_chronicleGenerator.SpanYears} years of world history in {historyWatch.Elapsed.TotalMilliseconds:F1} ms: {_chronicleGenerator.RiseCount} successor realms rose, {_chronicleGenerator.FallCount} realms fell, {_chronicleGenerator.LivingRealmCount} stand, {_chronicleGenerator.Eras.Length} era summaries, {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} spires, Outsiders w/ Sky Nomad Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4.");
+        GD.Print($"[Chimera.History] Generated {_chronicleGenerator.SpanYears} years of world history in {historyWatch.Elapsed.TotalMilliseconds:F1} ms: {_chronicleGenerator.RiseCount} successor realms rose, {_chronicleGenerator.FallCount} realms fell, {_chronicleGenerator.LivingRealmCount} stand, {_chronicleGenerator.Eras.Length} era summaries, {_chronicleGenerator.RuinSites.Length} ruin sites, {_historicalLedger.Count} chronicle events (detail from year {_chronicleGenerator.OldestDetailYear}, {_chronicleGenerator.DetailEventsDropped} older detail events did not fit the ledger), {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} spires, Outsiders w/ Sky Nomad Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4.");
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
         _fluvialDrainageGraph = _macroGeometryGen.CreateAndSolveDrainageGraph(-256, -256, 512, 512);
@@ -131,7 +136,7 @@ public partial class MainWorld
             : new GreedyVoxelMesher(_stratigraphy);
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
-        _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger);
+        _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger, _chronicleGenerator.RuinSites);
         _pathfinder = new VoxelPathfinder();
         _subterraneanFlora = new DfSubterraneanEcosystemEngine(144, 192, 144);
         _subterraneanFlora.InoculateCaverns();
