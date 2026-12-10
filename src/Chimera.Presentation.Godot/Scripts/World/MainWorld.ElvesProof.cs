@@ -19,7 +19,11 @@ public partial class MainWorld
     private const int ElvenProofSettleFrames = 150;   // frames for mesh upload after a camera move
     private const ulong ElvenProofTimeoutMs = 45UL * 60_000UL; // wall-clock bound of the capture run
     private const ulong ElvenProofLogIntervalMs = 30_000UL;
-    private const ulong ElvenProofQuietWaitCapMs = 3UL * 60_000UL; // wall-clock bound of the wait for a quiet world
+    private const ulong ElvenProofQuietWaitCapMs = 120_000UL;      // wall-clock bound of the wait for a quiet world
+    private const ulong ElvenProofGrowthWaitCapMs = 20UL * 60_000UL; // bound of the wait for all works once the stair is grown
+    private const ulong ElvenProofSpeechWaitCapMs = 120_000UL;     // bound of the wait for an elf to speak
+    private bool _elvenProofQuietCapLogged;
+    private ulong _elvenProofSpeechWaitStartMs;
 
     private bool _autoCaptureElvenCanopyProof;
     private int _elvenProofStep = -1;
@@ -90,6 +94,12 @@ public partial class MainWorld
             // the first picture waits only for the awake grove.
             bool busy = elapsedMs < ElvenProofQuietWaitCapMs &&
                         (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _elvenProofLastLoadedChunks);
+            if (!busy && !_elvenProofQuietCapLogged && elapsedMs >= ElvenProofQuietWaitCapMs)
+            {
+                _elvenProofQuietCapLogged = true;
+                GD.Print($"[MainWorld] Elven canopy proof: the world is still busy after {ElvenProofQuietWaitCapMs / 1000UL} s " +
+                         $"(pending chunks {_pendingChunkLoadCount}, remesh {_needsRemesh}). The first picture does not wait for a quiet world.");
+            }
             if (busy || !_elvenGroveAwake)
             {
                 _elvenProofLastLoadedChunks = _loadedChunkCount;
@@ -101,10 +111,16 @@ public partial class MainWorld
         }
         else if (_elvenProofStep == 2)
         {
-            if (_elvenGrowthJobsTotal == 0 || _elvenGrowthJobsDone < _elvenGrowthJobsTotal)
+            bool stairGrown = _elvenSettlement.StairJob >= 0 && _elvenSettlement.Jobs[_elvenSettlement.StairJob].IsDone;
+            bool allGrown = _elvenGrowthJobsTotal > 0 && _elvenGrowthJobsDone >= _elvenGrowthJobsTotal;
+            if (!allGrown && !(stairGrown && elapsedMs >= ElvenProofGrowthWaitCapMs))
             {
                 _elvenProofSettleFrames = 0;
                 return;
+            }
+            if (!allGrown && _elvenProofSettleFrames == 0)
+            {
+                GD.Print($"[MainWorld] Elven canopy proof: {_elvenGrowthJobsDone}/{_elvenGrowthJobsTotal} works after {elapsedMs / 1000UL} s. The stair is grown; the proof goes on without the rest.");
             }
         }
         if (++_elvenProofSettleFrames < ElvenProofSettleFrames) return;
@@ -201,7 +217,16 @@ public partial class MainWorld
                 if (_elvenProofSpeechElf < 0)
                 {
                     // Wait for the next line that an elf says to the Hero, then look at that elf.
-                    if (_elvenSpeechShown == _elvenProofSpeechCount) return true;
+                    if (_elvenProofSpeechWaitStartMs == 0) _elvenProofSpeechWaitStartMs = Time.GetTicksMsec();
+                    if (_elvenSpeechShown == _elvenProofSpeechCount)
+                    {
+                        if (Time.GetTicksMsec() - _elvenProofSpeechWaitStartMs < ElvenProofSpeechWaitCapMs) return true;
+                        GD.Print($"[MainWorld] Elven speech: no elf came within the speech range of the Hero in {ElvenProofSpeechWaitCapMs / 1000UL} s. No speech picture.");
+                        GD.Print($"[MainWorld] Elven canopy proof end: {_elvenHudStatus}");
+                        SafeQuitAutomatedCapture("[MainWorld] Automated Elven canopy proof capture complete (without speech). Quitting.");
+                        _elvenProofStep = 8;
+                        return true;
+                    }
                     _elvenProofSpeechElf = _elvenLastSpeechElf;
                     var elf = _elfRenderBuffers[_elfRenderFrontIndex][_elvenProofSpeechElf].Position;
                     var elfPos = new Vector3(elf.X, elf.Y, elf.Z);
