@@ -57,15 +57,39 @@ public partial class MainWorld
         int length = (int)MathF.Round(_crabParameterBank.GetSliderValue(SliderId.CrabDeckLength));
         float legLength = crabSettings.LegLengthRatio * width;
 
-        // The spawn point is a seeded direction from the Hero, two deck widths plus a leg length away.
+        // The spawn point: of 8 seeded directions from the Hero (two deck widths plus a leg length away), the one with
+        // the smallest surface height range over the crab footprint, so the crab starts on walkable ground.
         _crabSpawnCount++;
         ulong seed = _config.Seed ^ (0x9E3779B97F4A7C15UL * (ulong)_crabSpawnCount);
-        float angle = new DeterministicPrng(seed).NextFloat01() * MathF.Tau;
+        var rng = new DeterministicPrng(seed);
         SVector3 hero;
         lock (_heroInputLock) hero = _heroKinematicBody.Position;
         float distance = (2f * width) + legLength;
-        int x = (int)MathF.Floor(hero.X + (MathF.Sin(angle) * distance));
-        int z = (int)MathF.Floor(hero.Z + (MathF.Cos(angle) * distance));
+        float reachX = (0.5f * width) + legLength, reachZ = 0.5f * length;
+        float angle = 0f, bestRange = float.MaxValue;
+        int x = 0, z = 0;
+        const int spawnCandidates = 8; // search budget
+        for (int c = 0; c < spawnCandidates; c++)
+        {
+            float a = rng.NextFloat01() * MathF.Tau;
+            int cx = (int)MathF.Floor(hero.X + (MathF.Sin(a) * distance));
+            int cz = (int)MathF.Floor(hero.Z + (MathF.Cos(a) * distance));
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int i = -2; i <= 2; i++)
+                for (int k = -2; k <= 2; k++)
+                {
+                    float h = _stratigraphy.GetSurfaceElevation(cx + (int)(i * 0.5f * reachX), cz + (int)(k * 0.5f * reachZ));
+                    lo = MathF.Min(lo, h);
+                    hi = MathF.Max(hi, h);
+                }
+            if (hi - lo < bestRange)
+            {
+                bestRange = hi - lo;
+                angle = a;
+                x = cx;
+                z = cz;
+            }
+        }
         float surface = _stratigraphy.GetSurfaceElevation(x, z);
 
         _crabDeckReplica = GiantCrabWalker.BuildDeck(width, length, in platformSettings);
@@ -82,7 +106,7 @@ public partial class MainWorld
         _crabSpawnWidth = width;
         _crabSpawnLength = length;
         _crabSpawnRequested = true;
-        GD.Print($"[MainWorld] Crab spawn requested at ({x}, {surface}, {z}), {distance:F0} m from the Hero, deck {width}x{length}, leg {legLength:F1} m, seed {seed:X}.");
+        GD.Print($"[MainWorld] Crab spawn requested at ({x}, {surface}, {z}), {distance:F0} m from the Hero, footprint height range {bestRange:F0} m, deck {width}x{length}, leg {legLength:F1} m, seed {seed:X}.");
     }
 
     /// <summary>Simulation worker, each tick.</summary>
