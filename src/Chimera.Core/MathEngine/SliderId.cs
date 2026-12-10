@@ -214,10 +214,12 @@ public enum SliderId : ushort
     CombatHumanoidBodyMass = 644,
     CombatHeroRespawnDelay = 645,
 
-    // --- Voice-to-Sim: Synonym & Entity Resolver (720 - 724) ---
+    // --- Voice-to-Sim: Synonym & Entity Resolver, Colonist Talk (720 - 726) ---
     VoiceAmbiguityMargin = 720,
     VoiceMinimumConfidence = 721,
     VoiceTypoPenaltyPerEdit = 722,
     VoiceCharactersPerTypoEdit = 723,
-    VoiceQueryCoverageWeight = 724
+    VoiceQueryCoverageWeight = 724,
+    VoiceColonistTalkDistance = 725,
+    VoiceHumanizerTimeout = 726
 }

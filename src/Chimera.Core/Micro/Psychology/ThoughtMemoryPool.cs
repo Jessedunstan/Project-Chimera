@@ -189,6 +189,26 @@ public sealed class ThoughtMemoryPool
     }
 
     /// <summary>
+    /// Finds the active memory with the largest mood effect (plus or minus) at the given tick. Zero allocations.
+    /// </summary>
+    public bool TryGetStrongestMemory(long currentTick, out ThoughtMemoryDefId defId, out float moodOffset)
+    {
+        defId = ThoughtMemoryDefId.None;
+        moodOffset = 0.0f;
+        for (int i = 0; i < MaxMemories; i++)
+        {
+            if (!_records[i].IsActive) continue;
+            float offset = _records[i].GetCurrentMoodOffset(currentTick);
+            if (MathF.Abs(offset) > MathF.Abs(moodOffset))
+            {
+                moodOffset = offset;
+                defId = _records[i].DefId;
+            }
+        }
+        return defId != ThoughtMemoryDefId.None;
+    }
+
+    /// <summary>
     /// Computes the aggregate opinion offset towards a specific target pawn at the given tick.
     /// </summary>
     public float GetAggregateOpinionOffset(ulong targetEntityId, long currentTick)
