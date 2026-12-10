@@ -56,6 +56,19 @@ public sealed class NaturalDenFinder
         Vector3 creaturePosition,
         in NaturalDenSettings settings,
         out Vector3 denPosition)
+        => TryFindDen(volume, pathfinder, creaturePosition, in settings, ReadOnlySpan<Vector3>.Empty, out denPosition);
+
+    /// <summary>
+    /// The same search, but a den cell that another creature has claimed (a den position in <paramref name="claimedDens"/>)
+    /// is not free. Creatures that search one after the other in a fixed order then get different cells.
+    /// </summary>
+    public bool TryFindDen(
+        IVoxelVolume volume,
+        VoxelPathfinder pathfinder,
+        Vector3 creaturePosition,
+        in NaturalDenSettings settings,
+        ReadOnlySpan<Vector3> claimedDens,
+        out Vector3 denPosition)
     {
         ArgumentNullException.ThrowIfNull(volume);
         ArgumentNullException.ThrowIfNull(pathfinder);
@@ -77,6 +90,7 @@ public sealed class NaturalDenFinder
                     int dx = x - sx, dy = y - sy, dz = z - sz;
                     int distSq = (dx * dx) + (dy * dy) + (dz * dz);
                     if (count == CandidateCapacity && distSq >= _candidateDistanceSq[count - 1]) continue;
+                    if (IsClaimed(claimedDens, x, y, z)) continue;
                     if (!IsDenCell(volume, x, y, z, in settings)) continue;
                     count = InsertCandidate(new Vector3(x, y, z), distSq, count);
                 }
@@ -90,6 +104,16 @@ public sealed class NaturalDenFinder
             Vector3 foot = _candidates[i];
             denPosition = new Vector3(foot.X + 0.5f, foot.Y + 1.0f, foot.Z + 0.5f);
             return true;
+        }
+        return false;
+    }
+
+    private static bool IsClaimed(ReadOnlySpan<Vector3> claimedDens, int x, int y, int z)
+    {
+        for (int i = 0; i < claimedDens.Length; i++)
+        {
+            Vector3 d = claimedDens[i]; // a den position is (x + 0.5, y + 1, z + 0.5) of its floor block
+            if ((int)MathF.Floor(d.X) == x && (int)MathF.Round(d.Y) - 1 == y && (int)MathF.Floor(d.Z) == z) return true;
         }
         return false;
     }

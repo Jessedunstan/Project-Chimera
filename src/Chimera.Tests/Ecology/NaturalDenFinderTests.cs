@@ -55,6 +55,53 @@ public sealed class NaturalDenFinderTests
     }
 
     [Fact]
+    public void ThreeLizards_ClaimThreeDifferentCells_AndTheirBodiesDoNotOverlap()
+    {
+        // A granite floor and a rock tunnel along +X (x = 6..12, z = 0): walls at z = -1 and z = +1, a roof at y = 3.
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 16; x++)
+        {
+            for (int z = -4; z <= 4; z++) Solid(world, x, 0, z);
+        }
+        for (int x = 6; x <= 12; x++)
+        {
+            for (int y = 1; y <= 2; y++)
+            {
+                Solid(world, x, y, -1);
+                Solid(world, x, y, 1);
+            }
+            for (int z = -1; z <= 1; z++) Solid(world, x, 3, z);
+        }
+
+        var finder = new NaturalDenFinder();
+        var pathfinder = new VoxelPathfinder();
+        var homes = new[] { new Vector3(0.5f, 1.0f, 0.5f), new Vector3(0.5f, 1.0f, 2.5f), new Vector3(0.5f, 1.0f, -2.5f) };
+        var dens = new Vector3[3];
+        for (int i = 0; i < 3; i++) // the fixed search order (by entity id); each den is claimed when it is assigned
+        {
+            Assert.True(finder.TryFindDen(world, pathfinder, homes[i], in Settings, dens.AsSpan(0, i), out dens[i]));
+        }
+
+        var half = new Vector3(0.35f, 0.30f, 0.35f); // the lizard body
+        for (int a = 0; a < 3; a++)
+        {
+            Assert.True(NaturalDenFinder.IsDenCell(world, (int)MathF.Floor(dens[a].X), (int)dens[a].Y - 1, (int)MathF.Floor(dens[a].Z), in Settings));
+            for (int b = a + 1; b < 3; b++)
+            {
+                Assert.NotEqual(dens[a], dens[b]);
+                bool overlap = MathF.Abs(dens[a].X - dens[b].X) < 2 * half.X
+                    && MathF.Abs(dens[a].Y - dens[b].Y) < 2 * half.Y
+                    && MathF.Abs(dens[a].Z - dens[b].Z) < 2 * half.Z;
+                Assert.False(overlap, $"The bodies at the dens {dens[a]} and {dens[b]} overlap.");
+            }
+        }
+
+        // Released claims: with no claims, the second lizard gets the first lizard's cell again.
+        Assert.True(finder.TryFindDen(world, pathfinder, homes[1], in Settings, out Vector3 unclaimed));
+        Assert.Equal(dens[0], unclaimed);
+    }
+
+    [Fact]
     public void FindsTheNearestReachableCaveCell_AndSkipsTheSealedPocket()
     {
         var world = CaveWorld();
