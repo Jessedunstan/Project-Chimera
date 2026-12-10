@@ -540,4 +540,13 @@ public enum SliderId : ushort
     EcologyStormStaticWindowSeconds = 808,
 
     FoveaBudgetHoldMargin = 926,
+
+    // --- Tree felling: chop notches, structural fall, push by big bodies, fluid displacement (1010 - 1016) ---
+    TreeFellMaxBodyVoxels = 1010,
+    TreeCanopyReachCells = 1011,
+    TreePileSearchCells = 1012,
+    TreeFallMaxSeconds = 1013,
+    TreeFluidDisplaceSearchCells = 1014,
+    TreeSectionMaxCells = 1015,
+    TreeSplashFullEnergyJoules = 1016,
 }

@@ -65,7 +65,7 @@ public readonly struct SliderDefinition
 /// </summary>
 public sealed class ContinuousParameterBank : ISliderModifiable
 {
-    private const int MaxSliderCapacity = 1024;
+    private const int MaxSliderCapacity = 2048; // buffer capacity: every SliderId must be below it (SliderBankCapacityTests)
     private readonly float[] _values = new float[MaxSliderCapacity];
     private static readonly Dictionary<string, SliderId> StringToIdMap = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<SliderId, SliderDefinition> Registry = new();
@@ -101,6 +101,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
     }
 
     public static IReadOnlyCollection<SliderDefinition> AllDefinitions => Registry.Values;
+
+    /// <summary>The number of slider slots in a bank. A slider id at or above it cannot hold a value.</summary>
+    public static int Capacity => MaxSliderCapacity;
 
     public float GetSliderValue(SliderId sliderId)
     {
@@ -535,5 +538,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyStormStaticWindowSeconds, SliderCategory.Ecology, "EcologyStormStaticWindowSeconds", "s", 30.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (1 = single thread, the default; 0 = auto: half the processors, 1 to 4)", 0.0f, 8.0f, 1.0f));
         Register(new SliderDefinition(SliderId.FoveaBudgetHoldMargin, SliderCategory.Material, "FoveaBudgetHoldMargin", "ratio", 0.0f, 4.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.TreeFellMaxBodyVoxels, SliderCategory.Material, "TreeFellMaxBodyVoxels", "voxels (buffer capacity; a larger tree is not felled)", 64.0f, 16384.0f, 4096.0f));
+        Register(new SliderDefinition(SliderId.TreeCanopyReachCells, SliderCategory.Material, "TreeCanopyReachCells", "cells of canopy that fall with the wood", 0.0f, 16.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.TreePileSearchCells, SliderCategory.Material, "TreePileSearchCells", "cells one micro-voxel pile may visit", 4.0f, 256.0f, 32.0f));
+        Register(new SliderDefinition(SliderId.TreeFallMaxSeconds, SliderCategory.Material, "TreeFallMaxSeconds", "s (time limit of one fall)", 1.0f, 30.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.TreeFluidDisplaceSearchCells, SliderCategory.Material, "TreeFluidDisplaceSearchCells", "cells searched for room for displaced fluid", 4.0f, 512.0f, 64.0f));
+        Register(new SliderDefinition(SliderId.TreeSectionMaxCells, SliderCategory.Material, "TreeSectionMaxCells", "1 m cells in one trunk section (buffer capacity)", 1.0f, 1024.0f, 256.0f));
+        Register(new SliderDefinition(SliderId.TreeSplashFullEnergyJoules, SliderCategory.Material, "TreeSplashFullEnergyJoules", "J of impact energy for the full splash particle count", 1000.0f, 10000000.0f, 200000.0f));
     }
 }

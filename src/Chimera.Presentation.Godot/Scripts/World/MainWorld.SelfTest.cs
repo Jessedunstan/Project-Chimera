@@ -423,6 +423,8 @@ public partial class MainWorld
             bool ok = _heroBackpackView != null;
             return (ok, $"published backpack view {(ok ? "present" : "missing")} (state only: no insert and take round trip yet)");
         });
+
+        RunGuarded("tree_gouge_mass", RunTreeGougeSelfCheck);
     }
 
     private void FinishSelfTest()
