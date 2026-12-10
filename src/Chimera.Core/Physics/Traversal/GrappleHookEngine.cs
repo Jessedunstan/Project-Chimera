@@ -223,8 +223,9 @@ public static class GrappleHookEngine
             // If one tick of gravity cancels the rebound, the hook lies on the surface.
             if (outSpeed < CrossbowBallisticEngine.StandardGravity * TickSeconds * 2f && hit.Normal.Y > 0.5f)
             {
-                state.Phase = GrapplePhase.Stowed;
                 state.Hook.Velocity = Vector3.Zero;
+                if (TryCatchLedgeLip(ref state, world, in hit, handPosition, in settings)) return GrappleEvent.Bit;
+                state.Phase = GrapplePhase.Stowed;
                 return GrappleEvent.Missed;
             }
 
@@ -256,6 +257,34 @@ public static class GrappleHookEngine
         }
 
         return GrappleEvent.None;
+    }
+
+    /// <summary>
+    /// Ledge rule. A hook that comes to rest on the top of a voxel whose neighbour toward the hand is open
+    /// lies at a ledge edge: the rope pulls it onto the lip, and the tines hook over the corner.
+    /// The hold is the compressive strength of the lip on the full tine length: F = Yc * w * L * n.
+    /// </summary>
+    private static bool TryCatchLedgeLip(ref GrappleHookState state, IVoxelVolume world, in VoxelRaycastHit hit, Vector3 handPosition, in GrappleSettings settings)
+    {
+        Vector3 toHand = handPosition - state.Hook.Position;
+        int sx = 0, sz = 0;
+        if (MathF.Abs(toHand.X) >= MathF.Abs(toHand.Z)) sx = toHand.X >= 0f ? 1 : -1;
+        else sz = toHand.Z >= 0f ? 1 : -1;
+        if (world.GetVoxel(hit.VoxelX + sx, hit.VoxelY, hit.VoxelZ + sz).IsSolid) return false;
+        if (!MaterialRegistry.TryGetProperties(hit.Voxel.Material, out var props)) return false;
+
+        // The lip corner: the top edge of the voxel on the side of the hand.
+        float lipX = sx == 0 ? state.Hook.Position.X : hit.VoxelX + (sx > 0 ? 1f : 0f);
+        float lipZ = sz == 0 ? state.Hook.Position.Z : hit.VoxelZ + (sz > 0 ? 1f : 0f);
+        state.Phase = GrapplePhase.Anchored;
+        state.Anchor = new Vector3(lipX, hit.VoxelY + 1f, lipZ);
+        state.AnchorNormal = Vector3.Normalize(new Vector3(sx, 1f, sz));
+        state.AnchorMaterial = hit.Voxel.Material;
+        state.BiteDepthM = settings.TineLengthM;
+        state.HoldStrengthN = props.CompressiveYield * PascalsPerKilopascal * settings.TineWidthM * settings.TineLengthM * settings.TineCount;
+        state.Rope.RestDistanceMeters = MathF.Min(settings.MaxRopeLengthM, MathF.Max(0.01f, Vector3.Distance(state.Anchor, handPosition)));
+        state.Rope.IsActive = 1;
+        return true;
     }
 
     /// <summary>Rope attachment point on the body: the center of the AABB.</summary>

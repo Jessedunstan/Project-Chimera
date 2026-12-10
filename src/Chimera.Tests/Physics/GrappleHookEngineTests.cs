@@ -213,6 +213,32 @@ public class GrappleHookEngineTests
     }
 
     [Fact]
+    public void Hook_LandingOnALedgeTop_CatchesTheLip_AndHoldsTheHeroBelow()
+    {
+        // A granite ledge: solid for x >= 5 and y < 20. The Hero hangs below the edge in the open (x < 5).
+        var world = new TraversalTestVolume((x, y, z) => x >= 5 && y < 20 ? Voxel.CreateSolid(MaterialId.RockGranite) : Voxel.Air);
+        var hand = new Vector3(3.5f, 18f, 0.5f);
+        var state = default(GrappleHookState);
+        // Drop the hook almost straight down onto the top of the edge voxel (x = 5).
+        GrappleHookEngine.Throw(ref state, new Vector3(5.6f, 20.4f, 0.5f), new Vector3(-0.05f, -1f, 0f), Vector3.Zero, Settings with { LaunchSpeedMs = 2f });
+        GrappleEvent evt = GrappleEvent.None;
+        for (int i = 0; i < 120 && state.Phase == GrapplePhase.InFlight; i++)
+            evt = GrappleHookEngine.StepHook(ref state, world, hand, Settings with { LaunchSpeedMs = 2f });
+        Assert.Equal(GrappleEvent.Bit, evt);
+        Assert.Equal(5f, state.Anchor.X, 3);
+        Assert.Equal(20f, state.Anchor.Y, 3);
+        Assert.True(state.HoldStrengthN > Settings.RopeBreakingStrengthN, $"lip hold {state.HoldStrengthN} N");
+
+        var body = BodyWithCenterAt(hand);
+        for (int i = 0; i < 120; i++)
+        {
+            var e = GrappleHookEngine.StepRopedBody(ref state, ref body, world, HeroMassKg, in Settings, Gravity());
+            Assert.NotEqual(GrappleEvent.RopeSnaggedOnTerrain, e);
+        }
+        Assert.True(state.IsAnchored);
+    }
+
+    [Fact]
     public void HookFlight_AndRopeStep_DoNotAllocate()
     {
         var world = new TraversalTestVolume((x, y, z) => x == 40 ? Voxel.CreateSolid(MaterialId.WoodOak) : Voxel.Air);
