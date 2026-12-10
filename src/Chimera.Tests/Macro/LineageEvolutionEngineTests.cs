@@ -293,7 +293,7 @@ public class LineageEvolutionEngineTests
     public void EvolveYears_DoesNotAllocate()
     {
         var engine = Build(ManyPopulations(32), DefaultSettings);
-        engine.EvolveYears(10); // warm-up
+        engine.EvolveYears(400); // warm-up: every population steps at least one generation
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         engine.EvolveYears(2000);
