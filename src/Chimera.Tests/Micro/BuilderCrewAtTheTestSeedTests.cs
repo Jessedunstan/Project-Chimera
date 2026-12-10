@@ -91,8 +91,11 @@ public sealed class BuilderCrewAtTheTestSeedTests
             for (int cy = 2; cy <= 5; cy++)
                 for (int cz = -24; cz <= -19; cz++)
                     world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
-        int sx = 455, sz = -343;
-        VoxelShelterBuilder.ConstructShelter(world, sx, strat.GetSurfaceElevation(sx, sz), sz);
+        // The real start flow (MainWorld.Startup.cs): the start position, then the shelter site chosen near it.
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+        var (sx, sy, sz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
+        Assert.Equal((455, -343), (sx, sz)); // the shelter of the proof run: the chunks and the site below are around it
+        VoxelShelterBuilder.ConstructShelter(world, sx, sy, sz);
 
         // The stockpile landmark of MainWorld (ResolveColonyStockpileCell): shelter + (18, 0, -4) on the surface.
         int px = sx + 18, pz = sz - 4, py = strat.GetSurfaceElevation(px, pz);
