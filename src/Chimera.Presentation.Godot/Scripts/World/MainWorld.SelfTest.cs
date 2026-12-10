@@ -355,7 +355,7 @@ public partial class MainWorld
 
         RunGuarded("shelter_door_walkable", () =>
         {
-            // The same query as ShelterDoorWalkableTests, on the live world: the first standable cell south of the main
+            // The same query as the Core door path test (Behaviour tests), on the live world: the first standable cell south of the main
             // doorway (within the approach bound) must reach the shelter floor centre on foot.
             int ox = (int)_shelterCenterPos.X, oy = (int)_shelterCenterPos.Y, oz = (int)_shelterCenterPos.Z;
             int doorX = ox + 2, doorZ = oz + VoxelShelterBuilder.ShelterLength - 1;
