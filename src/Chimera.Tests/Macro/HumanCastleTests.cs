@@ -458,9 +458,11 @@ public sealed class HumanCastleTests
         int quarryAfterBuild = CountStoneInQuarryBand(world, plan);
 
         // The Hero walks away (the site unloads), then comes back: the streamer generates the chunks from the seed.
-        engine.StepMicroTick(tick++, new VoxelWorld());
+        var unloaded = new VoxelWorld();
+        int round = (engine.TrackedChunks.Length / HumanCastleSettlementEngine.ChunksCheckedPerTick) + 1;
+        for (int t = 0; t < round; t++) engine.StepMicroTick(tick++, unloaded);
         var regenerated = TerrainWorld(strat, plan);
-        engine.StepMicroTick(tick++, regenerated);
+        for (int t = 0; t < round; t++) engine.StepMicroTick(tick++, regenerated);
         Assert.True(engine.RestampedVoxels > 0);
 
         int missing = 0;
@@ -476,6 +478,137 @@ public sealed class HumanCastleTests
         }
         Assert.True(missing <= engine.BlockedOps, $"{missing} voxels of finished courses are missing after the reload.");
         Assert.True(CountStoneInQuarryBand(regenerated, plan) <= quarryAfterBuild, "The quarry cuts must stay cut.");
+    }
+
+    [Fact]
+    public void Engine_EachTouchedChunkReloaded_AtThreeStages_TheWorldEqualsTheLaidPlan_AndStoneIsConserved()
+    {
+        var settings = FastSettings(6);
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var plan = HumanCastlePlan.CreateNear(strat, settings, 0, 0, ReadOnlySpan<int>.Empty, ReadOnlySpan<int>.Empty)!;
+        var world = TerrainWorld(strat, plan);
+        int quarryBefore = CountStoneInQuarryBand(world, plan);
+        var engine = new HumanCastleSettlementEngine(plan, settings);
+        ulong tick = 0;
+
+        foreach (int stageTicks in new[] { 3000, 5000, 7000 })
+        {
+            for (int i = 0; i < stageTicks; i++) engine.StepMicroTick(tick++, world);
+            Assert.True(engine.StonePlaced > 0);
+
+            ChunkCoord[] chunks = engine.TrackedChunks.ToArray();
+            Assert.True(chunks.Length > 4, "The castle spans many chunks.");
+            foreach (ChunkCoord coord in chunks)
+            {
+                int placed = engine.StonePlaced;
+                // The reload check visits ChunksCheckedPerTick chunks each tick, so one round needs this many ticks.
+                int round = (chunks.Length / HumanCastleSettlementEngine.ChunksCheckedPerTick) + 1;
+                int placedInRounds = 0;
+                Assert.True(world.UnloadChunk(coord) || !world.TryGetChunk(coord, out _));
+                for (int t = 0; t < round; t++) engine.StepMicroTick(tick++, world);   // the streamer holds no chunk here now
+                RegenerateChunk(world, strat, plan, coord);                             // it loads the chunk again from the seed
+                for (int t = 0; t < round; t++) engine.StepMicroTick(tick++, world);
+                placedInRounds = engine.StonePlaced - placed;
+                // A worker lays at most one block per 6 ticks (mason time 0.1 s); a restamp would add many more.
+                Assert.True(placedInRounds <= (2 * round * settings.Population / 6) + settings.Population, "A restamp must not count as laid stone.");
+                AssertWorldEqualsLaidPlan(engine, world, $"after the reload of {coord}");
+            }
+
+            Assert.Equal(engine.StoneQuarried, engine.StonePlaced + engine.StoneInHands);
+            Assert.Equal(engine.StoneQuarried, quarryBefore - CountStoneInQuarryBand(world, plan));
+        }
+        Assert.True(engine.RestampedVoxels > 0);
+    }
+
+    [Fact]
+    public void Plan_AtThePopulationSliderMaximum_FitsTheBuffersAndTheChunkTable()
+    {
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.HumanCastlePopulation, 64);
+        var settings = HumanCastleSettings.FromBank(bank);
+        Assert.Equal(64, settings.Population);
+        var (_, plan) = PlanFor(TestSeed, settings);
+        Assert.False(plan.IsTruncated);
+        Assert.InRange(plan.OpCount, 1, HumanCastlePlan.MaxVoxelOps);
+        var engine = new HumanCastleSettlementEngine(plan, settings);
+        Assert.True(engine.TrackedChunks.Length > 0);
+        _output.WriteLine($"Population 64: {plan.OpCount} ops, {plan.JobCount} jobs, ward half {plan.WardHalf}, {engine.TrackedChunks.Length} chunks.");
+    }
+
+    [Fact]
+    public void Site_StaysInsideTheWorldBounds_AndAMinimumDistancePastThemGivesNoSite()
+    {
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var settings = DefaultSettings();
+        Assert.True(HumanCastleSiteLocator.TryLocate(strat, settings, 0, 0, ReadOnlySpan<int>.Empty, ReadOnlySpan<int>.Empty, out HumanCastleSite site));
+        float d = MathF.Sqrt((float)site.CenterX * site.CenterX + (float)site.CenterZ * site.CenterZ);
+        Assert.True(d + settings.WardHalfWidth + settings.WallThickness + settings.TowerSize <= HumanCastleSiteLocator.MaxDistanceFromStart);
+
+        var far = settings with { SiteMinDistance = 1000.0f };
+        Assert.False(HumanCastleSiteLocator.TryLocate(strat, far, 0, 0, ReadOnlySpan<int>.Empty, ReadOnlySpan<int>.Empty, out _));
+    }
+
+    [Fact]
+    public void Engine_QuarryKeepsOffTheGateRoad_AndFootingsDoNotReplaceBuiltBlocks()
+    {
+        var settings = FastSettings(6);
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var plan = HumanCastlePlan.CreateNear(strat, settings, 0, 0, ReadOnlySpan<int>.Empty, ReadOnlySpan<int>.Empty)!;
+        var world = TerrainWorld(strat, plan);
+
+        // A dwarf wall block sits in the first footing cell.
+        HumanCastleVoxelOp first = plan.Ops[0];
+        Assert.True(first.ReplacesTerrain);
+        world.SetVoxel(first.X, first.Y, first.Z, Voxel.CreateArchitectural(MaterialId.RockGranite));
+
+        var engine = new HumanCastleSettlementEngine(plan, settings);
+        ulong tick = 0;
+        for (int i = 0; i < 6000; i++)
+        {
+            engine.StepMicroTick(tick++, world);
+            if (engine.HasQuarry) Assert.False(plan.IsInGateApproach(engine.QuarryColumn.X, engine.QuarryColumn.Z), "The quarry must not cut the gate road.");
+        }
+        Assert.True(engine.JobsDone > 0);
+        Assert.Equal(MaterialId.RockGranite, world.GetVoxel(first.X, first.Y, first.Z).Material);
+        Assert.True(engine.BlockedOps >= 1);
+        Assert.False(engine.IsOpLaid(0));
+
+        (int gx, int gz) = plan.GateOutside;
+        Assert.True(plan.IsInGateApproach(gx, gz));
+    }
+
+    private static void AssertWorldEqualsLaidPlan(HumanCastleSettlementEngine engine, VoxelWorld world, string when)
+    {
+        for (int i = 0; i < engine.Plan.OpCount; i++)
+        {
+            if (!engine.IsOpLaid(i)) continue;
+            HumanCastleVoxelOp op = engine.Plan.Ops[i];
+            Voxel v = world.GetVoxel(op.X, op.Y, op.Z);
+            Assert.True(op.IsDig ? v.IsAir : v.Material == op.Material, $"Laid {op.Material} at ({op.X}, {op.Y}, {op.Z}) is missing {when}.");
+        }
+    }
+
+    /// <summary>What the streamer does on a load: a new chunk with the terrain of the seed (same depth band as <see cref="TerrainWorld"/>).</summary>
+    private static void RegenerateChunk(VoxelWorld world, GeologicalStratigraphyGenerator strat, HumanCastlePlan plan, ChunkCoord coord, int depth = 30)
+    {
+        world.GetOrCreateChunk(coord);
+        int r = plan.Reach + 14;
+        for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
+        {
+            for (int lx = 0; lx < VoxelChunk.SizeX; lx++)
+            {
+                int x = (coord.X * VoxelChunk.SizeX) + lx, z = (coord.Z * VoxelChunk.SizeZ) + lz;
+                if (Math.Abs(x - plan.Site.CenterX) > r || Math.Abs(z - plan.Site.CenterZ) > r) continue;
+                int g = strat.GetSurfaceElevation(x, z);
+                for (int ly = 0; ly < VoxelChunk.SizeY; ly++)
+                {
+                    int y = (coord.Y * VoxelChunk.SizeY) + ly;
+                    if (y > g || y < g - depth) continue;
+                    StratumSample s = strat.SampleVoxel(x, y, z);
+                    if (s.IsSolid) world.SetVoxel(x, y, z, Voxel.CreateSolid(s.EffectiveMaterial));
+                }
+            }
+        }
     }
 
     private static int CountDigs(HumanCastlePlan plan, int jobsDone)
