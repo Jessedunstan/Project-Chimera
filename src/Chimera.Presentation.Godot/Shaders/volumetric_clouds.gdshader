@@ -76,13 +76,13 @@ float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     if (column <= 0.0) return 0.0;
     // Rounded top: the top height rises with the square root of the column strength (a dome over the cover field).
     float top = sqrt(column) * 1.05;
-    float body = smoothstep(0.0, 0.06, heightFraction) * smoothstep(0.0, 0.12, top - heightFraction);
+    float body = smoothstep(0.0, 0.06, heightFraction) * smoothstep(0.0, 0.25, top - heightFraction); // 0.25: soft thin edge
     // Outline erosion (about 45 m and 20 m billows), stronger at the top than at the flat base.
     // The 2 light samples toward the sun skip it (frame cost: 2 noise3D for each main sample only).
     float density = body;
     if (withErosion) {
         float detail = noise3D(advected * 0.022 + vec3(9.1, 3.7, 5.3)) * 0.65 + noise3D(advected * 0.05 + vec3(2.3, 8.1, 4.4)) * 0.35;
-        density -= (1.0 - detail) * 0.35 * (0.3 + 0.7 * heightFraction);
+        density -= (1.0 - detail) * 0.55 * (0.5 + 0.5 * heightFraction); // 0.55: billows break the smooth body
     }
     return clamp(density, 0.0, 1.0) * 2.2 * u_cloud_density;
 }

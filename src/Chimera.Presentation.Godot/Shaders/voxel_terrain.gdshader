@@ -347,7 +347,12 @@ void fragment() {
 
         // 3. CORE BEDROCK: the material colour (sRGB vertex colour to linear albedo) under a weathered oxide and lichen
         // patina. Form comes from the sun on the faceted rock normals, not from dark colour bands.
-        vec3 phys_rock_albedo = weathered_rock_albedo(base_color, macro_biome); // shared with the far terrain
+        // An ore vertex carries the ore colour (lapis ultramarine, hematite red), and it is interpolated into the host
+        // rock triangles around it: that drew navy and dark red patches on bare slopes. The host rock takes the ore
+        // colour without its hue where the Core ore channel is above zero; the soft stain below gives the ore hue.
+        float ore_bleed = clamp(core_ore_w * 2.0, 0.0, 1.0); // 2.0: the hue is gone at half ore weight
+        vec3 host_srgb = mix(base_color, vec3(max(dot(base_color, vec3(0.299, 0.587, 0.114)), 0.40)), ore_bleed); // 0.40: no near-black host
+        vec3 phys_rock_albedo = weathered_rock_albedo(host_srgb, macro_biome); // shared with the far terrain
 
         float strata_warp = terrain_fbm2D(v_world_position.xz * 0.08) * 3.6;
         float strata_wave = sin(v_world_position.y * 2.1 + strata_warp);
