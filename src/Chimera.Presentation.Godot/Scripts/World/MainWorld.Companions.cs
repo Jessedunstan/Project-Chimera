@@ -112,6 +112,7 @@ public partial class MainWorld
             CompanionActivity.WalkingToRest => "I am tired. I go to my bed.",
             CompanionActivity.WalkingToMeal => "I am hungry. I go to eat.",
             CompanionActivity.WalkingToWork => "I go back to work.",
+            CompanionActivity.WalkingToForage => "I am hungry. I go to pick a Plump Helmet.",
             CompanionActivity.Idle when s.Oath == CompanionOathState.OathBroken => "I swore once. You broke that, not me.",
             CompanionActivity.Idle => "I do not work for you. Not yet.",
             _ => s.Opinion >= s.PledgeThreshold ? "Good to see you. The work goes well." : "I work. That is all."
@@ -157,7 +158,7 @@ public partial class MainWorld
             int c = roster.BuilderToCompanion(b);
             if (c >= 0) roster.SyncCrewBuilder(c, crew.GetPosition(b), crew.GetCarriedUnits(b));
         }
-        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile, _constructionLedger);
+        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile, _constructionLedger, _cavernFloraEngine);
         _companionBuilderGate ??= crew.SetBuilderEnabled;
         roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate, sendAll: microTick % 60 == 0); // each second: a new crew gets the gate too
         ServiceCompanionsProof(roster);
@@ -166,7 +167,7 @@ public partial class MainWorld
             var activity = roster.GetActivity(i);
             if (activity == CompanionActivity.Hungry && _companionLastActivity[i] != CompanionActivity.Hungry)
             {
-                string line = $"{roster.GetName(i)} is starving: the stockpile has no {PledgedCompanionRoster.FoodMaterial}. They stop work until food comes (harvest crops, or /stockpile add {PledgedCompanionRoster.FoodMaterial} 5).";
+                string line = $"{roster.GetName(i)} is starving: the stockpile has no spare {PledgedCompanionRoster.FoodMaterial} and no mature crop is within {PledgedCompanionRoster.ForageRangeMeters:F0} m. They stop work until food comes (plant Plump Helmets on silt, or /stockpile add {PledgedCompanionRoster.FoodMaterial} 5).";
                 GD.Print($"[MainWorld] Companions: {line}");
                 _commandChat?.AddLogMessage($"[color=#ffb74d]🍄 {ChatMarkup.EscapeBbcode(line)}[/color]");
             }
@@ -329,6 +330,7 @@ public partial class MainWorld
         CompanionActivity.Resting => "sleeps",
         CompanionActivity.WalkingToMeal => "to eat",
         CompanionActivity.WalkingToWork => "to work",
+        CompanionActivity.WalkingToForage => "to forage",
         CompanionActivity.Hungry => "starving",
         _ => ""
     };
@@ -342,6 +344,7 @@ public partial class MainWorld
             CompanionActivity.Resting => "sleeps",
             CompanionActivity.WalkingToMeal => "walks to eat",
             CompanionActivity.WalkingToWork => "walks back to work",
+            CompanionActivity.WalkingToForage => "walks to a crop to forage",
             CompanionActivity.Hungry => "starving, no work",
             _ => "does no work for you"
         };

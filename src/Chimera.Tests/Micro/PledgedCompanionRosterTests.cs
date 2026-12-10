@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using System.Collections.Generic;
@@ -781,5 +782,174 @@ public class PledgedCompanionRosterTests
         Assert.Equal(CompanionActivity.Working, roster.GetActivity(0));
         Assert.True(maxStep <= 1.05f, $"the companion jumped {maxStep:F1} m in one tick"); // at most the arrival radius (1 voxel)
         Assert.False(workedBeforeArrival);
+    }
+
+    // --- Final round: the forage trip ---
+
+    private static readonly Vector3 ForageGround = new(2.5f, FloorY + 1, 2.5f); // the stockpile ground on the flat test floor
+
+    private static void SoilCrop(VoxelWorld world, CavernFloraSimEngine flora, int x, int z, float progress)
+    {
+        var floor = world.GetVoxel(x, FloorY, z);
+        world.SetVoxel(x, FloorY, z, floor.WithCustomData(new VoxelCustomData(0, MudSiltDepth.ArableSporeSoil)));
+        Assert.True(flora.PlantCrop(x, FloorY + 1, z, world, initialProgress: progress));
+    }
+
+    private static ulong StepForage(PledgedCompanionRoster roster, CompanionSettlementPlaces places, VoxelWorld world, CavernFloraSimEngine flora,
+        ConstructionMaterialStockpile pantry, ulong fromTick, int seconds, Action<ulong>? eachTick = null)
+    {
+        ulong end = fromTick + (ulong)(seconds * TicksPerSecond);
+        for (ulong t = fromTick + 1; t <= end; t++)
+        {
+            flora.StepTick(world, t, 1.0f / TicksPerSecond);
+            roster.Step(t, places, ForageGround, world, pantry, null, flora);
+            eachTick?.Invoke(t);
+        }
+        return end;
+    }
+
+    [Fact]
+    public void Forage_AHungryCompanion_HarvestsAMatureCrop_Eats_Replants_AndReturnsToWork()
+    {
+        var world = FlatWorld();
+        var flora = new CavernFloraSimEngine();
+        SoilCrop(world, flora, 9, 2, 1.0f);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        roster.SetWorkPosition(0, new Vector3(2.5f, FloorY + 1, 2.5f));
+        roster.GetNeeds(0).FoodSaturation = 0.05f;
+
+        StepForage(roster, places, world, flora, pantry, 0, 30);
+
+        Assert.Equal(1, roster.ForagedCrops);
+        Assert.Equal(1, roster.ReplantedCrops); // the same cell: the soil rule of the Hero's planting
+        Assert.Equal(1, flora.ActiveCropCount);
+        Assert.True(roster.GetNeeds(0).FoodSaturation > 0.9f);
+        Assert.Equal(CompanionActivity.Working, roster.GetActivity(0));
+        Assert.Equal(0, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
+    }
+
+    [Fact]
+    public void Forage_TwoHungryCompanions_DoNotClaimTheSameCrop()
+    {
+        var world = FlatWorld();
+        var flora = new CavernFloraSimEngine();
+        SoilCrop(world, flora, 9, 2, 1.0f);
+        flora.BaseGrowthRatePerSecond = 0f; // the replanted spore does not grow in this test
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 2f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        for (int i = 0; i < 2; i++)
+        {
+            roster.SetWorkPosition(i, new Vector3(2.5f, FloorY + 1, 2.5f + i));
+            roster.GetNeeds(i).FoodSaturation = 0.0f;
+        }
+        int maxForagers = 0;
+        StepForage(roster, places, world, flora, pantry, 0, 30, _ =>
+        {
+            int n = 0;
+            for (int i = 0; i < 2; i++) if (roster.GetActivity(i) == CompanionActivity.WalkingToForage) n++;
+            maxForagers = Math.Max(maxForagers, n);
+        });
+        Assert.Equal(1, maxForagers);
+        Assert.Equal(1, roster.ForagedCrops);
+        Assert.Equal(1, Enumerable.Range(0, 2).Count(i => roster.GetActivity(i) == CompanionActivity.Hungry));
+    }
+
+    [Fact]
+    public void Forage_NoMatureCropInRange_TheCompanionStaysHungry()
+    {
+        var world = FlatWorld();
+        var flora = new CavernFloraSimEngine();
+        SoilCrop(world, flora, 9, 2, 0.1f); // a spore, not mature
+        flora.BaseGrowthRatePerSecond = 0f;
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        roster.SetWorkPosition(0, new Vector3(2.5f, FloorY + 1, 2.5f));
+        roster.GetNeeds(0).FoodSaturation = 0.0f;
+        StepForage(roster, places, world, flora, pantry, 0, 10);
+        Assert.Equal(CompanionActivity.Hungry, roster.GetActivity(0));
+        Assert.Equal(0, roster.ForagedCrops);
+        Assert.False(roster.IsBuilderWorking(0));
+    }
+
+    [Fact]
+    public void Forage_SteadyStep_DoesNotAllocate()
+    {
+        var world = FlatWorld();
+        var flora = new CavernFloraSimEngine();
+        for (int k = 0; k < 6; k++) SoilCrop(world, flora, 8 + 2 * k, 6, 1.0f);
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        for (int i = 0; i < 7; i++) roster.SetWorkPosition(i, new Vector3(2.5f, FloorY + 1, 2.5f + i));
+        for (int i = 0; i < 7; i++) roster.GetNeeds(i).FoodSaturation = 0.05f;
+        ulong t = StepForage(roster, places, world, flora, pantry, 0, 40); // warm-up: claim, walk, harvest, replant, eat
+        for (int i = 0; i < 7; i++) roster.GetNeeds(i).FoodSaturation = 0.05f;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        StepForage(roster, places, world, flora, pantry, t, 40);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(roster.ForagedCrops >= 7);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void Forage_ThreeGameDays_DefaultSliders_AFieldOfNCrops_TheBalance(int fieldCrops)
+    {
+        const int SecondsPerDay = 60_000;
+        var world = FlatWorld();
+        var flora = new CavernFloraSimEngine();
+        for (int k = 0; k < fieldCrops; k++) SoilCrop(world, flora, 8 + 2 * k, 12, 1.0f);
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        for (int i = 0; i < 7; i++) roster.SetWorkPosition(i, new Vector3(2.5f, FloorY + 1, 2.5f + i));
+
+        float lowestFood = 1f;
+        long hungrySeconds = 0;
+        int maxSearchesInATick = 0;
+        var walking = new int[7];
+        int maxWalk = 0;
+        ulong t = 0;
+        for (int second = 0; second < 3 * SecondsPerDay; second++)
+        {
+            for (int k = 0; k < TicksPerSecond; k++)
+            {
+                t++;
+                flora.StepTick(world, t, 1.0f / TicksPerSecond);
+                int before = roster.PathSearchCount;
+                roster.Step(t, places, ForageGround, world, pantry, null, flora);
+                maxSearchesInATick = Math.Max(maxSearchesInATick, roster.PathSearchCount - before);
+            }
+            Assert.True(pantry.GetUnits(PledgedCompanionRoster.FoodMaterial) >= 0);
+            for (int i = 0; i < 7; i++)
+            {
+                var a = roster.GetActivity(i);
+                lowestFood = MathF.Min(lowestFood, roster.GetNeeds(i).FoodSaturation);
+                if (a == CompanionActivity.Hungry) hungrySeconds++;
+                walking[i] = a is CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal or CompanionActivity.WalkingToWork or CompanionActivity.WalkingToForage ? walking[i] + 1 : 0;
+                maxWalk = Math.Max(maxWalk, walking[i]);
+            }
+        }
+        string table = $"field {fieldCrops}: in {roster.ForagedCrops} harvested ({roster.ReplantedCrops} replanted), stock {pantry.GetUnits(PledgedCompanionRoster.FoodMaterial)}, lowest food {lowestFood:F2}, hungry companion-seconds {hungrySeconds}, longest walk {maxWalk} s, max searches in a tick {maxSearchesInATick}";
+        Assert.True(maxSearchesInATick <= 1, table);
+        Assert.True(maxWalk < 60, table);
+        if (fieldCrops == 0)
+        {
+            Assert.Equal(0, roster.ForagedCrops);
+            Assert.True(hungrySeconds > 0, table); // no food at all: hunger shows, not a soft lock
+        }
+        else
+        {
+            Assert.Equal(roster.ForagedCrops, roster.ReplantedCrops); // 1 crop = 1 meal + 1 new crop: the field keeps its size
+            Assert.Equal(fieldCrops, flora.ActiveCropCount);
+            Assert.True(roster.ForagedCrops >= 3 * 7, table); // about 1 meal for each companion and game day
+            Assert.True(hungrySeconds < 7 * 3 * SecondsPerDay / 1000, table); // hunger is short: less than 0.1 % of the time
+            for (int i = 0; i < 7; i++) Assert.NotEqual(CompanionActivity.Hungry, roster.GetActivity(i));
+        }
     }
 }

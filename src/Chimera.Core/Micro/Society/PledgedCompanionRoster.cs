@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.AI;
@@ -37,7 +38,9 @@ public enum CompanionActivity : byte
     /// <summary>The food need is at 0 and the stockpile has no food: the companion stops work until food comes.</summary>
     Hungry = 5,
     /// <summary>Back to work: the companion walks to its crew builder; the builder starts work when it arrives.</summary>
-    WalkingToWork = 6
+    WalkingToWork = 6,
+    /// <summary>Hungry with no food in the stockpile surplus: the companion walks to a mature Plump Helmet crop.</summary>
+    WalkingToForage = 7
 }
 
 /// <summary>Real game events that change the opinion of a companion about the Hero.</summary>
@@ -220,10 +223,25 @@ public sealed class PledgedCompanionRoster
         public bool BuilderEnabledSent = true; // the crew starts with every builder enabled
         public Vector3 CrewPosition;           // the position of this companion's crew builder (last sync)
         public bool CrewCarrying;              // the crew builder still carries units back to the stockpile
+        public bool HasForageClaim;            // this companion walks to the crop in ForageCell; no other companion takes it
+        public int ForageX, ForageY, ForageZ;  // the claimed crop cell
     }
 
     private readonly Companion[] _companions;
     private int _foodSurplus;
+    private CavernFloraSimEngine? _flora; // set by each Step
+    private IVoxelVolume? _world;          // set by each Step
+
+    /// <summary>
+    /// The farthest crop a companion tries: the radius of the floor area that one path search can cover
+    /// (<see cref="BlueprintBuilderCrew.PathSearchNodeBudget"/> cells on a flat floor: about 51 m).
+    /// </summary>
+    public static readonly float ForageRangeMeters = MathF.Sqrt(BlueprintBuilderCrew.PathSearchNodeBudget / MathF.PI);
+    private const float ForageReachMeters = 1.5f; // arm reach to a crop in the next cell (body geometry)
+
+    /// <summary>The number of crops that companions harvested, and that they planted again.</summary>
+    public int ForagedCrops { get; private set; }
+    public int ReplantedCrops { get; private set; }
     private ulong _pathSearchTick = ulong.MaxValue; // the tick of the last path search (at most one in each tick)
 
     /// <summary>The number of path searches since the start (at most one in each tick).</summary>
@@ -637,8 +655,21 @@ public sealed class PledgedCompanionRoster
     /// As above. With a <paramref name="ledger"/>, the units of <see cref="FoodMaterial"/> that the active sites still
     /// need are reserved for construction: companions eat only the surplus.
     /// </summary>
-    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, ColonyConstructionLedger? ledger)
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, ColonyConstructionLedger? ledger) =>
+        Step(microTick, places, groundPosition, world, pantry, ledger, null);
+
+    /// <summary>
+    /// As above. With a <paramref name="flora"/> engine and a <see cref="VoxelWorld"/>, a companion whose food need is
+    /// below the seek threshold while the stockpile has no surplus forages: it claims the nearest mature Plump Helmet
+    /// crop that no other companion claims, walks there, harvests it (<see cref="CavernFloraSimEngine.HarvestCrop"/>:
+    /// 1 Plump Helmet and 1 or 2 spores) and plants one spore in the same cell (<see cref="CavernFloraSimEngine.PlantCrop"/>,
+    /// the Hero's planting call with its soil rule). It eats the unit, or puts it in the stockpile when it is no longer
+    /// hungry. The flora engine must be stepped by its owner on the same thread.
+    /// </summary>
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, ColonyConstructionLedger? ledger, CavernFloraSimEngine? flora)
     {
+        _flora = world is VoxelWorld ? flora : null;
+        _world = world;
         long tick = (long)microTick;
         if (microTick % MicroTicksPerSecond == 0 && pantry != null)
         {
@@ -659,10 +690,10 @@ public sealed class PledgedCompanionRoster
                 if (world != null) AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity);
                 continue;
             }
-            if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal or CompanionActivity.WalkingToWork)) continue;
+            if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal or CompanionActivity.WalkingToWork or CompanionActivity.WalkingToForage)) continue;
             Vector3 toTarget = c.Target - c.Position;
             float distance = toTarget.Length();
-            if (distance <= ArrivalRadius)
+            if (distance <= (c.Activity == CompanionActivity.WalkingToForage ? ForageReachMeters : ArrivalRadius))
             {
                 Arrive(c, places, world, pantry, tick);
             }
@@ -779,9 +810,15 @@ public sealed class PledgedCompanionRoster
                     c.Target = c.TargetPlace >= 0 ? places.Get(c.TargetPlace).Position : groundPosition;
                     c.Activity = CompanionActivity.WalkingToMeal;
                 }
+                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold && TryClaimNearestCrop(c))
+                {
+                    c.TargetPlace = -1;
+                    c.Target = new Vector3(c.ForageX + 0.5f, c.ForageY, c.ForageZ + 0.5f);
+                    c.Activity = CompanionActivity.WalkingToForage;
+                }
                 else if (c.Needs.FoodSaturation <= 0.0f)
                 {
-                    c.Activity = CompanionActivity.Hungry; // no food in stock: off work until food comes
+                    c.Activity = CompanionActivity.Hungry; // no food in stock and no crop: off work until food comes
                 }
                 else if (c.Activity == CompanionActivity.Hungry)
                 {
@@ -801,6 +838,11 @@ public sealed class PledgedCompanionRoster
         if (c.Activity == CompanionActivity.WalkingToWork)
         {
             c.Activity = CompanionActivity.Working;
+            return;
+        }
+        if (c.Activity == CompanionActivity.WalkingToForage)
+        {
+            ForageAtCrop(c, pantry, tick);
             return;
         }
         if (c.TargetPlace >= 0 && world != null && !places.IsUsable(world, c.TargetPlace))
@@ -840,6 +882,69 @@ public sealed class PledgedCompanionRoster
         c.Needs.IngestFood(1.0f - c.Needs.FoodSaturation); // a meal fills the food need
         c.LastMealThought = atTable ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
         if (!atTable) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
+    }
+
+    /// <summary>Claims the nearest mature crop in range that no other companion claims. No allocation.</summary>
+    private bool TryClaimNearestCrop(Companion c)
+    {
+        if (_flora == null) return false;
+        var crops = _flora.Crops;
+        float best = ForageRangeMeters * ForageRangeMeters;
+        int found = -1;
+        for (int k = 0; k < crops.Length; k++)
+        {
+            ref readonly var crop = ref crops[k];
+            if (crop.IsActive == 0 || crop.Stage != FungalGrowthStage.Mature || IsCropClaimed(crop.WorldX, crop.WorldY, crop.WorldZ)) continue;
+            float d = Vector3.DistanceSquared(c.Position, new Vector3(crop.WorldX + 0.5f, crop.WorldY, crop.WorldZ + 0.5f));
+            if (d >= best) continue;
+            best = d;
+            found = k;
+        }
+        if (found < 0) return false;
+        c.HasForageClaim = true;
+        c.ForageX = crops[found].WorldX;
+        c.ForageY = crops[found].WorldY;
+        c.ForageZ = crops[found].WorldZ;
+        return true;
+    }
+
+    private bool IsCropClaimed(int x, int y, int z)
+    {
+        for (int i = 0; i < _companions.Length; i++)
+        {
+            var o = _companions[i];
+            if (o.HasForageClaim && o.ForageX == x && o.ForageY == y && o.ForageZ == z) return true;
+        }
+        return false;
+    }
+
+    /// <summary>At the crop: harvest it, plant one spore again, and eat the unit (or put it in the stockpile).</summary>
+    private void ForageAtCrop(Companion c, ConstructionMaterialStockpile? pantry, long tick)
+    {
+        c.HasForageClaim = false;
+        var cropCenter = new Vector3(c.ForageX + 0.5f, c.ForageY, c.ForageZ + 0.5f);
+        if (_flora != null && _world is VoxelWorld world
+            && Vector3.Distance(c.Position, cropCenter) <= ForageReachMeters
+            && _flora.HarvestCrop(c.ForageX, c.ForageY, c.ForageZ, world, out var yield) && yield.PlumpHelmets > 0)
+        {
+            ForagedCrops++;
+            if (yield.Spores > 0 && _flora.PlantCrop(c.ForageX, c.ForageY, c.ForageZ, world)) ReplantedCrops++;
+            if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold)
+            {
+                c.Needs.IngestFood(1.0f - c.Needs.FoodSaturation); // the harvested unit is the meal
+                c.LastMealThought = StagedThoughtDefId.AteWithoutTable;
+                AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
+            }
+            else
+            {
+                pantry?.Deposit(FoodMaterial, (int)yield.PlumpHelmets); // not hungry any more: the unit goes to the stockpile
+            }
+            ReturnToWork(c);
+            return;
+        }
+        // The crop is gone, not mature any more, or out of reach (no path).
+        if (c.Needs.FoodSaturation <= 0.0f) c.Activity = CompanionActivity.Hungry;
+        else ReturnToWork(c);
     }
 
     private static void AddMoodThought(Companion c, StagedThoughtDefId staged, long tick)
