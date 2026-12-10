@@ -236,7 +236,7 @@ public sealed class CavernDenTrip
         {
             if (!_steering.HasActivePath || microTickIndex - _steering.LastPathTick >= (ulong)settings.RepathTicks)
             {
-                _steering.RequestPath(pathfinder, volume, position, target, microTickIndex);
+                _steering.RequestPath(pathfinder, volume, position, target, microTickIndex, VoxelPathfinder.DefaultMaxSteps); // the same search size as the den search
             }
             Vector3 steer = _steering.StepSteering(position, 1.0f);
             if (steer.X != 0.0f || steer.Z != 0.0f) toward = steer;
