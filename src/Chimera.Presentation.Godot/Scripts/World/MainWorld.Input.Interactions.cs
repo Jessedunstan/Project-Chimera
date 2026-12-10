@@ -137,10 +137,10 @@ public partial class MainWorld
                         TriggerTroglodyteBarter(_targetedEntityId);
                         return true;
                     case SimItemActionDispatcher.ItemActionOutcomeKind.ColonistHeal:
-                        if (heldArchetype == SimItemArchetypeId.SporeFilterGasMask) TriggerGiveGasMaskToColonist();
-                        else if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) TriggerShareAleWithColonist();
-                        else if (heldArchetype == SimItemArchetypeId.CinderTincture) TriggerTreatColonistWithTincture();
-                        return true;
+                        if (heldArchetype == SimItemArchetypeId.SporeFilterGasMask) { TriggerGiveGasMaskToColonist(); return true; }
+                        if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) { TriggerShareAleWithColonist(); return true; }
+                        if (heldArchetype == SimItemArchetypeId.CinderTincture) { TriggerTreatColonistWithTincture(); return true; }
+                        break; // no handler for this item (for example a Plump Helmet): talk to the colonist
                 }
             }
             TriggerColonistDialogue(_targetedEntityId);

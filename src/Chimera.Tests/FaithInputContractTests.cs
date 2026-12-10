@@ -66,4 +66,17 @@ public class FaithInputContractTests
         Assert.Contains("StepHeroFoodRequests();", WorldScript("MainWorld.SimulationWorker.cs"));
         Assert.Contains("ApplyEatenHeroFood();", WorldScript("MainWorld.HeroPhysics.cs"));
     }
+
+    [Fact]
+    public void ColonistHealWithNoHandler_FallsThroughToTheDialogue()
+    {
+        string handler = Method(WorldScript("MainWorld.Input.Interactions.cs"), "private bool TryHandleEntityAndItemTargetInput(");
+        int heal = handler.IndexOf("case SimItemActionDispatcher.ItemActionOutcomeKind.ColonistHeal:", System.StringComparison.Ordinal);
+        int dialogue = handler.IndexOf("TriggerColonistDialogue(_targetedEntityId);", heal, System.StringComparison.Ordinal);
+        Assert.True(heal > 0 && dialogue > heal);
+        string healCase = handler[heal..dialogue];
+        // Each handled item returns inside its own branch; the case itself ends with break, not with return true.
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(healCase, @"\{ Trigger\w+\(\); return true; \}").Count);
+        Assert.Contains("break;", healCase);
+    }
 }
