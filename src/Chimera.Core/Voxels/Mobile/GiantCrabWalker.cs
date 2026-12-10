@@ -92,6 +92,8 @@ public sealed class GiantCrabWalker
     /// <summary>Walking speed, m/s: √(Fr·g·L).</summary>
     public float Speed { get; }
     public int CycleTicks { get; }
+    /// <summary>Height of the deck bottom above the mean foot plane, m.</summary>
+    public float BodyHeightAboveFeet => _settings.BodyClearanceRatio * LegLength;
     /// <summary>The crab stops within this distance of its goal, m (half a stride).</summary>
     public float ArrivalRadius => 0.5f * StrideLength;
 
@@ -162,6 +164,12 @@ public sealed class GiantCrabWalker
         HasGoal = true;
         Arrived = false;
     }
+
+    /// <summary>Stops the walk. Swinging feet finish their step and plant; the deck stays on the planted feet.</summary>
+    public void Halt() => HasGoal = false;
+
+    /// <summary>Top face of the terrain in the column (x, z), searched from 1 leg length above to 3 below <paramref name="hipY"/>.</summary>
+    public bool TryGetTerrainTop(IVoxelVolume world, float x, float z, float hipY, out float top) => TerrainTop(world, x, z, hipY, out top);
 
     /// <summary>Advances the crab one 60 Hz tick. Returns true when the crab is at its goal.</summary>
     public bool Step(IVoxelVolume world)

@@ -308,4 +308,10 @@ public enum SliderId : ushort
     CrabDutyFactor = 858,
     CrabBodyClearanceRatio = 859,
     CrabMaxDeckTilt = 860,
+    NomadWaypointCount = 861,
+    NomadLegDistanceStrides = 862,
+    NomadFatiguePerSecond = 863,
+    NomadRecoveryPerSecond = 864,
+    NomadRestThreshold = 865,
+    NomadResumeThreshold = 866,
 }
