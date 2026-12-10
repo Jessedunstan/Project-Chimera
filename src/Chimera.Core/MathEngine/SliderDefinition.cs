@@ -263,7 +263,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.TerrainRockStrataContrast, SliderCategory.Material, "TerrainRockStrataContrast", "ratio", 0.0f, 1.0f, 0.10f));
         Register(new SliderDefinition(SliderId.TerrainRockCreviceShade, SliderCategory.Material, "TerrainRockCreviceShade", "ratio", 0.0f, 1.0f, 0.15f));
         Register(new SliderDefinition(SliderId.TerrainRockReliefStrength, SliderCategory.Material, "TerrainRockReliefStrength", "ratio", 0.0f, 1.0f, 0.24f));
-        Register(new SliderDefinition(SliderId.TerrainOreSurfaceWeathering, SliderCategory.Material, "TerrainOreSurfaceWeathering", "ratio", 0.0f, 1.0f, 0.80f));
+        Register(new SliderDefinition(SliderId.TerrainOreSurfaceWeathering, SliderCategory.Material, "TerrainOreSurfaceWeathering", "ratio", 0.0f, 1.0f, 0.95f));
         Register(new SliderDefinition(SliderId.TerrainGrassDetailStrength, SliderCategory.Ecology, "TerrainGrassDetailStrength", "ratio", 0.0f, 2.0f, 1.0f));
         Register(new SliderDefinition(SliderId.TerrainGrassDetailRange, SliderCategory.Ecology, "TerrainGrassDetailRange", "m", 4.0f, 120.0f, 32.0f));
         Register(new SliderDefinition(SliderId.TerrainGrassBladeFrequency, SliderCategory.Ecology, "TerrainGrassBladeFrequency", "1/m", 4.0f, 60.0f, 24.0f));

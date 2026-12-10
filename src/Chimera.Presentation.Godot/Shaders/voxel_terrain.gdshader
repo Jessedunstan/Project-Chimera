@@ -41,7 +41,7 @@ uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
 uniform float u_rock_strata_contrast : hint_range(0.0, 1.0) = 0.10;
 uniform float u_rock_crevice_shade : hint_range(0.0, 1.0) = 0.15;
 uniform float u_rock_relief_strength : hint_range(0.0, 1.0) = 0.24;
-uniform float u_ore_surface_weathering : hint_range(0.0, 1.0) = 0.80;
+uniform float u_ore_surface_weathering : hint_range(0.0, 1.0) = 0.95;
 uniform float u_grass_detail_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float u_grass_detail_range = 32.0;                          // m: the blade and tuft detail is gone at this distance
 uniform float u_grass_blade_frequency = 24.0;                       // blades for each metre
@@ -358,6 +358,8 @@ void fragment() {
         }
 
         vec3 soil_base_tint = clamp(base_color, vec3(0.15, 0.11, 0.07), vec3(0.62, 0.44, 0.28));
+        // Bare soil weathers like the rock: the patina coverage also lowers its chroma (0.7: at full coverage 70 % grey).
+        soil_base_tint = mix(soil_base_tint, vec3(dot(soil_base_tint, vec3(0.299, 0.587, 0.114))), u_rock_patina_coverage * 0.7);
         vec3 earth_loam = mix(soil_base_tint * 0.66, soil_base_tint * 1.14, dirt_clod);
         vec3 deep_moss = mix(vec3(0.10, 0.22, 0.08), vec3(0.20, 0.31, 0.11), mid_tuft);
         float moss_patch = smoothstep(0.38, 0.74, terrain_fbm2D(v_world_position.xz * 0.24 + vec2(v_world_position.y * 0.22)));
@@ -410,13 +412,17 @@ void fragment() {
         rock_col *= (1.0 - (0.34 * moisture));
 
         // Preserve authentic Core VoxelColorPalette albedo for ALL registered Ore & Gem voxels (never overwritten by generic rock!)
-        if (core_ore_w > 0.5) {
-            vec3 ore_fresh = mix(base_color * (0.78 + fine_grain * 0.26), rock_col, 0.22);
-            // Exposed surface ore weathers: the host rock patina with a faint oxide hue of the ore (no bright flecks).
+        // Soft ore weight from the interpolated Core ore channel: no hard vein outline.
+        float ore_w = smoothstep(0.25, 0.75, core_ore_w);
+        if (ore_w > 0.0) {
             vec3 ore_lin = pow(clamp(base_color, vec3(0.04), vec3(0.95)), vec3(2.2)); // 2.2: sRGB to linear transfer
+            vec3 ore_fresh = mix(ore_lin * (0.78 + fine_grain * 0.26), rock_col, 0.22);
+            // Exposed surface ore weathers to a stain inside the rock colour: a faint oxide hue of the ore, broken up
+            // by the rock noise (0.20: the hue strength where the stain is fullest).
             vec3 ore_hue = ore_lin / max(dot(ore_lin, vec3(0.3333)), 0.02);
-            vec3 ore_weathered = rock_col * mix(vec3(1.0), clamp(ore_hue, vec3(0.6), vec3(1.5)), 0.20); // 0.20: a faint stain, not a colour patch
-            rock_col = mix(ore_fresh, ore_weathered, u_ore_surface_weathering);
+            float stain = smoothstep(0.30, 0.70, tri_mid * 0.6 + fine_grain * 0.4);
+            vec3 ore_weathered = rock_col * mix(vec3(1.0), clamp(ore_hue, vec3(0.6), vec3(1.5)), 0.20 * stain);
+            rock_col = mix(rock_col, mix(ore_fresh, ore_weathered, u_ore_surface_weathering), ore_w);
         }
 
         // 4. CORE NON-ROCK/NON-EARTH MATERIALS (Sand, Snow, Ice, Flora): Preserve & modulate Core base_color (zero RGB guessing!)
