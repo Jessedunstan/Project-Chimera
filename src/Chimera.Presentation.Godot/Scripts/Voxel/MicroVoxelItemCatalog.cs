@@ -201,6 +201,23 @@ public static class MicroVoxelItemCatalog
         _ => SimItemArchetypeId.None
     };
 
+    /// <summary>
+    /// The item kind of a hotbar key. Some hotbar keys are short names ("torch") of a catalog item ("safety_torch").
+    /// A hotbar key with no item kind (the silt block) gives None.
+    /// </summary>
+    public static SimItemArchetypeId ResolveHotbarArchetype(string hotbarKey) => ResolveArchetype(hotbarKey switch
+    {
+        "pickaxe" => "iron_pickaxe",
+        "scalpel" => "surgical_scalpel",
+        "scanner" => "bio_scanner",
+        "torch" => "safety_torch",
+        "feed" => "plump_helmet",
+        "battleaxe" => "steel_battleaxe",
+        "crossbow" => "hunting_crossbow",
+        "shield" => "round_shield",
+        _ => hotbarKey
+    });
+
     private static void Register(ItemDefinition item)
     {
         if (item.ArchetypeId == SimItemArchetypeId.None)

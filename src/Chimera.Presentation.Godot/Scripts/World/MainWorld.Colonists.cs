@@ -623,7 +623,7 @@ public partial class MainWorld
     {
         if (_tactileHotbarHud != null)
         {
-            var resolved = MicroVoxelItemCatalog.ResolveArchetype(_tactileHotbarHud.ActiveItem.Key);
+            var resolved = MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);
             if (resolved != SimItemArchetypeId.None) return resolved;
         }
         return SimItemArchetypeId.IronPickaxe;
