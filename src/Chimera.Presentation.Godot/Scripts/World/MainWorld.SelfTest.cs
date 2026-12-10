@@ -305,6 +305,8 @@ public partial class MainWorld
         _selfTestGrappleBefore = _heroGrapple.Phase;
         _selfTestCrabSpawnsBefore = _crabSpawnCount;
 
+        RunGuarded("market_prices_respond", CheckMarketPricesRespond);
+
         RunGuarded("companions_roster", () =>
         {
             int n = _companionRoster?.Count ?? 0;

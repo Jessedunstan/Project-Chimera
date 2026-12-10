@@ -162,7 +162,7 @@ public static class SimItemArchetypeRegistry
 
         // 11. Sea trade goods of the NPC economy (coast markets make them from their water columns)
         Register(SimItemArchetypeId.DriedSeaFish, "dried_sea_fish", MaterialId.Bone, 0.60f, 0.00f, 60.0f, 90f, SimItemClassification.CropOrFood);
-        // A waxed sealskin bladder with a bronze mouthpiece: it holds one more lungful of air (MainWorld: +1 full breath while carried).
-        Register(SimItemArchetypeId.DiverAirBladder, "diver_air_bladder", MaterialId.MetalBronze, 0.90f, 0.00f, 140.0f, 900f, SimItemClassification.WearableContainer);
+        // A waxed gut bladder with a bone mouthpiece: it holds one more lungful of air (MainWorld: +1 full breath while carried).
+        Register(SimItemArchetypeId.DiverAirBladder, "diver_air_bladder", MaterialId.Bone, 0.90f, 0.00f, 140.0f, 900f, SimItemClassification.WearableContainer);
     }
 }

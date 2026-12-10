@@ -34,7 +34,17 @@ public sealed class MarketEconomyTests
         return shares;
     }
 
-    private static MarketEconomySettings NoMerchants => MarketEconomySettings.Default with { PeoplePerMerchant = 100000f };
+    /// <summary>
+    /// The mechanism tests use a small coin scale (1/40 of the game defaults for coin per person and the merchant purse)
+    /// so that small towns and a 150 kg pack give clear, fast cases. The TEST SEED tests use the game defaults.
+    /// </summary>
+    private static MarketEconomySettings SmallScale => MarketEconomySettings.Default with
+    {
+        ProductionValuePerPerson = 12f, ConsumptionValuePerPerson = 10f, CoinPerPerson = 20f, MerchantStartCapital = 100f,
+        TransportCostPerKgKm = 0.05f, MerchantUpkeepPerYear = 20f, PlotPrice = 300f,
+    };
+
+    private static MarketEconomySettings NoMerchants => SmallScale with { PeoplePerMerchant = 100000f };
 
     private static MarketEconomy NewEconomy(in MarketEconomySettings settings, int markets = 4, int merchants = 16, Func<int, int, int>? elevation = null, PlotKeepOut[]? keepOut = null)
     {
@@ -103,7 +113,7 @@ public sealed class MarketEconomyTests
     {
         float PriceWith(float peoplePerMerchant)
         {
-            var settings = MarketEconomySettings.Default with { PeoplePerMerchant = peoplePerMerchant };
+            var settings = SmallScale with { PeoplePerMerchant = peoplePerMerchant };
             var economy = NewEconomy(settings, merchants: 8);
             int quarry = economy.AddMarket(MarketKind.RealmCapital, 0, Land, 0, new FixedString64("Quarry"), 1, Shares((MarketGood.Stone, 1f)));
             int fields = economy.AddMarket(MarketKind.RealmCapital, 600, Land, 0, new FixedString64("Fields"), 2, Shares((MarketGood.Grain, 1f)));
@@ -131,7 +141,7 @@ public sealed class MarketEconomyTests
     {
         (float Gap, float Carriage) Run(bool merchants)
         {
-            var settings = MarketEconomySettings.Default with { PeoplePerMerchant = merchants ? 3000f : 100000f }; // one merchant at the quarry
+            var settings = SmallScale with { PeoplePerMerchant = merchants ? 3000f : 100000f }; // one merchant at the quarry
             var economy = NewEconomy(settings);
             int quarry = economy.AddMarket(MarketKind.RealmCapital, 0, Land, 0, new FixedString64("Quarry"), 1, Shares((MarketGood.Stone, 1f)));
             int fields = economy.AddMarket(MarketKind.RealmCapital, 800, Land, 0, new FixedString64("Fields"), 2, Shares((MarketGood.Grain, 1f)));
@@ -167,7 +177,7 @@ public sealed class MarketEconomyTests
     [Fact]
     public void EveryTradeAndStep_ConservesCoinAndGoods()
     {
-        var economy = NewEconomy(MarketEconomySettings.Default with { PeoplePerMerchant = 300f }, markets: 4, merchants: 64);
+        var economy = NewEconomy(SmallScale with { PeoplePerMerchant = 300f }, markets: 4, merchants: 64);
         int a = economy.AddMarket(MarketKind.RealmCapital, 0, Land, 0, new FixedString64("A"), 1, Shares((MarketGood.Stone, 1f), (MarketGood.Metal, 0.5f)));
         int b = economy.AddMarket(MarketKind.RealmCapital, 700, Land, 0, new FixedString64("B"), 2, Shares((MarketGood.Grain, 1f), (MarketGood.Timber, 1f)));
         int c = economy.AddMarket(MarketKind.CoastPost, 300, Land, 500, new FixedString64("C"), 2, Shares((MarketGood.Fish, 1f), (MarketGood.WaterGear, 1f)));
@@ -212,7 +222,7 @@ public sealed class MarketEconomyTests
         // Water west of x = 0; a ruin zone just east of the market; the first ring of plots is wet or in the ruin.
         Func<int, int, int> elevation = (x, _) => x < 0 ? 40 : Land;
         var ruin = new PlotKeepOut(10, 0, 4, FromYear: 1);
-        var settings = MarketEconomySettings.Default with { PeoplePerMerchant = 3000f, PlotPrice = 150f, MerchantStartCapital = 100f };
+        var settings = SmallScale with { PeoplePerMerchant = 3000f, PlotPrice = 150f, MerchantStartCapital = 100f };
         var economy = NewEconomy(settings, elevation: elevation, keepOut: new[] { ruin });
         int quarry = economy.AddMarket(MarketKind.RealmCapital, 0, Land, 0, new FixedString64("Quarry"), 1, Shares((MarketGood.Stone, 1f), (MarketGood.Metal, 1f)));
         int fields = economy.AddMarket(MarketKind.RealmCapital, 600, Land, 0, new FixedString64("Fields"), 2, Shares((MarketGood.Grain, 1f)));
@@ -243,7 +253,7 @@ public sealed class MarketEconomyTests
     [Fact]
     public void MerchantWhoLosesMoney_ClosesAndItsCoinStaysInTheEconomy()
     {
-        var settings = MarketEconomySettings.Default with { PeoplePerMerchant = 100000f, MerchantUpkeepPerYear = 30f, CloseAfterLossYears = 3f };
+        var settings = SmallScale with { PeoplePerMerchant = 100000f, MerchantUpkeepPerYear = 30f, CloseAfterLossYears = 3f };
         var economy = NewEconomy(settings);
         int m = economy.AddMarket(MarketKind.RealmCapital, 0, Land, 0, new FixedString64("Lonely Town"), 1, Shares((MarketGood.Grain, 1f)));
         economy.OpenMarket(m, 1000f, 1);
@@ -306,8 +316,6 @@ public sealed class MarketEconomyTests
         watch.Stop();
         var economy = world.Economy;
         _output.WriteLine($"markets {economy.MarketCount} ({world.CoastPostCount} coast posts), land sampling {world.BuildMilliseconds:F1} ms, history run {world.HistoryMilliseconds:F1} ms, total with chronicle {watch.Elapsed.TotalMilliseconds:F1} ms (chronicle + build {chronicleAndBuild:F1} ms)");
-        Assert.True(world.BuildMilliseconds + world.HistoryMilliseconds < HistoryBudgetMs,
-            $"market build {world.BuildMilliseconds:F1} ms + history {world.HistoryMilliseconds:F1} ms is over the {HistoryBudgetMs} ms budget");
 
         // Invariants (the cobra-effect guard):
         // 1. coin is conserved: the sum of all purses equals the coin minted for new people; no purse is negative;
@@ -352,6 +360,8 @@ public sealed class MarketEconomyTests
         var rich = economy.Merchants[richest];
         _output.WriteLine($"merchants active {merchants}, opened {economy.MerchantsOpened}, closed {economy.MerchantsClosed}, plots bought {economy.PlotsBought} (held {economy.Plots.Count}), stores expanded {economy.StoresExpanded}, trades {economy.TradeCount}");
         _output.WriteLine($"richest merchant {richest}: {rich.Specialty}{(rich.HasSecondGood ? "+" + rich.SecondGood : "")} at {economy.Markets[rich.HomeMarket].Name}, coin {rich.Coin:F0}, plots {rich.Plots}, profit {rich.LifetimeProfit:F0}, since year {rich.OpenedYear}");
+        Assert.True(world.BuildMilliseconds + world.HistoryMilliseconds < HistoryBudgetMs,
+            $"market build {world.BuildMilliseconds:F1} ms + history {world.HistoryMilliseconds:F1} ms is over the {HistoryBudgetMs} ms budget");
     }
 
     [Fact]

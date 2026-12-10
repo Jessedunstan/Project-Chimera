@@ -115,6 +115,7 @@ public partial class MainWorld
         var (shelterX, shelterY, shelterZ) = VoxelShelterBuilder.ChooseShelterOrigin(_stratigraphy, playerBaseX, playerBaseZ);
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         RefreshDynamicScenarioAnchorsAndBeacons();
+        StartEconomyHistory(shelterX, shelterZ); // runs beside the world generation; InitializeEconomy joins it
 
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
 
@@ -176,7 +177,7 @@ public partial class MainWorld
         InitializeCavernEcologyDens();
 
         PlaceHistoricalRuins(shelterX, shelterZ, spawnPos);
-        InitializeEconomy(shelterX, shelterZ);
+        InitializeEconomy();
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

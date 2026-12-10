@@ -407,7 +407,7 @@ public partial class MainWorld
         ShowDepotMarketBoard();
         if (!offeredOnPurpose && MarketGoods.TryFromArchetype(held, out var marketGood))
         {
-            _pendingMarketTrades.Enqueue(new MarketTradeRequest(marketGood, 1, Buy: false)); // the held good is sold to the colony market
+            _pendingMarketTrades.Enqueue(new MarketTradeRequest(_depotMarket, marketGood, 1, Buy: false)); // the held good is sold to the colony market
             return;
         }
         if (held != SimItemArchetypeId.None)

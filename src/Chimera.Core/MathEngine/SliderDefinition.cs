@@ -65,7 +65,7 @@ public readonly struct SliderDefinition
 /// </summary>
 public sealed class ContinuousParameterBank : ISliderModifiable
 {
-    private const int MaxSliderCapacity = 2048; // above the highest SliderId (1049)
+    private const int MaxSliderCapacity = 2048; // buffer capacity: every SliderId must be below it (SliderBankCapacityTests)
     private readonly float[] _values = new float[MaxSliderCapacity];
     private static readonly Dictionary<string, SliderId> StringToIdMap = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<SliderId, SliderDefinition> Registry = new();
@@ -536,23 +536,23 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (1 = single thread, the default; 0 = auto: half the processors, 1 to 4)", 0.0f, 8.0f, 1.0f));
         Register(new SliderDefinition(SliderId.FoveaBudgetHoldMargin, SliderCategory.Material, "FoveaBudgetHoldMargin", "ratio", 0.0f, 4.0f, 0.5f));
         // --- NPC economy: markets, merchants, plots (1030 - 1049) ---
-        Register(new SliderDefinition(SliderId.MarketProductionValuePerPerson, SliderCategory.Social, "MarketProductionValuePerPerson", "coin of goods per person per year", 0.0f, 200.0f, 12.0f));
-        Register(new SliderDefinition(SliderId.MarketConsumptionValuePerPerson, SliderCategory.Social, "MarketConsumptionValuePerPerson", "coin of goods per person per year", 0.0f, 200.0f, 10.0f));
+        Register(new SliderDefinition(SliderId.MarketProductionValuePerPerson, SliderCategory.Social, "MarketProductionValuePerPerson", "coin of goods per person per year", 0.0f, 10000.0f, 480.0f));
+        Register(new SliderDefinition(SliderId.MarketConsumptionValuePerPerson, SliderCategory.Social, "MarketConsumptionValuePerPerson", "coin of goods per person per year", 0.0f, 10000.0f, 400.0f));
         Register(new SliderDefinition(SliderId.MarketPriceElasticity, SliderCategory.Social, "MarketPriceElasticity", "exponent of (need / stock)", 0.1f, 3.0f, 1.0f));
         Register(new SliderDefinition(SliderId.MarketPriceFloorFactor, SliderCategory.Social, "MarketPriceFloorFactor", "x production cost", 0.01f, 1.0f, 0.5f));
         Register(new SliderDefinition(SliderId.MarketPriceCeilingFactor, SliderCategory.Social, "MarketPriceCeilingFactor", "x production cost", 1.0f, 20.0f, 4.0f));
         Register(new SliderDefinition(SliderId.MarketSpoilagePerYear, SliderCategory.Social, "MarketSpoilagePerYear", "fraction of stock per year", 0.0f, 1.0f, 0.25f));
-        Register(new SliderDefinition(SliderId.MarketCoinPerPerson, SliderCategory.Social, "MarketCoinPerPerson", "coin", 0.0f, 1000.0f, 20.0f));
-        Register(new SliderDefinition(SliderId.MarketPeoplePerMerchant, SliderCategory.Social, "MarketPeoplePerMerchant", "people", 10.0f, 100000.0f, 800.0f));
+        Register(new SliderDefinition(SliderId.MarketCoinPerPerson, SliderCategory.Social, "MarketCoinPerPerson", "coin", 0.0f, 100000.0f, 500.0f));
+        Register(new SliderDefinition(SliderId.MarketPeoplePerMerchant, SliderCategory.Social, "MarketPeoplePerMerchant", "people", 10.0f, 100000.0f, 500.0f));
         Register(new SliderDefinition(SliderId.MarketTradeRadius, SliderCategory.Social, "MarketTradeRadius", "m", 50.0f, 10000.0f, 1200.0f));
         Register(new SliderDefinition(SliderId.MarketLandSampleRadius, SliderCategory.Social, "MarketLandSampleRadius", "m", 16.0f, 512.0f, 64.0f));
         Register(new SliderDefinition(SliderId.MarketMineSampleDepth, SliderCategory.Social, "MarketMineSampleDepth", "m below the surface", 1.0f, 64.0f, 16.0f));
-        Register(new SliderDefinition(SliderId.MerchantStartCapital, SliderCategory.Social, "MerchantStartCapital", "coin", 0.0f, 100000.0f, 100.0f));
+        Register(new SliderDefinition(SliderId.MerchantStartCapital, SliderCategory.Social, "MerchantStartCapital", "coin", 0.0f, 1000000.0f, 4000.0f));
         Register(new SliderDefinition(SliderId.MerchantCarryCapacityKg, SliderCategory.Social, "MerchantCarryCapacityKg", "kg", 1.0f, 10000.0f, 150.0f));
         Register(new SliderDefinition(SliderId.MerchantTravelSpeed, SliderCategory.Social, "MerchantTravelSpeed", "m/s", 0.1f, 50.0f, 1.4f));
         Register(new SliderDefinition(SliderId.MerchantTransportCostPerKgKm, SliderCategory.Social, "MerchantTransportCostPerKgKm", "coin per kg per km", 0.0f, 10.0f, 0.05f));
-        Register(new SliderDefinition(SliderId.MerchantUpkeepPerYear, SliderCategory.Social, "MerchantUpkeepPerYear", "coin per year", 0.0f, 10000.0f, 20.0f));
-        Register(new SliderDefinition(SliderId.MerchantPlotPrice, SliderCategory.Social, "MerchantPlotPrice", "coin", 0.0f, 1000000.0f, 300.0f));
+        Register(new SliderDefinition(SliderId.MerchantUpkeepPerYear, SliderCategory.Social, "MerchantUpkeepPerYear", "coin per year", 0.0f, 100000.0f, 100.0f));
+        Register(new SliderDefinition(SliderId.MerchantPlotPrice, SliderCategory.Social, "MerchantPlotPrice", "coin", 0.0f, 10000000.0f, 8000.0f));
         Register(new SliderDefinition(SliderId.MerchantCloseAfterLossYears, SliderCategory.Social, "MerchantCloseAfterLossYears", "years in a row with a loss", 1.0f, 100.0f, 5.0f));
         Register(new SliderDefinition(SliderId.MarketHistoryStepsPerYear, SliderCategory.Social, "MarketHistoryStepsPerYear", "steps per year of the pre-play history (bounds the start-up time)", 0.0f, 12.0f, 1.0f));
         Register(new SliderDefinition(SliderId.MarketCoastPostPopulationShare, SliderCategory.Social, "MarketCoastPostPopulationShare", "fraction of the realm that lives at its coast post", 0.0f, 0.5f, 0.05f));

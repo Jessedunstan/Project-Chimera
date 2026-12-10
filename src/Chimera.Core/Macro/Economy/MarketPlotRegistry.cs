@@ -18,6 +18,9 @@ public sealed class MarketPlotRegistry
     private readonly Func<int, int, int> _elevation;
     private readonly int _seaLevelY;
     private int _count;
+    private const int TerrainCacheSize = 4096; // buffer capacity: remembered terrain tests (the terrain does not change)
+    private readonly long[] _terrainKey = new long[TerrainCacheSize];
+    private readonly sbyte[] _terrainResult = new sbyte[TerrainCacheSize]; // 0 unknown, 1 dry and standable, -1 not
 
     /// <param name="capacity">Buffer capacity: the most plots at the same time.</param>
     /// <param name="plotSize">Side of one plot, m (the game uses the smallest building of the world: 2 * RuinMinHalfSize + 1).</param>
@@ -84,12 +87,14 @@ public sealed class MarketPlotRegistry
     /// <summary>True when a plot with its corner at (<paramref name="x"/>, <paramref name="z"/>) is dry, standable and free.</summary>
     public bool IsValid(int x, int z, int year)
     {
+        // The cheap rules first (taken land, keep-out zones); the terrain samples last.
         int e = PlotSize - 1;
-        int y00 = _elevation(x, z), y10 = _elevation(x + e, z), y01 = _elevation(x, z + e), y11 = _elevation(x + e, z + e);
-        int lo = Math.Min(Math.Min(y00, y10), Math.Min(y01, y11));
-        int hi = Math.Max(Math.Max(y00, y10), Math.Max(y01, y11));
-        if (lo <= _seaLevelY) return false; // water or shore
-        if (hi - lo > 1) return false;       // not standable: a step of more than one block
+        for (int k = 0, seen = 0; seen < _count; k++)
+        {
+            if (!_used[k]) continue;
+            seen++;
+            if (Math.Abs(_plots[k].X - x) < PlotSize && Math.Abs(_plots[k].Z - z) < PlotSize) return false;
+        }
         float cx = x + (e * 0.5f), cz = z + (e * 0.5f);
         for (int i = 0; i < _keepOutCount; i++)
         {
@@ -99,11 +104,16 @@ public sealed class MarketPlotRegistry
             float reach = zone.Radius + _keepOutMargin + (PlotSize * 0.5f);
             if ((dx * dx) + (dz * dz) < reach * reach) return false;
         }
-        for (int k = 0; k < _plots.Length; k++)
-        {
-            if (!_used[k]) continue;
-            if (Math.Abs(_plots[k].X - x) < PlotSize && Math.Abs(_plots[k].Z - z) < PlotSize) return false;
-        }
+        long key = ((long)x << 32) ^ (uint)z;
+        int slot = (int)((ulong)(key * unchecked((long)0x9E3779B97F4A7C15UL)) >> 52); // 12 bits: TerrainCacheSize
+        if (_terrainResult[slot] != 0 && _terrainKey[slot] == key) return _terrainResult[slot] > 0;
+        int y00 = _elevation(x, z), y10 = _elevation(x + e, z), y01 = _elevation(x, z + e), y11 = _elevation(x + e, z + e);
+        int lo = Math.Min(Math.Min(y00, y10), Math.Min(y01, y11));
+        int hi = Math.Max(Math.Max(y00, y10), Math.Max(y01, y11));
+        bool dry = lo > _seaLevelY && hi - lo <= 1; // not water or shore; standable: no step of more than one block
+        _terrainKey[slot] = key;
+        _terrainResult[slot] = (sbyte)(dry ? 1 : -1);
+        if (!dry) return false;
         return true;
     }
 

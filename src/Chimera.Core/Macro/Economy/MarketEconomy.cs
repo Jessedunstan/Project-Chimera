@@ -147,7 +147,7 @@ public readonly record struct PlotKeepOut(int X, int Z, int Radius, int FromYear
 public sealed class MarketEconomy
 {
     private const int G = MarketGoods.Count;
-    private const int BisectionSteps = 16; // resolution of the trade size search: 2^-16 of the largest load
+    private const int BisectionSteps = 12; // resolution of the trade size search: 2^-12 of the largest load
     private const int MaxHopsPerStep = 4;  // arrivals and departures of one merchant in one step (a bound, not a rule)
 
     private readonly MarketEconomySettings _s;
@@ -176,11 +176,13 @@ public sealed class MarketEconomy
     private ulong _lastTick;
     private bool _started;
     private MerchantRecord _probe; // a merchant with the start capital, for the opening choice of a new merchant
+    private readonly bool _linearPrice;
     private bool _lastRouteFull;   // the last sized route was limited by the store capacity
 
     public MarketEconomy(in MarketEconomySettings settings, int marketCapacity, int merchantCapacity, MarketPlotRegistry plots)
     {
         _s = settings;
+        _linearPrice = settings.PriceElasticity == 1f;
         int capacity = Math.Max(1, marketCapacity);
         _markets = new MarketRecord[capacity];
         _distance = new float[capacity * capacity];
@@ -280,7 +282,9 @@ public sealed class MarketEconomy
         {
             float cost = MarketGoods.UnitCost((MarketGood)g);
             _production[(market * G) + g] = r.Population * _s.ProductionValuePerPerson * _landShare[(market * G) + g] / cost;
-            _need[(market * G) + g] = r.Population * _s.ConsumptionValuePerPerson / (G * cost);
+            float need = r.Population * _s.ConsumptionValuePerPerson / (G * cost);
+            if ((MarketGood)g == MarketGood.WaterGear) need *= _landShare[(market * G) + g] * G; // divers live where there is water: no need inland
+            _need[(market * G) + g] = need;
         }
     }
 
@@ -312,7 +316,7 @@ public sealed class MarketEconomy
     {
         float cost = MarketGoods.UnitCost((MarketGood)good);
         float ratio = (_need[(market * G) + good] + 1f) / (MathF.Max(0f, stock) + 1f); // + 1 unit: finite for an empty stock
-        float price = cost * MathF.Pow(ratio, _s.PriceElasticity);
+        float price = cost * (_linearPrice ? ratio : MathF.Pow(ratio, _s.PriceElasticity)); // the default elasticity 1 needs no power
         return Math.Clamp(price, cost * _s.PriceFloorFactor, cost * _s.PriceCeilingFactor);
     }
 
@@ -566,7 +570,12 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
                 Depart(ref me, at, to2, now); // a new load starts with the step
                 break;
             }
-            if (at == me.HomeMarket) break;
+            if (at == me.HomeMarket)
+            {
+                // Nothing to sell from home: travel empty to the market whose goods earn most at home, and fetch them.
+                if (BestFetchMarket(at, ref me, out _) is int source and >= 0) Depart(ref me, at, source, clock);
+                break;
+            }
             // Home with a back-load: any good of this market that earns at home (coin flows back to the markets that bought).
             if (TryBackLoad(at, me.HomeMarket, ref me, out int backGood, out float backUnits, out double backCost)) Load(ref me, at, backGood, backUnits, backCost);
             Depart(ref me, at, me.HomeMarket, clock);
@@ -731,7 +740,26 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
             if (!TryBestTrade(at, g, -1, ref _probe, elapsed: 0, out _, out _, out _, out _, out double profit) || profit <= bestProfit) continue;
             bestProfit = profit; any = true; good = (MarketGood)g;
         }
-        return any;
+        return any || BestFetchMarket(at, ref _probe, out good) >= 0; // or a good to fetch from another market
+    }
+
+    /// <summary>The linked market with the most profitable load to bring home (the merchant travels there empty). -1 if none.</summary>
+    private int BestFetchMarket(int home, ref MerchantRecord me, out MarketGood good)
+    {
+        int best = -1;
+        good = default;
+        double bestProfit = 0.0;
+        for (int a = 0; a < _aliveCount; a++)
+        {
+            int n = _alive[a];
+            if (!Linked(home, n)) continue;
+            for (int g = 0; g < G; g++)
+            {
+                if (!TryRoute(n, home, g, ref me, 1f, out _, out _, out double profit) || profit <= bestProfit) continue;
+                bestProfit = profit; best = n; good = (MarketGood)g;
+            }
+        }
+        return best;
     }
 
     /// <summary>
@@ -783,7 +811,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         float srcPrice = PriceForStock(at, g, srcStock), dstPrice = PriceForStock(n, g, dstStock);
         if (dstPrice - srcPrice - tc <= 0f) return false; // the first unit already loses
         float capacityUnits = CapacityKg(me) * roundTrips / MarketGoods.UnitMassKg((MarketGood)g);
-        float lo = 0f, hi = MathF.Min(srcStock, capacityUnits);
+        float lo = 0f, hi = MathF.Min(MathF.Min(srcStock, capacityUnits), (float)(me.Coin / MathF.Max(1e-3f, srcPrice + tc))); // the purse bounds the load too
         double loBuy = 0.0, loSale = 0.0;
         for (int s = 0; s < BisectionSteps; s++)
         {

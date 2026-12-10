@@ -32,24 +32,43 @@ public partial class MainWorld
     private int _economyCaravanArrivals;
     private volatile int _heroAirBladders; // worker counts them in the backpack; the physics step reads it
 
-    private readonly record struct MarketTradeRequest(MarketGood Good, int Units, bool Buy);
+    private readonly record struct MarketTradeRequest(int Market, MarketGood Good, int Units, bool Buy);
     private readonly System.Collections.Concurrent.ConcurrentQueue<MarketTradeRequest> _pendingMarketTrades = new();
     private int _marketTradesDone; // main thread reads it (proof waits)
+    private (float Before, float After, int Units) _lastMarketTrade; // the price before and after the last Hero trade (proof log)
 
-    /// <summary>Start-up, after the ruins: builds the markets, runs the history and founds the colony depot market.</summary>
-    private void InitializeEconomy(int shelterX, int shelterZ)
+    private System.Threading.Tasks.Task<MarketWorld>? _economyHistoryTask;
+
+    /// <summary>
+    /// Start-up, when the chronicle and the shelter site are known: builds the markets and runs the history on a thread-pool
+    /// thread, beside the world generation (the terrain generator caches per thread). <see cref="InitializeEconomy"/> joins it.
+    /// </summary>
+    private void StartEconomyHistory(int shelterX, int shelterZ)
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         var settings = MarketEconomySettings.FromBank(_commandLineSliderBank);
         var ruinSettings = HistoricalRuinSettings.Default;
         var sites = _chronicleGenerator.RuinSites;
         var zones = new PlotKeepOut[sites.Length + 1];
         for (int i = 0; i < sites.Length; i++) zones[i] = new PlotKeepOut(sites[i].X, sites[i].Z, ruinSettings.MaxHalfSize, sites[i].FallYear);
         zones[^1] = new PlotKeepOut(shelterX, shelterZ, 0, 0); // the colony land is never a merchant plot
-        var world = MarketWorld.Build(settings, _chronicleGenerator, _stratigraphy, zones, (2 * ruinSettings.MinHalfSize) + 1, ruinSettings.SiteMargin,
-            EconomyMerchantCapacity, EconomyPlotCapacity);
-        world.RunHistory();
+        var chronicle = _chronicleGenerator;
+        var terrain = _stratigraphy;
+        _economyHistoryTask = System.Threading.Tasks.Task.Run(() =>
+        {
+            var world = MarketWorld.Build(settings, chronicle, terrain, zones, (2 * ruinSettings.MinHalfSize) + 1, ruinSettings.SiteMargin,
+                EconomyMerchantCapacity, EconomyPlotCapacity);
+            world.RunHistory();
+            return world;
+        });
+    }
 
+    /// <summary>Start-up, after the ruins: joins the history run and founds the colony depot market.</summary>
+    private void InitializeEconomy()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var world = _economyHistoryTask!.Result; // an exception in the history run surfaces here
+        double joinMs = watch.Elapsed.TotalMilliseconds;
+        var settings = world.Economy.Settings;
         var depot = _tradeDepotState.AnchorPosition;
         int people = (_companionRoster?.Count ?? 0) + 1; // the pledged companions and the Hero
         int market = world.FoundColonyDepot(_config.Seed, _stratigraphy, (int)depot.X, (int)depot.Y, (int)depot.Z, people, new FixedString64("Colony Trade Depot"));
@@ -63,10 +82,40 @@ public partial class MainWorld
         }
         watch.Stop();
         _economySummary = BuildEconomySummary(world);
-        GD.Print($"[Chimera.Economy] Built {economy.MarketCount} markets ({world.CoastPostCount} coast posts) in {world.BuildMilliseconds:F1} ms and ran {world.SpanYears} years ({settings.HistoryStepsPerYear} steps a year) in {world.HistoryMilliseconds:F1} ms; start-up total {watch.Elapsed.TotalMilliseconds:F1} ms.");
+        GD.Print($"[Chimera.Economy] Built {economy.MarketCount} markets ({world.CoastPostCount} coast posts) in {world.BuildMilliseconds:F1} ms and ran {world.SpanYears} years ({settings.HistoryStepsPerYear} steps a year) in {world.HistoryMilliseconds:F1} ms on a start-up thread beside the world generation; the main thread waited {joinMs:F1} ms for it and spent {watch.Elapsed.TotalMilliseconds:F1} ms in all.");
         GD.Print($"[Chimera.Economy] History summary: {_economySummary}");
+        GD.Print($"[Chimera.Economy] Settings (sliders 1030-1049): production {settings.ProductionValuePerPerson}, consumption {settings.ConsumptionValuePerPerson}, elasticity {settings.PriceElasticity}, floor x{settings.PriceFloorFactor}, ceiling x{settings.PriceCeilingFactor}, spoilage {settings.SpoilagePerYear}/yr, coin per person {settings.CoinPerPerson}, people per merchant {settings.PeoplePerMerchant}, trade radius {settings.TradeRadius} m, land radius {settings.LandSampleRadius} m, mine depth {settings.MineSampleDepth} m, start capital {settings.MerchantStartCapital}, carry {settings.MerchantCarryCapacityKg} kg, speed {settings.MerchantTravelSpeed} m/s, carriage {settings.TransportCostPerKgKm}/kg/km, upkeep {settings.MerchantUpkeepPerYear}/yr, plot {settings.PlotPrice}, close after {settings.CloseAfterLossYears} loss years, history steps {settings.HistoryStepsPerYear}/yr, coast share {settings.CoastPostPopulationShare}.");
         GD.Print($"[Chimera.Economy] Colony depot market {market} at ({(int)depot.X}, {(int)depot.Z}) for {people} people; Hero coin {(_heroCoinAccount >= 0 ? economy.AccountCoin(_heroCoinAccount) : 0):F0}.");
     }
+
+    /// <summary>
+    /// Self-test: a test trader sells 5 stone to the depot market (the price must fall), then buys the same 5 back (the
+    /// price must rise to where it was). Coin is conserved: the sum of all coin equals the minted coin before and after.
+    /// </summary>
+    private (bool Pass, string Detail) CheckMarketPricesRespond()
+    {
+        lock (_economyLock)
+        {
+            if (_marketWorld == null || _depotMarket < 0) return (false, "no economy or no depot market");
+            var e = _marketWorld.Economy;
+            const MarketGood good = MarketGood.Stone;
+            const int units = 5;
+            if (_selfTestMarketAccount < 0) _selfTestMarketAccount = e.OpenAccount(_depotMarket, 0.0);
+            if (_selfTestMarketAccount < 0) return (false, "no free trader account");
+            double coinBefore = e.TotalCoin();
+            float p0 = e.Price(_depotMarket, good);
+            int sold = e.SellToMarket(_selfTestMarketAccount, _depotMarket, good, units, out double revenue);
+            float p1 = e.Price(_depotMarket, good);
+            int bought = e.BuyFromMarket(_selfTestMarketAccount, _depotMarket, good, sold, out double cost);
+            float p2 = e.Price(_depotMarket, good);
+            double coinAfter = e.TotalCoin();
+            bool conserved = Math.Abs(coinAfter - coinBefore) < 1e-6 * Math.Max(1.0, coinBefore) && Math.Abs(coinAfter - e.TotalMinted) < 1e-6 * Math.Max(1.0, coinAfter);
+            bool pass = sold == units && bought == sold && p1 < p0 && p2 > p1 && conserved;
+            return (pass, $"{good} at the depot: {p0:F2} -> sell {sold} for {revenue:F1} -> {p1:F2} -> buy {bought} for {cost:F1} -> {p2:F2}; all coin {coinBefore:F1} -> {coinAfter:F1} (minted {e.TotalMinted:F1})");
+        }
+    }
+
+    private int _selfTestMarketAccount = -1;
 
     /// <summary>Markets alive and dead, the richest merchant, and the price range of 3 goods over the living markets.</summary>
     private static string BuildEconomySummary(MarketWorld world)
@@ -155,7 +204,7 @@ public partial class MainWorld
     {
         while (_pendingMarketTrades.TryDequeue(out var request))
         {
-            if (_marketWorld == null || _depotMarket < 0 || _heroBackpack == null) continue;
+            if (_marketWorld == null || request.Market < 0 || _heroBackpack == null) continue;
             if (request.Buy) BuyForHero(request); else SellForHero(request);
             System.Threading.Interlocked.Increment(ref _marketTradesDone);
         }
@@ -177,16 +226,17 @@ public partial class MainWorld
         lock (_economyLock)
         {
             var e = _marketWorld!.Economy;
-            before = e.Price(_depotMarket, request.Good);
-            sold = e.SellToMarket(_heroCoinAccount, _depotMarket, request.Good, taken, out revenue);
-            after = e.Price(_depotMarket, request.Good);
+            before = e.Price(request.Market, request.Good);
+            sold = e.SellToMarket(_heroCoinAccount, request.Market, request.Good, taken, out revenue);
+            after = e.Price(request.Market, request.Good);
+            _lastMarketTrade = (before, after, sold);
         }
         for (int i = sold; i < taken; i++)
         {
             var back = SimItemOwnershipEngine.CreateInstance(archetype, quality: SimItemQuality.Standard); // the depot had no coin for these
             _heroBackpack!.TryInsertItem(ref back, out _);
         }
-        string line = $"Sold {sold} {request.Good} for {revenue:F1} coin. Price {before:F1} -> {after:F1}. Your coin {HeroCoin():F1}.{(sold < taken ? $" The depot had no coin for {taken - sold}: they stay in your backpack." : "")}";
+        string line = $"Sold {sold} {request.Good} at {MarketName(request.Market)} for {revenue:F1} coin. Price {before:F1} -> {after:F1}. Your coin {HeroCoin():F1}.{(sold < taken ? $" The market had no coin for {taken - sold}: they stay in your backpack." : "")}";
         _commandChat?.AddLogMessage($"[color=#81c784]⚖ Market:[/color] {line}");
         GD.Print($"[Chimera.Economy] Hero sale: {line}");
     }
@@ -203,20 +253,41 @@ public partial class MainWorld
         lock (_economyLock)
         {
             var e = _marketWorld!.Economy;
-            before = e.Price(_depotMarket, request.Good);
-            if (wanted > 0) bought = e.BuyFromMarket(_heroCoinAccount, _depotMarket, request.Good, wanted, out cost);
-            after = e.Price(_depotMarket, request.Good);
+            before = e.Price(request.Market, request.Good);
+            if (wanted > 0) bought = e.BuyFromMarket(_heroCoinAccount, request.Market, request.Good, wanted, out cost);
+            after = e.Price(request.Market, request.Good);
+            _lastMarketTrade = (before, after, bought);
         }
         for (int i = 0; i < bought; i++)
         {
             var item = SimItemOwnershipEngine.CreateInstance(archetype, quality: SimItemQuality.Standard);
             _heroBackpack.TryInsertItem(ref item, out _); // room was checked above
         }
-        string why = bought == request.Units ? "" : wanted < request.Units ? " Your backpack has no room for more." : " The depot has no more stock, or you have too little coin.";
-        string line = $"Bought {bought} {request.Good} for {cost:F1} coin. Price {before:F1} -> {after:F1}. Your coin {HeroCoin():F1}.{why}";
+        string why = bought == request.Units ? "" : wanted < request.Units ? " Your backpack has no room for more." : " The market has no more stock, or you have too little coin.";
+        string line = $"Bought {bought} {request.Good} at {MarketName(request.Market)} for {cost:F1} coin. Price {before:F1} -> {after:F1}. Your coin {HeroCoin():F1}.{why}";
         _commandChat?.AddLogMessage($"[color=#81c784]⚖ Market:[/color] {line}");
         GD.Print($"[Chimera.Economy] Hero purchase: {line}");
         CountHeroAirBladders();
+    }
+
+    private string MarketName(int m)
+    {
+        lock (_economyLock) return _marketWorld == null || m < 0 ? "no market" : _marketWorld.Economy.Markets[m].Name.ToString();
+    }
+
+    /// <summary>The living market where the Hero stands (within the land radius of a market), or -1. The depot counts too.</summary>
+    private int MarketWithinReach()
+    {
+        lock (_economyLock)
+        {
+            if (_marketWorld == null) return -1;
+            var e = _marketWorld.Economy;
+            var hero = _cameraController?.HeroPosition ?? Vector3.Zero;
+            int m = e.NearestMarket(hero.X, hero.Z, aliveOnly: true);
+            if (m < 0) return -1;
+            float d = new Vector2(e.Markets[m].X - hero.X, e.Markets[m].Z - hero.Z).Length();
+            return d <= e.Settings.LandSampleRadius ? m : -1;
+        }
     }
 
     private double HeroCoin()
@@ -291,7 +362,13 @@ public partial class MainWorld
                     return;
                 }
                 int units = parts.Length >= 4 && int.TryParse(parts[3], out int n) ? Math.Clamp(n, 1, MaxMarketTradeUnits) : 1;
-                _pendingMarketTrades.Enqueue(new MarketTradeRequest(good, units, sub == "buy"));
+                int here = MarketWithinReach();
+                if (here < 0)
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Market:[/color] No market within {_marketWorld.Economy.Settings.LandSampleRadius} m. Walk to the trade depot or to another market (/market all).");
+                    return;
+                }
+                _pendingMarketTrades.Enqueue(new MarketTradeRequest(here, good, units, sub == "buy"));
                 return;
             }
             case "caravan":
