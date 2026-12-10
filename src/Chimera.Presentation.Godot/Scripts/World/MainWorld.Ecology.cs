@@ -236,7 +236,7 @@ public partial class MainWorld
         var denTrip = _lizardDenTrips[trip];
         if (denTrip == null || !denTrip.HasDen) return $"{LizardDenTripNames[trip]}: {denTrip?.Phase.ToString() ?? "no trip"}, no den yet";
         float toDen = SVector3.Distance(position, denTrip.DenPosition);
-        return $"{LizardDenTripNames[trip]}: {denTrip.Phase} ({denTrip.Behavior}), {toDen:F1} m to den";
+        return $"{LizardDenTripNames[trip]}: {denTrip.Phase} ({denTrip.Behavior}), {toDen:F1} m to den, at ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), path {(denTrip.HasPath ? "yes" : "no")}";
     }
 
     // --- Proof capture: --capture-cavern-ecology-proof ---
@@ -362,11 +362,20 @@ public partial class MainWorld
 
     private bool WhiteLizardTintMatchesFloor()
     {
+        // The body can rest on the edge of a block with its centre over air: then test the blocks under its footprint corners.
         var p = _whiteLizardBody.Position;
-        var below = _voxelWorld.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y) - 1, (int)MathF.Floor(p.Z));
-        if (below.IsAir) return false;
-        var floorColour = VoxelChromaticCamouflageEngine.GetMaterialColorRgb(below.Material);
-        return SVector3.Distance(_whiteLizardCamo.CurrentSkinTintRgb, floorColour) <= EcologyProofTintMatch;
+        var h = _whiteLizardBody.HalfExtents;
+        int y = (int)MathF.Floor(p.Y) - 1;
+        for (int i = 0; i < 5; i++)
+        {
+            float x = i == 0 ? p.X : p.X + ((i & 1) == 0 ? h.X : -h.X);
+            float z = i == 0 ? p.Z : p.Z + (i < 3 ? h.Z : -h.Z);
+            var below = _voxelWorld.GetVoxel((int)MathF.Floor(x), y, (int)MathF.Floor(z));
+            if (below.IsAir) continue;
+            var floorColour = VoxelChromaticCamouflageEngine.GetMaterialColorRgb(below.Material);
+            return SVector3.Distance(_whiteLizardCamo.CurrentSkinTintRgb, floorColour) <= EcologyProofTintMatch;
+        }
+        return false;
     }
 
     private void LogEcologyProofState(string label)

@@ -63,6 +63,11 @@ public readonly struct CavernDenSettings
 public sealed class CavernDenTrip
 {
     private readonly ZeroAllocPathfinderSteering _steering = new();
+    private bool _pathRequested;
+    private ulong _lastPathRequestTick;
+
+    /// <summary>True when the creature follows a voxel path now.</summary>
+    public bool HasPath => _steering.HasActivePath;
     private RealizedBehaviorState _behavior = RealizedBehaviorState.Idle;
     private Vector3 _velocity;
 
@@ -87,7 +92,7 @@ public sealed class CavernDenTrip
     {
         DenPosition = denPosition;
         HasDen = true;
-        _steering.CancelPath();
+        _steering.CancelPath(); _pathRequested = false;
     }
 
     public Vector3 HomePosition { get; }
@@ -174,7 +179,7 @@ public sealed class CavernDenTrip
             Phase = DenTripPhase.ReturningHome;
         }
 
-        if (Phase != previous) _steering.CancelPath();
+        if (Phase != previous) { _steering.CancelPath(); _pathRequested = false; }
 
         switch (Phase)
         {
@@ -204,7 +209,7 @@ public sealed class CavernDenTrip
                     Phase = DenTripPhase.Roaming;
                     _behavior = RealizedBehaviorState.Idle;
                     _velocity = Vector3.Zero;
-                    _steering.CancelPath();
+                    _steering.CancelPath(); _pathRequested = false;
                     return false;
                 }
                 Vector3 direction = SteerTowards(microTickIndex, position, HomePosition, in settings, volume, pathfinder);
@@ -234,8 +239,13 @@ public sealed class CavernDenTrip
         Vector3 toward = target - position;
         if (volume != null && pathfinder != null)
         {
-            if (!_steering.HasActivePath || microTickIndex - _steering.LastPathTick >= (ulong)settings.RepathTicks)
+            // Keep a found path to its end. A new search from a point between two blocks can fail, and a failed
+            // search drops the path: the creature then walks a straight line into the wall. After a failure,
+            // try again only after RepathTicks.
+            if (!_steering.HasActivePath && (!_pathRequested || microTickIndex - _lastPathRequestTick >= (ulong)settings.RepathTicks))
             {
+                _pathRequested = true;
+                _lastPathRequestTick = microTickIndex;
                 _steering.RequestPath(pathfinder, volume, position, target, microTickIndex, VoxelPathfinder.DefaultMaxSteps); // the same search size as the den search
             }
             Vector3 steer = _steering.StepSteering(position, 1.0f);
@@ -244,7 +254,10 @@ public sealed class CavernDenTrip
 
         float horizontalLength = MathF.Sqrt((toward.X * toward.X) + (toward.Z * toward.Z));
         if (horizontalLength < 1e-4f) return Vector3.Zero;
-        float climb = toward.Y > 1.0f ? 1.0f : 0.0f; // more than one block up: the auto step-up of the collider is not enough
+        // The path step is higher than the feet (the steer Y is 1 from 0.25 m up), or the straight line goes 1 m up or more.
+        // A creature that floats in water is not grounded, so the auto step-up of the collider cannot lift it onto the bank:
+        // it must climb (swim up) to the next block.
+        float climb = toward.Y >= 1.0f ? 1.0f : 0.0f;
         return new Vector3(toward.X / horizontalLength, climb, toward.Z / horizontalLength);
     }
 

@@ -127,6 +127,39 @@ public sealed class CavernDenTripTests
     }
 
     [Fact]
+    public void DenTrip_SwimsUpOntoTheBank_WhenThePathLeavesWater()
+    {
+        // A pool of water, one block deep, then a bank one block higher than the water. A floating body is not
+        // grounded, so the collider cannot step it up: the trip must climb (swim up) to the higher path step.
+        var world = new VoxelWorld();
+        for (int x = -2; x <= 20; x++)
+        {
+            for (int z = -2; z <= 3; z++)
+            {
+                world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, new Voxel(x < 8 ? MaterialId.LiquidWater : MaterialId.RockGranite));
+                if (x >= 8) world.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
+            }
+        }
+
+        var body = new KinematicBodyState { Position = new Vector3(1.5f, 1.6f, 0.5f), HalfExtents = new Vector3(0.35f, 0.30f, 0.35f) };
+        var den = new Vector3(14.5f, 3.0f, 0.5f);
+        var trip = new CavernDenTrip(body.Position, den);
+        var pathfinder = new Chimera.Core.Navigation.VoxelPathfinder();
+        var cycle = CycleAtPhase(RainHazardPhase.WaterAccumulation);
+
+        for (ulong t = 1; t <= 900 && trip.Phase != DenTripPhase.AtDen; t++)
+        {
+            trip.Step(t, cycle, body.Position, in Settings, world, pathfinder);
+            var input = trip.ToKinematicInput();
+            AabbVoxelCollider.Step(world, ref body, in input);
+        }
+
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+        Assert.True(body.Position.Y >= 2.9f, $"The creature must stand on the bank, but its feet are at {body.Position.Y:F2}.");
+    }
+
+    [Fact]
     public void DenTrip_Step_DoesNotAllocate()
     {
         var trip = new CavernDenTrip(new Vector3(0.5f, 1.0f, 0.5f), new Vector3(30.5f, 1.0f, 0.5f));
