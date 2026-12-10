@@ -198,6 +198,8 @@ public static class MicroVoxelItemCatalog
         "forged_metal_ingot" => SimItemArchetypeId.ForgedMetalIngot,
         "woven_cloth_roll" => SimItemArchetypeId.WovenClothRoll,
         "chitin_shell_plate" => SimItemArchetypeId.ChitinShellPlate,
+        "dried_sea_fish" => SimItemArchetypeId.DriedSeaFish,
+        "diver_air_bladder" => SimItemArchetypeId.DiverAirBladder,
         _ => SimItemArchetypeId.None
     };
 
@@ -751,6 +753,8 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition("forged_metal_ingot", "Forged Metal Ingot", ItemCategory.Blocks, MaterialId.MetalSteel, 7.80f, 0.35f, 320.0f, 4500f, "Smelted steel bar.", BuildAdamantineWafer, "DF", "Refined metal bar forged in the Dwarven Blast Furnace."));
         Register(new ItemDefinition("woven_cloth_roll", "Woven Cloth Roll", ItemCategory.Organics, MaterialId.FloraSporeCap, 1.20f, 0.00f, 95.0f, 90f, "Loom-woven pig tail cloth.", BuildPigTail, "DF", "Spun and woven subterranean textile cloth."));
         Register(new ItemDefinition("chitin_shell_plate", "Chitin Shell Plate", ItemCategory.Organics, MaterialId.Bone, 1.60f, 0.20f, 110.0f, 2400f, "Hardened cavern shell plate.", BuildBone, "DF", "Armored carapace shell harvested from cavern arthropods."));
+        Register(new ItemDefinition("dried_sea_fish", "Dried Sea Fish", ItemCategory.Organics, MaterialId.Bone, 0.60f, 0.00f, 60.0f, 90f, "Salted and sun-dried sea fish from a coast market.", BuildRawMeat, "Chimera", "Coast markets dry the catch of their sea columns for the inland trade."));
+        Register(new ItemDefinition("diver_air_bladder", "Diver Air Bladder", ItemCategory.Utility, MaterialId.MetalBronze, 0.90f, 0.00f, 140.0f, 900f, "Waxed sealskin bladder with a bronze mouthpiece: one more lungful of air under water.", BuildSporeGasMask, "Chimera", "Sea merchants sell it to divers; carried, it doubles the breath of the Hero under water."));
     }
 
     // =========================================================================

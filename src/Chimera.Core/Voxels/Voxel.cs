@@ -19,7 +19,13 @@ public enum VoxelFlags : byte
     Architectural = 1 << 4,
 
     /// <summary>A solid that the player placed by hand. Builders never quarry it. Meshing and physics do not read it.</summary>
-    PlayerBuilt = 1 << 5
+    PlayerBuilt = 1 << 5,
+
+    /// <summary>
+    /// A solid whose 1 m cell holds a partly carved 8x8x8 micro-voxel brick (a gouge in a tree trunk). The chunk mesher
+    /// does not draw the cell; the brick presenter draws the micro-voxels that are left. Physics still read it as solid.
+    /// </summary>
+    MicroCarved = 1 << 6
 }
 
 /// <summary>
@@ -57,6 +63,7 @@ public readonly struct Voxel : IEquatable<Voxel>
     public bool IsFluid => (Flags & VoxelFlags.Fluid) != 0;
     public bool IsArchitectural => (Flags & VoxelFlags.Architectural) != 0;
     public bool IsPlayerBuilt => (Flags & VoxelFlags.PlayerBuilt) != 0;
+    public bool IsMicroCarved => (Flags & VoxelFlags.MicroCarved) != 0;
 
     /// <summary>
     /// Continuous fluid volume depth normalized to [0.0..1.0] (255 = 1.0m full voxel depth, 1 = 3.92mm thin puddle).
@@ -160,6 +167,10 @@ public readonly struct Voxel : IEquatable<Voxel>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Voxel WithPlayerBuilt() =>
         new(Material, TemperatureK, Bioluminescence, Flags | VoxelFlags.PlayerBuilt, LightLevel, FluidVolume, Sliders);
+
+    /// <summary>Marks a solid whose cell holds a partly carved micro-voxel brick (<see cref="VoxelFlags.MicroCarved"/>).</summary>
+    public Voxel WithMicroCarved() =>
+        new(Material, TemperatureK, Bioluminescence, Flags | VoxelFlags.MicroCarved, LightLevel, FluidVolume, Sliders);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Voxel WithArchitectural(bool isArchitectural = true)

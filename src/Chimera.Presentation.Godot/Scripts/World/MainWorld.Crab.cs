@@ -25,6 +25,7 @@ public partial class MainWorld
     private readonly ContinuousParameterBank _crabParameterBank = new();
     private readonly PublishedValue<GiantCrabPose> _publishedCrabPose = new();
     private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingCrabDeckBlocks = new();
+    private readonly ConcurrentQueue<SVector3> _pendingCrabGoals = new(); // /crab goto: the worker sets the walk goal
 
     // Spawn request, main thread -> simulation worker. The volatile flag is written last.
     private SVector3 _crabSpawnHip;
@@ -40,8 +41,7 @@ public partial class MainWorld
     private MobileVoxelPlatformPresenter? _crabPresenter;
     private GiantCrabPose _crabLatestPose;               // main thread copy of the last published pose
     private ulong _crabPhysicsSyncFrame;
-    private bool _heroOnCrabDeck;
-    private bool _heroCarriedByCrab;                     // set on deck contact; cleared when the Hero lands on other ground
+    private MobilePlatformRide _heroCrabRide;            // Hero on the deck, carried, and the carry after a jump off
 
     /// <summary>Main thread, at world start: spawns a crab only when the slider <c>CrabSpawnAtStart</c> is on.</summary>
     private void SetupCrab()
@@ -99,7 +99,7 @@ public partial class MainWorld
         AddChild(_crabPresenter);
         _crabPresenter.Initialize(_crabDeckReplica, _voxelPresentation.TerrainMaterial, crabSettings.LegCount, legLength);
         _crabLatestPose = default;
-        _heroOnCrabDeck = false;
+        _heroCrabRide = default;
 
         _crabSpawnHip = new SVector3(x + 0.5f, surface + legLength, z + 0.5f);
         _crabSpawnHeading = angle + MathF.PI; // it first faces the Hero
@@ -137,7 +137,9 @@ public partial class MainWorld
         {
             nomad.Crab.Deck.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
         }
+        while (_pendingCrabGoals.TryDequeue(out SVector3 goal)) nomad.Crab.SetGoal(goal);
         nomad.Step(_voxelWorld);
+        PushTreeWithCrab(nomad.Crab);
         _publishedCrabPose.Publish(GiantCrabPose.Capture(nomad, microTick + 1)); // tick 0 means "no pose yet"
     }
 
@@ -169,30 +171,7 @@ public partial class MainWorld
         _crabPhysicsSyncFrame = Engine.GetPhysicsFrames();
         if (_crabLatestPose.Tick == 0) return false;
 
-        if (!MobilePlatformRider.IsNearPlatform(deck, _heroKinematicBody.Position, AabbVoxelCollider.StepHeight))
-        {
-            _heroOnCrabDeck = false;
-            if (_heroCarriedByCrab)
-            {
-                if (_heroKinematicBody.IsGrounded)
-                {
-                    _heroCarriedByCrab = false; // landed on the world
-                }
-                else
-                {
-                    // A Hero who jumped or stepped off keeps the deck velocity in the air (the world step sets only the walk).
-                    SVector3 carry = deck.PointVelocity(_heroKinematicBody.Position) * AabbVoxelCollider.Dt;
-                    carry.Y = 0f;
-                    SVector3 moved = _heroKinematicBody.Position + carry;
-                    if (!AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(moved, _heroKinematicBody.HalfExtents))) _heroKinematicBody.Position = moved;
-                }
-            }
-            return false;
-        }
-
-        _heroOnCrabDeck = true;
-        MobilePlatformRider.Step(deck, ref _heroKinematicBody, in intent, intent.Gravity, ref _heroCarriedByCrab);
-        return true;
+        return MobilePlatformRider.TryStepOnPlatform(deck, _voxelWorld, ref _heroKinematicBody, in intent, ref _heroCrabRide);
     }
 
     /// <summary>Main thread, each frame.</summary>
@@ -212,7 +191,7 @@ public partial class MainWorld
         return deck.LocalToWorld(new SVector3(0.5f * deck.SizeX, 2.05f, 0.5f * deck.SizeZ));
     }
 
-    /// <summary>Command Chat: <c>/crab</c> (spawn), <c>/crab go</c>, <c>/crab status</c>, <c>/crab build</c>, <c>/crab remove</c>.</summary>
+    /// <summary>Command Chat: <c>/crab</c> (spawn), <c>/crab go</c>, <c>/crab goto &lt;x&gt; &lt;z&gt;</c>, <c>/crab status</c>, <c>/crab build</c>, <c>/crab remove</c>.</summary>
     private bool TryHandleCrabCommand(string verb, string[] parts)
     {
         if (verb != "/crab") return false;
@@ -235,8 +214,7 @@ public partial class MainWorld
                 _crabPresenter = null;
                 _crabDeckReplica = null;
                 _crabLatestPose = default;
-                _heroOnCrabDeck = false;
-                _heroCarriedByCrab = false;
+                _heroCrabRide = default;
                 _crabRemoveRequested = true;
                 _commandChat?.AddLogMessage("[color=#ffab40]🦀 The giant crab is gone. Type /crab to spawn a new one.[/color]");
                 break;
@@ -250,6 +228,18 @@ public partial class MainWorld
                 TeleportHero(new Vector3(p.X, p.Y + 0.2f, p.Z));
                 _commandChat?.AddLogMessage("[color=#ffab40]🦀 You stand on the deck of the giant crab. It carries you.[/color]");
                 break;
+            case "goto":
+            {
+                if (parts.Length < 4 || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gx)
+                    || !float.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gz))
+                {
+                    _commandChat?.AddLogMessage("[color=#ef5350]Usage: /crab goto <x> <z>[/color]");
+                    break;
+                }
+                _pendingCrabGoals.Enqueue(new SVector3(gx, 0f, gz)); // the walker steers in x and z only
+                _commandChat?.AddLogMessage($"[color=#ffab40]🦀 The crab walks toward ({gx:F0}, {gz:F0}). It goes on with its route when it arrives.[/color]");
+                break;
+            }
             case "build":
             {
                 var deck = _crabDeckReplica!;
@@ -285,6 +275,6 @@ public partial class MainWorld
         GiantCrabPose p = _crabLatestPose;
         int planted = 0;
         for (int i = 0; i < p.LegCount; i++) if (p.IsPlanted(i)) planted++;
-        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroOnCrabDeck}";
+        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroCrabRide.OnDeck}";
     }
 }

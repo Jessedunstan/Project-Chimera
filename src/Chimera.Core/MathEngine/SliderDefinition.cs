@@ -102,6 +102,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
 
     public static IReadOnlyCollection<SliderDefinition> AllDefinitions => Registry.Values;
 
+    /// <summary>The number of slider slots in a bank. A slider id at or above it cannot hold a value.</summary>
+    public static int Capacity => MaxSliderCapacity;
+
     public float GetSliderValue(SliderId sliderId)
     {
         ushort idx = (ushort)sliderId;
@@ -560,5 +563,52 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyStormStaticWindowSeconds, SliderCategory.Ecology, "EcologyStormStaticWindowSeconds", "s", 30.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (1 = single thread, the default; 0 = auto: half the processors, 1 to 4)", 0.0f, 8.0f, 1.0f));
         Register(new SliderDefinition(SliderId.FoveaBudgetHoldMargin, SliderCategory.Material, "FoveaBudgetHoldMargin", "ratio", 0.0f, 4.0f, 0.5f));
+        // --- NPC economy: markets, merchants, plots (1030 - 1049) ---
+        Register(new SliderDefinition(SliderId.MarketProductionValuePerPerson, SliderCategory.Social, "MarketProductionValuePerPerson", "coin of goods per person per year", 0.0f, 10000.0f, 480.0f));
+        Register(new SliderDefinition(SliderId.MarketConsumptionValuePerPerson, SliderCategory.Social, "MarketConsumptionValuePerPerson", "coin of goods per person per year", 0.0f, 10000.0f, 400.0f));
+        Register(new SliderDefinition(SliderId.MarketPriceElasticity, SliderCategory.Social, "MarketPriceElasticity", "exponent of (need / stock)", 0.1f, 3.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.MarketPriceFloorFactor, SliderCategory.Social, "MarketPriceFloorFactor", "x production cost", 0.01f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.MarketPriceCeilingFactor, SliderCategory.Social, "MarketPriceCeilingFactor", "x production cost", 1.0f, 20.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.MarketSpoilagePerYear, SliderCategory.Social, "MarketSpoilagePerYear", "fraction of stock per year", 0.0f, 1.0f, 0.25f));
+        Register(new SliderDefinition(SliderId.MarketCoinPerPerson, SliderCategory.Social, "MarketCoinPerPerson", "coin", 0.0f, 100000.0f, 500.0f));
+        Register(new SliderDefinition(SliderId.MarketPeoplePerMerchant, SliderCategory.Social, "MarketPeoplePerMerchant", "people", 10.0f, 100000.0f, 500.0f));
+        Register(new SliderDefinition(SliderId.MarketTradeRadius, SliderCategory.Social, "MarketTradeRadius", "m", 50.0f, 10000.0f, 1200.0f));
+        Register(new SliderDefinition(SliderId.MarketLandSampleRadius, SliderCategory.Social, "MarketLandSampleRadius", "m", 16.0f, 512.0f, 64.0f));
+        Register(new SliderDefinition(SliderId.MarketMineSampleDepth, SliderCategory.Social, "MarketMineSampleDepth", "m below the surface", 1.0f, 64.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.MerchantStartCapital, SliderCategory.Social, "MerchantStartCapital", "coin", 0.0f, 1000000.0f, 4000.0f));
+        Register(new SliderDefinition(SliderId.MerchantCarryCapacityKg, SliderCategory.Social, "MerchantCarryCapacityKg", "kg", 1.0f, 10000.0f, 150.0f));
+        Register(new SliderDefinition(SliderId.MerchantTravelSpeed, SliderCategory.Social, "MerchantTravelSpeed", "m/s", 0.1f, 50.0f, 1.4f));
+        Register(new SliderDefinition(SliderId.MerchantTransportCostPerKgKm, SliderCategory.Social, "MerchantTransportCostPerKgKm", "coin per kg per km", 0.0f, 10.0f, 0.05f));
+        Register(new SliderDefinition(SliderId.MerchantUpkeepPerYear, SliderCategory.Social, "MerchantUpkeepPerYear", "coin per year", 0.0f, 100000.0f, 100.0f));
+        Register(new SliderDefinition(SliderId.MerchantPlotPrice, SliderCategory.Social, "MerchantPlotPrice", "coin", 0.0f, 10000000.0f, 8000.0f));
+        Register(new SliderDefinition(SliderId.MerchantCloseAfterLossYears, SliderCategory.Social, "MerchantCloseAfterLossYears", "years in a row with a loss", 1.0f, 100.0f, 5.0f));
+        Register(new SliderDefinition(SliderId.MarketHistoryStepsPerYear, SliderCategory.Social, "MarketHistoryStepsPerYear", "steps per year of the pre-play history (bounds the start-up time)", 0.0f, 12.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.MarketCoastPostPopulationShare, SliderCategory.Social, "MarketCoastPostPopulationShare", "fraction of the realm that lives at its coast post", 0.0f, 0.5f, 0.05f));
+        Register(new SliderDefinition(SliderId.TreeFellMaxBodyVoxels, SliderCategory.Material, "TreeFellMaxBodyVoxels", "voxels (buffer capacity; a larger tree is not felled)", 64.0f, 16384.0f, 4096.0f));
+        Register(new SliderDefinition(SliderId.TreeCanopyReachCells, SliderCategory.Material, "TreeCanopyReachCells", "cells of canopy that fall with the wood", 0.0f, 16.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.TreePileSearchCells, SliderCategory.Material, "TreePileSearchCells", "cells one micro-voxel pile may visit", 4.0f, 256.0f, 32.0f));
+        Register(new SliderDefinition(SliderId.TreeFallMaxSeconds, SliderCategory.Material, "TreeFallMaxSeconds", "s (time limit of one fall)", 1.0f, 30.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.TreeFluidDisplaceSearchCells, SliderCategory.Material, "TreeFluidDisplaceSearchCells", "cells searched for room for displaced fluid", 4.0f, 512.0f, 64.0f));
+        Register(new SliderDefinition(SliderId.TreeSectionMaxCells, SliderCategory.Material, "TreeSectionMaxCells", "1 m cells in one trunk section (buffer capacity)", 1.0f, 1024.0f, 256.0f));
+        Register(new SliderDefinition(SliderId.TreeSplashFullEnergyJoules, SliderCategory.Material, "TreeSplashFullEnergyJoules", "J of impact energy for the full splash particle count", 1000.0f, 10000000.0f, 200000.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandMaxRadius, SliderCategory.Material, "SkyIslandMaxRadius", "m (a free island is cut to this crown radius)", 3.0f, 18.0f, 5.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandMaxKeelDepth, SliderCategory.Material, "SkyIslandMaxKeelDepth", "m (a free island is cut to this keel depth)", 3.0f, 35.0f, 7.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandSailWidth, SliderCategory.Material, "SkyIslandSailWidth", "voxels (woven vine sail)", 2.0f, 32.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandSailHeight, SliderCategory.Material, "SkyIslandSailHeight", "voxels (woven vine sail)", 2.0f, 32.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandSailDragCoefficient, SliderCategory.Material, "SkyIslandSailDragCoefficient", "drag coefficient of the sail", 0.1f, 2.5f, 1.2f));
+        Register(new SliderDefinition(SliderId.SkyIslandHullDragCoefficient, SliderCategory.Material, "SkyIslandHullDragCoefficient", "drag coefficient of the island rock in the wind", 0.1f, 2.5f, 1.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandFieldDragAlong, SliderCategory.Material, "SkyIslandFieldDragAlong", "1/s per kg of Malachor V: magnetic field drag along the heading", 0.0f, 1.0f, 0.008f));
+        Register(new SliderDefinition(SliderId.SkyIslandFieldDragAcross, SliderCategory.Material, "SkyIslandFieldDragAcross", "1/s per kg of Malachor V: magnetic keel drag across the heading", 0.0f, 10.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.SkyIslandVerticalDamping, SliderCategory.Material, "SkyIslandVerticalDamping", "1/s: magnetic damping of the bob around the float height", 0.0f, 5.0f, 0.8f));
+        Register(new SliderDefinition(SliderId.SkyIslandMaxRudderDegrees, SliderCategory.Material, "SkyIslandMaxRudderDegrees", "degrees", 5.0f, 60.0f, 35.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandAnchorDragFactor, SliderCategory.Material, "SkyIslandAnchorDragFactor", "times the field drag while anchored", 1.0f, 200.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandSkyCurrentSpeed, SliderCategory.Material, "SkyIslandSkyCurrentSpeed", "m/s of the seeded sky current at island height (added to the weather wind)", 0.0f, 40.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandGroundClearance, SliderCategory.Material, "SkyIslandGroundClearance", "m above the terrain surface that the keel must keep", 0.0f, 30.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandSpawnSearchRings, SliderCategory.Material, "SkyIslandSpawnSearchRings", "sky cells around the Hero searched for a free island", 1.0f, 16.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandHelmReach, SliderCategory.Material, "SkyIslandHelmReach", "m from the Hero feet to the helm for a hand on it", 1.0f, 6.0f, 2.5f));
+        Register(new SliderDefinition(SliderId.SkyIslandHelmSailRate, SliderCategory.Material, "SkyIslandHelmSailRate", "sail fraction per s while W or S is held at the helm", 0.05f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.SkyIslandHelmRudderRate, SliderCategory.Material, "SkyIslandHelmRudderRate", "degrees per s while A or D is held at the helm", 5.0f, 180.0f, 45.0f));
+        Register(new SliderDefinition(SliderId.SkyIslandRideDriftBound, SliderCategory.Material, "SkyIslandRideDriftBound", "m of Hero drift on the deck that the self-test accepts", 0.01f, 2.0f, 0.25f));
+        Register(new SliderDefinition(SliderId.SkyIslandSailHeadroom, SliderCategory.Material, "SkyIslandSailHeadroom", "voxels of air between the deck and the lowest sail row", 2.0f, 6.0f, 3.0f));
     }
 }

@@ -1033,6 +1033,26 @@ public static class ProceduralTreeGrowthEngine
     }
 
     /// <summary>
+    /// The scatter rule of <see cref="TryGenerateBiomeVegetationAt"/> without the world: true when a tree grows on this
+    /// surface column if its ground is solid and the cell above is free. Seed, biome and height only, so a search can
+    /// find the nearest tree before its chunks load.
+    /// </summary>
+    public static bool IsBiomeTreeColumn(ulong worldSeed, int worldX, int surfaceY, int worldZ, BiomeId biome)
+    {
+        if (surfaceY < 56 || surfaceY > 210) return false;
+        if (GetTreeSpeciesForBiome(biome) == UniversalTreeSpeciesId.None) return false;
+
+        // Evaluate deterministic Poisson scatter based on local coordinates
+        int coordHash = HashCoordinates(worldX, surfaceY, worldZ, (int)worldSeed);
+        float density = BiomeRegistry.Get(biome).TreeDensity;
+        if (density <= 0.001f) return false;
+
+        // Poisson roll normalized to 0.0 .. 1.0
+        float roll = (coordHash % 1000) / 1000.0f;
+        return roll <= density * 0.12f; // Stamped on ~1-8% of suitable candidate columns
+    }
+
+    /// <summary>
     /// Evaluates Poisson probability and plants a mature biome-specific tree at (x, surfaceY, z) if terrain conditions are met.
     /// Returns true if a tree was planted.
     /// </summary>
@@ -1044,10 +1064,8 @@ public static class ProceduralTreeGrowthEngine
         int worldZ,
         BiomeId biome)
     {
-        if (world == null || surfaceY < 56 || surfaceY > 210) return false;
-
+        if (world == null || !IsBiomeTreeColumn(worldSeed, worldX, surfaceY, worldZ, biome)) return false;
         var species = GetTreeSpeciesForBiome(biome);
-        if (species == UniversalTreeSpeciesId.None) return false;
 
         // Ground footing must be solid soil or rock
         var groundVoxel = world.GetVoxel(worldX, surfaceY, worldZ);
@@ -1055,18 +1073,6 @@ public static class ProceduralTreeGrowthEngine
 
         // Above space must have clear open-air headroom
         if (!world.GetVoxel(worldX, surfaceY + 1, worldZ).IsAir) return false;
-
-        // Evaluate deterministic Poisson scatter based on local coordinates
-        int coordHash = HashCoordinates(worldX, surfaceY, worldZ, (int)worldSeed);
-        float density = BiomeRegistry.Get(biome).TreeDensity;
-        if (density <= 0.001f) return false;
-
-        // Poisson roll normalized to 0.0 .. 1.0
-        float roll = (coordHash % 1000) / 1000.0f;
-        if (roll > density * 0.12f) // Stamped on ~1-8% of suitable candidate columns
-        {
-            return false;
-        }
 
         int blocksPlaced = GenerateTree(world, worldX, surfaceY + 1, worldZ, species, TreeGrowthStage.Mature, (int)worldSeed);
         return blocksPlaced > 0;

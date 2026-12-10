@@ -551,6 +551,35 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated creature possession proof capture active!");
                 break;
             }
+
+            if (arg == "--capture-economy-proof")
+            {
+                _autoCaptureEconomyProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated market economy proof capture active!");
+                break;
+            }
+
+            if (arg == "--capture-tree-fall-proof")
+            {
+                _autoCaptureTreeFallProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[TreeProof] Automated tree fall proof capture active!");
+                break;
+            }
+            if (arg == "--capture-sailing-island-proof")
+            {
+                _autoCaptureSkyIslandProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[IslandProof] Automated sailing island proof capture active!");
+                break;
+            }
             if (arg == "--capture-crab-proof")
             {
                 _autoCaptureCrabProof = true;
