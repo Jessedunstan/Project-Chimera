@@ -24,6 +24,11 @@ public class GrappleHookEngineTests
     private static readonly Vector3 HeroHalfExtents = new(0.3f, 0.9f, 0.3f);
     private const float HeroMassKg = 70f;
 
+    /// <summary>Granite ceiling layers at y = 100 and y = 200: the voxels that hold the anchors of these tests.</summary>
+    private static bool IsCeiling(int y) => y == 100 || y == 200;
+    private static readonly Voxel Granite = Voxel.CreateSolid(MaterialId.RockGranite);
+    private static readonly TraversalTestVolume Ceilings = new((x, y, z) => IsCeiling(y) ? Granite : Voxel.Air);
+
     private static GrappleHookState AnchoredAt(Vector3 anchor, float ropeLength, float holdN, Vector3 normal)
     {
         var state = default(GrappleHookState);
@@ -109,7 +114,7 @@ public class GrappleHookEngineTests
 
         for (int i = 0; i < 3600; i++)
         {
-            var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, Gravity());
+            var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, HeroMassKg, in Settings, Gravity());
             Assert.NotEqual(GrappleEvent.AnchorTornOut, evt);
             float y = GrappleHookEngine.BodyRopePoint(in body).Y;
             if (i > 30) maxY = MathF.Max(maxY, y);
@@ -136,7 +141,7 @@ public class GrappleHookEngineTests
             var body = BodyWithCenterAt(anchor - new Vector3(0, 5f, 0));
             for (int i = 0; i < 120; i++)
             {
-                var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, massKg, in Settings, Gravity());
+                var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, massKg, in Settings, Gravity());
                 if (evt == GrappleEvent.AnchorTornOut) return evt;
             }
             return GrappleEvent.None;
@@ -156,7 +161,7 @@ public class GrappleHookEngineTests
         var body = BodyWithCenterAt(anchor - new Vector3(0, 5f, 0));
         GrappleEvent last = GrappleEvent.None;
         for (int i = 0; i < 60 && last != GrappleEvent.RopeBroke; i++)
-            last = GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, Gravity());
+            last = GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, HeroMassKg, in Settings, Gravity());
         Assert.Equal(GrappleEvent.RopeBroke, last);
         Assert.False(state.IsAnchored);
     }
@@ -167,11 +172,11 @@ public class GrappleHookEngineTests
         var anchor = new Vector3(0.5f, 100f, 0.5f);
         var state = AnchoredAt(anchor, 8f, 1e9f, -Vector3.UnitY);
         var body = BodyWithCenterAt(anchor - new Vector3(0, 8f, 0));
-        for (int i = 0; i < 30; i++) GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, Gravity());
+        for (int i = 0; i < 30; i++) GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, HeroMassKg, in Settings, Gravity());
         state.Command = RopeCommand.ReelIn;
         float startLength = state.Rope.RestDistanceMeters;
         float startY = body.Position.Y;
-        for (int i = 0; i < 120; i++) GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, Gravity());
+        for (int i = 0; i < 120; i++) GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, HeroMassKg, in Settings, Gravity());
 
         float reeled = startLength - state.Rope.RestDistanceMeters;
         float powerLimit = Settings.ArmPowerW / (HeroMassKg * 9.81f) * 2f; // 2 s of reel
@@ -185,7 +190,7 @@ public class GrappleHookEngineTests
     public void SwingingBody_HitsAWall_AndDoesNotTunnel()
     {
         // Granite wall at x = 3 (the bottom of the swing is x = 0.5).
-        var world = new TraversalTestVolume((x, y, z) => x == 3 ? Voxel.CreateSolid(MaterialId.RockGranite) : Voxel.Air);
+        var world = new TraversalTestVolume((x, y, z) => x == 3 || IsCeiling(y) ? Granite : Voxel.Air);
         var anchor = new Vector3(0.5f, 200f, 0.5f);
         var state = AnchoredAt(anchor, 10f, 1e9f, -Vector3.UnitY);
         var body = BodyWithCenterAt(anchor + 10f * new Vector3(-MathF.Sin(MathF.PI / 3f), -MathF.Cos(MathF.PI / 3f), 0f));
@@ -203,7 +208,7 @@ public class GrappleHookEngineTests
     public void Rope_ThroughTerrain_JerksTheHookFree()
     {
         // A granite slab at y = 95 lies between the anchor (y = 100) and the body (y = 90).
-        var world = new TraversalTestVolume((x, y, z) => y == 95 ? Voxel.CreateSolid(MaterialId.RockGranite) : Voxel.Air);
+        var world = new TraversalTestVolume((x, y, z) => y == 95 || IsCeiling(y) ? Granite : Voxel.Air);
         var anchor = new Vector3(0.5f, 100f, 0.5f);
         var state = AnchoredAt(anchor, 10f, 1e9f, -Vector3.UnitY);
         var body = BodyWithCenterAt(anchor - new Vector3(0, 10f, 0));
@@ -238,10 +243,159 @@ public class GrappleHookEngineTests
         Assert.True(state.IsAnchored);
     }
 
+    /// <summary>A cliff top: solid granite for x &lt; 5 and y &lt;= 100. The top face is y = 101.</summary>
+    private static readonly TraversalTestVolume Cliff = new((x, y, z) => x < 5 && y <= 100 ? Voxel.CreateSolid(MaterialId.RockGranite) : Voxel.Air);
+
+    [Fact]
+    public void HookBitOnACliffTop_HoldsAHeroWhoHangsBelowTheEdge()
+    {
+        // The hook bit the top 1 m back from the edge. The Hero hangs 5 m below the edge, out from the face.
+        var anchor = new Vector3(4.0f, 101f, 0.5f);
+        var center = new Vector3(5.5f, 96f, 0.5f);
+        var edge = new Vector3(5.02f, 101.02f, 0.5f);
+        var state = AnchoredAt(anchor, Vector3.Distance(anchor, edge) + Vector3.Distance(edge, center) + 0.01f, 1e9f, Vector3.UnitY);
+        var body = BodyWithCenterAt(center);
+        for (int i = 0; i < 180; i++)
+        {
+            var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, Cliff, HeroMassKg, in Settings, Gravity());
+            Assert.NotEqual(GrappleEvent.RopeSnaggedOnTerrain, evt);
+            Assert.NotEqual(GrappleEvent.AnchorTornOut, evt);
+            Assert.NotEqual(GrappleEvent.RopeBroke, evt);
+        }
+        Assert.True(state.IsAnchored);
+        Assert.True(state.HasWrap);
+        Assert.Equal(5f, state.WrapPoint.X, 1);
+        Assert.Equal(101f, state.WrapPoint.Y, 1);
+        float y = GrappleHookEngine.BodyRopePoint(in body).Y;
+        Assert.True(y > 101f - 5.1f - 0.3f, $"the Hero hangs from the edge, center y = {y}");
+    }
+
+    [Fact]
+    public void Pendulum_AboutTheWrapPoint_NeverRisesAboveStart()
+    {
+        // The Hero swings along the cliff edge (z) below the wrap point at the top edge.
+        var anchor = new Vector3(4.0f, 101f, 0.5f);
+        const float swing = 6f;
+        var edge = new Vector3(5.02f, 101.02f, 0.5f);
+        var center = new Vector3(5.35f, 0f, 0.5f) + new Vector3(0f, 101.02f - swing * MathF.Cos(MathF.PI / 4f), swing * MathF.Sin(MathF.PI / 4f));
+        var state = AnchoredAt(anchor, Vector3.Distance(anchor, edge) + Vector3.Distance(edge, center), 1e9f, Vector3.UnitY);
+        var body = BodyWithCenterAt(center);
+        float startY = GrappleHookEngine.BodyRopePoint(in body).Y;
+        float maxY = float.MinValue, minY = float.MaxValue;
+        for (int i = 0; i < 1200; i++)
+        {
+            var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, Cliff, HeroMassKg, in Settings, Gravity());
+            Assert.Equal(GrappleEvent.None, evt is GrappleEvent.RopeTaut ? GrappleEvent.None : evt);
+            float y = GrappleHookEngine.BodyRopePoint(in body).Y;
+            if (i > 30) maxY = MathF.Max(maxY, y);
+            minY = MathF.Min(minY, y);
+        }
+        Assert.True(state.IsAnchored && state.HasWrap);
+        Assert.True(maxY <= startY + 1e-2f, $"rose to {maxY}, start {startY}");
+        Assert.True(minY < startY - 1f, "the body swings through the bottom");
+    }
+
+    [Fact]
+    public void RopeGoingTaut_RemovesTheRadialSpeed_AndKeepsOnlyTheTangentialPart()
+    {
+        var anchor = new Vector3(0.5f, 100f, 0.5f);
+        var state = AnchoredAt(anchor, 5f, 1e9f, -Vector3.UnitY);
+        state.Rope.MaxTensionBreakForce = 1e9f;
+        Vector3 dir = Vector3.Normalize(new Vector3(0.2f, -1f, 0f));
+        var body = BodyWithCenterAt(anchor + dir * 5.05f);
+        body.Velocity = new Vector3(0.5f, -6f, 0f); // a slack fall with a small sideways speed
+        Vector3 expected = body.Velocity - Vector3.Dot(body.Velocity, dir) * dir;
+        var input = Gravity();
+        GrappleHookEngine.PrepareBodyForStep(ref state, ref body, Ceilings, HeroMassKg, in Settings, ref input);
+        Assert.True(Vector3.Distance(expected, body.Velocity) < 1e-3f, $"velocity {body.Velocity}, expected {expected}");
+    }
+
+    [Fact]
+    public void RopeThatBreaksOnTheCatch_LeavesTheVelocityUnchanged()
+    {
+        var anchor = new Vector3(0.5f, 100f, 0.5f);
+        var state = AnchoredAt(anchor, 5f, 1e9f, -Vector3.UnitY);
+        state.Rope.MaxTensionBreakForce = 500f;
+        var body = BodyWithCenterAt(anchor + new Vector3(0.2f, -5.05f, 0f));
+        body.Velocity = new Vector3(0.5f, -6f, 0f);
+        Vector3 before = body.Velocity;
+        var input = Gravity();
+        var evt = GrappleHookEngine.PrepareBodyForStep(ref state, ref body, Ceilings, HeroMassKg, in Settings, ref input);
+        Assert.Equal(GrappleEvent.RopeBroke, evt);
+        Assert.Equal(before, body.Velocity);
+    }
+
+    [Fact]
+    public void SlackFall_BreaksTheDefaultRope_AtTheHeightFromTheRopeStiffness()
+    {
+        const float length = 10f, g = 9.81f;
+        float k = Settings.RopeBreakingStrengthN / (Settings.RopeStretchAtBreak * length);
+        float vrBreak = (Settings.RopeBreakingStrengthN - HeroMassKg * g) / MathF.Sqrt(k * HeroMassKg);
+        float hBreak = vrBreak * vrBreak / (2f * g); // no tick length in the formula
+
+        GrappleEvent Drop(float slackHeight)
+        {
+            var anchor = new Vector3(0.5f, 200f, 0.5f);
+            var state = AnchoredAt(anchor, length, 1e9f, -Vector3.UnitY);
+            var body = BodyWithCenterAt(anchor - new Vector3(0f, length - slackHeight, 0f));
+            for (int i = 0; i < 600; i++)
+            {
+                var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, HeroMassKg, in Settings, Gravity(g));
+                if (evt == GrappleEvent.RopeBroke) return evt;
+            }
+            return GrappleEvent.None;
+        }
+
+        Assert.True(hBreak > 1f, $"break height {hBreak} m");
+        Assert.Equal(GrappleEvent.None, Drop(0.5f));
+        Assert.Equal(GrappleEvent.None, Drop(0.9f * hBreak));
+        Assert.Equal(GrappleEvent.RopeBroke, Drop(1.1f * hBreak));
+    }
+
+    [Fact]
+    public void ReelInDuringASwing_AddsSpeed_AndAtMostArmPowerTimesTime()
+    {
+        var anchor = new Vector3(0.5f, 200f, 0.5f);
+        float Energy(in KinematicBodyState b) => 0.5f * HeroMassKg * b.Velocity.LengthSquared() + HeroMassKg * 9.81f * GrappleHookEngine.BodyRopePoint(in b).Y;
+
+        (float Speed, float EnergyGain) Swing(bool reel)
+        {
+            var state = AnchoredAt(anchor, 10f, 1e9f, -Vector3.UnitY);
+            state.RopeTaut = true; // already in the swing
+            state.Command = reel ? RopeCommand.ReelIn : RopeCommand.Hold;
+            var body = BodyWithCenterAt(anchor - new Vector3(0f, 10f, 0f));
+            body.Velocity = new Vector3(5f, 0f, 0f);
+            float e0 = Energy(in body);
+            for (int i = 0; i < 60; i++) GrappleHookEngine.StepRopedBody(ref state, ref body, Ceilings, HeroMassKg, in Settings, Gravity());
+            return (body.Velocity.Length(), Energy(in body) - e0);
+        }
+
+        var held = Swing(false);
+        var reeled = Swing(true);
+        Assert.True(reeled.Speed > held.Speed, $"reel {reeled.Speed} m/s, hold {held.Speed} m/s");
+        Assert.True(reeled.EnergyGain > 0.5f * Settings.ArmPowerW, $"energy gain {reeled.EnergyGain} J");
+        Assert.True(reeled.EnergyGain <= Settings.ArmPowerW * 1f + 5f, $"energy gain {reeled.EnergyGain} J > {Settings.ArmPowerW} J");
+    }
+
+    [Fact]
+    public void MinedAnchorVoxel_ReleasesTheHook()
+    {
+        var anchor = new Vector3(0.5f, 100f, 0.5f);
+        bool mined = false;
+        var world = new TraversalTestVolume((x, y, z) => y == 100 && !(mined && x == 0 && z == 0) ? Granite : Voxel.Air);
+        var state = AnchoredAt(anchor, 5f, 1e9f, -Vector3.UnitY);
+        var body = BodyWithCenterAt(anchor - new Vector3(0f, 5f, 0f));
+        for (int i = 0; i < 30; i++)
+            Assert.NotEqual(GrappleEvent.AnchorLost, GrappleHookEngine.StepRopedBody(ref state, ref body, world, HeroMassKg, in Settings, Gravity()));
+        mined = true; // the Hero mines the anchor voxel
+        Assert.Equal(GrappleEvent.AnchorLost, GrappleHookEngine.StepRopedBody(ref state, ref body, world, HeroMassKg, in Settings, Gravity()));
+        Assert.False(state.IsAnchored);
+    }
+
     [Fact]
     public void HookFlight_AndRopeStep_DoNotAllocate()
     {
-        var world = new TraversalTestVolume((x, y, z) => x == 40 ? Voxel.CreateSolid(MaterialId.WoodOak) : Voxel.Air);
+        var world = new TraversalTestVolume((x, y, z) => x == 40 ? Voxel.CreateSolid(MaterialId.WoodOak) : IsCeiling(y) ? Granite : Voxel.Air);
         var hand = new Vector3(0.5f, 50f, 0.5f);
         var state = default(GrappleHookState);
         var anchored = AnchoredAt(new Vector3(0.5f, 100f, 0.5f), 10f, 1e9f, -Vector3.UnitY);

@@ -501,4 +501,6 @@ public enum SliderId : ushort
 
     TerrainAerialHazeMax = 698,
     TerrainAerialHazeDensity = 699,
+
+    GrappleRopeStretchAtBreak = 968,
 }

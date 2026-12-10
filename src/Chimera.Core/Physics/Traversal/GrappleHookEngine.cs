@@ -37,6 +37,8 @@ public readonly struct GrappleSettings
     public float MaxHandSpeedMs { get; init; }
     /// <summary>Drag coefficient times the frontal area of the hook, m^2.</summary>
     public float HookDragAreaM2 { get; init; }
+    /// <summary>Strain of the rope at its breaking load (stretch / length). Sets the rope stiffness.</summary>
+    public float RopeStretchAtBreak { get; init; }
 
     public static GrappleSettings Default { get; } = FromBank(new ContinuousParameterBank());
 
@@ -58,6 +60,7 @@ public readonly struct GrappleSettings
             ArmPowerW = bank.GetSliderValue(SliderId.GrappleArmPower),
             MaxHandSpeedMs = bank.GetSliderValue(SliderId.GrappleMaxHandSpeed),
             HookDragAreaM2 = bank.GetSliderValue(SliderId.GrappleHookDragArea),
+            RopeStretchAtBreak = bank.GetSliderValue(SliderId.GrappleRopeStretchAtBreak),
         };
     }
 }
@@ -90,6 +93,8 @@ public enum GrappleEvent : byte
     RopeSnaggedOnTerrain = 7,
     /// <summary>The rope became taut.</summary>
     RopeTaut = 8,
+    /// <summary>The voxel that held the hook is gone (mined or collapsed): the hook falls free.</summary>
+    AnchorLost = 9,
 }
 
 /// <summary>Rope command of the Hero: reel in, hold, or pay out.</summary>
@@ -120,6 +125,12 @@ public struct GrappleHookState
     public float BiteDepthM;
     public float HoldStrengthN;
     public float LastTensionN;
+    /// <summary>The rope bends over one terrain edge (one wrap point only; no second wrap).</summary>
+    public bool HasWrap;
+    /// <summary>The terrain edge where the rope bends, just outside the solid voxels.</summary>
+    public Vector3 WrapPoint;
+    /// <summary>Rope length from the anchor to the wrap point, m.</summary>
+    public float WrapSegmentM;
 
     public readonly bool IsAnchored => Phase == GrapplePhase.Anchored;
 }
@@ -141,6 +152,9 @@ public static class GrappleHookEngine
     /// <summary>Offset out of a surface so that a ray does not start inside the voxel, m (numeric margin).</summary>
     private const float SurfaceOffsetM = 0.02f;
 
+    /// <summary>Depth behind the anchor surface where the anchor voxel is read, m (inside the voxel; numeric probe).</summary>
+    private const float AnchorProbeDepthM = 0.05f;
+
     /// <summary>Throws the hook from the hand along the aim. The hook velocity adds the hand (body) velocity.</summary>
     public static void Throw(ref GrappleHookState state, Vector3 handPosition, Vector3 aimDirection, Vector3 bodyVelocity, in GrappleSettings settings)
     {
@@ -160,6 +174,7 @@ public static class GrappleHookEngine
     public static void Release(ref GrappleHookState state)
     {
         state.Phase = GrapplePhase.Stowed;
+        state.HasWrap = false;
         state.Rope.IsActive = 0;
         state.RopeTaut = false;
         state.LastTensionN = 0f;
@@ -293,7 +308,8 @@ public static class GrappleHookEngine
     /// <summary>
     /// Applies the rope to the body before <see cref="AabbVoxelCollider.Step"/>. Call once per tick.
     /// When the rope is taut it is inelastic: the body goes back onto the rope sphere (if that place is free)
-    /// and the velocity part that lengthens the rope is removed. The tension is m * (v_r / dt + v_t^2 / L).
+    /// and the velocity part that lengthens the rope is removed. The tension is the weight along the rope,
+    /// plus m v_t^2 / L, plus v_r * sqrt(k m) on the catch (k from the rope stretch at break).
     /// When the body is in the air on an anchored rope, the returned input carries the body's own horizontal
     /// velocity, so that the collider keeps the swing (the collider sets horizontal velocity from the input).
     /// </summary>
@@ -307,83 +323,143 @@ public static class GrappleHookEngine
     {
         if (state.Phase != GrapplePhase.Anchored) return GrappleEvent.None;
 
-        float length = state.Rope.RestDistanceMeters;
+        // The hook holds only while the voxel behind the anchor is still solid.
+        Vector3 behind = state.Anchor - state.AnchorNormal * AnchorProbeDepthM;
+        if (!world.GetVoxel((int)MathF.Floor(behind.X), (int)MathF.Floor(behind.Y), (int)MathF.Floor(behind.Z)).IsSolid)
+        {
+            Release(ref state);
+            return GrappleEvent.AnchorLost;
+        }
+
         Vector3 center = BodyRopePoint(in body);
-        Vector3 delta = center - state.Anchor;
+        Vector3 anchorStart = state.Anchor + state.AnchorNormal * SurfaceOffsetM;
+        // Unwrap when the straight line from the anchor to the body is clear again.
+        bool straightBlocked = IsLineBlocked(world, anchorStart, center, body.HalfExtents.Y);
+        if (state.HasWrap && !straightBlocked) state.HasWrap = false;
+
+        // A solid voxel between the anchor and the body: the rope bends over that edge (one wrap point only).
+        if (!state.HasWrap && straightBlocked)
+        {
+            if (TryWrap(ref state, world, anchorStart, center, body.HalfExtents.Y))
+            {
+                // The pull at the anchor now points at the wrap point. If it points out of the surface by more
+                // than the tine wedge angle, the tines slide out of the bite.
+                Vector3 pull = Vector3.Normalize(state.WrapPoint - state.Anchor);
+                float wedgeSin = settings.TineWedgeSlope / MathF.Sqrt(1f + settings.TineWedgeSlope * settings.TineWedgeSlope);
+                if (Vector3.Dot(pull, state.AnchorNormal) > wedgeSin)
+                {
+                    Release(ref state);
+                    return GrappleEvent.AnchorTornOut;
+                }
+            }
+            else if (Vector3.Distance(state.Anchor, center) >= state.Rope.RestDistanceMeters)
+            {
+                // No single edge (or the edge is out of reach) and the rope is taut: it jerks the hook free.
+                Release(ref state);
+                return GrappleEvent.RopeSnaggedOnTerrain;
+            }
+        }
+
+        Vector3 pivot = state.HasWrap ? state.WrapPoint : state.Anchor;
+        float length = state.Rope.RestDistanceMeters - (state.HasWrap ? state.WrapSegmentM : 0f);
+        Vector3 delta = center - pivot;
         float dist = delta.Length();
         float tension = 0f;
         var evt = GrappleEvent.None;
 
+        // A second block between the wrap point and a taut body: no second wrap; the rope jerks the hook free.
+        if (state.HasWrap && dist >= length && IsLineBlocked(world, state.WrapPoint, center, body.HalfExtents.Y))
+        {
+            Release(ref state);
+            return GrappleEvent.RopeSnaggedOnTerrain;
+        }
+
         if (dist >= length && dist > 1e-4f)
         {
             Vector3 u = delta / dist;
+            bool tautEvent = !state.RopeTaut;
+            float vr = Vector3.Dot(body.Velocity, u);
+            float vt2 = (body.Velocity - vr * u).LengthSquared();
+            // Static part (weight along the rope) and centripetal part of the swing.
+            tension = bodyMassKg * (MathF.Max(0f, -input.Gravity * u.Y) + vt2 / length);
+            if (tautEvent && vr > 0f)
+            {
+                // Catch: the rope stretches like a spring of stiffness k = F_break / (strain * L) and takes the
+                // radial kinetic energy: 0.5 m vr^2 = 0.5 k x^2, so the peak force is vr * sqrt(k m). No tick length.
+                float stiffness = state.Rope.MaxTensionBreakForce / (settings.RopeStretchAtBreak * state.Rope.RestDistanceMeters);
+                tension += vr * MathF.Sqrt(stiffness * bodyMassKg);
+            }
 
-            // A solid voxel between the anchor and the body: the rope does not wrap; it jerks the hook free.
-            Vector3 start = state.Anchor + state.AnchorNormal * SurfaceOffsetM;
-            Vector3 toBody = center - start;
-            float rayLength = toBody.Length() - body.HalfExtents.Y;
-            if (rayLength > 0f && VoxelRaycast.Cast(world, start, toBody, rayLength, out _))
+            // The tear-out and break checks come before any change: a broken rope does not touch the body.
+            state.LastTensionN = tension;
+            state.Rope.CurrentTensionMagnitude = tension;
+            if (tension > state.HoldStrengthN)
             {
                 Release(ref state);
-                return GrappleEvent.RopeSnaggedOnTerrain;
+                state.LastTensionN = tension;
+                return GrappleEvent.AnchorTornOut;
+            }
+            if (tension > state.Rope.MaxTensionBreakForce)
+            {
+                Release(ref state);
+                state.LastTensionN = tension;
+                return GrappleEvent.RopeBroke;
             }
 
             // Inelastic rope: back onto the rope sphere if that place is free of solid voxels.
+            // If a wall blocks the full correction, the body slides along the wall: drop the blocked axis.
             Vector3 correction = -u * (dist - length);
-            var corrected = Aabb.FromFeetCenter(body.Position + correction, body.HalfExtents);
-            bool moved = !AabbVoxelCollider.Overlaps(world, in corrected);
-            if (moved) body.Position += correction;
+            bool moved = TryCorrect(world, ref body, correction)
+                || TryCorrect(world, ref body, correction with { X = 0f })
+                || TryCorrect(world, ref body, correction with { Z = 0f })
+                || TryCorrect(world, ref body, new Vector3(0f, correction.Y, 0f));
+            if (!moved) correction = Vector3.Zero;
+            else correction = body.Position - (center - new Vector3(0f, body.HalfExtents.Y, 0f));
 
-            float vr = Vector3.Dot(body.Velocity, u);
             if (vr > 0f)
             {
-                // The rope does no work: the speed after the correction comes from energy conservation
-                // (0.5 v^2 + g y stays the same); the direction is the tangent of the rope sphere.
-                // The collider integrates gravity with semi-implicit Euler, which loses 0.5 g^2 dt^2 per tick
-                // of free motion (per unit mass). The rope adds that energy back so the swing does not decay.
-                bool freeMotion = (body.Flags & (KinematicCollisionFlags.Grounded | KinematicCollisionFlags.WallX | KinematicCollisionFlags.WallZ | KinematicCollisionFlags.Ceiling)) == 0;
-                float integratorLoss = freeMotion ? input.Gravity * input.Gravity * TickSeconds * TickSeconds : 0f;
-                float speedSq = body.Velocity.LengthSquared() + integratorLoss + (moved ? 2f * input.Gravity * -correction.Y : 0f);
                 Vector3 tangent = body.Velocity - vr * u;
-                float tangentLength = tangent.Length();
-                body.Velocity = tangentLength > 1e-6f ? tangent * (MathF.Sqrt(MathF.Max(0f, speedSq)) / tangentLength) : Vector3.Zero;
+                if (tautEvent)
+                {
+                    // The rope goes taut: an inelastic catch removes the radial speed and its kinetic energy.
+                    body.Velocity = tangent;
+                }
+                else
+                {
+                    // Taut swing: the rope does no work. The speed comes from energy conservation (0.5 v^2 + g y);
+                    // the direction is the tangent. The collider integrates gravity with semi-implicit Euler, which
+                    // loses 0.5 g^2 dt^2 per tick of free motion (per unit mass): the rope gives that back.
+                    bool freeMotion = (body.Flags & (KinematicCollisionFlags.Grounded | KinematicCollisionFlags.WallX | KinematicCollisionFlags.WallZ | KinematicCollisionFlags.Ceiling)) == 0;
+                    float integratorLoss = freeMotion ? input.Gravity * input.Gravity * TickSeconds * TickSeconds : 0f;
+                    float speedSq = body.Velocity.LengthSquared() + integratorLoss + 2f * input.Gravity * -correction.Y;
+                    float tangentLength = tangent.Length();
+                    body.Velocity = tangentLength > 1e-6f ? tangent * (MathF.Sqrt(MathF.Max(0f, speedSq)) / tangentLength) : Vector3.Zero;
+                }
             }
-            float vtSq = body.Velocity.LengthSquared();
-            tension = bodyMassKg * (MathF.Max(0f, vr) / TickSeconds + vtSq / length);
 
-            if (!state.RopeTaut) evt = GrappleEvent.RopeTaut;
+            if (tautEvent) evt = GrappleEvent.RopeTaut;
             state.RopeTaut = true;
         }
         else
         {
             state.RopeTaut = false;
+            state.LastTensionN = 0f;
+            state.Rope.CurrentTensionMagnitude = 0f;
         }
 
-        state.LastTensionN = tension;
-        state.Rope.CurrentTensionMagnitude = tension;
-
-        if (tension > state.HoldStrengthN)
-        {
-            Release(ref state);
-            state.LastTensionN = tension;
-            return GrappleEvent.AnchorTornOut;
-        }
-        if (tension > state.Rope.MaxTensionBreakForce)
-        {
-            Release(ref state);
-            state.LastTensionN = tension;
-            return GrappleEvent.RopeBroke;
-        }
-
-        // Reel in or pay out. Reel speed is limited by the arm power against the tension and by the hand speed.
+        // Reel in or pay out. The hands move the rope at most at the hand speed.
+        float minRest = (state.HasWrap ? state.WrapSegmentM : 0f) + body.HalfExtents.Y;
         if (state.Command == RopeCommand.ReelIn)
         {
-            float speed = MathF.Min(settings.MaxHandSpeedMs, settings.ArmPowerW / MathF.Max(tension, 1e-3f));
-            state.Rope.RestDistanceMeters = MathF.Max(body.HalfExtents.Y, length - speed * TickSeconds);
+            float step = MathF.Min(settings.MaxHandSpeedMs * TickSeconds, state.Rope.RestDistanceMeters - minRest);
+            if (state.RopeTaut && step > 0f)
+                ReelTautRope(ref state, ref body, world, bodyMassKg, in settings, pivot, length, input.Gravity, step);
+            else if (step > 0f)
+                state.Rope.RestDistanceMeters -= step; // slack rope: no load on the arms
         }
         else if (state.Command == RopeCommand.PayOut)
         {
-            state.Rope.RestDistanceMeters = MathF.Min(settings.MaxRopeLengthM, length + settings.MaxHandSpeedMs * TickSeconds);
+            state.Rope.RestDistanceMeters = MathF.Min(settings.MaxRopeLengthM, state.Rope.RestDistanceMeters + settings.MaxHandSpeedMs * TickSeconds);
         }
 
         if (!body.IsGrounded)
@@ -396,6 +472,103 @@ public static class GrappleHookEngine
 
         return evt;
     }
+
+    /// <summary>
+    /// Reels in a taut rope by up to <paramref name="step"/>. The arms do the work: the body moves up the rope,
+    /// and the tangential speed grows by L_old / L_new (angular momentum about the pivot stays the same).
+    /// The energy added in one tick (kinetic + lift) is at most arm power x tick; a smaller step is used if needed.
+    /// </summary>
+    private static void ReelTautRope(ref GrappleHookState state, ref KinematicBodyState body, IVoxelVolume world, float massKg, in GrappleSettings settings, Vector3 pivot, float swingLength, float gravity, float step)
+    {
+        Vector3 center = BodyRopePoint(in body);
+        Vector3 d = center - pivot;
+        float dist = d.Length();
+        if (dist < 1e-4f || swingLength - step <= 1e-3f) return;
+        Vector3 u = d / dist;
+        float vr = Vector3.Dot(body.Velocity, u);
+        Vector3 vt = body.Velocity - vr * u;
+        float vt2 = vt.LengthSquared();
+
+        float EnergyFor(float s)
+        {
+            float ratio = swingLength / (swingLength - s);
+            return 0.5f * massKg * vt2 * (ratio * ratio - 1f) + massKg * gravity * s * -u.Y;
+        }
+
+        float budget = settings.ArmPowerW * TickSeconds;
+        float energy = EnergyFor(step);
+        if (energy > budget) step *= budget / energy; // the energy grows faster than the step, so this stays in budget
+        if (!TryCorrect(world, ref body, -u * step)) return;
+        body.Velocity = vr * u + vt * (swingLength / (swingLength - step));
+        state.Rope.RestDistanceMeters -= step;
+    }
+
+    private static bool TryCorrect(IVoxelVolume world, ref KinematicBodyState body, Vector3 correction)
+    {
+        var corrected = Aabb.FromFeetCenter(body.Position + correction, body.HalfExtents);
+        if (AabbVoxelCollider.Overlaps(world, in corrected)) return false;
+        body.Position += correction;
+        return true;
+    }
+
+    private static bool IsLineBlocked(IVoxelVolume world, Vector3 from, Vector3 to, float endMargin)
+    {
+        Vector3 d = to - from;
+        float rayLength = d.Length() - endMargin;
+        return rayLength > 0f && VoxelRaycast.Cast(world, from, d, rayLength, out _);
+    }
+
+    /// <summary>
+    /// Finds the terrain edge between the anchor and the body: the forward ray gives the entry face,
+    /// the reverse ray from the body gives the exit face, and the edge is where the two face planes meet.
+    /// </summary>
+    private static bool TryWrap(ref GrappleHookState state, IVoxelVolume world, Vector3 anchorStart, Vector3 center, float endMargin)
+    {
+        Vector3 d = center - anchorStart;
+        float len = d.Length();
+        if (len < 1e-4f) return false;
+        Vector3 dir = d / len;
+        if (!VoxelRaycast.Cast(world, anchorStart, dir, len, out var entry)) return false;
+        if (!VoxelRaycast.Cast(world, center, -dir, len, out var exit)) return false;
+        int a1 = DominantAxis(entry.Normal), a2 = DominantAxis(exit.Normal);
+        if (a1 == a2) return false; // a slab crossed from face to opposite face: no single edge
+
+        Vector3 p1 = anchorStart + dir * entry.Distance;
+        Vector3 p2 = center - dir * exit.Distance;
+        // The edge line: fixed on the two face axes, free on the third. The rope crosses it where the path
+        // anchor -> edge -> body is shortest: unfold the two planes, so the free coordinate splits by distance.
+        float e1 = Axis(p1, a1), e2 = Axis(p2, a2);
+        int a3 = 3 - a1 - a2;
+        float dA = MathF.Sqrt(Sq(Axis(anchorStart, a1) - e1) + Sq(Axis(anchorStart, a2) - e2));
+        float dB = MathF.Sqrt(Sq(Axis(center, a1) - e1) + Sq(Axis(center, a2) - e2));
+        float fA = Axis(anchorStart, a3), fB = Axis(center, a3);
+        float free = dA + dB > 1e-6f ? fA + (fB - fA) * dA / (dA + dB) : fA;
+        Vector3 edge = WithAxis(WithAxis(WithAxis(Vector3.Zero, a1, e1), a2, e2), a3, free);
+        Vector3 wrap = edge + (entry.Normal + exit.Normal) * SurfaceOffsetM;
+
+        float segment = Vector3.Distance(state.Anchor, wrap);
+        if (segment >= state.Rope.RestDistanceMeters) return false;
+        if (IsLineBlocked(world, wrap, center, endMargin)) return false;
+
+        state.HasWrap = true;
+        state.WrapPoint = wrap;
+        state.WrapSegmentM = segment;
+        return true;
+    }
+
+    private static float Sq(float v) => v * v;
+
+    private static int DominantAxis(Vector3 n) =>
+        MathF.Abs(n.X) >= MathF.Abs(n.Y) && MathF.Abs(n.X) >= MathF.Abs(n.Z) ? 0 : MathF.Abs(n.Y) >= MathF.Abs(n.Z) ? 1 : 2;
+
+    private static float Axis(Vector3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+
+    private static Vector3 WithAxis(Vector3 v, int axis, float value) => axis switch
+    {
+        0 => new Vector3(value, v.Y, v.Z),
+        1 => new Vector3(v.X, value, v.Z),
+        _ => new Vector3(v.X, v.Y, value),
+    };
 
     /// <summary>One full tick of a roped body: the rope step, then the one swept collision path.</summary>
     public static GrappleEvent StepRopedBody(
