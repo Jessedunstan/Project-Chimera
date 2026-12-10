@@ -20,7 +20,7 @@ public partial class MainWorld
     private const ulong VisualAuditTotalTimeoutMs = 20UL * 60_000UL;
     private const int VisualAuditStableFrames = 120;         // frames with a constant chunk count before a shot
     private const int VisualAuditSettleFrames = 60;          // drawn frames for mesh upload before a shot
-    private const ulong VisualAuditFrameHoldMs = 22_000;     // two 10 s frame section windows on one view
+    private const ulong VisualAuditFrameHoldMs = 22_000;     // each hold phase: at least one whole 10 s frame section window
     private const int VisualAuditIslandScanRadius = 112;     // cells around the Hero searched for a sky island
     private const int VisualAuditIslandMinY = 96;            // sky islands float above this height (SkyArchipelagoGenerator)
     private const int VisualAuditIslandMaxY = 224;
@@ -98,15 +98,28 @@ public partial class MainWorld
             case 1: // a view: the shot when the streaming has settled
             {
                 var v = _visualAuditViews[_visualAuditView];
-                SaveVisualAuditScreenshot($"{_visualAuditView + 1:D2}_{v.Name}.png");
+                bool looksOffPass = _visualAuditLooksOffShot && v.Name == "built_sample_wall";
+                SaveVisualAuditScreenshot($"{_visualAuditView + 1:D2}_{v.Name}{(looksOffPass ? "_looks_off" : "")}.png");
+                if (v.Name == "built_sample_wall" && !_visualAuditLooksOffShot)
+                {
+                    // The same view with the block looks off (the plain kind: the older grout grid look), for comparison.
+                    _visualAuditLooksOffShot = true;
+                    _voxelPresentation?.SetBlockLooksEnabled(false);
+                    _visualAuditNextFrame = Engine.GetFramesDrawn() + 3;
+                    break;
+                }
+                if (looksOffPass)
+                {
+                    _voxelPresentation?.SetBlockLooksEnabled(true);
+                }
                 _visualAuditView++;
                 if (_visualAuditView < _visualAuditViews.Count)
                 {
                     StartVisualAuditView();
                     break;
                 }
-                // Frame time hold on the forest view (the first view at 30 m, else the first view).
-                _visualAuditView = Math.Max(0, _visualAuditViews.FindIndex(x => x.Name == "tree_30m"));
+                // Frame time hold on the close tree view (block faces fill much of the screen), else the first view.
+                _visualAuditView = Math.Max(0, _visualAuditViews.FindIndex(x => x.Name == "tree_close"));
                 if (_visualAuditViews.Count == 0)
                 {
                     _visualAuditStep = done;
@@ -118,17 +131,35 @@ public partial class MainWorld
                 break;
             }
             case 2:
-                GD.Print($"[VisualAudit] Frame hold start on view {_visualAuditViews[_visualAuditView].Name} ({VisualAuditFrameHoldMs / 1000} s).");
-                _visualAuditWaitStartMs = now;
+                // Frame hold in three phases on one view: block looks on, off, on (compare the 10 s windows of each phase).
+                _visualAuditHoldPhase = 0;
+                StartVisualAuditHoldPhase(now);
                 _visualAuditStep = 3;
                 break;
             case 3:
                 if (now - _visualAuditWaitStartMs < VisualAuditFrameHoldMs) break;
-                GD.Print("[VisualAudit] Frame hold end.");
+                GD.Print($"[VisualAudit] Frame hold phase {_visualAuditHoldPhase + 1} end.");
+                if (++_visualAuditHoldPhase < 3)
+                {
+                    StartVisualAuditHoldPhase(now);
+                    break;
+                }
+                _voxelPresentation?.SetBlockLooksEnabled(true);
                 _visualAuditStep = done;
                 SafeQuitAutomatedCapture($"[VisualAudit] SUMMARY: {_visualAuditViews.Count} views captured. Quitting.");
                 break;
         }
+    }
+
+    private int _visualAuditHoldPhase;
+    private bool _visualAuditLooksOffShot;
+
+    private void StartVisualAuditHoldPhase(ulong now)
+    {
+        bool looks = _visualAuditHoldPhase != 1;
+        _voxelPresentation?.SetBlockLooksEnabled(looks);
+        _visualAuditWaitStartMs = now;
+        GD.Print($"[VisualAudit] Frame hold phase {_visualAuditHoldPhase + 1} of 3 start on view {_visualAuditViews[_visualAuditView].Name}: block looks {(looks ? "on" : "off")} ({VisualAuditFrameHoldMs / 1000} s).");
     }
 
     /// <summary>True when the chunk streaming is idle and the loaded chunk count was stable for some frames, or when the wait timed out.</summary>
@@ -207,6 +238,13 @@ public partial class MainWorld
         var shelterEye = shelter + new Vector3(15f, 11f, 12f);
         _visualAuditViews.Add(("shelter", Ground(shelterEye.X, shelterEye.Z), shelterEye, shelter + new Vector3(0f, 1f, 0f)));
 
+        // Set-up only: a short wall of built sample blocks on the ground near the shelter (air cells only), so that the
+        // block looks of snow, ice, Malachor V, stone, timber and bronze show in one view.
+        var wall = Ground(shelter.X - 14f, shelter.Z + 10f);
+        PlaceVisualAuditSampleWall((int)MathF.Floor(wall.X), (int)MathF.Floor(wall.Z));
+        var wallEye = new Vector3(wall.X + 4.5f, wall.Y + eye + 1.2f, wall.Z + 5f);
+        _visualAuditViews.Add(("built_sample_wall", Ground(wall.X + 4.5f, wall.Z + 5f), wallEye, wall + new Vector3(4.5f, 1.4f, 0.5f)));
+
         Vector3? barn = ResolveTestScenarioSpawn("barn");
         if (barn.HasValue)
         {
@@ -241,6 +279,31 @@ public partial class MainWorld
             var c = cavern.Value;
             _visualAuditViews.Add(("cavern_wall", c, c + new Vector3(0f, eye, 0f), c + new Vector3(6f, eye - 1f, 2f)));
         }
+    }
+
+    private static readonly MaterialId[] VisualAuditSampleMaterials =
+    {
+        MaterialId.SolidSnow, MaterialId.SolidIce, MaterialId.MalachorV, MaterialId.RockLimestone, MaterialId.RockMarble,
+        MaterialId.RockGranite, MaterialId.WoodOak, MaterialId.WoodPine, MaterialId.MetalBronze
+    };
+
+    /// <summary>Set-up: one column of 3 built blocks for each sample material, on the ground from (x0, z0) along +x (air cells only).</summary>
+    private void PlaceVisualAuditSampleWall(int x0, int z0)
+    {
+        int placed = 0;
+        for (int i = 0; i < VisualAuditSampleMaterials.Length; i++)
+        {
+            int x = x0 + i;
+            int ground = _stratigraphy.GetSurfaceElevation(x, z0);
+            for (int dy = 1; dy <= 3; dy++)
+            {
+                var cell = _voxelWorld.GetVoxel(x, ground + dy, z0);
+                if (!cell.IsAir) continue;
+                EnqueueExactVoxelWrite(x, ground + dy, z0, cell, Chimera.Core.Voxels.Voxel.CreateArchitectural(VisualAuditSampleMaterials[i]));
+                placed++;
+            }
+        }
+        GD.Print($"[VisualAudit] Set-up: {placed} built sample blocks ({string.Join(", ", VisualAuditSampleMaterials)}) from ({x0}, {z0}) along +x.");
     }
 
     /// <summary>The nearest solid Malachor V voxel at sky island height around <paramref name="from"/> (a coarse column scan).</summary>
