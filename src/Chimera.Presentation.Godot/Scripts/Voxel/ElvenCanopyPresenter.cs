@@ -30,6 +30,18 @@ public partial class ElvenCanopyPresenter : Node3D
     private readonly float[] _walkPhases = new float[ElvenSettlementEngine.MaxElves];
     private readonly float[] _walkBlends = new float[ElvenSettlementEngine.MaxElves];
     private readonly byte[] _lastLabelKeys = new byte[ElvenSettlementEngine.MaxElves];
+    private readonly int[] _slotElfIds = CreateFreeSlots(); // stable elf id that owns each rig slot, or -1
+    private readonly bool[] _slotSeen = new bool[ElvenSettlementEngine.MaxElves];
+
+    private static int[] CreateFreeSlots()
+    {
+        var ids = new int[ElvenSettlementEngine.MaxElves];
+        Array.Fill(ids, -1);
+        return ids;
+    }
+
+    /// <summary>Rig slot of a stable elf id, or -1. A rig follows its elf by id: an index moves when another elf dies.</summary>
+    private int FindSlot(int elfId) => Array.IndexOf(_slotElfIds, elfId);
 
     /// <summary>Leg length as a fraction of stature (from the Core slider). One full leg swing covers two leg lengths.</summary>
     public float LegLengthRatio { get; set; }
@@ -46,17 +58,25 @@ public partial class ElvenCanopyPresenter : Node3D
         float rangeSq = VisibleRangeM * VisibleRangeM;
         int visible = 0;
 
-        for (int i = 0; i < _rigs.Length; i++)
+        Array.Clear(_slotSeen);
+        for (int k = 0; k < count; k++)
         {
-            HumanoidVoxelRigNode? rig = _rigs[i];
-            if (i >= count)
+            ref readonly ElfRenderState state = ref states[k];
+            var position = new Vector3(state.Position.X, state.Position.Y, state.Position.Z);
+            int i = FindSlot(state.ElfId);
+            if (i < 0)
             {
-                if (rig != null) rig.Visible = false;
-                continue;
+                // A new elf (a birth, or the first frame) takes a free slot; its old rig, if any, starts at the new place.
+                i = FindSlot(-1);
+                if (i < 0) continue;
+                _slotElfIds[i] = state.ElfId;
+                _lastPositions[i] = position;
+                _lastLabelKeys[i] = byte.MaxValue;
+                _rigs[i]?.GetNodeOrNull<Node3D>("ElfSpeech")?.QueueFree();
             }
 
-            ref readonly ElfRenderState state = ref states[i];
-            var position = new Vector3(state.Position.X, state.Position.Y, state.Position.Z);
+            _slotSeen[i] = true;
+            HumanoidVoxelRigNode? rig = _rigs[i];
             if (position.DistanceSquaredTo(cameraPosition) > rangeSq)
             {
                 if (rig != null) rig.Visible = false;
@@ -65,7 +85,7 @@ public partial class ElvenCanopyPresenter : Node3D
 
             if (rig == null)
             {
-                rig = new HumanoidVoxelRigNode { Name = $"Elf_{state.ElfId}" };
+                rig = new HumanoidVoxelRigNode { Name = $"ElfSlot_{i}" };
                 AddChild(rig);
                 _rigs[i] = rig;
                 _lastPositions[i] = position;
@@ -111,16 +131,25 @@ public partial class ElvenCanopyPresenter : Node3D
             visible++;
         }
 
+        // The slot of an elf that is gone (dead) is free again; its rig hides.
+        for (int i = 0; i < _slotElfIds.Length; i++)
+        {
+            if (_slotSeen[i]) continue;
+            _slotElfIds[i] = -1;
+            if (_rigs[i] != null) _rigs[i]!.Visible = false;
+        }
+
         VisibleElfCount = visible;
     }
 
     /// <summary>
-    /// Main thread: shows a speech bubble over elf <paramref name="index"/> (the same bubble node that colonists use).
-    /// A new line replaces the old one. Returns false when that elf has no visible rig.
+    /// Main thread: shows a speech bubble over the elf with stable id <paramref name="elfId"/> (the same bubble node that
+    /// colonists use). A new line replaces the old one. Returns false when that elf has no visible rig.
     /// </summary>
-    public bool ShowSpeech(int index, string text, string tone, float durationS)
+    public bool ShowSpeech(int elfId, string text, string tone, float durationS)
     {
-        if (index < 0 || index >= _rigs.Length || _rigs[index] is not { Visible: true } rig)
+        int index = FindSlot(elfId);
+        if (index < 0 || _rigs[index] is not { Visible: true } rig)
         {
             return false;
         }

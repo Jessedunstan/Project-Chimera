@@ -52,7 +52,7 @@ public partial class MainWorld
     private int _elvenSeenDeaths;                       // simulation worker only
     private ulong _elvenNextSpeechTick;                 // simulation worker only
     private Vector3 _elvenListenerPos;                  // main thread writes, simulation worker reads
-    private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new();
+    private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new(); // Elf = stable elf id
 
     /// <summary>Main thread, at world start: finds the nearest grove and plans the settlement in it.</summary>
     private void SetupElvenSettlement()
@@ -198,7 +198,7 @@ public partial class MainWorld
         if (elf < 0) return;
 
         ulong newsTicks = (ulong)(_elvenParameterBank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
-        _pendingElvenSpeech.Enqueue((elf, ElvenSpeech.ChooseTopic(engine, elf, microTick, newsTicks)));
+        _pendingElvenSpeech.Enqueue((engine.GetElfId(elf), ElvenSpeech.ChooseTopic(engine, elf, microTick, newsTicks)));
         _elvenNextSpeechTick = microTick + (ulong)((ElvenSpeechBubbleSeconds + ElvenSpeechPauseSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
     }
 

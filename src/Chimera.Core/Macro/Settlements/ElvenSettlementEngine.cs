@@ -106,6 +106,7 @@ public sealed class ElvenSettlementEngine
 
     private struct ElfState
     {
+        public int Id; // stable for the life of the elf (an index moves when another elf dies)
         public ElvenGenome Genome;
         public ElvenPhenotype Phenotype;
         public long AgeTicks;
@@ -156,6 +157,7 @@ public sealed class ElvenSettlementEngine
     private int _housingCapacity;
     private double _birthProgress;
     private ulong _birthSerial;
+    private int _nextElfId;
     private readonly float _needDecayPerTick;
     private readonly float _needRecoveryRatio;
     private readonly ulong _decisionPeriodTicks;
@@ -247,6 +249,7 @@ public sealed class ElvenSettlementEngine
             ulong needs = lineage;
             ref ElfState elf = ref _elves[i];
             elf.Lineage = lineage;
+            elf.Id = _nextElfId++;
             elf.Genome = ElvenGenome.CreateFounder(lineage, _traitVariation);
             elf.Phenotype = ElvenPhenotype.FromGenome(bank, in elf.Genome);
             elf.LifespanTicks = LifespanTicks(in elf.Phenotype);
@@ -1074,6 +1077,7 @@ public sealed class ElvenSettlementEngine
         child = default;
         child.Genome = ElvenGenome.Recombine(in mother.Genome, in _elves[b].Genome, pick, _traitVariation);
         child.Lineage = child.Genome.LineageHash;
+        child.Id = _nextElfId++;
         child.Phenotype = ElvenPhenotype.FromGenome(_bank, in child.Genome);
         child.LifespanTicks = LifespanTicks(in child.Phenotype);
         child.HomeNode = FindHomeWithRoom(mother.HomeNode);
@@ -1233,7 +1237,7 @@ public sealed class ElvenSettlementEngine
         {
             ref readonly ElfState elf = ref _elves[i];
             dest[i] = new ElfRenderState(
-                ElfId: i,
+                ElfId: elf.Id,
                 Position: elf.Position,
                 YawRad: elf.YawRad,
                 Activity: (byte)elf.Activity,
@@ -1281,6 +1285,22 @@ public sealed class ElvenSettlementEngine
 
     /// <summary>Age of one elf in elf years (the <c>ElvenYearsPerHour</c> slider sets the pace).</summary>
     public float GetElfAgeYears(int elfIndex) => (float)(_elves[elfIndex].AgeTicks * _yearsPerTick);
+
+    /// <summary>Stable id of the elf at <paramref name="elfIndex"/>. The index of an elf moves when another elf dies.</summary>
+    public int GetElfId(int elfIndex) => _elves[elfIndex].Id;
+
+    /// <summary>Index of the living elf with <paramref name="elfId"/>, or -1.</summary>
+    public int FindElfIndex(int elfId)
+    {
+        for (int i = 0; i < _population; i++)
+        {
+            if (_elves[i].Id == elfId)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     public bool IsElfChild(int elfIndex) => IsChild(in _elves[elfIndex]);
 

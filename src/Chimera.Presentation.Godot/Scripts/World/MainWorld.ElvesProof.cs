@@ -31,9 +31,8 @@ public partial class MainWorld
     private const float ElvenProofGroundForageBelow = 0.7f;        // proof only: hungry elves go down sooner
     private const float ElvenProofChildNearAdultM = 6.0f;          // a child and an adult in one picture
     private ulong _elvenProofWaitStartMs;
-    private int _elvenProofStairElf = -1;                          // simulation worker only
+    private ElvenStairTripTracker? _elvenProofStairTracker;        // simulation worker only
     private int _elvenProofStairTrips;                             // worker writes, main thread reads
-    private readonly System.Collections.Generic.List<int> _elvenProofStairCells = new();
     private const ulong ElvenProofSpeechWaitCapMs = 120_000UL;     // bound of the wait for an elf to speak
     private bool _elvenProofQuietCapLogged;
     private ulong _elvenProofSpeechWaitStartMs;
@@ -250,7 +249,13 @@ public partial class MainWorld
                         return true;
                     }
                     _elvenProofSpeechElf = _elvenLastSpeechElf;
-                    var elf = _elfRenderBuffers[_elfRenderFrontIndex][_elvenProofSpeechElf].Position;
+                    var speakers = _elfRenderBuffers[_elfRenderFrontIndex];
+                    int speaker = 0;
+                    for (int i = 0; i < _elfRenderCount; i++)
+                    {
+                        if (speakers[i].ElfId == _elvenProofSpeechElf) speaker = i;
+                    }
+                    var elf = speakers[speaker].Position;
                     var elfPos = new Vector3(elf.X, elf.Y, elf.Z);
                     Vector3 toHero = _cameraController.HeroPosition - elfPos;
                     toHero.Y = 0.0f;
@@ -333,43 +338,22 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Simulation worker, proof only: follows the first elf that steps onto the top stair cell, and logs the stair cells
+    /// Simulation worker, proof only: follows one elf by its stable id (Core tracker) and logs the stair cells
     /// of its trip down and of its trip back up.
     /// </summary>
     private void TrackElvenStairUseForProof(ElvenSettlementEngine engine)
     {
         var settlement = _elvenSettlement;
         if (settlement == null || settlement.StairEdge < 0 || _elvenProofStairTrips >= 2) return;
-        if (_elvenProofStairElf < 0 || _elvenProofStairElf >= engine.Population)
-        {
-            _elvenProofStairElf = -1;
-            for (int e = 0; e < engine.Population; e++)
-            {
-                if (engine.GetElfStairCell(e) == settlement.StairStepCount - 1 && engine.GetElfNode(e) != settlement.StairGroundNode)
-                {
-                    _elvenProofStairElf = e;
-                    _elvenProofStairCells.Clear();
-                    break;
-                }
-            }
-            return;
-        }
+        _elvenProofStairTracker ??= new ElvenStairTripTracker(settlement);
+        var tracker = _elvenProofStairTracker;
+        if (!tracker.Step(engine)) return;
 
-        int cell = engine.GetElfStairCell(_elvenProofStairElf);
-        if (cell >= 0)
-        {
-            if (_elvenProofStairCells.Count == 0 || _elvenProofStairCells[^1] != cell) _elvenProofStairCells.Add(cell);
-            return;
-        }
-        if (_elvenProofStairCells.Count == 0) return;
-
-        int node = engine.GetElfNode(_elvenProofStairElf);
-        bool onFloor = node == settlement.StairGroundNode;
-        var p = engine.GetElfPosition(_elvenProofStairElf);
-        GD.Print($"[MainWorld] Elven stair use: elf {_elvenProofStairElf} walked {(onFloor ? "DOWN" : "UP")} {_elvenProofStairCells.Count} cells " +
-                 $"[{string.Join(",", _elvenProofStairCells)}], now at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on the {(onFloor ? "forest floor" : "heart talan")}, " +
-                 $"activity {engine.GetElfActivity(_elvenProofStairElf)}, satiety {engine.GetElfNeeds(_elvenProofStairElf).Y:F2}, trips down {engine.GroundTrips}.");
-        _elvenProofStairCells.Clear();
+        int index = engine.FindElfIndex(tracker.LastTripElfId);
+        var p = engine.GetElfPosition(index);
+        GD.Print($"[MainWorld] Elven stair use: elf id {tracker.LastTripElfId} (index {index}) walked {(tracker.LastTripWentDown ? "DOWN" : "UP")} {tracker.LastTripCellCount} cells " +
+                 $"[{string.Join(",", tracker.LastTripCells.ToArray())}], now at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on the {(tracker.LastTripWentDown ? "forest floor" : "heart talan")}, " +
+                 $"activity {engine.GetElfActivity(index)}, satiety {engine.GetElfNeeds(index).Y:F2}, trips down {engine.GroundTrips}.");
         Volatile.Write(ref _elvenProofStairTrips, _elvenProofStairTrips + 1);
     }
 
