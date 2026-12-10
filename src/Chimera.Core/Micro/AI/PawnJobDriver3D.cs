@@ -34,7 +34,7 @@ public enum PawnJobKind : byte
 public enum HaulRefusal : byte
 {
     None = 0,
-    /// <summary>The order cell has no solid block (of the order material).</summary>
+    /// <summary>The order cell has no loose solid block (of the order material).</summary>
     NoItem = 1,
     /// <summary>The colony has no stockpile yet.</summary>
     NoStockpile = 2,
@@ -950,9 +950,13 @@ public sealed class PawnJobDriver3D
                     break;
                 }
 
-                // Haul pick-up leg: the item is the solid block at the order cell (of the order material, if the order names one).
+                // Haul pick-up leg: the item is the loose solid block at the order cell (of the order material, if the order names one).
+                // Loose = air above and on the 4 sides: a haul never digs into terrain (excavation needs a strike, Law IX).
                 Voxel item = voxelWorld.GetVoxel(tx, ty, tz);
-                bool isItem = item.IsSolid && (ActiveOrder.BuildMaterial == MaterialId.None || item.Material == ActiveOrder.BuildMaterial);
+                bool isLoose = voxelWorld.GetVoxel(tx, ty + 1, tz).IsAir &&
+                               voxelWorld.GetVoxel(tx + 1, ty, tz).IsAir && voxelWorld.GetVoxel(tx - 1, ty, tz).IsAir &&
+                               voxelWorld.GetVoxel(tx, ty, tz + 1).IsAir && voxelWorld.GetVoxel(tx, ty, tz - 1).IsAir;
+                bool isItem = item.IsSolid && isLoose && (ActiveOrder.BuildMaterial == MaterialId.None || item.Material == ActiveOrder.BuildMaterial);
                 if (!isItem)
                 {
                     LastHaulRefusal = HaulRefusal.NoItem;

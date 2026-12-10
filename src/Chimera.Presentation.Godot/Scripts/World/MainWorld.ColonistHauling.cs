@@ -41,7 +41,7 @@ public partial class MainWorld
             _colonistHaulRefusalShown = true;
             string reason = driver.LastHaulRefusal switch
             {
-                HaulRefusal.NoItem => "there is no block at the order cell",
+                HaulRefusal.NoItem => "there is no loose block at the order cell",
                 HaulRefusal.NoStockpile => "the colony has no stockpile",
                 _ => "no path to the stockpile"
             };

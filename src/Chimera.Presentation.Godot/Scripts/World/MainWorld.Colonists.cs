@@ -405,7 +405,13 @@ public partial class MainWorld
                 }
                 _lastMiningFeedback = $"Colonist constructed [{priorOrder.BuildMaterial}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
-            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock or PawnJobKind.HarvestCrop)
+            else if (priorJob is PawnJobKind.HarvestCrop or PawnJobKind.HaulToStockpile)
+            {
+                // Pick-up tick: the colonist now carries the crop or the block to the stockpile (ReportColonistHaulResults shows the delivery).
+                _lastMiningFeedback = $"Colonist took the [{priorJob}] load at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ}) and carries it to the stockpile.";
+                GD.Print($"[MainWorld] {_lastMiningFeedback}");
+            }
+            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock)
             {
                 _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
