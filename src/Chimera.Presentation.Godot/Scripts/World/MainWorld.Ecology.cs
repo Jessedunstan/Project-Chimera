@@ -44,6 +44,8 @@ public partial class MainWorld
     private readonly SVector3[] _claimedLizardDens = new SVector3[3]; // the dens of the other lizards in this hazard
     private ulong _lastLizardDenSearchTick = ulong.MaxValue;
     private readonly int[] _lizardDenSearchRetries = new int[3];
+    private readonly int[] _lizardDenSearchCells = new int[3];         // the cells of each lizard's last finished search
+    private readonly string[] _lizardDenOutcome = { "", "", "" };      // why each lizard has no den (for the proof line)
     private int _lizardDenSearchTrip = -1; // the lizard whose den search is in progress, or -1
     private int _lizardDenSearchTicks;
     private double _lizardDenSearchMaxTickMs;
@@ -84,8 +86,11 @@ public partial class MainWorld
             if (!_naturalDenFinder.BeginSearch(_voxelWorld, position, in _naturalDenSettings))
             {
                 // The lizard is in the air: search again on a later tick (bounded by slider 806).
-                _lizardDenSearched[trip] = ++_lizardDenSearchRetries[trip] > _naturalDenSettings.StartRetryTicks;
-                if (_lizardDenSearched[trip]) FallBackToShelterDen(trip, denTrip, position);
+                if (++_lizardDenSearchRetries[trip] > _naturalDenSettings.StartRetryTicks)
+                {
+                    FallBackToShelterDen(trip, denTrip, position);
+                    Volatile.Write(ref _lizardDenSearched[trip], true); // after the fallback: the proof reads it on the main thread
+                }
                 return;
             }
             _lizardDenSearchTrip = trip;
@@ -107,16 +112,18 @@ public partial class MainWorld
         if (status == NaturalDenSearchStatus.InProgress) return;
 
         _lizardDenSearchTrip = -1;
-        _lizardDenSearched[trip] = true;
+        _lizardDenSearchCells[trip] = _naturalDenFinder.LastVisitedCells;
         bool foundNatural = status == NaturalDenSearchStatus.Found;
         string cost = $"search {_naturalDenFinder.LastVisitedCells} cells in {_lizardDenSearchTicks} ticks, largest tick {_lizardDenSearchMaxTickMs:F2} ms";
         if (foundNatural)
         {
             denTrip.AssignDen(den);
+            Volatile.Write(ref _lizardDenSearched[trip], true); // after the den: the proof reads it on the main thread
             _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: natural rock den at ({den.X:F1}, {den.Y:F1}, {den.Z:F1}), {SVector3.Distance(position, den):F1} m from ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), floor {_voxelWorld.GetVoxel((int)MathF.Floor(den.X), (int)MathF.Floor(den.Y) - 1, (int)MathF.Floor(den.Z)).Material}; {cost}");
             return;
         }
         FallBackToShelterDen(trip, denTrip, position);
+        Volatile.Write(ref _lizardDenSearched[trip], true); // after the fallback: the proof reads it on the main thread
     }
 
     /// <summary>No natural den: the lizard goes to the shelter den if it has a voxel path there, or stays where it is.</summary>
@@ -130,10 +137,14 @@ public partial class MainWorld
             if (_pathfinder.FindPath(_voxelWorld, from, to).Success)
             {
                 denTrip.AssignDen(CavernDenTrip.CellCentreOf(shelterDen.Position)); // the den position is a block corner
+                _lizardDenOutcome[trip] = "shelter den";
                 _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no natural den in {_naturalDenSettings.SearchRadius} blocks; shelter den {shelterDen.DenId} at {shelterDen.Position} (voxel path found)");
                 return;
             }
         }
+        _lizardDenOutcome[trip] = _evacuationController != null && _evacuationController.TryGetNearestOpenDen(position, out var openDen)
+            ? $"no natural den, and no voxel path to the shelter den at {openDen.Position}"
+            : "no natural den, and no open shelter den";
         _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no den that it can reach in {_naturalDenSettings.SearchRadius} blocks ({_naturalDenFinder.LastVisitedCells} cells searched); it stays where it is");
     }
 
@@ -406,10 +417,10 @@ public partial class MainWorld
                 _ecologyProofStep = 2;
                 break;
             case 2:
-                if (white != null && _lizardDenSearched[LizardDenTripWhite] && !white.HasDen)
+                if (white != null && Volatile.Read(ref _lizardDenSearched[LizardDenTripWhite]) && !white.HasDen)
                 {
                     // The proof place comes from the lizards' real homes and the den search; with no den in reach it cannot go on.
-                    GD.PrintErr($"[MainWorld] Cavern ecology proof failed: no den in reach of the White Lizard home {white.HomePosition} (search radius {_naturalDenSettings.SearchRadius} blocks, {_naturalDenFinder.LastVisitedCells} cells searched).");
+                    GD.PrintErr($"[MainWorld] Cavern ecology proof failed: no den in reach of the White Lizard home {white.HomePosition}: {_lizardDenOutcome[LizardDenTripWhite]} (search radius {_naturalDenSettings.SearchRadius} blocks, {_lizardDenSearchCells[LizardDenTripWhite]} cells searched by the White Lizard).");
                     _ecologyProofStep = 99;
                     SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
                     break;
