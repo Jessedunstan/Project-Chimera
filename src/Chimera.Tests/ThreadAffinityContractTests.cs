@@ -42,6 +42,36 @@ public class ThreadAffinityContractTests
         string body = MethodBody(chat, "public void AddLogMessage(");
         Assert.Contains("CurrentManagedThreadId != _mainThreadId", body);
         Assert.Contains("CallDeferred()", body);
+        // The guard is the first statement: nothing touches the history or the label before it.
+        Assert.StartsWith("if (System.Environment.CurrentManagedThreadId != _mainThreadId)", FirstStatement(body));
+        string banner = MethodBody(ReadMainWorld(), "void TriggerAlertBanner(");
+        Assert.StartsWith("if (System.Environment.CurrentManagedThreadId != _mainThreadId)", FirstStatement(banner));
+    }
+
+    /// <summary>The first statement of a method body (the text after the opening brace).</summary>
+    private static string FirstStatement(string body) => body.Substring(body.IndexOf('{') + 1).TrimStart();
+
+    // Fields that hold Godot nodes or main-thread objects: the simulation worker must not touch them.
+    private static readonly string[] MainThreadFields =
+    {
+        "_hudLabel", "_hudCanvas", "_cameraController", "_designationOverlay.", "_designationOverlay?.", "_heroArm",
+        "_beaconManager", "_placementAudioPlayer", "_heroBackpack", "_alertBanner", "GetViewport(", "GetTree(", "AddChild(",
+    };
+
+    [Theory]
+    [InlineData("private void ServiceHeroFloraRequestsOnWorker(")]
+    [InlineData("private void ReportColonistHaulResults(")]
+    [InlineData("private void LogColonistJobTrace(")]
+    [InlineData("private void ServicePendingDesignationCommands(")]
+    [InlineData("private void ShowColonistHaulMessage(")]
+    [InlineData("private void ServiceHaulHarvestProofOnWorker(")]
+    [InlineData("private bool TryFindHaulProofCell(")]
+    public void WorkerEntryMethods_TouchNoNodeFields(string signature)
+    {
+        // These methods run on the simulation worker. The chat line goes through AddLogMessage (thread guard above).
+        string body = MethodBody(ReadMainWorld(), signature);
+        foreach (string field in MainThreadFields)
+            Assert.DoesNotContain(field, body);
     }
 
     [Fact]
