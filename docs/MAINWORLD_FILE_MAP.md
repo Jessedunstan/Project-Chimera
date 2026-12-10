@@ -1,0 +1,134 @@
+﻿# MainWorld file map
+
+`MainWorld` is the Godot scene class of the game. It is one C# `partial class` in 62 files in `src/Chimera.Presentation.Godot/Scripts/World/`. Before 2026-12-10 it was one file of 14,161 lines (about 190,000 tokens). Now no file is above 1,200 lines.
+
+Read this map first. Then open only the files that your task needs.
+
+## Rules
+
+1. **File names:** `MainWorld.<Area>.cs` or `MainWorld.<Area>.<Topic>.cs`. Each file declares `public partial class MainWorld`.
+2. **Fields:** the fields of the code from before the split are all in `MainWorld.cs`. A new feature keeps its fields in its own file (as `MainWorld.BuildingMode.cs`, `MainWorld.Combat.cs` and `MainWorld.Elves.cs` do).
+3. **Line limit:** a file must stay below 1,500 lines. The test `MainWorldStructureTests.EachMainWorldFile_IsBelowTheLineLimit` fails above the limit. If a file gets near the limit, move one topic into a new file.
+4. **Source-text tests:** contract tests and audit scripts read all `MainWorld*.cs` files as one text (`MainWorldSource.ReadAll` in `src/Chimera.Tests/`). A test must not read `MainWorld.cs` alone.
+5. **Lane:** the lane rule of `AGENTS.md` for `MainWorld.cs` applies to all `MainWorld*.cs` files.
+
+## How to add a feature
+
+1. Make one new file `MainWorld.<Feature>.cs` for the fields and methods of the feature. `MainWorld.Siege.cs` is a small example.
+2. If the feature needs objects at game start, add one call in `_Ready` (`MainWorld.Startup.cs`).
+3. If the feature needs work in each frame, add one call in `_Process` (`MainWorld.Process.cs`).
+4. If the feature needs a simulation step, add one call in the tick loop (`MainWorld.SimulationWorker.cs`).
+5. If the feature has chat commands, add a method `TryHandle<Feature>Command(verb, parts)` in the feature file and one line in `HandleChatCommand` (`MainWorld.Commands.cs`).
+6. If the feature has input, add a method `TryHandle<Feature>Input(...)` and one line in `_UnhandledInput` (`MainWorld.Input.cs`).
+
+The result: two agents that work on two features edit different files. They share only the one-line calls in the five dispatcher files.
+
+## Files
+
+### Core
+
+| File | Content |
+|---|---|
+| `MainWorld.cs` | All fields (the state of the world scene), the nested types, the alert banner, `_ExitTree`, and the session save |
+
+### Game start (`_Ready`)
+
+| File | Content |
+|---|---|
+| `MainWorld.PauseMenu.cs` | Pause menu: setup, refresh, pause and fullscreen |
+| `MainWorld.SceneSetup.cs` | Scene node setup: environment, lighting, HUD, audio, particles and the placement preview nodes |
+| `MainWorld.Startup.cs` | Start of the scene: _Ready makes the world, the simulation objects and the scene nodes. Also the test scenario spawn points |
+| `MainWorld.WorldGeneration.cs` | First world generation: the shelter, the first terrain chunks and the first cavern ecosystem |
+| `MainWorld.Startup.Creatures.cs` | The creature agents, the colonist pawn, the troglodytes and the apex cavern ecology |
+| `MainWorld.Startup.Environment.cs` | The weather, the sky creatures, the cavern biomes, the colonist logistics and the SimBot scout |
+| `MainWorld.Startup.Machinery.cs` | The shelter mechanisms, the machinery, the simulation grids, the shafts and the minecart rail circuit |
+| `MainWorld.Startup.Menus.cs` | The hero menus, the command chat and the narrative director |
+| `MainWorld.Startup.Presentation.cs` | The hero kinematics, the first render snapshot, the voxel presentation and the camera |
+| `MainWorld.Startup.Shelter.cs` | The showcase barn, the shelter crate, the hero backpack, the shelter workstations and the hydrology anchors |
+| `MainWorld.Startup.WorldGen.cs` | The world config, the world generators, the voxel world and the player spawn point |
+
+### Each frame (`_Process`, `_PhysicsProcess`)
+
+| File | Content |
+|---|---|
+| `MainWorld.HeroPhysics.cs` | Hero physics on the main thread (_PhysicsProcess) and teleport with chunk prewarm |
+| `MainWorld.Placement.cs` | Block placement preview in the Hero and Commander views |
+| `MainWorld.Process.cs` | The frame update (_Process): applies simulation results to the scene, updates the HUD and runs the proof captures |
+| `MainWorld.Process.Actors.cs` | Frame hooks for creatures, colonists, SimBots, the spore light, pawn rigs and speech bubbles |
+| `MainWorld.Process.Atmosphere.cs` | Frame hooks for the cavern and surface atmosphere, fog and clouds |
+| `MainWorld.Process.Audio.cs` | Frame hooks for music and the procedural rumble audio |
+| `MainWorld.Process.DebugOverlay.cs` | Frame hooks for the F3 debug overlay text |
+| `MainWorld.Process.Hero.cs` | Frame hooks for hero input, minecart riding, fluid and cave-in events, and the cutaway slice |
+| `MainWorld.Process.Hud.cs` | Frame hooks for the crosshair, inventory telemetry, hotbar label, compass and minimap |
+| `MainWorld.Process.ProofCaptures.cs` | Frame hooks for the automated proof captures and the headless auto-quit |
+| `MainWorld.Process.Streaming.cs` | Frame hooks for chunk streaming, waypoint beacons, the Detonate bridge and the chunk mesh handoff |
+| `MainWorld.Process.Weather.cs` | Frame hooks for weather particles and the rain hazard cycle |
+
+### Simulation worker (60 Hz)
+
+| File | Content |
+|---|---|
+| `MainWorld.Colonists.cs` | Colonist and troglodyte simulation steps, dialogue and barter |
+| `MainWorld.SimulationWorker.cs` | The simulation worker thread: the 60 Hz tick loop that steps all Core engines and publishes the render snapshot |
+
+### Player input (`_UnhandledInput`)
+
+| File | Content |
+|---|---|
+| `MainWorld.Input.cs` | Player input: _UnhandledInput (keys, mouse, hotbar, interactions) and the Z-slice controls |
+| `MainWorld.Interactions.cs` | Hero interactions with stations and objects: forge, furnace, alembic, trade depot, sluice, crops, ale, gas mask, tincture, containers, gears, hoist, minecart, dark slab |
+| `MainWorld.Mining.cs` | Hero mining: the striker, the strike on a voxel, and the effects of a strike (avalanche, sound, cracks, ceiling safety) |
+| `MainWorld.Input.Interactions.cs` | Right-click input hooks of _UnhandledInput: spell cast, entities, items, stations |
+| `MainWorld.Input.Keyboard.cs` | Keyboard input hooks of _UnhandledInput: modals, pause, global shortcuts, hotbar keys |
+| `MainWorld.Input.Mouse.cs` | Mouse input hooks of _UnhandledInput: Commander drag, Hero release and wheel, left click |
+| `MainWorld.Input.Placement.cs` | Right-click placement hooks of _UnhandledInput: checks, materials, bucket, crucible, crops, blocks |
+
+### Command Chat (`HandleChatCommand`)
+
+| File | Content |
+|---|---|
+| `MainWorld.Commands.cs` | HandleChatCommand sends each chat command to its handler |
+| `MainWorld.Commands.Audio.cs` | Voice narration, music, master volume and sound effects |
+| `MainWorld.Commands.Colony.cs` | Colonist logistics, blueprints, stockpiles and elves |
+| `MainWorld.Commands.Creature.cs` | Beasts, lizards, evolution and sky creatures |
+| `MainWorld.Commands.Debug.cs` | SimBot playtest reports, frame rate and the pause menu |
+| `MainWorld.Commands.Dialogue.cs` | Dialogue, teaching, world history and grimoire lore |
+| `MainWorld.Commands.Item.cs` | Brewing, strange moods, Malachor V shards and spells |
+| `MainWorld.Commands.Machine.cs` | Minecarts, gears, power, hoists and vertical shafts |
+| `MainWorld.Commands.Physics.cs` | Physics, geology and kinematics readouts |
+| `MainWorld.Commands.Rendering.cs` | The mesher, Z-slice, camera, speed, wireframe and beacons |
+| `MainWorld.Commands.Siege.cs` | The drawbridge, siege engines and trade |
+| `MainWorld.Commands.Teleport.cs` | Teleport, cavern biome travel and test scenarios |
+| `MainWorld.Commands.World.cs` | Weather, chasms, detonation, tornadoes and the plank deck |
+
+### Features
+
+| File | Content |
+|---|---|
+| `MainWorld.Beasts.cs` | Forgotten Beasts, Hero syndromes, necromantic thralls and the grimoire |
+| `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, hologram, placement, builder crew |
+| `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
+| `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |
+| `MainWorld.Elves.cs` | The Elves of the giant redwoods: settlement plan, growth, presenter |
+| `MainWorld.Narrative.cs` | Narrative director, speech audio and the storyteller |
+| `MainWorld.Siege.cs` | Drawbridge and siege engines |
+| `MainWorld.Trade.cs` | Trade and diplomacy |
+| `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
+
+### Proof captures
+
+| File | Content |
+|---|---|
+| `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
+| `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
+| `MainWorld.ProofArgs.cs` | Command line arguments for automated proof captures, and the helpers that all proof captures share |
+| `MainWorld.VisualParity.cs` | Proof capture `--capture-visual-parity-proof` (three fixed views) |
+| `MainWorld.Proofs.Systems.cs` | Drainage, colonist thought, lizard, framing, mechanisms, spore light, runesmithing, minecart switch, cable hoist, gear assembly, steam vent, acoustics |
+| `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |
+| `MainWorld.Proofs.World.cs` | Weather, clouds, sim bots, landscape, detonate, tornado, slurry, cavern reverb, geyser, talus avalanche, dual contour, magic sliders, history tour, micro voxels, atmosphere, horizon, fog of war |
+
+## How the split was checked
+
+- **Stage 1 (methods moved into files):** a script moved each method with its comments. The set of class members before and after was identical (755 members, 569,544 non-space characters).
+- **Stage 2 (four methods of about 1,000 lines split into hooks):** `_Ready`, `_Process`, `_UnhandledInput` and `HandleChatCommand`. For each, a script put the hook bodies back in place of the calls and compared the tokens with the original. `_Ready` and `_Process`: no difference. `_UnhandledInput`: the only difference is `return true;` for each original `return;` and `return false;` at the end of each hook. `HandleChatCommand`: all 69 switch sections (192 labels) are identical.
+- **Not done:** fields were not moved to the feature files, because the order of field initializers across files could change.
