@@ -8,7 +8,7 @@ using SVector3 = System.Numerics.Vector3;
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Grapple hook and surface-friction climbing of the Hero (CD-1). Command Chat only: /grapple, /grapple reel|slack|hold|release, /climb.
+/// Grapple hook and surface-friction climbing of the Hero (CD-1). Command Chat only: /grapple throw|reel|slack|hold|release, /climb.
 /// The hook, the rope and the climb step on the main thread in _PhysicsProcess, under _heroInputLock, just before
 /// the Hero's AabbVoxelCollider.Step (the same thread and lock as the Hero body). The rope is not drawn yet:
 /// chat lines report the state.
@@ -32,7 +32,6 @@ public partial class MainWorld
                 {
                     switch (sub)
                     {
-                        case "":
                         case "throw":
                             ThrowHeroGrapple();
                             break;
@@ -52,8 +51,8 @@ public partial class MainWorld
                             GrappleHookEngine.Release(ref _heroGrapple);
                             _commandChat?.AddLogMessage("[color=#80cbc4]🪝 You let go of the rope.[/color]");
                             break;
-                        default:
-                            _commandChat?.AddLogMessage("[color=#ffeb3b]Use /grapple, /grapple reel, /grapple slack, /grapple hold or /grapple release.[/color]");
+                        default: // no argument too: a bare /grapple does not throw the hook
+                            _commandChat?.AddLogMessage("[color=#ffeb3b]Use /grapple throw, /grapple reel, /grapple slack, /grapple hold or /grapple release.[/color]");
                             break;
                     }
                 }
@@ -206,7 +205,7 @@ public partial class MainWorld
         bool lowIsFirst = _stratigraphy.GetSurfaceElevation(bestX, bestZ) == bestLow;
         int footX = lowIsFirst ? bestX : bestX + bestDx;
         int footZ = lowIsFirst ? bestZ : bestZ + bestDz;
-        _commandChat?.AddLogMessage($"[color=#a5d6a7]🧗 Cliff of {bestStep} m found. Walk into the face and type /climb, or look up and type /grapple.[/color]");
+        _commandChat?.AddLogMessage($"[color=#a5d6a7]🧗 Cliff of {bestStep} m found. Walk into the face and type /climb, or look up and type /grapple throw.[/color]");
         return new Vector3(footX + 0.5f, bestLow + 1.6f, footZ + 0.5f);
     }
 }

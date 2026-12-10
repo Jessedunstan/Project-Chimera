@@ -32,6 +32,7 @@ public partial class MainWorld
     private const int LizardMinimapBlipRadiusMeters = 3; // UI bound: the ring size of a lizard blip on the minimap
 
     private static readonly string[] LizardDenTripNames = { "Red", "White", "Cyan" };
+    private static readonly int[] LizardDenTripAgents = { 0, 8, 9 }; // the creature agent of each den trip (the worker step order)
 
     private readonly CamouflageConcealmentSettings _camoConcealSettings = CamouflageConcealmentSettings.FromBank(new ContinuousParameterBank());
     private readonly CavernDenSettings _lizardDenSettings = CavernDenSettings.FromBank(new ContinuousParameterBank());
@@ -215,6 +216,8 @@ public partial class MainWorld
             _ecologyLogQueue.Enqueue(line);
             _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 Den:[/color] {line}");
         }
+        // A natural rock den is not a registered shelter den: at its den the lizard is safe from the downpour all the same.
+        _evacuationController?.SetShieldedAtOwnDen(_creatureAgents[agentIndex].EntityId, denTrip.Phase == DenTripPhase.AtDen);
         if (!owns) return false;
 
         var input = denTrip.ToKinematicInput();
@@ -344,7 +347,33 @@ public partial class MainWorld
         var denTrip = _lizardDenTrips[trip];
         if (denTrip == null || !denTrip.HasDen) return $"{LizardDenTripNames[trip]}: {denTrip?.Phase.ToString() ?? "no trip"}, no den yet";
         float toDen = SVector3.Distance(position, denTrip.DenPosition);
-        return $"{LizardDenTripNames[trip]}: {denTrip.Phase} ({denTrip.Behavior}), {toDen:F1} m to den, at ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), path {(denTrip.HasPath ? "yes" : "no")}";
+        string dead = IsLizardAlive(trip) ? "" : ", DEAD (the trip state is the last state)";
+        return $"{LizardDenTripNames[trip]}: {denTrip.Phase} ({denTrip.Behavior}), {toDen:F1} m to den, at ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), path {(denTrip.HasPath ? "yes" : "no")}{dead}";
+    }
+
+    private bool IsLizardAlive(int trip) => _creatureAgents.Length > LizardDenTripAgents[trip] && _creatureAgents[LizardDenTripAgents[trip]].IsAlive;
+
+    private SVector3 LizardDenTripPosition(int trip) => trip switch
+    {
+        LizardDenTripRed => _redLizardBody.Position,
+        LizardDenTripWhite => _whiteLizardBody.Position,
+        _ => _cyanLizardBody.Position
+    };
+
+    /// <summary>True when every lizard is alive and its den trip is in <paramref name="phase"/>.</summary>
+    private bool AllLizardsIn(DenTripPhase phase)
+    {
+        for (int trip = 0; trip < _lizardDenTrips.Length; trip++)
+            if (!IsLizardAlive(trip) || _lizardDenTrips[trip]?.Phase != phase) return false;
+        return true;
+    }
+
+    /// <summary>Proof: prints one FAIL line for each lizard that is dead or not in <paramref name="phase"/>.</summary>
+    private void PrintLizardProofFails(DenTripPhase phase, string where)
+    {
+        for (int trip = 0; trip < _lizardDenTrips.Length; trip++)
+            if (!IsLizardAlive(trip) || _lizardDenTrips[trip]?.Phase != phase)
+                GD.PrintErr($"[MainWorld] Cavern ecology proof FAIL: the {LizardDenTripNames[trip]} Lizard is not {where}: {DescribeLizardDenTrip(trip, LizardDenTripPosition(trip))}");
     }
 
     // --- Proof capture: --capture-cavern-ecology-proof ---
@@ -426,7 +455,11 @@ public partial class MainWorld
                     break;
                 }
                 if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("going to the den");
-                if (!WaitForEcologyProof(white == null || white.Phase == DenTripPhase.AtDen, "the White Lizard is at the den")) break;
+                if (!WaitForEcologyProof(AllLizardsIn(DenTripPhase.AtDen), "every lizard is at its den"))
+                {
+                    if (_ecologyProofStep == 99) PrintLizardProofFails(DenTripPhase.AtDen, "at its den");
+                    break;
+                }
                 LogEcologyProofState("at the den");
                 _ecologyProofStep = 3;
                 break;
@@ -446,12 +479,30 @@ public partial class MainWorld
                     Interlocked.CompareExchange(ref _pendingHazardRequest, HazardRequestNextPhase, HazardRequestNone);
                 if (!WaitForEcologyProof(Volatile.Read(ref _naturalHazardEndSeen), "the natural end of the hazard")) break;
                 LogEcologyProofState("hazard ended");
+                bool allAlive = true;
+                for (int trip = 0; trip < _lizardDenTrips.Length; trip++)
+                {
+                    if (IsLizardAlive(trip)) continue;
+                    allAlive = false;
+                    GD.PrintErr($"[MainWorld] Cavern ecology proof FAIL: the {LizardDenTripNames[trip]} Lizard died in the downpour: {DescribeLizardDenTrip(trip, LizardDenTripPosition(trip))}");
+                }
+                if (!allAlive)
+                {
+                    _ecologyProofStep = 99;
+                    SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
+                    break;
+                }
                 _ecologyProofStep = 6;
                 break;
             case 6:
                 if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("coming back");
-                if (!WaitForEcologyProof(white == null || white.Phase == DenTripPhase.Roaming, "the White Lizard is at home")) break;
+                if (!WaitForEcologyProof(AllLizardsIn(DenTripPhase.Roaming), "every lizard is out of its den and back home"))
+                {
+                    if (_ecologyProofStep == 99) PrintLizardProofFails(DenTripPhase.Roaming, "out of its den and back home");
+                    break;
+                }
                 LogEcologyProofState("back home");
+                GD.Print("[MainWorld] Cavern ecology proof PASS: every lizard was at its den in the hazard and is back home after it.");
                 _ecologyProofStep = 7;
                 break;
             case 7:

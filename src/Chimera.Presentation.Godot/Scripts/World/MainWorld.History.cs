@@ -133,7 +133,7 @@ public partial class MainWorld
         _commandChat.Visible = false;
         if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
         int stand = plan.HalfSize + 6; // stand outside the rubble ring
-        TeleportHero(new Vector3(cx + stand, _stratigraphy.GetSurfaceElevation(cx + stand, cz + stand) + 1, cz + stand));
+        TeleportHero(DrySurfaceFeet(cx + stand, cz + stand));
         await ToSignal(GetTree().CreateTimer(streamSeconds), SceneTreeTimer.SignalName.Timeout);
 
         int present = CountRuinVoxelsInWorld(plan);
