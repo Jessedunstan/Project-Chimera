@@ -231,6 +231,29 @@ public class BlueprintBuilderCrewSupplyTests
         return true;
     }
 
+    [Fact(Skip = "Known gap (round 2 item 3, not done): no horizontal reach limit. A builder on the stair top places a voxel 6 m away (observed: voxel (28,15,22) from (22.3,12,21.0)). A fix needs scaffold walkways along the wall, not only one stair.")]
+    public void Wall6High_EachVoxelIsPlacedWithinArrivalDistancePlus1m()
+    {
+        var s = CreateWallScenario();
+        for (int tick = 0; tick < 80_000 && !s.Site.IsComplete; tick++)
+        {
+            int changed = Step(s);
+            for (int c = 0; c < changed; c++)
+            {
+                var m = s.Modified[c];
+                if (!s.World.GetVoxel(m.X, m.Y, m.Z).IsSolid || s.Crew.IsScaffoldCell(m.X, m.Y, m.Z)) continue;
+                bool inReach = false;
+                for (int b = 0; b < s.Crew.BuilderCount && !inReach; b++)
+                {
+                    var p = s.Crew.GetPosition(b);
+                    float dx = p.X - m.X - 0.5f, dz = p.Z - m.Z - 0.5f;
+                    inReach = MathF.Sqrt((dx * dx) + (dz * dz)) <= 1.20f + 1.0f;
+                }
+                Assert.True(inReach, $"Voxel ({m.X},{m.Y},{m.Z}) was placed from more than 2.2 m away.");
+            }
+        }
+    }
+
     [Fact]
     public void Wall6High_IsCompletedWithAScaffold_UsedFromStandableCells_ThenRemovedWithAllUnitsBack()
     {
@@ -258,7 +281,9 @@ public class BlueprintBuilderCrewSupplyTests
                 var m = s.Modified[i];
                 if (m.Material == BlueprintBuilderCrew.ScaffoldMaterial) continue;
 
-                // A builder at the site (its trip can end in this tick) has the voxel in reach.
+                // A builder at the site (its trip can end in this tick) has the voxel in vertical reach. The horizontal
+                // check stays loose (10 m): the crew has no horizontal reach limit yet. See the skipped test
+                // Wall6High_EachVoxelIsPlacedWithinArrivalDistancePlus1m below.
                 bool inReach = false;
                 for (int b = 0; b < s.Crew.BuilderCount; b++)
                 {
