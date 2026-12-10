@@ -423,17 +423,20 @@ public class AnatomicalCombatResolverTests
         Print($"default (coupling {Settings.JointMassCoupling:F2})", in r);
         _output.WriteLine($"Histogram (strikes:fights): {text}");
 
-        // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg).
+        // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg;
+        // part masses from human segment data; organs in the torso and the head).
         // JointMassCoupling_Sweep (exertion factor 3, 300 ml/s in the fight):
-        //   coupling 0.50: mean 7.9, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
-        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
-        //   coupling 0.70: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
-        //   coupling 0.80: mean 7.7, p90 8, limb strikes that sever 6.6%,  first-strike deaths 1
-        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 13.3%, first-strike deaths 1  <- default
-        //   coupling 0.90: mean 7.4, p90 8, limb strikes that sever 19.6%, first-strike deaths 2
-        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 35.2%, first-strike deaths 2
-        // ExertionFactor_Sweep (coupling 0.9): factor 1: mean 13.0, p90 19; 2: mean 9.3, p90 10; 3: mean 7.4, p90 8;
-        //   4: mean 6.3, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        //   coupling 0.50: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 113
+        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 119
+        //   coupling 0.70: mean 7.7, p90 8, limb strikes that sever 2.1%,  first-strike deaths 0, organ hits 127
+        //   coupling 0.80: mean 7.6, p90 8, limb strikes that sever 9.5%,  first-strike deaths 1, organ hits 146
+        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 15.6%, first-strike deaths 1, organ hits 152  <- default
+        //   coupling 0.90: mean 7.3, p90 8, limb strikes that sever 23.4%, first-strike deaths 2, organ hits 158
+        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 37.1%, first-strike deaths 2, organ hits 181
+        // ExertionFactor_Sweep (coupling 0.85): factor 1: mean 13.2, p90 19; 2: mean 9.3, p90 10; 3: mean 7.5, p90 8;
+        //   4: mean 6.4, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        // The ranges below did not move with the segment masses and the organs: all measured values stay inside them.
+        // Organ hits do not shorten the fight much, because the heart output cap already limits the total blood loss.
         // Before the spread, severing was a step (0% up to coupling 0.8, 100% at 1.0); with the resting heart output
         // the mean stayed near 14 strikes, because a Hero who bleeds at the cap needs about 42 s to die.
         // History: before the tissue model, mean 2.1 and 159 first-strike deaths; with the full beast energy, mean 5.0
