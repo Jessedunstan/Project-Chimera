@@ -119,6 +119,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Faith.cs` | Faith power: prayer at the altar, sacrifice, blessings, and the ritual |
 | `MainWorld.Fovea.cs` | Foveated mesh detail: the observer state from the camera, chunk level selection, `/fovea` |
 | `MainWorld.Grapple.cs` | Grappling hook, rope swing and reel, and surface-friction climbing: `/grapple`, `/climb` |
+| `MainWorld.HeroInventory.cs` | Hero backpack and shelter crate commands: the worker applies them, the main thread reads the published copies |
 | `MainWorld.HaulHarvestProof.cs` | Proof capture `--capture-haul-harvest-proof`: a colonist hauls a block and harvests a crop into the stockpile |
 | `MainWorld.HeroFlora.cs` | Hero crop harvest and planting: main thread -> worker request queue, result back to the main thread |
 | `MainWorld.Narrative.cs` | Narrative director, speech audio and the storyteller |

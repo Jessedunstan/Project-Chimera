@@ -101,10 +101,10 @@ public partial class MainWorld
     private float HeroTotalMassKg()
     {
         float mass = _combatSettings.HumanoidBodyMassKg;
-        if (_heroBackpack == null) return mass;
-        for (int i = 0; i < _heroBackpack.Capacity; i++)
+        if (_heroBackpackView == null) return mass;
+        for (int i = 0; i < _heroBackpackView.Capacity; i++)
         {
-            if (_heroBackpack.IsSlotOccupied(i)) mass += _heroBackpack.GetSlot(i).MassKg;
+            if (_heroBackpackView.IsSlotOccupied(i)) mass += _heroBackpackView.GetSlot(i).MassKg;
         }
         return mass;
     }
