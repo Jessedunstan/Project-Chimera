@@ -465,6 +465,30 @@ public class EcologyRealizationTests
     }
 
     [Fact]
+    public void ACreatureAtItsOwnNaturalDen_SurvivesTheLethalDownpour_AndLosesTheShieldWhenItLeaves()
+    {
+        // Before: the Red Lizard rested at a natural rock den 3.6 m from the shelter den and the downpour killed it.
+        var controller = new ShelterEvacuationController();
+        controller.RegisterDen(new ShelterDen("SHELTER", "ROOM_01", new Vector3(0, 0, 0), maxCapacity: 4));
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 400);
+        for (int s = 0; s < 435; s++) cycle.StepSimulationTick((ulong)s);
+        Assert.Equal(RainHazardPhase.LethalDownpour, cycle.CurrentPhase);
+
+        var agents = new CreatureAgent[2];
+        agents[0] = new CreatureAgent { EntityId = 101, Position = new Vector3(0.5f, 0, 3.6f), IsAlive = true }; // at its natural den
+        agents[1] = new CreatureAgent { EntityId = 102, Position = new Vector3(20, 0, 0), IsAlive = true };     // in the open
+        controller.SetShieldedAtOwnDen(101, atDen: true);
+        controller.EvaluateEvacuation(agents, cycle);
+        Assert.True(agents[0].IsAlive, "A creature at its own den must survive the downpour.");
+        Assert.False(agents[1].IsAlive);
+
+        controller.SetShieldedAtOwnDen(101, atDen: false);
+        Assert.False(controller.IsCreatureShielded(101UL));
+        controller.EvaluateEvacuation(agents, cycle);
+        Assert.False(agents[0].IsAlive, "After it leaves the den, the shield ends.");
+    }
+
+    [Fact]
     public void CapacitySaturatedDens_UnshelteredCreaturesDieInLethalDownpour()
     {
         var realizer = new EcologyRealizer();
