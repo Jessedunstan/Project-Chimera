@@ -556,6 +556,30 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void Architecture_WoundCare_IsWiredInTheGame()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+        string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+
+        string combat = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Combat.cs"));
+        Assert.Contains("AnatomicalCombatResolver.StepHealing(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);", combat);
+        Assert.Contains("AnatomicalCombatResolver.ApplyBandage(_heroCombatAnatomy);", combat);
+        Assert.Contains("case \"/wounds\":", combat);
+        Assert.Contains("case \"/bandage\":", combat);
+        Assert.Contains("case \"/heal\":", combat);
+        Assert.Contains("rig.IsLyingDead = _heroHealth.IsDead;", combat); // the death pose
+
+        string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
+        Assert.Contains("if (TryHandleCombatCommand(verb, parts)) return;", world);
+        Assert.Contains("ApplyHeroDeathPose();", world);
+        Assert.Contains("{BuildHeroBodyStatusText()}", world);               // the HUD shows the real body state
+        Assert.DoesNotContain("• Head: Intact [Brain, Skull, Jaw]", world);  // no fixed text
+    }
+
+    [Fact]
     public void Architecture_BeastContactAttack_GoesThroughTheAnatomicalResolver_InTheGame()
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;

@@ -58,6 +58,13 @@ public partial class HumanoidVoxelRigNode : Node3D
     private float _jawIkWeight;
     private float _jawBitePhase;
 
+    private const float TorsoDepthM = 0.30f; // the depth of the torso box (see _Ready)
+
+    /// <summary>
+    /// True: the rig lies on its back on the ground (the death pose), with no limb swing. False: the rig stands.
+    /// </summary>
+    public bool IsLyingDead { get; set; }
+
     public override void _Ready()
     {
         // 1. Materials
@@ -436,10 +443,24 @@ public partial class HumanoidVoxelRigNode : Node3D
     /// </summary>
     public void UpdateFromRenderState(in PawnRenderState state)
     {
+        if (IsLyingDead && (state.LegSwingAngleRad != 0.0f || state.ArmSwingAngleRad != 0.0f))
+        {
+            var still = state with { LegSwingAngleRad = 0.0f, ArmSwingAngleRad = 0.0f };
+            UpdateFromRenderState(in still);
+            return;
+        }
+
         // 1. Transform
         Position = new GVector3(state.Position.X, state.Position.Y, state.Position.Z);
         Rotation = new GVector3(state.RotationEuler.X, state.RotationEuler.Y, state.RotationEuler.Z);
         Scale = new GVector3(state.Scale.X, state.Scale.Y, state.Scale.Z);
+        if (IsLyingDead)
+        {
+            // Turn the body a quarter turn about its own X axis: it lies on its back. Lift it by half the torso
+            // depth so that the back touches the ground and does not go into it.
+            Rotation = new GVector3(-MathF.PI * 0.5f, state.RotationEuler.Y, 0.0f);
+            Position += GVector3.Up * (TorsoDepthM * 0.5f * state.Scale.Y);
+        }
 
         // 2. Procedural limb swings (articulated from hip and shoulder joints)
         if (_leftLegPivot != null && _rightLegPivot != null)

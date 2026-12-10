@@ -132,8 +132,152 @@ public partial class MainWorld
         _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
     }
 
-    /// <summary>Simulation worker, each tick: the open wounds of the Hero bleed and clot.</summary>
-    private void StepHeroBleeding() => AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+    private volatile bool _pendingHeroBandage;  // Command Chat (main thread) -> simulation worker
+    private volatile bool _pendingHeroFullHeal; // Command Chat (main thread) -> simulation worker
+
+    /// <summary>
+    /// Simulation worker, each tick: a bandage or a full heal from the Command Chat, then the open wounds of the Hero
+    /// bleed and clot, and the closed wounds heal.
+    /// </summary>
+    private void StepHeroBleeding()
+    {
+        if (_pendingHeroBandage)
+        {
+            _pendingHeroBandage = false;
+            float stoppedMlPerTick = AnatomicalCombatResolver.ApplyBandage(_heroCombatAnatomy);
+            string notice = stoppedMlPerTick > 0.0f
+                ? $"🩹 Bandage: the bleeding stops ({stoppedMlPerTick * 60f:F0} ml/s -> {_heroCombatAnatomy.ActiveBleedMlPerTick * 60f:F0} ml/s). Closed wounds heal with time."
+                : "🩹 Bandage: no wound bleeds.";
+            _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
+            GD.Print($"[MainWorld] {notice}");
+        }
+        if (_pendingHeroFullHeal)
+        {
+            _pendingHeroFullHeal = false;
+            AnatomicalCombatResolver.HealFully(_heroCombatAnatomy, ref _heroHealth);
+            _heroTicksDead = 0;
+            _activeHeroSyndromeCount = 0;
+            _commandChat?.AddLogMessage("[color=#a5d6a7]✚ /heal: all wounds are healed (debug).[/color]");
+        }
+
+        AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+        AnatomicalCombatResolver.StepHealing(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+    }
+
+    /// <summary>Command Chat: /wounds (wound list), /bandage (stop the bleeding), /heal (debug: full heal).</summary>
+    private bool TryHandleCombatCommand(string verb, string[] parts)
+    {
+        switch (verb)
+        {
+            case "/wounds":
+            case "wounds":
+                _commandChat?.AddLogMessage(BuildHeroWoundReport());
+                return true;
+            case "/bandage":
+            case "bandage":
+                if (_heroHealth.IsDead)
+                {
+                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You are dead.");
+                    return true;
+                }
+                _pendingHeroBandage = true;
+                return true;
+            case "/heal":
+            case "heal":
+                _pendingHeroFullHeal = true;
+                _pendingHeroLimbLoss.Clear();
+                if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.RestoreSeveredLimbs();
+                _heroRigLimbsLost = 0;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Body regions for the HUD: the first part of each region is the part that names it.
+    private static readonly (string Name, PawnBodyPartIndex[] Parts)[] HeroBodyRegions =
+    {
+        ("Head", new[] { PawnBodyPartIndex.Head, PawnBodyPartIndex.Skull, PawnBodyPartIndex.Brain, PawnBodyPartIndex.LeftEye, PawnBodyPartIndex.RightEye, PawnBodyPartIndex.LeftEar, PawnBodyPartIndex.RightEar, PawnBodyPartIndex.Nose, PawnBodyPartIndex.Jaw }),
+        ("Neck", new[] { PawnBodyPartIndex.Neck }),
+        ("Torso", new[] { PawnBodyPartIndex.Torso, PawnBodyPartIndex.Spine, PawnBodyPartIndex.Ribcage, PawnBodyPartIndex.Heart, PawnBodyPartIndex.LeftLung, PawnBodyPartIndex.RightLung, PawnBodyPartIndex.Liver, PawnBodyPartIndex.Stomach, PawnBodyPartIndex.LeftKidney, PawnBodyPartIndex.RightKidney, PawnBodyPartIndex.Pelvis }),
+        ("Left arm", new[] { PawnBodyPartIndex.LeftClavicle, PawnBodyPartIndex.LeftArm, PawnBodyPartIndex.LeftHand }),
+        ("Right arm", new[] { PawnBodyPartIndex.RightClavicle, PawnBodyPartIndex.RightArm, PawnBodyPartIndex.RightHand }),
+        ("Left leg", new[] { PawnBodyPartIndex.LeftLeg, PawnBodyPartIndex.LeftFoot }),
+        ("Right leg", new[] { PawnBodyPartIndex.RightLeg, PawnBodyPartIndex.RightFoot }),
+    };
+
+    private static string PartConditionText(HumanoidPartCondition condition) => condition switch
+    {
+        HumanoidPartCondition.Severed => "SEVERED",
+        HumanoidPartCondition.Destroyed => "DESTROYED",
+        HumanoidPartCondition.Bleeding => "Bleeding",
+        HumanoidPartCondition.Healing => "Healing",
+        _ => "Intact"
+    };
+
+    /// <summary>The blood that the Hero loses now, ml/s: the open wounds, but not more than the heart flow.</summary>
+    private float HeroBloodLossRateMlPerSecond() =>
+        System.MathF.Min(_heroCombatAnatomy.ActiveBleedMlPerTick * 60f, _combatSettings.CardiacOutputMlPerSecond);
+
+    /// <summary>Main thread: the state of each body region of the Hero for the HUD (from the Hero health set).</summary>
+    private string BuildHeroBodyStatusText()
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var (name, regionParts) in HeroBodyRegions)
+        {
+            var worst = HumanoidPartCondition.Intact;
+            float lowest = 1.0f;
+            float bleedMlPerTick = 0.0f;
+            var wounded = new System.Text.StringBuilder();
+            foreach (PawnBodyPartIndex part in regionParts)
+            {
+                var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in _heroHealth, part);
+                if (condition == HumanoidPartCondition.Intact) continue;
+                if (condition > worst) worst = condition;
+                lowest = System.MathF.Min(lowest, _heroHealth.GetPartEfficiency(part));
+                bleedMlPerTick += _heroCombatAnatomy.GetPart(part).CurrentBleedRateMlPerTick;
+                wounded.Append(wounded.Length > 0 ? ", " : string.Empty).Append(part);
+            }
+            text.Append($"• {name}: {PartConditionText(worst)}");
+            if (worst is HumanoidPartCondition.Bleeding or HumanoidPartCondition.Healing) text.Append($" {lowest * 100f:F0}%");
+            if (bleedMlPerTick > 0.0f) text.Append($" ({bleedMlPerTick * 60f:F0} ml/s)");
+            if (wounded.Length > 0) text.Append($" [{wounded}]");
+            text.Append('\n');
+        }
+        text.Append($"Bleeding: {HeroBloodLossRateMlPerSecond():F0} ml/s");
+        return text.ToString();
+    }
+
+    /// <summary>Main thread: the /wounds list. Each wounded part, its state, its bleed rate, and the blood volume.</summary>
+    private string BuildHeroWoundReport()
+    {
+        float volumeMl = _combatSettings.HumanoidBloodVolumeMl;
+        var text = new System.Text.StringBuilder();
+        text.Append($"[color=#ff8a65]🩸 Wounds:[/color] blood {(1.0f - _heroHealth.BloodLoss) * volumeMl:F0} of {volumeMl:F0} ml ({1.0f - _heroHealth.BloodLoss:P0}), bleeding {HeroBloodLossRateMlPerSecond():F0} ml/s, pain {_heroHealth.Pain:P0}{(_heroHealth.IsDead ? ", DEAD" : string.Empty)}");
+        int listed = 0;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            var part = (PawnBodyPartIndex)i;
+            var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in _heroHealth, part);
+            if (condition == HumanoidPartCondition.Intact) continue;
+            sbyte parent = PawnBodyPartRegistry.GetPart(part).ParentIndex;
+            if (parent >= 0 && _heroHealth.GetPartEfficiency((PawnBodyPartIndex)parent) <= 0.0f) continue; // lost with its parent part
+
+            float bleedMlPerSecond = _heroCombatAnatomy.GetPart(part).CurrentBleedRateMlPerTick * 60f;
+            text.Append($"\n  • {part}: {PartConditionText(condition)}, health {_heroHealth.GetPartEfficiency(part):P0}");
+            if (bleedMlPerSecond > 0.0f) text.Append($", bleeds {bleedMlPerSecond:F0} ml/s");
+            listed++;
+        }
+        if (listed == 0) text.Append("\n  No wounds.");
+        else if (_heroCombatAnatomy.ActiveBleedMlPerTick > 0.0f && !_heroHealth.IsDead) text.Append("\n  Use /bandage to stop the bleeding.");
+        return text.ToString();
+    }
+
+    /// <summary>Main thread, each frame: a dead Hero rig lies on the ground until the respawn.</summary>
+    private void ApplyHeroDeathPose()
+    {
+        if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = _heroHealth.IsDead;
+    }
 
     /// <summary>Returns true when the attack was a physical strike and this method applied it.</summary>
     private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed)

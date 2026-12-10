@@ -99,6 +99,9 @@ public partial class MinecraftCommandChat : Control
         new("/sky", "/sky", "Board the SkyLeviathan nomad deck above the 108m cloud sea & inspect Sky Nomad history", "🧪 Proving Grounds"),
         new("/malachor", "/malachor", "Grant 4 Malachor V shards (10 kg) to experience magnetic buoyancy", "🔬 Physics & Atmosphere"),
         new("/mount", "/mount", "Mount or dismount the nearest SoarManta or SkyLeviathan", "👤 Avatar & Kinematics"),
+        new("/wounds", "/wounds", "List each wounded body part, its state, its bleed rate and the blood volume", "👤 Avatar & Kinematics"),
+        new("/bandage", "/bandage", "Bandage all open wounds: the bleeding stops at once", "👤 Avatar & Kinematics"),
+        new("/heal", "/heal", "Debug: heal all wounds of the Hero at once", "👤 Avatar & Kinematics"),
 
         // 🧠 Psychology & Mentorship
         new("/teach", "/teach", "Trigger an Elder Dwarf teaching session (cognitive fatigue & joy habit formation)", "🧠 Psychology & Mentorship"),
