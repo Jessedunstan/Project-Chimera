@@ -29,6 +29,12 @@ public partial class MainWorld
     private ulong _foveaLastSelectTick;
     private FoveatedChunkSelector? _foveaSelector;
 
+    // Triangles of the chunk meshes that the worker hands to the presentation (main thread only).
+    private readonly System.Collections.Generic.Dictionary<ChunkCoord, int> _foveaChunkTriangles = new();
+    private long _foveaTotalTriangles;
+    private long _foveaTrianglesAtLastSelect;
+    private int _foveaMeshesHandedOff;
+
     /// <summary>Frame hook: reads the camera into the observer state and publishes it to the foveated mesher.</summary>
     private void UpdateFoveaObserver()
     {
@@ -89,11 +95,19 @@ public partial class MainWorld
 
         RefreshFoveaChunkList();
         _foveaSelector ??= new FoveatedChunkSelector(FoveaMaxTargets);
+        _foveaTrianglesAtLastSelect = _foveaTotalTriangles;
         int changed = _foveaSelector.Select(in _foveaView, _foveaSettled, in settings,
             _foveaChunks.AsSpan(0, _foveaChunkCount), _foveatedMesher, _foveaChanged);
         for (int i = 0; i < changed; i++)
         {
             _voxelWorld.MarkChunkDirty(_foveaChanged[i]);
+        }
+
+        if (changed > 0)
+        {
+            // The worker meshes dirty chunks only after a remesh request. This runs on the main thread (frame hook);
+            // RequestRemesh is an interlocked count plus a volatile flag, safe from any thread.
+            RequestRemesh(RemeshWriter.Fovea);
         }
     }
 
@@ -134,6 +148,57 @@ public partial class MainWorld
                 }
             }
         }
+
+        if (_foveaSelector != null && _foveatedMesher != null)
+        {
+            _foveaSelector.RetainOnly(_foveaChunks.AsSpan(0, _foveaChunkCount), _foveatedMesher);
+        }
+    }
+
+    /// <summary>Mesh handoff hook (main thread): keeps the triangle count of each chunk mesh that the presentation gets.</summary>
+    private void TrackFoveaChunkMesh(ChunkMeshData mesh)
+    {
+        int triangles = mesh.TriangleCount;
+        _foveaChunkTriangles.TryGetValue(mesh.Coord, out int old);
+        _foveaChunkTriangles[mesh.Coord] = triangles;
+        _foveaTotalTriangles += triangles - old;
+        _foveaMeshesHandedOff++;
+    }
+
+    /// <summary>Chunk unload hook (main thread): removes the triangle count and the levels of the chunk.</summary>
+    private void OnFoveaChunkUnloaded(ChunkCoord coord)
+    {
+        if (_foveaChunkTriangles.Remove(coord, out int old))
+        {
+            _foveaTotalTriangles -= old;
+        }
+
+        _foveaSelector?.Forget(coord);
+        _foveatedMesher?.ForgetChunk(coord);
+    }
+
+    /// <summary>
+    /// Mesher switch hook: <see cref="SwitchToMesher"/> makes a new mesher. When slider 910 is on and the new mesher is
+    /// Dual Contouring, wrap it again so the foveated detail stays on.
+    /// </summary>
+    private void RewrapFoveatedMesherAfterSwitch()
+    {
+        _foveatedMesher = null;
+        _foveaSelector = null;
+        if (_foveaBank.GetSliderValue(SliderId.FoveaDetailEnabled) < 0.5f || _mesher is not DualContourMesher dc)
+        {
+            return;
+        }
+
+        FoveationSettings settings = FoveationSettings.FromBank(_foveaBank);
+        _foveatedMesher = new FoveatedDetailMesher(dc, in settings);
+        if (_foveaHasView)
+        {
+            _foveatedMesher.PublishObserver(in _foveaView, _foveaSettled);
+        }
+
+        _foveaScanNodeCount = -1;
+        _mesher = _foveatedMesher;
     }
 
     /// <summary>/fovea [on|off]: prints the observer state and the detail level counts, or turns the foveated mesh detail on or off.</summary>
@@ -193,6 +258,7 @@ public partial class MainWorld
 
             // Coarse chunks get the mesh of today again.
             _voxelWorld?.MarkAllChunksDirty();
+            RequestRemesh(RemeshWriter.Fovea);
         }
 
         _commandChat?.AddLogMessage($"[color=#00e5ff]Foveated mesh detail:[/color] {(on ? "ON: chunks change level a few at a time." : "OFF: all chunks get the full mesh again.")}");
@@ -238,7 +304,8 @@ public partial class MainWorld
         string text =
             $"Fovea {(active ? "ON" : "OFF")}: gaze ({g.X:F2}, {g.Y:F2}, {g.Z:F2}), turn {degPerSec:F0} deg/s, travel {_foveaMotion.LinearSpeedMetersPerSec:F1} m/s, " +
             $"{(_foveaSettled ? "settled" : "moving (detail lowered)")}. Chunk nodes {count} of {_voxelPresentation?.ActiveChunkNodeCount ?? 0}: " +
-            $"L0 {l0}, L1 {l1}, L2 {l2} (budgets {settings.Level0Budget}/{settings.Level1Budget}).{meshed}";
+            $"L0 {l0}, L1 {l1}, L2 {l2} (budgets {settings.Level0Budget}/{settings.Level1Budget}).{meshed} " +
+            $"Triangles of handed-off chunk meshes: now {_foveaTotalTriangles}, at the last selection {_foveaTrianglesAtLastSelect}.";
         _commandChat?.AddLogMessage($"[color=#00e5ff]{text}[/color]");
         GD.Print($"[MainWorld] {text}");
     }

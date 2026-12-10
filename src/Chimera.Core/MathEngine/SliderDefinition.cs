@@ -412,7 +412,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CompanionNeedSeekThreshold, SliderCategory.Social, "CompanionNeedSeekThreshold", "ratio", 0.05f, 0.9f, 0.3f));
         Register(new SliderDefinition(SliderId.CompanionWalkSpeed, SliderCategory.Social, "CompanionWalkSpeed", "m/s", 0.3f, 6.0f, 1.4f));
 
-        // Foveated Detail (910 - 925): mesh detail from the observer gaze cone, acuity curve and gaze motion.
+        // Foveated Detail (910 - 926): mesh detail from the observer gaze cone, acuity curve and gaze motion.
         Register(new SliderDefinition(SliderId.FoveaDetailEnabled, SliderCategory.Material, "FoveaDetailEnabled", "flag", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.FoveaConeHalfAngle, SliderCategory.Material, "FoveaConeHalfAngle", "deg", 1.0f, 30.0f, 5.0f));
         Register(new SliderDefinition(SliderId.FoveaAcuityHalfEccentricity, SliderCategory.Material, "FoveaAcuityHalfEccentricity", "deg", 0.5f, 10.0f, 2.0f));
@@ -531,5 +531,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ElvenNeedUrgencyFloor, SliderCategory.Biology, "ElvenNeedUrgencyFloor", "need fraction (below it the need comes first)", 0.0f, 0.9f, 0.25f));
         Register(new SliderDefinition(SliderId.EcologyStormStaticWindowSeconds, SliderCategory.Ecology, "EcologyStormStaticWindowSeconds", "s", 30.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (1 = single thread, the default; 0 = auto: half the processors, 1 to 4)", 0.0f, 8.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.FoveaBudgetHoldMargin, SliderCategory.Material, "FoveaBudgetHoldMargin", "ratio", 0.0f, 4.0f, 0.5f));
     }
 }

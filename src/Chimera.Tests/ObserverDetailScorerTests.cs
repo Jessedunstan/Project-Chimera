@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Presentation.Foveation;
@@ -157,7 +159,7 @@ public sealed class ObserverDetailScorerTests
         var noMargin = new FoveationSettings(defaults.Enabled, defaults.ConeHalfAngleDeg, defaults.AcuityHalfEccentricityDeg,
             defaults.Level1MinAcuity, 0f, 0f, defaults.SaccadeSpeedDegPerSec, defaults.FastTravelSpeedMetersPerSec,
             defaults.SettleTimeSeconds, defaults.Level0Budget, defaults.Level1Budget, defaults.Level0MinPixelsPerVoxel,
-            defaults.Level1MinPixelsPerVoxel, defaults.CoarseResidualScale, defaults.ReselectIntervalTicks, defaults.MaxRemeshPerSelect);
+            defaults.Level1MinPixelsPerVoxel, defaults.CoarseResidualScale, defaults.ReselectIntervalTicks, defaults.MaxRemeshPerSelect, defaults.BudgetHoldMargin);
         int flipsWithout = CountFlips(noMargin);
 
         Assert.Equal(0, flipsWith);
@@ -198,7 +200,7 @@ public sealed class ObserverDetailScorerTests
         var settings = new FoveationSettings(true, d.ConeHalfAngleDeg, d.AcuityHalfEccentricityDeg, d.Level1MinAcuity,
             d.HysteresisMarginDeg, d.HysteresisPixelMargin, d.SaccadeSpeedDegPerSec, d.FastTravelSpeedMetersPerSec,
             d.SettleTimeSeconds, level0Budget: 3, level1Budget: 4, d.Level0MinPixelsPerVoxel, d.Level1MinPixelsPerVoxel,
-            d.CoarseResidualScale, d.ReselectIntervalTicks, d.MaxRemeshPerSelect);
+            d.CoarseResidualScale, d.ReselectIntervalTicks, d.MaxRemeshPerSelect, d.BudgetHoldMargin);
 
         // Ten small targets inside the cone. Smaller eccentricity = better score. The indices are shuffled.
         float[] yaws = { 3.0f, 0.5f, 4.5f, 1.0f, 2.0f, 0.0f, 4.0f, 1.5f, 3.5f, 2.5f };
@@ -313,7 +315,7 @@ public sealed class ObserverDetailScorerTests
             bankMax.SetSliderValue(def.Id, def.MaxValue);
         }
 
-        Assert.Equal(16, found);
+        Assert.Equal(17, found);
 
         FoveationSettings[] all = { FoveationSettings.FromBank(bankMin), FoveationSettings.FromBank(bankMax), FoveationSettings.Default };
         ObserverView[] views =
@@ -567,9 +569,10 @@ public sealed class ObserverDetailScorerTests
     [Fact]
     public void ChunkSelector_ReportsChangedChunksOnce_AndRespectsTheRemeshLimit()
     {
-        var front = new ChunkCoord(0, 0, 4);  // on the gaze axis
-        var behind = new ChunkCoord(0, 0, -6); // behind the observer
-        ChunkCoord[] chunks = { behind, front };
+        var front = new ChunkCoord(0, 0, 4);    // on the gaze axis: keeps the full mesh
+        var behind = new ChunkCoord(0, 0, -6);  // behind the observer: goes to level 2
+        var behind2 = new ChunkCoord(1, 0, -6); // behind the observer: goes to level 2
+        ChunkCoord[] chunks = { behind, front, behind2 };
         var changed = new ChunkCoord[chunks.Length];
         ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(front).Centre);
 
@@ -577,23 +580,63 @@ public sealed class ObserverDetailScorerTests
         var selector = new FoveatedChunkSelector(16);
         FoveationSettings all = SelectorSettings(16);
 
+        // The meshes that exist are full meshes: only the chunks that go coarser change.
         Assert.Equal(2, selector.Select(in view, true, in all, chunks, mesher, changed));
         Assert.Equal(1, selector.LevelCounts[0]);
-        Assert.Equal(1, selector.LevelCounts[2]);
+        Assert.Equal(2, selector.LevelCounts[2]);
         Assert.Equal(0, selector.Select(in view, true, in all, chunks, mesher, changed));
 
-        // With a limit of one remesh per call, the best-scored chunk changes first.
+        // With a limit of one remesh per call, the chunks change one at a time, in index order for equal scores.
         var limited = new FoveatedChunkSelector(16);
         FoveationSettings one = SelectorSettings(1);
         Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
-        Assert.Equal(front, changed[0]);
-        Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
         Assert.Equal(behind, changed[0]);
+        Assert.Equal(1, limited.PendingCount);
+        Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
+        Assert.Equal(behind2, changed[0]);
         Assert.Equal(0, limited.Select(in view, true, in one, chunks, mesher, changed));
+        Assert.Equal(0, limited.PendingCount);
 
         // A fast turn lowers the level of the foveal chunk: it must get a new mesh.
         Assert.Equal(1, selector.Select(in view, false, in all, chunks, mesher, changed));
         Assert.Equal(front, changed[0]);
+    }
+
+    [Fact]
+    public void ChunkSelector_TurningOnWithAllTargetsAtLevel0_MarksZeroChunksDirty()
+    {
+        // Chunks in front of the observer, all inside the foveal cone and near: all want level 0.
+        ChunkCoord[] chunks = { new(0, 0, 3), new(0, 0, 4), new(0, 0, 5) };
+        var changed = new ChunkCoord[chunks.Length];
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(chunks[1]).Centre);
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings settings = SelectorSettings(16);
+
+        Assert.Equal(0, selector.Select(in view, true, in settings, chunks, mesher, changed));
+        Assert.Equal(3, selector.LevelCounts[0]);
+    }
+
+    [Fact]
+    public void ChunkSelector_ChunkMeshedAtItsOwnScore_IsNotMeshedAgain()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        Vector3 eye = centre + new Vector3(0f, 20f, -40f);
+        ObserverView away = ViewLookingAt(eye, eye + new Vector3(0f, 0f, -1f));
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        mesher.PublishObserver(in away, settled: true);
+
+        // A new chunk streams in: the mesher meshes it at its own score (level 2, out of view) and records that.
+        mesher.GenerateMesh(chunk, new ChunkMeshData());
+        Assert.Equal(2, mesher.MeshedLevel(chunk.Coord));
+
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings settings = SelectorSettings(16);
+        ChunkCoord[] chunks = { chunk.Coord };
+        var changed = new ChunkCoord[1];
+        Assert.Equal(0, selector.Select(in away, true, in settings, chunks, mesher, changed));
+        Assert.Equal(1, selector.LevelCounts[2]);
     }
 
     [Fact]
@@ -612,20 +655,24 @@ public sealed class ObserverDetailScorerTests
         FoveationSettings settings = SelectorSettings(256);
         ObserverView view = ForwardView();
 
-        // Warm-up: every chunk gets a last level and an assigned level.
+        // Warm-up: every chunk gets a last level and a published level.
         for (int i = 0; i < 40; i++)
         {
             selector.Select(in view, true, in settings, chunks, mesher, changed);
         }
 
+        Assert.Equal(0, selector.PendingCount);
+
+        // A steady view changes no level: the selection does not allocate.
+        int changes = 0;
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10; i++)
         {
-            view.GazeDirection = DirectionAtYaw(i * 3f);
-            selector.Select(in view, (i & 1) == 0, in settings, chunks, mesher, changed);
+            changes += selector.Select(in view, true, in settings, chunks, mesher, changed);
         }
 
         long after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, changes);
         Assert.Equal(0L, after - before);
     }
 
@@ -640,16 +687,156 @@ public sealed class ObserverDetailScorerTests
         Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
         foveated.PublishObserver(ViewLookingAt(centre + new Vector3(0f, 20f, -40f), centre), settled: true);
 
-        foveated.SetAssignedLevel(chunk.Coord, 2);
+        foveated.PublishAssignedLevels(new Dictionary<ChunkCoord, byte> { [chunk.Coord] = 2 }.ToFrozenDictionary());
         var coarse = new ChunkMeshData();
         foveated.GenerateMesh(chunk, coarse);
         Assert.Equal(2, foveated.LastLevel);
         Assert.True(coarse.IndexCount < plain.IndexCount);
 
-        foveated.ClearAssignedLevel(chunk.Coord);
+        foveated.PublishAssignedLevels(null);
         var full = new ChunkMeshData();
         foveated.GenerateMesh(chunk, full);
         Assert.Equal(0, foveated.LastLevel);
         Assert.Equal(MeshHash(plain), MeshHash(full));
+    }
+
+    [Fact]
+    public void FoveatedMesher_LevelTableSwap_IsSafeWhileAnotherThreadMeshes()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        var foveated = new FoveatedDetailMesher(new DualContourMesher(), EnabledSettings());
+        Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        foveated.PublishObserver(ViewLookingAt(centre + new Vector3(0f, 20f, -40f), centre), settled: true);
+
+        // Two tables with many entries, so a torn read of a table that changes in place would show.
+        var table1 = new Dictionary<ChunkCoord, byte>();
+        var table2 = new Dictionary<ChunkCoord, byte>();
+        for (int i = 0; i < 2000; i++)
+        {
+            table1[new ChunkCoord(i, 1, 0)] = 1;
+            table2[new ChunkCoord(0, 1, i)] = 2;
+        }
+
+        table1[chunk.Coord] = 1;
+        table2[chunk.Coord] = 2;
+        FrozenDictionary<ChunkCoord, byte> frozen1 = table1.ToFrozenDictionary();
+        FrozenDictionary<ChunkCoord, byte> frozen2 = table2.ToFrozenDictionary();
+        foveated.PublishAssignedLevels(frozen1);
+
+        var stop = new ManualResetEventSlim(false);
+        Exception? meshError = null;
+        int meshes = 0;
+        bool badLevel = false;
+        var mesherThread = new Thread(() =>
+        {
+            try
+            {
+                var mesh = new ChunkMeshData();
+                while (!stop.IsSet)
+                {
+                    foveated.GenerateMesh(chunk, mesh);
+                    byte level = foveated.LastLevel;
+                    if (level != 1 && level != 2) badLevel = true;
+                    meshes++;
+                }
+            }
+            catch (Exception e)
+            {
+                meshError = e;
+            }
+        });
+        mesherThread.Start();
+
+        // The selection thread (here: the test thread) swaps the tables while the other thread meshes.
+        int swaps = 0;
+        var watch = Stopwatch.StartNew();
+        while ((meshes < 50 || swaps < 1000) && watch.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            foveated.PublishAssignedLevels((swaps & 1) == 0 ? frozen2 : frozen1);
+            swaps++;
+        }
+
+        stop.Set();
+        mesherThread.Join();
+
+        Assert.Null(meshError);
+        Assert.False(badLevel, "Each mesh must use a level from one of the published tables.");
+        Assert.True(meshes > 0);
+        Assert.Equal(meshes, foveated.LevelCounts[1] + foveated.LevelCounts[2]);
+    }
+
+    [Fact]
+    public void ChunkSelector_ForgetAndRetainOnly_RemoveTheLevelsOfUnloadedChunks()
+    {
+        var behind = new ChunkCoord(0, 0, -6);
+        var other = new ChunkCoord(0, 0, 4);
+        ChunkCoord[] chunks = { behind };
+        var changed = new ChunkCoord[2];
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(other).Centre);
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings settings = SelectorSettings(16);
+
+        Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
+        Assert.Equal(0, selector.Select(in view, true, in settings, chunks, mesher, changed));
+        selector.Forget(behind);
+
+        // The chunk loads again with a full mesh: it is new to the selector, so it goes coarser again.
+        Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
+
+        // A rescan without the chunk prunes it.
+        selector.RetainOnly(new[] { other }, mesher);
+        Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
+    }
+
+    [Fact]
+    public void SelectBatch_BudgetHoldMargin_StopsSwapsAtTheBudgetCutWhileTheGazeJitters()
+    {
+        int swapsWith = CountSwaps(0.5f);
+        int swapsWithout = CountSwaps(0f);
+        Assert.Equal(0.5f, FoveationSettings.Default.BudgetHoldMargin);
+        Assert.Equal(0, swapsWith);
+        Assert.True(swapsWithout > 10, $"Without the hold margin the targets at the cut must swap (swaps: {swapsWithout}).");
+
+        static int CountSwaps(float holdMargin)
+        {
+            FoveationSettings d = FoveationSettings.Default;
+            var settings = new FoveationSettings(true, d.ConeHalfAngleDeg, d.AcuityHalfEccentricityDeg, d.Level1MinAcuity,
+                d.HysteresisMarginDeg, d.HysteresisPixelMargin, d.SaccadeSpeedDegPerSec, d.FastTravelSpeedMetersPerSec,
+                d.SettleTimeSeconds, level0Budget: 3, d.Level1Budget, d.Level0MinPixelsPerVoxel, d.Level1MinPixelsPerVoxel,
+                d.CoarseResidualScale, d.ReselectIntervalTicks, d.MaxRemeshPerSelect, holdMargin);
+
+            // Ten small targets in a row across the gaze, 0.2 degrees apart; more want level 0 than the budget gives.
+            var targets = new DetailTarget[10];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                targets[i] = TargetAt(-0.9f + (i * 0.2f), 64f, 0.05f);
+            }
+
+            var levels = new byte[targets.Length];
+            Array.Fill(levels, ObserverDetailScorer.NoLastLevel);
+            var previous = new byte[targets.Length];
+            var order = new int[targets.Length];
+            var scratch = new ulong[targets.Length];
+            ObserverView view = ForwardView();
+            int swaps = 0;
+            for (int tick = 0; tick < 60; tick++)
+            {
+                // The gaze jitters by 0.3 degrees each selection.
+                view.GazeDirection = DirectionAtYaw((tick & 1) == 0 ? 0.3f : -0.3f);
+                ObserverDetailScorer.SelectBatch(in view, true, in settings, targets, levels, order, scratch);
+                if (tick > 0)
+                {
+                    for (int i = 0; i < levels.Length; i++)
+                    {
+                        if (levels[i] != previous[i]) swaps++;
+                    }
+                }
+
+                Array.Copy(levels, previous, levels.Length);
+            }
+
+            return swaps;
+        }
     }
 }

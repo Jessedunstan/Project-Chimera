@@ -28,6 +28,7 @@ public partial class MainWorld
         SiegeImpact,
         Construction,
         Castle,
+        Fovea,
         Count // buffer capacity of the counters
     }
 

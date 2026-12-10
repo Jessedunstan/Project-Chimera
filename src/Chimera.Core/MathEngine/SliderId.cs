@@ -397,6 +397,8 @@ public enum SliderId : ushort
     CompanionWalkSpeed = 909,
 
     // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 925) ---
+
+    // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 926) ---
     FoveaDetailEnabled = 910,
     FoveaConeHalfAngle = 911,
     FoveaAcuityHalfEccentricity = 912,
@@ -533,4 +535,6 @@ public enum SliderId : ushort
     ElvenNeedUrgencyFloor = 674,
 
     EcologyStormStaticWindowSeconds = 808,
+
+    FoveaBudgetHoldMargin = 926,
 }

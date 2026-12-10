@@ -19,6 +19,7 @@ public partial class MainWorld
         _mesher = smooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
             : new GreedyVoxelMesher(_stratigraphy);
+        RewrapFoveatedMesherAfterSwitch();
 
         var remeshedChunks = new List<ChunkMeshData>();
         _voxelWorld.MarkAllChunksDirty();
