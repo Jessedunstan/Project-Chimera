@@ -98,6 +98,7 @@ public partial class MainWorld
                 if (walked < 2f * pose.StrideLength && now - _crabProofWaitStartMs < CrabProofStepTimeoutMs) break;
                 GD.Print($"[MainWorld] Crab proof: walked {walked:F1} m ({walked / MathF.Max(0.01f, pose.StrideLength):F1} strides) in {(now - _crabProofWaitStartMs) / 1000f:F1} s.");
                 LogCrabProofFeet("after 2 strides");
+                GD.Print($"[MainWorld] Crab proof status: {CrabStatusLine()}");
                 _crabProofView = 2;
                 _crabProofStep = 4;
                 break;
@@ -133,6 +134,7 @@ public partial class MainWorld
                 SVector3 heroWorld;
                 lock (_heroInputLock) heroWorld = _heroKinematicBody.Position;
                 GD.Print($"[MainWorld] Crab proof: crab walked {walked:F1} m with the Hero. Hero deck-local start {_crabProofHeroLocalStart}, end {end}, drift {SVector3.Distance(end, _crabProofHeroLocalStart):F3} m. Hero world {heroWorld}, on deck {_heroOnCrabDeck}. Tilt {pose.DeckTiltRadians * 180f / MathF.PI:F1} deg.");
+                GD.Print($"[MainWorld] Crab proof status: {CrabStatusLine()}");
                 _crabProofView = 3;
                 _crabProofStep = 8;
                 break;
