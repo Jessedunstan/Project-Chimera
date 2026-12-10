@@ -616,8 +616,7 @@ public partial class MainWorld : Node3D
 
     private bool _ttsAudioEnabled = true;
 
-    private readonly ManualResetEventSlim _teleportPrewarmDone = new(true);
-    private volatile bool _teleportPrewarmRequested;
+    private readonly TeleportPrewarmGate _teleportPrewarm = new();
     private volatile int _simWorkerThreadId;
     private Vector3 _teleportPrewarmTarget;
 
