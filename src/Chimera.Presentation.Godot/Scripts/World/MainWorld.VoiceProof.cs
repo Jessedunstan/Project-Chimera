@@ -41,9 +41,9 @@ public partial class MainWorld
         "#shot 1_voice_chat_log.png",
         "#go-to-colonist",
         "hello",
-        "what do you need",
         "#wait-humanizer",
         "#aim-at-colonist",
+        "{name}, what do you need", // just before the picture (the bubble shows for a short time); the name works at any distance
         "#shot 2_colonist_speech_bubble.png"
     };
 
