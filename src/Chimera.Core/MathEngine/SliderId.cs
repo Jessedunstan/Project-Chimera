@@ -221,5 +221,6 @@ public enum SliderId : ushort
     CombatBoneThicknessFraction = 649,
     CombatWoundHealTime = 650,
     CombatBloodRecoveryTime = 651,
-    CombatCardiacOutput = 652
+    CombatCardiacOutput = 652,
+    CombatJointMassCoupling = 653
 }

@@ -41,12 +41,19 @@ public readonly struct AnatomicalCombatSettings
     public float BloodRecoverySeconds { get; }
     /// <summary>Blood flow of the heart, ml/s. All open wounds together cannot bleed faster than this flow.</summary>
     public float CardiacOutputMlPerSecond { get; }
+    /// <summary>Body mass of a humanoid victim, kg.</summary>
+    public float HumanoidBodyMassKg { get; }
+    /// <summary>Fraction of the effective mass behind a joint that takes part in an impact on the part beyond the joint.</summary>
+    public float JointMassCoupling { get; }
 
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
         float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
-        float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond)
+        float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
+        float humanoidBodyMassKg, float jointMassCoupling)
     {
+        HumanoidBodyMassKg = humanoidBodyMassKg;
+        JointMassCoupling = jointMassCoupling;
         CardiacOutputMlPerSecond = cardiacOutputMlPerSecond;
         RespawnDelaySeconds = respawnDelaySeconds;
         NaturalWeaponMassFraction = naturalWeaponMassFraction;
@@ -79,7 +86,9 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatBoneThicknessFraction),
             bank.GetSliderValue(SliderId.CombatWoundHealTime),
             bank.GetSliderValue(SliderId.CombatBloodRecoveryTime),
-            bank.GetSliderValue(SliderId.CombatCardiacOutput));
+            bank.GetSliderValue(SliderId.CombatCardiacOutput),
+            bank.GetSliderValue(SliderId.CombatHumanoidBodyMass),
+            bank.GetSliderValue(SliderId.CombatJointMassCoupling));
     }
 }
 
@@ -170,6 +179,72 @@ public static class AnatomicalCombatResolver
 
     // Radius (mm) of each part, from its box size.
     private static readonly float[] PartRadiusMm = BuildPartRadii();
+
+    // Fraction of the body mass in each part: its box volume over the volume of the body. The body volume is the sum
+    // of the boxes of the parts whose centre is outside their parent box (the organs are inside the trunk: no double count).
+    private static readonly float[] PartMassFraction = BuildPartMassFractions();
+
+    private static float[] BuildPartMassFractions()
+    {
+        var fractions = new float[PawnBodyPartRegistry.TotalParts];
+        float bodyVolume = 0.0f;
+        for (int i = 0; i < fractions.Length; i++)
+        {
+            ref readonly BodyPartInfo part = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i);
+            fractions[i] = part.LocalBoxSize.X * part.LocalBoxSize.Y * part.LocalBoxSize.Z;
+            bool countsInBody = part.ParentIndex < 0;
+            if (!countsInBody)
+            {
+                ref readonly BodyPartInfo parent = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)part.ParentIndex);
+                var offset = System.Numerics.Vector3.Abs(part.LocalBoxCenter - parent.LocalBoxCenter);
+                var limit = parent.LocalBoxSize * 0.5f;
+                countsInBody = offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z;
+            }
+            if (countsInBody) bodyVolume += fractions[i];
+        }
+        for (int i = 0; i < fractions.Length; i++) fractions[i] /= bodyVolume;
+        return fractions;
+    }
+
+    /// <summary>
+    /// Effective mass (kg) of a body part in an impact: the mass of the part plus a share of the mass behind it. Each
+    /// joint on the way to the torso passes the slider fraction CombatJointMassCoupling of the mass behind it. For the
+    /// torso, the mass behind it is the rest of the body. Thus a torso hit meets much more mass than a hand hit.
+    /// </summary>
+    public static float EffectivePartMassKg(PawnBodyPartIndex part, in AnatomicalCombatSettings settings)
+    {
+        float coupling = Math.Clamp(settings.JointMassCoupling, 0.0f, 1.0f);
+        float bodyMass = settings.HumanoidBodyMassKg;
+        float torsoMass = PartMassFraction[(int)PawnBodyPartIndex.Torso] * bodyMass;
+        float behind = torsoMass + (coupling * MathF.Max(0.0f, bodyMass - torsoMass)); // effective mass at the torso
+
+        // Walk from the torso down to the part. The chain has at most a few joints (body hierarchy depth).
+        Span<int> chain = stackalloc int[PawnBodyPartRegistry.TotalParts];
+        int depth = 0;
+        for (int p = (int)part; p > 0 && depth < chain.Length; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
+        {
+            chain[depth++] = p;
+        }
+        for (int i = depth - 1; i >= 0; i--)
+        {
+            behind = (PartMassFraction[chain[i]] * bodyMass) + (coupling * behind);
+        }
+        return behind;
+    }
+
+    /// <summary>
+    /// The striker as it acts on the tissue. A struck part is not fixed in space: the impact pushes it away. The energy
+    /// that can deform the tissue in a collision of two bodies is 1/2 mu v^2, with the reduced mass
+    /// mu = m_striker m_part / (m_striker + m_part). A victim that is pinned (against a wall) cannot move: then the
+    /// full striker mass acts. The velocity, contact area and sharpness do not change.
+    /// </summary>
+    public static StrikerGeometry EffectiveStrikerOnPart(in StrikerGeometry striker, PawnBodyPartIndex part, in AnatomicalCombatSettings settings, bool victimPinned)
+    {
+        if (victimPinned) return striker;
+        float partMass = EffectivePartMassKg(part, in settings);
+        float reducedMass = striker.MassKg * partMass / MathF.Max(striker.MassKg + partMass, float.Epsilon);
+        return new StrikerGeometry(reducedMass, striker.VelocityMs, striker.ContactAreaMm2, striker.SharpnessRatio, striker.StrikerMaterial);
+    }
 
     private static float[] BuildPartRadii()
     {
@@ -286,12 +361,14 @@ public static class AnatomicalCombatResolver
         ulong strikeSeed,
         in AnatomicalCombatSettings settings,
         HumanoidCombatAnatomy anatomy,
-        ref PawnHealthSet health)
+        ref PawnHealthSet health,
+        bool victimPinned = false)
     {
         ArgumentNullException.ThrowIfNull(anatomy);
         PawnBodyPartIndex zone = SelectStrikeZone(strikeSeed, in health);
         ref DfBodyPartAnatomy tissue = ref anatomy.GetPart(zone);
-        DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref tissue, in striker);
+        StrikerGeometry onPart = EffectiveStrikerOnPart(in striker, zone, in settings, victimPinned);
+        DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref tissue, in onPart);
 
         // Part damage: the depth of the cut as a fraction of the radius of the part. A cut through the full
         // tissue wall of a thick part (torso, skull, thigh) is a smaller fraction of the part than the same cut in a hand.

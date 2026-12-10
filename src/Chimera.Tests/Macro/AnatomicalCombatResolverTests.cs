@@ -188,8 +188,11 @@ public class AnatomicalCombatResolverTests
     /// Physical basis: (1) the damage of a strike is its cut depth over the part radius, so a thick part (torso,
     /// head) takes several deep wounds; (2) all wounds together cannot bleed faster than the heart pumps (slider
     /// CombatCardiacOutput, about 6 L/min). Before the cap, one cut into muscle lost about 150 ml/s and a severed leg
-    /// 450 ml/s, more than the full flow of the heart, so four strikes always killed by blood loss. The beast stays
-    /// dangerous: its claw has tens of kJ, so a strike on the neck or the head is fatal and a limb hit severs the limb.
+    /// 450 ml/s, more than the full flow of the heart, so four strikes always killed by blood loss. (3) The struck part
+    /// is not fixed: the energy that can deform tissue in a two-body impact is 1/2 mu v^2 with the reduced mass mu of the
+    /// claw and the effective part mass (part mass plus a coupled share of the body behind it). The claw has tens of kJ,
+    /// but a free arm can take only about 0.7 kJ of it; the rest throws the body. The beast stays deadly: each strike
+    /// cuts the tissue wall and breaks bone, and the torso (most mass behind it) takes the heaviest wounds.
     /// </summary>
     [Fact]
     public void ForgottenBeast_FightDuration_OverManySeeds_IsLongerThanBefore_ButTheBeastStillKills()
@@ -202,6 +205,7 @@ public class AnatomicalCombatResolverTests
         const int ticksBetweenStrikes = 132; // the 2.2 s attack cooldown of DfBeastSimulationEngine
         var strikesToKill = new int[fights];
         var histogram = new int[maxStrikes + 1];
+        int totalStrikes = 0, severingStrikes = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0;
 
         for (int fight = 0; fight < fights; fight++)
         {
@@ -210,7 +214,15 @@ public class AnatomicalCombatResolverTests
             int strikes = 0;
             while (!health.IsDead && strikes < maxStrikes)
             {
-                AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in Settings, anatomy, ref health);
+                var report = AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in Settings, anatomy, ref health);
+                totalStrikes++;
+                if (report.Severed) severingStrikes++;
+                if (strikes == 0 && report.Part is PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.RightArm or PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.RightLeg
+                    or PawnBodyPartIndex.LeftHand or PawnBodyPartIndex.RightHand or PawnBodyPartIndex.LeftFoot or PawnBodyPartIndex.RightFoot)
+                {
+                    firstStrikesOnALimb++;
+                    if (report.Severed) firstStrikeLimbSevers++;
+                }
                 strikes++;
                 for (int t = 0; t < ticksBetweenStrikes && !health.IsDead; t++)
                 {
@@ -231,14 +243,44 @@ public class AnatomicalCombatResolverTests
         _output.WriteLine($"Beast {beast.MassKg:F0} kg, weapon {striker.MassKg:F0} kg at {striker.VelocityMs:F1} m/s ({0.5f * striker.MassKg * striker.VelocityMs * striker.VelocityMs / 1000f:F0} kJ), {striker.ContactAreaMm2:F0} mm2, sharpness {striker.SharpnessRatio:F2}");
         _output.WriteLine($"Strikes to kill a fresh Hero over {fights} fights: mean {mean:F1}, p10 {p10}, median {median}, p90 {p90}, max {max}");
         _output.WriteLine($"Histogram (strikes:fights): {text}");
+        _output.WriteLine($"Severing strikes {severingStrikes} of {totalStrikes} ({severingStrikes / (double)totalStrikes:P1}); first strikes on a limb {firstStrikesOnALimb}, of which severed {firstStrikeLimbSevers}; first-strike deaths {histogram[1]} of {fights}");
 
-        // Before the tissue model (all parts with the limb wall, damage = layer count fraction, no heart flow cap),
-        // the same measurement gave: mean 2.1, median 2, p90 4, max 5, and 159 of 400 fights ended at the first strike.
+        // History of this measurement: before the tissue model, mean 2.1, median 2, p90 4, max 5, and 159 of 400 fights
+        // ended at the first strike. With the tissue wall and the heart flow cap but the full beast energy (about 50 kJ):
+        // mean 5.0, median 4, p90 9, 59 first-strike deaths, and each limb hit severed the limb.
+        // Now (reduced-mass energy): the claw meets the effective mass of the part, not a fixed target. A free arm
+        // takes about 0.7 kJ, the torso about 1.9 kJ. That cuts the tissue wall and breaks the bone, but it is less than
+        // the energy to cut through the bone (about 1.4 kJ more for an arm), so a free limb is not severed.
         Assert.True(max < maxStrikes, "The beast must kill the Hero in each fight.");
-        Assert.InRange(mean, 4.0, 10.0);  // the fight lasts longer than before
-        Assert.InRange(median, 3, 8);
-        Assert.InRange(p90, 6, 20);       // a beast stays dangerous: no fight lasts very long
-        Assert.True(histogram[1] <= fights / 5, $"{histogram[1]} of {fights} fights end at the first strike (a hit on the neck or the head).");
+        Assert.InRange(mean, 8.0, 20.0);  // longer than before, but each strike is a deep wound
+        Assert.InRange(p90, 12, 25);      // a beast stays deadly: about 25 strikes (one minute of fight) at most
+        Assert.True(histogram[1] <= fights / 20, $"{histogram[1]} of {fights} fights end at the first strike.");
+        Assert.True(firstStrikesOnALimb > 0 && firstStrikeLimbSevers < firstStrikesOnALimb, "A first strike on a free limb must not always sever it.");
+    }
+
+    [Fact]
+    public void ReducedMass_TorsoMeetsMoreMassThanAHand_AndAPinnedVictimTakesTheFullStrike()
+    {
+        float hand = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftHand, in Settings);
+        float arm = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings);
+        float torso = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings);
+        _output.WriteLine($"effective mass: hand {hand:F1} kg, arm {arm:F1} kg, torso {torso:F1} kg (body {Settings.HumanoidBodyMassKg:F0} kg)");
+        Assert.True(hand < arm && arm < torso && torso <= Settings.HumanoidBodyMassKg);
+
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        StrikerGeometry onTorso = AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, victimPinned: false);
+        Assert.Equal(claw.MassKg * torso / (claw.MassKg + torso), onTorso.MassKg, 2);
+        Assert.Equal(claw.MassKg, AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, victimPinned: true).MassKg);
+
+        // A victim pinned against a wall gets the full energy: then the claw severs limbs.
+        int pinnedSevers = 0;
+        for (ulong seed = 0; seed < 200; seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            if (AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, new HumanoidCombatAnatomy(), ref health, victimPinned: true).Severed) pinnedSevers++;
+        }
+        Assert.True(pinnedSevers > 0, "A pinned victim must lose limbs.");
     }
 
     [Fact]
@@ -261,13 +303,13 @@ public class AnatomicalCombatResolverTests
             thrallDamage += thrallReport.DamageApplied;
             if (thrallReport.Severed) thrallSevered++;
             var b = PawnHealthSet.CreateFresh();
-            if (AnatomicalCombatResolver.ResolveStrike(in beastStriker, seed, in Settings, new HumanoidCombatAnatomy(), ref b).Severed) beastSevered++;
+            if (AnatomicalCombatResolver.ResolveStrike(in beastStriker, seed, in Settings, new HumanoidCombatAnatomy(), ref b, victimPinned: true).Severed) beastSevered++;
         }
         _output.WriteLine($"thrall {thrall.Kind} {thrall.MassKg:F1} kg ({0.5f * striker.MassKg * striker.VelocityMs * striker.VelocityMs:F0} J): damage {thrallDamage:F0}, severed {thrallSevered} | beast: severed {beastSevered} (300 strikes)");
         Assert.True(thrallDamage > 0.0f, "A thrall strike must wound.");
         // A thrall of 2.5 kg has about 100 J: it cuts the tissue wall, but it cannot cut through a bone (about 1.4 kJ).
         Assert.Equal(0, thrallSevered);
-        Assert.True(beastSevered > 0, "A Forgotten Beast severs limbs.");
+        Assert.True(beastSevered > 0, "A Forgotten Beast severs the limbs of a pinned victim.");
     }
 
     [Fact]
@@ -316,7 +358,7 @@ public class AnatomicalCombatResolverTests
         {
             health = PawnHealthSet.CreateFresh();
             anatomy = new HumanoidCombatAnatomy();
-            report = AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
+            report = AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health, victimPinned: true); // a free limb is not severed
             if (report.Severed && report.Part is PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.RightArm or PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.RightLeg) break;
         }
         Assert.True(report.Severed, "The beast must sever a limb in 2000 strikes.");
