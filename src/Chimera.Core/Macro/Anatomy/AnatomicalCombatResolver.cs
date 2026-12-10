@@ -295,22 +295,37 @@ public static class AnatomicalCombatResolver
     /// <summary>
     /// Effective mass (kg) of a body part in an impact: the mass of the part plus a share of the mass behind it. Each
     /// joint on the way to the torso passes the slider fraction CombatJointMassCoupling of the mass behind it. For the
-    /// torso, the mass behind it is the rest of the body. Thus a torso hit meets much more mass than a hand hit.
+    /// torso, the mass behind it is the rest of the attached body: the parts that are still on the body (health above
+    /// 0), without the parts of the struck chain (they are counted once, on the way down). Thus a torso hit meets much
+    /// more mass than a hand hit, and with a coupling of 1 the effective mass is the attached body mass, never more.
     /// </summary>
-    public static float EffectivePartMassKg(PawnBodyPartIndex part, in AnatomicalCombatSettings settings)
+    public static float EffectivePartMassKg(PawnBodyPartIndex part, in AnatomicalCombatSettings settings, in PawnHealthSet health)
     {
         float coupling = Math.Clamp(settings.JointMassCoupling, 0.0f, 1.0f);
         float bodyMass = settings.HumanoidBodyMassKg;
-        float torsoMass = PartMassFraction[(int)PawnBodyPartIndex.Torso] * bodyMass;
-        float behind = torsoMass + (coupling * MathF.Max(0.0f, bodyMass - torsoMass)); // effective mass at the torso
 
-        // Walk from the torso down to the part. The chain has at most a few joints (body hierarchy depth).
+        // The chain of outside parts from the struck part up to the torso (not the torso). It has at most a few joints.
+        // An inner part (inside the box of its parent) is part of its parent's mass, so it is not a link of the chain.
         Span<int> chain = stackalloc int[PawnBodyPartRegistry.TotalParts];
         int depth = 0;
+        float chainMass = 0.0f;
         for (int p = (int)part; p > 0 && depth < chain.Length; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
         {
+            if (!IsOutsidePart(p)) continue;
             chain[depth++] = p;
+            chainMass += PartMassFraction[p] * bodyMass;
         }
+
+        // The outside parts hold all the body mass (their shares sum to 1); a lost part (health 0) is not on the body.
+        float attachedMass = 0.0f;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            if (IsOutsidePart(i) && health.GetPartEfficiency((PawnBodyPartIndex)i) > 0.0f) attachedMass += PartMassFraction[i] * bodyMass;
+        }
+
+        float torsoMass = PartMassFraction[(int)PawnBodyPartIndex.Torso] * bodyMass;
+        float rest = MathF.Max(0.0f, attachedMass - torsoMass - chainMass);
+        float behind = torsoMass + (coupling * rest); // effective mass at the torso
         for (int i = depth - 1; i >= 0; i--)
         {
             behind = (PartMassFraction[chain[i]] * bodyMass) + (coupling * behind);
@@ -324,10 +339,10 @@ public static class AnatomicalCombatResolver
     /// mu = m_striker m_part / (m_striker + m_part). A victim that is pinned (against a wall) cannot move: then the
     /// full striker mass acts. The velocity, contact area and sharpness do not change.
     /// </summary>
-    public static StrikerGeometry EffectiveStrikerOnPart(in StrikerGeometry striker, PawnBodyPartIndex part, in AnatomicalCombatSettings settings, bool victimPinned)
+    public static StrikerGeometry EffectiveStrikerOnPart(in StrikerGeometry striker, PawnBodyPartIndex part, in AnatomicalCombatSettings settings, in PawnHealthSet health, bool victimPinned)
     {
         if (victimPinned) return striker;
-        float partMass = EffectivePartMassKg(part, in settings);
+        float partMass = EffectivePartMassKg(part, in settings, in health);
         float reducedMass = striker.MassKg * partMass / MathF.Max(striker.MassKg + partMass, float.Epsilon);
         return new StrikerGeometry(reducedMass, striker.VelocityMs, striker.ContactAreaMm2, striker.SharpnessRatio, striker.StrikerMaterial);
     }
@@ -475,7 +490,7 @@ public static class AnatomicalCombatResolver
         PawnBodyPartIndex zone = SelectStrikeZone(strikeSeed, in health);
         ref DfBodyPartAnatomy tissue = ref anatomy.GetPart(zone);
         StrikerGeometry spread = StrikerWithSpread(in striker, strikeSeed, in settings);
-        StrikerGeometry onPart = EffectiveStrikerOnPart(in spread, zone, in settings, victimPinned);
+        StrikerGeometry onPart = EffectiveStrikerOnPart(in spread, zone, in settings, in health, victimPinned);
         anatomy.TicksSinceLastStrike = 0; // the victim is in the fight: its heart output rises
         DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref tissue, in onPart);
 

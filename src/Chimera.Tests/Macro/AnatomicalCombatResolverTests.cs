@@ -270,7 +270,7 @@ public class AnatomicalCombatResolverTests
         {
             var settings = SettingsWithCoupling(coupling);
             BeastFightStats r = RunDefaultBeastFights(in settings);
-            Print($"coupling {coupling:F2} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings):F1} kg)", in r);
+            Print($"coupling {coupling:F2} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings, PawnHealthSet.CreateFresh()):F1} kg)", in r);
             Assert.True(r.LimbSeverShare >= lastSeverShare, "More coupled mass must not sever less.");
             Assert.True(r.Mean <= lastMean + 0.5, "More coupled mass must not make the fight much longer.");
             lastSeverShare = r.LimbSeverShare;
@@ -425,21 +425,21 @@ public class AnatomicalCombatResolverTests
         _output.WriteLine($"Histogram (strikes:fights): {text}");
 
         // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg;
-        // part masses from human segment data; organs in the torso and the head).
+        // part masses from human segment data; organs in the torso and the head; effective mass from the attached
+        // outside parts only, each counted once; heart bleed from the cut depth; no bleed from lost child parts).
         // JointMassCoupling_Sweep (exertion factor 3, 300 ml/s in the fight):
-        //   coupling 0.50: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 113
-        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 119
-        //   coupling 0.70: mean 7.7, p90 8, limb strikes that sever 2.1%,  first-strike deaths 0, organ hits 127
-        //   coupling 0.80: mean 7.6, p90 8, limb strikes that sever 9.5%,  first-strike deaths 1, organ hits 146
-        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 15.6%, first-strike deaths 1, organ hits 152  <- default
-        //   coupling 0.90: mean 7.3, p90 8, limb strikes that sever 23.4%, first-strike deaths 2, organ hits 158
-        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 37.1%, first-strike deaths 2, organ hits 181
-        // ExertionFactor_Sweep (coupling 0.85): factor 1: mean 13.2, p90 19; 2: mean 9.3, p90 10; 3: mean 7.5, p90 8;
-        //   4: mean 6.4, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
-        // The ranges below did not move with the segment masses and the organs: all measured values stay inside them.
+        //   coupling 0.50 (arm 28.5 kg): mean 7.8, p90 8, limb strikes that sever 0.1%,  first-strike deaths 0, organ hits 112
+        //   coupling 0.60 (arm 35.5 kg): mean 7.7, p90 8, limb strikes that sever 1.0%,  first-strike deaths 0, organ hits 117
+        //   coupling 0.70 (arm 43.2 kg): mean 7.7, p90 8, limb strikes that sever 4.0%,  first-strike deaths 0, organ hits 123
+        //   coupling 0.80 (arm 51.5 kg): mean 7.6, p90 8, limb strikes that sever 11.6%, first-strike deaths 1, organ hits 141
+        //   coupling 0.85 (arm 55.9 kg): mean 7.5, p90 8, limb strikes that sever 15.9%, first-strike deaths 1, organ hits 144  <- default
+        //   coupling 0.90 (arm 60.4 kg): mean 7.4, p90 8, limb strikes that sever 18.4%, first-strike deaths 2, organ hits 152
+        //   coupling 1.00 (arm 70.0 kg): mean 7.3, p90 8, limb strikes that sever 25.9%, first-strike deaths 2, organ hits 167
+        // ExertionFactor_Sweep (coupling 0.85): factor 1: mean 13.3, p90 19; 2: mean 9.3, p90 10; 3: mean 7.5, p90 8;
+        //   4: mean 6.3, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        // Before the attached-mass fix (the chain counted twice, lost parts still counted) the default gave 15.6%, and
+        // coupling 1.0 gave an arm 73 kg of effective mass (more than the 70 kg body) and 37.1% severing strikes.
         // Organ hits do not shorten the fight much, because the heart output cap already limits the total blood loss.
-        // Before the spread, severing was a step (0% up to coupling 0.8, 100% at 1.0); with the resting heart output
-        // the mean stayed near 14 strikes, because a Hero who bleeds at the cap needs about 42 s to die.
         // History: before the tissue model, mean 2.1 and 159 first-strike deaths; with the full beast energy, mean 5.0
         // and each limb hit severed.
         Assert.True(r.Max < BeastFightMaxStrikes, "The beast must kill the Hero in each fight.");
@@ -451,19 +451,48 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void EffectiveMass_IsNeverMoreThanTheAttachedBodyMass_AndFallsWhenPartsAreLost()
+    {
+        // Law X: the mass that a strike meets is the mass that is on the body. With full coupling (1.0) a strike on any
+        // part meets exactly the attached body mass, never more; a lower coupling meets less.
+        var full = SettingsWithCoupling(1.0f);
+        var fresh = PawnHealthSet.CreateFresh();
+        float body = full.HumanoidBodyMassKg;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            var part = (PawnBodyPartIndex)i;
+            if (!AnatomicalCombatResolver.IsExternalPart(part)) continue;
+            Assert.InRange(AnatomicalCombatResolver.EffectivePartMassKg(part, in full, in fresh), 0.0f, body + 0.001f);
+            Assert.True(AnatomicalCombatResolver.EffectivePartMassKg(part, in Settings, in fresh) <= body);
+        }
+        Assert.Equal(body, AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in full, in fresh), 2);
+
+        // Without both legs, every strike meets less mass: the legs are not on the body any more.
+        var noLegs = PawnHealthSet.CreateFresh();
+        noLegs.AmputatePart(PawnBodyPartIndex.LeftLeg);
+        noLegs.AmputatePart(PawnBodyPartIndex.RightLeg);
+        // The leg box holds the foot (Dempster thigh + leg + foot = 16.1% of the body for each leg).
+        float legs = AnatomicalCombatResolver.PartMassKg(PawnBodyPartIndex.LeftLeg, in full) + AnatomicalCombatResolver.PartMassKg(PawnBodyPartIndex.RightLeg, in full);
+        Assert.Equal(body - legs, AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in full, in noLegs), 2);
+        Assert.True(AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings, in noLegs) < AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings, in fresh));
+        Assert.True(AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings, in noLegs) < AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings, in fresh));
+    }
+
+    [Fact]
     public void ReducedMass_TorsoMeetsMoreMassThanAHand_AndAPinnedVictimTakesTheFullStrike()
     {
-        float hand = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftHand, in Settings);
-        float arm = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings);
-        float torso = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings);
+        var fresh = PawnHealthSet.CreateFresh();
+        float hand = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftHand, in Settings, in fresh);
+        float arm = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings, in fresh);
+        float torso = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings, in fresh);
         _output.WriteLine($"effective mass: hand {hand:F1} kg, arm {arm:F1} kg, torso {torso:F1} kg (body {Settings.HumanoidBodyMassKg:F0} kg)");
         Assert.True(hand < arm && arm < torso && torso <= Settings.HumanoidBodyMassKg);
 
         DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
         StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
-        StrikerGeometry onTorso = AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, victimPinned: false);
+        StrikerGeometry onTorso = AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, in fresh, victimPinned: false);
         Assert.Equal(claw.MassKg * torso / (claw.MassKg + torso), onTorso.MassKg, 2);
-        Assert.Equal(claw.MassKg, AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, victimPinned: true).MassKg);
+        Assert.Equal(claw.MassKg, AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, in fresh, victimPinned: true).MassKg);
 
         // A victim pinned against a wall gets the full energy: then the claw severs limbs.
         int pinnedSevers = 0;
