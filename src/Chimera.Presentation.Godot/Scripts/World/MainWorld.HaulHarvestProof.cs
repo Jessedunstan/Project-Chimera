@@ -80,13 +80,17 @@ public partial class MainWorld
     /// <summary>Simulation worker: a free ground cell (air, air above, solid below, air on the 4 sides) on one side of the colonist.</summary>
     private bool TryFindHaulProofCell(int fx, int fy, int fz, int side, out (int X, int Y, int Z) cell)
     {
+        // Square rings on one side of the colonist (side: +X or -X, so the two proof cells differ). On a slope the free
+        // ground is up to one cell higher or lower for each cell of distance, so the height range grows with the ring.
         for (int r = 2; r <= HaulProofSearchRadius; r++)
         {
+            for (int dx = 1; dx <= r; dx++)
             for (int dz = -r; dz <= r; dz++)
             {
-                int x = fx + side * r;
+                if (dx != r && Math.Abs(dz) != r) continue; // ring cells only
+                int x = fx + side * dx;
                 int z = fz + dz;
-                for (int y = fy - 1; y <= fy + 1; y++)
+                for (int y = fy - r; y <= fy + r; y++)
                 {
                     bool free = _voxelWorld.GetVoxel(x, y, z).IsAir && _voxelWorld.GetVoxel(x, y + 1, z).IsAir &&
                                 _voxelWorld.GetVoxel(x, y - 1, z).IsSolid &&
