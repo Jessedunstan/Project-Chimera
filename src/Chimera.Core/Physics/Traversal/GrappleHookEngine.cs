@@ -434,15 +434,19 @@ public static class GrappleHookEngine
             state.Rope.CurrentTensionMagnitude = 0f;
         }
 
-        // Reel in or pay out. Reel speed is limited by the arm power against the tension and by the hand speed.
+        // Reel in or pay out. The hands move the rope at most at the hand speed.
+        float minRest = (state.HasWrap ? state.WrapSegmentM : 0f) + body.HalfExtents.Y;
         if (state.Command == RopeCommand.ReelIn)
         {
-            float speed = MathF.Min(settings.MaxHandSpeedMs, settings.ArmPowerW / MathF.Max(tension, 1e-3f));
-            state.Rope.RestDistanceMeters = MathF.Max(body.HalfExtents.Y, length - speed * TickSeconds);
+            float step = MathF.Min(settings.MaxHandSpeedMs * TickSeconds, state.Rope.RestDistanceMeters - minRest);
+            if (state.RopeTaut && step > 0f)
+                ReelTautRope(ref state, ref body, world, bodyMassKg, in settings, pivot, length, input.Gravity, step);
+            else if (step > 0f)
+                state.Rope.RestDistanceMeters -= step; // slack rope: no load on the arms
         }
         else if (state.Command == RopeCommand.PayOut)
         {
-            state.Rope.RestDistanceMeters = MathF.Min(settings.MaxRopeLengthM, length + settings.MaxHandSpeedMs * TickSeconds);
+            state.Rope.RestDistanceMeters = MathF.Min(settings.MaxRopeLengthM, state.Rope.RestDistanceMeters + settings.MaxHandSpeedMs * TickSeconds);
         }
 
         if (!body.IsGrounded)
@@ -454,6 +458,36 @@ public static class GrappleHookEngine
         }
 
         return evt;
+    }
+
+    /// <summary>
+    /// Reels in a taut rope by up to <paramref name="step"/>. The arms do the work: the body moves up the rope,
+    /// and the tangential speed grows by L_old / L_new (angular momentum about the pivot stays the same).
+    /// The energy added in one tick (kinetic + lift) is at most arm power x tick; a smaller step is used if needed.
+    /// </summary>
+    private static void ReelTautRope(ref GrappleHookState state, ref KinematicBodyState body, IVoxelVolume world, float massKg, in GrappleSettings settings, Vector3 pivot, float swingLength, float gravity, float step)
+    {
+        Vector3 center = BodyRopePoint(in body);
+        Vector3 d = center - pivot;
+        float dist = d.Length();
+        if (dist < 1e-4f || swingLength - step <= 1e-3f) return;
+        Vector3 u = d / dist;
+        float vr = Vector3.Dot(body.Velocity, u);
+        Vector3 vt = body.Velocity - vr * u;
+        float vt2 = vt.LengthSquared();
+
+        float EnergyFor(float s)
+        {
+            float ratio = swingLength / (swingLength - s);
+            return 0.5f * massKg * vt2 * (ratio * ratio - 1f) + massKg * gravity * s * -u.Y;
+        }
+
+        float budget = settings.ArmPowerW * TickSeconds;
+        float energy = EnergyFor(step);
+        if (energy > budget) step *= budget / energy; // the energy grows faster than the step, so this stays in budget
+        if (!TryCorrect(world, ref body, -u * step)) return;
+        body.Velocity = vr * u + vt * (swingLength / (swingLength - step));
+        state.Rope.RestDistanceMeters -= step;
     }
 
     private static bool TryCorrect(IVoxelVolume world, ref KinematicBodyState body, Vector3 correction)

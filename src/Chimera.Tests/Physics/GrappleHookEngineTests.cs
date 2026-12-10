@@ -348,6 +348,31 @@ public class GrappleHookEngineTests
     }
 
     [Fact]
+    public void ReelInDuringASwing_AddsSpeed_AndAtMostArmPowerTimesTime()
+    {
+        var anchor = new Vector3(0.5f, 200f, 0.5f);
+        float Energy(in KinematicBodyState b) => 0.5f * HeroMassKg * b.Velocity.LengthSquared() + HeroMassKg * 9.81f * GrappleHookEngine.BodyRopePoint(in b).Y;
+
+        (float Speed, float EnergyGain) Swing(bool reel)
+        {
+            var state = AnchoredAt(anchor, 10f, 1e9f, -Vector3.UnitY);
+            state.RopeTaut = true; // already in the swing
+            state.Command = reel ? RopeCommand.ReelIn : RopeCommand.Hold;
+            var body = BodyWithCenterAt(anchor - new Vector3(0f, 10f, 0f));
+            body.Velocity = new Vector3(5f, 0f, 0f);
+            float e0 = Energy(in body);
+            for (int i = 0; i < 60; i++) GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, Gravity());
+            return (body.Velocity.Length(), Energy(in body) - e0);
+        }
+
+        var held = Swing(false);
+        var reeled = Swing(true);
+        Assert.True(reeled.Speed > held.Speed, $"reel {reeled.Speed} m/s, hold {held.Speed} m/s");
+        Assert.True(reeled.EnergyGain > 0.5f * Settings.ArmPowerW, $"energy gain {reeled.EnergyGain} J");
+        Assert.True(reeled.EnergyGain <= Settings.ArmPowerW * 1f + 5f, $"energy gain {reeled.EnergyGain} J > {Settings.ArmPowerW} J");
+    }
+
+    [Fact]
     public void HookFlight_AndRopeStep_DoNotAllocate()
     {
         var world = new TraversalTestVolume((x, y, z) => x == 40 ? Voxel.CreateSolid(MaterialId.WoodOak) : Voxel.Air);
