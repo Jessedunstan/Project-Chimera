@@ -1,0 +1,117 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Ecology.Shelter;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Navigation;
+using Chimera.Core.Voxels;
+using Xunit;
+
+namespace Chimera.Tests.Ecology;
+
+public sealed class NaturalDenFinderTests
+{
+    private static readonly NaturalDenSettings Settings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
+
+    private static void Solid(VoxelWorld world, int x, int y, int z) => world.SetVoxel(x, y, z, new Voxel(MaterialId.RockGranite));
+
+    /// <summary>
+    /// A granite floor at y = 0. A sealed rock pocket at x = 4 (closest, no path), an open alcove den at x = 8,
+    /// and a second open alcove den at x = 14.
+    /// </summary>
+    private static VoxelWorld CaveWorld()
+    {
+        var world = new VoxelWorld();
+        for (int x = -6; x <= 20; x++)
+        {
+            for (int z = -6; z <= 6; z++) Solid(world, x, 0, z);
+        }
+
+        // Sealed pocket: walls y = 1..3 around (4, z = 0) and a 3 x 3 lid at y = 4
+        for (int x = 3; x <= 5; x++)
+        {
+            for (int z = -1; z <= 1; z++)
+            {
+                Solid(world, x, 4, z);
+                if (x == 4 && z == 0) continue;
+                for (int y = 1; y <= 3; y++) Solid(world, x, y, z);
+            }
+        }
+
+        AddAlcove(world, 8);
+        AddAlcove(world, 14);
+        return world;
+    }
+
+    /// <summary>An alcove open to -Z and +Z: rock walls at x - 1 and x + 1 (y = 1..2) and a rock roof at y = 3.</summary>
+    private static void AddAlcove(VoxelWorld world, int x)
+    {
+        for (int y = 1; y <= 2; y++)
+        {
+            Solid(world, x - 1, y, 0);
+            Solid(world, x + 1, y, 0);
+        }
+        for (int dx = -1; dx <= 1; dx++) Solid(world, x + dx, 3, 0);
+    }
+
+    [Fact]
+    public void FindsTheNearestReachableCaveCell_AndSkipsTheSealedPocket()
+    {
+        var world = CaveWorld();
+        Assert.True(NaturalDenFinder.IsDenCell(world, 4, 0, 0, in Settings), "The sealed pocket is a den cell by its shape.");
+
+        var finder = new NaturalDenFinder();
+        Assert.True(finder.TryFindDen(world, new VoxelPathfinder(), new Vector3(0.5f, 1.0f, 0.5f), in Settings, out Vector3 den));
+
+        // The sealed pocket at x = 4 is nearer but has no path; the alcove at x = 8 is nearer than the one at x = 14
+        Assert.Equal(new Vector3(8.5f, 1.0f, 0.5f), den);
+    }
+
+    [Fact]
+    public void RejectsOpenSkyCells_AndBuiltRoofs()
+    {
+        var world = CaveWorld();
+        Assert.False(NaturalDenFinder.IsDenCell(world, 0, 0, 0, in Settings), "Open sky is not a den.");
+
+        // A built roof (architectural) over a cell between two rock walls is not a natural den
+        for (int y = 1; y <= 2; y++)
+        {
+            Solid(world, -4, y, 4);
+            Solid(world, -2, y, 4);
+        }
+        world.SetVoxel(-3, 3, 4, Voxel.CreateArchitectural(MaterialId.WoodOak));
+        Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings));
+    }
+
+    [Fact]
+    public void ReturnsFalse_WhenNoDenCanBeReached()
+    {
+        var world = new VoxelWorld();
+        for (int x = -6; x <= 6; x++)
+        {
+            for (int z = -6; z <= 6; z++) Solid(world, x, 0, z);
+        }
+
+        var finder = new NaturalDenFinder();
+        Assert.False(finder.TryFindDen(world, new VoxelPathfinder(), new Vector3(0.5f, 1.0f, 0.5f), in Settings, out _));
+    }
+
+    [Fact]
+    public void TryFindDen_DoesNotAllocate_AfterTheFirstSearch()
+    {
+        var world = CaveWorld();
+        var finder = new NaturalDenFinder();
+        var pathfinder = new VoxelPathfinder();
+        var settings = new NaturalDenSettings(searchRadius: 10, maxRoofHeight: 6, minEnclosedSides: 2);
+        var start = new Vector3(0.5f, 1.0f, 0.5f);
+        finder.TryFindDen(world, pathfinder, start, in settings, out _);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        bool found = finder.TryFindDen(world, pathfinder, start, in settings, out Vector3 den);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(found);
+        Assert.Equal(new Vector3(8.5f, 1.0f, 0.5f), den);
+        Assert.Equal(0L, allocated);
+    }
+}

@@ -64,6 +64,23 @@ public sealed class CavernDenTripTests
     }
 
     [Fact]
+    public void DenTrip_WithNoDen_DoesNotControlTheCreature_UntilADenIsAssigned()
+    {
+        var home = new Vector3(0.5f, 1.0f, 0.5f);
+        var trip = new CavernDenTrip(home);
+        var tremor = CycleAtPhase(RainHazardPhase.PrecycleTremor);
+
+        Assert.False(trip.HasDen);
+        Assert.False(trip.Step(1, tremor, home, in Settings));
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+
+        trip.AssignDen(new Vector3(-6.5f, 1.0f, 0.5f));
+        Assert.True(trip.Step(2, tremor, home, in Settings));
+        Assert.Equal(DenTripPhase.ToDen, trip.Phase);
+        Assert.True(trip.DesiredVelocity.X < 0.0f, "The creature must move toward the assigned den (-X).");
+    }
+
+    [Fact]
     public void DenTrip_MovesABodyOverRealVoxels_ToTheDenAndStaysThere()
     {
         var world = new VoxelWorld();

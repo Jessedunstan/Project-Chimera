@@ -70,10 +70,28 @@ public sealed class CavernDenTrip
     {
         HomePosition = homePosition;
         DenPosition = denPosition;
+        HasDen = true;
+    }
+
+    /// <summary>A trip with no den yet: give the den with <see cref="AssignDen"/> when the hazard starts.</summary>
+    public CavernDenTrip(Vector3 homePosition)
+    {
+        HomePosition = homePosition;
+    }
+
+    /// <summary>True when the trip has a den. A trip with no den does not control the creature.</summary>
+    public bool HasDen { get; private set; }
+
+    /// <summary>Sets the den of the trip (for example the result of a den search at the start of a hazard).</summary>
+    public void AssignDen(Vector3 denPosition)
+    {
+        DenPosition = denPosition;
+        HasDen = true;
+        _steering.CancelPath();
     }
 
     public Vector3 HomePosition { get; }
-    public Vector3 DenPosition { get; }
+    public Vector3 DenPosition { get; private set; }
     public DenTripPhase Phase { get; private set; } = DenTripPhase.Roaming;
     public RealizedBehaviorState Behavior => _behavior;
 
@@ -144,7 +162,7 @@ public sealed class CavernDenTrip
         IVoxelVolume? volume = null,
         VoxelPathfinder? pathfinder = null)
     {
-        bool dangerous = IsHazardDangerous(cycle);
+        bool dangerous = IsHazardDangerous(cycle) && HasDen;
         DenTripPhase previous = Phase;
 
         if (dangerous && (Phase == DenTripPhase.Roaming || Phase == DenTripPhase.ReturningHome))

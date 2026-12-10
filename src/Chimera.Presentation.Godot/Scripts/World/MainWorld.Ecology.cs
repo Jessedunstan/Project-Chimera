@@ -3,6 +3,8 @@ using System.Threading;
 using Godot;
 using Chimera.Core.Ecology.Appearance;
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.Shelter;
+using Chimera.Core.Navigation;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
@@ -35,14 +37,16 @@ public partial class MainWorld
     private readonly CavernDenTrip?[] _lizardDenTrips = new CavernDenTrip?[3];
     private readonly DenTripPhase[] _lizardDenTripLastPhase = new DenTripPhase[3];
     private readonly ConcurrentQueue<string> _ecologyLogQueue = new();
+    private readonly NaturalDenFinder _naturalDenFinder = new();
+    private readonly NaturalDenSettings _naturalDenSettings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
+    private readonly bool[] _lizardDenSearched = new bool[3];
     private volatile bool _whiteLizardConcealed;
     private int _pendingHazardRequest;
     private RainHazardPhase _ecologyLastHazardPhase = RainHazardPhase.Clear;
 
-    /// <summary>Gives each lizard its den: the nearest open den of the shelter evacuation (real den data), and its home (the spawn).</summary>
+    /// <summary>Gives each lizard a den trip from its home (the spawn). The den is searched when a hazard starts.</summary>
     private void InitializeCavernEcologyDens()
     {
-        if (_evacuationController == null) return;
         CreateLizardDenTrip(LizardDenTripRed, _redLizardBody.Position);
         CreateLizardDenTrip(LizardDenTripWhite, _whiteLizardBody.Position);
         CreateLizardDenTrip(LizardDenTripCyan, _cyanLizardBody.Position);
@@ -50,9 +54,36 @@ public partial class MainWorld
 
     private void CreateLizardDenTrip(int trip, SVector3 home)
     {
-        if (!_evacuationController.TryGetNearestOpenDen(home, out var den)) return;
-        _lizardDenTrips[trip] = new CavernDenTrip(home, den.Position);
-        GD.Print($"[MainWorld] Cavern ecology: {LizardDenTripNames[trip]} Lizard home {home}, den {den.DenId} at {den.Position}.");
+        _lizardDenTrips[trip] = new CavernDenTrip(home);
+        GD.Print($"[MainWorld] Cavern ecology: {LizardDenTripNames[trip]} Lizard home {home}.");
+    }
+
+    /// <summary>
+    /// Worker thread, once when a hazard starts: the den of the lizard is the nearest natural rock den that it can reach
+    /// by a voxel path. If there is none, it is the shelter den, but only when a voxel path goes to it.
+    /// </summary>
+    private void AssignLizardDen(int trip, CavernDenTrip denTrip, SVector3 position)
+    {
+        _lizardDenSearched[trip] = true;
+        if (_voxelWorld == null || _pathfinder == null) return;
+        if (_naturalDenFinder.TryFindDen(_voxelWorld, _pathfinder, position, in _naturalDenSettings, out SVector3 den))
+        {
+            denTrip.AssignDen(den);
+            _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: natural rock den at ({den.X:F1}, {den.Y:F1}, {den.Z:F1}), {SVector3.Distance(position, den):F1} m from ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), floor {_voxelWorld.GetVoxel((int)MathF.Floor(den.X), (int)MathF.Floor(den.Y) - 1, (int)MathF.Floor(den.Z)).Material}");
+            return;
+        }
+        if (_evacuationController != null && _evacuationController.TryGetNearestOpenDen(position, out var shelterDen))
+        {
+            var from = ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, position);
+            var to = ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, shelterDen.Position);
+            if (_pathfinder.FindPath(_voxelWorld, from, to).Success)
+            {
+                denTrip.AssignDen(shelterDen.Position);
+                _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no natural den in {_naturalDenSettings.SearchRadius} blocks; shelter den {shelterDen.DenId} at {shelterDen.Position} (voxel path found)");
+                return;
+            }
+        }
+        _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no den that it can reach in {_naturalDenSettings.SearchRadius} blocks; it stays where it is");
     }
 
     /// <summary>
@@ -65,6 +96,9 @@ public partial class MainWorld
         if (denTrip == null || _hazardCycle == null || _creatureAgents.Length <= agentIndex || !_creatureAgents[agentIndex].IsAlive) return false;
 
         LogHazardPhaseChange();
+        bool dangerous = CavernDenTrip.IsHazardDangerous(_hazardCycle);
+        if (!dangerous) _lizardDenSearched[trip] = false;
+        else if (!_lizardDenSearched[trip] && denTrip.Phase != DenTripPhase.AtDen) AssignLizardDen(trip, denTrip, body.Position);
         bool owns = denTrip.Step(microTick, _hazardCycle, body.Position, in _lizardDenSettings, _voxelWorld, _pathfinder);
         if (denTrip.Phase != _lizardDenTripLastPhase[trip])
         {
@@ -200,7 +234,7 @@ public partial class MainWorld
     private string DescribeLizardDenTrip(int trip, SVector3 position)
     {
         var denTrip = _lizardDenTrips[trip];
-        if (denTrip == null) return $"{LizardDenTripNames[trip]}: no den";
+        if (denTrip == null || !denTrip.HasDen) return $"{LizardDenTripNames[trip]}: {denTrip?.Phase.ToString() ?? "no trip"}, no den yet";
         float toDen = SVector3.Distance(position, denTrip.DenPosition);
         return $"{LizardDenTripNames[trip]}: {denTrip.Phase} ({denTrip.Behavior}), {toDen:F1} m to den";
     }
@@ -221,7 +255,7 @@ public partial class MainWorld
 
     private void ProcessCavernEcologyProofCapture()
     {
-        const int done = 9;
+        const int done = 99;
         if (_cameraController == null || _ecologyProofStep >= done) return;
 
         if (_ecologyProofStep < 0)
@@ -253,8 +287,14 @@ public partial class MainWorld
         switch (_ecologyProofStep)
         {
             case 0: // at home, still since the start: the tint follows the home floor and the lizard is concealed
-                if (!WaitForEcologyProof(_whiteLizardConcealed, "the White Lizard is concealed at home")) break;
+                if (!WaitForEcologyProof(_whiteLizardConcealed && WhiteLizardTintMatchesFloor(), "the White Lizard is concealed at home")) break;
                 SaveEcologyProofShot("1_white_lizard_home_concealed.png");
+                SetEcologyProofHudVisible(true); // the next shot shows the debug overlay line and the minimap
+                _ecologyProofStep = 10;
+                break;
+            case 10:
+                SaveEcologyProofShot("2_hud_white_lizard_hidden_from_overlay_and_minimap.png");
+                SetEcologyProofHudVisible(false);
                 Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNextPhase);
                 _ecologyProofStep = 1;
                 break;
@@ -271,12 +311,12 @@ public partial class MainWorld
                 break;
             case 3: // the tint follows the den floor (the lizard does not move now)
                 if (!WaitForEcologyProof(WhiteLizardTintMatchesFloor(), "the White Lizard tint follows the den floor")) break;
-                SaveEcologyProofShot("2_white_lizard_at_den_tint_follows_floor.png");
+                SaveEcologyProofShot("3_white_lizard_at_den_tint_follows_floor.png");
                 _ecologyProofStep = 4;
                 break;
             case 4:
                 if (!WaitForEcologyProof(_whiteLizardConcealed, "the White Lizard is concealed at the den")) break;
-                SaveEcologyProofShot("3_white_lizard_at_den_concealed.png");
+                SaveEcologyProofShot("4_white_lizard_at_den_concealed.png");
                 Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestEnd);
                 _ecologyProofStep = 5;
                 break;
@@ -293,7 +333,7 @@ public partial class MainWorld
                 break;
             case 7:
                 if (!WaitForEcologyProof(WhiteLizardTintMatchesFloor(), "the White Lizard tint follows the home floor")) break;
-                SaveEcologyProofShot("4_white_lizard_back_home.png");
+                SaveEcologyProofShot("5_white_lizard_back_home.png");
                 _ecologyProofStep = 8;
                 break;
             case 8:
@@ -314,7 +354,7 @@ public partial class MainWorld
         if (++_ecologyProofWaitSteps > EcologyProofMaxWaitSteps)
         {
             GD.PrintErr($"[MainWorld] Cavern ecology proof failed: {what} did not happen. {DescribeWhiteLizardCamo()}");
-            _ecologyProofStep = 9;
+            _ecologyProofStep = 99;
             SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
         }
         return false;
@@ -339,14 +379,14 @@ public partial class MainWorld
     {
         var p = _whiteLizardBody.Position;
         var target = new Vector3(p.X, p.Y + 0.3f, p.Z);
-        const int compassDirections = 8;
-        const float maxDistance = 3.0f; // metres: the lizard must fill a part of the picture
+        const int compassDirections = 16;
+        const float maxDistance = 3.5f; // metres: the lizard fills a part of the picture
         Vector3 bestDir = Vector3.Back;
         float bestFree = -1.0f;
         for (int d = 0; d < compassDirections; d++)
         {
             float angle = d * Mathf.Tau / compassDirections;
-            var dir = new Vector3(Mathf.Sin(angle), 0.6f, Mathf.Cos(angle)).Normalized();
+            var dir = new Vector3(Mathf.Sin(angle), 0.15f, Mathf.Cos(angle)).Normalized(); // nearly level: at the lizard height
             float free = 0.0f;
             while (free < maxDistance)
             {
@@ -360,7 +400,14 @@ public partial class MainWorld
                 bestDir = dir;
             }
         }
-        _cameraController.SetExplicitCameraView(target + (bestDir * Mathf.Max(bestFree, 1.0f)), target);
+        _cameraController.SetExplicitCameraView(target + (bestDir * Mathf.Max(bestFree - 0.5f, 1.0f)), target); // 0.5 m: keep the camera out of the rock
+    }
+
+    private void SetEcologyProofHudVisible(bool visible)
+    {
+        if (_hudCanvas != null) _hudCanvas.Visible = visible;
+        if (_hudLabel != null) _hudLabel.Visible = visible;
+        _debugOverlayVisible = visible;
     }
 
     private void SaveEcologyProofShot(string fileName)
