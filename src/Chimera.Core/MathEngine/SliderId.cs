@@ -212,5 +212,24 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- Faith Power Reservoir: Devotion, Prayer, Sacrifice, Blessings (740 - 756) ---
+    FaithDevotionPowerRate = 740,
+    FaithPrayerPowerRate = 741,
+    FaithDecayHalfLife = 742,
+    FaithSacrificePowerCeiling = 743,
+    FaithSacrificeValueScale = 744,
+    FaithSacrificeValuePerKg = 745,
+    FaithBlessingMinimumSpend = 746,
+    FaithBlessingSpendFraction = 747,
+    FaithBlessingStrengthScale = 748,
+    FaithSerenityMaxMoodPoints = 749,
+    FaithSerenityHalfLife = 750,
+    FaithSerenityDuration = 751,
+    FaithMendingMaxFraction = 752,
+    FaithPrayerSessionDuration = 753,
+    FaithAltarReach = 754,
+    FaithBelieverDevotionMin = 755,
+    FaithBelieverDevotionMax = 756
 }

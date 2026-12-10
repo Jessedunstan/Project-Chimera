@@ -30,7 +30,8 @@ public enum ThoughtMemoryDefId : ushort
     ObservedCorpse = 19,
     IdeologicalConcurrence = 20,
     IdeologicalDiscord = 21,
-    SocialFight = 22
+    SocialFight = 22,
+    DivineBlessing = 23 // a Serenity blessing of the pawn's faith (FaithPowerEngine)
 }
 
 /// <summary>
