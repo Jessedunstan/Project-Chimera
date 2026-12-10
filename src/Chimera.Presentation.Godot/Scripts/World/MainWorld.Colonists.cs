@@ -27,6 +27,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly AgentLandingDetector _colonistLandingDetector = new(); // simulation worker only
+
     private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
     {
         // 1. Advance needs every second (60 micro-ticks)
@@ -423,9 +425,10 @@ public partial class MainWorld
         ReportColonistHaulResults();
 
         // 60Hz gravitational grounding: colonist falls if the ground beneath is mined away (never floats).
-        // A new path only when the colonist stands again at a new height (a step or the end of a fall). A cancel on
-        // each airborne tick reset the path at every step down, so the colonist never came down (job ended).
-        float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity); if (grounded && MathF.Abs(pos.Y - prevY) > 0.05f) { _colonistJobDriver.Locomotion.CancelPath(); }
+        // A new path only when the colonist stands again at a new height (a step or the end of a fall), measured
+        // from the take-off height. A cancel on each airborne tick reset the path at every step down.
+        float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity);
+        if (_colonistLandingDetector.StandsAtNewHeight(grounded, prevY, pos.Y)) { _colonistJobDriver.Locomotion.CancelPath(); }
         _creatureAgents[4].Position = pos;
         if (_colonistVelocity.LengthSquared() > 0.001f)
         {

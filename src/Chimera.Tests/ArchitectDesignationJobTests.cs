@@ -412,6 +412,7 @@ public class ArchitectDesignationJobTests
         Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
         Vector3 velocity = Vector3.Zero;
         float verticalVelocity = 0f;
+        var landing = new AgentLandingDetector(); // the MainWorld rule (MainWorld.Colonists.cs)
         Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
 
         int pathCancels = 0;
@@ -422,7 +423,7 @@ public class ArchitectDesignationJobTests
             // Same as MainWorld.StepColonistMicroTick: gravity grounding, and a path cancel when the height changes.
             float prevY = pawnPos.Y;
             bool grounded = AgentGravityGrounding.Step(world, ref pawnPos, ref verticalVelocity);
-            if (grounded && MathF.Abs(pawnPos.Y - prevY) > 0.05f)
+            if (landing.StandsAtNewHeight(grounded, prevY, pawnPos.Y))
             {
                 driver.Locomotion.CancelPath();
                 pathCancels++;
