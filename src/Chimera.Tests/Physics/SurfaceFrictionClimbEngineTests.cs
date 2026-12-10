@@ -105,6 +105,14 @@ public class SurfaceFrictionClimbEngineTests
     }
 
     [Fact]
+    public void Ceiling_GripDependsOnFriction_WetIceFails_AndGraniteNeedsMoreThanAWall()
+    {
+        var wetIce = Voxel.CreateSolid(MaterialId.SolidIce, sliders: new VoxelSliderVector(255, 0, 0, 0));
+        Assert.True(Ratio(wetIce, 70f, -Vector3.UnitY) < Settings.FallGripRatio);
+        Assert.True(Ratio(DryGranite, 70f, -Vector3.UnitY) < Ratio(DryGranite, 70f, -Vector3.UnitX));
+    }
+
+    [Fact]
     public void IceAtRoomTemperature_IsFarMoreSlipperyThanDryGranite()
     {
         float ice = SurfaceFrictionClimbEngine.EvaluateFrictionCoefficient(MaterialId.SolidIce,

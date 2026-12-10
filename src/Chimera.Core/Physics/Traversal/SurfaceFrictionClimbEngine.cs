@@ -116,7 +116,8 @@ public static class SurfaceFrictionClimbEngine
     /// <summary>
     /// Grip ratio = grip force / needed grip force. Static friction on a face with unit normal n:
     /// mu * (N + W * n.y) >= W * sqrt(1 - n.y^2), so N_needed = W * sqrt(1 - n.y^2) / mu - W * n.y.
-    /// On an overhang (n.y &lt; 0) the weight pulls the body off the wall, so the need grows.
+    /// On an overhang or a ceiling (n.y &lt; 0) the grip is a pinch: N_needed = (W_t + W_off) / mu + W_off,
+    /// with W_off = W * (-n.y). The need grows with the overhang and depends on the friction.
     /// Returns +infinity when the face carries the weight without grip (a floor).
     /// </summary>
     public static float EvaluateGripRatio(float frictionCoefficient, float gripNormalForceN, float totalMassKg, Vector3 faceNormal)
@@ -124,7 +125,13 @@ public static class SurfaceFrictionClimbEngine
         float weight = totalMassKg * StandardGravity;
         float ny = Math.Clamp(faceNormal.Y, -1f, 1f);
         float tangential = weight * MathF.Sqrt(MathF.Max(0f, 1f - ny * ny));
-        float needed = tangential / MathF.Max(frictionCoefficient, 1e-6f) - weight * ny;
+        float mu = MathF.Max(frictionCoefficient, 1e-6f);
+        // Overhang or ceiling (n.y < 0): pressing does not help. A pinch grip must carry both weight parts by
+        // friction, and the fingers must also pull against the off-wall part. At n.y = 0 this is W / mu, as on a wall.
+        float offWall = weight * MathF.Max(0f, -ny);
+        float needed = ny < 0f
+            ? (tangential + offWall) / mu + offWall
+            : tangential / mu - weight * ny;
         if (needed <= 0f) return float.PositiveInfinity;
         return gripNormalForceN / needed;
     }
