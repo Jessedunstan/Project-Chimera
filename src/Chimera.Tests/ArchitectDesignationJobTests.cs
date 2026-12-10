@@ -8,6 +8,7 @@ using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Needs;
 using Chimera.Core.Navigation;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 using Xunit;
 
@@ -386,5 +387,45 @@ public class ArchitectDesignationJobTests
         Assert.Equal(1, driver.TotalUnitsHauled);
         Assert.Equal(MaterialId.None, driver.CarriedMaterial);
         Assert.True(Vector3.Distance(pawnPos, stockpile.Position) <= 1.25f, $"The colonist must walk to the stockpile (at {pawnPos}).");
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_JobSurvivesPathCancels_AcrossOneBlockSteps()
+    {
+        // Uneven ground: a 1-block ridge (x = 4..6) between the colonist and the block to mine.
+        var world = CreateFlatFloorWorld();
+        for (int x = 4; x <= 6; x++)
+            for (int z = -2; z <= 12; z++)
+                world.SetVoxel(x, 5, z, Voxel.CreateSolid(MaterialId.RockGranite));
+        world.SetVoxel(9, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+
+        var driver = new PawnJobDriver3D();
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateMineVoxel(9, 5, 2)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+        float verticalVelocity = 0f;
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        int pathCancels = 0;
+        for (ulong tick = 1; tick <= 900 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+
+            // Same as MainWorld.StepColonistMicroTick: gravity grounding, and a path cancel when the height changes.
+            float prevY = pawnPos.Y;
+            bool grounded = AgentGravityGrounding.Step(world, ref pawnPos, ref verticalVelocity);
+            if (!grounded || MathF.Abs(pawnPos.Y - prevY) > 0.05f)
+            {
+                driver.Locomotion.CancelPath();
+                pathCancels++;
+            }
+        }
+
+        Assert.True(pathCancels > 0, "The test must cross a step: the path must be cancelled at least one time.");
+        Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
+        Assert.True(world.GetVoxel(9, 5, 2).IsAir, "The colonist must keep the job after a path cancel and mine the block.");
     }
 }

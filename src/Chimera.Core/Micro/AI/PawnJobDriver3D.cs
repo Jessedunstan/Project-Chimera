@@ -81,6 +81,9 @@ public sealed class PawnJobDriver3D
     // Pathfinder of the active job: the haul job needs it for the second path (item cell to stockpile).
     private VoxelPathfinder? _jobPathfinder;
 
+    // Horizontal position of the last path request after a path stop (NaN: none yet for this job).
+    private Vector2 _lastReplanPosition = new(float.NaN);
+
     // Pre-allocated fixed-capacity ring buffer for Architect designations (zero heap allocation)
     private readonly ArchitectDesignationOrder[] _orderBuffer = new ArchitectDesignationOrder[MaxQueuedOrders];
     private int _orderHead = 0;
@@ -454,6 +457,7 @@ public sealed class PawnJobDriver3D
         JobStartTick = currentTick;
         CarriedMaterial = MaterialId.None;
         _jobPathfinder = pathfinder;
+        _lastReplanPosition = new Vector2(float.NaN);
 
         if (!TryResolveAdjacentStandPosition(volume, order.TargetX, order.TargetY, order.TargetZ, currentPosition, out Vector3 standPos))
         {
@@ -487,6 +491,21 @@ public sealed class PawnJobDriver3D
         int py = (int)MathF.Floor(pawnPosition.Y);
         int pz = (int)MathF.Floor(pawnPosition.Z);
         return px == order.TargetX && pz == order.TargetZ && (order.TargetY == py || order.TargetY == py + 1);
+    }
+
+    /// <summary>
+    /// The path stopped before the goal: MainWorld cancels it when the pawn steps up, steps down or falls.
+    /// The job stays: ask for a new path from the current position. Each new path needs horizontal movement
+    /// since the last one, so a pawn that cannot move ends the job (no endless path requests in one place).
+    /// </summary>
+    private bool TryReplanActiveJob(IVoxelVolume volume, Vector3 currentPosition, ulong currentTick)
+    {
+        if (CurrentJob == PawnJobKind.Idle || _jobPathfinder == null) return false;
+
+        var horizontal = new Vector2(currentPosition.X, currentPosition.Z);
+        if (horizontal == _lastReplanPosition) return false;
+        _lastReplanPosition = horizontal;
+        return Locomotion.RequestPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
     }
 
     private bool IsDeliveringHaul => CurrentJob == PawnJobKind.HaulToStockpile && CarriedMaterial != MaterialId.None;
@@ -552,6 +571,7 @@ public sealed class PawnJobDriver3D
         ActiveJobAccumulatedDamage = 0.0f;
         CarriedMaterial = MaterialId.None;
         _jobPathfinder = pathfinder;
+        _lastReplanPosition = new Vector2(float.NaN);
 
         if (IsArchitectJobKind(job) && ActiveOrder.JobKind != job)
         {
@@ -613,13 +633,6 @@ public sealed class PawnJobDriver3D
 
         if (!Locomotion.HasActivePath)
         {
-            // The path to the stockpile can stop early (for example after a fall): request it again.
-            if (IsDeliveringHaul && _jobPathfinder != null &&
-                Locomotion.RequestPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, microTickIndex))
-            {
-                return;
-            }
-
             ArchitectDesignationOrder activeOrder = ActiveOrder;
             if (CurrentJob == PawnJobKind.ConstructStructure &&
                 IsPawnOverlappingTargetCell(currentPosition, in activeOrder) &&
@@ -627,6 +640,11 @@ public sealed class PawnJobDriver3D
             {
                 currentPosition = CurrentGoalPosition;
                 velocity = Vector3.Zero;
+                return;
+            }
+
+            if (TryReplanActiveJob(volume, currentPosition, microTickIndex))
+            {
                 return;
             }
 
@@ -691,13 +709,6 @@ public sealed class PawnJobDriver3D
 
         if (!Locomotion.HasActivePath)
         {
-            // The path to the stockpile can stop early (for example after a fall): request it again.
-            if (IsDeliveringHaul && _jobPathfinder != null &&
-                Locomotion.RequestPath(_jobPathfinder, voxelWorld, currentPosition, CurrentGoalPosition, microTickIndex))
-            {
-                return;
-            }
-
             ArchitectDesignationOrder activeOrder = ActiveOrder;
             if (CurrentJob == PawnJobKind.ConstructStructure &&
                 IsPawnOverlappingTargetCell(currentPosition, in activeOrder) &&
@@ -705,6 +716,11 @@ public sealed class PawnJobDriver3D
             {
                 currentPosition = CurrentGoalPosition;
                 velocity = Vector3.Zero;
+                return;
+            }
+
+            if (TryReplanActiveJob(voxelWorld, currentPosition, microTickIndex))
+            {
                 return;
             }
 
