@@ -340,5 +340,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ElvenGroundForageYield, SliderCategory.Ecology, "ElvenGroundForageYield", "ratio to canopy yield", 0.0f, 3.0f, 1.5f));
         Register(new SliderDefinition(SliderId.ElvenMaturityYears, SliderCategory.Biology, "ElvenMaturityYears", "years", 5.0f, 500.0f, 50.0f));
         Register(new SliderDefinition(SliderId.ElvenNewbornStatureFraction, SliderCategory.Biology, "ElvenNewbornStatureFraction", "fraction of adult stature", 0.1f, 0.9f, 0.3f));
+        Register(new SliderDefinition(SliderId.ColonistIdleRestSeconds, SliderCategory.Social, "ColonistIdleRestSeconds", "s", 0.0f, 120.0f, 8.0f));
     }
 }

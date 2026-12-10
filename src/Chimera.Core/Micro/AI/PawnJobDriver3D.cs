@@ -120,6 +120,19 @@ public sealed class PawnJobDriver3D
     private int _replansInOnePlace;
     private const int MaxReplansInOnePlace = 8; // capacity: retries in one place before the job ends (no endless requests)
 
+    private const float MealFoodValue = 0.85f; // food saturation of one meal (the value of the SeekFood job)
+    private bool _eatsFromStockpile; // the current SeekFood job eats a Plump Helmet unit from the stockpile
+
+    // Need and stroll jobs (not orders): no new path request of the same job before this tick (rest or back-off).
+    private ulong _jobRequestPauseUntilTick;
+    private PawnJobKind _pausedJob = PawnJobKind.Idle;
+
+    /// <summary>
+    /// Ticks that a pawn rests after it reaches a stroll or need goal, and waits after a failed path request of a
+    /// stroll or need job, before it asks for a path for the same job again (slider ColonistIdleRestSeconds).
+    /// </summary>
+    public ulong IdleRestTicks { get; set; }
+
     // Job and path trace for the log: fixed ring buffer (zero allocation). The reader keeps its own count.
     private const int TraceCapacity = 32; // capacity: entries kept between two reads (one read each tick)
     private readonly JobTraceEntry[] _trace = new JobTraceEntry[TraceCapacity];
@@ -519,16 +532,16 @@ public sealed class PawnJobDriver3D
     {
         ArgumentNullException.ThrowIfNull(pathfinder);
         ArgumentNullException.ThrowIfNull(volume);
+        if (!TryPutDownOldLoad(volume, currentPosition))
+        {
+            return false; // no free cell for the old load here: the pawn keeps it and starts no new job
+        }
 
         ActiveOrder = order;
         ActiveJobAccumulatedDamage = 0.0f;
         CurrentJob = order.JobKind;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
-        if (CarriedMaterial != MaterialId.None && volume is VoxelWorld startWorld)
-        {
-            PutDownLoad(startWorld, currentPosition); // a new job never loses the old load
-        }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
         _replansInOnePlace = 0;
@@ -627,6 +640,12 @@ public sealed class PawnJobDriver3D
         ulong currentTick,
         out ArchitectDesignationOrder startedOrder)
     {
+        if (!TryPutDownOldLoad(volume, currentPosition))
+        {
+            startedOrder = default;
+            return false; // the orders stay queued until the old load is down
+        }
+
         while (TryDequeueDesignation(out var nextOrder))
         {
             if (StartArchitectJob(in nextOrder, pathfinder, volume, currentPosition, currentTick))
@@ -651,14 +670,29 @@ public sealed class PawnJobDriver3D
         Vector3 currentPosition,
         ulong currentTick)
     {
+        if (job == _pausedJob && currentTick < _jobRequestPauseUntilTick)
+        {
+            return false; // the pawn rests (goal reached) or backs off (failed path): no path request
+        }
+
+        if (!TryPutDownOldLoad(volume, currentPosition))
+        {
+            return false; // no free cell for the old load here: the pawn keeps it and starts no new job
+        }
+
         CurrentJob = job;
         CurrentGoalPosition = goalPosition;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
         ActiveJobAccumulatedDamage = 0.0f;
-        if (CarriedMaterial != MaterialId.None && volume is VoxelWorld startWorld)
+
+        // A hungry pawn eats a harvested Plump Helmet from the colony stockpile when there is one; else the meal
+        // at the given goal (the dining table) as before.
+        _eatsFromStockpile = job == PawnJobKind.SeekFood && Stockpile != null &&
+                             Stockpile.GetUnits(MaterialId.FloraPlumpHelmet) > 0 && volume is VoxelWorld;
+        if (_eatsFromStockpile)
         {
-            PutDownLoad(startWorld, currentPosition); // a new job never loses the old load
+            CurrentGoalPosition = ResolveStockpileStandPosition((VoxelWorld)volume, Stockpile!.Position);
         }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
@@ -679,7 +713,12 @@ public sealed class PawnJobDriver3D
 
         // Pathfind to goal
         Trace(JobTraceKind.JobStarted, currentPosition, CurrentGoalPosition, PathFailReason.None, currentTick);
-        return RequestJobPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        bool found = RequestJobPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        if (!found && !IsArchitectJobKind(job))
+        {
+            PauseJobRequests(job, currentTick); // back off: the same request fails again on the next tick
+        }
+        return found;
     }
 
     /// <summary>
@@ -725,7 +764,9 @@ public sealed class PawnJobDriver3D
             }
             else
             {
+                PawnJobKind finishedJob = CurrentJob;
                 ExecuteGoalInteraction(needTracker);
+                PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
             }
             return;
         }
@@ -807,7 +848,9 @@ public sealed class PawnJobDriver3D
             }
             else
             {
+                PawnJobKind finishedJob = CurrentJob;
                 ExecuteGoalInteraction(needTracker);
+                PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
             }
             return;
         }
@@ -1104,29 +1147,41 @@ public sealed class PawnJobDriver3D
     /// Puts the carried load down as a real voxel: on the first free cell next to the feet that has solid ground
     /// below. If no such cell exists, the load goes into the cell of the feet (the pawn then steps up onto it).
     /// </summary>
-    private void PutDownLoad(VoxelWorld voxelWorld, Vector3 feet)
+    /// <summary>True when the pawn carries nothing, or when it put its old load down (a new job never loses it).</summary>
+    private bool TryPutDownOldLoad(IVoxelVolume volume, Vector3 feet) =>
+        CarriedMaterial == MaterialId.None || (volume is VoxelWorld world && PutDownLoad(world, feet));
+
+    /// <summary>
+    /// Puts the carried load down as a voxel: in the first cell next to the feet column (nearest first) that is air
+    /// with solid ground below, searched from the feet level down. The feet column is never used (the pawn stands
+    /// there), and a cell that is not air (solid, fluid, a placed voxel) is never written: mass is kept.
+    /// If no cell is free, the pawn keeps the load and tries again on the next tick.
+    /// </summary>
+    private bool PutDownLoad(VoxelWorld voxelWorld, Vector3 feet)
     {
+        const int maxDropCells = 3; // a load can drop to the ground at most 3 cells below the feet (the pathfinder drop limit)
         int fx = (int)MathF.Floor(feet.X);
         int fy = (int)MathF.Floor(feet.Y + 1e-3f); // same foot-cell rule as AgentGravityGrounding
         int fz = (int)MathF.Floor(feet.Z);
-        int cx = fx;
-        int cz = fz;
         foreach (var (dx, dz) in PutDownOffsets)
         {
-            if (voxelWorld.GetVoxel(fx + dx, fy, fz + dz).IsAir && voxelWorld.GetVoxel(fx + dx, fy - 1, fz + dz).IsSolid)
+            int cx = fx + dx, cz = fz + dz;
+            for (int cy = fy; cy >= fy - maxDropCells; cy--)
             {
-                cx = fx + dx;
-                cz = fz + dz;
-                break;
+                if (!voxelWorld.GetVoxel(cx, cy, cz).IsAir) break; // the drop stops at the first cell that is not air
+                if (!voxelWorld.GetVoxel(cx, cy - 1, cz).IsSolid) continue;
+
+                voxelWorld.SetVoxel(cx, cy, cz, in _carriedVoxel);
+                LastPutDownCell = (cx, cy, cz);
+                LastPutDownMaterial = CarriedMaterial;
+                TotalLoadsPutDown++;
+                CarriedMaterial = MaterialId.None;
+                CarriedUnits = 0;
+                return true;
             }
         }
 
-        voxelWorld.SetVoxel(cx, fy, cz, in _carriedVoxel);
-        LastPutDownCell = (cx, fy, cz);
-        LastPutDownMaterial = CarriedMaterial;
-        TotalLoadsPutDown++;
-        CarriedMaterial = MaterialId.None;
-        CarriedUnits = 0;
+        return false;
     }
 
     /// <summary>Cell of the last load that the pawn put down (see <see cref="TotalLoadsPutDown"/>). The caller remeshes it.</summary>
@@ -1150,13 +1205,22 @@ public sealed class PawnJobDriver3D
         ActiveJobAccumulatedDamage = 0.0f;
     }
 
+    private void PauseJobRequests(PawnJobKind job, ulong tick)
+    {
+        _pausedJob = job;
+        _jobRequestPauseUntilTick = tick + IdleRestTicks;
+    }
+
     private void ExecuteGoalInteraction(PawnNeedTracker needTracker)
     {
         switch (CurrentJob)
         {
             case PawnJobKind.SeekFood:
-                // Consume meal and complete job
-                needTracker.IngestFood(0.85f);
+                // Consume meal and complete job. From the stockpile: one harvested Plump Helmet (the same meal value).
+                if (!_eatsFromStockpile || Stockpile!.Withdraw(MaterialId.FloraPlumpHelmet, 1) == 1)
+                {
+                    needTracker.IngestFood(MealFoodValue);
+                }
                 CurrentJob = PawnJobKind.Idle;
                 IsInteractingAtGoal = false;
                 break;

@@ -307,4 +307,7 @@ public enum SliderId : ushort
     ElvenGroundForageYield = 667,
     ElvenMaturityYears = 668,
     ElvenNewbornStatureFraction = 669,
+
+    // --- Colonist Jobs: Idle Rest (760 - 769) ---
+    ColonistIdleRestSeconds = 760,
 }

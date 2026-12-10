@@ -42,6 +42,37 @@ public class ThreadAffinityContractTests
         string body = MethodBody(chat, "public void AddLogMessage(");
         Assert.Contains("CurrentManagedThreadId != _mainThreadId", body);
         Assert.Contains("CallDeferred()", body);
+        // The guard is the first statement: nothing touches the history or the label before it.
+        Assert.StartsWith("if (System.Environment.CurrentManagedThreadId != _mainThreadId)", FirstStatement(body));
+        string banner = MethodBody(ReadMainWorld(), "void TriggerAlertBanner(");
+        Assert.StartsWith("if (System.Environment.CurrentManagedThreadId != _mainThreadId)", FirstStatement(banner));
+    }
+
+    /// <summary>The first statement of a method body (the text after the opening brace).</summary>
+    private static string FirstStatement(string body) => body.Substring(body.IndexOf('{') + 1).TrimStart();
+
+    // Fields that hold Godot nodes or main-thread objects: the simulation worker must not touch them.
+    private static readonly string[] MainThreadFields =
+    {
+        "_hudLabel", "_hudCanvas", "_cameraController", "_designationOverlay.", "_designationOverlay?.", "_heroArm",
+        "_beaconManager", "_placementAudioPlayer", "_heroBackpack", "_alertBanner", "_colonistCarryPresenter", "GetViewport(", "GetTree(", "AddChild(",
+    };
+
+    [Theory]
+    [InlineData("private void ServiceHeroFloraRequestsOnWorker(")]
+    [InlineData("private void ReportColonistHaulResults(")]
+    [InlineData("private void LogColonistJobTrace(")]
+    [InlineData("private void ServicePendingDesignationCommands(")]
+    [InlineData("private void ShowColonistHaulMessage(")]
+    [InlineData("private void ServiceHaulHarvestProofOnWorker(")]
+    [InlineData("private bool TryFindHaulProofCell(")]
+    [InlineData("private void PublishColonistCarryState(")]
+    public void WorkerEntryMethods_TouchNoNodeFields(string signature)
+    {
+        // These methods run on the simulation worker. The chat line goes through AddLogMessage (thread guard above).
+        string body = MethodBody(ReadMainWorld(), signature);
+        foreach (string field in MainThreadFields)
+            Assert.DoesNotContain(field, body);
     }
 
     [Fact]
@@ -117,9 +148,33 @@ public class ThreadAffinityContractTests
         // The worker steps the colonist job driver. A right-drag cancel on the main thread changed its queue and
         // its active job at the same time (race). The main thread sends the box; the worker cancels.
         string world = ReadMainWorld();
-        Assert.Equal(1, CountOccurrences(world, ".CancelDesignationsInBox("));
-        Assert.Contains("_pendingDesignationCancels.Enqueue(", ReadGodotScript("World", "MainWorld.Input.Mouse.cs"));
-        Assert.Contains("ServicePendingDesignationCancels();", ReadGodotScript("World", "MainWorld.SimulationWorker.cs"));
+        // The worker applies cancels through DesignationCommandQueue.ApplyTo, in arrival order with the orders.
+        Assert.Equal(0, CountOccurrences(world, ".CancelDesignationsInBox("));
+        Assert.Contains("_pendingArchitectOrders.EnqueueCancel(", ReadGodotScript("World", "MainWorld.Input.Mouse.cs"));
+        Assert.Contains("ServicePendingDesignationCommands();", ReadGodotScript("World", "MainWorld.SimulationWorker.cs"));
+    }
+
+    [Fact]
+    public void HeroHarvest_ReservesBackpackRoomBeforeTheWorkerRemovesTheCrop_AndNeverDropsItIntoNothing()
+    {
+        // A full backpack lost the crop: the worker removed it, then the main thread printed "Dropped on ground"
+        // and made no item. Now the main thread holds room before it sends the request, and a crop that still finds
+        // no room goes back into the ground.
+        string mining = ReadGodotScript("World", "MainWorld.Mining.cs");
+        int reserve = mining.IndexOf("if (!TryReserveHeroHarvestSlot())", StringComparison.Ordinal);
+        int send = mining.IndexOf("_pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: true", StringComparison.Ordinal);
+        Assert.True(reserve >= 0 && reserve < send, "The room check must come before the harvest request.");
+        string flora = ReadGodotScript("World", "MainWorld.HeroFlora.cs");
+        Assert.DoesNotContain("Dropped on ground", flora);
+        Assert.Contains("IsReturn: true", flora);
+    }
+
+    [Fact]
+    public void ColonistCarriedBlock_IsPublishedByTheWorker_AndDrawnByTheMainThread()
+    {
+        string world = ReadMainWorld();
+        Assert.Contains("PublishColonistCarryState();", MethodBody(world, "private void StepColonistMicroTick("));
+        Assert.Contains("UpdateColonistCarryPresenter();", MethodBody(world, "private void UpdateBuildingMode("));
     }
 
     private static int CountOccurrences(string text, string value)

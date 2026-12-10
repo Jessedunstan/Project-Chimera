@@ -26,7 +26,7 @@ public class HaulOnTestSeedTerrainTests
         // The test uses the MainWorld grounding rule: a path cancel only on a grounded height change. The old rule
         // (cancel on each airborne tick) left the colonist at (503, 60.8, -357.5) on the 1-block step down
         // from x 502 to x 503, as in the game proof run 3: 8 path requests in one place, then the job ended.
-        Assert.Contains("if (grounded && MathF.Abs(pos.Y - prevY) > 0.05f)", MainWorldColonistsSource());
+        Assert.Contains("if (_colonistLandingDetector.StandsAtNewHeight(grounded, prevY, pos.Y))", MainWorldColonistsSource());
         ulong seed = MultiBotChaosOrchestrator.CanonicalTestSeed;
         var stratigraphy = new GeologicalStratigraphyGenerator(seed);
         var cavernGen = new DfCavernStratigraphyGenerator(seed);
@@ -51,6 +51,7 @@ public class HaulOnTestSeedTerrainTests
         Vector3 pawnPos = new(489.5f, pawnSurface + 1.0f, -357.5f);
         Vector3 velocity = Vector3.Zero;
         float verticalVelocity = 0.0f;
+        var landing = new AgentLandingDetector();
         Assert.True(driver.TryStartNextQueuedDesignation(new VoxelPathfinder(), world, pawnPos, 1, out _), Describe(driver));
 
         for (ulong tick = 1; tick <= 6000 && driver.CurrentJob != PawnJobKind.Idle; tick++)
@@ -59,7 +60,7 @@ public class HaulOnTestSeedTerrainTests
             // The MainWorld grounding and path cancel, as in MainWorld.Colonists.cs.
             float prevY = pawnPos.Y;
             bool grounded = AgentGravityGrounding.Step(world, ref pawnPos, ref verticalVelocity);
-            if (grounded && MathF.Abs(pawnPos.Y - prevY) > 0.05f) driver.Locomotion.CancelPath();
+            if (landing.StandsAtNewHeight(grounded, prevY, pawnPos.Y)) driver.Locomotion.CancelPath();
         }
 
         Assert.True(stockpile.GetUnits(MaterialId.RockLimestone) == 1,

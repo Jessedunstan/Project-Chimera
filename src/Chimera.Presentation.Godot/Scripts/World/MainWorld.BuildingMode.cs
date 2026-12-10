@@ -118,6 +118,7 @@ public partial class MainWorld
     private void UpdateBuildingMode()
     {
         _builderCrewPresenter?.UpdateFromStates(_builderCarryBuffers[_builderCarryFrontIndex], _builderCarryCount);
+        UpdateColonistCarryPresenter();
         if (_builderCrewReady && !_stockpileBeaconRegistered && _beaconManager != null)
         {
             // [B] shows the beacons: the stockpile is where the builders load their blocks.

@@ -30,16 +30,16 @@ public partial class MainWorld
         _colonistJobTraceShown = driver.TraceCount;
     }
 
-    // Main thread -> worker: right-drag cancel boxes (the job driver belongs to the worker).
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(int MinX, int MinY, int MinZ, int MaxX, int MaxY, int MaxZ)> _pendingDesignationCancels = new();
-
-    /// <summary>Simulation worker: cancels the queued and active designations in each box that the player dragged.</summary>
-    private void ServicePendingDesignationCancels()
+    /// <summary>
+    /// Simulation worker: applies the player's orders and right-drag cancel boxes to the colonist job driver in arrival
+    /// order (the job driver belongs to the worker), and shows the cancel count.
+    /// </summary>
+    private void ServicePendingDesignationCommands()
     {
-        while (_pendingDesignationCancels.TryDequeue(out var box))
+        int cancelBoxes = _pendingArchitectOrders.ApplyTo(_colonistJobDriver, out int cancelled);
+        if (cancelBoxes > 0)
         {
-            int cancelled = _colonistJobDriver.CancelDesignationsInBox(box.MinX, box.MinY, box.MinZ, box.MaxX, box.MaxY, box.MaxZ);
-            ShowColonistHaulMessage($"Cancelled {cancelled} colonist designation(s) in box [{box.MinX}..{box.MaxX}, {box.MinZ}..{box.MaxZ}].");
+            ShowColonistHaulMessage($"Cancelled {cancelled} colonist designation(s) in {cancelBoxes} box(es).");
         }
     }
 
@@ -78,6 +78,36 @@ public partial class MainWorld
             };
             ShowColonistHaulMessage($"Colonist refused the haul or harvest order: {reason}.");
         }
+    }
+
+    // Simulation worker -> main thread: the block that the colonist carries (double buffer, one entry).
+    private readonly BuilderCarryRenderState[][] _colonistCarryBuffers = { new BuilderCarryRenderState[1], new BuilderCarryRenderState[1] };
+    private volatile int _colonistCarryFrontIndex;
+    private Chimera.Presentation.Godot.Voxel.BuilderCrewPresenter? _colonistCarryPresenter; // main thread only
+
+    /// <summary>Simulation worker: publishes the carried material, units and the colonist position and heading.</summary>
+    private void PublishColonistCarryState()
+    {
+        var driver = _colonistJobDriver;
+        int back = _colonistCarryFrontIndex ^ 1;
+        _colonistCarryBuffers[back][0] = new BuilderCarryRenderState(
+            0UL, _creatureAgents[4].Position, _creatureAgents[4].HeadingRadians, driver.CarriedMaterial,
+            driver.CarriedMaterial == Chimera.Core.Macro.Materials.MaterialId.None ? 0 : driver.CarriedUnits, BuilderActivity.HaulingToSite);
+        _colonistCarryFrontIndex = back;
+    }
+
+    /// <summary>
+    /// Main thread, each frame: draws the carried load in the colonist's hands with the builder crew carry presenter
+    /// (procedural voxel prism of the material colour, the same path as the builders' blocks).
+    /// </summary>
+    private void UpdateColonistCarryPresenter()
+    {
+        if (_colonistCarryPresenter == null)
+        {
+            _colonistCarryPresenter = new Chimera.Presentation.Godot.Voxel.BuilderCrewPresenter { Name = "ColonistCarryPresenter" };
+            AddChild(_colonistCarryPresenter);
+        }
+        _colonistCarryPresenter.UpdateFromStates(_colonistCarryBuffers[_colonistCarryFrontIndex], 1);
     }
 
     private void ShowColonistHaulMessage(string text)
