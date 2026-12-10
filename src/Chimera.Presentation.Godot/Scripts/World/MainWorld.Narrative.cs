@@ -26,6 +26,10 @@ public partial class MainWorld
                     GD.Print($"[Chimera.Director] Executing incident directive: '{directive.ParameterKey}' (Value={directive.ParameterValue})");
                     // This method runs on the simulation worker: the banner goes through the main-thread path.
                     TriggerAlertBanner($"📜 STORYTELLER INCIDENT: {directive.ParameterKey.ToUpperInvariant()}!", StorytellerBannerSeconds, new Color(0.95f, 0.8f, 0.2f));
+                    if (directive.ParameterKey == "MerchantCaravan")
+                    {
+                        _commandChat?.AddLogMessage($"[color=#ffd54f]🐫 Caravan:[/color] {SummonDepotCaravan(seaGoodsOnly: false)}"); // a real merchant of the economy
+                    }
                 }
                 break;
             }

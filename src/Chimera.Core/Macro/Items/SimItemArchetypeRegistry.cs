@@ -159,5 +159,10 @@ public static class SimItemArchetypeRegistry
         Register(SimItemArchetypeId.ForgedMetalIngot, "forged_metal_ingot", MaterialId.MetalSteel, 7.80f, 0.35f, 320.0f, 4500f, SimItemClassification.SolidVoxelBlock);
         Register(SimItemArchetypeId.WovenClothRoll, "woven_cloth_roll", MaterialId.FloraSporeCap, 1.20f, 0.00f, 95.0f, 90f, SimItemClassification.OrganicGib);
         Register(SimItemArchetypeId.ChitinShellPlate, "chitin_shell_plate", MaterialId.Bone, 1.60f, 0.20f, 110.0f, 2400f, SimItemClassification.OrganicGib);
+
+        // 11. Sea trade goods of the NPC economy (coast markets make them from their water columns)
+        Register(SimItemArchetypeId.DriedSeaFish, "dried_sea_fish", MaterialId.Bone, 0.60f, 0.00f, 60.0f, 90f, SimItemClassification.CropOrFood);
+        // A waxed sealskin bladder with a bronze mouthpiece: it holds one more lungful of air (MainWorld: +1 full breath while carried).
+        Register(SimItemArchetypeId.DiverAirBladder, "diver_air_bladder", MaterialId.MetalBronze, 0.90f, 0.00f, 140.0f, 900f, SimItemClassification.WearableContainer);
     }
 }

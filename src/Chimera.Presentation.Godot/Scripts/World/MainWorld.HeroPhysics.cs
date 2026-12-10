@@ -59,6 +59,7 @@ public partial class MainWorld
                     if (groundedOnDetonateBody)
                         _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
                 }
+                ApplyHeroBreathingAids();
                 _heroSubmersion.Step(in _heroKinematicBody);
 
                 // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)

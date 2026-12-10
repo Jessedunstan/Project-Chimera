@@ -176,6 +176,7 @@ public partial class MainWorld
         InitializeCavernEcologyDens();
 
         PlaceHistoricalRuins(shelterX, shelterZ, spawnPos);
+        InitializeEconomy(shelterX, shelterZ);
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

@@ -7,7 +7,7 @@ namespace Chimera.Presentation.Godot.World;
 /// <summary>
 /// Command line slider overrides: <c>--slider=&lt;SliderIdName&gt;=&lt;value&gt;</c> (repeatable, any position).
 /// Read at the start of <c>_Ready</c>, before the simulation worker starts. The overrides go into one bank; the chunk
-/// streaming settings (sliders 701-707) are read from it. Other settings still read their slider defaults.
+/// streaming settings (sliders 701-707) and the market economy settings (sliders 1030-1049) are read from it. Other settings still read their slider defaults.
 /// </summary>
 public partial class MainWorld
 {
@@ -27,9 +27,10 @@ public partial class MainWorld
             }
 
             _commandLineSliderBank.SetSliderValue(id, value);
-            bool readHere = id >= SliderId.StreamingChunkLoadsPerTick && id <= SliderId.StreamingGenerationThreads;
+            bool readHere = (id >= SliderId.StreamingChunkLoadsPerTick && id <= SliderId.StreamingGenerationThreads)
+                || (id >= SliderId.MarketProductionValuePerPerson && id <= SliderId.MarketCoastPostPopulationShare);
             if (readHere) GD.Print($"[MainWorld] Slider override applied: {id} = {value}.");
-            else GD.PrintErr($"[MainWorld] Slider override {id} = {value} is set, but only the chunk streaming sliders 701-707 read the command line bank. It has no effect.");
+            else GD.PrintErr($"[MainWorld] Slider override {id} = {value} is set, but only the chunk streaming sliders 701-707 and the market sliders 1030-1049 read the command line bank. It has no effect.");
         }
 
         _streamingSettings = ChunkStreamingSettings.FromBank(_commandLineSliderBank);
