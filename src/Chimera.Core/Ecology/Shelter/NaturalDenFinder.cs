@@ -15,12 +15,15 @@ public readonly struct NaturalDenSettings
     public int MaxRoofHeight { get; }
     /// <summary>The lowest number of the 4 side cells at body height that must be solid rock.</summary>
     public int MinEnclosedSides { get; }
+    /// <summary>The most standable cells that one search visits (the walking search stops after them).</summary>
+    public int MaxCells { get; }
 
-    public NaturalDenSettings(int searchRadius, int maxRoofHeight, int minEnclosedSides)
+    public NaturalDenSettings(int searchRadius, int maxRoofHeight, int minEnclosedSides, int maxCells = 4096)
     {
-        SearchRadius = Math.Max(1, searchRadius);
+        SearchRadius = Math.Clamp(searchRadius, 1, NaturalDenFinder.MaxSearchRadius);
         MaxRoofHeight = Math.Max(3, maxRoofHeight);
         MinEnclosedSides = Math.Clamp(minEnclosedSides, 0, 4);
+        MaxCells = Math.Max(1, maxCells);
     }
 
     public static NaturalDenSettings FromBank(ContinuousParameterBank bank)
@@ -29,34 +32,40 @@ public readonly struct NaturalDenSettings
         return new NaturalDenSettings(
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchRadius)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMaxRoofHeight)),
-            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMinEnclosedSides)));
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMinEnclosedSides)),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchMaxCells)));
     }
 }
 
 /// <summary>
 /// Finds a natural den for a creature in the real voxels: the nearest air cell with a solid floor, a natural solid
 /// roof within the roof height, rock on most sides, and room for the body (the stand rule of the pathfinder).
-/// A cell is a den only when a voxel path goes to it from the creature. The search is deterministic.
-/// After the constructor it does not allocate.
+/// The search walks breadth-first over the standable cells from the creature, with the step rules of
+/// <see cref="VoxelPathfinder"/>. So every cell that it visits is reachable, and the first den cell that it finds is
+/// the nearest one by walking steps. The search is deterministic. After the first search it does not allocate.
 /// </summary>
 public sealed class NaturalDenFinder
 {
-    private const int CandidateCapacity = 24; // buffer capacity: the nearest static candidates that get a path test
+    /// <summary>The largest search radius (blocks): the size of the visited-cell table.</summary>
+    public const int MaxSearchRadius = 48;
+    private const int Side = (2 * MaxSearchRadius) + 1;
 
-    private readonly Vector3[] _candidates = new Vector3[CandidateCapacity];
-    private readonly int[] _candidateDistanceSq = new int[CandidateCapacity];
+    private readonly int[] _visitStamp = new int[Side * Side * Side]; // a cell is visited when its stamp is the search number
+    private int _searchNumber;
+    private int[] _queueX = Array.Empty<int>();
+    private int[] _queueY = Array.Empty<int>();
+    private int[] _queueZ = Array.Empty<int>();
+
+    /// <summary>The number of standable cells that the last search visited.</summary>
+    public int LastVisitedCells { get; private set; }
 
     /// <summary>
-    /// Searches the den nearest to <paramref name="creaturePosition"/>. On success <paramref name="denPosition"/> is the
-    /// feet position of the creature in the den (the centre of the air cell above the floor block).
+    /// Searches the den nearest to <paramref name="creaturePosition"/> by walking steps. On success
+    /// <paramref name="denPosition"/> is the feet position of the creature in the den (the centre of the air cell
+    /// above the floor block).
     /// </summary>
-    public bool TryFindDen(
-        IVoxelVolume volume,
-        VoxelPathfinder pathfinder,
-        Vector3 creaturePosition,
-        in NaturalDenSettings settings,
-        out Vector3 denPosition)
-        => TryFindDen(volume, pathfinder, creaturePosition, in settings, ReadOnlySpan<Vector3>.Empty, out denPosition);
+    public bool TryFindDen(IVoxelVolume volume, Vector3 creaturePosition, in NaturalDenSettings settings, out Vector3 denPosition)
+        => TryFindDen(volume, creaturePosition, in settings, ReadOnlySpan<Vector3>.Empty, out denPosition);
 
     /// <summary>
     /// The same search, but a den cell that another creature has claimed (a den position in <paramref name="claimedDens"/>)
@@ -64,48 +73,67 @@ public sealed class NaturalDenFinder
     /// </summary>
     public bool TryFindDen(
         IVoxelVolume volume,
-        VoxelPathfinder pathfinder,
         Vector3 creaturePosition,
         in NaturalDenSettings settings,
         ReadOnlySpan<Vector3> claimedDens,
         out Vector3 denPosition)
     {
         ArgumentNullException.ThrowIfNull(volume);
-        ArgumentNullException.ThrowIfNull(pathfinder);
         denPosition = default;
+        if (_queueX.Length < settings.MaxCells)
+        {
+            _queueX = new int[settings.MaxCells];
+            _queueY = new int[settings.MaxCells];
+            _queueZ = new int[settings.MaxCells];
+        }
+        if (++_searchNumber == int.MaxValue)
+        {
+            Array.Clear(_visitStamp);
+            _searchNumber = 1;
+        }
 
         Vector3 startFoot = ZeroAllocPathfinderSteering.ResolveFootBlock(volume, creaturePosition);
-        int sx = (int)startFoot.X;
-        int sy = (int)startFoot.Y;
-        int sz = (int)startFoot.Z;
+        int sx = (int)startFoot.X, sy = (int)startFoot.Y, sz = (int)startFoot.Z;
         int r = settings.SearchRadius;
-        int count = 0;
+        int head = 0, tail = 0;
+        LastVisitedCells = 0;
+        if (!VoxelPathfinder.IsValidStandPosition(volume, sx, sy, sz)) return false;
+        Visit(sx, sy, sz, sx, sy, sz);
+        _queueX[tail] = sx; _queueY[tail] = sy; _queueZ[tail] = sz; tail++;
 
-        for (int y = sy - r; y <= sy + r; y++)
+        while (head < tail)
         {
-            for (int z = sz - r; z <= sz + r; z++)
+            int x = _queueX[head], y = _queueY[head], z = _queueZ[head];
+            head++;
+            if (!IsClaimed(claimedDens, x, y, z) && IsDenCell(volume, x, y, z, in settings))
             {
-                for (int x = sx - r; x <= sx + r; x++)
-                {
-                    int dx = x - sx, dy = y - sy, dz = z - sz;
-                    int distSq = (dx * dx) + (dy * dy) + (dz * dz);
-                    if (count == CandidateCapacity && distSq >= _candidateDistanceSq[count - 1]) continue;
-                    if (IsClaimed(claimedDens, x, y, z)) continue;
-                    if (!IsDenCell(volume, x, y, z, in settings)) continue;
-                    count = InsertCandidate(new Vector3(x, y, z), distSq, count);
-                }
+                LastVisitedCells = tail;
+                denPosition = new Vector3(x + 0.5f, y + 1.0f, z + 0.5f);
+                return true;
+            }
+
+            for (int d = 0; d < 4; d++)
+            {
+                int dx = d == 0 ? 1 : d == 1 ? -1 : 0;
+                int dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+                if (tail >= settings.MaxCells) break;
+                if (!VoxelPathfinder.TryGetTransition(volume, x, y, z, dx, dz, out int nx, out int ny, out int nz)) continue;
+                if (Math.Abs(nx - sx) > r || Math.Abs(ny - sy) > r || Math.Abs(nz - sz) > r) continue;
+                if (!Visit(nx, ny, nz, sx, sy, sz)) continue;
+                _queueX[tail] = nx; _queueY[tail] = ny; _queueZ[tail] = nz; tail++;
             }
         }
-
-        for (int i = 0; i < count; i++)
-        {
-            var result = pathfinder.FindPath(volume, startFoot, _candidates[i]);
-            if (!result.Success) continue;
-            Vector3 foot = _candidates[i];
-            denPosition = new Vector3(foot.X + 0.5f, foot.Y + 1.0f, foot.Z + 0.5f);
-            return true;
-        }
+        LastVisitedCells = tail;
         return false;
+    }
+
+    /// <summary>Marks the cell visited. False when it was visited already in this search.</summary>
+    private bool Visit(int x, int y, int z, int sx, int sy, int sz)
+    {
+        int index = ((((x - sx) + MaxSearchRadius) * Side) + ((y - sy) + MaxSearchRadius)) * Side + ((z - sz) + MaxSearchRadius);
+        if (_visitStamp[index] == _searchNumber) return false;
+        _visitStamp[index] = _searchNumber;
+        return true;
     }
 
     private static bool IsClaimed(ReadOnlySpan<Vector3> claimedDens, int x, int y, int z)
@@ -126,6 +154,8 @@ public sealed class NaturalDenFinder
     {
         if (!VoxelPathfinder.IsValidStandPosition(volume, x, y, z)) return false;
         if (volume.GetVoxel(x, y, z).IsFluid) return false;
+        // A den under water is no shelter: the body cell and the head cell must not hold fluid.
+        if (volume.GetVoxel(x, y + 1, z).IsFluid || volume.GetVoxel(x, y + 2, z).IsFluid) return false;
 
         bool roofed = false;
         for (int k = 3; k <= settings.MaxRoofHeight + 1; k++) // y + 1 and y + 2 are the body cells (air)
@@ -145,21 +175,4 @@ public sealed class NaturalDenFinder
         return sides >= settings.MinEnclosedSides;
     }
 
-    /// <summary>Inserts a candidate in distance order (stable: equal distances keep the scan order). Returns the new count.</summary>
-    private int InsertCandidate(Vector3 foot, int distSq, int count)
-    {
-        int index = count;
-        while (index > 0 && _candidateDistanceSq[index - 1] > distSq) index--;
-        if (index >= CandidateCapacity) return count;
-
-        int last = Math.Min(count, CandidateCapacity - 1);
-        for (int i = last; i > index; i--)
-        {
-            _candidates[i] = _candidates[i - 1];
-            _candidateDistanceSq[i] = _candidateDistanceSq[i - 1];
-        }
-        _candidates[index] = foot;
-        _candidateDistanceSq[index] = distSq;
-        return Math.Min(count + 1, CandidateCapacity);
-    }
 }

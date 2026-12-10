@@ -269,6 +269,8 @@ public enum SliderId : ushort
     CombatExertionSeconds = 658,
 
     // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 798) ---
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 805) ---
     EcologyCamouflageConcealThreshold = 790,
     EcologyCamouflageStillSpeed = 791,
     EcologyDenMoveSpeed = 792,
@@ -316,4 +318,7 @@ public enum SliderId : ushort
     TerrainSurfaceToneVariation = 695,
     TerrainDampPatchShade = 696,
     SurfaceShadeSkyLightShare = 697,
+
+    EcologyHomeReturnTimeoutTicks = 804,
+    EcologyDenSearchMaxCells = 805,
 }

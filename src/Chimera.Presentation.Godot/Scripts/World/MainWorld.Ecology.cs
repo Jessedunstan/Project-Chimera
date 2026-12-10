@@ -41,6 +41,7 @@ public partial class MainWorld
     private readonly NaturalDenSettings _naturalDenSettings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
     private readonly bool[] _lizardDenSearched = new bool[3];
     private readonly SVector3[] _claimedLizardDens = new SVector3[3]; // the dens of the other lizards in this hazard
+    private ulong _lastLizardDenSearchTick = ulong.MaxValue;
     private volatile bool _whiteLizardConcealed;
     private int _pendingHazardRequest;
     private RainHazardPhase _ecologyLastHazardPhase = RainHazardPhase.Clear;
@@ -66,6 +67,7 @@ public partial class MainWorld
     private void AssignLizardDen(int trip, CavernDenTrip denTrip, SVector3 position)
     {
         _lizardDenSearched[trip] = true;
+        denTrip.ClearDen(); // a failed search must not send the lizard to the den of the last hazard
         if (_voxelWorld == null || _pathfinder == null) return;
         // A den that another lizard claimed in this hazard is not free. The lizards search in the order of their entity id
         // (Red, White, Cyan: the order of the worker step), and a claim ends when the hazard ends and they walk home.
@@ -75,10 +77,13 @@ public partial class MainWorld
             var otherTrip = _lizardDenTrips[other];
             if (other != trip && _lizardDenSearched[other] && otherTrip != null && otherTrip.HasDen) _claimedLizardDens[claimed++] = otherTrip.DenPosition;
         }
-        if (_naturalDenFinder.TryFindDen(_voxelWorld, _pathfinder, position, in _naturalDenSettings, _claimedLizardDens.AsSpan(0, claimed), out SVector3 den))
+        long searchStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool foundNatural = _naturalDenFinder.TryFindDen(_voxelWorld, position, in _naturalDenSettings, _claimedLizardDens.AsSpan(0, claimed), out SVector3 den);
+        double searchMs = System.Diagnostics.Stopwatch.GetElapsedTime(searchStart).TotalMilliseconds;
+        if (foundNatural)
         {
             denTrip.AssignDen(den);
-            _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: natural rock den at ({den.X:F1}, {den.Y:F1}, {den.Z:F1}), {SVector3.Distance(position, den):F1} m from ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), floor {_voxelWorld.GetVoxel((int)MathF.Floor(den.X), (int)MathF.Floor(den.Y) - 1, (int)MathF.Floor(den.Z)).Material}");
+            _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: natural rock den at ({den.X:F1}, {den.Y:F1}, {den.Z:F1}), {SVector3.Distance(position, den):F1} m from ({position.X:F1}, {position.Y:F1}, {position.Z:F1}), floor {_voxelWorld.GetVoxel((int)MathF.Floor(den.X), (int)MathF.Floor(den.Y) - 1, (int)MathF.Floor(den.Z)).Material}; search {_naturalDenFinder.LastVisitedCells} cells in {searchMs:F2} ms");
             return;
         }
         if (_evacuationController != null && _evacuationController.TryGetNearestOpenDen(position, out var shelterDen))
@@ -92,7 +97,7 @@ public partial class MainWorld
                 return;
             }
         }
-        _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no den that it can reach in {_naturalDenSettings.SearchRadius} blocks; it stays where it is");
+        _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no den that it can reach in {_naturalDenSettings.SearchRadius} blocks ({_naturalDenFinder.LastVisitedCells} cells searched); it stays where it is");
     }
 
     /// <summary>
@@ -107,7 +112,11 @@ public partial class MainWorld
         LogHazardPhaseChange();
         bool dangerous = CavernDenTrip.IsHazardDangerous(_hazardCycle);
         if (!dangerous) _lizardDenSearched[trip] = false;
-        else if (!_lizardDenSearched[trip] && denTrip.Phase != DenTripPhase.AtDen) AssignLizardDen(trip, denTrip, body.Position);
+        else if (!_lizardDenSearched[trip] && denTrip.Phase != DenTripPhase.AtDen && _lastLizardDenSearchTick != microTick)
+        {
+            _lastLizardDenSearchTick = microTick; // one den search in each tick: the lizards search in entity id order on the next ticks
+            AssignLizardDen(trip, denTrip, body.Position);
+        }
         bool owns = denTrip.Step(microTick, _hazardCycle, body.Position, in _lizardDenSettings, _voxelWorld, _pathfinder);
         if (denTrip.Phase != _lizardDenTripLastPhase[trip])
         {
@@ -141,10 +150,10 @@ public partial class MainWorld
         _ecologyLastHazardPhase = phase;
     }
 
-    /// <summary>Worker thread: the White Lizard is concealed when its stealth is above the slider threshold and it does not move.</summary>
+    /// <summary>Worker thread: the White Lizard is concealed when its stealth is above the slider threshold, it is grounded and it does not move.</summary>
     private void UpdateWhiteLizardConcealment()
     {
-        _whiteLizardConcealed = CamouflageConcealment.IsConcealed(_whiteLizardCamo.CamouflageStealthFactor, _whiteLizardBody.Velocity, in _camoConcealSettings);
+        _whiteLizardConcealed = CamouflageConcealment.IsConcealed(_whiteLizardCamo.CamouflageStealthFactor, _whiteLizardBody.Velocity, _whiteLizardBody.IsGrounded, in _camoConcealSettings);
     }
 
     /// <summary>Worker thread, at the 1 Hz hazard step: applies a hazard request of the Command Chat to the real hazard cycle.</summary>

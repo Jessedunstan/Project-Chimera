@@ -345,5 +345,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.TerrainSurfaceToneVariation, SliderCategory.Material, "TerrainSurfaceToneVariation", "ratio", 0.0f, 1.0f, 0.35f));
         Register(new SliderDefinition(SliderId.TerrainDampPatchShade, SliderCategory.Material, "TerrainDampPatchShade", "ratio", 0.0f, 1.0f, 0.22f));
         Register(new SliderDefinition(SliderId.SurfaceShadeSkyLightShare, SliderCategory.Thermodynamics, "SurfaceShadeSkyLightShare", "ratio", 0.0f, 1.0f, 0.45f));
+        Register(new SliderDefinition(SliderId.EcologyHomeReturnTimeoutTicks, SliderCategory.Ecology, "EcologyHomeReturnTimeoutTicks", "ticks", 60.0f, 36000.0f, 1800.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenSearchMaxCells, SliderCategory.Ecology, "EcologyDenSearchMaxCells", "cells", 64.0f, 32768.0f, 4096.0f));
     }
 }
