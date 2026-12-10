@@ -98,6 +98,11 @@ public partial class MainWorld
         if (roster == null || d.Verb is not (VoiceVerbClass.Unknown or VoiceVerbClass.Tell or VoiceVerbClass.Status)) return false;
         int index = roster.FindNameIn(sentence);
         if (index < 0 || !_companionStatus[index].TryRead(out var s)) return false;
+        if (PledgedCompanionRoster.AsksToFollow(sentence))
+        {
+            ExecuteVoicePledge(sentence, in d); // "Kadol, will you follow me": the oath question
+            return true;
+        }
         _pendingCompanionEvents.Enqueue((index, CompanionEvent.Chitchat));
         string answer = s.Activity switch
         {
@@ -262,12 +267,13 @@ public partial class MainWorld
     }
 
     /// <summary>A sentence with the Pledge verb ("will you follow me, Kadol", "pledge to me"): asks the named companion.</summary>
-    private void ExecuteVoicePledge(string sentence)
+    private void ExecuteVoicePledge(string sentence, in VoiceDirective d)
     {
         var roster = _companionRoster;
         int index = roster?.FindNameIn(sentence) ?? -1;
         if (roster == null || index < 0)
         {
+            if (TryHandleColonistConversation(sentence, in d)) return; // no companion named: maybe the talking colonist
             _commandChat?.AddLogMessage($"[color=#ffb74d]🗣 Understood: pledge. Who do you ask?[/color] Say the name, for example [b]will you follow me, {(roster == null ? "Urist" : roster.GetName(0))}[/b].");
             return;
         }

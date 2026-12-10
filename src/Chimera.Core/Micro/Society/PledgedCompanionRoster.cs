@@ -302,6 +302,14 @@ public sealed class PledgedCompanionRoster
         return Settings.PledgeBaseThreshold + Settings.PledgePersonalityWeight * wary + Settings.PledgeTraitWeight * (proud - loyal);
     }
 
+    /// <summary>
+    /// True when the sentence asks the listener to follow or join the Hero ("follow me", "join me").
+    /// With a companion name in the sentence this is the oath question.
+    /// </summary>
+    public static bool AsksToFollow(string sentence) =>
+        !string.IsNullOrEmpty(sentence)
+        && (sentence.Contains("follow me", StringComparison.OrdinalIgnoreCase) || sentence.Contains("join me", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The roster index of a name (no case), or -1.</summary>
     public int FindByName(string name)
     {
