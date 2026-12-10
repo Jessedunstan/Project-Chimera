@@ -171,6 +171,26 @@ public static class SurfaceFrictionClimbEngine
         float climbInput,
         in ClimbSettings settings)
     {
+        var input = KinematicInput.Idle;
+        var outcome = PrepareClimbStep(ref climber, ref body, world, totalMassKg, climbInput, in settings, ref input);
+        if (outcome is ClimbOutcome.Holding or ClimbOutcome.Slipping) AabbVoxelCollider.Step(world, ref body, in input);
+        return outcome;
+    }
+
+    /// <summary>
+    /// The climbing part of a tick, before <see cref="AabbVoxelCollider.Step"/>: sets the body velocity and
+    /// replaces <paramref name="input"/> (no walk, gravity = the unbalanced part of the weight). If the outcome is
+    /// not Holding or Slipping, the body and the input do not change.
+    /// </summary>
+    public static ClimbOutcome PrepareClimbStep(
+        ref ClimberState climber,
+        ref KinematicBodyState body,
+        IVoxelVolume world,
+        float totalMassKg,
+        float climbInput,
+        in ClimbSettings settings,
+        ref KinematicInput input)
+    {
         if (!climber.IsClimbing) return ClimbOutcome.NotClimbing;
 
         if (!TryFindWall(world, in body, out Voxel wall, out Voxel faceCell, out Vector3 normal))
@@ -199,23 +219,21 @@ public static class SurfaceFrictionClimbEngine
 
         // Press into the wall so the collider keeps the contact; the collider does all moves.
         Vector2 press = new(-normal.X, -normal.Z);
-        KinematicInput input;
         ClimbOutcome outcome;
         if (ratio >= 1f)
         {
             float speed = settings.MaxClimbSpeedMs * (1f - effort) * Math.Clamp(climbInput, -1f, 1f);
             body.Velocity = new Vector3(0f, speed, 0f);
-            input = new KinematicInput(press, false, false, moveSpeed: 0f, gravity: 0f);
+            input = new KinematicInput(press, false, false, moveSpeed: 0f, gravity: 0f, terminalVelocity: input.TerminalVelocity);
             outcome = ClimbOutcome.Holding;
         }
         else
         {
             body.Velocity = new Vector3(0f, MathF.Min(0f, body.Velocity.Y), 0f);
-            input = new KinematicInput(press, false, false, moveSpeed: 0f, gravity: StandardGravity * (1f - ratio));
+            input = new KinematicInput(press, false, false, moveSpeed: 0f, gravity: input.Gravity * (1f - ratio), terminalVelocity: input.TerminalVelocity);
             outcome = ClimbOutcome.Slipping;
         }
 
-        AabbVoxelCollider.Step(world, ref body, in input);
         return outcome;
     }
 
