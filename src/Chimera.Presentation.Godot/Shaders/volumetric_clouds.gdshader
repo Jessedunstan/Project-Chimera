@@ -65,7 +65,7 @@ float henyeyGreenstein(float cosTheta, float g) {
 
 // Cloud density at world position p. The 2D cloud field gives each cloud a column (shared with the terrain cloud
 // shadows); the column has a flat base and a rounded top; 3D noise of 2 octaves erodes the outline.
-float sampleCloudDensity(vec3 p, out float heightFraction) {
+float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     float layerBottom = u_cloud_altitude;
     float layerTop = u_cloud_altitude + u_cloud_thickness;
     heightFraction = clamp((p.y - layerBottom) / max(1.0, u_cloud_thickness), 0.0, 1.0);
@@ -78,8 +78,12 @@ float sampleCloudDensity(vec3 p, out float heightFraction) {
     float top = sqrt(column) * 1.05;
     float body = smoothstep(0.0, 0.06, heightFraction) * smoothstep(0.0, 0.12, top - heightFraction);
     // Outline erosion (about 45 m and 20 m billows), stronger at the top than at the flat base.
-    float detail = noise3D(advected * 0.022 + vec3(9.1, 3.7, 5.3)) * 0.65 + noise3D(advected * 0.05 + vec3(2.3, 8.1, 4.4)) * 0.35;
-    float density = body - (1.0 - detail) * 0.35 * (0.3 + 0.7 * heightFraction);
+    // The 2 light samples toward the sun skip it (frame cost: 2 noise3D for each main sample only).
+    float density = body;
+    if (withErosion) {
+        float detail = noise3D(advected * 0.022 + vec3(9.1, 3.7, 5.3)) * 0.65 + noise3D(advected * 0.05 + vec3(2.3, 8.1, 4.4)) * 0.35;
+        density -= (1.0 - detail) * 0.35 * (0.3 + 0.7 * heightFraction);
+    }
     return clamp(density, 0.0, 1.0) * 2.2 * u_cloud_density;
 }
 
@@ -145,13 +149,13 @@ void fragment() {
 
     for (int i = 0; i < numSteps; i++) {
         float hFrac = 0.0;
-        float density = sampleCloudDensity(currentPos, hFrac);
+        float density = sampleCloudDensity(currentPos, hFrac, true);
 
         if (density > 0.01) {
             // Secondary light sample toward sun for Beer-Lambert optical extinction
             float dummyH = 0.0;
-            float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.22), dummyH);
-            float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.55), dummyH);
+            float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.22), dummyH, false);
+            float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.55), dummyH, false);
             float opticalDepth = (shadowD1 * 0.6 + shadowD2 * 0.4) * 2.8;
             float lightTransmittance = exp(-opticalDepth);
 

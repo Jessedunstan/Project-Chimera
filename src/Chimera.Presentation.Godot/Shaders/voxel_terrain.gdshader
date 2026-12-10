@@ -298,14 +298,16 @@ void fragment() {
 
         // Near-field grass blades and tufts (no meshes). The blade pattern is stretched along a wind-combed lean
         // direction. Each scale fades when a pixel covers more than about one period (no aliasing) and with distance.
-        {
-            vec2 gp = v_world_position.xz;
-            float px_m = length(fwidth(gp)); // world metres for each pixel on the ground
+        // The fade comes first: beyond the detail range (near_fade = 0) the block is skipped (frame cost per pixel).
+        // fwidth stays outside the branch (derivatives need uniform control flow).
+        vec2 gp = v_world_position.xz;
+        float px_m = length(fwidth(gp)); // world metres for each pixel on the ground
+        float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.35, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
+        if (near_fade > 0.001) {
             float blade_f = u_grass_blade_frequency;
             float tuft_f = blade_f * 0.12;   // tuft clumps: about 8 blades across
             float blade_fade = 1.0 - smoothstep(0.45, 1.1, px_m * blade_f);
             float tuft_fade = 1.0 - smoothstep(0.45, 1.1, px_m * tuft_f);
-            float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.35, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
             float lean = smooth_noise2D(gp * 0.35 + vec2(7.7, 1.3)) * 6.28318; // patches of blades lean together
             vec2 along = vec2(cos(lean), sin(lean));
             vec2 across = vec2(-along.y, along.x);
