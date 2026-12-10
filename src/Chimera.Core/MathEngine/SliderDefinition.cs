@@ -65,7 +65,7 @@ public readonly struct SliderDefinition
 /// </summary>
 public sealed class ContinuousParameterBank : ISliderModifiable
 {
-    private const int MaxSliderCapacity = 1024;
+    private const int MaxSliderCapacity = 2048; // buffer capacity: every SliderId must be below it (SliderBankCapacityTests)
     private readonly float[] _values = new float[MaxSliderCapacity];
     private static readonly Dictionary<string, SliderId> StringToIdMap = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<SliderId, SliderDefinition> Registry = new();
@@ -101,6 +101,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
     }
 
     public static IReadOnlyCollection<SliderDefinition> AllDefinitions => Registry.Values;
+
+    /// <summary>The number of slider slots in a bank. A slider id at or above it cannot hold a value.</summary>
+    public static int Capacity => MaxSliderCapacity;
 
     public float GetSliderValue(SliderId sliderId)
     {
