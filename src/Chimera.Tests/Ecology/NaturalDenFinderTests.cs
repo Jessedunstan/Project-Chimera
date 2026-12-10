@@ -172,6 +172,25 @@ public sealed class NaturalDenFinderTests
     }
 
     [Theory]
+    [InlineData(MaterialId.SoilLoam)]
+    [InlineData(MaterialId.FloraPlumpHelmet)]
+    public void RejectsARoofOfSoilOrFloraThatThePlayerPlaced_ThroughTheHeroPlacementPath(MaterialId material)
+    {
+        // Hero placement: the simulation worker calls VoxelWorld.PlaceOrSealVoxel(..., playerBuilt: true).
+        var world = CaveWorld();
+        for (int y = 1; y <= 2; y++)
+        {
+            Solid(world, -4, y, 4);
+            Solid(world, -2, y, 4);
+        }
+        world.SetVoxel(-3, 3, 4, Voxel.CreateSolid(material, 293));
+        Assert.True(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings), $"Control: with a natural {material} roof the cell is a den.");
+        world.SetVoxel(-3, 3, 4, Voxel.Air);
+        Assert.True(world.PlaceOrSealVoxel(-3, 3, 4, material, out _, playerBuilt: true));
+        Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings), $"A placed {material} roof is not a natural den.");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void RejectsADen_WhoseEnclosingSidesThePlayerPlaced(bool playerBuilt)

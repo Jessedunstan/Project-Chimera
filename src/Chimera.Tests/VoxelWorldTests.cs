@@ -84,6 +84,20 @@ public class VoxelWorldTests
         Assert.Equal(MaterialId.None, minedAirMat);
     }
 
+    [Theory]
+    [InlineData(MaterialId.SoilLoam)]        // soil and flora are not architectural: before the fix they had no mark
+    [InlineData(MaterialId.FloraCaveWheat)]
+    [InlineData(MaterialId.RockGranite)]
+    public void PlaceOrSealVoxel_APlayerPlacement_MarksEveryMaterialPlayerBuilt_AndWorldGenerationDoesNot(MaterialId material)
+    {
+        var world = new VoxelWorld();
+        Assert.True(world.PlaceOrSealVoxel(1, 1, 1, material, out _, playerBuilt: true));
+        Assert.True(world.GetVoxel(1, 1, 1).IsPlayerBuilt, $"{material} placed by the player must carry the PlayerBuilt mark.");
+
+        Assert.True(world.PlaceOrSealVoxel(3, 1, 1, material, out _)); // world generation and structure stamps
+        Assert.False(world.GetVoxel(3, 1, 1).IsPlayerBuilt, $"{material} placed by world generation must not carry the mark.");
+    }
+
     [Fact]
     public void VoxelWorld_RemeshDirty_MeshesInDeterministicOrderAndClearsDirtyFlags()
     {

@@ -267,6 +267,15 @@ public class ThreadAffinityContractTests
     }
 
     [Fact]
+    public void HeroPlacement_OnTheWorker_MarksTheVoxelPlayerBuilt()
+    {
+        // A placed soil or flora roof counted as a natural den: the worker placed it with no PlayerBuilt mark.
+        string worker = MethodBody(ReadMainWorld(), "private void StartSimulationWorker(");
+        Assert.Contains("_voxelWorld.PlaceOrSealVoxel(edit.X, edit.Y, edit.Z, edit.Material, out bool displacedFluid, playerBuilt: true)", worker);
+        Assert.Contains("bioluminescence: 80).WithPlayerBuilt()", worker); // the plump helmet rewrite keeps the mark
+    }
+
+    [Fact]
     public void PausedWorker_StillServicesTheBackpackCommands()
     {
         // Review A2: while paused the worker skipped the step, so every backpack action waited with no feedback.
