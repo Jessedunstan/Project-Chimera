@@ -53,6 +53,7 @@ public class SurfaceLookPass2Tests
         Assert.Equal(bank.GetSliderValue(SliderId.TerrainSurfaceToneVariation), look.SurfaceToneVariation);
         Assert.Equal(bank.GetSliderValue(SliderId.TerrainDampPatchShade), look.DampPatchShade);
         Assert.Equal(bank.GetSliderValue(SliderId.SurfaceShadeSkyLightShare), look.ShadeSkyLightShare);
+        Assert.Equal(bank.GetSliderValue(SliderId.TerrainAerialHazeDensity), look.AerialHazeDensity);
         Assert.True(look.CloudFadeLowSin >= 0f && look.CloudFadeLowSin < look.CloudFadeHighSin && look.CloudFadeHighSin < 1f);
         // Weathered rock patina is warm (red > green > blue), as the rust-brown crags of the reference.
         Assert.True(look.RockPatinaColor.X > look.RockPatinaColor.Y && look.RockPatinaColor.Y > look.RockPatinaColor.Z);
@@ -61,7 +62,7 @@ public class SurfaceLookPass2Tests
     [Fact]
     public void SurfaceLookSettings_CloudFadeBand_StaysOrderedWhenTheSlidersCross()
     {
-        var look = new SurfaceLookSettings(default, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 30f, 20f, cloudFadeLowDeg: 20f, cloudFadeHighDeg: 5f, 1f, 0.35f, 0.22f, 0.45f);
+        var look = new SurfaceLookSettings(default, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 30f, 20f, cloudFadeLowDeg: 20f, cloudFadeHighDeg: 5f, 1f, 0.35f, 0.22f, 0.45f, 0.30f, 0.0012f);
 
         Assert.True(look.CloudFadeHighSin > look.CloudFadeLowSin);
         Assert.Equal(MathF.Sin(5f * MathF.PI / 180f), look.CloudFadeLowSin, 5);

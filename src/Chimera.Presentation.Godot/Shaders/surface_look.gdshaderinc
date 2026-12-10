@@ -11,6 +11,9 @@ uniform float u_surface_tone_variation : hint_range(0.0, 1.0) = 0.35; // strengt
 uniform float u_damp_patch_shade : hint_range(0.0, 1.0) = 0.22;       // darkening at the centre of a damp patch
 // Aerial haze target: the horizon colour of the environment sky (set from the ProceduralSkyMaterial).
 uniform vec4 u_haze_sky_color : source_color = vec4(0.58, 0.73, 0.92, 1.0);
+// Aerial haze strength (sliders 698 - 699): the largest haze share and its growth with distance.
+uniform float u_haze_max : hint_range(0.0, 1.0) = 0.30;
+uniform float u_haze_density : hint_range(0.0, 0.01) = 0.0012; // per metre beyond the clear radius
 
 // Lattice hash "hash12" (Dave Hoskins, "Hash without Sine"). The old hash, fract(p.x * p.y * (p.x + p.y)), lost all
 // float precision for lattice coordinates above about 300: every high-frequency noise (grass tussocks, grit,
@@ -70,7 +73,7 @@ vec3 apply_surface_tone(vec3 albedo, vec3 p, float fine_fade) {
 
 // Aerial perspective toward the horizon sky colour; it grows with distance and is darker at the sea-level horizon.
 vec3 apply_aerial_haze(vec3 col, float cam_dist, float world_y, float sea_y) {
-    float aerial_haze = (1.0 - exp(-max(cam_dist - 96.0, 0.0) * 0.0012)) * 0.30; // 96 m clear radius, 0.30 maximum
+    float aerial_haze = (1.0 - exp(-max(cam_dist - 96.0, 0.0) * u_haze_density)) * u_haze_max; // 96 m clear radius
     vec3 haze = u_haze_sky_color.rgb * mix(0.86, 1.0, smoothstep(sea_y, sea_y + 64.0, world_y));
-    return mix(col, haze, clamp(aerial_haze, 0.0, 0.30));
+    return mix(col, haze, clamp(aerial_haze, 0.0, u_haze_max));
 }
