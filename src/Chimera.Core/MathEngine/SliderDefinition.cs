@@ -566,5 +566,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.TreeFluidDisplaceSearchCells, SliderCategory.Material, "TreeFluidDisplaceSearchCells", "cells searched for room for displaced fluid", 4.0f, 512.0f, 64.0f));
         Register(new SliderDefinition(SliderId.TreeSectionMaxCells, SliderCategory.Material, "TreeSectionMaxCells", "1 m cells in one trunk section (buffer capacity)", 1.0f, 1024.0f, 256.0f));
         Register(new SliderDefinition(SliderId.TreeSplashFullEnergyJoules, SliderCategory.Material, "TreeSplashFullEnergyJoules", "J of impact energy for the full splash particle count", 1000.0f, 10000000.0f, 200000.0f));
+        Register(new SliderDefinition(SliderId.VoxelLookFaceVariation, SliderCategory.Material, "VoxelLookFaceVariation", "fraction of tone change between blocks, planks and leaf cells", 0.0f, 0.6f, 0.22f));
+        Register(new SliderDefinition(SliderId.VoxelLookEdgeDarkening, SliderCategory.Material, "VoxelLookEdgeDarkening", "fraction of darkening at a built block edge", 0.0f, 0.8f, 0.38f));
+        Register(new SliderDefinition(SliderId.VoxelLookEdgeWidth, SliderCategory.Material, "VoxelLookEdgeWidth", "fraction of a block face that the edge darkening covers", 0.01f, 0.4f, 0.12f));
+        Register(new SliderDefinition(SliderId.VoxelLookFoliageGapShade, SliderCategory.Material, "VoxelLookFoliageGapShade", "fraction of darkening in the gaps of the leaf clusters", 0.0f, 1.0f, 0.62f));
+        Register(new SliderDefinition(SliderId.VoxelLookBarkGrainStrength, SliderCategory.Material, "VoxelLookBarkGrainStrength", "strength of the bark furrows and wood grain", 0.0f, 1.0f, 0.75f));
+        Register(new SliderDefinition(SliderId.VoxelLookMicroCellsPerMetre, SliderCategory.Material, "VoxelLookMicroCellsPerMetre", "micro-voxel cells of face detail for each metre", 2.0f, 16.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.VoxelLookDetailRange, SliderCategory.Material, "VoxelLookDetailRange", "m (the fine face detail has faded at this distance)", 8.0f, 200.0f, 60.0f));
     }
 }

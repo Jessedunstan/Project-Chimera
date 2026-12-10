@@ -571,4 +571,13 @@ public enum SliderId : ushort
     TreeFluidDisplaceSearchCells = 1014,
     TreeSectionMaxCells = 1015,
     TreeSplashFullEnergyJoules = 1016,
+
+    // --- Voxel block face look: built blocks, leaves, bark (1110 - 1129) ---
+    VoxelLookFaceVariation = 1110,
+    VoxelLookEdgeDarkening = 1111,
+    VoxelLookEdgeWidth = 1112,
+    VoxelLookFoliageGapShade = 1113,
+    VoxelLookBarkGrainStrength = 1114,
+    VoxelLookMicroCellsPerMetre = 1115,
+    VoxelLookDetailRange = 1116,
 }
