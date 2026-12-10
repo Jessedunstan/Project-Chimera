@@ -254,7 +254,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
 
-        // --- Surface Look (680 - 696): art values of the terrain, cloud and water shaders (P1-I pass 2) ---
+        // --- Surface Look (680 - 697): art values of the terrain, cloud and water shaders (P1-I pass 2) ---
         Register(new SliderDefinition(SliderId.TerrainRockPatinaRed, SliderCategory.Material, "TerrainRockPatinaRed", "linear albedo", 0.0f, 1.0f, 0.30f));
         Register(new SliderDefinition(SliderId.TerrainRockPatinaGreen, SliderCategory.Material, "TerrainRockPatinaGreen", "linear albedo", 0.0f, 1.0f, 0.24f));
         Register(new SliderDefinition(SliderId.TerrainRockPatinaBlue, SliderCategory.Material, "TerrainRockPatinaBlue", "linear albedo", 0.0f, 1.0f, 0.18f));
@@ -272,5 +272,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
         Register(new SliderDefinition(SliderId.TerrainSurfaceToneVariation, SliderCategory.Material, "TerrainSurfaceToneVariation", "ratio", 0.0f, 1.0f, 0.35f));
         Register(new SliderDefinition(SliderId.TerrainDampPatchShade, SliderCategory.Material, "TerrainDampPatchShade", "ratio", 0.0f, 1.0f, 0.22f));
+        Register(new SliderDefinition(SliderId.SurfaceShadeSkyLightShare, SliderCategory.Thermodynamics, "SurfaceShadeSkyLightShare", "ratio", 0.0f, 1.0f, 0.45f));
     }
 }

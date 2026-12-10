@@ -38,6 +38,7 @@ public partial class MainWorld
                 _worldEnvironment.Environment.BackgroundColor = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
                 _worldEnvironment.Environment.AmbientLightColor = new Color(cavAtmo.AmbientRgb.X, cavAtmo.AmbientRgb.Y, cavAtmo.AmbientRgb.Z, 1.0f);
                 _worldEnvironment.Environment.AmbientLightEnergy = cavAtmo.AmbientEnergy;
+                _worldEnvironment.Environment.AmbientLightSkyContribution = 1.0f; // underground value unchanged (Godot default)
                 _worldEnvironment.Environment.FogEnabled = true;
                 _worldEnvironment.Environment.FogLightColor = new Color(cavAtmo.FogRgb.X, cavAtmo.FogRgb.Y, cavAtmo.FogRgb.Z);
                 _worldEnvironment.Environment.FogDensity = cavAtmo.FogDensity;
@@ -52,6 +53,13 @@ public partial class MainWorld
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
                 // Surface: the sun gives the contrast, the sky fills the shadows (P1-I). Underground value is unchanged (0.55).
                 _worldEnvironment.Environment.AmbientLightEnergy = Mathf.Lerp(0.60f, 0.55f, cavAtmo.UndergroundFactor01);
+                // Shade light (P1-I): part sky radiance, part the pale sky irradiance (horizon sky mixed with the ground
+                // bounce), so a face in shadow is not lit only by the saturated zenith blue (navy rock faces).
+                if (_worldEnvironment.Environment.Sky?.SkyMaterial is ProceduralSkyMaterial shadeSky)
+                {
+                    _worldEnvironment.Environment.AmbientLightColor = shadeSky.SkyHorizonColor.Lerp(shadeSky.GroundHorizonColor, 0.5f);
+                    _worldEnvironment.Environment.AmbientLightSkyContribution = SurfaceLookSettings.Default.ShadeSkyLightShare;
+                }
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
                 if (_cloudRenderer != null) _cloudRenderer.Visible = true;
                 if (_sunLight != null)

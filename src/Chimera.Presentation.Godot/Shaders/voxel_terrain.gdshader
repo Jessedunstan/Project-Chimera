@@ -451,7 +451,9 @@ void fragment() {
         mat_roughness = mix(mat_roughness, 0.58, snow_w);
 
         // 5. Cloud shadows: the real cloud deck projected along the sun direction (they drift with the wind).
-        float cloud_shade = cloud_shadow_at(v_world_position);
+        // A cloud shadow only takes away sunlight: a face that is turned away from the sun gets no cloud darkening
+        // (before, those faces were darkened twice, by the missing sun and by the cloud, and showed as navy patches).
+        float cloud_shade = cloud_shadow_at(v_world_position) * smoothstep(0.0, 0.25, dot(world_n, normalize(u_sun_direction)));
         base_color *= mix(1.04, 0.68, cloud_shade);
         base_color = mix(base_color, base_color * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
 

@@ -80,7 +80,8 @@ void vertex() {
 void fragment() {
     bool is_water = (v_world_position.y <= sea_level_y + 0.5);
     float cam_dist = length(v_world_position - CAMERA_POSITION_WORLD);
-    float cloud_shade = cloud_shadow_at(v_world_position);
+    // A cloud shadow only takes away sunlight: no cloud darkening on a face that is turned away from the sun.
+    float cloud_shade = cloud_shadow_at(v_world_position) * smoothstep(0.0, 0.25, dot(normalize(v_normal), normalize(u_sun_direction)));
     vec3 n = normalize(v_normal);
 
     vec3 col;
