@@ -3,9 +3,9 @@
   "rules": "LIVE = key types exist + a code use in src/Chimera.Presentation.Godot/Scripts/ + a runtime test. CORE-ONLY = key types + runtime test, no Godot consumer. UNTESTED = no runtime test. MISSING = no key type. Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; the evidence fields are for the reader and can be old.",
   "summary": {
     "LIVE": 35,
-    "CORE-ONLY": 0,
+    "CORE-ONLY": 1,
     "UNTESTED": 0,
-    "MISSING": 1
+    "MISSING": 0
   },
   "modules": [
     {
@@ -147,12 +147,12 @@
     },
     {
       "name": "FluvialHydrology",
-      "status": "MISSING",
-      "keyTypesUsedByGodot": "0/0",
+      "status": "CORE-ONLY",
+      "keyTypesUsedByGodot": "0/3",
       "keyTypesUsedByGodotAndTested": [],
       "godotConsumer": null,
-      "runtimeTest": null,
-      "missingEvidence": "no key type: the module folder declares no class or struct outside tests and scenes"
+      "runtimeTest": "src/Chimera.Tests/Physics/FluvialHydrologyAndMudSiltTests.cs::FluvialHydrology_ZeroSteadyStateHeapAllocationsAcross1000Ticks uses FluvialHydrologyEngine",
+      "missingEvidence": "no code reference to any key type in src/Chimera.Presentation.Godot/Scripts/"
     },
     {
       "name": "FogOfWar",
