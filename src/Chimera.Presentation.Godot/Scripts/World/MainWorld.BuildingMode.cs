@@ -404,10 +404,11 @@ public partial class MainWorld
                 BuildWaitReason.NoSourceInRange => $" | WAITING FOR {site.ReasonMaterial}: none in range (/stockpile add {site.ReasonMaterial} <units>)",
                 BuildWaitReason.ScaffoldsOff => " | WAITING: next layer out of reach, scaffolds are off",
                 BuildWaitReason.NoRoomForScaffold => " | WAITING: next layer out of reach, no room for a scaffold",
+                BuildWaitReason.NoBuilderFree => " | WAITING: no builder is free",
                 _ => string.Empty
             };
             string siteLine = site.TotalSteps > 0 ? $" | site {site.BuiltSteps}/{site.TotalSteps}" : string.Empty;
-            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.QuarriersAtWork} quarrying, {crew.CountActivity(BuilderActivity.Idle)} idle | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned){siteLine} | scaffold {site.ScaffoldVoxelsUp} up | stock {_constructionStockpile.TotalUnits} units{missing}{reason}";
+            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.QuarriersAtWork} quarrying, {crew.CountActivity(BuilderActivity.Idle)} idle ({site.DisabledBuilders} off duty) | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned){siteLine} | scaffold {site.ScaffoldVoxelsUp} up | stock {_constructionStockpile.TotalUnits} units{missing}{reason}";
 
             // "None in range" goes to the chat once for each material, not on each retry.
             if (crew.NoSourceReports != _builderNoSourceReportsSeen)

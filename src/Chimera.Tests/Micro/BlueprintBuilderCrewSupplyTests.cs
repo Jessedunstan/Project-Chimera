@@ -189,6 +189,117 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void ScaffoldClimb_DoesNotRequestANewPathOnEachStairStep()
+    {
+        var s = CreateWallScenario();
+        for (int tick = 0; tick < 80_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+        Assert.True(s.Site.IsComplete && s.Crew.ScaffoldUnitsPlaced > 0);
+
+        // A trip needs about 2 paths (out and back). Before the landing rule, each step up or down the stair cancelled
+        // the path: 121 requests for 27 trips. Now: 56.
+        int trips = s.Crew.TripsCompleted + s.Crew.TripsAbandoned;
+        Assert.True(s.Crew.PathRequests <= (3 * trips) + s.Crew.BuilderCount, $"{s.Crew.PathRequests} path requests for {trips} trips.");
+    }
+
+    private static Scenario CreateBunkerScenario() =>
+        CreateScenario(CreateFloorWorld(MaterialId.RockGranite), BlueprintCatalog.Get("dwarven_bunker_shelter")!, 22, 22, stock: true, BuilderCrewSettings.Default);
+
+    private static int MaterialSteps(BlueprintConstructionSite site)
+    {
+        int count = 0;
+        foreach (var step in site.Steps)
+        {
+            if (step.Action != BlueprintBuildAction.ClearToAir) count++;
+        }
+        return count;
+    }
+
+    [Fact]
+    public void DisabledBuilders_PlaceNothing_StandStill_AndTheOthersCompleteTheSiteMoreSlowly()
+    {
+        static int RunToCompletion(Scenario s, int[] disabled)
+        {
+            var start = new Vector3[disabled.Length];
+            for (int i = 0; i < disabled.Length; i++)
+            {
+                s.Crew.SetBuilderEnabled(disabled[i], false);
+                start[i] = s.Crew.GetPosition(disabled[i]);
+            }
+
+            int ticks = 0;
+            for (; ticks < 120_000 && !s.Site.IsComplete; ticks++)
+            {
+                Step(s);
+                for (int i = 0; i < disabled.Length; i++)
+                {
+                    Assert.False(s.Crew.IsBuilderEnabled(disabled[i]));
+                    Assert.Equal(BuilderActivity.Idle, s.Crew.GetActivity(disabled[i]));
+                    Assert.Equal(0, s.Crew.GetCarriedUnits(disabled[i]));
+                    Assert.True(Vector3.Distance(start[i], s.Crew.GetPosition(disabled[i])) < 0.01f, $"Disabled builder {disabled[i]} moved.");
+                }
+            }
+            Assert.True(s.Site.IsComplete);
+            return ticks;
+        }
+
+        int allTicks = RunToCompletion(CreateBunkerScenario(), Array.Empty<int>());
+        var four = CreateBunkerScenario();
+        int fourTicks = RunToCompletion(four, new[] { 4, 5, 6 });
+
+        Assert.True(fourTicks > allTicks, $"4 builders took {fourTicks} ticks, 7 builders took {allTicks} ticks.");
+        Assert.Equal(MaterialSteps(four.Site), four.Crew.UnitsPlaced);
+        Assert.Equal(3, four.Crew.GetSiteStatus(four.Site, four.Stockpile).DisabledBuilders);
+        Assert.True(four.Crew.IsBuilderEnabled(0));
+    }
+
+    [Fact]
+    public void DisablingABuilderThatCarriesUnits_LosesNoUnit_AndEnabledAgainItWorks()
+    {
+        var s = CreateBunkerScenario();
+        int materialSteps = MaterialSteps(s.Site);
+        int carrier = -1;
+        for (int tick = 0; tick < 6000 && carrier < 0; tick++)
+        {
+            Step(s);
+            for (int b = 0; b < s.Crew.BuilderCount && carrier < 0; b++)
+            {
+                if (s.Crew.GetActivity(b) == BuilderActivity.HaulingToSite && s.Crew.GetCarriedUnits(b) > 0) carrier = b;
+            }
+        }
+        Assert.True(carrier >= 0, "No builder carried a unit.");
+
+        s.Crew.SetBuilderEnabled(carrier, false);
+        Step(s);
+        Assert.Equal(0, s.Crew.GetCarriedUnits(carrier));
+        Assert.Equal(BuilderActivity.Idle, s.Crew.GetActivity(carrier));
+
+        for (int tick = 0; tick < 2000; tick++) Step(s);
+        s.Crew.SetBuilderEnabled(carrier, true);
+        for (int tick = 0; tick < 120_000 && !s.Site.IsComplete; tick++) Step(s);
+
+        Assert.True(s.Site.IsComplete);
+        Assert.Equal(materialSteps, s.Crew.UnitsPlaced);
+        Assert.Equal(ScaffoldStock, s.Stockpile.TotalUnits); // only the scaffold stock of the scenario is left: no unit lost or made
+    }
+
+    [Fact]
+    public void AllBuildersDisabled_GivesNoBuilderFree_AndNoBusyLoop()
+    {
+        var s = CreateBunkerScenario();
+        for (int b = 0; b < s.Crew.BuilderCount; b++) s.Crew.SetBuilderEnabled(b, false);
+        for (int tick = 0; tick < 5000; tick++) Step(s);
+
+        Assert.Equal(0, s.Crew.UnitsPlaced);
+        Assert.Equal(0, s.Site.CompletedSteps);
+        Assert.Equal(0, s.Crew.PathRequests);
+        Assert.Equal(0, s.Crew.QuarrySearches);
+        Assert.Equal(BuildWaitReason.NoBuilderFree, s.Crew.WaitingReason);
+        var status = s.Crew.GetSiteStatus(s.Site, s.Stockpile);
+        Assert.Equal(BuildWaitReason.NoBuilderFree, status.Reason);
+        Assert.Equal(s.Crew.BuilderCount, status.DisabledBuilders);
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);

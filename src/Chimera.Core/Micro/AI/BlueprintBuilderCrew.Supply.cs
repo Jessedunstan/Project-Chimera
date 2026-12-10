@@ -22,7 +22,10 @@ public enum BuildWaitReason : byte
     NoRoomForScaffold = 3,
 
     /// <summary>The stockpile has no units of the material, and no source voxel is in the search range of the quarriers.</summary>
-    NoSourceInRange = 4
+    NoSourceInRange = 4,
+
+    /// <summary>All builders are disabled (<see cref="BlueprintBuilderCrew.SetBuilderEnabled"/>): no builder is free.</summary>
+    NoBuilderFree = 5
 }
 
 /// <summary>What the player can read about one construction site (Commander Building Mode part 3).</summary>
@@ -34,7 +37,8 @@ public readonly record struct BuildSiteStatus(
     int MissingUnits,
     int QuarriersAtWork,
     BuildWaitReason Reason,
-    MaterialId ReasonMaterial);
+    MaterialId ReasonMaterial,
+    int DisabledBuilders);
 
 internal enum CrewTripKind : byte
 {
@@ -180,7 +184,51 @@ public sealed partial class BlueprintBuilderCrew
             missingUnits,
             QuarriersAtWork,
             WaitingReason,
-            WaitingMaterial);
+            WaitingMaterial,
+            _builders.Length - CountEnabledBuilders());
+    }
+
+    private int CountEnabledBuilders()
+    {
+        int count = 0;
+        for (int i = 0; i < _builders.Length; i++)
+        {
+            if (_builders[i].Enabled) count++;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// A disabled builder: ends its trip (unplaced units go back to the stock, claims are released), carries home
+    /// what it took out of the world, then stands still.
+    /// </summary>
+    private void StepDisabled(Builder b, ulong tick, VoxelWorld world, ConstructionMaterialStockpile stockpile)
+    {
+        if (b.Activity != BuilderActivity.Idle && b.Activity != BuilderActivity.ReturningToStockpile)
+        {
+            ReturnUnusedMaterials(b, stockpile);
+            ClearTrip(b, tick);
+        }
+
+        if (b.ReturnUnits > 0)
+        {
+            if (!AdvanceTo(b, b.MusterPosition, tick, world))
+            {
+                b.Activity = BuilderActivity.ReturningToStockpile;
+                return;
+            }
+            if (b.ReturnMaterial == ScaffoldMaterial) ScaffoldUnitsReturned += b.ReturnUnits;
+            stockpile.Deposit(b.ReturnMaterial, b.ReturnUnits);
+            b.ReturnUnits = 0;
+            b.ReturnMaterial = MaterialId.None;
+        }
+
+        b.Locomotion.CancelPath();
+        b.Velocity = Vector3.Zero;
+        b.LegSwing = 0f;
+        b.ArmSwing = 0f;
+        b.Activity = BuilderActivity.Idle;
+        Ground(b, world);
     }
 
     private void BeginClaimRound()

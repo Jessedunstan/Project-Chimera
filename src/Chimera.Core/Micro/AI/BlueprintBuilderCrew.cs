@@ -62,6 +62,9 @@ public sealed partial class BlueprintBuilderCrew
     // Same goal distance as the default interaction distance of PawnJobDriver3D.StepJobMicroTick.
     private const float ArrivalDistanceMeters = 1.20f;
 
+    // One voxel step of the pathfinder plus half a voxel: a larger change of level on landing is a fall.
+    private const float MaxPathLevelChangeMeters = 1.5f;
+
     // Half a voxel: two feet positions on different voxel floors differ by 1 m or more.
     private const float SameFloorToleranceMeters = 0.5f;
 
@@ -97,6 +100,9 @@ public sealed partial class BlueprintBuilderCrew
         public int CarriedUnits;
         public Vector3 MusterPosition;
         public Vector3 StandPosition;
+        public bool Enabled = true;
+        public bool Airborne;
+        public float TakeOffY;
         public CrewTripKind Kind;
         public int QuarryX;
         public int QuarryY;
@@ -173,6 +179,15 @@ public sealed partial class BlueprintBuilderCrew
     }
 
     public BuilderActivity GetActivity(int builderIndex) => _builders[builderIndex].Activity;
+
+    /// <summary>
+    /// Enables or disables one builder (a companion that breaks its oath or goes to rest). A disabled builder takes no
+    /// new work. It puts back the units of its trip (they go to the stock: no unit is lost), carries a quarried block or
+    /// removed scaffold units to the stockpile, and then stands idle where it is. Default: all builders are enabled.
+    /// </summary>
+    public void SetBuilderEnabled(int builderIndex, bool enabled) => _builders[builderIndex].Enabled = enabled;
+
+    public bool IsBuilderEnabled(int builderIndex) => _builders[builderIndex].Enabled;
     public Vector3 GetPosition(int builderIndex) => _builders[builderIndex].Position;
     public int GetCarriedUnits(int builderIndex) => _builders[builderIndex].CarriedUnits;
 
@@ -236,6 +251,13 @@ public sealed partial class BlueprintBuilderCrew
             StepBuilder(_builders[i], microTick, world, ledger, stockpile, modified, ref modifiedCount);
         }
 
+        if (CountEnabledBuilders() == 0)
+        {
+            // No builder looks for work, so no claim round sets the reason.
+            WaitingReason = ledger.ActiveSiteCount > 0 ? BuildWaitReason.NoBuilderFree : BuildWaitReason.None;
+            WaitingMaterial = MaterialId.None;
+        }
+
         ledger.RetireCompletedSites();
         return modifiedCount;
     }
@@ -249,6 +271,12 @@ public sealed partial class BlueprintBuilderCrew
         Span<BlueprintBuildStep> modified,
         ref int modifiedCount)
     {
+        if (!b.Enabled)
+        {
+            StepDisabled(b, tick, world, stockpile);
+            return;
+        }
+
         switch (b.Activity)
         {
             case BuilderActivity.Idle:
@@ -664,12 +692,26 @@ public sealed partial class BlueprintBuilderCrew
             b.ArmSwing = 0f;
         }
 
-        // Gravity. A fall or a step changes the height: the waypoints are then not valid, so get a new path.
+        // Gravity. A path step goes up or down 1 voxel at most (stairs, scaffolds). Only a landing at a level that
+        // differs more from the take-off level (a fall) makes the waypoints not valid: then get a new path.
         float beforeY = b.Position.Y;
         bool grounded = AgentGravityGrounding.Step(world, ref b.Position, ref b.VerticalVelocity);
-        if (!grounded || MathF.Abs(b.Position.Y - beforeY) > 0.05f)
+        if (!grounded)
         {
-            b.Locomotion.CancelPath();
+            if (!b.Airborne)
+            {
+                b.Airborne = true;
+                b.TakeOffY = beforeY;
+            }
+        }
+        else
+        {
+            float startY = b.Airborne ? b.TakeOffY : beforeY;
+            b.Airborne = false;
+            if (MathF.Abs(b.Position.Y - startY) > MaxPathLevelChangeMeters)
+            {
+                b.Locomotion.CancelPath();
+            }
         }
 
         return false;
