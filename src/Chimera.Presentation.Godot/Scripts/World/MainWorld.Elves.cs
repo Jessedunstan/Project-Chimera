@@ -45,6 +45,8 @@ public partial class MainWorld
     private volatile string _elvenHudStatus = "Elves: no giant redwood grove in range";
     private volatile string _elvenDetailStatus = string.Empty;
     private string _elvenLastSpeech = string.Empty;     // main thread
+    private int _elvenLastSpeechElf = -1;               // main thread
+    private int _elvenSpeechShown;                      // main thread
     private bool _elvenRemeshPending;                   // simulation worker only
     private int _elvenSeenBirths;                       // simulation worker only
     private int _elvenSeenDeaths;                       // simulation worker only
@@ -226,6 +228,8 @@ public partial class MainWorld
             if (_elvenPresenter?.ShowSpeech(speech.Elf, $"💬 \"{line}\"", tone, ElvenSpeechBubbleSeconds) == true)
             {
                 _elvenLastSpeech = $"Elf {speech.Elf}: \"{line}\" ({speech.Topic})";
+                _elvenLastSpeechElf = speech.Elf;
+                _elvenSpeechShown++;
                 GD.Print($"[Chimera.Elves] {_elvenLastSpeech}");
             }
         }
@@ -282,6 +286,27 @@ public partial class MainWorld
                 _commandChat?.AddLogMessage("Commands: /elves go | /elves sliders | /elves set <slider> <value>");
                 break;
         }
+    }
+
+    private static readonly string[] ElvenCompassArrows = { "↑", "↗", "→", "↘", "↓", "↙", "←", "↖" };
+
+    /// <summary>
+    /// Main thread: the compass part for the grove, " | 🌲 Elven grove: 2610 m ↗". The arrow shows the side of the
+    /// grove relative to the view direction (up = ahead). Empty when the world has no grove.
+    /// </summary>
+    private string ElvenGroveCompassText(Vector3 heroPos)
+    {
+        if (_elvenSettlement == null || _cameraController?.Camera == null) return string.Empty;
+        Vector3 to = _elvenHeartTalanPos - heroPos;
+        to.Y = 0.0f;
+        Vector3 forward = -_cameraController.Camera.GlobalTransform.Basis.Z;
+        forward.Y = 0.0f;
+        if (to.LengthSquared() < 1.0f || forward.LengthSquared() < 1e-6f) return $" | 🌲 Elven grove: {to.Length():F0}m";
+
+        // Clockwise angle from the view direction to the grove, in eighths of a turn.
+        float angle = MathF.Atan2((forward.X * to.Z) - (forward.Z * to.X), forward.Dot(to));
+        int sector = ((int)MathF.Round(angle / (MathF.PI / 4.0f)) + ElvenCompassArrows.Length) % ElvenCompassArrows.Length;
+        return $" | 🌲 Elven grove: {to.Length():F0}m {ElvenCompassArrows[sector]}";
     }
 
     private static bool IsElvenSliderId(SliderId id) =>

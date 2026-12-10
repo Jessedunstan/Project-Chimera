@@ -73,7 +73,7 @@ public partial class MainWorld
             float distShelter = heroPos.DistanceTo(shelterTarget);
             float distForge = heroPos.DistanceTo(forgeTarget);
             float distShaft = heroPos.DistanceTo(shaftTarget);
-            _landmarkCompassLabel.Text = $"🧭 Pos: ({heroPos.X:F0}, {heroPos.Y:F0}, {heroPos.Z:F0}) | 🏠 Shelter: {distShelter:F0}m | 🌊 Dam: {distDam:F0}m | 🏔️ Talus: {distTalus:F0}m | ⚒️ Forge: {distForge:F0}m | 🕳️ Shaft: {distShaft:F0}m | [F4] Scenarios";
+            _landmarkCompassLabel.Text = $"🧭 Pos: ({heroPos.X:F0}, {heroPos.Y:F0}, {heroPos.Z:F0}) | 🏠 Shelter: {distShelter:F0}m | 🌊 Dam: {distDam:F0}m | 🏔️ Talus: {distTalus:F0}m | ⚒️ Forge: {distForge:F0}m | 🕳️ Shaft: {distShaft:F0}m{ElvenGroveCompassText(heroPos)} | [F4] Scenarios";
         }
     }
 
