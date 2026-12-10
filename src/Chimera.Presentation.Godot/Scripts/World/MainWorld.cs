@@ -479,7 +479,13 @@ public partial class MainWorld : Node3D
     private readonly DesignationCommandQueue _pendingArchitectOrders = new(); // main thread -> worker: orders and cancel boxes, in arrival order
     private volatile int _queuedColonistOrderCount;
 
-    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false);
+    // WriteExact: the worker writes ExactVoxel only if the cell still holds ExpectedVoxel (main-thread pours, harvests, wear).
+    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false,
+        bool WriteExact = false, Chimera.Core.Voxels.Voxel ExactVoxel = default, Chimera.Core.Voxels.Voxel ExpectedVoxel = default);
+
+    /// <summary>Main thread: asks the worker (the only voxel writer) to change one cell from <paramref name="expected"/> to <paramref name="exact"/>.</summary>
+    private void EnqueueExactVoxelWrite(int x, int y, int z, in Chimera.Core.Voxels.Voxel expected, in Chimera.Core.Voxels.Voxel exact) =>
+        _pendingEdits.Enqueue(new VoxelEditAction(x, y, z, exact.Material, IsMine: false, WriteExact: true, ExactVoxel: exact, ExpectedVoxel: expected));
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
     private volatile string _lastMiningFeedback = "Ready (Pickaxe: 12.5cm Micro-Voxel Carving | [T] /detonate | /barn)";
     private readonly CopyOnWriteMicroBrickPool _microBrickPool = new();

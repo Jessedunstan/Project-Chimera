@@ -69,7 +69,7 @@ public partial class MainWorld
                             var worn = ContinuousKinematicsModifier.ApplyFootstepWear(groundVoxel, 0.10f);
                             if (worn.Sliders.FloraTurfGrowthSlider != groundVoxel.Sliders.FloraTurfGrowthSlider)
                             {
-                                _voxelWorld.SetVoxel(gx, gy, gz, worn);
+                                EnqueueExactVoxelWrite(gx, gy, gz, groundVoxel, worn); // the worker writes it
                             }
                         }
                     }

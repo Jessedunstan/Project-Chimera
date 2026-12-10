@@ -237,6 +237,33 @@ public class ThreadAffinityContractTests
         Assert.DoesNotContain("_activeContainer", refresh);
     }
 
+    // Main-thread methods that wrote VoxelWorld directly before round 7; the worker is the only voxel writer.
+    public static readonly TheoryData<string> MainThreadVoxelMethods = new()
+    {
+        "private bool TryHandleWaterBucketInput(",
+        "private bool TryHandleMagmaCrucibleInput(",
+        "private void TryDeliverHeroMiningStrike(",
+        "public override void _PhysicsProcess(",
+    };
+
+    [Theory]
+    [MemberData(nameof(MainThreadVoxelMethods))]
+    public void MainThreadMethods_DoNotWriteVoxels_TheySendAnExactWriteToTheWorker(string signature)
+    {
+        string body = MethodBody(ReadMainWorld(), signature);
+        Assert.DoesNotContain("_voxelWorld.SetVoxel(", body);
+        Assert.DoesNotContain("_voxelWorld.MineVoxel", body);
+        Assert.DoesNotContain("_voxelWorld.PlaceVoxel(", body);
+        Assert.DoesNotContain("_voxelWorld.PlaceOrSealVoxel(", body);
+    }
+
+    [Fact]
+    public void ExactVoxelWrites_AreAppliedByTheWorker_WithCompareAndSet()
+    {
+        string worker = MethodBody(ReadMainWorld(), "private void StartSimulationWorker(");
+        Assert.Contains("_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel)", worker);
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;

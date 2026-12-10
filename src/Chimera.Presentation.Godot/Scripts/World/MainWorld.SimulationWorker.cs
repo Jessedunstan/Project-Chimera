@@ -136,6 +136,15 @@ public partial class MainWorld
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
                 while (_pendingEdits.TryDequeue(out var edit))
                 {
+                    if (edit.WriteExact)
+                    {
+                        // Compare and set on the only writer thread: a cell that changed since the main thread read it stays.
+                        if (_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel))
+                        {
+                            _needsRemesh = true;
+                        }
+                        continue;
+                    }
                     if (edit.IsMine)
                     {
                         var key = (edit.X, edit.Y, edit.Z);

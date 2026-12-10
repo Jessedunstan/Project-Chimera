@@ -352,8 +352,7 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
-                _needsRemesh = true;
+                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetVoxel, Chimera.Core.Voxels.Voxel.Air); // the worker writes it
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
                 cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
                 cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
