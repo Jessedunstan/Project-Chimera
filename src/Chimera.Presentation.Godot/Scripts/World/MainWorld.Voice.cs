@@ -42,7 +42,7 @@ public partial class MainWorld
             case VoiceVerbClass.Build: ExecuteVoiceBuild(in d); break;
             case VoiceVerbClass.Tell: ExecuteVoiceTell(in d); break;
             case VoiceVerbClass.Status: ExecuteVoiceStatus(in d); break;
-            case VoiceVerbClass.Pledge: ExecuteVoicePledge(sentence); break;
+            case VoiceVerbClass.Pledge: ExecuteVoicePledge(sentence, in d); break;
         }
         return true;
     }

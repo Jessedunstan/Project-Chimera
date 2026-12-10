@@ -425,6 +425,7 @@ public partial class MainWorld
     {
         if (!_builderCrewReady) return;
         _builderCrew!.ProjectRenderStates(pawns, pawns.Length - BlueprintBuilderCrew.MaxBuilders, out _);
+        OverrideCompanionPawns(pawns);
     }
 
     /// <summary>Simulation worker: a mined block that does not fit in the Hero backpack goes to the colony stockpile.</summary>

@@ -37,6 +37,7 @@ public partial class MainWorld
     /// <summary>Answers as the colonist when the sentence speaks to them. Returns false when the sentence is for something else.</summary>
     private bool TryHandleColonistConversation(string sentence, in VoiceDirective d)
     {
+        if (TryHandleCompanionTalk(sentence, in d)) return true;
         if (_creatureAgents.Length <= TalkingColonistSlot || !_creatureAgents[TalkingColonistSlot].IsAlive || _colonistNeeds == null) return false;
 
         if (VoiceIntentParser.IsSpeakerStatusQuestion(in d, sentence)) return false; // "can you check my health": the Hero health report

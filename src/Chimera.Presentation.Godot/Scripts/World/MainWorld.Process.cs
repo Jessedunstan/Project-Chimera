@@ -67,6 +67,7 @@ public partial class MainWorld
         ApplyHeroDeathPose();
         ApplyHeroFloraResults();
         UpdateBuildingMode();
+        UpdateCompanionLabels();
         t = MarkFrameSection(FrameSection.PlacementAndBuilding, t);
 
         HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
