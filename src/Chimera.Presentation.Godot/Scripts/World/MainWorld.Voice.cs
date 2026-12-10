@@ -16,16 +16,21 @@ public partial class MainWorld
 {
     private const int VoiceCandidateCapacity = 6; // buffer capacity: candidates in one "which one?" question
     private VoiceIntentParser? _voiceIntentParser;
+    private readonly ContinuousParameterBank _voiceParameterBank = new(); // sliders 720-726 (defaults)
     private readonly VoiceEntityRef[] _voiceCandidates = new VoiceEntityRef[VoiceCandidateCapacity];
     private readonly VoiceEntityRef[] _voiceHotbarScratch = new VoiceEntityRef[2]; // buffer capacity: best hotbar name match
+
+    /// <summary>The parser, made on first use (the synonym table is read once).</summary>
+    private VoiceIntentParser VoiceParser =>
+        _voiceIntentParser ??= new VoiceIntentParser(VoiceEntityIndex.CreateDefault(VoiceResolverSettings.FromBank(_voiceParameterBank)));
 
     /// <summary>Reads a sentence and runs the directive. Returns false when the sentence has no known verb (other handlers can try it).</summary>
     private bool TryHandleVoiceDirective(string sentence)
     {
-        _voiceIntentParser ??= new VoiceIntentParser(VoiceEntityIndex.CreateDefault(VoiceResolverSettings.FromBank(new ContinuousParameterBank())));
-        var index = _voiceIntentParser.Index;
-        VoiceDirective d = _voiceIntentParser.Parse(sentence, _voiceCandidates);
+        var index = VoiceParser.Index;
+        VoiceDirective d = VoiceParser.Parse(sentence, _voiceCandidates);
         GD.Print($"[MainWorld] Voice: '{sentence}' -> {d.Verb}/{d.SubVerb} primary {d.Primary.Kind}:{index.GetDisplayName(d.Primary)} ({d.Primary.Confidence:F2}, {d.PrimaryCandidateCount} candidates, ambiguous {d.IsPrimaryAmbiguous}) target {d.Target.Kind}:{index.GetDisplayName(d.Target)} state {d.State} side {d.Side} quantity {d.Quantity}");
+        if (TryHandleColonistConversation(sentence, in d)) return true;
         if (!d.IsUnderstood) return false;
 
         switch (d.Verb)

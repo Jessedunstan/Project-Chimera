@@ -23,6 +23,7 @@
 #   state     key = Severed, Broken, Bleeding, Burned
 #   side      key = Left, Right
 #   number    key = the value
+#   name      key = empty; given names for colonists (the seed chooses one)
 #   stop      key = empty; the words carry no meaning for the resolver
 
 # --- Words with no meaning for the resolver ---
@@ -134,6 +135,9 @@ state | Bleeding | bleeding, bloody
 state | Burned | burned, burnt, scorched
 side | Left | left, port
 side | Right | right, starboard
+
+# --- Colonist given names ---
+name | | Urist, Bomrek, Kadol, Litast, Domas, Zuglar, Ingiz, Morul, Fikod, Sodel, Tobul, Atir
 
 # --- Number words ---
 number | 1 | one, single

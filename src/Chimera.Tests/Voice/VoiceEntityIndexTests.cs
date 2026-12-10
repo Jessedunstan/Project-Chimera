@@ -220,6 +220,14 @@ public sealed class VoiceEntityIndexTests
     }
 
     [Fact]
+    public void PersonNames_ComeFromTheTable()
+    {
+        Assert.Contains("Urist", Index.PersonNames);
+        var index = VoiceEntityIndex.Build("name | | Kib, Rovod\n", VoiceResolverSettings.FromBank(new ContinuousParameterBank()));
+        Assert.Equal(new[] { "Kib", "Rovod" }, index.PersonNames);
+    }
+
+    [Fact]
     public void Build_UnknownRegistryKey_FailsWithAClearMessage()
     {
         var ex = Assert.Throws<FormatException>(() => VoiceEntityIndex.Build("item | NoSuchItem | thing\n", VoiceResolverSettings.FromBank(new ContinuousParameterBank())));

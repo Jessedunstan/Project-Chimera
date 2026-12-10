@@ -79,6 +79,7 @@ public sealed class VoiceEntityIndex
     private readonly List<int> _aliasTokens = new();
     private readonly HashSet<string> _aliasSeen = new(StringComparer.Ordinal);
     private int _placeCount;
+    private readonly List<string> _personNames = new();
 
     // Built once by Seal(); used by each lookup.
     private float[] _weight = Array.Empty<float>();
@@ -88,6 +89,8 @@ public sealed class VoiceEntityIndex
     private VoiceEntityIndex(VoiceResolverSettings settings) => _settings = settings;
 
     public int EntryCount => _entries.Count;
+    /// <summary>The colonist given names of the synonym table ("name" lines).</summary>
+    public IReadOnlyList<string> PersonNames => _personNames;
     public VoiceResolverSettings Settings => _settings;
 
     /// <summary>Builds the index from the game registries and the synonym table in this assembly (VoiceSynonyms.txt).</summary>
@@ -122,6 +125,9 @@ public sealed class VoiceEntityIndex
             string[] words = cells[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             switch (kind)
             {
+                case "name":
+                    index._personNames.AddRange(words);
+                    break;
                 case "stop":
                     foreach (string w in words) index._isStop[index.AddWord(w)] = true;
                     break;
@@ -150,7 +156,7 @@ public sealed class VoiceEntityIndex
                     entityLines.Add((kind, key, words, n + 1));
                     break;
                 default:
-                    throw new FormatException($"Synonym table line {n + 1}: unknown kind '{kind}'. Use item, material, bodypart, blueprint, place, actor, word, verb, state, side, number or stop.");
+                    throw new FormatException($"Synonym table line {n + 1}: unknown kind '{kind}'. Use item, material, bodypart, blueprint, place, actor, word, verb, state, side, number, name or stop.");
             }
         }
 
