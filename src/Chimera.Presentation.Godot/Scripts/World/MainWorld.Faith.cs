@@ -14,7 +14,8 @@ namespace Chimera.Presentation.Godot.World;
 /// <summary>
 /// Faith Power Reservoir in the game. The colonist and the Hero believe in the dwarven Earth Forge faith.
 /// Their devotion fills the reservoir. The colonist prays at the voxel altar after a recreation walk to the shrine.
-/// The Hero prays (right click on the altar, or /pray) and offers the held item (right click on the altar, or /sacrifice).
+/// The Hero prays (right click on the altar, or /pray) and offers the held item (/sacrifice only: a right click never
+/// takes an item, so the start torch is safe).
 /// /bless serenity|mending spends power on a blessing with a real effect. The simulation worker steps all of it.
 /// </summary>
 public partial class MainWorld
@@ -107,12 +108,11 @@ public partial class MainWorld
 
     private float HeroDistanceToAltar() => SVector3.Distance(_heroKinematicBody.Position, _faithAltarCenter);
 
-    /// <summary>Right click on the altar: offer the held item if the backpack holds one, else pray. True: the event is consumed.</summary>
+    /// <summary>Right click on the altar: pray, whatever item is held (a sacrifice is /sacrifice only). True: the event is consumed.</summary>
     private bool TryHandleFaithAltarInput(VoxelRaycastHit hit)
     {
         if (!IsTargetingFaithAltar(hit.VoxelX, hit.VoxelY, hit.VoxelZ)) return false;
-        if (FindBackpackSlotOf(GetActiveHeldSimItemArchetype()) >= 0) TriggerFaithSacrifice();
-        else TriggerHeroPrayer();
+        TriggerHeroPrayer();
         return true;
     }
 

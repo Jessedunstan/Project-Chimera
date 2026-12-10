@@ -44,4 +44,13 @@ public class FaithInputContractTests
         Assert.Contains("_pendingFaithSacrifices.Enqueue", trigger);
         Assert.Contains("TryTakeFromHeroBackpack(offering.Item)", Method(faith, "private void StepFaith()"));
     }
+
+    [Fact]
+    public void RightClickOnTheAltar_AlwaysPrays_AndNeverTakesTheHeldItem()
+    {
+        string altar = Method(WorldScript("MainWorld.Faith.cs"), "private bool TryHandleFaithAltarInput(");
+        Assert.Contains("TriggerHeroPrayer();", altar);
+        Assert.DoesNotContain("TriggerFaithSacrifice", altar);
+        Assert.DoesNotContain("_heroBackpack", altar);
+    }
 }

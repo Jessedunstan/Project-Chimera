@@ -1,7 +1,6 @@
 using Godot;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
-using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.UI;
 
@@ -158,7 +157,7 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Selects the torch (it is in the backpack) and right-clicks the altar from the Hero eye (the same handler as the player).</summary>
+    /// <summary>Selects the torch (it is in the backpack) and offers it with /sacrifice (a right click on the altar only prays).</summary>
     private void TriggerFaithProofSacrificeAtAltar()
     {
         for (int i = 0; i < TactileHotbarHud.SlotCount && _tactileHotbarHud != null; i++)
@@ -169,16 +168,7 @@ public partial class MainWorld
                 break;
             }
         }
-        var eye = _heroKinematicBody.Position + new System.Numerics.Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f);
-        var altarTop = new System.Numerics.Vector3(_faithAltarX + 0.5f, _faithAltarMaxY + 0.5f, _faithAltarZ + 0.5f); // aim at the top block, as a player does
-        var toAltar = altarTop - eye;
-        float before = (float)PublishedColonyFaith.Power;
-        if (VoxelRaycast.Cast(_voxelWorld, eye, System.Numerics.Vector3.Normalize(toAltar), toAltar.Length() + 1.0f, out var hit) && TryHandleFaithAltarInput(hit))
-        {
-            GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetActiveHeldSimItemArchetype()}. Power before {before:F2}.");
-            return;
-        }
-        GD.PrintErr($"[MainWorld] Faith proof: the ray from the Hero eye did not hit the altar (hit {hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}). /sacrifice instead.");
+        GD.Print($"[MainWorld] Faith proof: /sacrifice with {GetActiveHeldSimItemArchetype()}. Power before {PublishedColonyFaith.Power:F2}.");
         HandleChatCommand("/sacrifice");
     }
 
