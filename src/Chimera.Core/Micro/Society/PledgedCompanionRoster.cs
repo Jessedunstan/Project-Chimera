@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
@@ -167,6 +169,8 @@ public sealed class PledgedCompanionRoster
 
     private const int MicroTicksPerSecond = 60; // fixed simulation rate
     private const float ArrivalRadius = 1.0f;   // one voxel
+    /// <summary>The food of a meal: one unit of the harvested crop of the colony from the stockpile.</summary>
+    public const MaterialId FoodMaterial = MaterialId.FloraPlumpHelmet;
     private const float MinOpinion = -100.0f;   // opinion range of the social model
     private const float MaxOpinion = 100.0f;
 
@@ -480,7 +484,14 @@ public sealed class PledgedCompanionRoster
     /// exists, the companion stays: it sleeps on the ground where it stands (slower rest) or eats with no table.
     /// With no world (unit tests of the rules), the walk is a straight line.
     /// </summary>
-    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world)
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world) =>
+        Step(microTick, places, groundPosition, world, null);
+
+    /// <summary>
+    /// As above. With a <paramref name="pantry"/>, a meal takes one <see cref="FoodMaterial"/> unit from it, and a
+    /// hungry companion goes to eat only while the pantry holds food. With no pantry, a meal needs no food unit.
+    /// </summary>
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry)
     {
         long tick = (long)microTick;
         float stepMeters = Settings.WalkSpeed / MicroTicksPerSecond;
@@ -492,7 +503,7 @@ public sealed class PledgedCompanionRoster
             float distance = toTarget.Length();
             if (distance <= ArrivalRadius)
             {
-                Arrive(c, places, world, tick);
+                Arrive(c, places, world, pantry, tick);
             }
             else if (world == null)
             {
@@ -500,7 +511,7 @@ public sealed class PledgedCompanionRoster
             }
             else
             {
-                WalkOnPath(c, places, world, microTick);
+                WalkOnPath(c, places, world, pantry, microTick);
             }
         }
 
@@ -514,12 +525,12 @@ public sealed class PledgedCompanionRoster
             c.Needs.StepSimulationTicks(microTick / MicroTicksPerSecond, 1);
             c.Opinion = EvaluateOpinion(c, tick);
             StepOath(c, places);
-            ChooseActivity(c, places, groundPosition, world);
+            ChooseActivity(c, places, groundPosition, world, pantry);
             if (tick % (MicroTicksPerSecond * 500L) == 0) c.Memory.CleanExpired(tick); // same cadence as EntityPsychologyTracker
         }
     }
 
-    private void WalkOnPath(Companion c, CompanionSettlementPlaces places, IVoxelVolume world, ulong microTick)
+    private void WalkOnPath(Companion c, CompanionSettlementPlaces places, IVoxelVolume world, ConstructionMaterialStockpile? pantry, ulong microTick)
     {
         if (!c.Locomotion.HasActivePath
             && !c.Locomotion.RequestPath(_pathfinder, world, c.Position, c.Target, microTick, BlueprintBuilderCrew.PathSearchNodeBudget))
@@ -527,7 +538,7 @@ public sealed class PledgedCompanionRoster
             // No path: the companion stays where it is.
             c.TargetPlace = -1;
             c.Target = c.Position;
-            Arrive(c, places, world, (long)microTick);
+            Arrive(c, places, world, pantry, (long)microTick);
             return;
         }
         c.Locomotion.StepMicroTick(microTick, world, in c.Health, ref c.Position, ref c.Velocity, out c.LegSwing, out c.ArmSwing);
@@ -565,7 +576,7 @@ public sealed class PledgedCompanionRoster
         }
     }
 
-    private void ChooseActivity(Companion c, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world)
+    private void ChooseActivity(Companion c, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry)
     {
         if (c.Oath != CompanionOathState.Pledged)
         {
@@ -588,7 +599,7 @@ public sealed class PledgedCompanionRoster
                     c.Target = c.RestPlace >= 0 ? places.Get(c.RestPlace).Position : groundPosition;
                     c.Activity = CompanionActivity.WalkingToRest;
                 }
-                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold)
+                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold && (pantry == null || pantry.GetUnits(FoodMaterial) > 0))
                 {
                     c.TargetPlace = places.FindNearestDiningPlace(c.Position, world);
                     c.Target = c.TargetPlace >= 0 ? places.Get(c.TargetPlace).Position : groundPosition;
@@ -598,7 +609,7 @@ public sealed class PledgedCompanionRoster
         }
     }
 
-    private static void Arrive(Companion c, CompanionSettlementPlaces places, IVoxelVolume? world, long tick)
+    private static void Arrive(Companion c, CompanionSettlementPlaces places, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, long tick)
     {
         c.Locomotion.CancelPath();
         c.Velocity = Vector3.Zero;
@@ -632,10 +643,11 @@ public sealed class PledgedCompanionRoster
             return;
         }
 
+        c.Activity = CompanionActivity.Working;
+        if (pantry != null && pantry.Withdraw(FoodMaterial, 1) < 1) return; // another companion took the last unit
         c.Needs.IngestFood(1.0f - c.Needs.FoodSaturation); // a meal fills the food need
         c.LastMealThought = c.TargetPlace >= 0 ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
         if (c.TargetPlace < 0) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
-        c.Activity = CompanionActivity.Working;
     }
 
     private static void AddMoodThought(Companion c, StagedThoughtDefId staged, long tick)

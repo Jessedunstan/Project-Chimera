@@ -4,9 +4,13 @@ using System.Linq;
 using System.Text;
 using Godot;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Society;
+using Chimera.Core.Micro.SocialWeb;
+using Chimera.Core.Presentation;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Narrative;
+using Chimera.Voice;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -17,15 +21,19 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int CompanionPublishIntervalTicks = 60; // one copy for the main thread each simulation second
+    private const float CompanionLabelHeight = 2.3f;      // UI offset above the rig feet
 
     private readonly ContinuousParameterBank _companionParameterBank = new(); // sliders 890-909 (defaults)
     private PledgedCompanionRoster? _companionRoster;                        // simulation worker steps it; names are read-only
     private readonly CompanionSettlementPlaces _companionPlaces = new();     // simulation worker
-    private int _companionSitesSeen;                                         // simulation worker
+    private bool _companionColonistWasAlive = true;                          // simulation worker: death watch of colonist slot 4
+    private readonly byte[] _companionBeastWasAlive = new byte[4];           // simulation worker: same size as _forgottenBeasts
+    private Label3D[]? _companionLabels;                                     // main thread: name and oath above each builder rig
+    /// <summary>The crew seam SetBuilderEnabled. Bind at merge: <c>_companionBuilderGate ??= crew.SetBuilderEnabled;</c> in StepCompanions.</summary>
+    private Action<int, bool>? _companionBuilderGate;
     private readonly PublishedValue<CompanionStatus>[] _companionStatus = CreateCompanionStatusSlots();
     private readonly ConcurrentQueue<int> _pendingPledgeRequests = new();           // main thread -> worker: roster index
-    private readonly ConcurrentQueue<CompanionEvent> _pendingCompanionEvents = new(); // any thread -> worker
+    private readonly ConcurrentQueue<(int Index, CompanionEvent Event)> _pendingCompanionEvents = new(); // any thread -> worker; index -1 = all
 
     private static PublishedValue<CompanionStatus>[] CreateCompanionStatusSlots()
     {
@@ -45,7 +53,52 @@ public partial class MainWorld
     }
 
     /// <summary>Any thread: a real game event that all companions see (for example a faith blessing).</summary>
-    private void NotifyCompanions(CompanionEvent e) => _pendingCompanionEvents.Enqueue(e);
+    private void NotifyCompanions(CompanionEvent e) => _pendingCompanionEvents.Enqueue((-1, e));
+
+    /// <summary>
+    /// Any thread: a social interaction of the Hero, as the slot-4 colonist path raises it (MainWorld.Colonists.cs).
+    /// Only the kinds that have a companion event count.
+    /// </summary>
+    private void NotifyCompanionsOfSocialTalk(SocialInteractionType type)
+    {
+        CompanionEvent? e = type switch
+        {
+            SocialInteractionType.Chitchat => CompanionEvent.Chitchat,
+            SocialInteractionType.DeepTalk => CompanionEvent.DeepTalk,
+            SocialInteractionType.KindWords => CompanionEvent.KindWords,
+            SocialInteractionType.Slight => CompanionEvent.Slighted,
+            SocialInteractionType.Insult => CompanionEvent.Insulted,
+            SocialInteractionType.SocialFightTriggered => CompanionEvent.SocialFight,
+            _ => null
+        };
+        if (e.HasValue) NotifyCompanions(e.Value);
+    }
+
+    /// <summary>
+    /// Main thread: a sentence to a companion by name ("Kadol, how are you?") is talk: a Chitchat event for that
+    /// companion, and an answer from their published state. The Voice feature has no tone classes, so kind words
+    /// and insults are not told apart. Returns false when the sentence names no companion or has another verb.
+    /// </summary>
+    private bool TryHandleCompanionTalk(string sentence, in VoiceDirective d)
+    {
+        var roster = _companionRoster;
+        if (roster == null || d.Verb is not (VoiceVerbClass.Unknown or VoiceVerbClass.Tell or VoiceVerbClass.Status)) return false;
+        int index = roster.FindNameIn(sentence);
+        if (index < 0 || !_companionStatus[index].TryRead(out var s)) return false;
+        _pendingCompanionEvents.Enqueue((index, CompanionEvent.Chitchat));
+        string answer = s.Activity switch
+        {
+            CompanionActivity.Resting => "Let me sleep. We talk tomorrow.",
+            CompanionActivity.WalkingToRest => "I am tired. I go to my bed.",
+            CompanionActivity.WalkingToMeal => "I am hungry. I go to eat.",
+            CompanionActivity.Idle when s.Oath == CompanionOathState.OathBroken => "I swore once. You broke that, not me.",
+            CompanionActivity.Idle => "I do not work for you. Not yet.",
+            _ => s.Opinion >= s.PledgeThreshold ? "Good to see you. The work goes well." : "I work. That is all."
+        };
+        GD.Print($"[MainWorld] Companions: talk -> {s.Name} ({s.Oath}, {s.Activity}, opinion {s.Opinion:F1}): \"{answer}\"");
+        _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ChatMarkup.EscapeBbcode(s.Name)}:[/color] \"{answer}\" [color=#b0bec5]({s.Oath}, opinion {s.Opinion:F0})[/color]");
+        return true;
+    }
 
     /// <summary>Simulation worker: new finished buildings, queued events and oath requests, then one roster tick.</summary>
     private void StepCompanions(ulong microTick)
@@ -53,21 +106,20 @@ public partial class MainWorld
         var roster = _companionRoster;
         if (roster == null || !_builderCrewReady) return; // the stockpile (ground place) is known when the crew is mustered
 
-        if (_constructionLedger.CompletedSiteCount > _companionSitesSeen)
+        if (_companionPlaces.TrackFinishedSites(_constructionLedger) > 0)
         {
-            _companionSitesSeen = _constructionLedger.CompletedSiteCount;
-            var site = _constructionLedger.LastCompletedSite;
-            if (site != null)
-            {
-                int added = _companionPlaces.AddFinishedSite(site);
-                string line = $"Companions: the {site.Layout.Blueprint.DisplayName} is finished and offers {added} places ({_companionPlaces.Count} in the settlement).";
-                GD.Print($"[MainWorld] {line}");
-                _commandChat?.AddLogMessage($"[color=#a5d6a7]🏠 {line}[/color]");
-            }
+            string line = $"Companions: a building is finished; the settlement has {_companionPlaces.Count} places in {_companionPlaces.BuildingCount} buildings.";
+            GD.Print($"[MainWorld] {line}");
+            _commandChat?.AddLogMessage($"[color=#a5d6a7]🏠 {line}[/color]");
         }
 
+        WatchCompanionWitnessedEvents();
         long tick = (long)microTick;
-        while (_pendingCompanionEvents.TryDequeue(out var e)) roster.RecordEventForAll(e, tick);
+        while (_pendingCompanionEvents.TryDequeue(out var pending))
+        {
+            if (pending.Index < 0) roster.RecordEventForAll(pending.Event, tick);
+            else roster.RecordEvent(pending.Index, pending.Event, tick);
+        }
         while (_pendingPledgeRequests.TryDequeue(out int index))
         {
             var answer = roster.AskForOath(index, tick);
@@ -83,10 +135,89 @@ public partial class MainWorld
             int c = roster.BuilderToCompanion(b);
             if (c >= 0) roster.SetWorkPosition(c, crew.GetPosition(b));
         }
-        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position);
+        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile);
+        roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate);
 
-        if (microTick % CompanionPublishIntervalTicks != 0) return;
         for (int i = 0; i < roster.Count; i++) _companionStatus[i].Publish(roster.GetStatus(i, _companionPlaces));
+    }
+
+    /// <summary>
+    /// Simulation worker: deaths that the companions see. A Forgotten Beast dies only from the Hero's strikes
+    /// (MainWorld.Mining.cs, DfBeastSimulationEngine.ApplyKineticStrike), so its death is the Hero defending the colony.
+    /// The death of the slot-4 colonist is a witnessed death.
+    /// </summary>
+    private void WatchCompanionWitnessedEvents()
+    {
+        for (int i = 0; i < _companionBeastWasAlive.Length; i++)
+        {
+            byte alive = i < _activeBeastCount ? _forgottenBeasts[i].IsAlive : (byte)0;
+            if (_companionBeastWasAlive[i] == 1 && alive == 0 && i < _activeBeastCount)
+            {
+                NotifyCompanions(CompanionEvent.HeroDefended);
+                GD.Print($"[MainWorld] Companions: Forgotten Beast #{_forgottenBeasts[i].EntityId} is dead -> HeroDefended for each companion.");
+            }
+            _companionBeastWasAlive[i] = alive;
+        }
+        bool colonistAlive = _creatureAgents.Length > TalkingColonistSlot && _creatureAgents[TalkingColonistSlot].IsAlive;
+        if (_companionColonistWasAlive && !colonistAlive)
+        {
+            NotifyCompanions(CompanionEvent.WitnessedDeath);
+            GD.Print($"[MainWorld] Companions: {ColonistName} is dead -> WitnessedDeath for each companion.");
+        }
+        _companionColonistWasAlive = colonistAlive;
+    }
+
+    /// <summary>
+    /// Simulation worker, after the crew writes its builder pawns: a companion that is off work (walking to rest or
+    /// to a meal, or resting) is drawn at its own position and limb swing.
+    /// </summary>
+    private void OverrideCompanionPawns(PawnRenderState[] pawns)
+    {
+        var roster = _companionRoster;
+        if (roster == null) return;
+        int first = pawns.Length - BlueprintBuilderCrew.MaxBuilders;
+        for (int b = 0; b < BlueprintBuilderCrew.MaxBuilders; b++)
+        {
+            if (!roster.TryGetOffWorkPose(b, out var position, out float leg, out float arm)) continue;
+            pawns[first + b] = pawns[first + b] with { Position = position, LegSwingAngleRad = leg, ArmSwingAngleRad = arm };
+        }
+    }
+
+    /// <summary>Main thread, each frame: a label with the name and oath state above each companion.</summary>
+    private void UpdateCompanionLabels()
+    {
+        var roster = _companionRoster;
+        if (roster == null || !_companionStatus[0].TryRead(out _)) return;
+        if (_companionLabels == null)
+        {
+            _companionLabels = new Label3D[roster.Count];
+            for (int i = 0; i < _companionLabels.Length; i++)
+            {
+                _companionLabels[i] = new Label3D
+                {
+                    Name = $"CompanionLabel{i}",
+                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                    FontSize = 40,           // UI size
+                    PixelSize = 0.006f,      // UI size
+                    OutlineSize = 8,         // UI size
+                    NoDepthTest = false
+                };
+                AddChild(_companionLabels[i]);
+            }
+        }
+        for (int i = 0; i < _companionLabels.Length; i++)
+        {
+            if (!_companionStatus[i].TryRead(out var s)) { _companionLabels[i].Visible = false; continue; }
+            _companionLabels[i].Visible = true;
+            _companionLabels[i].Text = $"{s.Name}\n{s.Oath}";
+            _companionLabels[i].Modulate = s.Oath switch
+            {
+                CompanionOathState.Pledged => new Color(0.65f, 0.84f, 0.65f),
+                CompanionOathState.OathBroken => new Color(0.94f, 0.5f, 0.45f),
+                _ => new Color(0.8f, 0.8f, 0.8f)
+            };
+            _companionLabels[i].Position = new Vector3(s.Position.X, s.Position.Y + CompanionLabelHeight, s.Position.Z);
+        }
     }
 
     /// <summary>/companions, /pledge &lt;name&gt;.</summary>

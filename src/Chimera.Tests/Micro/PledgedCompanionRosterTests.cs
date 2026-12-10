@@ -496,4 +496,22 @@ public class PledgedCompanionRosterTests
         StepSecondsInWorld(roster, places, world, t, 20);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
+
+    [Fact]
+    public void Meal_TakesOneFoodUnitFromThePantry_AndNoFoodMeansNoWalkToEat()
+    {
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 2f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        roster.GetNeeds(0).FoodSaturation = 0.1f;
+        ulong t = 0;
+        for (int k = 0; k < 120; k++) roster.Step(++t, places, Stockpile, null, pantry);
+        Assert.Equal(CompanionActivity.Working, roster.GetActivity(0)); // no food: no walk to eat
+        Assert.True(roster.GetNeeds(0).FoodSaturation < 0.2f);
+
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 1);
+        for (int k = 0; k < 60 * 15; k++) roster.Step(++t, places, Stockpile, null, pantry);
+        Assert.Equal(0, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
+        Assert.True(roster.GetNeeds(0).FoodSaturation > 0.9f);
+    }
 }
