@@ -10,4 +10,12 @@
   <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+  <!--
+    The game and its libraries are JIT-optimized in every configuration. Reason: Godot runs the Debug build,
+    and unoptimized Debug code ran the Core simulations about 10 times slower (thermal step 0.46 ms against 0.05 ms).
+    The DEBUG constant does not change. Test projects stay unoptimized; they test the optimized libraries.
+  -->
+  <PropertyGroup Condition="'$(IsTestProject)' != 'true'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
 </Project>

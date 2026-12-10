@@ -3,7 +3,7 @@ using Chimera.Core.MathEngine;
 
 namespace Chimera.Core.Micro.AI;
 
-/// <summary>Tuning of the builder crew: reach, scaffolds and the quarry supply loop (sliders 870 to 874).</summary>
+/// <summary>Tuning of the builder crew: reach, scaffolds, the quarry supply loop and the stockpile ground (sliders 870 to 877).</summary>
 public readonly struct BuilderCrewSettings
 {
     /// <summary>A builder with feet at height F can place or strike a voxel at a maximum height of F + this value.</summary>
@@ -24,8 +24,15 @@ public readonly struct BuilderCrewSettings
     /// <summary>A quarrier gives up a voxel after this multiple of the strikes that the material needs (Hero pick).</summary>
     public float QuarryGiveUpFactor { get; }
 
-    public BuilderCrewSettings(int reachAboveFeetVoxels, bool scaffoldsEnabled, bool quarryEnabled, int quarrySearchRadiusVoxels, int noSourceRetryWorkCycles, float quarryGiveUpFactor = 4.0f)
+    /// <summary>
+    /// Half size of the square around the stockpile landmark in which the crew looks for dry ground for the stockpile,
+    /// in voxels (the landmark can be under water: no builder can stand or walk there).
+    /// </summary>
+    public int StockpileDrySearchRadiusVoxels { get; }
+
+    public BuilderCrewSettings(int reachAboveFeetVoxels, bool scaffoldsEnabled, bool quarryEnabled, int quarrySearchRadiusVoxels, int noSourceRetryWorkCycles, float quarryGiveUpFactor = 4.0f, int stockpileDrySearchRadiusVoxels = 16)
     {
+        StockpileDrySearchRadiusVoxels = Math.Max(0, stockpileDrySearchRadiusVoxels);
         QuarryGiveUpFactor = MathF.Max(1.0f, quarryGiveUpFactor);
         ReachAboveFeetVoxels = Math.Max(0, reachAboveFeetVoxels);
         ScaffoldsEnabled = scaffoldsEnabled;
@@ -45,9 +52,10 @@ public readonly struct BuilderCrewSettings
             bank.GetSliderValue(SliderId.BuilderQuarryEnabled) >= 0.5f, // 0/1 switch
             (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderQuarrySearchRadius)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderNoSourceRetryCycles)),
-            bank.GetSliderValue(SliderId.BuilderQuarryGiveUpFactor));
+            bank.GetSliderValue(SliderId.BuilderQuarryGiveUpFactor),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderStockpileDrySearchRadius)));
     }
 
     public BuilderCrewSettings WithScaffolds(bool enabled) =>
-        new(ReachAboveFeetVoxels, enabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles, QuarryGiveUpFactor);
+        new(ReachAboveFeetVoxels, enabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles, QuarryGiveUpFactor, StockpileDrySearchRadiusVoxels);
 }
