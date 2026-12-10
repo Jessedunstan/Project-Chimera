@@ -122,7 +122,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
                 float h = _strat.GetContinuousSurfaceElevation(wx, wz);
-                heights[iz * n + ix] = MathF.Max(h, _waterLevel) - SinkMeters;
+                heights[iz * n + ix] = MathF.Max(h, _waterLevel) - SinkMeters - OverlapRingSink(ix, iz);
             }
         }
 
@@ -145,7 +145,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
-                float worldY = heights[iz * n + ix] + SinkMeters;
+                float worldY = heights[iz * n + ix] + SinkMeters + OverlapRingSink(ix, iz);
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
                 // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
                 int surfaceY = _strat.GetSurfaceElevation(wx, wz);
@@ -232,7 +232,18 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         verts.Add(p2); normals.Add(n2); colors.Add(c2);
     }
 
-    private Color ColorForTerrain(float y, float slope, bool bedrock)
+    /// <summary>
+    /// Extra sink of the vertices in the ring that overlaps the voxel chunks. A 16 m cell cannot follow a gorge, an arch
+    /// or a lake bowl: there the coarse surface stood above the real terrain and showed as flat triangles. One cell of
+    /// sink hides it under the voxel terrain; where a chunk is not loaded yet, the lower skirt still fills the gap.
+    /// </summary>
+    private float OverlapRingSink(int ix, int iz)
+    {
+        int ring = Math.Max(Math.Abs(ix - GridHalfCells), Math.Abs(iz - GridHalfCells));
+        return ring <= _innerCells + 1 ? CellSizeMeters : 0.0f;
+    }
+
+    private Color ColorForTerrain(float y, float slope, Color rockMaterial)
     {
         if (y <= _waterLevel + 0.45f)
         {
