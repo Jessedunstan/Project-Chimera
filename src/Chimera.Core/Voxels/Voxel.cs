@@ -16,7 +16,10 @@ public enum VoxelFlags : byte
     Transparent = 1 << 1,
     Fluid = 1 << 2,
     Emissive = 1 << 3,
-    Architectural = 1 << 4
+    Architectural = 1 << 4,
+
+    /// <summary>A solid that the player placed by hand. Builders never quarry it. Meshing and physics do not read it.</summary>
+    PlayerBuilt = 1 << 5
 }
 
 /// <summary>
@@ -53,6 +56,7 @@ public readonly struct Voxel : IEquatable<Voxel>
     public bool IsEmissive => (Flags & VoxelFlags.Emissive) != 0 || Bioluminescence > 0;
     public bool IsFluid => (Flags & VoxelFlags.Fluid) != 0;
     public bool IsArchitectural => (Flags & VoxelFlags.Architectural) != 0;
+    public bool IsPlayerBuilt => (Flags & VoxelFlags.PlayerBuilt) != 0;
 
     /// <summary>
     /// Continuous fluid volume depth normalized to [0.0..1.0] (255 = 1.0m full voxel depth, 1 = 3.92mm thin puddle).
@@ -151,6 +155,11 @@ public readonly struct Voxel : IEquatable<Voxel>
 
         return new Voxel(material, temperatureK, bioluminescence, flags, 0, 0, sliders);
     }
+
+    /// <summary>Marks a solid that the player placed by hand (<see cref="VoxelFlags.PlayerBuilt"/>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Voxel WithPlayerBuilt() =>
+        new(Material, TemperatureK, Bioluminescence, Flags | VoxelFlags.PlayerBuilt, LightLevel, FluidVolume, Sliders);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Voxel WithArchitectural(bool isArchitectural = true)

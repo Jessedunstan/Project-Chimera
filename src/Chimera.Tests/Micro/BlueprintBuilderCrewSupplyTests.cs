@@ -97,6 +97,50 @@ public class BlueprintBuilderCrewSupplyTests
 
     private const int SlabX = 21;
 
+    // The quarry scenario with a different slab: player-built voxels, or natural granite with water on both open sides.
+    private static Scenario CreateQuarryScenario(Func<Voxel> slabVoxel, bool waterBesideSlab)
+    {
+        var s = CreateQuarryScenario();
+        for (int z = 2; z <= 9; z++)
+        {
+            for (int y = FloorY + 1; y <= FloorY + 4; y++)
+            {
+                s.World.SetVoxel(SlabX, y, z, slabVoxel());
+                if (waterBesideSlab)
+                {
+                    s.World.SetVoxel(SlabX - 1, y, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+                    s.World.SetVoxel(SlabX + 1, y, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+                    if (z == 2) s.World.SetVoxel(SlabX, y, 1, Voxel.CreateFluid(MaterialId.LiquidWater));
+                    if (z == 9) s.World.SetVoxel(SlabX, y, 10, Voxel.CreateFluid(MaterialId.LiquidWater));
+                }
+            }
+        }
+        return s;
+    }
+
+    [Fact]
+    public void Quarry_RefusesPlayerBuiltVoxels()
+    {
+        var s = CreateQuarryScenario(() => Voxel.CreateSolid(MaterialId.RockGranite).WithPlayerBuilt(), waterBesideSlab: false);
+        for (int tick = 0; tick < 20_000; tick++) Step(s);
+
+        Assert.Equal(0, s.Crew.UnitsQuarried);
+        Assert.Equal(32, CountMaterial(s.World, MaterialId.RockGranite, SlabX, SlabX, FloorY + 1, FloorY + 4, 2, 9));
+        Assert.Equal(BuildWaitReason.NoSourceInRange, s.Crew.WaitingReason);
+    }
+
+    [Fact]
+    public void Quarry_RefusesAFaceThatOnlyWaterTouches_NoBuilderStandsInAFluid()
+    {
+        var s = CreateQuarryScenario(() => Voxel.CreateSolid(MaterialId.RockGranite), waterBesideSlab: true);
+        for (int tick = 0; tick < 20_000; tick++) Step(s);
+
+        // The top of the slab is open to the air, but no side face is: the slab is not a source.
+        Assert.Equal(0, s.Crew.UnitsQuarried);
+        Assert.Equal(32, CountMaterial(s.World, MaterialId.RockGranite, SlabX, SlabX, FloorY + 1, FloorY + 4, 2, 9));
+        Assert.Equal(BuildWaitReason.NoSourceInRange, s.Crew.WaitingReason);
+    }
+
     private static int Step(Scenario s) => s.Crew.StepMicroTick(++s.Tick, s.World, s.Ledger, s.Stockpile, s.Modified);
 
     private static int CountMaterial(VoxelWorld world, MaterialId material, int minX, int maxX, int minY, int maxY, int minZ, int maxZ)

@@ -2,7 +2,6 @@ using System;
 using System.Numerics;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
-using Chimera.Core.Navigation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Micro.AI;
@@ -897,7 +896,7 @@ public sealed partial class BlueprintBuilderCrew
 
                     int x = cx + dx, y = cy + dy, z = cz + dz;
                     Voxel v = world.GetVoxel(x, y, z);
-                    if (!v.IsSolid || v.Material != material || v.IsArchitectural) continue;
+                    if (!v.IsSolid || v.Material != material || v.IsArchitectural || v.IsPlayerBuilt) continue;
                     if (FindScaffoldCell(x, y, z) >= 0 || IsQuarryTarget(x, y, z) || IsBlueprintCell(ledger, x, y, z)) continue;
                     if (!TryResolveQuarryStand(world, x, y, z, tick, out var candidate)) continue;
 
@@ -920,11 +919,12 @@ public sealed partial class BlueprintBuilderCrew
         {
             int nx = x + (n == 0 ? 1 : n == 1 ? -1 : 0);
             int nz = z + (n == 2 ? 1 : n == 3 ? -1 : 0);
-            if (world.GetVoxel(nx, y, nz).IsSolid) continue;
+            // The open side, and the body and head cells of the work cell, must be air: no builder stands in water or magma.
+            if (!world.GetVoxel(nx, y, nz).IsAir) continue;
 
             for (int footY = y - 1; footY >= y - Settings.ReachAboveFeetVoxels - 1; footY--)
             {
-                if (!VoxelPathfinder.IsValidStandPosition(world, nx, footY, nz) || !world.GetVoxel(nx, footY, nz).IsSolid) continue;
+                if (!world.GetVoxel(nx, footY, nz).IsSolid || !world.GetVoxel(nx, footY + 1, nz).IsAir || !world.GetVoxel(nx, footY + 2, nz).IsAir) continue;
                 var candidate = new Vector3(nx + 0.5f, footY + 1.0f, nz + 0.5f);
                 if (IsBlockedStand(candidate, tick)) break;
                 stand = candidate;
@@ -971,7 +971,7 @@ public sealed partial class BlueprintBuilderCrew
         b.ActivityTick = tick;
 
         Voxel target = world.GetVoxel(b.QuarryX, b.QuarryY, b.QuarryZ);
-        if (!target.IsSolid || target.Material != b.QuarryMaterial || target.IsArchitectural)
+        if (!target.IsSolid || target.Material != b.QuarryMaterial || target.IsArchitectural || target.IsPlayerBuilt)
         {
             ClearTrip(b, tick); // another event took the voxel: look again at the stockpile
             return;
