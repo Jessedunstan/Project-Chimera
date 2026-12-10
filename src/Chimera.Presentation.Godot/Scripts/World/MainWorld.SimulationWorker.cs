@@ -449,6 +449,8 @@ public partial class MainWorld
                 wt = MarkWorkerSection(WorkerSection.Castle, wt);
                 StepCrab(microTick);
                 wt = MarkWorkerSection(WorkerSection.Crab, wt);
+                StepSkyIsland(microTick);
+                wt = MarkWorkerSection(WorkerSection.SkyIsland, wt);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());

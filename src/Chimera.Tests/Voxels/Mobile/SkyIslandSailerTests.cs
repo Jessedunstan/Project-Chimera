@@ -317,6 +317,27 @@ public class SkyIslandSailerTests
     }
 
     [Fact]
+    public void Carry_StopsWhenTheRiderLandsInWater()
+    {
+        var sky = new TestSky();
+        SkyIslandSailer island = NewIsland(out _, sky);
+        Vector3 far = island.Body.LocalToWorld(Vector3.Zero) + new Vector3(0f, -100f, 0f); // well clear of the island
+        var body = new KinematicBodyState(far, new Vector3(0.3f, 0.9f, 0.3f));
+        var ride = new MobilePlatformRide { Carried = true, Left = true, LeaveVelocity = new Vector3(2f, 0f, 0f) };
+        var input = new KinematicInput(Vector2.Zero, false, false, 0f, KinematicInput.DefaultJumpVelocity, KinematicInput.DefaultGravity, KinematicInput.DefaultTerminalVelocity);
+
+        Assert.False(MobilePlatformRider.TryStepOnPlatform(island.Body, new FlatGround(), ref body, in input, ref ride));
+        Assert.True(ride.Carried); // in the air: still carried
+        Assert.True(body.Position.X > far.X);
+
+        body.Flags |= KinematicCollisionFlags.InFluid;
+        Vector3 before = body.Position;
+        Assert.False(MobilePlatformRider.TryStepOnPlatform(island.Body, new FlatGround(), ref body, in input, ref ride));
+        Assert.False(ride.Carried); // in water: the carry ends
+        Assert.Equal(before, body.Position);
+    }
+
+    [Fact]
     public void GameObstacleField_SeesTheTerrainAndTheAnchoredIslands()
     {
         var strat = new GeologicalStratigraphyGenerator(TestSeed);

@@ -33,7 +33,7 @@ public struct MobilePlatformRide
 {
     /// <summary>True while the body is inside the platform hand-over zone and steps against the platform.</summary>
     public bool OnDeck;
-    /// <summary>Set on deck contact; cleared when the body lands on other ground.</summary>
+    /// <summary>Set on deck contact; cleared when the body lands on other ground or in water.</summary>
     public bool Carried;
     /// <summary>True after the body left the platform in the air; <see cref="LeaveVelocity"/> holds the carry.</summary>
     public bool Left;
@@ -76,7 +76,7 @@ public static class MobilePlatformRider
     /// against the platform (<see cref="Step(MobileVoxelPlatform, ref KinematicBodyState, in KinematicInput, float, ref bool)"/>)
     /// and the method returns true. Else it returns false and the caller steps the body against the world. A body that
     /// jumped or stepped off in the air keeps the platform velocity of the moment it left (the world step sets only the
-    /// walk), until it lands on other ground.
+    /// walk), until it lands on other ground or in water.
     /// </summary>
     public static bool TryStepOnPlatform(
         MobileVoxelPlatform platform, IVoxelVolume world, ref KinematicBodyState body, in KinematicInput intent, ref MobilePlatformRide ride)
@@ -87,9 +87,9 @@ public static class MobilePlatformRider
         {
             ride.OnDeck = false;
             if (!ride.Carried) return false;
-            if (body.IsGrounded)
+            if (body.IsGrounded || body.InFluid)
             {
-                ride.Carried = false; // landed on the world
+                ride.Carried = false; // landed on the world (ground or water)
                 ride.Left = false;
                 return false;
             }
