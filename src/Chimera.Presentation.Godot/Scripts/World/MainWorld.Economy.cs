@@ -100,7 +100,9 @@ public partial class MainWorld
             var e = _marketWorld.Economy;
             const MarketGood good = MarketGood.Stone;
             const int units = 5;
-            if (_selfTestMarketAccount < 0) _selfTestMarketAccount = e.OpenAccount(_depotMarket, 0.0);
+            // 1 coin from the market's own purse (moved, not minted): the buy-back costs the same as the sale paid, and without
+            // a margin a rounding difference of the last unit made the account 1 unit short in some runs.
+            if (_selfTestMarketAccount < 0) _selfTestMarketAccount = e.OpenAccount(_depotMarket, 1.0);
             if (_selfTestMarketAccount < 0) return (false, "no free trader account");
             double coinBefore = e.TotalCoin();
             float p0 = e.Price(_depotMarket, good);

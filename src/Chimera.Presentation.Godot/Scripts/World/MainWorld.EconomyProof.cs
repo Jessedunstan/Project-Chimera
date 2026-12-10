@@ -28,6 +28,7 @@ public partial class MainWorld
     private int _economyProofStableFrames;
     private int _economyProofLastLoadedChunks = -1;
     private ulong _economyProofWaitStartMs;
+    private bool _economyProofCaravanWaitStarted;
     private int _economyProofTradesBefore;
     private int _economyProofSeaMarket = -1;
     private float _economyProofSubmergedSeconds;
@@ -114,8 +115,15 @@ public partial class MainWorld
                 break;
             }
             case 3:
-                SaveEconomyProofScreenshot("02_depot_after_sale.png");
+                if (!_economyProofCaravanWaitStarted)
+                {
+                    SaveEconomyProofScreenshot("02_depot_after_sale.png");
+                    _economyProofCaravanWaitStarted = true;
+                    _economyProofWaitStartMs = now;
+                }
                 string caravan = SummonDepotCaravan(seaGoodsOnly: false);
+                // Every merchant can be on a trip at this moment: one becomes free when its trip ends. Wait for it, with the step time limit.
+                if (!caravan.StartsWith("Merchant #", StringComparison.Ordinal) && now - _economyProofWaitStartMs < EconomyProofStepTimeoutMs) break;
                 _commandChat?.AddLogMessage($"[color=#ffd54f]🐫 Caravan:[/color] {caravan}");
                 EconomyProofResult("caravan_merchant_sets_out", caravan.StartsWith("Merchant #", StringComparison.Ordinal), caravan);
                 _economyProofStep = 4;
