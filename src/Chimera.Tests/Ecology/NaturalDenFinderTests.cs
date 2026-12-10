@@ -134,7 +134,7 @@ public sealed class NaturalDenFinderTests
     }
 
     [Fact]
-    public void RejectsOpenSkyCells_AndBuiltRoofs()
+    public void RejectsOpenSkyCells_AndArchitecturalRoofs()
     {
         var world = CaveWorld();
         Assert.False(NaturalDenFinder.IsDenCell(world, 0, 0, 0, in Settings), "Open sky is not a den.");
@@ -146,6 +146,19 @@ public sealed class NaturalDenFinderTests
             Solid(world, -2, y, 4);
         }
         world.SetVoxel(-3, 3, 4, Voxel.CreateArchitectural(MaterialId.WoodOak));
+        Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings));
+    }
+
+    [Fact(Skip = "Open: blocks that the player places are Voxel.CreateSolid with no architectural or placed mark, so a roof of placed blocks counts as natural rock. The fix needs a placed mark on the voxel.")]
+    public void RejectsARoofOfBlocksThatThePlayerPlaced()
+    {
+        var world = CaveWorld();
+        for (int y = 1; y <= 2; y++)
+        {
+            Solid(world, -4, y, 4);
+            Solid(world, -2, y, 4);
+        }
+        world.SetVoxel(-3, 3, 4, Voxel.CreateSolid(MaterialId.RockGranite, 293)); // the same voxel that placement makes
         Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings));
     }
 
