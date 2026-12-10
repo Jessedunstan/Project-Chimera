@@ -136,14 +136,14 @@ public partial class MainWorld
         if (++_teleportWatchFrame % TeleportWatchCheckIntervalFrames != 0) return;
 
         double t = TeleportWatchElapsedSeconds();
-        if (!_teleportWatchPrewarmLogged && _teleportPrewarmDone.IsSet)
+        if (!_teleportWatchPrewarmLogged && _teleportPrewarm.IsDone)
         {
             _teleportWatchPrewarmLogged = true;
             GD.Print($"[MainWorld] Teleport prewarm: collision chunks ready after {_teleportPrewarmWorkerMs} ms of worker time (the Hero waits in place until then).");
         }
         // The queue count belongs to the old place until the worker has done the prewarm and moved the streaming center.
-        if (_teleportPrewarmDone.IsSet && _pendingChunkLoadCount > 0) _teleportWatchQueueSeen = true;
-        if (_teleportWatchQueueEmptySeconds < 0.0 && _pendingChunkLoadCount == 0 && _teleportPrewarmDone.IsSet && (_teleportWatchQueueSeen || t > 5.0))
+        if (_teleportPrewarm.IsDone && _pendingChunkLoadCount > 0) _teleportWatchQueueSeen = true;
+        if (_teleportWatchQueueEmptySeconds < 0.0 && _pendingChunkLoadCount == 0 && _teleportPrewarm.IsDone && (_teleportWatchQueueSeen || t > 5.0))
         {
             _teleportWatchQueueEmptySeconds = t;
             GD.Print($"[MainWorld] Teleport streaming: load queue empty after {t:F1} s ({_loadedChunkCount} chunks loaded).");

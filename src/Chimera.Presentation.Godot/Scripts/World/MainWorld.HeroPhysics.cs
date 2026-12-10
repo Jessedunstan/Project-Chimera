@@ -35,7 +35,7 @@ public partial class MainWorld
                     _heroKinematicBody.Velocity = SVector3.Zero;
                     _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
                 }
-                else if (!_teleportPrewarmDone.IsSet)
+                else if (!_teleportPrewarm.IsDone)
                 {
                     // The collision chunks at the teleport destination are not loaded yet: the Hero waits in place.
                     _heroKinematicBody.Velocity = SVector3.Zero;
@@ -305,9 +305,8 @@ public partial class MainWorld
         if (workerRuns && System.Environment.CurrentManagedThreadId != _simWorkerThreadId)
         {
             _teleportPrewarmTarget = targetPos;
-            _teleportPrewarmDone.Reset();
-            _teleportPrewarmRequested = true;
-            _teleportPrewarmDone.Wait(_streamingSettings.TeleportPrewarmMaxFrameWaitMs);
+            _teleportPrewarm.Request();
+            _teleportPrewarm.Wait(_streamingSettings.TeleportPrewarmMaxFrameWaitMs);
             return;
         }
 
@@ -321,10 +320,12 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Runs a teleport prewarm request from the main thread on the simulation worker. The worker remeshes in the same tick.</summary>
-    private void ServiceTeleportPrewarmOnWorker()
+    /// <summary>
+    /// Runs a teleport prewarm request from the main thread on the simulation worker. The worker remeshes in the same tick.
+    /// If a newer teleport came in during the prewarm, the Hero stays held: the worker serves the newer request next tick.
+    /// </summary>
+    private void ServiceTeleportPrewarmOnWorker(long request)
     {
-        _teleportPrewarmRequested = false;
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
@@ -333,7 +334,7 @@ public partial class MainWorld
         }
         finally
         {
-            _teleportPrewarmDone.Set();
+            _teleportPrewarm.Complete(request);
         }
         RequestRemesh(RemeshWriter.ChunkStreaming);
     }

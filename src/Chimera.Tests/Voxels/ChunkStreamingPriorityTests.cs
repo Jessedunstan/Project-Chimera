@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Voxels;
 using Xunit;
@@ -180,6 +181,44 @@ public sealed class ChunkStreamingPriorityTests
             streamer.MarkChunkUnloaded(unload);
         }
         Assert.Equal(0, world.CountDirty());
+    }
+
+    [Fact]
+    public void ReturnTeleport_AChunkEditedWhileRetiring_IsMeshedWhenTheCenterComesBack()
+    {
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strat = new GeologicalStratigraphyGenerator(seed);
+        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: seed);
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+        var streamer = new VoxelChunkStreamer(new WorldConfig(seed, "3249654f4f44954", renderDistanceChunks: 3));
+        var meshes = new List<ChunkMeshData>();
+        var home = new ChunkCoord(0, 3, 0);
+
+        // Teleport A: the area loads and gets its meshes.
+        streamer.UpdateCenter(home.X, home.Y, home.Z, minChunkY: 3, maxChunkY: 3);
+        while (streamer.TryGetNextChunkToLoad(out var coord))
+        {
+            world.GenerateSingleChunk(strat, cavernGen, coord);
+            streamer.MarkChunkLoaded(coord);
+        }
+        world.RemeshDirty(mesher, meshes, null, streamer);
+        Assert.Contains(meshes, m => m.Coord.Equals(home));
+
+        // Teleport B: the home chunk retires but the unload budget does not reach it. An edit changes it.
+        streamer.UpdateCenter(500, 3, 500, minChunkY: 3, maxChunkY: 3);
+        int x = home.X * VoxelChunk.SizeX, y = home.Y * VoxelChunk.SizeY, z = home.Z * VoxelChunk.SizeZ;
+        bool wasSolid = world.GetVoxel(x + 8, y + 8, z + 8).IsSolid;
+        world.SetVoxel(x + 8, y + 8, z + 8, wasSolid ? Voxel.Air : Voxel.CreateSolid(MaterialId.RockGranite));
+        meshes.Clear();
+        world.RemeshDirty(mesher, meshes, null, streamer);
+        Assert.DoesNotContain(meshes, m => m.Coord.Equals(home));
+
+        // Teleport A again: the home chunk is in range again and must get a new mesh with the edit.
+        streamer.UpdateCenter(home.X, home.Y, home.Z, minChunkY: 3, maxChunkY: 3);
+        meshes.Clear();
+        world.RemeshDirty(mesher, meshes, null, streamer);
+        Assert.Contains(meshes, m => m.Coord.Equals(home));
     }
 
     [Fact]

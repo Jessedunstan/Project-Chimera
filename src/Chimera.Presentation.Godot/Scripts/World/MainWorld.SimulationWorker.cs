@@ -36,9 +36,9 @@ public partial class MainWorld
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
                 _simWorkerThreadId = System.Environment.CurrentManagedThreadId;
-                if (_teleportPrewarmRequested)
+                if (_teleportPrewarm.TryTake(out long prewarmRequest))
                 {
-                    ServiceTeleportPrewarmOnWorker();
+                    ServiceTeleportPrewarmOnWorker(prewarmRequest);
                 }
 
                 if (_isPaused)
