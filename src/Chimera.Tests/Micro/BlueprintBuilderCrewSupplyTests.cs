@@ -683,13 +683,16 @@ public class BlueprintBuilderCrewSupplyTests
             s.World.SetVoxel(31, 31, 31, Voxel.Air);
 
             for (int tick = 0; tick < 400; tick++) Step(s);
+
+            // The window runs to the end: completion, scaffold removal, plan release and the walk home.
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int tick = 0; tick < 6000; tick++)
+            for (int tick = 0; tick < 80_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && s.Crew.CountActivity(BuilderActivity.Idle) == s.Crew.BuilderCount); tick++)
             {
                 s.Crew.StepMicroTick(++s.Tick, s.World, s.Ledger, s.Stockpile, s.Modified);
                 s.Crew.GetSiteStatus(s.Site, s.Stockpile);
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0, $"Scenario {n} did not finish in the window.");
             Assert.True(allocated == 0, $"Scenario {n} allocated {allocated} bytes.");
         }
     }
