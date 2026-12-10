@@ -330,5 +330,15 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CloudHorizonFadeLowElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeLowElevation", "deg", 0.0f, 30.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CloudHorizonFadeHighElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeHighElevation", "deg", 0.0f, 45.0f, 14.0f));
         Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.ElvenStairTreadLength, SliderCategory.Ecology, "ElvenStairTreadLength", "m per step", 1.0f, 4.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.ElvenYearsPerHour, SliderCategory.Biology, "ElvenYearsPerHour", "elf years per game hour", 1.0f, 100000.0f, 100.0f));
+        Register(new SliderDefinition(SliderId.ElvenStarvationDeathHours, SliderCategory.Biology, "ElvenStarvationDeathHours", "h", 0.01f, 24.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.ElvenBirthIntervalYears, SliderCategory.Social, "ElvenBirthIntervalYears", "years per pair", 1.0f, 3000.0f, 150.0f));
+        Register(new SliderDefinition(SliderId.ElvenBirthMinSatiety, SliderCategory.Biology, "ElvenBirthMinSatiety", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.ElvenSpeechRange, SliderCategory.Social, "ElvenSpeechRange", "m", 2.0f, 30.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.ElvenGroundForageBelowSatiety, SliderCategory.Biology, "ElvenGroundForageBelowSatiety", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.ElvenGroundForageYield, SliderCategory.Ecology, "ElvenGroundForageYield", "ratio to canopy yield", 0.0f, 3.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.ElvenMaturityYears, SliderCategory.Biology, "ElvenMaturityYears", "years", 5.0f, 500.0f, 50.0f));
+        Register(new SliderDefinition(SliderId.ElvenNewbornStatureFraction, SliderCategory.Biology, "ElvenNewbornStatureFraction", "fraction of adult stature", 0.1f, 0.9f, 0.3f));
     }
 }

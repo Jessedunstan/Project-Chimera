@@ -736,6 +736,12 @@ public partial class HumanoidVoxelRigNode : Node3D
 
     private Label3D? _thoughtBubbleLabel;
 
+    // Size rule of the in-world text over a pawn (UI bounds). The speech bubble uses the same rule.
+    public const float ThoughtLabelHeightM = 2.15f;
+    public const float ThoughtLabelPixelSize = 0.0075f;
+    public const int ThoughtLabelFontSize = 26;
+    public const int ThoughtLabelOutlineSize = 6;
+
     /// <summary>
     /// Renders an in-world 3D billboard thought bubble floating over the pawn's head.
     /// Actualizes RimWorld micro-psychology thought states and social mood.
@@ -747,10 +753,10 @@ public partial class HumanoidVoxelRigNode : Node3D
             _thoughtBubbleLabel = new Label3D
             {
                 Name = "PawnThoughtBubbleLabel",
-                Position = new GVector3(0.0f, 2.15f, 0.0f),
-                PixelSize = 0.0075f,
-                FontSize = 26,
-                OutlineSize = 6,
+                Position = new GVector3(0.0f, ThoughtLabelHeightM, 0.0f),
+                PixelSize = ThoughtLabelPixelSize,
+                FontSize = ThoughtLabelFontSize,
+                OutlineSize = ThoughtLabelOutlineSize,
                 Modulate = new GColor(1.0f, 0.95f, 0.82f),
                 OutlineModulate = new GColor(0.12f, 0.12f, 0.18f, 0.95f),
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,

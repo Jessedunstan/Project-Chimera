@@ -25,7 +25,7 @@ public partial class MainWorld
         // 60 Hz Synchronous Hero Kinematics stepped on Presentation Thread (zero input latency)
         if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
         {
-            var intent = _cameraController.GetHeroInputIntent();
+            var intent = ElvenProofStairIntent(_cameraController.GetHeroInputIntent());
             lock (_heroInputLock)
             {
                 if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)

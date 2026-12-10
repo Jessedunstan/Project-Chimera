@@ -5,6 +5,7 @@ using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Races;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Settlements;
@@ -18,21 +19,30 @@ public enum ElvenGrowthJobKind : byte
     Landing = 1,
 
     /// <summary>Sagging bridge between the lowest talans of two trees.</summary>
-    Bridge = 2
+    Bridge = 2,
+
+    /// <summary>Spiral stair of living wood around the heart tree, from the ground to its lowest talan.</summary>
+    Stair = 3
 }
 
 public enum ElvenNavNodeKind : byte
 {
     Landing = 0,
     Talan = 1,
-    BridgeEnd = 2
+    BridgeEnd = 2,
+
+    /// <summary>The forest floor at the foot of the stair.</summary>
+    Ground = 3
 }
 
 public enum ElvenNavEdgeKind : byte
 {
     Walk = 0,
     Climb = 1,
-    Bridge = 2
+    Bridge = 2,
+
+    /// <summary>The stair cells, from the ground node (NodeA) up to a heart talan ring node (NodeB).</summary>
+    Stair = 3
 }
 
 /// <summary>One planned voxel write. Material 0 means "open this cell" (carve living wood or leaf to air).</summary>
@@ -110,6 +120,7 @@ public sealed class ElvenCanopySettlement
     public const int MaxNodes = 1024;
     public const int MaxEdges = 2048;
     public const int ModifiedVoxelCapacity = 1024;
+    public const int MaxStairSteps = 512;
     private const int MaxLandingsPerTree = 64;
     private const int MaxFreeSkipsPerAdvance = 32;
     private const int CardinalCount = 4;
@@ -156,6 +167,14 @@ public sealed class ElvenCanopySettlement
     private readonly int[] _landingNode = new int[MaxLandingsPerTree];
     private readonly int[] _treeQueue = new int[MaxTrees];
 
+    // Stair cells of the heart tree, from the ground (index 0) to the talan.
+    private readonly int[] _stairX = new int[MaxStairSteps];
+    private readonly int[] _stairY = new int[MaxStairSteps];
+    private readonly int[] _stairZ = new int[MaxStairSteps];
+    private readonly float[] _stairCum = new float[MaxStairSteps + 1]; // path length from the ground to each cell, then to the talan node
+    private int _stairTopNode = -1; // heart talan ring node next to the top stair cell
+    private int _stairCount;
+
     private int _treeCount;
     private int _opCount;
     private int _jobCount;
@@ -172,6 +191,8 @@ public sealed class ElvenCanopySettlement
     private readonly float _bridgeSagRatio;
     private readonly int _lanternsPerTalan;
     private readonly byte _lanternGlow;
+    private readonly int _stairTread;
+    private readonly int _stairClearance;
 
     public ulong WorldSeed { get; }
     public int TreeCount => _treeCount;
@@ -218,6 +239,27 @@ public sealed class ElvenCanopySettlement
     /// <summary>Whole voxels of free height the plan keeps above every floor (ceiling of the stature slider).</summary>
     public int HeadroomVoxels => _headroom;
 
+    /// <summary>Count of stair cells of the heart tree (0 when the heart tree has no lowest talan).</summary>
+    public int StairStepCount => _stairCount;
+
+    /// <summary>Growth job of the stair, or -1.</summary>
+    public int StairJob { get; private set; } = -1;
+
+    /// <summary>Nav node on the forest floor at the stair foot, or -1. It opens when the stair is grown.</summary>
+    public int StairGroundNode { get; private set; } = -1;
+
+    /// <summary>Nav edge of the stair (ground node to the heart talan ring node at the stair top), or -1.</summary>
+    public int StairEdge { get; private set; } = -1;
+
+    /// <summary>Planned fill steps in the head room of the stair (0 in a good plan: the stair takes a free side).</summary>
+    public int StairConflicts { get; private set; }
+
+    /// <summary>Air cells the plan keeps above each stair cell: the headroom plus the rise of one step.</summary>
+    public int StairClearanceVoxels => _stairClearance;
+
+    /// <summary>World cell of stair step <paramref name="index"/>: 0 is on the ground layer, the last is level with the talan floor.</summary>
+    public (int X, int Y, int Z) GetStairStep(int index) => (_stairX[index], _stairY[index], _stairZ[index]);
+
     public ElvenCanopySettlement(ulong worldSeed, ReadOnlySpan<GiantRedwoodSite> grove, ContinuousParameterBank bank)
     {
         ArgumentNullException.ThrowIfNull(bank);
@@ -234,6 +276,10 @@ public sealed class ElvenCanopySettlement
         _bridgeSagRatio = bank.GetSliderValue(SliderId.ElvenBridgeSagRatio);
         _lanternsPerTalan = Math.Clamp((int)MathF.Round(bank.GetSliderValue(SliderId.ElvenLanternsPerTalan)), 0, RingNodeCount);
         _lanternGlow = (byte)Math.Clamp((int)MathF.Round(bank.GetSliderValue(SliderId.ElvenLanternGlow) * byte.MaxValue), 0, byte.MaxValue);
+        _stairTread = Math.Max(1, (int)MathF.Round(bank.GetSliderValue(SliderId.ElvenStairTreadLength)));
+
+        // A walker on a step must rise one step height with its head still clear.
+        _stairClearance = _headroom + (int)MathF.Ceiling(AabbVoxelCollider.StepHeight);
 
         _treeCount = Math.Min(grove.Length, MaxTrees);
         IsPlanTruncated = grove.Length > MaxTrees;
@@ -386,6 +432,8 @@ public sealed class ElvenCanopySettlement
                 }
             }
         }
+
+        PlanStair(heart);
     }
 
     private void PlanTree(int tree, int entryAnchorNode, bool isHeart)
@@ -745,6 +793,217 @@ public sealed class ElvenCanopySettlement
         }
     }
 
+    /// <summary>
+    /// Plans the cells of a square spiral stair around a tree: one cell wide, in the first ring of air outside the rim
+    /// of the lowest talan (so the stair never runs under the talan). The stair rises one voxel (the step height of a
+    /// walker) every <c>ElvenStairTreadLength</c> cells, from the ground layer under the tree base to the talan floor
+    /// level. The top cell is beside the rim on the side <paramref name="topSide"/> (0 to 3, the cardinal directions).
+    /// </summary>
+    private void PlanStairCells(int tree, int topSide)
+    {
+        const int baseTier = 0;
+        int talanRelY = _talanRelY[(tree * GiantRedwoodLocator.CanopyTierCount) + baseTier];
+        _stairCount = 0;
+        if (talanRelY < 0)
+        {
+            return;
+        }
+
+        GiantRedwoodSite site = _sites[tree];
+        int rim = GiantRedwoodLocator.GetTrunkOuterRadius(talanRelY, site.Height) + _talanWidth;
+        int radius = Math.Max(GiantRedwoodLocator.GetTrunkOuterRadius(0, site.Height), rim) + 1;
+        int perimeter = 8 * radius;
+
+        // One turn must rise more than the clearance, so that the turn above does not touch the head room below.
+        int tread = Math.Min(_stairTread, perimeter / (_stairClearance + 1));
+        int floorY = site.SurfaceY + talanRelY;
+        int groundY = site.SurfaceY - 1;
+        int count = Math.Min(MaxStairSteps, ((floorY - groundY) * tread) + 1);
+        IsPlanTruncated |= count == MaxStairSteps;
+        int top = (2 * radius * topSide) + radius - 1;
+        for (int k = 0; k < count; k++)
+        {
+            int p = (((top - k) % perimeter) + perimeter) % perimeter;
+            GetSquareRingCell(p, radius, out int dx, out int dz);
+            int i = count - 1 - k;
+            _stairX[i] = site.OriginX + dx;
+            _stairY[i] = floorY - (k / tread);
+            _stairZ[i] = site.OriginZ + dz;
+        }
+
+        _stairCount = count;
+    }
+
+    /// <summary>
+    /// Count of planned fill steps (bridge decks, talans, lanterns) that come within the clearance of a stair cell in the
+    /// same column: above it they block the stair, below it the stair blocks their walkers.
+    /// </summary>
+    private int CountStairConflicts()
+    {
+        int conflicts = 0;
+        for (int i = 0; i < _opCount; i++)
+        {
+            ref readonly ElvenVoxelOp op = ref _ops[i];
+            if (op.IsCarve)
+            {
+                continue;
+            }
+
+            for (int s = 0; s < _stairCount; s++)
+            {
+                if (_stairX[s] == op.X && _stairZ[s] == op.Z && Math.Abs(op.Y - _stairY[s]) <= _stairClearance)
+                {
+                    conflicts++;
+                }
+            }
+        }
+        return conflicts;
+    }
+
+    /// <summary>
+    /// Cell <paramref name="p"/> (0 to 8r - 1) of the square ring with Chebyshev radius <paramref name="r"/>.
+    /// Cells p and p + 1 are always side by side (4-connected). Cell r - 1 is on the +X axis.
+    /// </summary>
+    private static void GetSquareRingCell(int p, int r, out int dx, out int dz)
+    {
+        int side = p / (2 * r);
+        int o = p % (2 * r);
+        switch (side)
+        {
+            case 0: dx = r; dz = -r + 1 + o; break;
+            case 1: dx = r - 1 - o; dz = r; break;
+            case 2: dx = -r; dz = r - 1 - o; break;
+            default: dx = -r + 1 + o; dz = -r; break;
+        }
+    }
+
+    /// <summary>
+    /// The stair job: sung from the heart talan, from the top down. Each cell gets a living-wood step and open
+    /// head room (carve steps open only living wood and leaves, for example a root buttress; never stone or soil).
+    /// </summary>
+    private void PlanStair(int tree)
+    {
+        if (HeartTalanNode < 0 || _jobCount >= MaxJobs)
+        {
+            return;
+        }
+
+        // Start on the side of the door. Turn to the next side while a bridge or a lantern stands in the head room.
+        int bestSide = _doorDir[tree];
+        int bestConflicts = int.MaxValue;
+        for (int n = 0; n < CardinalCount && bestConflicts > 0; n++)
+        {
+            int side = (_doorDir[tree] + n) % CardinalCount;
+            PlanStairCells(tree, side);
+            int conflicts = CountStairConflicts();
+            if (conflicts < bestConflicts)
+            {
+                bestConflicts = conflicts;
+                bestSide = side;
+            }
+        }
+
+        PlanStairCells(tree, bestSide);
+        StairConflicts = bestConflicts;
+        if (_stairCount == 0)
+        {
+            return;
+        }
+
+        const int baseTier = 0;
+        int jobIndex = BeginJob(ElvenGrowthJobKind.Stair, tree, -1, baseTier, HeartTalanNode, isFoundation: false);
+        for (int i = _stairCount - 1; i >= 0; i--)
+        {
+            AddOp(_stairX[i], _stairY[i], _stairZ[i], MaterialId.WoodRedwood);
+            for (int h = 1; h <= _stairClearance; h++)
+            {
+                AddOp(_stairX[i], _stairY[i] + h, _stairZ[i], MaterialId.None);
+            }
+        }
+
+        EndJob(jobIndex);
+        StairJob = jobIndex;
+
+        // Nav: the forest floor node stands on the lowest stair cell. The stair edge follows the cells.
+        var foot = new Vector3(_stairX[0] + 0.5f, _stairY[0] + 1, _stairZ[0] + 0.5f);
+        int ground = AddNode(foot, tree, -1, ElvenNavNodeKind.Ground, jobIndex, 0);
+        // The top end is the heart talan ring node nearest to the top cell, so the last step stays on the talan floor.
+        int ring = _talanFirstNode[tree * GiantRedwoodLocator.CanopyTierCount];
+        var top = new Vector3(_stairX[_stairCount - 1] + 0.5f, _stairY[_stairCount - 1] + 1, _stairZ[_stairCount - 1] + 0.5f);
+        _stairTopNode = HeartTalanNode;
+        for (int k = 0; ring >= 0 && k < RingNodeCount; k++)
+        {
+            if (Vector3.DistanceSquared(_nodes[ring + k].Position, top) < Vector3.DistanceSquared(_nodes[_stairTopNode].Position, top))
+            {
+                _stairTopNode = ring + k;
+            }
+        }
+
+        if (ground >= 0 && _edgeCount < MaxEdges)
+        {
+            StairGroundNode = ground;
+            StairEdge = _edgeCount;
+            AddEdge(ground, _stairTopNode, ElvenNavEdgeKind.Stair, tree, 0.0f);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Vector3 StairWalkPoint(int i) =>
+        i < _stairCount
+            ? new Vector3(_stairX[i] + 0.5f, _stairY[i] + 1, _stairZ[i] + 0.5f)
+            : _nodes[_stairTopNode].Position;
+
+    /// <summary>Fills the path lengths along the stair cells and returns the full length to the heart talan node.</summary>
+    private float MeasureStairPath()
+    {
+        _stairCum[0] = 0.0f;
+        for (int i = 1; i <= _stairCount; i++)
+        {
+            _stairCum[i] = _stairCum[i - 1] + Vector3.Distance(StairWalkPoint(i - 1), StairWalkPoint(i));
+        }
+        return _stairCum[_stairCount];
+    }
+
+    /// <summary>Stair cell under a walker that covered <paramref name="distanceFromGround"/> metres of the stair edge.</summary>
+    public int GetStairCellAt(float distanceFromGround)
+    {
+        int i = 0;
+        while (i < _stairCount - 1 && _stairCum[i + 1] <= distanceFromGround)
+        {
+            i++;
+        }
+        return i;
+    }
+
+    /// <summary>
+    /// Steering for a walker that climbs the stair from step <paramref name="nextStep"/> (0 = ground): the unit
+    /// horizontal direction (X = world X, Y = world Z) to the centre of that step. The step counts as reached when
+    /// the walker is within <paramref name="arriveRadius"/> of its centre; then the next step is the target.
+    /// Returns zero when the walker stands on the top step. The walker itself moves by real physics.
+    /// </summary>
+    public Vector2 SteerAlongStair(Vector3 feet, ref int nextStep, float arriveRadius)
+    {
+        while (nextStep < _stairCount)
+        {
+            float dx = _stairX[nextStep] + 0.5f - feet.X;
+            float dz = _stairZ[nextStep] + 0.5f - feet.Z;
+            float distance = MathF.Sqrt((dx * dx) + (dz * dz));
+            if (distance > arriveRadius)
+            {
+                return new Vector2(dx / distance, dz / distance);
+            }
+
+            if (nextStep == _stairCount - 1)
+            {
+                return Vector2.Zero;
+            }
+
+            nextStep++;
+        }
+
+        return Vector2.Zero;
+    }
+
     internal static void GetRingOffset(int k, int cardinalRadius, int diagonalOffset, out int dx, out int dz)
     {
         int a = (k / 2) % CardinalCount;
@@ -1039,7 +1298,11 @@ public sealed class ElvenCanopySettlement
         Vector3 a = _nodes[nodeA].Position;
         Vector3 b = _nodes[nodeB].Position;
         float length;
-        if (kind == ElvenNavEdgeKind.Climb)
+        if (kind == ElvenNavEdgeKind.Stair)
+        {
+            length = MeasureStairPath();
+        }
+        else if (kind == ElvenNavEdgeKind.Climb)
         {
             GetLanePoint(tree, a.Y, out Vector3 laneA);
             GetLanePoint(tree, b.Y, out Vector3 laneB);
@@ -1510,6 +1773,14 @@ public sealed class ElvenCanopySettlement
                 Vector3 p = Vector3.Lerp(a, b, t);
                 p.Y -= edge.SagDepth * 4.0f * t * (1.0f - t);
                 return p;
+            }
+
+            case ElvenNavEdgeKind.Stair:
+            {
+                int i = GetStairCellAt(s);
+                float segment = _stairCum[i + 1] - _stairCum[i];
+                float f = segment > 0.0f ? Math.Clamp((s - _stairCum[i]) / segment, 0.0f, 1.0f) : 0.0f;
+                return Vector3.Lerp(StairWalkPoint(i), StairWalkPoint(i + 1), f);
             }
 
             case ElvenNavEdgeKind.Climb:

@@ -295,4 +295,16 @@ public enum SliderId : ushort
     CloudHorizonFadeLowElevation = 692,
     CloudHorizonFadeHighElevation = 693,
     WaterSkyReflectionStrength = 694,
+
+    // --- Elves part 2: Stair, Births and Deaths, Speech (660 - 679) ---
+    ElvenStairTreadLength = 660,
+    ElvenYearsPerHour = 661,
+    ElvenStarvationDeathHours = 662,
+    ElvenBirthIntervalYears = 663,
+    ElvenBirthMinSatiety = 664,
+    ElvenSpeechRange = 665,
+    ElvenGroundForageBelowSatiety = 666,
+    ElvenGroundForageYield = 667,
+    ElvenMaturityYears = 668,
+    ElvenNewbornStatureFraction = 669,
 }
