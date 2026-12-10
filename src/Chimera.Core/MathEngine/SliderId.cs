@@ -521,4 +521,8 @@ public enum SliderId : ushort
 
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,
+
+    CrabDeckWidth = 867,
+    CrabDeckLength = 868,
+    CrabSpawnAtStart = 869,
 }

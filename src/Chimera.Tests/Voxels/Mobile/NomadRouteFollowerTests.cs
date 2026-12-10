@@ -75,7 +75,7 @@ public class NomadRouteFollowerTests
 
         Assert.True(nomad.RestStops >= 2, $"rest stops {nomad.RestStops}");
         Assert.True(sawRestWithoutTravel);
-        Assert.True(nomad.WaypointsReached >= 2, $"waypoints reached {nomad.WaypointsReached}");
+        Assert.True(nomad.WaypointsReached >= 2, $"waypoints reached {nomad.WaypointsReached}, skipped {nomad.WaypointsSkipped}, blocked {nomad.Crab.BlockedTicks}, reason {nomad.Crab.LastBlockReason}");
     }
 
     [Fact]

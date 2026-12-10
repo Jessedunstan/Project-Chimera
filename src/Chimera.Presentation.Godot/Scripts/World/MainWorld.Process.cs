@@ -23,6 +23,7 @@ public partial class MainWorld
         UpdateSimBotRigs();
         t = MarkFrameSection(FrameSection.SimBotRigs, t);
         UpdateSporeLight();
+        UpdateCrabPresentation();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

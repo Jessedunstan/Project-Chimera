@@ -542,6 +542,15 @@ public partial class MainWorld
                 GD.Print("[SelfTest] In-game self-test active: runtime checks on live objects, then quit with exit code 0 (all pass) or 1.");
                 break;
             }
+            if (arg == "--capture-crab-proof")
+            {
+                _autoCaptureCrabProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated giant crab proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments

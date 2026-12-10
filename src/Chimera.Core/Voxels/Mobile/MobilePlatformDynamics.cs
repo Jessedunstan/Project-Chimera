@@ -78,6 +78,10 @@ public static class MobilePlatformDynamics
         Vector3 alphaLocal = Vector3.TransformNormal(torqueLocal, platform.InverseInertiaLocal);
         w += platform.LocalDirectionToWorld(alphaLocal) * Dt;
 
+        // A move is refused only when it raises the number of hull points inside terrain. Points that already overlap
+        // (a block placed against the hull, a cave-in, a spawn) do not block a move that keeps or lowers that number.
+        int overlap = CountHullOverlaps(platform, world, platform.Position, platform.Orientation);
+
         // --- Rotation about the centre of mass ---
         float wLen = w.Length();
         if (wLen > 1e-9f)
@@ -85,7 +89,8 @@ public static class MobilePlatformDynamics
             Quaternion dq = Quaternion.CreateFromAxisAngle(w / wLen, wLen * Dt);
             Quaternion qNew = Quaternion.Normalize(dq * platform.Orientation);
             Vector3 posNew = com - Vector3.Transform(platform.CenterOfMassLocal, qNew);
-            if (HullOverlapsWorld(platform, world, posNew, qNew))
+            int rotated = CountHullOverlaps(platform, world, posNew, qNew);
+            if (rotated > overlap)
             {
                 w = Vector3.Zero;
                 flags |= MobilePlatformStepFlags.RotationBlocked;
@@ -94,6 +99,7 @@ public static class MobilePlatformDynamics
             {
                 platform.Orientation = qNew;
                 platform.Position = posNew;
+                overlap = rotated;
             }
         }
 
@@ -109,20 +115,23 @@ public static class MobilePlatformDynamics
             if (part.Y != 0f)
             {
                 Vector3 test = pos + new Vector3(0f, part.Y, 0f);
-                if (HullOverlapsWorld(platform, world, test, q)) { part.Y = 0f; v.Y = 0f; flags |= MobilePlatformStepFlags.TerrainContactY; }
-                else pos = test;
+                int c = CountHullOverlaps(platform, world, test, q);
+                if (c > overlap) { part.Y = 0f; v.Y = 0f; flags |= MobilePlatformStepFlags.TerrainContactY; }
+                else { pos = test; overlap = c; }
             }
             if (part.X != 0f)
             {
                 Vector3 test = pos + new Vector3(part.X, 0f, 0f);
-                if (HullOverlapsWorld(platform, world, test, q)) { part.X = 0f; v.X = 0f; flags |= MobilePlatformStepFlags.TerrainContactX; }
-                else pos = test;
+                int c = CountHullOverlaps(platform, world, test, q);
+                if (c > overlap) { part.X = 0f; v.X = 0f; flags |= MobilePlatformStepFlags.TerrainContactX; }
+                else { pos = test; overlap = c; }
             }
             if (part.Z != 0f)
             {
                 Vector3 test = pos + new Vector3(0f, 0f, part.Z);
-                if (HullOverlapsWorld(platform, world, test, q)) { part.Z = 0f; v.Z = 0f; flags |= MobilePlatformStepFlags.TerrainContactZ; }
-                else pos = test;
+                int c = CountHullOverlaps(platform, world, test, q);
+                if (c > overlap) { part.Z = 0f; v.Z = 0f; flags |= MobilePlatformStepFlags.TerrainContactZ; }
+                else { pos = test; overlap = c; }
             }
         }
 
@@ -136,14 +145,21 @@ public static class MobilePlatformDynamics
     /// Returns true when a hull contact point of the platform, at the given pose, is inside a solid world voxel.
     /// </summary>
     public static bool HullOverlapsWorld(MobileVoxelPlatform platform, IVoxelVolume world, Vector3 position, Quaternion orientation)
+        => CountHullOverlaps(platform, world, position, orientation) > 0;
+
+    /// <summary>Number of hull contact points of the platform, at the given pose, that are inside solid world voxels.</summary>
+    public static int CountHullOverlaps(MobileVoxelPlatform platform, IVoxelVolume world, Vector3 position, Quaternion orientation)
     {
+        ArgumentNullException.ThrowIfNull(platform);
+        ArgumentNullException.ThrowIfNull(world);
         ReadOnlySpan<Vector3> points = platform.ContactPointsLocal;
+        int count = 0;
         for (int i = 0; i < points.Length; i++)
         {
             Vector3 p = position + Vector3.Transform(points[i], orientation);
-            if (world.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid) return true;
+            if (world.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid) count++;
         }
-        return false;
+        return count;
     }
 
     /// <summary>

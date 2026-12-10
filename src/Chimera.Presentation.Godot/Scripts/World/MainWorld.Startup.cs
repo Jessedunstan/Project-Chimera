@@ -159,6 +159,7 @@ public partial class MainWorld
         SetupEvolvedLineages();
         SetupCompanions();
         SetupHumanCastle();
+        SetupCrab();
 
         InitializeCommandChat();
 

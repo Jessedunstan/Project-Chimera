@@ -22,8 +22,6 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
 {
     /// <summary>Buffer capacity of the buoyancy sample array.</summary>
     public const int MaxBuoyancySamples = 32;
-    /// <summary>Buffer capacity of the hull contact point array.</summary>
-    public const int MaxContactPoints = 512;
     /// <summary>Inset of hull contact points from the hull faces, m. A hull that rests on a face does not overlap it.</summary>
     public const float ContactSkin = 1e-3f;
 
@@ -43,7 +41,10 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
     private readonly int[] _regionBottomSum;
     private readonly int[] _regionTop;
 
-    private readonly Vector3[] _contactPoints;
+    private Vector3[] _contactPoints = Array.Empty<Vector3>();
+    private int _contactCount;
+    private bool _contactPointsDirty = true;
+    private readonly int _contactSubdivision;
 
     public int SizeX { get; }
     public int SizeY { get; }
@@ -69,9 +70,27 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
     /// <summary>Inverse of <see cref="InertiaLocal"/> (upper 3×3), or zero when the platform has no mass.</summary>
     public Matrix4x4 InverseInertiaLocal { get; private set; }
 
+    /// <summary>Counts the voxel edits. A presenter remeshes the grid when this value changes.</summary>
+    public int EditVersion { get; private set; }
+
+    /// <summary>Number of <see cref="VoxelChunk"/> storage blocks of the grid (for a mesher).</summary>
+    public int ChunkStorageCount => _chunks.Length;
+
+    /// <summary>One storage block. Its <see cref="VoxelChunk.Coord"/> is its chunk position in the local grid.</summary>
+    public VoxelChunk GetChunkStorage(int index) => _chunks[index];
+
     public int BuoyancySampleCount { get; }
-    public int ContactPointCount { get; private set; }
-    public ReadOnlySpan<Vector3> ContactPointsLocal => _contactPoints.AsSpan(0, ContactPointCount);
+    public int ContactPointCount => ContactPointsLocal.Length;
+
+    /// <summary>Hull contact points in the local frame (outer faces of the solid voxels).</summary>
+    public ReadOnlySpan<Vector3> ContactPointsLocal
+    {
+        get
+        {
+            if (_contactPointsDirty) RebuildContactPoints();
+            return _contactPoints.AsSpan(0, _contactCount);
+        }
+    }
 
     public MobileVoxelPlatform(int sizeX, int sizeY, int sizeZ, in MobilePlatformSettings settings)
     {
@@ -115,8 +134,8 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
         _regionCountX = nx;
         _regionCountZ = nz;
 
-        _contactPoints = new Vector3[MaxContactPoints];
-        BuildContactPoints(settings.ContactPointSpacing);
+        // Contact spacing is at most 1 m, so every 1 m face has at least one point.
+        _contactSubdivision = Math.Max(1, (int)MathF.Ceiling(1f / Math.Clamp(settings.ContactPointSpacing, 0.25f, 1f)));
 
         InertiaLocal = Matrix4x4.Identity;
         InverseInertiaLocal = default;
@@ -151,8 +170,10 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
         if (old.IsSolid) Accumulate(x, y, z, -DensityOf(old.Material));
         if (voxel.IsSolid) Accumulate(x, y, z, DensityOf(voxel.Material));
         _solidCount += (voxel.IsSolid ? 1 : 0) - (old.IsSolid ? 1 : 0);
+        EditVersion++;
         UpdateDerivedMass();
         RebuildRegion(RegionOf(x, z));
+        _contactPointsDirty = true;
         return true;
     }
 
@@ -319,42 +340,54 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
 
     // ---------------------------------------------------------------- hull contact points
 
-    private void BuildContactPoints(float spacing)
+    /// <summary>
+    /// Contact points on the outer faces of the real hull voxels (a face with no solid neighbour), inset by
+    /// <see cref="ContactSkin"/>: <c>n × n</c> points on each face, n = ⌈1 / spacing⌉. Empty grid cells (deck head room)
+    /// have no points. Rebuilt on the first use after an edit (an edit may allocate; a step does not).
+    /// </summary>
+    private void RebuildContactPoints()
     {
-        spacing = MathF.Max(0.25f, spacing);
-        while (true)
+        int n = _contactSubdivision;
+        int count = 0;
+        for (int pass = 0; pass < 2; pass++)
         {
-            int count = 0;
-            int nx = Steps(SizeX, spacing), ny = Steps(SizeY, spacing), nz = Steps(SizeZ, spacing);
-            int needed = (nx + 1) * (nz + 1) + 2 * (nx + 1) * (ny + 1) + 2 * (nz + 1) * (ny + 1);
-            if (needed > MaxContactPoints) { spacing *= 1.25f; continue; }
-
-            // Bottom face.
-            for (int iz = 0; iz <= nz; iz++)
-                for (int ix = 0; ix <= nx; ix++)
-                    _contactPoints[count++] = new Vector3(Along(ix, nx, SizeX), ContactSkin, Along(iz, nz, SizeZ));
-            // Faces at z = 0 and z = SizeZ.
-            for (int iy = 0; iy <= ny; iy++)
-                for (int ix = 0; ix <= nx; ix++)
-                {
-                    float px = Along(ix, nx, SizeX), py = Along(iy, ny, SizeY);
-                    _contactPoints[count++] = new Vector3(px, py, ContactSkin);
-                    _contactPoints[count++] = new Vector3(px, py, SizeZ - ContactSkin);
-                }
-            // Faces at x = 0 and x = SizeX.
-            for (int iy = 0; iy <= ny; iy++)
-                for (int iz = 0; iz <= nz; iz++)
-                {
-                    float pz = Along(iz, nz, SizeZ), py = Along(iy, ny, SizeY);
-                    _contactPoints[count++] = new Vector3(ContactSkin, py, pz);
-                    _contactPoints[count++] = new Vector3(SizeX - ContactSkin, py, pz);
-                }
-            ContactPointCount = count;
-            return;
+            for (int y = 0; y < SizeY; y++)
+                for (int z = 0; z < SizeZ; z++)
+                    for (int x = 0; x < SizeX; x++)
+                    {
+                        if (!GetVoxel(x, y, z).IsSolid) continue;
+                        for (int f = 0; f < 6; f++)
+                        {
+                            int axis = f >> 1, dir = (f & 1) == 0 ? -1 : 1;
+                            int nx = x + (axis == 0 ? dir : 0), ny = y + (axis == 1 ? dir : 0), nz = z + (axis == 2 ? dir : 0);
+                            if (GetVoxel(nx, ny, nz).IsSolid) continue;
+                            for (int a = 0; a < n; a++)
+                                for (int b = 0; b < n; b++)
+                                {
+                                    if (pass == 1)
+                                    {
+                                        float u = (a + 0.5f) / n, v = (b + 0.5f) / n;
+                                        float plane = dir < 0 ? ContactSkin : 1f - ContactSkin;
+                                        Vector3 p = axis switch
+                                        {
+                                            0 => new Vector3(x + plane, y + u, z + v),
+                                            1 => new Vector3(x + u, y + plane, z + v),
+                                            _ => new Vector3(x + u, y + v, z + plane),
+                                        };
+                                        _contactPoints[count] = p;
+                                    }
+                                    count++;
+                                }
+                        }
+                    }
+            if (pass == 0)
+            {
+                if (_contactPoints.Length < count) _contactPoints = new Vector3[count];
+                count = 0;
+            }
         }
-
-        static int Steps(int size, float s) => Math.Max(1, (int)MathF.Ceiling(size / s));
-        static float Along(int i, int n, int size) => Math.Clamp(i * (float)size / n, ContactSkin, size - ContactSkin);
+        _contactCount = count;
+        _contactPointsDirty = false;
     }
 
     // ---------------------------------------------------------------- transforms and kinematics

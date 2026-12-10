@@ -42,6 +42,20 @@ public readonly struct MobilePlatformContact
 public static class MobilePlatformRider
 {
     /// <summary>
+    /// Hand-over rule between the world collider and the platform collider: true when the world feet point is inside
+    /// the platform grid bounds, expanded by <paramref name="margin"/> on each side (in the platform frame). Inside,
+    /// step the body with <see cref="Step"/>; outside, step it against the world.
+    /// </summary>
+    public static bool IsNearPlatform(MobileVoxelPlatform platform, Vector3 worldFeet, float margin)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        Vector3 p = platform.WorldToLocal(worldFeet);
+        return p.X >= -margin && p.X <= platform.SizeX + margin
+            && p.Y >= -margin && p.Y <= platform.SizeY + margin
+            && p.Z >= -margin && p.Z <= platform.SizeZ + margin;
+    }
+
+    /// <summary>
     /// Steps <paramref name="body"/> (world feet position and world velocity) one 60 Hz tick against the platform.
     /// Call it after the platform has moved this tick. <paramref name="worldInput"/> gives the walk direction in the
     /// world frame (X → world X, Y → world Z). <paramref name="gravityMs2"/> must be at least 9.81 m/s².
@@ -49,9 +63,22 @@ public static class MobilePlatformRider
     public static MobilePlatformContact Step(
         MobileVoxelPlatform platform, ref KinematicBodyState body, in KinematicInput worldInput, float gravityMs2)
     {
+        bool carried = body.IsGrounded;
+        return Step(platform, ref body, in worldInput, gravityMs2, ref carried);
+    }
+
+    /// <summary>
+    /// As <see cref="Step(MobileVoxelPlatform, ref KinematicBodyState, in KinematicInput, float)"/>, with a
+    /// "carried by this platform" flag. The step sets the flag on deck contact. While it is set, an airborne rider
+    /// (a jump on the deck) keeps the platform frame and lands where it jumped. The caller clears the flag when the
+    /// rider touches other ground.
+    /// </summary>
+    public static MobilePlatformContact Step(
+        MobileVoxelPlatform platform, ref KinematicBodyState body, in KinematicInput worldInput, float gravityMs2, ref bool carried)
+    {
         ArgumentNullException.ThrowIfNull(platform);
 
-        bool wasOnDeck = body.IsGrounded;
+        bool wasOnDeck = carried || body.IsGrounded;
         Vector3 worldFeet = body.Position;
         Vector3 pointVelocity = platform.PointVelocity(worldFeet);
 
@@ -89,6 +116,7 @@ public static class MobilePlatformRider
         body.Flags = local.Flags;
 
         bool onDeck = local.IsGrounded;
+        if (onDeck) carried = true;
         bool blocked = local.HitWallX || local.HitWallZ || local.HitCeiling;
         Vector3 normalLocal = Vector3.Zero;
         if (onDeck) normalLocal = Vector3.UnitY;
