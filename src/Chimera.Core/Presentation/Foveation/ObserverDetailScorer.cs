@@ -299,14 +299,23 @@ public static class ObserverDetailScorer
             throw new ArgumentException("SelectBatch: levels, order and sortScratch must hold one entry for each target.");
         }
 
+        float holdBonus = 1f + Math.Clamp(settings.BudgetHoldMargin, 0f, float.MaxValue);
         for (int i = 0; i < count; i++)
         {
-            DetailScore score = Score(in view, settled, in targets[i], levels[i], in settings);
+            byte last = levels[i];
+            DetailScore score = Score(in view, settled, in targets[i], last, in settings);
             levels[i] = score.Level;
+
+            // Budget hysteresis: a target that holds a finer level keeps its place in the cut unless another is clearly better.
+            // One bonus step for each level finer than the coarsest: level 0 beats level 1 by one step at the level-0 cut.
+            float priority = last == 0 ? score.Priority * holdBonus * holdBonus
+                : last == 1 ? score.Priority * holdBonus
+                : score.Priority;
+            if (!float.IsFinite(priority)) priority = float.MaxValue;
 
             // Key: descending priority in the high 32 bits, ascending index in the low 32 bits.
             // The bits of a float that is not negative sort in the same order as the float.
-            uint priorityBits = BitConverter.SingleToUInt32Bits(score.Priority);
+            uint priorityBits = BitConverter.SingleToUInt32Bits(priority);
             sortScratch[i] = ((ulong)(~priorityBits) << 32) | (uint)i;
         }
 
