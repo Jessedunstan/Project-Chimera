@@ -279,7 +279,7 @@ public partial class MainWorld
         _mechanicalPresenter.ConfigureHydrologyCoordinates(pumpHx, pumpHy, pumpHz);
 
         // Fill intake canal with water for authentic screw pump fluid lifting
-        _voxelWorld.SetVoxel(playerBaseX - 8 + 3, mechY, playerBaseZ + 4, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, 285, 7));
+        _voxelWorld.SetVoxel(playerBaseX - 8 + 3, mechY, playerBaseZ + 4, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 285, fluidDepth: 7));
 
         // Initialize authoritative 60Hz Minecart Rail Physics Engine
         _railPhysicsEngine.ClearTracks();

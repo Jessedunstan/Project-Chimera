@@ -39,4 +39,18 @@ public class ShelterCanalDepthTests
             Assert.Equal(0, v.Bioluminescence);
         }
     }
+
+    [Fact]
+    public void SteamVent_MagmaBed_IsFullAndEmissive_WithNoBioluminescenceGlow()
+    {
+        var world = new VoxelWorld();
+        VoxelShelterBuilder.ConstructGeothermalSteamVent(world, OriginX, OriginY, OriginZ);
+
+        // Before the fix the depth 7 went into the glow argument. Magma glows by its material, not by bioluminescence.
+        Voxel magma = world.GetVoxel(OriginX, OriginY - 1, OriginZ);
+        Assert.Equal(MaterialId.LiquidMagma, magma.Material);
+        Assert.Equal(7, magma.CustomData.StrainQuantum);
+        Assert.Equal(0, magma.Bioluminescence);
+        Assert.True(magma.IsEmissive);
+    }
 }

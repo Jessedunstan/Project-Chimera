@@ -314,7 +314,7 @@ public static class TorricelliSluiceFlumeEngine
         // When lifted, bronze gate blade raises open allowing water jet to emerge
         if (flume.IsBladeLifted != 0)
         {
-            world.SetVoxel(damX, surfaceY + 1, damZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 7));
+            world.SetVoxel(damX, surfaceY + 1, damZ, Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 293, fluidDepth: 7));
         }
         else
         {
@@ -345,7 +345,7 @@ public static class TorricelliSluiceFlumeEngine
                 int cx = farmX - dx;
 
                 // Canal feeder maintains active flowing water
-                world.SetVoxel(cx, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 7));
+                world.SetVoxel(cx, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 293, fluidDepth: 7));
 
                 // Adjacent alluvial beds receive continuous mineral silt irrigation
                 for (int dz = -1; dz <= 1; dz += 2)

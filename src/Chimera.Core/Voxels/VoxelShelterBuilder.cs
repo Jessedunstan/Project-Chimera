@@ -332,7 +332,7 @@ public static class VoxelShelterBuilder
         ArgumentNullException.ThrowIfNull(world);
 
         // Subterranean high-enthalpy magma thermal bedrock at surfaceY - 1
-        world.SetVoxel(ventCenterX, surfaceY - 1, ventCenterZ, Voxel.CreateFluid(MaterialId.LiquidMagma, 1350, 7));
+        world.SetVoxel(ventCenterX, surfaceY - 1, ventCenterZ, Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1350, fluidDepth: 7));
 
         // Basalt crater collar rim around sonic vent nozzle
         world.SetVoxel(ventCenterX - 1, surfaceY, ventCenterZ, Voxel.CreateArchitectural(MaterialId.RockBasalt));
