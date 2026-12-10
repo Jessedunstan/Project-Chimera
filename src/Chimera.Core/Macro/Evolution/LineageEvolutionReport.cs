@@ -15,9 +15,14 @@ public static class LineageEvolutionReport
     // The traits that the report shows: the genes that the environment moves.
     private static readonly int[] DwarfTraits = { 1, 3, 2, 0, 5 };              // MetabolicRate, ThermalToleranceWidth, CaloricEfficiency, PainSensitivity, ConformityWeight
     private static readonly int[] ElfTraits = { 1, 2, 0, 7, 4 };                // BodyMassIndex, LegLengthRatio, Stature, Vigilance, LifespanYears
+    private static readonly int[] LizardTraits = { 0 };                         // BodySize (factor on the spawn value)
 
-    /// <summary>One header line, then one line per population. Plain text, no markup.</summary>
-    public static string[] BuildLines(LineageEvolutionEngine engine)
+    /// <summary>
+    /// One header line, then one line per population. Plain text, no markup. <paramref name="populationUse"/> (optional,
+    /// one entry per population) tells the player what the game does with each population, for example which
+    /// individuals spawn from it.
+    /// </summary>
+    public static string[] BuildLines(LineageEvolutionEngine engine, string[]? populationUse = null)
     {
         ArgumentNullException.ThrowIfNull(engine);
         var lines = new List<string>(engine.PopulationCount + 1)
@@ -30,11 +35,16 @@ public static class LineageEvolutionReport
         for (int p = 0; p < engine.PopulationCount; p++)
         {
             LineagePopulationSpec spec = engine.GetSpec(p);
-            int[] traits = spec.Species == LineageSpecies.Dwarf ? DwarfTraits : ElfTraits;
+            int[] traits = spec.Species switch
+            {
+                LineageSpecies.Dwarf => DwarfTraits,
+                LineageSpecies.Elf => ElfTraits,
+                _ => LizardTraits
+            };
             string[] names = LineageEvolutionEngine.GeneNames[(int)spec.Species];
             sb.Clear();
             sb.Append(CultureInfo.InvariantCulture,
-                $"{spec.Name} ({spec.Environment.TemperatureK - 273.15f:F1} C, {spec.Environment.AltitudeM:F0} m, N {spec.EffectiveSize}): {engine.GetGenerations(p)} generations of {engine.GenerationYears(p):F0} years |");
+                $"{spec.Name} ({spec.Environment.TemperatureK - 273.15f:F1} C, {spec.Environment.AltitudeM:F0} m, N {engine.GetEffectiveSize(p)}): {engine.GetGenerations(p)} generations of {engine.GenerationYears(p):F0} years |");
             foreach (int g in traits)
             {
                 float ancestral = engine.ExpressTrait(spec.Species, g, engine.GetAncestralMean(spec.Species, g));
@@ -52,6 +62,10 @@ public static class LineageEvolutionReport
                 shown++;
             }
             if (shown == 0) sb.Append(" no atavism above 1%");
+            if (populationUse != null && p < populationUse.Length && !string.IsNullOrEmpty(populationUse[p]))
+            {
+                sb.Append(" | ").Append(populationUse[p]);
+            }
             lines.Add(sb.ToString());
         }
 

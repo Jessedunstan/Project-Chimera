@@ -13,7 +13,12 @@ public enum LineageSpecies : byte
     /// <summary>Genes of <see cref="DwarfGenome"/> (absolute trait values).</summary>
     Dwarf = 0,
     /// <summary>Genes of <see cref="ElvenGenome"/> (relative deviations from the <c>Elven*</c> sliders).</summary>
-    Elf = 1
+    Elf = 1,
+    /// <summary>
+    /// A cavern lizard kind. One relative gene: body size = spawn body size x (1 + gene). <c>CreatureAgent</c> has no
+    /// genome, so this lineage holds only the trait that the simulation reads at spawn.
+    /// </summary>
+    CavernLizard = 2
 }
 
 /// <summary>
@@ -52,7 +57,14 @@ public readonly record struct LineageEvolutionSettings(
     float AtavismReactivationRate,
     float AtavismCost,
     int DwarfHoldCount,
-    float DwarfHoldRingRadiusM)
+    float DwarfHoldRingRadiusM,
+    float TemperatureWeight,
+    float AltitudeWeight,
+    float HazardWeight,
+    float FoodWeight,
+    float CreatureLifespanYears,
+    float CreatureGeneRange,
+    float CreatureTraitVariation)
 {
     public static LineageEvolutionSettings FromBank(ContinuousParameterBank bank)
     {
@@ -73,7 +85,14 @@ public readonly record struct LineageEvolutionSettings(
             bank.GetSliderValue(SliderId.EvolutionAtavismReactivationRate),
             bank.GetSliderValue(SliderId.EvolutionAtavismCost),
             (int)MathF.Round(bank.GetSliderValue(SliderId.EvolutionDwarfHoldCount)),
-            bank.GetSliderValue(SliderId.EvolutionDwarfHoldRingRadiusM));
+            bank.GetSliderValue(SliderId.EvolutionDwarfHoldRingRadiusM),
+            bank.GetSliderValue(SliderId.EvolutionTemperatureWeight),
+            bank.GetSliderValue(SliderId.EvolutionAltitudeWeight),
+            bank.GetSliderValue(SliderId.EvolutionHazardWeight),
+            bank.GetSliderValue(SliderId.EvolutionFoodWeight),
+            bank.GetSliderValue(SliderId.EvolutionLizardLifespanYears),
+            bank.GetSliderValue(SliderId.EvolutionLizardGeneRange),
+            bank.GetSliderValue(SliderId.BioMutationRate));
     }
 }
 
@@ -111,7 +130,7 @@ public sealed class LineageEvolutionEngine
     /// <summary>Named atavism loci of <see cref="AtavisticPhenotypeFlags"/> (bits 0..11).</summary>
     public const int AtavismLoci = 12;
 
-    private const int SpeciesCount = 2;
+    private const int SpeciesCount = 3;
     private const int EnvironmentTerms = 5; // cold, thermal stress, altitude, hazard, food
     private const ulong DriftSalt = 0x45564F4C5554494FUL; // "EVOLUTIO": separates drift draws from other seeded streams
     private const ulong SampleSalt = 0x53414D504C454944UL; // "SAMPLEID"
@@ -124,8 +143,12 @@ public sealed class LineageEvolutionEngine
         new[] { "PainSensitivity", "MetabolicRate", "CaloricEfficiency", "ThermalToleranceWidth", "SocialMimicryDrive",
                 "ConformityWeight", "TeachingWillingness", "TeachingJoyBonus", "TeachingCooldownTicks", "MutationRate" },
         new[] { "Stature", "BodyMassIndex", "LegLengthRatio", "GripStrength", "LifespanYears",
-                "CanopyAffinity", "SkyNeed", "Vigilance", "GriefSensitivity", "SongShapingPower" }
+                "CanopyAffinity", "SkyNeed", "Vigilance", "GriefSensitivity", "SongShapingPower" },
+        new[] { "BodySize" }
     };
+
+    /// <summary>Number of continuous genes of each species, in <see cref="LineageSpecies"/> order.</summary>
+    public static readonly int[] GeneCount = { MaxGenes, MaxGenes, 1 };
 
     // Legal ranges of the DwarfGenome genes: the clamps of DwarfGenome.Recombine.
     private static readonly float[] DwarfMin = { 0.1f, 0.5f, 0.5f, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f, 600.0f, 0.01f };
@@ -137,33 +160,39 @@ public sealed class LineageEvolutionEngine
         SliderId.ElvenGriefSensitivity, SliderId.ElvenSongShapingPower
     };
 
-    // Direction of the optimum of each gene for each environment term (cold, thermal stress, altitude, hazard, food).
-    // Only the sign and the relative weight are fixed here; slider EvolutionOptimumShift sets the size.
-    private static readonly float[] DwarfOptimumWeights =
+    // SIGN of the move of the optimum of each gene for each environment term (cold, thermal stress, altitude, hazard,
+    // food). These tables are the model definition: each non-zero sign is one published rule. The SIZE of each term
+    // comes from the weight sliders 846-849 (temperature for cold and thermal stress) and slider 833.
+    private static readonly sbyte[] DwarfOptimumSigns =
     {
-        0, 0, 0, -0.5f, 0,   // PainSensitivity: frequent hazards favour a lower pain response (as sulfur hardening in Recombine)
-        1, 0, 0, 0, 0.5f,    // MetabolicRate: thermogenesis in the cold; rich food supports a fast metabolism
-        0, 0, 0, 0, -1,      // CaloricEfficiency: scarce food favours the thrifty phenotype
-        0, 1, 0, 0, 0,       // ThermalToleranceWidth: any thermal stress (cold or heat) favours a wide tolerance
-        0, 0, 0, 0.5f, 0,    // SocialMimicryDrive: copying others pays where the world is dangerous
-        0, 0, 0, 0.5f, 0,    // ConformityWeight: same
-        0, 0, 0, 0, 0,       // TeachingWillingness
-        0, 0, 0, 0, 0,       // TeachingJoyBonus
-        0, 0, 0, 0, 0,       // TeachingCooldownTicks
-        0, 0, 0, 0, 0        // MutationRate
+        0, 0, 0, -1, 0,  // PainSensitivity: chronic hazard exposure lowers the pain response (sulfur hardening of DwarfGenome.Recombine)
+        1, 0, 0, 0, 1,   // MetabolicRate: non-shivering thermogenesis rises in cold climates (Leonard et al. 2002, basal metabolism of
+                         // circumpolar peoples); a rich food supply supports a fast metabolism
+        0, 0, 0, 0, -1,  // CaloricEfficiency: scarce food favours the thrifty phenotype (Hales and Barker 1992; DwarfGenome.Recombine)
+        0, 1, 0, 0, 0,   // ThermalToleranceWidth: cold or heat stress selects a wide tolerance (climatic variability hypothesis, Janzen 1967)
+        0, 0, 0, 1, 0,   // SocialMimicryDrive: social learning pays when own trial and error is dangerous (Boyd and Richerson 1985)
+        0, 0, 0, 1, 0,   // ConformityWeight: same rule
+        0, 0, 0, 0, 0,   // TeachingWillingness
+        0, 0, 0, 0, 0,   // TeachingJoyBonus
+        0, 0, 0, 0, 0,   // TeachingCooldownTicks
+        0, 0, 0, 0, 0    // MutationRate
     };
-    private static readonly float[] ElfOptimumWeights =
+    private static readonly sbyte[] ElfOptimumSigns =
     {
-        0, 0, -0.5f, 0, 0.5f, // Stature: good food makes tall bodies; thin high air favours small bodies
-        1, 0, 0, 0, 0,        // BodyMassIndex: Bergmann's rule, stocky bodies keep heat in the cold
-        -1, 0, 0, 0, 0,       // LegLengthRatio: Allen's rule, short limbs in the cold
-        0, 0, 0, 0, 0,        // GripStrength
-        0, 0, 0, -0.5f, 0,    // Longevity: high outside mortality selects a shorter lifespan (Medawar, Williams)
-        0, 0, 0, 0, 0,        // CanopyAffinity
-        0, 0, 0, 0, 0,        // SkyNeed
-        0, 0, 0, 1, 0,        // Vigilance: frequent hazards favour watchful elves
-        0, 0, 0, 0, 0,        // GriefSensitivity
-        0, 0, 0, 0, 0         // SongShapingPower
+        0, 0, -1, 0, 1,  // Stature: good nutrition gives tall adults (secular trend of height); hypoxic high altitude gives small bodies
+        1, 0, 0, 0, 0,   // BodyMassIndex: Bergmann's rule (Bergmann 1847), stocky bodies lose less heat in the cold
+        -1, 0, 0, 0, 0,  // LegLengthRatio: Allen's rule (Allen 1877), short limbs in the cold
+        0, 0, 0, 0, 0,   // GripStrength
+        0, 0, 0, -1, 0,  // Longevity: high outside mortality selects a shorter lifespan (Medawar 1952, Williams 1957)
+        0, 0, 0, 0, 0,   // CanopyAffinity
+        0, 0, 0, 0, 0,   // SkyNeed
+        0, 0, 0, 1, 0,   // Vigilance: frequent danger selects more watchfulness (predation risk and vigilance, Lima and Dill 1990)
+        0, 0, 0, 0, 0,   // GriefSensitivity
+        0, 0, 0, 0, 0    // SongShapingPower
+    };
+    private static readonly sbyte[] LizardOptimumSigns =
+    {
+        -1, 0, 0, 0, 1   // BodySize: squamates follow the converse of Bergmann's rule (Ashton and Feldman 2003); rich food gives large bodies
     };
 
     private readonly LineagePopulationSpec[] _specs;
@@ -177,6 +206,7 @@ public sealed class LineageEvolutionEngine
     private readonly float[] _ancestralVariance = new float[SpeciesCount * MaxGenes];
     private readonly float[] _expressionBase = new float[SpeciesCount * MaxGenes]; // 0 = gene is the trait value
     private readonly float _elfMutationVariance;
+    private readonly float _creatureMutationVariance;
     private readonly float _elfLifespanYears;
     private readonly SliderDefinition _elfLifespanDefinition;
 
@@ -187,6 +217,7 @@ public sealed class LineageEvolutionEngine
     private readonly float[] _contactMigration;  // [i * count + j]: share of population i that comes from j each generation
     private readonly double[] _nextGenerationYear;
     private readonly int[] _generations;
+    private readonly int[] _effectiveSize;
     private readonly float[] _scratchMean;
     private readonly float[] _scratchAtavism;
     private readonly ulong _dormantJunkDnaMask;
@@ -229,6 +260,19 @@ public sealed class LineageEvolutionEngine
             _ancestralVariance[e] = elfVariation * elfVariation; // ElvenGenome.CreateFounder: sigma = variation
         }
 
+        // Cavern lizard: relative genes inside +-CreatureGeneRange; variation from BioMutationRate (as the elf genome).
+        for (int g = 0; g < GeneCount[(int)LineageSpecies.CavernLizard]; g++)
+        {
+            int c = (2 * MaxGenes) + g;
+            float range = MathF.Max(0.0f, settings.CreatureGeneRange);
+            _geneMin[c] = -range;
+            _geneMax[c] = range;
+            _ancestralMean[c] = 0.0f;
+            _ancestralVariance[c] = settings.CreatureTraitVariation * settings.CreatureTraitVariation;
+            _expressionBase[c] = 1.0f; // the report shows the factor on the spawn value
+        }
+        _creatureMutationVariance = settings.CreatureTraitVariation * settings.CreatureTraitVariation / 3.0f;
+
         _dormantJunkDnaMask = AtavisticGenomeState.CreateDefault().DormantJunkDnaMask;
         _mean = new float[_count * MaxGenes];
         _variance = new float[_count * MaxGenes];
@@ -237,13 +281,15 @@ public sealed class LineageEvolutionEngine
         _contactMigration = new float[_count * _count];
         _nextGenerationYear = new double[_count];
         _generations = new int[_count];
+        _effectiveSize = new int[_count];
         _scratchMean = new float[MaxGenes];
         _scratchAtavism = new float[AtavismLoci];
 
         for (int i = 0; i < _count; i++)
         {
+            _effectiveSize[i] = Math.Max(1, _specs[i].EffectiveSize);
             int s = (int)_specs[i].Species * MaxGenes;
-            for (int g = 0; g < MaxGenes; g++)
+            for (int g = 0; g < GeneCount[(int)_specs[i].Species]; g++)
             {
                 _mean[(i * MaxGenes) + g] = _ancestralMean[s + g];
                 _variance[(i * MaxGenes) + g] = _ancestralVariance[s + g];
@@ -280,6 +326,13 @@ public sealed class LineageEvolutionEngine
 
     public LineagePopulationSpec GetSpec(int populationId) => _specs[populationId];
     public int GetGenerations(int populationId) => _generations[populationId];
+    public int GetEffectiveSize(int populationId) => _effectiveSize[populationId];
+
+    /// <summary>
+    /// Sets the effective size of a population from now on (for example from the history of its realm). A small size
+    /// is a genetic bottleneck: drift rises and variance falls. The minimum is 1.
+    /// </summary>
+    public void SetEffectiveSize(int populationId, int effectiveSize) => _effectiveSize[populationId] = Math.Max(1, effectiveSize);
     public float GetMean(int populationId, int gene) => _mean[(populationId * MaxGenes) + gene];
     public float GetVariance(int populationId, int gene) => _variance[(populationId * MaxGenes) + gene];
     public float GetOptimum(int populationId, int gene) => _optimum[(populationId * MaxGenes) + gene];
@@ -299,9 +352,12 @@ public sealed class LineageEvolutionEngine
     /// <summary>Years between two generations of a population, from the lifespan of its species.</summary>
     public float GenerationYears(int populationId)
     {
-        float lifespan = _specs[populationId].Species == LineageSpecies.Dwarf
-            ? _settings.DwarfLifespanYears
-            : _elfLifespanDefinition.Clamp(_elfLifespanYears * (1.0f + _mean[(populationId * MaxGenes) + 4])); // gene 4 = LongevityGene
+        float lifespan = _specs[populationId].Species switch
+        {
+            LineageSpecies.Dwarf => _settings.DwarfLifespanYears,
+            LineageSpecies.Elf => _elfLifespanDefinition.Clamp(_elfLifespanYears * (1.0f + _mean[(populationId * MaxGenes) + 4])), // gene 4 = LongevityGene
+            _ => _settings.CreatureLifespanYears
+        };
         return MathF.Max(1.0f, lifespan * _settings.GenerationLifespanFraction);
     }
 
@@ -345,7 +401,7 @@ public sealed class LineageEvolutionEngine
         int i = populationId;
         LineagePopulationSpec spec = _specs[i];
         int s = (int)spec.Species * MaxGenes;
-        float n = MathF.Max(1.0f, spec.EffectiveSize);
+        float n = _effectiveSize[i];
         ulong prng = ElvenGenome.Mix(_worldSeed ^ DriftSalt, ((ulong)(uint)i << 32) | (uint)_generations[i]);
 
         // Gene flow reads the neighbours before this population changes.
@@ -361,11 +417,15 @@ public sealed class LineageEvolutionEngine
             for (int l = 0; l < AtavismLoci; l++) _scratchAtavism[l] += m * _atavismFrequency[(j * AtavismLoci) + l];
         }
 
-        float mutationVariance = spec.Species == LineageSpecies.Dwarf
-            ? DwarfMutationVariance(_mean[(i * MaxGenes) + 9], 1.0f) // gene 9 = MutationRate
-            : _elfMutationVariance;
+        float mutationVariance = spec.Species switch
+        {
+            LineageSpecies.Dwarf => DwarfMutationVariance(_mean[(i * MaxGenes) + 9], 1.0f), // gene 9 = MutationRate
+            LineageSpecies.Elf => _elfMutationVariance,
+            _ => _creatureMutationVariance
+        };
 
-        for (int g = 0; g < MaxGenes; g++)
+        int geneCount = GeneCount[(int)spec.Species];
+        for (int g = 0; g < geneCount; g++)
         {
             int k = (i * MaxGenes) + g;
             float min = _geneMin[s + g];
@@ -443,7 +503,7 @@ public sealed class LineageEvolutionEngine
             Atavisms = AtavisticGenomeState.CreateDefault(_dormantJunkDnaMask)
         };
 
-        for (int g = 0; g < MaxGenes; g++)
+        for (int g = 0; g < GeneCount[(int)spec.Species]; g++)
         {
             int k = (populationId * MaxGenes) + g;
             float value = _mean[k] + (MathF.Sqrt(_variance[k]) * NextGaussian(ref prng));
@@ -520,9 +580,18 @@ public sealed class LineageEvolutionEngine
         float hazard = Math.Clamp(env.HazardFrequency01, 0.0f, 1.0f);
         float food = (2.0f * Math.Clamp(env.FoodRichness01, 0.0f, 1.0f)) - 1.0f;
 
-        float[] w = species == LineageSpecies.Dwarf ? DwarfOptimumWeights : ElfOptimumWeights;
+        sbyte[] sign = species switch
+        {
+            LineageSpecies.Dwarf => DwarfOptimumSigns,
+            LineageSpecies.Elf => ElfOptimumSigns,
+            _ => LizardOptimumSigns
+        };
         int o = gene * EnvironmentTerms;
-        float push = (w[o] * cold) + (w[o + 1] * stress) + (w[o + 2] * altitude) + (w[o + 3] * hazard) + (w[o + 4] * food);
+        float push = (sign[o] * _settings.TemperatureWeight * cold)
+                   + (sign[o + 1] * _settings.TemperatureWeight * stress)
+                   + (sign[o + 2] * _settings.AltitudeWeight * altitude)
+                   + (sign[o + 3] * _settings.HazardWeight * hazard)
+                   + (sign[o + 4] * _settings.FoodWeight * food);
 
         int s = ((int)species * MaxGenes) + gene;
         float range = _geneMax[s] - _geneMin[s];

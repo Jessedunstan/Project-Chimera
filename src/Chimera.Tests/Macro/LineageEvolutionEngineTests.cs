@@ -318,7 +318,7 @@ public class LineageEvolutionEngineTests
     {
         var engine = Build(new[] { Pop("Dwarves of the shelter", LineageSpecies.Dwarf, ColdK, 0), Pop("Elves of the redwood grove", LineageSpecies.Elf, HotK, FarApartM) }, DefaultSettings);
         engine.EvolveYears(2000);
-        string[] lines = LineageEvolutionReport.BuildLines(engine);
+        string[] lines = LineageEvolutionReport.BuildLines(engine, new[] { "spawns: the elder dwarf", "spawns: the grove elves" });
 
         Assert.Equal(3, lines.Length);
         Assert.Contains("2000 years", lines[0]);
@@ -327,6 +327,7 @@ public class LineageEvolutionEngineTests
         Assert.Contains("MetabolicRate 1 -> ", lines[1]);
         Assert.Contains("BodyMassIndex", lines[2]);
         Assert.Contains("LegLengthRatio", lines[2]);
+        Assert.EndsWith("| spawns: the elder dwarf", lines[1]);
         foreach (string line in lines) _output.WriteLine(line);
     }
 
@@ -338,6 +339,9 @@ public class LineageEvolutionEngineTests
         var climate = AlpineClimateSettings.Default;
         var settings = DefaultSettings;
         LineagePopulationSpec[] pops = LineagePopulationPlanner.Plan(TestSeed, stratigraphy, sea, in climate, in settings, 100, 200, 900, -400);
+        LineagePopulationSpec[] withLizards = LineagePopulationPlanner.Plan(TestSeed, stratigraphy, sea, in climate, in settings, 100, 200, 900, -400, 120, 210);
+        Assert.Equal(pops.Length + 1, withLizards.Length);
+        Assert.Equal(LineageSpecies.CavernLizard, withLizards[^1].Species);
         LineagePopulationSpec[] noElves = LineagePopulationPlanner.Plan(TestSeed, stratigraphy, sea, in climate, in settings, 100, 200, float.NaN, 0);
 
         Assert.Equal(settings.DwarfHoldCount + 1, pops.Length);
@@ -355,6 +359,122 @@ public class LineageEvolutionEngineTests
             float d = MathF.Sqrt(((pops[h].PositionX - 100) * (pops[h].PositionX - 100)) + ((pops[h].PositionZ - 200) * (pops[h].PositionZ - 200)));
             Assert.InRange(d, (settings.DwarfHoldRingRadiusM * 0.5f) - 1, settings.DwarfHoldRingRadiusM + 1);
         }
+    }
+
+    [Theory]
+    [InlineData(0)] // temperature (cold and thermal stress)
+    [InlineData(1)] // altitude
+    [InlineData(2)] // hazard
+    [InlineData(3)] // food
+    public void EachWeightSliderAtZero_RemovesItsEnvironmentTerm(int term)
+    {
+        // An environment where only this term pushes: neutral values for the others.
+        var neutral = DefaultSettings;
+        var env = term switch
+        {
+            0 => new LineageEnvironment(ColdK, 0.0f, 0.0f, 0.5f),
+            1 => new LineageEnvironment(neutral.NeutralTemperatureK, 3000.0f, 0.0f, 0.5f),
+            2 => new LineageEnvironment(neutral.NeutralTemperatureK, 0.0f, 1.0f, 0.5f),
+            _ => new LineageEnvironment(neutral.NeutralTemperatureK, 0.0f, 0.0f, 1.0f)
+        };
+        var off = term switch
+        {
+            0 => neutral with { TemperatureWeight = 0.0f },
+            1 => neutral with { AltitudeWeight = 0.0f },
+            2 => neutral with { HazardWeight = 0.0f },
+            _ => neutral with { FoodWeight = 0.0f }
+        };
+        LineagePopulationSpec[] pops =
+        {
+            new("dwarves", LineageSpecies.Dwarf, env, 0, 0, 400),
+            new("elves", LineageSpecies.Elf, env, FarApartM, 0, 400),
+            new("lizards", LineageSpecies.CavernLizard, env, 2 * FarApartM, 0, 400)
+        };
+        var withTerm = Build(pops, neutral);
+        var withoutTerm = Build(pops, off);
+
+        bool anyMoved = false;
+        for (int p = 0; p < pops.Length; p++)
+        {
+            for (int g = 0; g < LineageEvolutionEngine.GeneCount[(int)pops[p].Species]; g++)
+            {
+                float ancestral = withoutTerm.GetAncestralMean(pops[p].Species, g);
+                Assert.Equal(ancestral, withoutTerm.GetOptimum(p, g), 5);
+                anyMoved |= MathF.Abs(withTerm.GetOptimum(p, g) - ancestral) > 1e-4f;
+            }
+        }
+        Assert.True(anyMoved, $"term {term} must move at least one optimum when its weight is on");
+    }
+
+    [Fact]
+    public void ColdLizards_GetSmaller_ConverseBergmann()
+    {
+        var engine = Build(new[] { Pop("cold", LineageSpecies.CavernLizard, ColdK, 0), Pop("hot", LineageSpecies.CavernLizard, HotK, FarApartM) }, DefaultSettings);
+        engine.EvolveYears(2000);
+        _output.WriteLine($"Lizard body size gene: cold {engine.GetMean(0, 0):F3}, hot {engine.GetMean(1, 0):F3}; generations {engine.GetGenerations(0)}");
+        Assert.True(engine.GetMean(0, 0) < -0.05f);
+        Assert.True(engine.GetMean(1, 0) > 0.05f);
+        for (ulong s = 0; s < 100; s++)
+        {
+            Assert.InRange(engine.SampleIndividualGenome(0, s).Genes[0], engine.GetGeneMin(LineageSpecies.CavernLizard, 0), engine.GetGeneMax(LineageSpecies.CavernLizard, 0));
+            Assert.Equal(0.0f, engine.SampleIndividualGenome(0, s).Genes[1]); // the lizard lineage has one gene only
+        }
+    }
+
+    [Fact]
+    public void PopulationHistory_Bottleneck_LosesVarianceAndDriftsMore()
+    {
+        var settings = DefaultSettings with { SelectionStrength = 0.0f };
+        const int centuries = 20;
+        const int lineages = 16;
+        // Lineages 0..15 stay at 20,000 people; lineages 16..31 fall to 200 people for centuries 5, 6 and 7.
+        var pops = new LineagePopulationSpec[lineages * 2];
+        int[] census = new int[pops.Length * centuries];
+        for (int p = 0; p < pops.Length; p++)
+        {
+            pops[p] = Pop($"realm {p}", LineageSpecies.Dwarf, 288.0f, p * FarApartM);
+            for (int c = 0; c < centuries; c++)
+            {
+                census[(p * centuries) + c] = p >= lineages && c >= 5 && c <= 7 ? 200 : 20000;
+            }
+        }
+        var engine = Build(pops, settings);
+        float ratio = new ContinuousParameterBank().GetSliderValue(SliderId.EvolutionEffectiveToCensusRatio);
+        LineagePopulationHistory.EvolveWithPopulationHistory(engine, census, centuries, 2000, ratio);
+
+        float ancestral = engine.GetAncestralMean(LineageSpecies.Dwarf, Metabolic);
+        float stableDrift = 0, bottleDrift = 0, stableVar = 0, bottleVar = 0;
+        for (int p = 0; p < lineages; p++)
+        {
+            stableDrift += MathF.Abs(engine.GetMean(p, Metabolic) - ancestral);
+            bottleDrift += MathF.Abs(engine.GetMean(lineages + p, Metabolic) - ancestral);
+            stableVar += engine.GetVariance(p, ThermalWidth);
+            bottleVar += engine.GetVariance(lineages + p, ThermalWidth);
+        }
+        _output.WriteLine($"Drift of MetabolicRate: stable {stableDrift / lineages:F4}, bottleneck {bottleDrift / lineages:F4}; variance of ThermalToleranceWidth: stable {stableVar / lineages:F3}, bottleneck {bottleVar / lineages:F3}");
+        Assert.Equal(20000 * ratio, engine.GetEffectiveSize(0), 0);
+        Assert.True(bottleDrift > 1.5f * stableDrift);
+
+        // Variance just after the bottleneck: evolve a second set only to the end of century 7.
+        var shortEngine = Build(pops, settings);
+        int[] firstEight = new int[pops.Length * 8];
+        for (int p = 0; p < pops.Length; p++) Array.Copy(census, p * centuries, firstEight, p * 8, 8);
+        LineagePopulationHistory.EvolveWithPopulationHistory(shortEngine, firstEight, 8, 800, ratio);
+        float stableAfter = 0, bottleAfter = 0;
+        for (int p = 0; p < lineages; p++)
+        {
+            stableAfter += shortEngine.GetVariance(p, ThermalWidth);
+            bottleAfter += shortEngine.GetVariance(lineages + p, ThermalWidth);
+        }
+        _output.WriteLine($"Variance of ThermalToleranceWidth after the bottleneck: stable {stableAfter / lineages:F3}, bottleneck {bottleAfter / lineages:F3}");
+        Assert.True(bottleAfter < stableAfter);
+    }
+
+    [Fact]
+    public void PopulationHistory_RejectsAShortCensusTable()
+    {
+        var engine = Build(new[] { Pop("a", LineageSpecies.Dwarf, 288, 0), Pop("b", LineageSpecies.Dwarf, 288, FarApartM) }, DefaultSettings);
+        Assert.Throws<ArgumentException>(() => LineagePopulationHistory.EvolveWithPopulationHistory(engine, new int[3], 2, 200, 0.1f));
     }
 
     private static LineagePopulationSpec[] ManyPopulations(int count)

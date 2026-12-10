@@ -313,4 +313,13 @@ public enum SliderId : ushort
     EvolutionAtavismCost = 843,
     EvolutionDwarfHoldCount = 844,
     EvolutionDwarfHoldRingRadiusM = 845,
+    EvolutionTemperatureWeight = 846,
+    EvolutionAltitudeWeight = 847,
+    EvolutionHazardWeight = 848,
+    EvolutionFoodWeight = 849,
+
+    // --- Lineage Evolution: creature lineage (970 - 979) ---
+    EvolutionLizardLifespanYears = 970,
+    EvolutionLizardGeneRange = 971,
+    EvolutionEffectiveToCensusRatio = 972,
 }

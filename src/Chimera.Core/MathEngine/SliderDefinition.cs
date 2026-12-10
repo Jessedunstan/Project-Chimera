@@ -347,5 +347,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EvolutionAtavismCost, SliderCategory.Biology, "EvolutionAtavismCost", "selection coefficient", 0.0f, 0.5f, 0.02f));
         Register(new SliderDefinition(SliderId.EvolutionDwarfHoldCount, SliderCategory.Biology, "EvolutionDwarfHoldCount", "populations", 1.0f, 16.0f, 4.0f));
         Register(new SliderDefinition(SliderId.EvolutionDwarfHoldRingRadiusM, SliderCategory.Biology, "EvolutionDwarfHoldRingRadiusM", "m", 100.0f, 5000.0f, 1500.0f));
+        Register(new SliderDefinition(SliderId.EvolutionTemperatureWeight, SliderCategory.Biology, "EvolutionTemperatureWeight", "ratio", 0.0f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.EvolutionAltitudeWeight, SliderCategory.Biology, "EvolutionAltitudeWeight", "ratio", 0.0f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionHazardWeight, SliderCategory.Biology, "EvolutionHazardWeight", "ratio", 0.0f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionFoodWeight, SliderCategory.Biology, "EvolutionFoodWeight", "ratio", 0.0f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionLizardLifespanYears, SliderCategory.Biology, "EvolutionLizardLifespanYears", "years", 2.0f, 60.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.EvolutionLizardGeneRange, SliderCategory.Biology, "EvolutionLizardGeneRange", "fraction of spawn value", 0.05f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionEffectiveToCensusRatio, SliderCategory.Biology, "EvolutionEffectiveToCensusRatio", "Ne / N", 0.01f, 1.0f, 0.1f));
     }
 }
