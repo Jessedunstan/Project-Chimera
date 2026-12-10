@@ -227,5 +227,6 @@ public enum SliderId : ushort
     ElvenCanopyFoodPerTree = 670,
     ElvenCanopyFoodRegrowHours = 671,
     ElvenGroundFoodRatio = 672,
-    ElvenGroundFoodRegrowHours = 673
+    ElvenGroundFoodRegrowHours = 673,
+    ElvenNeedUrgencyFloor = 674
 }

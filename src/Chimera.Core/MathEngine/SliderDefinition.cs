@@ -266,5 +266,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ElvenCanopyFoodRegrowHours, SliderCategory.Ecology, "ElvenCanopyFoodRegrowHours", "h (empty to full, full leaves, full light)", 0.02f, 24.0f, 0.05f));
         Register(new SliderDefinition(SliderId.ElvenGroundFoodRatio, SliderCategory.Ecology, "ElvenGroundFoodRatio", "ratio to one tree store", 0.0f, 20.0f, 4.0f));
         Register(new SliderDefinition(SliderId.ElvenGroundFoodRegrowHours, SliderCategory.Ecology, "ElvenGroundFoodRegrowHours", "h (empty to full)", 0.02f, 48.0f, 0.25f));
+        Register(new SliderDefinition(SliderId.ElvenNeedUrgencyFloor, SliderCategory.Biology, "ElvenNeedUrgencyFloor", "need fraction (below it the need comes first)", 0.0f, 0.9f, 0.25f));
     }
 }
