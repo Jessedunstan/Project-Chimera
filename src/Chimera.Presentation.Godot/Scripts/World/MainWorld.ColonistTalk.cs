@@ -17,6 +17,7 @@ public partial class MainWorld
     private const float ColonistAnswerBubbleSeconds = 6.0f; // UI display time
     private string? _colonistName;
     private ColonistDialogueHumanizer? _colonistHumanizer;
+    private readonly ColonistAnswerSequence _colonistAnswerSequence = new();
     private int _colonistAnswersSent;      // main thread
     private int _colonistHumanizerResults; // background tasks: humanized lines + fallbacks (Interlocked)
 
@@ -76,6 +77,7 @@ public partial class MainWorld
         _colonistHumanizer ??= new ColonistDialogueHumanizer(new OllamaClient(), TimeSpan.FromSeconds(_voiceParameterBank.GetSliderValue(SliderId.VoiceHumanizerTimeout)));
         var humanizer = _colonistHumanizer;
         string name = ColonistName;
+        int number = _colonistAnswerSequence.Begin();
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
             string? line = await humanizer.HumanizeAsync(answer, facts, sentence).ConfigureAwait(false);
@@ -83,6 +85,11 @@ public partial class MainWorld
             if (line == null)
             {
                 GD.Print($"[MainWorld] Colonist talk: no humanized line (Ollama offline, slow or bad output). The composed answer stays.");
+                return;
+            }
+            if (!_colonistAnswerSequence.IsCurrent(number, _creatureAgents[TalkingColonistSlot].IsAlive))
+            {
+                GD.Print($"[MainWorld] Colonist talk: humanized line dropped (a newer question came, or the colonist is dead).");
                 return;
             }
             // The queue and AddLogMessage are safe from any thread; the main thread shows the bubble.
