@@ -396,22 +396,45 @@ public sealed class PledgedCompanionRoster
 
     // --- Opinion events and the oath ---
 
-    /// <summary>Records a real game event for one companion: a thought memory about the Hero with the slider opinion change.</summary>
-    public void RecordEvent(int i, CompanionEvent e, long tick)
+    /// <summary>
+    /// Records a real game event for one companion: a thought memory about the Hero with the slider opinion change.
+    /// Only a direct meeting (the Hero speaks to the companion) makes a Stranger Acquainted.
+    /// </summary>
+    public void RecordEvent(int i, CompanionEvent e, long tick) => RecordEvent(i, e, tick, meeting: true);
+
+    private void RecordEvent(int i, CompanionEvent e, long tick, bool meeting)
     {
         var c = _companions[i];
         StagedThoughtDefId staged = StagedFor(e);
         var meta = ThoughtDefRegistry.GetMetadata(staged);
         float mood = c.Profile.TransformThoughtMoodOffset(staged, meta.BaseMoodOffset);
         c.Memory.AddMemory(MemoryFor(e), mood, Settings.GetOpinionDelta(e), tick, meta.DefaultDurationTicks, meta.HalfLifeTicks, HeroEntityId);
-        if (c.Oath == CompanionOathState.Stranger) c.Oath = CompanionOathState.Acquainted;
+        if (meeting && c.Oath == CompanionOathState.Stranger) c.Oath = CompanionOathState.Acquainted;
         c.Opinion = EvaluateOpinion(c, tick);
     }
 
-    /// <summary>Records a real game event for each companion.</summary>
+    /// <summary>Records a real game event that each companion sees. It is not a meeting: a Stranger stays a Stranger.</summary>
     public void RecordEventForAll(CompanionEvent e, long tick)
     {
-        for (int i = 0; i < _companions.Length; i++) RecordEvent(i, e, tick);
+        for (int i = 0; i < _companions.Length; i++) RecordEvent(i, e, tick, meeting: false);
+    }
+
+    /// <summary>
+    /// Records an event only for the companions within <paramref name="reachMeters"/> of one of two points (for a
+    /// blessing: the altar and the Hero). It is not a meeting. Returns the number of companions it reached.
+    /// </summary>
+    public int RecordEventWithin(CompanionEvent e, long tick, Vector3 pointA, Vector3 pointB, float reachMeters)
+    {
+        float reachSq = reachMeters * reachMeters;
+        int reached = 0;
+        for (int i = 0; i < _companions.Length; i++)
+        {
+            var p = _companions[i].Position;
+            if (Vector3.DistanceSquared(p, pointA) > reachSq && Vector3.DistanceSquared(p, pointB) > reachSq) continue;
+            RecordEvent(i, e, tick, meeting: false);
+            reached++;
+        }
+        return reached;
     }
 
     /// <summary>

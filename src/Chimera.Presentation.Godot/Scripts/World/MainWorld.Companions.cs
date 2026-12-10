@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Godot;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Society;
 using Chimera.Core.Micro.SocialWeb;
@@ -22,6 +23,8 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld
 {
     private const float CompanionLabelHeight = 2.3f;      // UI offset above the rig feet
+    private const int AllCompanions = -1;                 // event queue index: each companion sees it
+    private const int CompanionsNearAltarOrHero = -2;     // event queue index: within the altar reach of the altar or the Hero
 
     private readonly ContinuousParameterBank _companionParameterBank = new(); // sliders 890-909 (defaults)
     private PledgedCompanionRoster? _companionRoster;                        // simulation worker steps it; names are read-only
@@ -53,7 +56,17 @@ public partial class MainWorld
     }
 
     /// <summary>Any thread: a real game event that all companions see (for example a faith blessing).</summary>
-    private void NotifyCompanions(CompanionEvent e) => _pendingCompanionEvents.Enqueue((-1, e));
+    private void NotifyCompanions(CompanionEvent e) => _pendingCompanionEvents.Enqueue((AllCompanions, e));
+
+    /// <summary>
+    /// Any thread: a faith blessing. Only a Serenity blessing reaches companions (Mending heals only the Hero and the
+    /// colonist), and only those within the altar reach (slider FaithAltarReach) of the altar or the Hero.
+    /// The roster has no faith value, so the faith of a companion is not checked.
+    /// </summary>
+    private void NotifyCompanionsOfBlessing(FaithBlessingKind kind)
+    {
+        if (kind == FaithBlessingKind.Serenity) _pendingCompanionEvents.Enqueue((CompanionsNearAltarOrHero, CompanionEvent.Blessed));
+    }
 
     /// <summary>
     /// Any thread: a social interaction of the Hero, as the slot-4 colonist path raises it (MainWorld.Colonists.cs).
@@ -117,7 +130,8 @@ public partial class MainWorld
         long tick = (long)microTick;
         while (_pendingCompanionEvents.TryDequeue(out var pending))
         {
-            if (pending.Index < 0) roster.RecordEventForAll(pending.Event, tick);
+            if (pending.Index == AllCompanions) roster.RecordEventForAll(pending.Event, tick);
+            else if (pending.Index == CompanionsNearAltarOrHero) roster.RecordEventWithin(pending.Event, tick, _faithAltarPlaced ? _faithAltarCenter : _heroKinematicBody.Position, _heroKinematicBody.Position, _faithSettings.AltarReachMeters);
             else roster.RecordEvent(pending.Index, pending.Event, tick);
         }
         while (_pendingPledgeRequests.TryDequeue(out int index))

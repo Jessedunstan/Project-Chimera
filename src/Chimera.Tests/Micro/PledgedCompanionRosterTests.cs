@@ -514,4 +514,33 @@ public class PledgedCompanionRosterTests
         Assert.Equal(0, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
         Assert.True(roster.GetNeeds(0).FoodSaturation > 0.9f);
     }
+
+    [Fact]
+    public void ABroadcastEvent_DoesNotMakeAStrangerAcquainted_ATalkDoes()
+    {
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 0f)));
+        roster.RecordEventForAll(CompanionEvent.HeroDefended, 0);
+        for (int i = 0; i < 7; i++) Assert.Equal(CompanionOathState.Stranger, roster.GetOath(i));
+        roster.RecordEvent(2, CompanionEvent.Chitchat, 1);
+        Assert.Equal(CompanionOathState.Acquainted, roster.GetOath(2));
+    }
+
+    [Fact]
+    public void ABlessing_ReachesOnlyCompanionsNearTheAltarOrTheHero()
+    {
+        var settings = Settings((SliderId.CompanionsPledgedAtStart, 0f));
+        var roster = Roster(in settings);
+        var altar = new Vector3(0f, 10f, 0f);
+        var hero = new Vector3(100f, 10f, 0f);
+        roster.SetWorkPosition(0, new Vector3(2f, 10f, 0f));   // near the altar
+        roster.SetWorkPosition(1, new Vector3(101f, 10f, 0f)); // near the Hero
+        for (int i = 2; i < 7; i++) roster.SetWorkPosition(i, new Vector3(50f, 10f, 0f));
+        float before = roster.GetOpinion(3);
+
+        Assert.Equal(2, roster.RecordEventWithin(CompanionEvent.Blessed, 0, altar, hero, reachMeters: 4f));
+        Assert.Equal(before + settings.GetOpinionDelta(CompanionEvent.Blessed), roster.GetOpinion(0), 3);
+        Assert.Equal(before + settings.GetOpinionDelta(CompanionEvent.Blessed), roster.GetOpinion(1), 3);
+        Assert.Equal(before, roster.GetOpinion(3));
+        Assert.Equal(CompanionOathState.Stranger, roster.GetOath(0));
+    }
 }
