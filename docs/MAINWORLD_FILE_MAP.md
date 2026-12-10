@@ -100,6 +100,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Commands.Siege.cs` | The drawbridge, siege engines and trade |
 | `MainWorld.Commands.Teleport.cs` | Teleport, cavern biome travel and test scenarios |
 | `MainWorld.Commands.World.cs` | Weather, chasms, detonation, tornadoes and the plank deck |
+| `MainWorld.History.cs` | /history: the chronicle of the realms that rose and fell before play, the eras of one realm line, and the nearest ruins; voxel ruins placed at world start (`PlaceHistoricalRuins`), `--capture-ruins-proof` |
 
 ### Features
 
@@ -107,12 +108,29 @@ The result: two agents that work on two features edit different files. They shar
 |---|---|
 | `MainWorld.Beasts.cs` | Forgotten Beasts, Hero syndromes, necromantic thralls and the grimoire |
 | `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, hologram, placement, builder crew |
+| `MainWorld.ColonistTalk.cs` | The colonist answers a spoken or typed question from its real state, in a speech bubble |
+| `MainWorld.Crab.cs` | Giant crab: worker step of the walker and nomad route, published pose, deck replica, Hero riding, `/crab` commands |
+| `MainWorld.CrabProof.cs` | Proof capture `--capture-crab-proof`: the crab walks on real terrain, the Hero rides the deck, a block is built on the deck |
+| `MainWorld.FoveaProof.cs` | Proof capture `--capture-fovea-proof`: triangle counts and pictures with foveated mesh detail on and off |
+| `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
+| `MainWorld.Companions.cs` | The 7 pledged companions: roster, oath, habitation, `/companions` and `/pledge` |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |
+| `MainWorld.Ecology.cs` | Cavern ecology: the hazard cycle, lizard den trips, camouflage, and the proof capture `--capture-cavern-ecology-proof` |
 | `MainWorld.Elves.cs` | The Elves of the giant redwoods: settlement plan, growth, presenter |
+| `MainWorld.Evolution.cs` | Lineage evolution at start-up (dwarf holds, elf grove) and the `/evolution` command |
+| `MainWorld.Faith.cs` | Faith power: prayer at the altar, sacrifice, blessings, and the ritual |
+| `MainWorld.FlumeVoxels.cs` | Sluice flume voxels: the main thread sends the flume state, the worker writes the voxels |
+| `MainWorld.Fovea.cs` | Foveated mesh detail: the observer state from the camera, chunk level selection, `/fovea` |
+| `MainWorld.Grapple.cs` | Grappling hook, rope swing and reel, and surface-friction climbing: `/grapple`, `/climb` |
+| `MainWorld.HeroInventory.cs` | Hero backpack and shelter crate commands: the worker applies them, the main thread reads the published copies |
+| `MainWorld.Castle.cs` | The Human castle: site and plan on a background task, builders on the simulation worker, `/castle` |
+| `MainWorld.HaulHarvestProof.cs` | Proof capture `--capture-haul-harvest-proof`: a colonist hauls a block and harvests a crop into the stockpile |
+| `MainWorld.HeroFlora.cs` | Hero crop harvest and planting: main thread -> worker request queue, result back to the main thread |
 | `MainWorld.Narrative.cs` | Narrative director, speech audio and the storyteller |
 | `MainWorld.Siege.cs` | Drawbridge and siege engines |
 | `MainWorld.Trade.cs` | Trade and diplomacy |
+| `MainWorld.Voice.cs` | Voice and plain-sentence input: intent to Command Chat command, and spoken answers |
 | `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
 
 ### Proof captures
@@ -120,12 +138,21 @@ The result: two agents that work on two features edit different files. They shar
 | File | Content |
 |---|---|
 | `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
+| `MainWorld.ScaffoldProof.cs` | Proof capture `--capture-scaffold-proof`: builders build higher than their reach with a scaffold, and quarry a short material |
 | `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
+| `MainWorld.CompanionsProof.cs` | Proof capture `--capture-companions-proof` |
+| `MainWorld.FaithProof.cs` | Proof capture `--capture-faith-proof` |
+| `MainWorld.VoiceProof.cs` | Proof capture `--capture-voice-proof` |
+| `MainWorld.TeleportStreaming.cs` | Chunk streaming priority (surface band first), the teleport streaming watch (log of the seconds until each ring is complete) and proof capture `--capture-teleport-streaming-proof` |
 | `MainWorld.ProofArgs.cs` | Command line arguments for automated proof captures, and the helpers that all proof captures share |
+| `MainWorld.RemeshDiagnostics.cs` | One counter for each system that asks for a chunk remesh; `--log-remesh-writers` logs the counts and the chunk meshes per second every 10 s |
+| `MainWorld.FrameProfiler.cs` | Frame profiler for capture runs; `--log-frame-sections` logs the mean and worst time of each top-level `_Process` and `_PhysicsProcess` section, the voxel presentation, and the render time every 10 s |
+| `MainWorld.SliderArgs.cs` | `--slider=<SliderIdName>=<value>` command line overrides, read at the start of `_Ready`; the chunk streaming settings (sliders 701-707) read them |
 | `MainWorld.VisualParity.cs` | Proof capture `--capture-visual-parity-proof` (three fixed views) |
 | `MainWorld.Proofs.Systems.cs` | Drainage, colonist thought, lizard, framing, mechanisms, spore light, runesmithing, minecart switch, cable hoist, gear assembly, steam vent, acoustics |
 | `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |
 | `MainWorld.Proofs.World.cs` | Weather, clouds, sim bots, landscape, detonate, tornado, slurry, cavern reverb, geyser, talus avalanche, dual contour, magic sliders, history tour, micro voxels, atmosphere, horizon, fog of war |
+| `MainWorld.SelfTest.cs` | In-game self-test `--self-test`: runtime checks on live objects (ground, ticks, chunk meshes, shelter voxels, colonist, chat commands, pause), exit code 0 or 1 |
 
 ## How the split was checked
 

@@ -12,10 +12,9 @@ public partial class MainWorld
         {
             case "/logistics":
             case "logistics":
-                if (_colonistLogistics != null)
+                if (_colonistLogistics != null && TryGetLeadColonistSnapshot(out var lead))
                 {
-                    ref var lead = ref _colonistLogistics.GetColonist(0);
-                    _commandChat?.AddLogMessage($"[color=#00e676]📦 DF Colonist Logistics (256 Active):[/color] Reserved Bins: {_colonistLogistics.StockpilePool.CountReserved()}/{_colonistLogistics.StockpilePool.Capacity} | Lead Action: {lead.ActiveAction} | Speed: {lead.EffectiveWalkSpeedMps:F2} m/s | Carry: {lead.Payload.CarriedMassKg:F1}kg");
+                    _commandChat?.AddLogMessage($"[color=#00e676]📦 DF Colonist Logistics (256 Active):[/color] Reserved Bins: {_colonistLogistics.StockpilePool.CountReserved()}/{_colonistLogistics.StockpilePool.Capacity} | Lead Action: {(Chimera.Core.Logistics.ColonistUtilityAction)lead.ActiveAction} | Speed: {lead.EffectiveWalkSpeedMps:F2} m/s | Carry: {lead.CarriedMassKg:F1}kg");
                 }
                 break;
 

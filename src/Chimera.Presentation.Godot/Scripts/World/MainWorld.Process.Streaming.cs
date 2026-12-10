@@ -63,6 +63,7 @@ public partial class MainWorld
         while (_retiredChunkMeshes.TryDequeue(out var unloadCoord))
         {
             _voxelPresentation.UnloadChunkMesh(unloadCoord);
+            OnFoveaChunkUnloaded(unloadCoord);
         }
 
         // Lossless Chunk Mesh Handoff: Drain all remeshed chunk meshes from the 60Hz worker thread.
@@ -72,6 +73,7 @@ public partial class MainWorld
         {
             immediateMeshBatch ??= new List<ChunkMeshData>();
             immediateMeshBatch.Add(meshData);
+            TrackFoveaChunkMesh(meshData);
         }
         if (immediateMeshBatch != null)
         {

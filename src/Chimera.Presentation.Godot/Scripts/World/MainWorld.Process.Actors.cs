@@ -23,6 +23,17 @@ public partial class MainWorld
         }
     }
 
+    /// <summary>
+    /// Main thread: the lead colonist from the last snapshot. The simulation worker owns the logistics engine,
+    /// so the main thread must not read its colonist records.
+    /// </summary>
+    private bool TryGetLeadColonistSnapshot(out ColonistRenderState lead)
+    {
+        var colonists = _snapshotBuffer.Current.Colonists;
+        lead = colonists.Count > 0 ? colonists[0] : default;
+        return colonists.Count > 0;
+    }
+
     /// <summary>Updates the SimBot explorer rig and the SimBot squad rigs.</summary>
     private void UpdateSimBotRigs()
     {

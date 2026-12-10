@@ -28,7 +28,8 @@ public partial class MiniMapHudNode2D : Control
 
     // Diplomacy Radar & Territorial Skirmishes (0-allocation steady state)
     private readonly List<DiplomacyRadarBeacon> _beacons = new(16);
-    private readonly RadarProjectedBlip[] _projectedBlips = new RadarProjectedBlip[16];
+    private readonly RadarProjectedBlip[] _projectedBlips = new RadarProjectedBlip[DiplomacyRadarProjector.MaxProjectedBlips];
+    private readonly DiplomacyRadarBeacon[] _beaconBuffer = new DiplomacyRadarBeacon[DiplomacyRadarProjector.MaxProjectedBlips];
     private int _projectedBlipCount;
     private readonly HistoricalCivilizationRecord[] _civilizations = new HistoricalCivilizationRecord[4];
     private int _civCount;
@@ -93,45 +94,19 @@ public partial class MiniMapHudNode2D : Control
     public void ConfigureDiplomacyRadar(
         ReadOnlySpan<HistoricalCivilizationRecord> civs,
         ReadOnlySpan<NecromancerSpireRecord> spires,
-        HistoricalLedger? ledger = null)
+        HistoricalLedger? ledger = null,
+        ReadOnlySpan<HistoricalRuinSite> ruins = default)
     {
+        // Living realms define the territory; a realm in ruins is drawn as a ruin marker, not as a capital.
+        _civCount = 0;
+        for (int i = 0; i < civs.Length && _civCount < _civilizations.Length; i++)
+        {
+            if (civs[i].IsActive != 0) _civilizations[_civCount++] = civs[i];
+        }
+
+        int count = DiplomacyRadarProjector.BuildHistoryBeacons(civs, spires, ruins, ledger, battleLimit: 16, _beaconBuffer);
         _beacons.Clear();
-        _civCount = Math.Min(civs.Length, _civilizations.Length);
-        for (int i = 0; i < _civCount; i++)
-        {
-            _civilizations[i] = civs[i];
-            _beacons.Add(new DiplomacyRadarBeacon(
-                RadarBeaconKind.CivilizationCapital,
-                (byte)civs[i].CivilizationId,
-                civs[i].CapitalX, civs[i].CapitalY, civs[i].CapitalZ,
-                civs[i].Name));
-        }
-
-        for (int i = 0; i < spires.Length; i++)
-        {
-            _beacons.Add(new DiplomacyRadarBeacon(
-                RadarBeaconKind.NecromancerSpire,
-                5, // Necromancer Coven
-                spires[i].LocationX, spires[i].LocationY, spires[i].LocationZ,
-                spires[i].TowerName));
-        }
-
-        // Ingest frontier battlefields from world history
-        if (ledger != null)
-        {
-            for (int i = 0; i < ledger.Count && _beacons.Count < 16; i++)
-            {
-                ref readonly var evt = ref ledger.GetEvent(i);
-                if (evt.EventType == HistoricalEventType.FieldBattle)
-                {
-                    _beacons.Add(new DiplomacyRadarBeacon(
-                        RadarBeaconKind.FrontierBattlefield,
-                        (byte)evt.PrimaryEntityId,
-                        evt.LocationX, evt.LocationY, evt.LocationZ,
-                        new FixedString64("Frontier Battle")));
-                }
-            }
-        }
+        for (int i = 0; i < count; i++) _beacons.Add(_beaconBuffer[i]);
 
         _hasDiplomacyData = true;
         QueueRedraw();
@@ -356,7 +331,14 @@ public partial class MiniMapHudNode2D : Control
                     _ => new Color(0.85f, 0.35f, 0.95f)   // Necromancer Violet
                 };
 
-                if (blip.Kind == RadarBeaconKind.FrontierBattlefield)
+                if (blip.Kind == RadarBeaconKind.RuinSite)
+                {
+                    // Ruins show only inside the disc, as a grey hollow square with the colour of their people, so the bezel stays clear.
+                    if (blip.IsPerimeter) continue;
+                    DrawRect(new Rect2(blipPos - new Vector2(3f, 3f), new Vector2(6f, 6f)), new Color(0.55f, 0.55f, 0.55f, 0.9f), false, 1.5f);
+                    DrawString(font, blipPos + new Vector2(4f, 3f), "R", HorizontalAlignment.Left, -1, 8, new Color(blipColor, 0.7f));
+                }
+                else if (blip.Kind == RadarBeaconKind.FrontierBattlefield)
                 {
                     DrawCircle(blipPos, 3.5f, new Color(1.0f, 0.35f, 0.15f, 0.95f));
                     DrawCircle(blipPos, 1.5f, new Color(1.0f, 1.0f, 1.0f, 1.0f));

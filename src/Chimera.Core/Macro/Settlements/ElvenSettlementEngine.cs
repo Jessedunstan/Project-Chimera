@@ -5,6 +5,7 @@ using Chimera.Core.Common;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Voxels;
+using Chimera.Core.Macro.Evolution;
 
 namespace Chimera.Core.Macro.Settlements;
 
@@ -29,6 +30,19 @@ public enum ElvenActivity : byte
     Mourn = 5
 }
 
+/// <summary>The latest birth or death in a settlement (for speech and the HUD).</summary>
+public enum ElvenLifeEvent : byte
+{
+    None = 0,
+    Birth = 1,
+
+    /// <summary>An elf reached the end of its lifespan (the <c>ElvenLifespanYears</c> trait of its genome).</summary>
+    DeathOfAge = 2,
+
+    /// <summary>An elf had no food or no rest for longer than <c>ElvenStarvationDeathHours</c>.</summary>
+    DeathOfNeglect = 3
+}
+
 /// <summary>
 /// Blittable render state of one elf for the presentation layer (copy it through a DoubleBufferedSnapshot).
 /// </summary>
@@ -40,7 +54,9 @@ public readonly record struct ElfRenderState(
     float Mood01,
     bool IsSinging,
     bool IsClimbing,
-    float StatureM);
+    float StatureM,
+    bool IsChild = false,
+    int StairCell = -1);
 
 /// <summary>Blittable summary of the settlement for a HUD or chat line.</summary>
 public readonly record struct ElvenSettlementTelemetry(
@@ -62,7 +78,10 @@ public readonly record struct ElvenSettlementTelemetry(
     int SongShaping,
     int Tending,
     int Watching,
-    int Mourning);
+    int Mourning,
+    int Births,
+    int Deaths,
+    int HousingCapacity);
 
 /// <summary>
 /// Fixed-tick (60 Hz) simulation of the elves of one canopy settlement.
@@ -83,10 +102,17 @@ public sealed class ElvenSettlementEngine
     private const float ShoulderBreadthPerStature = 0.25f;
 
     private const ulong ElfLineageSalt = 0x454C56454E4C494EUL; // "ELVENLIN"
+    private const ulong ElfBirthSalt = 0x454C564E42495254UL;   // "ELVNBIRT"
+    private const float FounderMaxAgeFraction = 0.8f;
 
     private struct ElfState
     {
+        public int Id; // stable for the life of the elf (an index moves when another elf dies)
+        public ElvenGenome Genome;
         public ElvenPhenotype Phenotype;
+        public long AgeTicks;
+        public long LifespanTicks;
+        public long NeglectTicks;
         public ulong Lineage;
         public Vector3 Position;
         public float YawRad;
@@ -118,7 +144,30 @@ public sealed class ElvenSettlementEngine
     private readonly bool[] _treeReachable = new bool[ElvenCanopySettlement.MaxTrees];
     private readonly int[] _residents = new int[ElvenCanopySettlement.MaxNodes];
 
-    private readonly int _population;
+    private readonly ContinuousParameterBank _bank;
+    private readonly float _traitVariation;
+    private readonly double _yearsPerTick;
+    private readonly long _neglectDeathTicks;
+    private readonly double _birthIntervalTicks;
+    private readonly float _birthMinSatiety01;
+    private readonly float _groundForageYield;
+    private readonly float _needUrgencyFloor01;
+    private readonly float _nightSongDrainRatio;  // song drain in full darkness, as a share of the day drain
+    private readonly float _birthFoodMealsPerElf; // stored meals for each elf (the newborn too) before a birth   // below this level a need grows urgent and comes before other work
+    private readonly float[] _canopyFood;          // leaf food store of each tree, in full meals (one meal = satiety 0 to 1)
+    private readonly float _canopyFoodCapacity;
+    private readonly float _canopyRegrowPerTick;   // share of the store that grows back each tick (full leaves, full light)
+    private float _groundFood;                     // fruit, nuts and fungi on the forest floor, in full meals
+    private readonly float _groundFoodCapacity;
+    private readonly float _groundRegrowPerTick;
+    private float _meanFoliage01 = 1.0f;
+    private readonly long _maturityTicks;
+    private readonly float _newbornStatureFraction;
+    private int _population;
+    private int _housingCapacity;
+    private double _birthProgress;
+    private ulong _birthSerial;
+    private int _nextElfId;
     private readonly float _needDecayPerTick;
     private readonly float _needRecoveryRatio;
     private readonly ulong _decisionPeriodTicks;
@@ -144,6 +193,22 @@ public sealed class ElvenSettlementEngine
     public ElvenCultureProfile Culture { get; }
     public int Population => _population;
 
+    /// <summary>Resting places in the open chambers. A child is born only while the population is below it.</summary>
+    public int HousingCapacity => _housingCapacity;
+
+    /// <summary>Arrivals of elves on the forest floor by the stair, and returns from it to the heart talan.</summary>
+    public int GroundTrips { get; private set; }
+    public int StairReturns { get; private set; }
+
+    public int Births { get; private set; }
+    public int Deaths { get; private set; }
+    public int DeathsOfAge { get; private set; }
+    public int DeathsOfNeglect { get; private set; }
+
+    /// <summary>The latest birth or death, and the tick when it happened.</summary>
+    public ElvenLifeEvent LastLifeEvent { get; private set; }
+    public ulong LastLifeEventTick { get; private set; }
+
     /// <summary>[0..1] shared grief of the settlement over harm to its trees.</summary>
     public float Grief01 { get; private set; }
 
@@ -159,7 +224,13 @@ public sealed class ElvenSettlementEngine
     /// <summary>False until the heart tree is loaded and the foundation dwelling is grown. A dormant engine does nothing.</summary>
     public bool IsAwake => _elvesPlaced;
 
-    public ElvenSettlementEngine(ElvenCanopySettlement settlement, ContinuousParameterBank bank)
+    /// <param name="evolvedLineages">Optional. When given, each elf draws its genome from population
+    /// <paramref name="lineagePopulationId"/> after the evolved span, in place of a founder genome.</param>
+    public ElvenSettlementEngine(
+        ElvenCanopySettlement settlement,
+        ContinuousParameterBank bank,
+        LineageEvolutionEngine? evolvedLineages = null,
+        int lineagePopulationId = -1)
     {
         ArgumentNullException.ThrowIfNull(settlement);
         ArgumentNullException.ThrowIfNull(bank);
@@ -170,9 +241,29 @@ public sealed class ElvenSettlementEngine
         _natureSanctity01 = Culture.WoodTabooStrength01;
 
         _population = Math.Clamp((int)MathF.Round(bank.GetSliderValue(SliderId.ElvenSettlementPopulation)), 1, MaxElves);
+        _bank = bank;
+        _traitVariation = bank.GetSliderValue(SliderId.ElvenTraitVariation);
+        double ticksPerHour = SimulationConstants.MicroTicksPerSecond * 3600.0; // seconds in one hour
+        _yearsPerTick = bank.GetSliderValue(SliderId.ElvenYearsPerHour) / ticksPerHour;
+        _neglectDeathTicks = Math.Max(1L, (long)(bank.GetSliderValue(SliderId.ElvenStarvationDeathHours) * ticksPerHour));
+        _birthIntervalTicks = Math.Max(1.0, bank.GetSliderValue(SliderId.ElvenBirthIntervalYears) / _yearsPerTick);
+        _birthMinSatiety01 = bank.GetSliderValue(SliderId.ElvenBirthMinSatiety);
+        _canopyFood = new float[settlement.TreeCount];
+        _canopyFoodCapacity = bank.GetSliderValue(SliderId.ElvenCanopyFoodPerTree);
+        _canopyRegrowPerTick = 1.0f / (bank.GetSliderValue(SliderId.ElvenCanopyFoodRegrowHours) * (float)ticksPerHour);
+        _groundFoodCapacity = _canopyFoodCapacity * bank.GetSliderValue(SliderId.ElvenGroundFoodRatio);
+        _groundRegrowPerTick = 1.0f / (bank.GetSliderValue(SliderId.ElvenGroundFoodRegrowHours) * (float)ticksPerHour);
+        Array.Fill(_canopyFood, _canopyFoodCapacity);
+        _groundFood = _groundFoodCapacity;
+        _groundForageYield = bank.GetSliderValue(SliderId.ElvenGroundForageYield);
+        _maturityTicks = (long)(bank.GetSliderValue(SliderId.ElvenMaturityYears) / _yearsPerTick);
+        _newbornStatureFraction = bank.GetSliderValue(SliderId.ElvenNewbornStatureFraction);
         float cycleTicks = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * SimulationConstants.MicroTicksPerSecond);
         _needRecoveryRatio = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedRecoveryRatio));
         _needDecayPerTick = 1.0f / cycleTicks;
+        _needUrgencyFloor01 = bank.GetSliderValue(SliderId.ElvenNeedUrgencyFloor);
+        _nightSongDrainRatio = bank.GetSliderValue(SliderId.ElvenNightSongDrainRatio);
+        _birthFoodMealsPerElf = bank.GetSliderValue(SliderId.ElvenBirthFoodMealsPerElf);
 
         // An elf thinks again about what to do once in the time that a need takes to refill.
         _decisionPeriodTicks = Math.Max(1UL, (ulong)(cycleTicks / _needRecoveryRatio));
@@ -183,7 +274,18 @@ public sealed class ElvenSettlementEngine
             ulong needs = lineage;
             ref ElfState elf = ref _elves[i];
             elf.Lineage = lineage;
-            elf.Phenotype = ElvenPhenotype.FromParameterBank(bank, lineage);
+            elf.Id = _nextElfId++;
+            // With evolved lineages, a founder draws its genome from its population after the evolved span.
+            elf.Genome = evolvedLineages != null && lineagePopulationId >= 0
+                ? evolvedLineages.SampleElvenGenome(lineagePopulationId, lineage)
+                : ElvenGenome.CreateFounder(lineage, _traitVariation);
+            elf.Phenotype = ElvenPhenotype.FromGenome(bank, in elf.Genome);
+            elf.LifespanTicks = LifespanTicks(in elf.Phenotype);
+
+            // Founders are adults of all ages: from maturity to four fifths of their lifespan.
+            ulong ageSeed = ElvenGenome.Mix(lineage, ElfBirthSalt);
+            long adultSpan = Math.Max(0L, (long)(FounderMaxAgeFraction * elf.LifespanTicks) - _maturityTicks);
+            elf.AgeTicks = Math.Min(_maturityTicks, elf.LifespanTicks - 1) + (long)(ElvenGenome.NextFloat01(ref ageSeed) * adultSpan);
 
             // Needs start between half and full so that the elves do not all act in step.
             elf.Rest01 = 1.0f - (0.5f * ElvenGenome.NextFloat01(ref needs));
@@ -233,11 +335,14 @@ public sealed class ElvenSettlementEngine
             _treeLoaded[t] = _settlement.IsTreeLoaded(world, t);
         }
 
+        RegrowFood();
+
         if (_settlement.CompletionSerial != _seenCompletionSerial)
         {
             _seenCompletionSerial = _settlement.CompletionSerial;
             RefreshReachability();
             RebalanceHomes();
+            _housingCapacity = CountHousingCapacity();
         }
 
         _availableJobs = CountAvailableJobs();
@@ -268,9 +373,14 @@ public sealed class ElvenSettlementEngine
         }
         _mournersAtSite = mourners;
 
+        StepLifeCycle(microTickIndex);
+
         // One elf each tick senses its surroundings again (amortised voxel sampling).
-        int senseIndex = (int)(microTickIndex % (ulong)_population);
-        SenseComfort(ref _elves[senseIndex], world);
+        if (_population > 0)
+        {
+            int senseIndex = (int)(microTickIndex % (ulong)_population);
+            SenseComfort(ref _elves[senseIndex], world);
+        }
 
         WorldModifiedThisTick = _settlement.ModificationCount != modificationsBefore;
     }
@@ -292,6 +402,7 @@ public sealed class ElvenSettlementEngine
 
         // The spawn is the one moment for a full look at the grove: it sets the baseline of every loaded tree.
         _warden.ObserveAll(world);
+        _housingCapacity = CountHousingCapacity();
         _elvesPlaced = true;
     }
 
@@ -306,10 +417,15 @@ public sealed class ElvenSettlementEngine
             elf.Rest01 = MathF.Max(0.0f, elf.Rest01 - _needDecayPerTick);
         }
 
+        // A child does not sing yet, so it has no song need to lose: its communion stays where it was at birth.
         bool singing = arrived && (elf.Activity == ElvenActivity.SongShape || elf.Activity == ElvenActivity.Mourn);
-        if (!singing)
+        if (!singing && !IsChild(in elf))
         {
-            elf.Communion01 = MathF.Max(0.0f, elf.Communion01 - _needDecayPerTick);
+            // The wish for song follows the light in which elves sing: in darkness it grows more slowly.
+            float day = Math.Clamp(Daylight01, 0.0f, 1.0f);
+            float songLight = MathF.Min(1.0f, day + (4.0f * day * (1.0f - day)));
+            float songDrain = _needDecayPerTick * (_nightSongDrainRatio + ((1.0f - _nightSongDrainRatio) * songLight));
+            elf.Communion01 = MathF.Max(0.0f, elf.Communion01 - songDrain);
         }
         elf.IsSinging = singing;
 
@@ -337,7 +453,7 @@ public sealed class ElvenSettlementEngine
         // 4. Travel or act.
         if (!arrived)
         {
-            Travel(ref elf, tick);
+            Travel(ref elf, tick, world);
         }
         else
         {
@@ -428,16 +544,26 @@ public sealed class ElvenSettlementEngine
 
         float songDrive = MathF.Max(1.0f - elf.Communion01, _availableJobs > 0 ? phenotype.CanopyAffinity01 * elf.Mood01 : 0.0f);
 
+        // A need below the urgency floor comes first, whatever the hour: its weight grows without bound as it empties.
         Span<float> utility = stackalloc float[ActivityCount];
-        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * (1.0f + night);
-        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (1.0f + day) * (1.0f - (grief * phenotype.Vigilance01));
-        utility[(int)ElvenActivity.SongShape] = songDrive * (day + twilight) * (1.0f - grief);
+        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * ((1.0f + night) + Urgency(elf.Rest01));
+        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (((1.0f + day) * (1.0f - (grief * phenotype.Vigilance01))) + Urgency(elf.Satiety01));
+        utility[(int)ElvenActivity.SongShape] = ((songDrive * (1.0f - grief)) + ((1.0f - elf.Communion01) * Urgency(elf.Communion01))) * (day + twilight); // no song in full darkness
         utility[(int)ElvenActivity.Tend] = _natureSanctity01 * (1.0f + grief) * tendShare;
         utility[(int)ElvenActivity.Watch] = phenotype.Vigilance01 * (grief + (night * (1.0f - grief))) / (1 + watchers);
         utility[(int)ElvenActivity.Mourn] = grief * (1.0f - tendShare);
 
-        // When nothing calls, an elf keeps watch.
-        var choice = ElvenActivity.Watch;
+        // A child does no adult work (no song-shaping, tending or sentry duty). It eats, rests and mourns.
+        bool child = IsChild(in elf);
+        if (child)
+        {
+            utility[(int)ElvenActivity.SongShape] = 0.0f;
+            utility[(int)ElvenActivity.Tend] = 0.0f;
+            utility[(int)ElvenActivity.Watch] = 0.0f;
+        }
+
+        // When nothing calls, an elf keeps watch; a child rests.
+        var choice = child ? ElvenActivity.Rest : ElvenActivity.Watch;
         float best = 0.0f;
         for (int a = 0; a < ActivityCount; a++)
         {
@@ -459,7 +585,24 @@ public sealed class ElvenSettlementEngine
                 break;
 
             case ElvenActivity.Forage:
+                // The canopy near the elf, or the forest floor down the stair: the elf goes where it is fed soonest.
                 targetNode = PickForageNode(pick, in elf);
+                if (IsForestFloorFaster(in elf, targetNode, out float floorTripTicks))
+                {
+                    targetNode = _settlement.StairGroundNode;
+
+                    // Trip guard: a floor trip is long. When rest or song is lower than food and would fall below the
+                    // urgency floor before the elf is back, the elf serves that need first (song only in light).
+                    float tripDrain = floorTripTicks * _needDecayPerTick;
+                    bool songFirst = !child && (day + twilight) > 0.0f && elf.Communion01 < elf.Rest01;
+                    float other = songFirst ? elf.Communion01 : elf.Rest01;
+                    if (other < elf.Satiety01 && other - tripDrain < _needUrgencyFloor01)
+                    {
+                        choice = songFirst ? ElvenActivity.SongShape : ElvenActivity.Rest;
+                        targetJob = songFirst ? FindNearestAvailableJob(elf.Position) : -1;
+                        targetNode = songFirst ? (targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : GatherNode(index)) : elf.HomeNode;
+                    }
+                }
                 break;
 
             case ElvenActivity.SongShape:
@@ -480,8 +623,9 @@ public sealed class ElvenSettlementEngine
 
         if ((choice == ElvenActivity.Tend && targetTree < 0) || (choice == ElvenActivity.Forage && targetNode < 0))
         {
-            // Nothing in reach to tend, or no forage ground in range: keep watch here.
-            choice = ElvenActivity.Watch;
+            // Nothing in reach to tend, or no forage ground in range: keep watch here (a child rests).
+            choice = child ? ElvenActivity.Rest : ElvenActivity.Watch;
+            targetNode = child ? elf.HomeNode : targetNode;
         }
 
         if (targetNode < 0)
@@ -501,6 +645,11 @@ public sealed class ElvenSettlementEngine
         bool mustTravel = elf.EdgeIndex >= 0 || elf.Node != targetNode;
         elf.NextDecisionTick = mustTravel ? ulong.MaxValue : tick + _decisionPeriodTicks;
     }
+
+    /// <summary>Extra weight of a need below the urgency floor: 0 at the floor, without bound toward empty.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float Urgency(float need01) =>
+        need01 >= _needUrgencyFloor01 ? 0.0f : (_needUrgencyFloor01 / (need01 + _needDecayPerTick)) - 1.0f; // decay step keeps the division finite
 
     /// <summary>Place of an elf in the circle on the heart tree's lowest talan (choir and lament without a wounded tree).</summary>
     private int GatherNode(int elfIndex)
@@ -598,7 +747,8 @@ public sealed class ElvenSettlementEngine
     }
 
     /// <summary>
-    /// Forage spot: the open talan nearest to the elf that lies within the elf's forage range of its home.
+    /// Forage spot: the open talan nearest to the elf that lies within the elf's forage range of its home and whose
+    /// tree has enough leaf food for the elf's hunger. When every tree in range is short, the nearest talan.
     /// The hash picks one of the eight places on that talan. Returns -1 when no talan is in range.
     /// </summary>
     private int PickForageNode(ulong pick, in ElfState elf)
@@ -606,8 +756,11 @@ public sealed class ElvenSettlementEngine
         ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
         Vector3 home = nodes[elf.HomeNode].Position;
         float rangeSq = elf.Phenotype.ForageRangeM * elf.Phenotype.ForageRangeM;
+        float hunger = 1.0f - elf.Satiety01;
         int nearest = -1;
+        int nearestStocked = -1;
         float nearestDistSq = float.MaxValue;
+        float nearestStockedDistSq = float.MaxValue;
         for (int n = 0; n < nodes.Length; n++)
         {
             if (!nodes[n].IsOpen || nodes[n].Kind != ElvenNavNodeKind.Talan || Vector3.DistanceSquared(home, nodes[n].Position) > rangeSq)
@@ -621,8 +774,15 @@ public sealed class ElvenSettlementEngine
                 nearestDistSq = distSq;
                 nearest = n;
             }
+
+            if (distSq < nearestStockedDistSq && FoodLeft(nodes[n].Tree) >= hunger)
+            {
+                nearestStockedDistSq = distSq;
+                nearestStocked = n;
+            }
         }
 
+        nearest = nearestStocked >= 0 ? nearestStocked : nearest;
         if (nearest < 0)
         {
             return -1;
@@ -677,13 +837,14 @@ public sealed class ElvenSettlementEngine
         elf.Activity = activity;
     }
 
-    private void Travel(ref ElfState elf, ulong tick)
+    private void Travel(ref ElfState elf, ulong tick, VoxelWorld world)
     {
         if (elf.EdgeIndex < 0)
         {
             int next = _settlement.FindNextHop(elf.Node, elf.TargetNode);
             bool cannotClimb = next >= 0 && _settlement.Edges[next].Kind == ElvenNavEdgeKind.Climb && elf.Phenotype.ClimbSpeedMps <= 0.0f;
-            if (next < 0 || cannotClimb)
+            bool stairBroken = next >= 0 && next == _settlement.StairEdge && !IsStairWhole();
+            if (next < 0 || cannotClimb || stairBroken)
             {
                 // No open way, or the elf is too weak to climb it. Stay here and keep watch until the next choice.
                 elf.TargetNode = elf.Node;
@@ -698,6 +859,11 @@ public sealed class ElvenSettlementEngine
             elf.EdgeDistance = 0.0f;
         }
 
+        if (elf.EdgeIndex == _settlement.StairEdge && !TurnOnBrokenStair(ref elf, world))
+        {
+            return; // no intact way off the stair: the elf waits on its step
+        }
+
         ref readonly ElvenNavEdge edge = ref _settlement.Edges[elf.EdgeIndex];
         elf.IsClimbing = edge.Kind == ElvenNavEdgeKind.Climb;
         float speed = elf.IsClimbing ? elf.Phenotype.ClimbSpeedMps : elf.Phenotype.WalkSpeedMps;
@@ -707,6 +873,17 @@ public sealed class ElvenSettlementEngine
         if (elf.EdgeDistance >= edge.Length)
         {
             elf.Node = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+            if (edge.Kind == ElvenNavEdgeKind.Stair)
+            {
+                if (elf.Node == _settlement.StairGroundNode)
+                {
+                    GroundTrips++;
+                }
+                else
+                {
+                    StairReturns++;
+                }
+            }
             elf.EdgeIndex = -1;
             elf.EdgeDistance = 0.0f;
             elf.IsClimbing = false;
@@ -746,9 +923,24 @@ public sealed class ElvenSettlementEngine
 
             case ElvenActivity.Forage:
             {
-                // The yield is the share of the tree's leaves that are still there.
+                // The elf eats from a store: the leaf food of this tree, or the forest floor. An empty store feeds
+                // nothing, and the elf chooses again (another tree, or the forest floor).
+                bool onFloor = elf.Node == _settlement.StairGroundNode;
                 int tree = _settlement.Nodes[elf.Node].Tree;
-                elf.Satiety01 = MathF.Min(1.0f, elf.Satiety01 + (recovery * _warden.GetFoliage01(tree)));
+                float gain = MathF.Min(MathF.Min(recovery * ForageYield(onFloor ? -1 : tree), 1.0f - elf.Satiety01), FoodLeft(onFloor ? -1 : tree));
+                if (onFloor)
+                {
+                    _groundFood = MathF.Max(0.0f, _groundFood - gain);
+                }
+                else
+                {
+                    _canopyFood[tree] = MathF.Max(0.0f, _canopyFood[tree] - gain);
+                }
+                elf.Satiety01 = MathF.Min(1.0f, elf.Satiety01 + gain);
+                if (FoodLeft(onFloor ? -1 : tree) <= 0.0f)
+                {
+                    elf.NextDecisionTick = tick + 1;
+                }
                 if (elf.Satiety01 >= 1.0f)
                 {
                     elf.NextDecisionTick = tick + 1;
@@ -840,6 +1032,323 @@ public sealed class ElvenSettlementEngine
     }
 
     // ---------------------------------------------------------------------------------------------------------
+    // Births and deaths
+    // ---------------------------------------------------------------------------------------------------------
+
+    private long LifespanTicks(in ElvenPhenotype phenotype) => (long)(phenotype.LifespanYears / _yearsPerTick);
+
+    /// <summary>
+    /// Leaf food grows back from the foliage of each tree and the daylight. The forest floor gets the litter of the
+    /// whole grove, by day and by night.
+    /// </summary>
+    private void RegrowFood()
+    {
+        float day = Math.Clamp(Daylight01, 0.0f, 1.0f);
+        float foliageSum = 0.0f;
+        for (int t = 0; t < _canopyFood.Length; t++)
+        {
+            float foliage = _warden.GetFoliage01(t);
+            foliageSum += foliage;
+            _canopyFood[t] = MathF.Min(_canopyFoodCapacity, _canopyFood[t] + (_canopyFoodCapacity * _canopyRegrowPerTick * foliage * day));
+        }
+
+        _meanFoliage01 = _canopyFood.Length > 0 ? foliageSum / _canopyFood.Length : 0.0f;
+        _groundFood = MathF.Min(_groundFoodCapacity, _groundFood + (_groundFoodCapacity * _groundRegrowPerTick * _meanFoliage01));
+    }
+
+    /// <summary>Satiety gained per unit of recovery: the leaves of the tree, or (tree -1) the litter of the forest floor.</summary>
+    private float ForageYield(int tree) => tree < 0 ? _groundForageYield * _meanFoliage01 : _warden.GetFoliage01(tree);
+
+    /// <summary>Food left in the store of a tree, or (tree -1) of the forest floor, in full meals.</summary>
+    /// <summary>All stored food of the grove in meals: the leaf stores of the trees and the forest floor.</summary>
+    private float StoredMeals()
+    {
+        float meals = _groundFood;
+        for (int t = 0; t < _canopyFood.Length; t++)
+        {
+            meals += _canopyFood[t];
+        }
+        return meals;
+    }
+
+    private float FoodLeft(int tree) => tree < 0 ? _groundFood : _canopyFood[tree];
+
+    /// <summary>
+    /// True when the forest floor feeds the elf sooner than the canopy node: the walk down the stair and back up plus
+    /// the time to eat its fill there, against the walk to the canopy node plus the time to eat its fill there.
+    /// </summary>
+    private bool IsForestFloorFaster(in ElfState elf, int canopyNode, out float floorTripTicks)
+    {
+        floorTripTicks = 0.0f;
+        int ground = _settlement.StairGroundNode;
+        if (ground < 0 || !_settlement.Nodes[ground].IsOpen || !IsStairWhole() || elf.Node == ground)
+        {
+            return false;
+        }
+
+        float recovery = _needDecayPerTick * _needRecoveryRatio;
+        float need = MathF.Max(1.0f - elf.Satiety01, recovery);
+        float metresPerTick = MathF.Max(elf.Phenotype.WalkSpeedMps, float.Epsilon) / SimulationConstants.MicroTicksPerSecond;
+        float groundRate = recovery * ForageYield(-1);
+        if (groundRate <= 0.0f || FoodLeft(-1) < need)
+        {
+            return false; // not enough food on the forest floor for this meal
+        }
+
+        ref readonly ElvenNavEdge stair = ref _settlement.Edges[_settlement.StairEdge];
+        float toStair = Vector3.Distance(elf.Position, _settlement.Nodes[stair.NodeB].Position);
+        float groundTicks = ((toStair + (2.0f * stair.Length)) / metresPerTick) + (need / groundRate);
+        floorTripTicks = groundTicks;
+        if (canopyNode < 0)
+        {
+            return true;
+        }
+
+        int canopyTree = _settlement.Nodes[canopyNode].Tree;
+        float canopyRate = recovery * ForageYield(canopyTree);
+        if (canopyRate <= 0.0f || FoodLeft(canopyTree) < need)
+        {
+            return true; // the canopy near the elf has too little food left for this meal
+        }
+
+        float canopyTicks = (Vector3.Distance(elf.Position, _settlement.Nodes[canopyNode].Position) / metresPerTick) + (need / canopyRate);
+        return groundTicks < canopyTicks;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsChild(in ElfState elf) => elf.AgeTicks < _maturityTicks;
+
+    /// <summary>
+    /// Body scale from age: the newborn fraction of the adult stature at birth, then a growth curve that is fast in
+    /// early childhood and slows to the adult size at maturity (t (2 - t), t = age / maturity).
+    /// </summary>
+    private float GrowthScale(in ElfState elf)
+    {
+        if (!IsChild(in elf))
+        {
+            return 1.0f;
+        }
+
+        float t = Math.Clamp((float)elf.AgeTicks / _maturityTicks, 0.0f, 1.0f);
+        return _newbornStatureFraction + ((1.0f - _newbornStatureFraction) * t * (2.0f - t));
+    }
+
+    /// <summary>Stair cell under the elf while it walks the stair, or -1.</summary>
+    private int StairCellOf(in ElfState elf)
+    {
+        if (elf.EdgeIndex < 0 || elf.EdgeIndex != _settlement.StairEdge)
+        {
+            return -1;
+        }
+
+        float fromGround = elf.Node == _settlement.StairGroundNode
+            ? elf.EdgeDistance
+            : _settlement.Edges[elf.EdgeIndex].Length - elf.EdgeDistance;
+        return _settlement.GetStairCellAt(fromGround);
+    }
+
+    /// <summary>The stair is grown and no voxel of it is known to be missing.</summary>
+    private bool IsStairWhole() => _settlement.StairJob >= 0 && _settlement.Jobs[_settlement.StairJob].IsDone;
+
+    /// <summary>
+    /// An elf on the stair checks the real step voxels. When a step ahead is missing, it turns back to the end behind it
+    /// (if those steps are intact). Returns false when no intact way leads off the stair: the elf waits on its step.
+    /// </summary>
+    private bool TurnOnBrokenStair(ref ElfState elf, VoxelWorld world)
+    {
+        int cell = StairCellOf(in elf);
+        bool goingDown = elf.Node != _settlement.StairGroundNode;
+        int last = _settlement.StairStepCount - 1;
+        if (AreStairStepsSolid(world, cell, goingDown ? 0 : last))
+        {
+            return true;
+        }
+
+        if (!AreStairStepsSolid(world, cell, goingDown ? last : 0))
+        {
+            return false;
+        }
+
+        // Turn back: the elf now walks from the other end, at the same place on the edge.
+        elf.Node = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+        elf.EdgeDistance = _settlement.Edges[elf.EdgeIndex].Length - elf.EdgeDistance;
+        elf.TargetNode = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+        return true;
+    }
+
+    private bool AreStairStepsSolid(VoxelWorld world, int from, int to)
+    {
+        int step = to >= from ? 1 : -1;
+        for (int i = from; i != to + step; i += step)
+        {
+            (int x, int y, int z) = _settlement.GetStairStep(i);
+            if (!world.GetVoxel(x, y, z).IsSolid)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Ages every elf by one tick. An elf dies at the end of its lifespan, or when it had no food or no rest for
+    /// longer than <c>ElvenStarvationDeathHours</c>. A child is born from two elves when the open chambers have a
+    /// free resting place and the elves are fed (mean satiety at least <c>ElvenBirthMinSatiety</c>). Births come at
+    /// one for each pair of elves in <c>ElvenBirthIntervalYears</c>. No random rolls: the times follow from the state.
+    /// </summary>
+    private void StepLifeCycle(ulong tick)
+    {
+        float satietySum = 0.0f;
+        for (int i = _population - 1; i >= 0; i--)
+        {
+            ref ElfState elf = ref _elves[i];
+            elf.AgeTicks++;
+            elf.NeglectTicks = elf.Satiety01 <= 0.0f || elf.Rest01 <= 0.0f ? elf.NeglectTicks + 1 : 0;
+            if (elf.AgeTicks >= elf.LifespanTicks)
+            {
+                RemoveElf(i, ElvenLifeEvent.DeathOfAge, tick);
+                continue;
+            }
+
+            if (elf.NeglectTicks >= _neglectDeathTicks)
+            {
+                RemoveElf(i, ElvenLifeEvent.DeathOfNeglect, tick);
+                continue;
+            }
+
+            satietySum += elf.Satiety01;
+        }
+
+        // A child needs two parents, a free resting place, fed parents and stored food for one more mouth: the stores
+        // must carry every elf through a night, when the leaves do not grow food.
+        bool canBear = _population >= 2 &&
+                       _population < Math.Min(_housingCapacity, MaxElves) &&
+                       satietySum >= _birthMinSatiety01 * _population &&
+                       StoredMeals() >= _birthFoodMealsPerElf * (_population + 1);
+        if (!canBear)
+        {
+            return;
+        }
+
+        _birthProgress += (_population / 2) / _birthIntervalTicks;
+        if (_birthProgress >= 1.0)
+        {
+            _birthProgress -= 1.0;
+            BearChild(tick);
+        }
+    }
+
+    private void RemoveElf(int index, ElvenLifeEvent cause, ulong tick)
+    {
+        _activityCounts[(int)_elves[index].Activity]--;
+        _population--;
+        _elves[index] = _elves[_population];
+        _elves[_population] = default;
+
+        Deaths++;
+        if (cause == ElvenLifeEvent.DeathOfAge)
+        {
+            DeathsOfAge++;
+        }
+        else
+        {
+            DeathsOfNeglect++;
+        }
+
+        LastLifeEvent = cause;
+        LastLifeEventTick = tick;
+    }
+
+    private void BearChild(ulong tick)
+    {
+        ulong pick = ElvenGenome.Mix(_settlement.WorldSeed ^ ElfBirthSalt, _birthSerial++);
+        int a = (int)(pick % (ulong)_population);
+        int b = (a + 1 + (int)((pick >> 32) % (ulong)(_population - 1))) % _population;
+        ref ElfState mother = ref _elves[a];
+        if (IsChild(in mother) || IsChild(in _elves[b]))
+        {
+            return; // Only two adults have a child.
+        }
+
+        ref ElfState child = ref _elves[_population];
+        child = default;
+        child.Genome = ElvenGenome.Recombine(in mother.Genome, in _elves[b].Genome, pick, _traitVariation);
+        child.Lineage = child.Genome.LineageHash;
+        child.Id = _nextElfId++;
+        child.Phenotype = ElvenPhenotype.FromGenome(_bank, in child.Genome);
+        child.LifespanTicks = LifespanTicks(in child.Phenotype);
+        child.HomeNode = FindHomeWithRoom(mother.HomeNode);
+        child.Node = mother.EdgeIndex < 0 ? mother.Node : child.HomeNode;
+        child.TargetNode = child.Node;
+        child.Position = StandPosition(in child, child.Node);
+        child.YawRad = mother.YawRad;
+        child.Rest01 = 1.0f;
+        child.Satiety01 = 1.0f;
+        child.Communion01 = 1.0f;
+        child.Mood01 = 1.0f;
+        child.Comfort01 = mother.Comfort01;
+        child.Activity = ElvenActivity.Rest; // a newborn rests at home
+        child.EdgeIndex = -1;
+        child.TargetJob = -1;
+        child.TargetTree = -1;
+        child.NextDecisionTick = tick + 1;
+        _activityCounts[(int)ElvenActivity.Rest]++;
+        _population++;
+
+        Births++;
+        LastLifeEvent = ElvenLifeEvent.Birth;
+        LastLifeEventTick = tick;
+    }
+
+    /// <summary>Resting places in the open chambers (each chamber sleeps <see cref="ElvenCanopySettlement.RingNodeCount"/> elves).</summary>
+    private int CountHousingCapacity()
+    {
+        int capacity = 0;
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (nodes[n].IsOpen && nodes[n].Kind == ElvenNavNodeKind.Landing && nodes[n].ChamberRadius > 0)
+            {
+                capacity += ElvenCanopySettlement.RingNodeCount;
+            }
+        }
+        return capacity;
+    }
+
+    /// <summary>The open chamber nearest to <paramref name="near"/> with a free resting place, or <paramref name="near"/>.</summary>
+    private int FindHomeWithRoom(int near)
+    {
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        Vector3 from = nodes[near].Position;
+        int best = near;
+        float bestDistSq = float.MaxValue;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (!nodes[n].IsOpen || nodes[n].Kind != ElvenNavNodeKind.Landing || nodes[n].ChamberRadius == 0)
+            {
+                continue;
+            }
+
+            int residents = 0;
+            for (int i = 0; i < _population; i++)
+            {
+                if (_elves[i].HomeNode == n)
+                {
+                    residents++;
+                }
+            }
+
+            float distSq = Vector3.DistanceSquared(from, nodes[n].Position);
+            if (residents < ElvenCanopySettlement.RingNodeCount && distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                best = n;
+            }
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
     // Homes
     // ---------------------------------------------------------------------------------------------------------
 
@@ -925,14 +1434,16 @@ public sealed class ElvenSettlementEngine
         {
             ref readonly ElfState elf = ref _elves[i];
             dest[i] = new ElfRenderState(
-                ElfId: i,
+                ElfId: elf.Id,
                 Position: elf.Position,
                 YawRad: elf.YawRad,
                 Activity: (byte)elf.Activity,
                 Mood01: elf.Mood01,
                 IsSinging: elf.IsSinging,
                 IsClimbing: elf.IsClimbing,
-                StatureM: elf.Phenotype.StatureM);
+                StatureM: elf.Phenotype.StatureM * GrowthScale(in elf),
+                IsChild: IsChild(in elf),
+                StairCell: StairCellOf(in elf));
         }
 
         return n;
@@ -968,6 +1479,42 @@ public sealed class ElvenSettlementEngine
     public int GetActivityCount(ElvenActivity activity) => _activityCounts[(int)activity];
 
     public ElvenPhenotype GetElfPhenotype(int elfIndex) => _elves[elfIndex].Phenotype;
+
+    /// <summary>Age of one elf in elf years (the <c>ElvenYearsPerHour</c> slider sets the pace).</summary>
+    public float GetElfAgeYears(int elfIndex) => (float)(_elves[elfIndex].AgeTicks * _yearsPerTick);
+
+    /// <summary>Stable id of the elf at <paramref name="elfIndex"/>. The index of an elf moves when another elf dies.</summary>
+    public int GetElfId(int elfIndex) => _elves[elfIndex].Id;
+
+    /// <summary>Index of the living elf with <paramref name="elfId"/>, or -1.</summary>
+    public int FindElfIndex(int elfId)
+    {
+        for (int i = 0; i < _population; i++)
+        {
+            if (_elves[i].Id == elfId)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Leaf food of a tree as a share of its full store.</summary>
+    public float GetCanopyFood01(int treeIndex) => _canopyFoodCapacity > 0.0f ? _canopyFood[treeIndex] / _canopyFoodCapacity : 0.0f;
+
+    /// <summary>Food on the forest floor as a share of its full store.</summary>
+    public float GroundFood01 => _groundFoodCapacity > 0.0f ? _groundFood / _groundFoodCapacity : 0.0f;
+
+    public bool IsElfChild(int elfIndex) => IsChild(in _elves[elfIndex]);
+
+    /// <summary>Body scale of the elf from its age (1 for an adult).</summary>
+    public float GetElfGrowthScale(int elfIndex) => GrowthScale(in _elves[elfIndex]);
+
+    /// <summary>Stair cell under the elf while it walks the stair, or -1.</summary>
+    public int GetElfStairCell(int elfIndex) => StairCellOf(in _elves[elfIndex]);
+
+    /// <summary>Growth job the elf sings, or -1.</summary>
+    public int GetElfTargetJob(int elfIndex) => _elves[elfIndex].TargetJob;
     public ElvenActivity GetElfActivity(int elfIndex) => _elves[elfIndex].Activity;
     public Vector3 GetElfPosition(int elfIndex) => _elves[elfIndex].Position;
     public float GetElfMood01(int elfIndex) => _elves[elfIndex].Mood01;
@@ -1007,7 +1554,7 @@ public sealed class ElvenSettlementEngine
 
         return new ElvenSettlementTelemetry(
             Population: _population,
-            MeanMood01: moodSum / _population,
+            MeanMood01: _population > 0 ? moodSum / _population : 0.0f,
             Grief01: Grief01,
             GrowthJobsDone: _settlement.JobsDone,
             GrowthJobsTotal: _settlement.JobCount,
@@ -1024,6 +1571,9 @@ public sealed class ElvenSettlementEngine
             SongShaping: _activityCounts[(int)ElvenActivity.SongShape],
             Tending: _activityCounts[(int)ElvenActivity.Tend],
             Watching: _activityCounts[(int)ElvenActivity.Watch],
-            Mourning: _activityCounts[(int)ElvenActivity.Mourn]);
+            Mourning: _activityCounts[(int)ElvenActivity.Mourn],
+            Births: Births,
+            Deaths: Deaths,
+            HousingCapacity: _housingCapacity);
     }
 }

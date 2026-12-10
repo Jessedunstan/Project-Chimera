@@ -321,7 +321,9 @@ public class ContractsAndArchitectureTests
 
         Assert.DoesNotContain("SetupShelterVisual", mainWorldCode);
         Assert.DoesNotContain("ShelterDoor", mainWorldCode);
+        // Also covered at runtime by --self-test shelter_waterworks_voxels (MainWorld.SelfTest.cs).
         Assert.Contains("VoxelShelterBuilder.ConstructShelter", mainWorldCode);
+        // Also covered at runtime by --self-test hero_ground_headroom (MainWorld.SelfTest.cs).
         Assert.Contains("SpawnPointResolver.FindSafeSurfaceSpawn", mainWorldCode);
         Assert.Contains("PlayerSessionPersistence.TryLoadSession", mainWorldCode);
     }
@@ -541,11 +543,13 @@ public class ContractsAndArchitectureTests
 
         // 1. Simulation worker loop must halt microTick progression when _isPaused is true
         Assert.Contains("private volatile bool _isPaused;", mainWorldCode);
+        // Also covered at runtime by --self-test pause_stops_ticks and resume_restarts_ticks (MainWorld.SelfTest.cs).
         Assert.Contains("if (_isPaused)", mainWorldCode);
 
         // 2. MainWorld must integrate SubterraneanFogOfWarEngine into RemeshDirty and VoxelWorldPresentation
         Assert.Contains("SubterraneanFogOfWarEngine", mainWorldCode);
-        Assert.Contains("_voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar)", mainWorldCode);
+        // The remesh wiring is also covered at runtime by --self-test chunk_meshes_around_hero (not the fog of war part).
+        Assert.Contains("_voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer)", mainWorldCode);
         Assert.Contains("_voxelPresentation.FogOfWarEngine = _fogOfWar", mainWorldCode);
 
         // 3. VoxelSliceCapRenderer must enforce #08080A anti-cheat blackout on Undiscovered voxels
@@ -1228,52 +1232,6 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
-    public void Architecture_VoxelWorldDirtyOrder_MustSortByXZBeforeY_ToPreventHorizontalSlicing()
-    {
-        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
-        string? solutionDir = currentDir;
-        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
-        {
-            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
-        }
-
-        Assert.NotNull(solutionDir);
-
-        string voxelWorldFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelWorld.cs");
-        Assert.True(System.IO.File.Exists(voxelWorldFile), "VoxelWorld.cs must exist");
-
-        string content = System.IO.File.ReadAllText(voxelWorldFile);
-
-        // Invariant: Dirty chunk order comparison must sort by X and Z columns before Y height,
-        // ensuring entire vertical columns are remeshed together from bottom to top rather than
-        // world-wide horizontal slices that appear as floating islands.
-        Assert.Contains("DirtyOrderComparison = CompareXZY", content);
-        Assert.DoesNotContain("DirtyOrderComparison = CompareYZX", content);
-    }
-
-    [Fact]
-    public void Architecture_VoxelStreamer_MustCoverBedrockToSkyForContinuousTerrain()
-    {
-        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
-        string? solutionDir = currentDir;
-        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
-        {
-            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
-        }
-
-        Assert.NotNull(solutionDir);
-
-        string streamerFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelChunkStreamer.cs");
-        Assert.True(System.IO.File.Exists(streamerFile), "VoxelChunkStreamer.cs must exist");
-
-        string content = System.IO.File.ReadAllText(streamerFile);
-
-        // Invariant: Streamer offsets list must span from subterranean bedrock (-6, -96m) to sky (14, 224m)
-        // for all loaded columns, eliminating missing foundations underneath distant mountains.
-        Assert.Contains("for (int cy = -6; cy <= 14; cy++)", content);
-    }
-
-    [Fact]
     public void Architecture_ProgressiveMiningAndToolArm_MustBePresentInMainWorld()
     {
         string currentDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1515,10 +1473,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("TriggerSluiceGateInteraction", mainWorld);
         Assert.Contains("AquiferDrainageEngine.ComputeOrificeDischargeFlowRate", mainWorld);
 
-        string shelterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
-        Assert.True(System.IO.File.Exists(shelterPath), "VoxelShelterBuilder.cs must exist");
-        string shelter = System.IO.File.ReadAllText(shelterPath);
-        Assert.Contains("Subterranean Aquifer Sluice Gate", shelter);
+        // The shelter structure (gate frame, siphon hood) is checked at runtime: Behaviour/ShelterWaterworksBehaviourTests.
 
         // Invariant 3: Living Wiki Coverage in Presentation Matrix & Dwarf Fortress Hydrology (Doc-Code Parity)
         string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
@@ -1562,11 +1517,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates", mainWorld);
         Assert.Contains("TorricelliSluiceFlumeEngine.CalculateVolumetricDischarge", mainWorld);
 
-        string shelterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
-        Assert.True(System.IO.File.Exists(shelterPath), "VoxelShelterBuilder.cs must exist");
-        string shelter = System.IO.File.ReadAllText(shelterPath);
-        Assert.Contains("ConstructHydrostaticSluiceDamGate", shelter);
-        Assert.Contains("ConstructAlluvialFloodplainFarm", shelter);
+        // The dam and the floodplain farm in the shelter are checked at runtime: Behaviour/ShelterWaterworksBehaviourTests.
 
         // Invariant 3: Living Wiki Coverage in Presentation Matrix (Doc-Code Parity)
         string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
@@ -1607,10 +1558,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("UpdateWaterwheelState", presenter);
         Assert.Contains("_waterwheelAngularVelocity", presenter);
 
-        string shelterPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Voxels", "VoxelShelterBuilder.cs");
-        Assert.True(System.IO.File.Exists(shelterPath), "VoxelShelterBuilder.cs must exist");
-        string shelter = System.IO.File.ReadAllText(shelterPath);
-        Assert.Contains("ConstructOvershotWaterwheelAndAxleLine", shelter);
+        // The waterwheel and axle line in the shelter are checked at runtime: Behaviour/ShelterWaterworksBehaviourTests.
 
         // Invariant 3: Living Wiki Coverage in Presentation Matrix (Doc-Code Parity)
         string matrixPath = System.IO.Path.Combine(solutionDir, "wiki", "presentation", "presentation_coverage_matrix.md");
@@ -2362,9 +2310,8 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
 
         string godotDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot");
 
-        // 1. The smooth mesher and the far-terrain renderer take the frost index from the Core climate model.
-        string mesherText = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "src", "Chimera.Core", "Voxels", "DualContouring", "DualContourMesher.cs"));
-        Assert.Contains("AlpineSurfaceClimate.FrostIndex01", mesherText);
+        // 1. The far-terrain renderer takes the frost index from the Core climate model.
+        // (The smooth mesher is checked at runtime: Behaviour/SurfaceFrostBehaviourTests.)
         string skirtText = System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Scripts", "Voxel", "HorizonTerrainSkirtRenderer.cs"));
         Assert.Contains("AlpineSurfaceClimate.FrostIndex01", skirtText);
         Assert.DoesNotContain("y > 128.0f", skirtText); // the old fixed snow altitude (Law V)
@@ -2381,11 +2328,11 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             Assert.Contains("cloud_shadow_at(", shaderText);
         }
 
-        // 3. The cloud field copy in the terrain shaders must use the coverage threshold of the cloud shader.
-        const string threshold = "mix(0.56, 0.30, cov)";
-        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "volumetric_clouds.gdshader")));
-        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "voxel_terrain.gdshader")));
-        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "horizon_terrain_skirt.gdshader")));
+        // 3. The clouds and the cloud shadows of the near and far terrain use one cloud field (one include file).
+        const string cloudField = "#include \"res://Shaders/cloud_field.gdshaderinc\"";
+        Assert.Contains(cloudField, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "volumetric_clouds.gdshader")));
+        Assert.Contains(cloudField, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "voxel_terrain.gdshader")));
+        Assert.Contains(cloudField, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "horizon_terrain_skirt.gdshader")));
 
         // 4. Player-facing proof capture and living wiki coverage.
         string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(godotDir, "Scripts", "World", "MainWorld.cs"));
@@ -2414,6 +2361,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Godot consumer: builder pawns go through the pawn snapshot; carried blocks have a presenter.
         string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
         Assert.Contains("ProjectBuilderCrewPawns(_publishedPawnsScratch)", mainWorldText);
+        // Also covered at runtime by --self-test "chat_command /stockpile" (MainWorld.SelfTest.cs).
         Assert.Contains("\"/stockpile\"", mainWorldText);
         Assert.Contains("--capture-builder-crew-proof", mainWorldText);
         string presenterText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "Voxel", "BuilderCrewPresenter.cs"));
@@ -2507,9 +2455,8 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             Assert.True(props.ShearYield > 100f, $"MaterialId.{wood} missing real ShearYield in MaterialRegistry (got {props.ShearYield}).");
         }
 
-        // 5. Real Source Behavioral Check: DetonateStructuralJointEngine queries MaterialRegistry; DetonateDestructionPresenter uses zero banned primitives
-        string detEngine = System.IO.File.ReadAllText(System.IO.Path.Combine(solutionDir, "src", "Chimera.Core", "Physics", "DetonateStructuralJointEngine.cs"));
-        Assert.Contains("MaterialRegistry", detEngine);
+        // 5. DetonateDestructionPresenter uses zero banned primitives.
+        // (DetonateStructuralJointEngine takes mass and strength from MaterialRegistry: checked at runtime in Behaviour/DetonateMaterialRegistryBehaviourTests.)
         string detPresenter = System.IO.File.ReadAllText(System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "DetonateDestructionPresenter.cs"));
         Assert.DoesNotContain("new BoxMesh", detPresenter);
         Assert.DoesNotContain("new SphereMesh", detPresenter);

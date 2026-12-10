@@ -52,13 +52,21 @@ public partial class MainWorld
         {
             Name = "VoxelWorldPresentation",
             SnapshotBuffer = _snapshotBuffer,
-            AugmentedPawnEntityId = _creatureAgents[4].EntityId // the colonist; the builder crew has no graft showcase
+            AugmentedPawnEntityId = _creatureAgents[4].EntityId, // the colonist; the builder crew has no graft showcase
+            GroundHeightAt = GroundHeightBelow // severed body parts fall to the real ground voxels
         };
         AddChild(_voxelPresentation);
         // Snow thresholds of the Core surface climate: the same values go to the near and the far terrain material.
         var surfaceClimate = AlpineClimateSettings.Default;
         _voxelPresentation.SetSurfaceClimate(in surfaceClimate);
         _horizonSkirtRenderer?.SetSurfaceClimate(in surfaceClimate);
+        // Rock, exposed ore, grass detail and water reflection (sliders 680 - 694); the water reflects the environment sky.
+        var surfaceLook = SurfaceLookSettings.Default;
+        var skyMaterial = _worldEnvironment?.Environment?.Sky?.SkyMaterial as ProceduralSkyMaterial;
+        _voxelPresentation.SetSurfaceLook(in surfaceLook,
+            skyMaterial?.SkyTopColor ?? new Color(0.20f, 0.42f, 0.80f),
+            skyMaterial?.SkyHorizonColor ?? new Color(0.58f, 0.73f, 0.92f));
+        _horizonSkirtRenderer?.SetSurfaceLook(in surfaceLook, skyMaterial?.SkyHorizonColor ?? new Color(0.58f, 0.73f, 0.92f));
         AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });
 
         // Pre-apply initial chunk meshes so all terrain quads are attached and visible on frame 0

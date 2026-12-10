@@ -22,10 +22,11 @@ public partial class MainWorld
 {
     public override void _PhysicsProcess(double delta)
     {
+        long t = BeginPhysicsSections();
         // 60 Hz Synchronous Hero Kinematics stepped on Presentation Thread (zero input latency)
         if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
         {
-            var intent = _cameraController.GetHeroInputIntent();
+            var intent = ElvenProofStairIntent(_cameraController.GetHeroInputIntent());
             lock (_heroInputLock)
             {
                 if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
@@ -35,11 +36,17 @@ public partial class MainWorld
                     _heroKinematicBody.Velocity = SVector3.Zero;
                     _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
                 }
+                else if (!_teleportPrewarm.IsDone)
+                {
+                    // The collision chunks at the teleport destination are not loaded yet: the Hero waits in place.
+                    _heroKinematicBody.Velocity = SVector3.Zero;
+                }
                 else
                 {
                     float carriedMalachorKg = ComputeCarriedMalachorMassKg();
-                    if (_heroHealth.IsDead) intent = default; // a dead Hero does not move; gravity still acts
-                    AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
+                    if (HeroHealthView().IsDead) intent = default; // a dead Hero does not move; gravity still acts
+                    intent = PrepareHeroTraversalStep(intent); // grapple rope and climbing (MainWorld.Grapple.cs)
+                    if (!TryStepHeroOnCrabDeck(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
                 }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
                 if (_detonateEngine.ResolveHeroCollision(
@@ -69,7 +76,7 @@ public partial class MainWorld
                             var worn = ContinuousKinematicsModifier.ApplyFootstepWear(groundVoxel, 0.10f);
                             if (worn.Sliders.FloraTurfGrowthSlider != groundVoxel.Sliders.FloraTurfGrowthSlider)
                             {
-                                _voxelWorld.SetVoxel(gx, gy, gz, worn);
+                                EnqueueExactVoxelWrite(gx, gy, gz, groundVoxel, worn); // the worker writes it
                             }
                         }
                     }
@@ -87,6 +94,7 @@ public partial class MainWorld
                 }
             }
         }
+        t = MarkFrameSection(FrameSection.PhysicsHero, t);
 
         if (!_isPaused)
         {
@@ -117,8 +125,7 @@ public partial class MainWorld
                 int damZ = (int)_shelterCenterPos.Z + 4;
                 int farmX = (int)_shelterCenterPos.X - 8;
                 int farmZ = (int)_shelterCenterPos.Z + 4;
-                TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
-                _needsRemesh = true;
+                RequestFlumeVoxelUpdate(damX, surfaceY, damZ, farmX, farmZ); // the worker writes the voxels
             }
             float wheelInflowQ = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].VolumetricFlowM3S : 0.0f;
             float wheelImpactV = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].FlowVelocityMetersPerSecond : 0.0f;
@@ -153,11 +160,17 @@ public partial class MainWorld
                 _volumetricAcoustics.SampleListener(hgx, hgy, hgz, _lastSoundSourceGridX, _lastSoundSourceGridY, _lastSoundSourceGridZ, out _heroAcousticSample);
             }
 
+            t = MarkFrameSection(FrameSection.PhysicsStations, t);
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
+            t = MarkFrameSection(FrameSection.PhysicsReverb, t);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
+            t = MarkFrameSection(FrameSection.PhysicsGeyser, t);
             _thermalThermodynamicsEngine.StepSimulationTick(_currentSimMicroTick);
+            t = MarkFrameSection(FrameSection.PhysicsThermal, t);
             _universalPhysicsEngine.StepTick((float)delta);
+            t = MarkFrameSection(FrameSection.PhysicsUniversal, t);
             _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
+            t = MarkFrameSection(FrameSection.PhysicsSeismic, t);
 
             // ProceduralKinematics: Spine balance & Leg IK evaluation (0-byte GC alloc)
             Span<KinematicVertebra> heroSpine = stackalloc KinematicVertebra[3];
@@ -186,6 +199,7 @@ public partial class MainWorld
                 rayCount: 32,
                 out _shelterBinauralAcoustics);
 
+            t = MarkFrameSection(FrameSection.PhysicsSpineAndAcoustics, t);
             if (_fluvialDrainageGraph != null)
             {
                 FluidSlurryErosionEngine.StepCellErosionDeposition(
@@ -223,12 +237,15 @@ public partial class MainWorld
             // Continuous Hero Mana & Stamina Regeneration ODE
             _heroManaCurrent = Math.Min(_heroManaMax, _heroManaCurrent + 6.0f * (float)delta);
             _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
+            ApplyEatenHeroFood();
+            ApplyTakenTradeOffers();
 
             if (_orographicWeatherEngine != null)
             {
                 _orographicWeatherEngine.StepSimulation();
             }
 
+            t = MarkFrameSection(FrameSection.PhysicsDrainageAndBiology, t);
             if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
             {
                 var mv = _cameraController?.GetHeroInputIntent().MoveDirection ?? System.Numerics.Vector2.Zero;
@@ -256,20 +273,17 @@ public partial class MainWorld
                 _currentCavernBiomeBlend = _cavernBiomeTensor.SampleBiomeBlend(heroX, heroY, heroZ);
             }
 
-            if (_colonistLogistics != null)
-            {
-                _colonistLogistics.StepMicroTick(_currentSimMicroTick);
-            }
-
+            // The main thread owns the SimBot harnesses and counts their tick (the worker tick can repeat or jump here).
+            _simBotTick++;
             if (_simBotHarness != null && _voxelWorld != null)
             {
-                _simBotHarness.StepMicroTick(_currentSimMicroTick, _voxelWorld);
+                _simBotHarness.StepMicroTick(_simBotTick, _voxelWorld);
             }
             if (_simBotSquadHarnesses.Count > 0 && _voxelWorld != null)
             {
                 for (int sb = 0; sb < _simBotSquadHarnesses.Count; sb++)
                 {
-                    _simBotSquadHarnesses[sb].StepMicroTick(_currentSimMicroTick, _voxelWorld);
+                    _simBotSquadHarnesses[sb].StepMicroTick(_simBotTick, _voxelWorld);
                 }
             }
 
@@ -277,11 +291,13 @@ public partial class MainWorld
             {
                 _microBrickPool.StepFluidMicroSeepage(_voxelWorld, _currentSimMicroTick);
             }
+            MarkFrameSection(FrameSection.PhysicsCreaturesAndBots, t);
         }
     }
 
     private void TeleportHero(Vector3 targetPos)
     {
+        BeginTeleportStreamingWatch(targetPos);
         lock (_heroInputLock)
         {
             _heroKinematicBody.Position = new System.Numerics.Vector3(targetPos.X, targetPos.Y, targetPos.Z);
@@ -293,26 +309,22 @@ public partial class MainWorld
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
         }
 
-        // Synchronous Teleport Prewarm & Meshing (Law IV & Law XII):
-        // Ensure destination chunks and cavern walls are generated, discovered, and meshed immediately
-        // so the player lands in fully-rendered 3D space with zero black voids or missing walls.
-        // The streamer, the fog of war and the mesher scratch buffers belong to the simulation worker.
-        // While the worker runs, the worker does the prewarm and this thread waits for it (no shared-mesher race).
+        // Teleport prewarm (Law IV): load only the collision chunks around the destination, so that the Hero can stand.
+        // The chunk streamer loads and meshes the rest. The streamer, the fog of war and the mesher belong to the simulation
+        // worker: while the worker runs, the worker does the prewarm. This thread waits at most a slider limit; after that,
+        // _PhysicsProcess holds the Hero in place until the prewarm is done.
         bool workerRuns = _simTask != null && !_simTask.IsCompleted;
         if (workerRuns && System.Environment.CurrentManagedThreadId != _simWorkerThreadId)
         {
             _teleportPrewarmTarget = targetPos;
-            _teleportPrewarmDone.Reset();
-            _teleportPrewarmRequested = true;
-            if (!_teleportPrewarmDone.Wait(TeleportPrewarmWaitMs))
-            {
-                GD.PushWarning("[MainWorld] Teleport prewarm: the simulation worker did not answer in time. Chunk streaming loads the destination.");
-            }
+            _teleportPrewarm.Request();
+            _teleportPrewarm.Wait(_streamingSettings.TeleportPrewarmMaxFrameWaitMs);
             return;
         }
 
+        PrewarmTeleportDestination(targetPos);
         var teleportDirtyMeshes = new List<ChunkMeshData>();
-        PrewarmTeleportDestination(targetPos, teleportDirtyMeshes);
+        _voxelWorld.RemeshDirty(_mesher, teleportDirtyMeshes, _fogOfWar);
         for (int i = 0; i < teleportDirtyMeshes.Count; i++)
         {
             if (workerRuns) _completedChunkMeshes.Enqueue(teleportDirtyMeshes[i]);
@@ -320,37 +332,38 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Runs a teleport prewarm request from the main thread on the simulation worker.</summary>
-    private void ServiceTeleportPrewarmOnWorker()
+    /// <summary>
+    /// Runs a teleport prewarm request from the main thread on the simulation worker. The worker remeshes in the same tick.
+    /// If a newer teleport came in during the prewarm, the Hero stays held: the worker serves the newer request next tick.
+    /// </summary>
+    private void ServiceTeleportPrewarmOnWorker(long request)
     {
-        _teleportPrewarmRequested = false;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            var meshes = new List<ChunkMeshData>();
-            PrewarmTeleportDestination(_teleportPrewarmTarget, meshes);
-            for (int i = 0; i < meshes.Count; i++)
-            {
-                _completedChunkMeshes.Enqueue(meshes[i]);
-            }
+            PrewarmTeleportDestination(_teleportPrewarmTarget);
+            _teleportPrewarmWorkerMs = (int)((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000 / System.Diagnostics.Stopwatch.Frequency);
         }
         finally
         {
-            _teleportPrewarmDone.Set();
+            _teleportPrewarm.Complete(request);
         }
+        RequestRemesh(RemeshWriter.ChunkStreaming);
     }
 
-    /// <summary>Generates, discovers and meshes the chunks around a teleport destination. One thread at a time.</summary>
-    private void PrewarmTeleportDestination(Vector3 targetPos, List<ChunkMeshData> teleportDirtyMeshes)
+    /// <summary>Generates and discovers the collision chunks around a teleport destination (slider radius). One thread at a time.</summary>
+    private void PrewarmTeleportDestination(Vector3 targetPos)
     {
         int centerChunkX = (int)MathF.Floor(targetPos.X / 16.0f);
         int centerChunkY = (int)MathF.Floor(targetPos.Y / 16.0f);
         int centerChunkZ = (int)MathF.Floor(targetPos.Z / 16.0f);
+        int r = _streamingSettings.TeleportPrewarmRadiusChunks;
 
-        for (int dx = -2; dx <= 2; dx++)
+        for (int dx = -r; dx <= r; dx++)
         {
-            for (int dz = -2; dz <= 2; dz++)
+            for (int dz = -r; dz <= r; dz++)
             {
-                for (int dy = -2; dy <= 2; dy++)
+                for (int dy = -r; dy <= r; dy++)
                 {
                     var coord = new ChunkCoord(centerChunkX + dx, centerChunkY + dy, centerChunkZ + dz);
                     if (!_streamer.IsChunkLoaded(coord))
@@ -372,7 +385,5 @@ public partial class MainWorld
 
         _fogOfWar.SetHeroSight((int)MathF.Floor(targetPos.X), (int)MathF.Floor(targetPos.Y) + 1, (int)MathF.Floor(targetPos.Z), radius: 36);
         _fogOfWar.UpdateLineOfSight();
-
-        _voxelWorld.RemeshDirty(_mesher, teleportDirtyMeshes, _fogOfWar);
     }
 }

@@ -17,6 +17,7 @@ public static class SimItemArchetypeRegistry
     private static readonly SimItemArchetypeDefinition[] Table = new SimItemArchetypeDefinition[MaxArchetypeCount];
     private static readonly Dictionary<string, SimItemArchetypeId> NameLookup = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<SimItemArchetypeDefinition> AllRegisteredList = new();
+    private static readonly string[] CanonicalKeys = new string[MaxArchetypeCount];
 
     static SimItemArchetypeRegistry()
     {
@@ -42,6 +43,13 @@ public static class SimItemArchetypeRegistry
         return false;
     }
 
+    /// <summary>Returns the canonical key of an item (for example "iron_pickaxe"), or an empty string for an id that is not registered.</summary>
+    public static string GetCanonicalKey(SimItemArchetypeId id)
+    {
+        ushort idx = (ushort)id;
+        return idx < MaxArchetypeCount ? CanonicalKeys[idx] ?? string.Empty : string.Empty;
+    }
+
     private static void Register(
         SimItemArchetypeId id,
         string canonicalKey,
@@ -56,6 +64,7 @@ public static class SimItemArchetypeRegistry
         var def = new SimItemArchetypeDefinition(id, material, massKg, sharpness, contactAreaMm2, yieldKpa, classification, capabilities);
         ushort idx = (ushort)id;
         Table[idx] = def;
+        CanonicalKeys[idx] = canonicalKey;
         NameLookup[canonicalKey] = id;
         NameLookup[id.ToString()] = id;
         AllRegisteredList.Add(def);

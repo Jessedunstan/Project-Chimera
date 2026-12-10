@@ -1,0 +1,24 @@
+[MainWorld] Cavern ecology: Red Lizard home <498, 58, -340>, den DEN_SURFACE_ALPHA at <490, 57, -348>.
+[MainWorld] Cavern ecology: White Lizard home <496, 55, -348>, den DEN_SURFACE_ALPHA at <490, 57, -348>.
+[MainWorld] Cavern ecology: Cyan Lizard home <492, 55, -342>, den DEN_SURFACE_ALPHA at <490, 57, -348>.
+[MainWorld] Cavern ecology proof: 240 frames drawn, 3661 chunks loaded, 560 in the queue. White Lizard at (496.0, 55.0, -348.0) on SoilSilt, tint (0.74, 0.72, 0.70), stealth 2%, SEEN
+[MainWorld] Cavern ecology proof shot 1_white_lizard_home_concealed.png: White Lizard at (496.0, 55.0, -348.0) on SoilSilt, tint (0.50, 0.44, 0.37), stealth 66%, HIDDEN
+[MainWorld] Cavern ecology proof screenshot /Users/shaun/projects/jesse-w-ecology/TESTS/proofs/53_cavern_ecology/1_white_lizard_home_concealed.png: Ok
+[MainWorld] Cavern ecology: Hazard phase Clear -> PrecycleTremor (dangerous for creatures: True, tremor 0.00, flood 0.0 m)
+[MainWorld] Cavern ecology: Red Lizard den trip Roaming -> ToDen at (495.6, 53.9, -344.6), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology: White Lizard den trip Roaming -> ToDen at (496.0, 55.0, -348.0), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology: Cyan Lizard den trip Roaming -> ToDen at (492.0, 54.7, -342.0), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology proof (hazard dangerous): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 7.4 m to den | White: ToDen (ShelterSeeking), 6.7 m to den | Cyan: ToDen (ShelterSeeking), 6.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 7.4 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 6.7 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.2 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 6.3 m to den | White: ToDen (ShelterSeeking), 6.8 m to den | Cyan: ToDen (ShelterSeeking), 3.9 m to den | Red alive True

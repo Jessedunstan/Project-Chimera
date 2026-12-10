@@ -244,6 +244,36 @@ public sealed class DualContourMesher : IVoxelMesher
         cat == MaterialCategory.IgneousExtrusiveRock ||
         cat == MaterialCategory.IgneousIntrusiveRock;
 
+    // Search order of FindNearestNaturalSolid: the cell's own layer, then the floor below, then the layers above;
+    // in each layer the cell corners (0, +1) before the outer ring (-1, +2).
+    private static readonly int[] NearestDy = { 0, -1, 1, 2 };
+    private static readonly int[] NearestDxz = { 0, 1, -1, 2 };
+
+    /// <summary>
+    /// Finds a solid natural voxel around cell (x, y, z) in the 4 x 4 x 4 block from -1 to +2 on each axis. The nearest
+    /// layer wins and the floor below comes before the layers above, so an overhang or a trunk 2 voxels above does
+    /// not give the ground vertex its material. Returns <see cref="Voxel.Air"/> if the block has no solid natural voxel.
+    /// </summary>
+    public static Voxel FindNearestNaturalSolid(IVoxelVolume volume, int x, int y, int z)
+    {
+        for (int iy = 0; iy < NearestDy.Length; iy++)
+        {
+            for (int iz = 0; iz < NearestDxz.Length; iz++)
+            {
+                for (int ix = 0; ix < NearestDxz.Length; ix++)
+                {
+                    Voxel candidate = volume.GetVoxel(x + NearestDxz[ix], y + NearestDy[iy], z + NearestDxz[iz]);
+                    if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+
+        return Voxel.Air;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsNaturalRockVoxel(in Voxel v)
     {
@@ -536,6 +566,13 @@ public sealed class DualContourMesher : IVoxelMesher
                             }
                         }
 
+                        if (sampleVoxel.IsAir || sampleVoxel.IsFluid || IsArchitecturalVoxel(in sampleVoxel))
+                        {
+                            // The continuous surface can cross a cell that holds no solid voxel. Without a material,
+                            // the vertex kept default(Voxel) at 0 K, and the cryogenic tint drew blue dots on cliffs.
+                            sampleVoxel = FindNearestNaturalSolid(queryVolume, x, y, z);
+                        }
+
                         bool isArch = false; // Smooth pass exclusively meshes organic terrain and natural rock cliffs
                         // edgeIntersections are already in exact cell-local [0..1] coordinates so boundary cell x=16
                         // executes bit-for-bit identical floating-point math to neighbor chunk cell x=0 (0.0m seam error!)
@@ -703,6 +740,7 @@ public sealed class DualContourMesher : IVoxelMesher
                 : (IsRockCategory(matCat) ? 1.0f : 0.0f);
             float moisture = v.Moisture01;
             float frost = 0.0f;
+            float vertexOpenSky = useContinuousSdf ? 0.0f : 1.0f; // no stratigraphy: no surface height, old default (open)
             if (useContinuousSdf)
             {
                 float worldVertY = chunkWorldY + v.Position.Y;
@@ -716,6 +754,20 @@ public sealed class DualContourMesher : IVoxelMesher
                 int colZ = Math.Clamp((int)v.Position.Z, 0, sizeZ + 1);
                 float surfY = _columnSurfaceY[colX + (CornerStride * colZ)];
                 float openSky = SmoothStep(surfY - 4.5f, surfY - 2.5f, worldVertY);
+                // Ore: the lowest surface of the 3 x 3 columns around the vertex. A cliff face is below its own column top
+                // but level with the foot of the next column, so cliff ore is open sky; ore in a cave is below them all.
+                if (coreRockOreW >= 2.0f)
+                {
+                    float minSurfY = surfY;
+                    for (int nz = Math.Max(0, colZ - 1); nz <= Math.Min(CornerStride - 1, colZ + 1); nz++)
+                    {
+                        for (int nx = Math.Max(0, colX - 1); nx <= Math.Min(CornerStride - 1, colX + 1); nx++)
+                        {
+                            minSurfY = MathF.Min(minSurfY, _columnSurfaceY[nx + (CornerStride * nz)]);
+                        }
+                    }
+                    vertexOpenSky = SmoothStep(minSurfY - 4.5f, minSurfY - 2.5f, worldVertY);
+                }
                 if (openSky > 0.0f)
                 {
                     float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(
@@ -723,6 +775,11 @@ public sealed class DualContourMesher : IVoxelMesher
                     frost = AlpineSurfaceClimate.FrostIndex01(tempK, in _climate) * openSky * (1.0f - shoreWet);
                 }
             }
+
+            // Ore and gem: the closed-sky part goes into the free half band above 2.0 (2.0 under open sky, 2.5 in a
+            // cave; 0.5 keeps the band below 3). A border vertex mixed with rock reads as open sky, the old default.
+            // The shader weathers only exposed surface ore; cave ore keeps its crystal flecks.
+            if (coreRockOreW >= 2.0f) coreRockOreW += 0.5f * (1.0f - vertexOpenSky);
 
             // UV2.X: moisture [0..1], or the frost index as a negative value [-1..0) on frosted ground.
             Vector2 uv2 = new(frost > 0.0f ? -frost : moisture, coreRockOreW);

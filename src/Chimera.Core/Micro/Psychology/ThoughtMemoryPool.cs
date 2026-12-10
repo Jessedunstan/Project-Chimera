@@ -30,7 +30,15 @@ public enum ThoughtMemoryDefId : ushort
     ObservedCorpse = 19,
     IdeologicalConcurrence = 20,
     IdeologicalDiscord = 21,
-    SocialFight = 22
+    SocialFight = 22,
+    DivineBlessing = 23, // a Serenity blessing of the pawn's faith (FaithPowerEngine)
+    DefendedByHero = 24, // the pawn saw the Hero defeat a hostile creature (PledgedCompanionRoster)
+    SleptOnGround = 25,  // habitation thoughts (PledgedCompanionRoster); metadata in ThoughtDefRegistry
+    SleptInBarracks = 26,
+    DecentBedroom = 27,
+    AteWithoutTable = 28,
+    HeroFellGrief = 29,      // a companion saw the Hero fall (PledgedCompanionRoster); grief, no blame
+    HeroReturnedRelief = 30  // a companion saw the Hero come back
 }
 
 /// <summary>
@@ -172,6 +180,17 @@ public sealed class ThoughtMemoryPool
         return true;
     }
 
+    /// <summary>The mood offset of the active memories of one kind at the given tick. Zero allocations.</summary>
+    public float GetMoodOffsetOf(ThoughtMemoryDefId defId, long currentTick)
+    {
+        float total = 0.0f;
+        for (int i = 0; i < MaxMemories; i++)
+        {
+            if (_records[i].IsActive && _records[i].DefId == defId) total += _records[i].GetCurrentMoodOffset(currentTick);
+        }
+        return total;
+    }
+
     /// <summary>
     /// Computes the aggregate mood offset of all active memories at the given tick.
     /// </summary>
@@ -186,6 +205,47 @@ public sealed class ThoughtMemoryPool
             }
         }
         return total;
+    }
+
+    /// <summary>
+    /// Finds the active memory with the largest mood effect (plus or minus) at the given tick. Zero allocations.
+    /// </summary>
+    public bool TryGetStrongestMemory(long currentTick, out ThoughtMemoryDefId defId, out float moodOffset)
+    {
+        defId = ThoughtMemoryDefId.None;
+        moodOffset = 0.0f;
+        for (int i = 0; i < MaxMemories; i++)
+        {
+            if (!_records[i].IsActive) continue;
+            float offset = _records[i].GetCurrentMoodOffset(currentTick);
+            if (MathF.Abs(offset) > MathF.Abs(moodOffset))
+            {
+                moodOffset = offset;
+                defId = _records[i].DefId;
+            }
+        }
+        return defId != ThoughtMemoryDefId.None;
+    }
+
+    /// <summary>
+    /// Finds the active memory about the target with the largest opinion effect (plus or minus) at the given tick.
+    /// Zero allocations.
+    /// </summary>
+    public bool TryGetStrongestOpinionMemory(ulong targetEntityId, long currentTick, out ThoughtMemoryDefId defId, out float opinionOffset)
+    {
+        defId = ThoughtMemoryDefId.None;
+        opinionOffset = 0.0f;
+        for (int i = 0; i < MaxMemories; i++)
+        {
+            if (!_records[i].IsActive || _records[i].TargetEntityId != targetEntityId) continue;
+            float offset = _records[i].GetCurrentOpinionOffset(currentTick);
+            if (MathF.Abs(offset) > MathF.Abs(opinionOffset))
+            {
+                opinionOffset = offset;
+                defId = _records[i].DefId;
+            }
+        }
+        return defId != ThoughtMemoryDefId.None;
     }
 
     /// <summary>

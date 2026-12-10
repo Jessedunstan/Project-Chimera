@@ -1,0 +1,158 @@
+# Voice-to-Sim synonym table.
+#
+# The resolver already knows every name in the game registries:
+#   - items (SimItemArchetypeRegistry: enum name and canonical key),
+#   - materials (MaterialRegistry: enum name and display name),
+#   - body parts (PawnBodyPartIndex: "LeftEar" is "ear" with side "left"),
+#   - blueprints (BlueprintCatalog: id and display name).
+# A new registry entry works with no change to this file.
+# Use this file to add the words that players say but the registries do not use.
+#
+# Line format:   kind | key | word or phrase, word or phrase, ...
+# Lines that start with # are comments. Matching ignores case.
+#
+# Kinds:
+#   item      key = SimItemArchetypeId name        (extra names for an item)
+#   material  key = MaterialId name                (extra names for a material)
+#   bodypart  key = PawnBodyPartIndex name         (extra names for a body part; "ear" already finds both ears)
+#   blueprint key = BlueprintCatalog id            (extra names for a blueprint)
+#   place     key = /teleport destination key      (a named place; the key must be a /teleport destination)
+#   actor     key = Hero, Colonist, Elf, ForgottenBeast, Troglodyte
+#   word      key = the word that the registries use; the phrases become that word (for example stone -> rock)
+#   verb      key = Go, Equip, Give, Dig, Build, Tell, Status
+#   state     key = Severed, Broken, Bleeding, Burned
+#   side      key = Left, Right
+#   number    key = the value
+#   name      key = empty; given names for colonists (the seed chooses one)
+#   stop      key = empty; the words carry no meaning for the resolver
+
+# --- Words with no meaning for the resolver ---
+stop | | the, a, an, my, me, i, to, some, please, of, at, with, into, for, from, on, this, that, it, up, now, our, your, in, and, over, there, here, is, are, am, be, you, can, could, would, will, go, let, us, all, any, every, its, them, they, their, what, which, how, much, many, do, does, did, just, quickly, again, too, very, bit
+
+# --- Verb classes (a phrase can have more than one word) ---
+verb | Status | how hurt, how is, how are, show, check, look at, hurt, wound, wounds, injury, injuries, injured, health, healthy, status, condition, how bad, am i ok, am i okay, report
+verb | Tell | tell, ask, order, command, instruct, what are the, what is the
+verb | Go | go, goto, walk, travel, teleport, tp, take me, bring me, run, move, fly, visit, return
+verb | Equip | equip, hold, wield, grab, use, draw, ready, switch, select, pick up, take out
+verb | Give | give, spawn, add, stock, deposit, supply, fetch, provide, put
+verb | Dig | dig, mine, excavate, tunnel, quarry, chip, carve
+verb | Build | build, construct, place, make, erect, raise, plan, blueprint, design
+# "follow me" / "join me" with a companion name also ask for the oath (PledgedCompanionRoster.AsksToFollow).
+verb | Pledge | pledge, swear an oath, swear to me, swear fealty, your oath
+
+# --- Word normalisation: a phrase becomes the registry word ---
+word | rock | stone, stones, boulder, pebble
+word | gem | jewel, jewels, gemstone
+word | wood | timber, lumber, plank, planks
+word | soil | dirt, earth, mud
+word | pickaxe | pickax
+word | meat | flesh
+word | ale | booze
+
+# --- Extra item names ---
+item | IronPickaxe | pick, pickaxe, mattock, digging pick, miner pick
+item | SteelBattleaxe | axe, battle axe, war axe, hatchet
+item | ExcavationSpade | spade, shovel
+item | SurgicalScalpel | scalpel, knife, lancet
+item | SmithingHammer | hammer, smith hammer
+item | CarvingDagger | dagger, dirk
+item | GladiusSword | sword, blade, gladius
+item | HuntingCrossbow | crossbow, bow
+item | RoundShield | shield, buckler
+item | DwarvenWarhammer | warhammer, war hammer, maul, mace
+item | QuiverOfBolts | quiver, bolts, ammo, ammunition
+item | SporeFilterGasMask | hat, cap, helmet, headgear, mask, gas mask, respirator
+item | ExpeditionRucksack | bag, pack, rucksack, backpack
+item | MinersSafetyTorch | torch, light
+item | SoulSoilLantern | lantern, lamp
+item | DiagnosticBioScanner | scanner, bio scanner
+item | IronBandedWaterBucket | bucket, water bucket, pail
+item | VolcanicMagmaCrucible | crucible, magma crucible, lava bucket
+item | HealrootHerbalPoultice | bandage, poultice, medicine
+item | HeartyDwarvenAle | ale, beer mug
+item | HardtackDwarfBread | bread, food, ration
+item | RawFleshMorsel | raw meat, meat
+item | PlumpHelmetMushroom | mushroom, shroom, plump helmet
+item | SeveredHumanoidEar | severed ear, cut ear
+item | ExtractedCanineTooth | tooth, fang
+
+# --- Extra material names ---
+material | RockGranite | granite
+material | MetalIron | iron
+material | LiquidWater | water
+material | LiquidMagma | magma, lava
+material | MetalAdamantine | adamantine, adamant
+material | SoilSilt | silt
+
+# --- Extra body part names ---
+bodypart | Torso | chest, body, belly
+bodypart | Ribcage | ribs, rib
+bodypart | Stomach | gut, guts, tummy
+bodypart | Head | face
+bodypart | Skull | cranium
+bodypart | Jaw | chin, mouth
+
+# --- Extra blueprint names ---
+blueprint | dwarven_vaulted_dining_hall | dining hall, mess hall, great hall, hall
+blueprint | subterranean_silt_farm | farm, silt farm, field
+blueprint | glass_hydroponics_dome | dome, greenhouse, biosphere
+blueprint | siphon_aqueduct | aqueduct, siphon
+blueprint | geothermal_caldera_forge | caldera forge, magma forge
+blueprint | dwarven_barbican_gate | gate, barbican, gatehouse
+blueprint | dwarven_bunker_shelter | bunker, survival bunker
+
+# --- Named places (the key is a /teleport destination) ---
+place | shelter | shelter, home, base, house, camp
+place | forge | forge, anvil, smithy
+place | brewery | brewery, still, alembic, distillery
+place | crate | storage crate, storage, crate
+place | trade_depot | trade depot, depot, market
+place | dam | dam, sluice
+place | magma | magma chamber, caldera, volcano
+place | river | river, gorge, canyon
+place | minecart | minecart, rail, track
+place | gear | gear, gears, axle
+place | steam | steam vent, turbine
+place | sky | sky, sky island, leviathan
+place | spire | spire, tower, necromancer tower
+place | barn | barn
+place | troglodytes | troglodyte cave, cavern
+place | sunken_sea | sunken sea, lake
+place | crossbow | crossbow range, range
+place | hoist | hoist, winch
+place | flora | farm, crops, plump helmet farm
+place | colony | colony, stockpile, fort, fortress
+
+# --- Actors that the game already names ---
+actor | Hero | hero, myself, self
+actor | Colonist | colonist, colonists, dwarf, dwarves, pawn, pawns, settler, crew, builder, builders
+actor | Elf | elf, elves, elven, grove
+actor | ForgottenBeast | forgotten beast, beast, monster
+actor | Troglodyte | troglodyte, troglodytes, trog
+
+# --- Body part states and sides ---
+state | Severed | severed, cut off, chopped, missing, lost, amputated, sliced off
+state | Broken | broken, fractured, cracked, shattered
+state | Bleeding | bleeding, bloody
+state | Burned | burned, burnt, scorched
+side | Left | left, port
+side | Right | right, starboard
+
+# --- Colonist given names ---
+name | | Urist, Bomrek, Kadol, Litast, Domas, Zuglar, Ingiz, Morul, Fikod, Sodel, Tobul, Atir
+
+# --- Number words ---
+number | 1 | one, single
+number | 2 | two, pair, couple
+number | 3 | three
+number | 4 | four
+number | 5 | five
+number | 6 | six
+number | 7 | seven
+number | 8 | eight
+number | 9 | nine
+number | 10 | ten
+number | 12 | twelve, dozen
+number | 20 | twenty, score
+number | 50 | fifty
+number | 100 | hundred

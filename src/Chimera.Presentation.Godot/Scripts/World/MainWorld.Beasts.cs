@@ -169,7 +169,7 @@ public partial class MainWorld
 
     private float GetHeroWorkSpeedMultiplier()
     {
-        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float capMult = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
         float brewMult = DfBrewingEngine.CalculateDwarvenWorkModifier(_heroPharmacokinetics.BloodAlcoholConcentration, _heroSecondsSinceLastDrink);
         return Math.Clamp(capMult * brewMult, 0.25f, 2.5f);
@@ -183,8 +183,7 @@ public partial class MainWorld
             DfNecromancyCoreEngine.StepThrallMicroTick(ref thrall, _voxelWorld, in heroPos, microTick, out bool strike);
             if (strike)
             {
-                DfNecromancyCoreEngine.ExecuteThrallStrikeOnHealth(in thrall, ref _heroHealth);
-                _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) struck Hero! Health: {_heroHealth.GetOverallHealthFraction():P0}";
+                ResolveThrallStrikeOnHero(in thrall, ((ulong)thrall.ThrallId << 32) ^ microTick);
             }
         }
     }

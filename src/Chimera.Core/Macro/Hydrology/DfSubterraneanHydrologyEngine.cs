@@ -17,6 +17,13 @@ public sealed class DfSubterraneanHydrologyEngine
     private readonly DfHydrologyCell[] _cells;
     private readonly DfHydrologyCell[] _scratch;
 
+    // Lateral flow pass buffers: the depths at the start of the pass and the steep edge counts of each cell.
+    private readonly byte[] _lateralDepth;
+    private readonly byte[] _lateralLower;
+    private readonly byte[] _lateralHigher;
+    private const int MaxWaterDepth = 7; // a full cell
+    private float _lateralPassCredit; // flow rate slider: lateral flow passes not run yet
+
     // Statistics / Monitoring
     public int TotalObsidianFormations { get; private set; }
     public int TotalSteamExplosions { get; private set; }
@@ -42,6 +49,9 @@ public sealed class DfSubterraneanHydrologyEngine
         int total = sizeX * sizeY * sizeZ;
         _cells = new DfHydrologyCell[total];
         _scratch = new DfHydrologyCell[total];
+        _lateralDepth = new byte[total];
+        _lateralLower = new byte[total];
+        _lateralHigher = new byte[total];
     }
 
     public int GetIndex(int x, int y, int z) => (y * SizeZ + z) * SizeX + x;
@@ -389,8 +399,40 @@ public sealed class DfSubterraneanHydrologyEngine
         return false;
     }
 
+    /// <summary>Most lateral flow passes in one step. A flow rate above 1 runs more passes, up to this bound.</summary>
+    public const int MaxLateralFlowPasses = 3;
+
+    /// <summary>
+    /// Lateral flow. Each pass computes all transfers from the depths at the start of the pass, so the result does not
+    /// depend on the loop order: a mirrored layout gives the mirrored result. A source with n lower neighbours gives each
+    /// one d / (2n) (at least 1) of the depth difference d. A source never gives more than it has, and a target never
+    /// gets above 7. The pass is kept only if it lowers the sum of the squared depths. If it does not, a careful pass runs
+    /// instead: each transfer is strictly less than 2d / (s + t), where s and t are the counts of steep edges (difference
+    /// 2 or more) at the two cells, and that bound always lowers the sum. So each pass that moves water lowers the sum,
+    /// and the water always comes to rest. The flow rate slider sets the passes for each step: the rate adds to a
+    /// pass credit, and each whole credit runs one pass (at most <see cref="MaxLateralFlowPasses"/> in a step). So 0.1x
+    /// runs one pass in 10 steps, 1x one pass in each step, and 2.1x two passes in each step and a third in 10 steps.
+    /// </summary>
     private void StepLateralEqualization()
     {
+        _lateralPassCredit += Math.Clamp(FlowRateMultiplier, 0.1f, MaxLateralFlowPasses);
+        int passes = Math.Min((int)_lateralPassCredit, MaxLateralFlowPasses);
+        _lateralPassCredit -= passes;
+        for (int pass = 0; pass < passes; pass++)
+        {
+            if (!StepLateralFlowPass()) return; // at rest
+        }
+    }
+
+    /// <summary>One lateral flow pass. Returns false when no water moved.</summary>
+    private bool StepLateralFlowPass()
+    {
+        // 1. The depths at the start of the pass, and the steep edges of each cell.
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            _lateralDepth[i] = _cells[i].IsSolid ? (byte)0 : _cells[i].WaterDepth;
+        }
+        bool anySteep = false;
         for (int y = 0; y < SizeY; y++)
         {
             for (int z = 0; z < SizeZ; z++)
@@ -398,37 +440,105 @@ public sealed class DfSubterraneanHydrologyEngine
                 for (int x = 0; x < SizeX; x++)
                 {
                     int idx = GetIndex(x, y, z);
-                    ref var cell = ref _cells[idx];
-                    ref var scratchCell = ref _scratch[idx];
-                    if (cell.IsSolid || cell.WaterDepth <= 1) continue;
-
-                    // Lateral flow to adjacent cells using double-buffered scratch values
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x + 1, y, z);
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x - 1, y, z);
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x, y, z + 1);
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x, y, z - 1);
+                    int lower = 0, higher = 0;
+                    if (!_cells[idx].IsSolid)
+                    {
+                        CountSteepEdge(idx, x + 1, y, z, ref lower, ref higher);
+                        CountSteepEdge(idx, x - 1, y, z, ref lower, ref higher);
+                        CountSteepEdge(idx, x, y, z + 1, ref lower, ref higher);
+                        CountSteepEdge(idx, x, y, z - 1, ref lower, ref higher);
+                    }
+                    _lateralLower[idx] = (byte)lower;
+                    _lateralHigher[idx] = (byte)higher;
+                    anySteep |= lower > 0;
                 }
             }
         }
+        if (!anySteep) return false;
+
+        // 2. The transfers, each from the start depths only. If the full pass does not lower the energy, undo it and
+        //    run the careful pass.
+        long energyBefore = LateralEnergy(useStartDepths: true);
+        if (ApplyLateralTransfers(careful: false) && LateralEnergy(useStartDepths: false) < energyBefore) return true;
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            if (!_cells[i].IsSolid) _cells[i].WaterDepth = _lateralDepth[i];
+        }
+        return ApplyLateralTransfers(careful: true);
     }
 
-    private void TryLateralEqualizeWater(ref DfHydrologyCell source, byte sourceSnapshotDepth, int targetX, int targetY, int targetZ)
+    private long LateralEnergy(bool useStartDepths)
     {
-        if (!InBounds(targetX, targetY, targetZ)) return;
-        int targetIdx = GetIndex(targetX, targetY, targetZ);
-        ref var target = ref _cells[targetIdx];
-        ref var targetSnapshot = ref _scratch[targetIdx];
-
-        if (target.IsSolid || targetSnapshot.WaterDepth >= sourceSnapshotDepth || source.WaterDepth <= 1) return;
-
-        int delta = sourceSnapshotDepth - targetSnapshot.WaterDepth;
-        if (delta >= 2)
+        long energy = 0;
+        for (int i = 0; i < _cells.Length; i++)
         {
-            float rate = Math.Clamp(FlowRateMultiplier, 0.1f, 2.0f);
-            byte transfer = (byte)Math.Clamp((int)MathF.Round((delta / 2.0f) * rate), 1, source.WaterDepth - 1);
-            source.WaterDepth -= transfer;
-            target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
+            if (_cells[i].IsSolid) continue;
+            int d = useStartDepths ? _lateralDepth[i] : _cells[i].WaterDepth;
+            energy += d * d;
         }
+        return energy;
+    }
+
+    private bool ApplyLateralTransfers(bool careful)
+    {
+        bool moved = false;
+        for (int y = 0; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    if (_lateralLower[idx] == 0) continue;
+                    moved |= TryLateralTransfer(idx, x + 1, y, z, careful);
+                    moved |= TryLateralTransfer(idx, x - 1, y, z, careful);
+                    moved |= TryLateralTransfer(idx, x, y, z + 1, careful);
+                    moved |= TryLateralTransfer(idx, x, y, z - 1, careful);
+                }
+            }
+        }
+        return moved;
+    }
+
+    private void CountSteepEdge(int idx, int nx, int ny, int nz, ref int lower, ref int higher)
+    {
+        if (!InBounds(nx, ny, nz)) return;
+        int n = GetIndex(nx, ny, nz);
+        if (_cells[n].IsSolid) return;
+        int delta = _lateralDepth[idx] - _lateralDepth[n];
+        if (delta >= 2) lower++;
+        else if (delta <= -2) higher++;
+    }
+
+    private bool TryLateralTransfer(int source, int tx, int ty, int tz, bool careful)
+    {
+        if (!InBounds(tx, ty, tz)) return false;
+        int target = GetIndex(tx, ty, tz);
+        if (_cells[target].IsSolid) return false;
+        int depthSource = _lateralDepth[source];
+        int depthTarget = _lateralDepth[target];
+        int delta = depthSource - depthTarget;
+        if (delta < 2) return false;
+
+        int transfer;
+        if (careful)
+        {
+            int steepAtSource = _lateralLower[source] + _lateralHigher[source];
+            int steepAtTarget = _lateralLower[target] + _lateralHigher[target];
+            int energyBound = ((2 * delta) + steepAtSource + steepAtTarget - 1) / (steepAtSource + steepAtTarget) - 1; // ceil(2d / (s + t)) - 1
+            transfer = Math.Min(delta / 2, energyBound);
+        }
+        else
+        {
+            transfer = Math.Max(1, delta / (2 * _lateralLower[source]));
+        }
+        transfer = Math.Min(transfer, depthSource / _lateralLower[source]);
+        transfer = Math.Min(transfer, (MaxWaterDepth - depthTarget) / _lateralHigher[target]);
+        if (transfer <= 0) return false;
+
+        _cells[source].WaterDepth -= (byte)transfer;
+        _cells[target].WaterDepth += (byte)transfer;
+        return true;
     }
 
     private void StepHydrostaticPressure()

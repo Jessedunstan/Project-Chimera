@@ -90,7 +90,7 @@ public partial class MainWorld
         _cameraController.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.24f);
 
-        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
         var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
 
@@ -290,31 +290,29 @@ public partial class MainWorld
         _heroArm?.TriggerSwing(0.20f);
         _placementAudioPlayer?.Play();
 
-        // Check if player has Plump Helmets or Cave Wheat in backpack to brew
-        SimItemArchetypeId cropToBrew = SimItemArchetypeId.None;
-        if (_heroBackpack != null)
+        // The main thread owns the alembic: check it first, so no crop leaves the backpack for a busy retort.
+        if (_alembicStation.Stage != AlembicStage.Idle && _alembicStation.Stage != AlembicStage.ReadyToDraw)
         {
-            for (int i = 0; i < _heroBackpack.Capacity; i++)
-            {
-                if (_heroBackpack.IsSlotOccupied(i))
-                {
-                    ref readonly var slotItem = ref _heroBackpack.GetSlot(i);
-                    if (slotItem.Archetype == SimItemArchetypeId.PlumpHelmetMushroom)
-                    {
-                        cropToBrew = SimItemArchetypeId.PlumpHelmetMushroom;
-                        _heroBackpack.TryExtractItem(i, out _);
-                        break;
-                    }
-                    if (slotItem.Archetype == SimItemArchetypeId.CaveWheatSheaf)
-                    {
-                        cropToBrew = SimItemArchetypeId.CaveWheatSheaf;
-                        _heroBackpack.TryExtractItem(i, out _);
-                        break;
-                    }
-                }
-            }
+            ShowAlembicBusy();
+            return;
         }
+        // The worker owns the backpack: it takes the first Plump Helmet or Cave Wheat; ContinueAlembicRetortLoad goes on.
+        if (!_heroInventoryCommands.EnqueueTakeFirstOf(InventoryTagAlembicRetortCrop, SimItemArchetypeId.PlumpHelmetMushroom, SimItemArchetypeId.CaveWheatSheaf))
+        {
+            ShowHeroInventoryBusy();
+        }
+    }
 
+    private void ShowAlembicBusy()
+    {
+        _lastMiningFeedback = $"[ALEMBIC RETORT] Retort currently active ({_alembicStation.Stage}). Progress: {(_alembicStation.Stage == AlembicStage.Distilling ? _alembicStation.DistillationProgress : _alembicStation.FermentationProgress) * 100f:F0}%.";
+        _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Alembic Status:[/color] Stage: {_alembicStation.Stage}, Temp: {_alembicStation.TemperatureUrist:F0}°U.");
+    }
+
+    /// <summary>Main thread: the second half of <see cref="TriggerAlembicRetortInteraction"/>, when the take result arrives.</summary>
+    private void ContinueAlembicRetortLoad(in HeroInventoryResult take)
+    {
+        SimItemArchetypeId cropToBrew = take.Done ? take.Item.Archetype : SimItemArchetypeId.None;
         if (cropToBrew == SimItemArchetypeId.None)
         {
             _lastMiningFeedback = "[ALEMBIC RETORT] No brewable crop in backpack! Harvest Plump Helmets or Cave Wheat first.";
@@ -331,8 +329,10 @@ public partial class MainWorld
         }
         else
         {
-            _lastMiningFeedback = $"[ALEMBIC RETORT] Retort currently active ({_alembicStation.Stage}). Progress: {(_alembicStation.Stage == AlembicStage.Distilling ? _alembicStation.DistillationProgress : _alembicStation.FermentationProgress) * 100f:F0}%.";
-            _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Alembic Status:[/color] Stage: {_alembicStation.Stage}, Temp: {_alembicStation.TemperatureUrist:F0}°U.");
+            // Last resort (the stage is checked before the take): give the crop back. A refused return says "lost".
+            if (!_heroInventoryCommands.EnqueueInsert(InventoryTagCropReturned, take.Item))
+                _commandChat?.AddLogMessage($"[color=#ffab40]🎒 Backpack busy:[/color] {take.Item.Archetype} could not go back and is lost.");
+            ShowAlembicBusy();
         }
     }
 
@@ -364,12 +364,17 @@ public partial class MainWorld
         _heroArm?.TriggerSwing(0.20f);
         _placementAudioPlayer?.Play();
 
+        if (_alembicStation.Stage == AlembicStage.ReadyToDraw && !_heroInventoryCommands.HasRoomFor(_alembicStation.OutputDrinkUnits))
+        {
+            ShowHeroInventoryBusy(); // the cask keeps its drinks
+            return;
+        }
         if (_alembicStation.TryDrawDrink(out var drink, out int drinkUnits, out int seedUnits))
         {
             for (int i = 0; i < drinkUnits; i++)
             {
                 var drinkItem = SimItemOwnershipEngine.CreateInstance(drink, quality: SimItemQuality.Standard);
-                _heroBackpack?.TryInsertItem(ref drinkItem, out _);
+                _heroInventoryCommands.EnqueueInsert(InventoryTagAlembicDrink, in drinkItem); // the worker owns the backpack
             }
 
             _lastMiningFeedback = $"[AGING CASK] Drew {drinkUnits}x {drink} ({seedUnits} spent seeds composted)!";
@@ -388,29 +393,76 @@ public partial class MainWorld
         }
     }
 
-    private void TriggerTradeDepotInteraction()
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SimItemArchetypeId> _pendingTradeOffers = new();      // main thread -> worker: take one from the backpack
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SimItemInstanceRecord> _pendingTradeOffersTaken = new(); // worker -> main thread: the item left the backpack
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SimItemInstanceRecord> _pendingBackpackReturns = new();  // main thread -> worker: a refused offer goes back
+
+    /// <summary>
+    /// Main thread: right click on the depot (<paramref name="offeredOnPurpose"/> false) or /trade offer (true).
+    /// A taboo item is offered only on purpose. The worker takes the item from the backpack; then the trade runs here.
+    /// </summary>
+    private void TriggerTradeDepotInteraction(bool offeredOnPurpose = false)
     {
         var held = GetActiveHeldSimItemArchetype();
         if (held != SimItemArchetypeId.None)
         {
+            DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out _, out _, out bool isWood);
+            if (DfTradeAndDiplomacyEngine.ShouldWarnInsteadOfOffering(_activeMerchantEthics, isWood, offeredOnPurpose))
+            {
+                _commandChat?.AddLogMessage($"[color=#ffb74d]⚠ Taboo:[/color] This caravan holds nature sacred, and [b]{held}[/b] is wood. Offering it offends them. To offer it on purpose, type [b]/trade offer[/b].");
+                _lastMiningFeedback = $"[TRADE] {held} is taboo for this caravan. /trade offer to offer it anyway.";
+                return;
+            }
+            _pendingTradeOffers.Enqueue(held);
+        }
+        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}) | Depot: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Elven Friction: [b]{_elvenDiplomaticFriction:F1}/100[/b].");
+        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Friction: {_elvenDiplomaticFriction:F1}";
+    }
+
+    /// <summary>Simulation worker: takes each offered item from the backpack (none: the offer is refused) and puts refused offers back.</summary>
+    private void StepHeroTradeRequests()
+    {
+        while (_pendingTradeOffers.TryDequeue(out var offered))
+        {
+            if (_heroBackpack != null && _heroBackpack.TryExtractFirstOf(offered, out var taken)) _pendingTradeOffersTaken.Enqueue(taken);
+            else _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Trade:[/color] Your backpack holds no {offered}. Nothing to trade.");
+        }
+        while (_pendingBackpackReturns.TryDequeue(out var returned))
+        {
+            if (_heroBackpack == null || !_heroBackpack.TryInsertItem(ref returned, out _))
+            {
+                _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Trade:[/color] The caravan gives {returned.Archetype} back, but your backpack is full. It stays at the depot.");
+            }
+        }
+    }
+
+    /// <summary>Main thread, each frame: the trade of each item that the worker took from the backpack.</summary>
+    private void ApplyTakenTradeOffers()
+    {
+        while (_pendingTradeOffersTaken.TryDequeue(out var item))
+        {
+            var held = item.Archetype;
             var kind = DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out float baseVal, out float weightKg, out bool isWood);
             bool ok = DfTradeAndDiplomacyEngine.TryExecuteTrade(ref _activeCaravan, ref _activeTradeAgreement, _activeMerchantEthics, baseVal, weightKg, 1, isWood);
-            if (!ok && _activeCaravan.IsOffended)
+            if (ok)
+            {
+                DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)kind, 1, baseVal, weightKg);
+                _commandChat?.AddLogMessage($"[color=#81c784]⚖ Traded {held}:[/color] +{baseVal:F0}☼ ({kind}) | Agreement: {_activeTradeAgreement.DeliveredUnits}/{_activeTradeAgreement.QuotaTargetUnits}. It left your backpack.");
+                continue;
+            }
+            _pendingBackpackReturns.Enqueue(item); // the caravan does not take it
+            if (_activeCaravan.IsOffended && isWood)
             {
                 _elvenDiplomaticFriction += 45.0f;
                 DwarvenTradeDepotStation.SyncWithDiplomacy(ref _tradeDepotState, in _activeCaravan, in _activeTradeAgreement, _elvenDiplomaticFriction);
                 _commandChat?.AddLogMessage($"[color=#ff5252]⚠ TABOO VIOLATION![/color] Offered wooden item [b]{held}[/b] to Nature-Sacred caravan! Friction: [b]{_elvenDiplomaticFriction:F0}[/b].");
                 _lastMiningFeedback = $"[TRADE TABOO] Caravan offended by wooden {held}! Friction: {_elvenDiplomaticFriction:F0}";
-                return;
             }
-            if (ok)
+            else
             {
-                DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)kind, 1, baseVal, weightKg);
-                _commandChat?.AddLogMessage($"[color=#81c784]⚖ Traded {held}:[/color] +{baseVal:F0}☼ ({kind}) | Agreement: {_activeTradeAgreement.DeliveredUnits}/{_activeTradeAgreement.QuotaTargetUnits}.");
+                _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Trade:[/color] The caravan does not take {held} now (no caravan, offended, or the wagon is full). It goes back to your backpack.");
             }
         }
-        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}) | Depot: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Elven Friction: [b]{_elvenDiplomaticFriction:F1}/100[/b].");
-        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Friction: {_elvenDiplomaticFriction:F1}";
     }
 
     private void TriggerSluiceGateInteraction()
@@ -425,16 +477,16 @@ public partial class MainWorld
             _flumeEngineState.ReservoirHeadMeters,
             _flumeEngineState.DischargeCoefficient);
 
-        int damX = (int)_shelterCenterPos.X - 5;
-        int surfaceY = (int)_shelterCenterPos.Y;
-        int damZ = (int)_shelterCenterPos.Z + 4;
-        int farmX = (int)_shelterCenterPos.X - 8;
-        int farmZ = (int)_shelterCenterPos.Z + 4;
+        var waterworks = ShelterWaterworks; // one copy of the layout: VoxelShelterBuilder.ComputeWaterworksLayout
+        int damX = waterworks.DamX;
+        int surfaceY = waterworks.SurfaceY;
+        int damZ = waterworks.DamZ;
+        int farmX = waterworks.FarmX;
+        int farmZ = waterworks.FarmZ;
 
         TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, 1.0f / 60.0f);
-        TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+        RequestFlumeVoxelUpdate(damX, surfaceY, damZ, farmX, farmZ); // the worker writes the voxels
         _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
-        _needsRemesh = true;
 
         float aquiferQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
         _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Actuated:[/color] Blade [b]{(_sluiceTargetAperture > 0.5f ? "RAISED (Open)" : "LOWERED (Closed)")}[/b] (Target: {_sluiceTargetAperture * 100:F0}%).");
@@ -456,16 +508,8 @@ public partial class MainWorld
     {
         if (_voxelWorld.GetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ).IsAir)
         {
-            // Silt bed sowing via 60Hz CavernFloraSimEngine
-            bool planted = _cavernFloraEngine.PlantCrop(hit.PlaceX, hit.PlaceY, hit.PlaceZ, _voxelWorld);
-            if (!planted)
-            {
-                _voxelWorld.SetVoxel(hit.PlaceX, hit.PlaceY, hit.PlaceZ, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, 293, bioluminescence: 70));
-            }
-            _needsRemesh = true;
-            _lastMiningFeedback = $"[FARMING] Sowed Plump Helmet spores onto arable mud silt bed at ({hit.PlaceX}, {hit.PlaceY}, {hit.PlaceZ})!";
-            _commandChat?.AddLogMessage("[color=#ce93d8]🌱 Spores Sowed![/color] Planted subterranean crop in fertile mud silt.");
-            _placementAudioPlayer?.Play();
+            // Silt bed sowing via 60Hz CavernFloraSimEngine: the worker owns the engine (MainWorld.HeroFlora.cs).
+            _pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: false, hit.PlaceX, hit.PlaceY, hit.PlaceZ));
         }
     }
 
@@ -578,8 +622,8 @@ public partial class MainWorld
                 _cameraController.IsUiModalOpen = true;
                 Input.MouseMode = Input.MouseModeEnum.Visible;
             }
-            _containerStorageMenu.Open(_shelterStorageCrate, _heroBackpack);
-            _lastMiningFeedback = $"[CONTAINER] Opened {_shelterStorageCrate.Name} ({_shelterStorageCrate.ItemCount}/{_shelterStorageCrate.Capacity} Slots)";
+            _containerStorageMenu.Open(_shelterStorageCrate, _heroBackpack, _shelterCrateView!, _heroBackpackView!, _heroInventoryCommands);
+            _lastMiningFeedback = $"[CONTAINER] Opened {_shelterStorageCrate.Name} ({_shelterCrateView!.ItemCount}/{_shelterStorageCrate.Capacity} Slots)";
             _commandChat?.AddLogMessage($"[color=#66bb6a]📦 Opened {_shelterStorageCrate.Name}[/color] Click items to transfer. [E/Esc] to close.");
             _placementAudioPlayer?.Play();
         }

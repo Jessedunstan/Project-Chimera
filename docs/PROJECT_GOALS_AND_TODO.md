@@ -9,10 +9,10 @@
 
 When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner present, prioritize these **immediate short-term goals** in order:
 
-1. **Honest Telemetry & Behavioral Test Hardening:** Make `FEATURE_GAP_MANIFEST.json` require real `Chimera.Presentation.Godot` wiring + runtime tests for `LIVE` status; convert the 44 static source-scan tests in `Chimera.Tests` into runtime behavioral tests + add a 10,000-tick chaos fuzz test.
+1. **Honest Telemetry & Behavioral Test Hardening:** Make `FEATURE_GAP_MANIFEST.json` require real `Chimera.Presentation.Godot` wiring + runtime tests for `LIVE` status; convert the 44 static source-scan tests in `Chimera.Tests` into runtime behavioral tests. **DONE 2026-12-10:** the 10,000-tick chaos fuzz test exists (`TenThousandTickChaosFuzzTests`).
 2. **Commander Building Mode (`[V]` Key) Vertical Slice:** Wire `BlueprintCatalog` + `ColonyDesignationRegistry` placement in `[V]` mode, then wire `PawnJobDriver3D` + `ColonistLogisticsEngine` so pledged companions haul materials and build blueprints in `TEST SEED 3249654f4f44954`.
 3. **Voice-to-Sim Foundation (DF Synonym Resolver + LLM NPC Humanizer):** Build the pure-C# Semantic Synonym & Entity Resolver (`SimItemArchetypeRegistry`, `MaterialRegistry`, `DfBodyPartAnatomy`), wire `VoiceCommandParser` into `MainWorld.cs`, and prototype the Ollama NPC humanizer weighted by personality trait sliders.
-4. **Wire Already-Built Core Modules into Gameplay:** Connect `DfAnatomicalDamageEvaluator` (combat/severed parts) and Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` + `CavernFlora` harvest loops into Presentation.
+4. **Wire Already-Built Core Modules into Gameplay:** **DONE 2026-12-10:** `DfAnatomicalDamageEvaluator` (combat/severed parts) is wired through `AnatomicalCombatResolver` in `MainWorld.Combat.cs`. Connect Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` + `CavernFlora` harvest loops into Presentation.
 5. **Pre-Play History & Faith Power Foundations:** Scale `ProceduralHistoricalChronicleGenerator` beyond 250 years toward 2,000+ years and add a continuous Faith Power Reservoir (prayer/sacrifice scaling) to `IdeoligionDogmaAndRituals`.
 
 ---
@@ -34,7 +34,7 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 - **Current Gap:** `FEATURE_GAP_MANIFEST.json` reports `36/36 LIVE` by checking file presence only; 15 modules have unreferenced key classes in Presentation; 44 of 1,080 tests in `Chimera.Tests` are static source-scan checks.
 - **Do First:**
   1. Update the gap manifest audit so `LIVE` requires a real `Chimera.Presentation.Godot` consumer + at least one runtime behavioral test.
-  2. Convert the 44 static source-scan tests into real runtime behavioral tests + add a 10,000-tick multi-system chaos fuzz test.
+  2. Convert the 44 static source-scan tests into real runtime behavioral tests. **DONE 2026-12-10:** the 10,000-tick multi-system chaos fuzz test (`TenThousandTickChaosFuzzTests`).
 
 ### Pillar 2: Commander Building Mode (`[V]` Key) & Settlement Loop
 - **Current Gap:** `[V]` camera toggle, `BlueprintCatalog`, `HolographicBlueprintProjector`, `ArchitectMenu`, and `ColonyDesignationRegistry` exist, but end-to-end blueprint placement + pledged-companion construction + room/settlement habitation is not wired.
@@ -58,9 +58,9 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
   3. Connect `DwarfGenome` / `AtavisticJunkDnaEngine` / `MultiSpeciesGenome` into historical worldgen & live creature spawning so traits actually evolve over centuries.
 
 ### Pillar 5: Multi-Race Societies, Giant Roaming Crabs & Ecosystem Loops
-- **Current Gap:** `DfAnatomicalDamageEvaluator` (0 refs in Presentation) and Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` are unwired; giant buildable roaming crabs, flying nomad mounts, and non-dwarf settlement architectures are not yet built.
+- **Current Gap:** Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` are unwired; giant buildable roaming crabs, flying nomad mounts, and non-dwarf settlement architectures are not yet built.
 - **Do First:**
-  1. Wire `DfAnatomicalDamageEvaluator` + `DfBodyPartAnatomy` into live combat (enabling severed limbs/ears and visceral intimidation).
+  1. **DONE 2026-12-10:** `DfAnatomicalDamageEvaluator` is wired into live combat through `AnatomicalCombatResolver` (`MainWorld.Combat.cs`; severed limbs on the Hero rig). Open: `DfBodyPartAnatomy` and visceral intimidation (not checked).
   2. Build a **Mobile Structure / Giant Crab Platform** contract in `Chimera.Core` (an articulated creature body carrying a local `VoxelChunk` / `MicroVoxelBrick` buildable grid) + nomad/flying mount AI.
   3. Wire `VoxelChromaticCamouflageEngine` and `AntiDenDisasterBehavior` into `ApexCavernEcologyPresenter`.
 

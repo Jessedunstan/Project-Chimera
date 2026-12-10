@@ -57,6 +57,7 @@ public partial class MainWorld
     private BuilderCrewPresenter? _builderCrewPresenter;
     private bool _stockpileBeaconRegistered;
     private volatile string _builderCrewHudStatus = "Builders: not mustered";
+    private int _builderNoSourceReportsSeen; // simulation worker only
 
     private bool _autoCaptureBuildingModeProof;
     private bool _autoCaptureBuilderCrewProof; // set with _autoCaptureBuildingModeProof: builders do the work
@@ -118,6 +119,7 @@ public partial class MainWorld
     private void UpdateBuildingMode()
     {
         _builderCrewPresenter?.UpdateFromStates(_builderCarryBuffers[_builderCarryFrontIndex], _builderCarryCount);
+        UpdateColonistCarryPresenter();
         if (_builderCrewReady && !_stockpileBeaconRegistered && _beaconManager != null)
         {
             // [B] shows the beacons: the stockpile is where the builders load their blocks.
@@ -259,7 +261,7 @@ public partial class MainWorld
             if (_constructionRemeshPending)
             {
                 _constructionRemeshPending = false;
-                _needsRemesh = true;
+                RequestRemesh(RemeshWriter.Construction);
             }
             if (_constructionActiveSites != 0)
             {
@@ -268,10 +270,16 @@ public partial class MainWorld
             }
 
             // With no site, the builders walk back to the stockpile.
+            // The builders also remove the scaffolds of complete sites here: remesh the cells that they change.
             if (_builderCrewReady && !creative)
             {
-                _builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch);
+                if (_builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch) > 0)
+                {
+                    _constructionRemeshPending = true;
+                }
+                ApplyQuarryStrikeConsequences();
                 PublishBuilderCrewState(microTick);
+                StepScaffoldProofOnWorker();
             }
             return;
         }
@@ -286,7 +294,9 @@ public partial class MainWorld
         else if (_builderCrewReady)
         {
             changed = _builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch);
+            ApplyQuarryStrikeConsequences();
             PublishBuilderCrewState(microTick);
+            StepScaffoldProofOnWorker();
         }
         else
         {
@@ -309,7 +319,7 @@ public partial class MainWorld
         if (_constructionRemeshPending && (microTick % ConstructionRemeshIntervalTicks == 0 || _constructionLedger.ActiveSiteCount == 0))
         {
             _constructionRemeshPending = false;
-            _needsRemesh = true;
+            RequestRemesh(RemeshWriter.Construction);
         }
 
         _constructionActiveSites = _constructionLedger.ActiveSiteCount;
@@ -348,10 +358,7 @@ public partial class MainWorld
     {
         if (_colonistLogistics == null || _stratigraphy == null || _heroBackpack == null) return;
 
-        var landmark = _colonistLogistics.OreStockpilePos;
-        int sx = (int)MathF.Floor(landmark.X);
-        int sz = (int)MathF.Floor(landmark.Z);
-        int surfaceY = _stratigraphy.GetSurfaceElevation(sx, sz);
+        var (sx, surfaceY, sz) = ResolveColonyStockpileCell();
         if (!_voxelWorld.GetVoxel(sx, surfaceY, sz).IsSolid) return; // chunk not loaded (or the surface was mined): try again
 
         _constructionStockpile.Position = new SVector3(sx + 0.5f, surfaceY + 1.0f, sz + 0.5f);
@@ -367,6 +374,47 @@ public partial class MainWorld
         GD.Print($"[Chimera.Construction] Builder crew mustered: {_builderCrew.BuilderCount} builders at the stockpile ({sx}, {surfaceY + 1}, {sz}), {_constructionStockpile.TotalUnits} block units in stock, carry limit {_heroBackpack.MaxWeightCapacityKg:F0} kg.");
     }
 
+    /// <summary>
+    /// The ground cell of the colony stockpile: the ore stockpile landmark of the logistics engine (derived from the
+    /// shelter position) on the seed surface. The stockpile feet position is one block above it.
+    /// </summary>
+    private (int X, int SurfaceY, int Z) ResolveColonyStockpileCell()
+    {
+        var landmark = _colonistLogistics.OreStockpilePos;
+        int sx = (int)MathF.Floor(landmark.X);
+        int sz = (int)MathF.Floor(landmark.Z);
+        return (sx, _stratigraphy.GetSurfaceElevation(sx, sz), sz);
+    }
+
+    private readonly StrikeRemovalEvent[] _quarryStrikeScratch = new StrikeRemovalEvent[BlueprintBuilderCrew.MaxStrikeRemovals];
+    private readonly Chimera.Core.Macro.Geology.DfCaveInEvent[] _quarryCaveInScratch = new Chimera.Core.Macro.Geology.DfCaveInEvent[32]; // same capacity as the worker loop
+
+    /// <summary>
+    /// Simulation worker: a voxel that a quarrier struck out has the same consequences as a Hero strike (the calls of the
+    /// mine edit in the worker loop): hydrology breach, cave-in scan, talus avalanche, debris, sound, cracks, ceiling check.
+    /// </summary>
+    private void ApplyQuarryStrikeConsequences()
+    {
+        int count = _builderCrew!.DrainStrikeRemovals(_quarryStrikeScratch);
+        for (int i = 0; i < count; i++)
+        {
+            var e = _quarryStrikeScratch[i];
+            _needsRemesh = true;
+            _microBrickPool.RemoveBrick(e.X, e.Y, e.Z);
+            _detonateEngine.EmitTerrainMicroDebris(new SVector3(e.X + 0.5f, e.Y + 0.5f, e.Z + 0.5f), new SVector3(0f, 1.8f, 0f), e.Material, 16);
+            bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, e.X, e.Y, e.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+            bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, e.X, e.Y, e.Z, out float breachKPa);
+            int caveIns = Chimera.Core.Macro.Geology.DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, e.X, e.Y, e.Z, _quarryCaveInScratch.AsSpan());
+            TriggerGranularAvalancheFromMining(e.X, e.Y, e.Z, e.Material);
+            NotifyElvesOfBrokenVoxel(e.X, e.Y, e.Z);
+            TriggerVolumetricAcousticImpulse(e.X, e.Y, e.Z, e.Material);
+            var pick = Chimera.Core.Macro.Materials.StrikerGeometry.CreatePickaxe();
+            TriggerStructuralCrackPropagation(e.X, e.Y, e.Z, in pick);
+            EvaluateCantileverCeilingSafety(e.X, e.Y, e.Z);
+            GD.Print($"[Chimera.Construction] Quarrier struck out {e.Material} at ({e.X},{e.Y},{e.Z}) | breach {(breachedHydrology || breachedLocal ? $"YES {breachKPa:F1} kPa" : "no")} | cave-ins {caveIns}");
+        }
+    }
+
     /// <summary>Simulation worker: copies the carried-block states into the back buffer and swaps the buffers.</summary>
     private void PublishBuilderCrewState(ulong microTick)
     {
@@ -380,10 +428,34 @@ public partial class MainWorld
             int hauling = crew.CountActivity(BuilderActivity.Loading) + crew.CountActivity(BuilderActivity.HaulingToSite);
             int placing = crew.CountActivity(BuilderActivity.Placing);
             int returning = crew.CountActivity(BuilderActivity.ReturningToStockpile);
-            string missing = crew.MissingMaterial != MaterialId.None && _constructionLedger.ActiveSiteCount > 0
-                ? $" | WAITING FOR {crew.MissingMaterial} (use /stockpile add {crew.MissingMaterial} <units>)"
-                : string.Empty;
-            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.CountActivity(BuilderActivity.Idle)} idle | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned) | stock {_constructionStockpile.TotalUnits} units{missing}";
+            var site = crew.GetSiteStatus(_constructionLedger.GetActiveSite(0), _constructionStockpile);
+            string missing = string.Empty;
+            if (_constructionLedger.ActiveSiteCount > 0)
+            {
+                for (int i = 0; i < site.MissingLines.Count; i++)
+                {
+                    var line = site.MissingLines[i];
+                    missing += (i == 0 ? " | missing " : ", ") + $"{line.Units} {line.Material}";
+                }
+            }
+            string reason = site.Reason switch
+            {
+                BuildWaitReason.MissingMaterial => $" | WAITING FOR {site.ReasonMaterial} ({site.QuarriersAtWork} quarrying; /stockpile add {site.ReasonMaterial} <units>)",
+                BuildWaitReason.NoSourceInRange => $" | WAITING FOR {site.ReasonMaterial}: none in range (/stockpile add {site.ReasonMaterial} <units>)",
+                BuildWaitReason.ScaffoldsOff => " | WAITING: next layer out of reach, scaffolds are off",
+                BuildWaitReason.NoRoomForScaffold => " | WAITING: next layer out of reach, no room for a scaffold",
+                BuildWaitReason.NoBuilderFree => " | WAITING: no builder is free",
+                _ => string.Empty
+            };
+            string siteLine = site.TotalSteps > 0 ? $" | site {site.BuiltSteps}/{site.TotalSteps}" : string.Empty;
+            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.QuarriersAtWork} quarrying, {crew.CountActivity(BuilderActivity.Idle)} idle ({site.DisabledBuilders} off duty) | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned){siteLine} | scaffold {site.ScaffoldVoxelsUp} up | stock {_constructionStockpile.TotalUnits} units{missing}{reason}";
+
+            // "None in range" goes to the chat once for each material, not on each retry.
+            if (crew.NoSourceReports != _builderNoSourceReportsSeen)
+            {
+                _builderNoSourceReportsSeen = crew.NoSourceReports;
+                _commandChat?.AddLogMessage($"[color=#ffb74d]Builders: waiting for {crew.NoSourceMaterial}: none in range of the stockpile.[/color]");
+            }
         }
     }
 
@@ -392,6 +464,7 @@ public partial class MainWorld
     {
         if (!_builderCrewReady) return;
         _builderCrew!.ProjectRenderStates(pawns, pawns.Length - BlueprintBuilderCrew.MaxBuilders, out _);
+        OverrideCompanionPawns(pawns);
     }
 
     /// <summary>Simulation worker: a mined block that does not fit in the Hero backpack goes to the colony stockpile.</summary>

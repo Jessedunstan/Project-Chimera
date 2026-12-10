@@ -1,0 +1,41 @@
+[MainWorld] Cavern ecology: Red Lizard home <502, 56, -344>.
+[MainWorld] Cavern ecology: White Lizard home <500, 57, -352>.
+[MainWorld] Cavern ecology: Cyan Lizard home <496, 54, -346>.
+[MainWorld] Cavern ecology proof: 240 frames drawn, 3597 chunks loaded, 624 in the queue. White Lizard at (500.0, 57.0, -352.0) on SoilSilt, tint (0.80, 0.79, 0.78), stealth 0%, SEEN
+[MainWorld] Cavern ecology proof shot 1_white_lizard_home_concealed.png: White Lizard at (500.0, 57.0, -352.0) on SoilSilt, tint (0.49, 0.43, 0.37), stealth 72%, HIDDEN
+[MainWorld] Cavern ecology proof screenshot /Users/shaun/projects/jesse-w-ecology/TESTS/proofs/53_cavern_ecology/1_white_lizard_home_concealed.png: Ok
+[MainWorld] Cavern ecology proof shot 2_hud_white_lizard_hidden_from_overlay_and_minimap.png: White Lizard at (500.0, 57.0, -352.0) on SoilSilt, tint (0.48, 0.43, 0.36), stealth 96%, HIDDEN
+[MainWorld] Cavern ecology proof screenshot /Users/shaun/projects/jesse-w-ecology/TESTS/proofs/53_cavern_ecology/2_hud_white_lizard_hidden_from_overlay_and_minimap.png: Ok
+[MainWorld] Cavern ecology: Hazard phase Clear -> PrecycleTremor (dangerous for creatures: True, tremor 0.00, flood 0.0 m)
+[MainWorld] Cavern ecology: Red Lizard den: natural rock den at (482.5, 55.0, -348.5), 18.6 m from (501.0, 54.3, -348.6), floor RockSandstone
+[MainWorld] Cavern ecology: Red Lizard den trip Roaming -> ToDen at (501.0, 54.3, -348.6), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology: White Lizard den: natural rock den at (482.5, 55.0, -348.5), 18.0 m from (500.0, 57.0, -352.0), floor RockSandstone
+[MainWorld] Cavern ecology: White Lizard den trip Roaming -> ToDen at (500.0, 57.0, -352.0), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology: Cyan Lizard den: natural rock den at (482.5, 55.0, -348.5), 13.8 m from (496.0, 54.0, -346.0), floor RockSandstone
+[MainWorld] Cavern ecology: Cyan Lizard den trip Roaming -> ToDen at (496.0, 54.0, -346.0), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology proof (hazard dangerous): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 17.4 m to den, at (499.9, 55.2, -348.5), path yes | White: ToDen (ShelterSeeking), 18.3 m to den, at (500.4, 57.5, -351.4), path yes | Cyan: ToDen (ShelterSeeking), 13.4 m to den, at (495.5, 53.8, -345.6), path yes | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 15.0 m to den, at (497.5, 55.3, -348.5), path yes | White: ToDen (ShelterSeeking), 17.8 m to den, at (499.9, 59.0, -349.6), path yes | Cyan: ToDen (ShelterSeeking), 11.3 m to den, at (493.4, 55.0, -345.5), path yes | Red alive True
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: ToDen (ShelterSeeking), 5.8 m to den, at (487.9, 56.0, -346.5), path yes | White: ToDen (ShelterSeeking), 9.8 m to den, at (492.1, 55.3, -346.6), path yes | Cyan: ToDen (ShelterSeeking), 2.3 m to den, at (483.8, 54.8, -346.6), path yes | Red alive True
+[MainWorld] Cavern ecology: Cyan Lizard den trip ToDen -> AtDen at (483.3, 54.8, -347.2), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology: Red Lizard den trip ToDen -> AtDen at (483.3, 54.8, -347.2), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology: White Lizard den trip ToDen -> AtDen at (483.3, 54.8, -347.2), hazard PrecycleTremor, urgency 0.30
+[MainWorld] Cavern ecology proof (going to the den): hazard PrecycleTremor | Red: AtDen (InShelter), 1.3 m to den, at (483.1, 54.8, -347.4), path yes | White: AtDen (InShelter), 1.3 m to den, at (483.1, 54.8, -347.4), path yes | Cyan: AtDen (InShelter), 1.3 m to den, at (483.1, 54.8, -347.4), path yes | Red alive True
+[MainWorld] Cavern ecology proof (at the den): hazard PrecycleTremor | Red: AtDen (InShelter), 1.3 m to den, at (483.1, 54.8, -347.4), path yes | White: AtDen (InShelter), 1.3 m to den, at (483.1, 54.8, -347.4), path yes | Cyan: AtDen (InShelter), 1.3 m to den, at (483.1, 54.8, -347.4), path yes | Red alive True
+[MainWorld] Cavern ecology proof shot 3_white_lizard_at_den_tint_follows_floor.png: White Lizard at (483.1, 54.8, -347.4) on OreHematite, tint (0.54, 0.25, 0.22), stealth 27%, SEEN
+[MainWorld] Cavern ecology proof screenshot /Users/shaun/projects/jesse-w-ecology/TESTS/proofs/53_cavern_ecology/3_white_lizard_at_den_tint_follows_floor.png: Ok
+[MainWorld] Cavern ecology proof shot 4_white_lizard_at_den_concealed.png: White Lizard at (483.1, 54.8, -347.4) on OreHematite, tint (0.55, 0.22, 0.20), stealth 72%, HIDDEN
+[MainWorld] Cavern ecology proof screenshot /Users/shaun/projects/jesse-w-ecology/TESTS/proofs/53_cavern_ecology/4_white_lizard_at_den_concealed.png: Ok
+[MainWorld] Cavern ecology: Hazard phase PrecycleTremor -> Clear (dangerous for creatures: False, tremor 0.00, flood 0.0 m)
+[MainWorld] Cavern ecology: Red Lizard den trip AtDen -> ReturningHome at (483.1, 54.8, -347.4), hazard Clear, urgency 0.00
+[MainWorld] Cavern ecology: White Lizard den trip AtDen -> ReturningHome at (483.1, 54.8, -347.4), hazard Clear, urgency 0.00
+[MainWorld] Cavern ecology: Cyan Lizard den trip AtDen -> ReturningHome at (483.1, 54.8, -347.4), hazard Clear, urgency 0.00
+[MainWorld] Cavern ecology proof (hazard ended): hazard Clear | Red: ReturningHome (Idle), 2.0 m to den, at (483.6, 54.8, -346.9), path yes | White: ReturningHome (Idle), 2.0 m to den, at (483.6, 54.8, -346.9), path yes | Cyan: ReturningHome (Idle), 2.0 m to den, at (483.6, 54.8, -346.9), path yes | Red alive True
+[MainWorld] Cavern ecology proof (coming back): hazard Clear | Red: ReturningHome (Idle), 2.8 m to den, at (484.5, 54.9, -346.5), path yes | White: ReturningHome (Idle), 2.8 m to den, at (484.5, 54.9, -346.5), path yes | Cyan: ReturningHome (Idle), 2.8 m to den, at (484.5, 54.9, -346.5), path yes | Red alive True
+[MainWorld] Cavern ecology proof (coming back): hazard Clear | Red: ReturningHome (Idle), 9.1 m to den, at (491.4, 55.0, -346.5), path yes | White: ReturningHome (Idle), 9.1 m to den, at (491.4, 55.0, -346.5), path yes | Cyan: ReturningHome (Idle), 9.1 m to den, at (491.4, 55.0, -346.5), path yes | Red alive True
+[MainWorld] Cavern ecology: Cyan Lizard den trip ReturningHome -> Roaming at (494.6, 55.0, -346.5), hazard Clear, urgency 0.00
+[MainWorld] Cavern ecology proof (coming back): hazard Clear | Red: ReturningHome (Idle), 14.7 m to den, at (497.0, 55.0, -346.5), path yes | White: ReturningHome (Idle), 14.3 m to den, at (496.7, 55.0, -347.2), path yes | Cyan: Roaming (Idle), 12.3 m to den, at (494.7, 55.0, -346.5), path no | Red alive True
+[MainWorld] Cavern ecology: Red Lizard den trip ReturningHome -> Roaming at (501.2, 55.7, -345.2), hazard Clear, urgency 0.00
+[MainWorld] Cavern ecology proof (coming back): hazard Clear | Red: Roaming (Idle), 20.0 m to den, at (502.2, 55.3, -344.9), path no | White: ReturningHome (Idle), 19.0 m to den, at (501.4, 56.0, -349.4), path yes | Cyan: Roaming (Idle), 17.3 m to den, at (499.4, 54.5, -344.9), path no | Red alive True
+[MainWorld] Cavern ecology: White Lizard den trip ReturningHome -> Roaming at (501.2, 58.0, -351.2), hazard Clear, urgency 0.00
+[MainWorld] Cavern ecology proof (back home): hazard Clear | Red: Roaming (Idle), 21.6 m to den, at (503.7, 55.8, -344.5), path no | White: Roaming (Idle), 19.1 m to den, at (501.2, 58.0, -351.2), path no | Cyan: Roaming (Idle), 17.3 m to den, at (499.4, 54.5, -344.9), path no | Red alive True
+[MainWorld] Cavern ecology proof failed: the White Lizard tint follows the home floor did not happen. White Lizard at (501.2, 58.0, -351.2) on Air, tint (0.48, 0.42, 0.35), stealth 100%, HIDDEN

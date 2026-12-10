@@ -27,6 +27,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly AgentLandingDetector _colonistLandingDetector = new(); // simulation worker only
+
     private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
     {
         // 1. Advance needs every second (60 micro-ticks)
@@ -133,7 +135,7 @@ public partial class MainWorld
             1.0f / 60.0f);
 
         // Step Rain World Cavern Lizard Dynamic Ecology, Chromatic Camouflage & Cyan Jet Impulse (60Hz AabbVoxelCollider)
-        if (_creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
+        if (!StepLizardDenTrip(LizardDenTripRed, ref _redLizardBody, 0, microTick, bodyDryMassKg: 38.0f) && _creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
         {
             SVector3 preyPos = _creatureAgents[1].Position;
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _redApexLizard, in preyPos, hasValidPreyTarget: true, isNearVerticalWall: false, 1.0f / 60.0f);
@@ -159,15 +161,21 @@ public partial class MainWorld
 
         if (_creatureAgents.Length > 8 && _creatureAgents[8].IsAlive)
         {
-            var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
-            AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
+            if (!StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
+            {
+                var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
+                AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
+            }
             _creatureAgents[8].Position = _whiteLizardBody.Position;
-            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, _whiteLizardBody.Velocity, _voxelWorld);
+            // Only a walk breaks the camouflage: the vertical speed of the grounded body (gravity each tick) is not a movement.
+            var whiteWalkVelocity = new SVector3(_whiteLizardBody.Velocity.X, 0.0f, _whiteLizardBody.Velocity.Z);
+            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, whiteWalkVelocity, _voxelWorld);
             _creatureAgents[8].BaseColorRgb = _whiteLizardCamo.CurrentSkinTintRgb;
             _creatureAgents[8].CamouflageStealth01 = _whiteLizardCamo.CamouflageStealthFactor;
+            UpdateWhiteLizardConcealment();
         }
 
-        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive)
+        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive && !StepLizardDenTrip(LizardDenTripCyan, ref _cyanLizardBody, 9, microTick, bodyDryMassKg: 20.0f))
         {
             bool leapRequested = _cyanJetLeapRequested;
             if (leapRequested)
@@ -329,7 +337,11 @@ public partial class MainWorld
         if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath)
         {
             var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, out _);
-            if (PawnJobDriver3D.IsArchitectJobKind(nextJob))
+            if (IsColonistPraying && !Chimera.Core.Micro.Fantasy.FaithPowerEngine.JobEndsPrayer(nextJob))
+            {
+                // The prayer goes on: idle and recreation wait. Any other job starts, and StepColonistPrayer ends the prayer.
+            }
+            else if (PawnJobDriver3D.IsArchitectJobKind(nextJob))
             {
                 _colonistJobDriver.TryStartNextQueuedDesignation(_pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick, out _);
             }
@@ -381,7 +393,7 @@ public partial class MainWorld
 
         if (worldModified)
         {
-            _needsRemesh = true;
+            RequestRemesh(RemeshWriter.Colonist);
             if (priorJob is PawnJobKind.MineVoxel or PawnJobKind.FellFlora)
             {
                 if (priorJob == PawnJobKind.FellFlora) _treesFelledCount++;
@@ -405,7 +417,13 @@ public partial class MainWorld
                 }
                 _lastMiningFeedback = $"Colonist constructed [{priorOrder.BuildMaterial}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
-            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock or PawnJobKind.HarvestCrop)
+            else if (priorJob is PawnJobKind.HarvestCrop or PawnJobKind.HaulToStockpile)
+            {
+                // Pick-up tick: the colonist now carries the crop or the block to the stockpile (ReportColonistHaulResults shows the delivery).
+                _lastMiningFeedback = $"Colonist took the [{priorJob}] load at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ}) and carries it to the stockpile.";
+                GD.Print($"[MainWorld] {_lastMiningFeedback}");
+            }
+            else if (priorJob is PawnJobKind.ClearSilt or PawnJobKind.SmoothRock)
             {
                 _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
@@ -414,9 +432,13 @@ public partial class MainWorld
         }
 
         _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+        ReportColonistHaulResults();
 
-        // 60Hz gravitational grounding: colonist falls if the ground beneath is mined away (never floats)
-        float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity); if (!grounded || MathF.Abs(pos.Y - prevY) > 0.05f) { _colonistJobDriver.Locomotion.CancelPath(); }
+        // 60Hz gravitational grounding: colonist falls if the ground beneath is mined away (never floats).
+        // A new path only when the colonist stands again at a new height (a step or the end of a fall), measured
+        // from the take-off height. A cancel on each airborne tick reset the path at every step down.
+        float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity);
+        if (_colonistLandingDetector.StandsAtNewHeight(grounded, prevY, pos.Y)) { _colonistJobDriver.Locomotion.CancelPath(); }
         _creatureAgents[4].Position = pos;
         if (_colonistVelocity.LengthSquared() > 0.001f)
         {
@@ -424,6 +446,8 @@ public partial class MainWorld
         }
         _creatureAgents[4].LegSwingAngleRad = legSwing;
         _creatureAgents[4].ArmSwingAngleRad = armSwing;
+        StepColonistPrayer(priorJob);
+        PublishColonistCarryState();
 
         // 4. Tactical Combat Reaction & Armor Deflection against Cavern Troglodytes (Phase 9 Shift 11)
         if (_cavernTroglodytes != null && _cavernTroglodytes.Count > 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
@@ -618,19 +642,21 @@ public partial class MainWorld
         }
     }
 
+    /// <summary>The item kind of the active hotbar slot, or None when the slot has no item kind (for example the silt block).</summary>
     private SimItemArchetypeId GetActiveHeldSimItemArchetype()
     {
-        if (_tactileHotbarHud != null)
-        {
-            var resolved = MicroVoxelItemCatalog.ResolveArchetype(_tactileHotbarHud.ActiveItem.Key);
-            if (resolved != SimItemArchetypeId.None) return resolved;
-        }
-        return SimItemArchetypeId.IronPickaxe;
+        if (_tactileHotbarHud == null) return SimItemArchetypeId.None;
+        return MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);
     }
 
     private void TriggerTroglodyteBarter(ulong trogEntityId)
     {
         var offered = GetActiveHeldSimItemArchetype();
+        if (offered == SimItemArchetypeId.None)
+        {
+            _lastMiningFeedback = "[BARTER] You hold nothing that the tribe can take. Hold an item to offer it.";
+            return;
+        }
         var requested = SimItemArchetypeId.BioluminescentSporePod;
 
         var result = SubterraneanBarterEngine.EvaluateBarter(

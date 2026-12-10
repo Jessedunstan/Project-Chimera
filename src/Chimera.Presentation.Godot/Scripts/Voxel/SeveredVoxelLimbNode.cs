@@ -32,6 +32,9 @@ public partial class SeveredVoxelLimbNode : Node3D
     private const float AirDrag = 0.985f;
 
     public byte PartId { get; private set; }
+
+    /// <summary>Top of the ground (world Y) below a point, from the real voxels. Null: the ground is at Y = 0.</summary>
+    public System.Func<GVector3, float>? GroundHeightAt { get; set; }
     public ulong VictimEntityId { get; private set; }
 
     public void Initialize(
@@ -117,9 +120,10 @@ public partial class SeveredVoxelLimbNode : Node3D
         // 3. Swept ground / voxel collision check
         // Basic terrain floor check at Y = 0 or against underlying terrain
         float halfHeight = _extents.Y * 0.5f;
-        if (nextPos.Y - halfHeight <= 0.0f)
+        float floorY = GroundHeightAt?.Invoke(nextPos) ?? 0.0f;
+        if (nextPos.Y - halfHeight <= floorY)
         {
-            nextPos.Y = halfHeight;
+            nextPos.Y = floorY + halfHeight;
             if (_linearVelocity.Y < 0.0f)
             {
                 // Invert vertical velocity with restitution

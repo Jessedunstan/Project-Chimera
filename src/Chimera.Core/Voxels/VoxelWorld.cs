@@ -40,7 +40,19 @@ public sealed class VoxelWorld : IVoxelVolume
 
     private readonly object _chunkSyncLock = new();
     private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
-    private readonly Stack<VoxelChunk> _chunkPool = new();
+    // Recycling: a chunk removed from the world can still be read by a main-thread reader that took its reference
+    // just before (GetVoxel reads after the lock). It waits in the retire ring until the reader epoch is
+    // ReaderEpochsBeforeReuse past its retirement; only then can a rent refill it for another coordinate.
+    public const int MaxPooledChunks = 512;        // buffer capacity: reusable chunk buffers kept (more go to the GC)
+    public const int RetiredChunkCapacity = 512;   // buffer capacity: removed chunks waiting for the readers
+    public const long ReaderEpochsBeforeReuse = 2; // reader frames that must pass before a removed chunk is reused
+
+    private readonly Stack<VoxelChunk> _chunkPool = new(MaxPooledChunks);
+    private readonly VoxelChunk?[] _retiredChunks = new VoxelChunk?[RetiredChunkCapacity];
+    private readonly long[] _retiredEpochs = new long[RetiredChunkCapacity];
+    private int _retiredHead, _retiredCount;
+    private long _readerEpoch;
+    private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
 
@@ -54,6 +66,76 @@ public sealed class VoxelWorld : IVoxelVolume
     public int PooledChunkCount
     {
         get { lock (_chunkSyncLock) return _chunkPool.Count; }
+    }
+
+    /// <summary>Chunks removed from the world that wait for the readers before they can be reused.</summary>
+    public int RetiredChunkCount
+    {
+        get { lock (_chunkSyncLock) return _retiredCount; }
+    }
+
+    /// <summary>Removed chunks given to the garbage collector because the retire ring was full.</summary>
+    public long DroppedRetiredChunkCount
+    {
+        get { lock (_chunkSyncLock) return _droppedRetiredChunkCount; }
+    }
+
+    /// <summary>Reusable chunk buffers given to the garbage collector because the pool was full.</summary>
+    public long DroppedPooledChunkCount
+    {
+        get { lock (_chunkSyncLock) return _droppedPooledChunkCount; }
+    }
+
+    /// <summary>The reader epoch (frames of the reader thread since start).</summary>
+    public long ReaderEpoch
+    {
+        get { lock (_chunkSyncLock) return _readerEpoch; }
+    }
+
+    /// <summary>
+    /// The reader thread (the main thread), once each frame, when it holds no chunk reference: advances the reader epoch
+    /// and moves the retired chunks that no reader can still hold into the recycling pool. Without a caller nothing is
+    /// recycled (new chunks are allocated), which is safe. Allocates 0 bytes.
+    /// </summary>
+    public void AdvanceReaderEpoch()
+    {
+        lock (_chunkSyncLock)
+        {
+            _readerEpoch++;
+            while (_retiredCount > 0 && _readerEpoch - _retiredEpochs[_retiredHead] >= ReaderEpochsBeforeReuse)
+            {
+                VoxelChunk chunk = _retiredChunks[_retiredHead]!;
+                _retiredChunks[_retiredHead] = null;
+                _retiredHead = (_retiredHead + 1) % RetiredChunkCapacity;
+                _retiredCount--;
+                PushPooledLocked(chunk);
+            }
+        }
+    }
+
+    // A chunk that was in the world: a reader may still hold it, so it waits in the retire ring. Caller holds the lock.
+    private void RetireChunkLocked(VoxelChunk chunk)
+    {
+        if (_retiredCount == RetiredChunkCapacity)
+        {
+            _droppedRetiredChunkCount++; // never reused: the garbage collector frees it after the last reader
+            return;
+        }
+        int index = (_retiredHead + _retiredCount) % RetiredChunkCapacity;
+        _retiredChunks[index] = chunk;
+        _retiredEpochs[index] = _readerEpoch;
+        _retiredCount++;
+    }
+
+    // A chunk that no reader can hold. A rent resets it. Caller holds the lock.
+    private void PushPooledLocked(VoxelChunk chunk)
+    {
+        if (_chunkPool.Count >= MaxPooledChunks)
+        {
+            _droppedPooledChunkCount++;
+            return;
+        }
+        _chunkPool.Push(chunk);
     }
 
     /// <summary>Read-only view of the resident chunks (iteration order is NOT deterministic; sort if needed).</summary>
@@ -358,7 +440,13 @@ public sealed class VoxelWorld : IVoxelVolume
         return false;
     }
 
-    /// <summary>Places a solid or fluid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
+    /// <summary>
+    /// A world generation structure can take this cell: air, or water (generated sea and lake water, so a shipwreck or a
+    /// tree on the sea floor is the same whether its chunk loads before or after the water).
+    /// </summary>
+    private static bool IsOpenForStructure(Voxel voxel) => voxel.IsAir || (voxel.IsFluid && voxel.Material == MaterialId.LiquidWater);
+
+    /// <summary>Places a solid or fluid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air or water.</summary>
     /// <returns>True if the voxel was placed.</returns>
     public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material, bool isArchitectural = true)
     {
@@ -367,7 +455,7 @@ public sealed class VoxelWorld : IVoxelVolume
             return false;
         }
 
-        if (!GetVoxel(worldX, worldY, worldZ).IsAir)
+        if (!IsOpenForStructure(GetVoxel(worldX, worldY, worldZ)))
         {
             return false;
         }
@@ -520,8 +608,7 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             if (_chunks.Remove(coord, out VoxelChunk? removedChunk))
             {
-                removedChunk.Reset(default);
-                _chunkPool.Push(removedChunk);
+                RetireChunkLocked(removedChunk); // not reset: a reader may still read it until the epoch passes
 
                 // Dirty adjacent face-neighbors so their border faces are updated
                 MarkDirtyIfPresent(coord.Step(-1, 0, 0));
@@ -538,14 +625,68 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
-    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
+    /// Any thread: takes a chunk buffer from the recycling pool (or a new one) that is not in the world.
+    /// Fill it with <see cref="PopulateChunkTerrain"/>, then give it to <see cref="InsertGeneratedChunk"/> or <see cref="ReturnDetachedChunk"/>.
     /// </summary>
-    public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)
+    public VoxelChunk RentDetachedChunk(ChunkCoord coord)
     {
+        lock (_chunkSyncLock)
+        {
+            if (_chunkPool.Count > 0)
+            {
+                var pooled = _chunkPool.Pop();
+                pooled.Reset(coord);
+                return pooled;
+            }
+        }
+        return new VoxelChunk(coord);
+    }
+
+    /// <summary>Chunk buffers in the recycling pool.</summary>
+    public int RecycledChunkCount
+    {
+        get
+        {
+            lock (_chunkSyncLock)
+            {
+                return _chunkPool.Count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Any thread: gives a detached chunk buffer that was never in the world (a dropped generation request) straight back
+    /// to the recycling pool. A chunk that was in the world goes through the retire ring instead.
+    /// </summary>
+    public void ReturnDetachedChunk(VoxelChunk chunk)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+        chunk.Reset(default);
+        lock (_chunkSyncLock)
+        {
+            PushPooledLocked(chunk);
+        }
+    }
+
+    /// <summary>
+    /// Pure per-chunk terrain generation: stratigraphy, sky islands, caverns and river gorges for one detached chunk.
+    /// It reads only immutable generators (the stratigraphy column cache is per thread), so any thread can run it.
+    /// It does not touch the world: cross-chunk structures and dirty marks happen in <see cref="InsertGeneratedChunk"/>.
+    /// </summary>
+    public static void PopulateChunkTerrain(
+        VoxelChunk chunk,
+        GeologicalStratigraphyGenerator stratigraphy,
+        DfCavernStratigraphyGenerator cavernGen,
+        MacroGeometryVolumeGenerator? macroGen = null,
+        HydrologicalDrainageGraph? drainageGraph = null,
+        int graphOriginX = 0,
+        int graphOriginZ = 0)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(stratigraphy);
         ArgumentNullException.ThrowIfNull(cavernGen);
 
-        var chunk = GetOrCreateChunk(coord);
+        ChunkCoord coord = chunk.Coord;
         chunk.PopulateFromStratigraphy(stratigraphy);
         SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
         if (coord.Y <= 0)
@@ -557,17 +698,62 @@ public sealed class VoxelWorld : IVoxelVolume
                 CavernRegionCarver.DefaultDeepCrustMaxWorldY);
         }
 
+        // Apply Macro-Geometry River Gorge Incision if present
+        if (macroGen != null && coord.Y >= -1 && coord.Y <= 4)
+        {
+            CarveRiverGorgeChunk(chunk, macroGen, drainageGraph, graphOriginX, graphOriginZ);
+        }
+    }
+
+    /// <summary>
+    /// Simulation worker only: puts a generated chunk into the world, then does the cross-chunk work in a fixed order.
+    /// A structure (a giant redwood from the surface chunk) can write voxels into a chunk above it before that chunk is
+    /// generated; the write creates the chunk. Those voxels stay where the generated chunk is air, so the tree crown does
+    /// not depend on the load order. Then the surface slice places its structures and the 26 neighbours get dirty marks.
+    /// </summary>
+    public VoxelChunk InsertGeneratedChunk(VoxelChunk generated, GeologicalStratigraphyGenerator stratigraphy)
+    {
+        ArgumentNullException.ThrowIfNull(generated);
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        ChunkCoord coord = generated.Coord;
+
+        VoxelChunk? existing;
+        lock (_chunkSyncLock)
+        {
+            _chunks.TryGetValue(coord, out existing);
+            _chunks[coord] = generated;
+        }
+
+        if (existing != null && !ReferenceEquals(existing, generated))
+        {
+            for (int y = 0; y < VoxelChunk.SizeY; y++)
+                for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                    for (int x = 0; x < VoxelChunk.SizeX; x++)
+                    {
+                        Voxel kept = existing.GetVoxel(x, y, z);
+                        if (!kept.IsAir && IsOpenForStructure(generated.GetVoxel(x, y, z))) generated.SetVoxel(x, y, z, kept);
+                    }
+            lock (_chunkSyncLock) RetireChunkLocked(existing); // it was in the world: a reader may still hold it
+        }
+
         // Procedural structure placement check on surface slice
         if (coord.Y == 0)
         {
             ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
         }
+        Chimera.Core.Macro.History.HistoricalRuinRegistry.ApplyToChunk(this, coord); // historical ruins: re-applied on every generation
 
         // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
         MarkAllNeighborsDirty(coord);
 
-        return chunk;
+        return generated;
     }
+
+    /// <summary>
+    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
+    /// </summary>
+    public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)
+        => GenerateSingleChunk(stratigraphy, cavernGen, coord, macroGen: null, drainageGraph: null);
 
     /// <summary>
     /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns,
@@ -585,34 +771,9 @@ public sealed class VoxelWorld : IVoxelVolume
         ArgumentNullException.ThrowIfNull(stratigraphy);
         ArgumentNullException.ThrowIfNull(cavernGen);
 
-        var chunk = GetOrCreateChunk(coord);
-        chunk.PopulateFromStratigraphy(stratigraphy);
-        SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
-        if (coord.Y <= 0)
-        {
-            CavernRegionCarver.CarveChunk(
-                chunk,
-                cavernGen,
-                CavernRegionCarver.DefaultCavernDepthOffset,
-                CavernRegionCarver.DefaultDeepCrustMaxWorldY);
-        }
-
-        // Apply Macro-Geometry River Gorge Incision if present
-        if (macroGen != null && coord.Y >= -1 && coord.Y <= 4)
-        {
-            CarveRiverGorgeChunk(chunk, macroGen, drainageGraph, graphOriginX, graphOriginZ);
-        }
-
-        // Procedural structure placement check on surface slice
-        if (coord.Y == 0)
-        {
-            ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
-        }
-
-        // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
-        MarkAllNeighborsDirty(coord);
-
-        return chunk;
+        var chunk = RentDetachedChunk(coord);
+        PopulateChunkTerrain(chunk, stratigraphy, cavernGen, macroGen, drainageGraph, graphOriginX, graphOriginZ);
+        return InsertGeneratedChunk(chunk, stratigraphy);
     }
 
     private void MarkAllNeighborsDirty(ChunkCoord coord)
@@ -789,9 +950,25 @@ public sealed class VoxelWorld : IVoxelVolume
     /// </summary>
     public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar = null)
     {
+        return RemeshDirty(mesher, output, fogOfWar, streamer: null);
+    }
+
+    /// <summary>
+    /// Number of dirty chunks that the last streaming remesh kept for later, because a neighbor chunk was still in the load queue.
+    /// </summary>
+    public int DeferredDirtyCount { get; private set; }
+
+    /// <summary>
+    /// Re-meshes dirty chunks for chunk streaming. A chunk that the streamer retires is not meshed (it unloads soon).
+    /// A chunk with a neighbor that is still in the load queue stays dirty until the neighbor loads, so each new chunk
+    /// is meshed one time and not again for each neighbor that arrives (see <see cref="DeferredDirtyCount"/>).
+    /// </summary>
+    public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar, VoxelChunkStreamer? streamer)
+    {
         ArgumentNullException.ThrowIfNull(mesher);
         ArgumentNullException.ThrowIfNull(output);
 
+        DeferredDirtyCount = 0;
         _dirtyScratch.Clear();
         lock (_chunkSyncLock)
         {
@@ -831,6 +1008,23 @@ public sealed class VoxelWorld : IVoxelVolume
                     continue;
                 }
 
+                if (streamer != null)
+                {
+                    if (streamer.IsRetiring(coord))
+                    {
+                        // Do not mesh it now, but keep the dirty mark: an unload removes the chunk with its mark, and a
+                        // center move can bring it back in range (a teleport prewarm loads chunks before the center moves).
+                        DeferredDirtyCount++;
+                        continue;
+                    }
+
+                    if (HasNeighborAwaitingLoad(coord, streamer))
+                    {
+                        DeferredDirtyCount++;
+                        continue;
+                    }
+                }
+
                 for (int dz = -1; dz <= 1; dz++)
                 {
                     for (int dy = -1; dy <= 1; dy++)
@@ -855,6 +1049,25 @@ public sealed class VoxelWorld : IVoxelVolume
 
         _dirtyScratch.Clear();
         return remeshedCount;
+    }
+
+    /// <summary>True when one of the 26 neighbors is not resident and the streamer will load it. Call inside the chunk lock.</summary>
+    private bool HasNeighborAwaitingLoad(ChunkCoord coord, VoxelChunkStreamer streamer)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    ChunkCoord neighbor = coord.Step(dx, dy, dz);
+                    if (!_chunks.ContainsKey(neighbor) && streamer.IsAwaitingLoad(neighbor)) return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Marks a chunk dirty if it is currently resident in the world.</summary>

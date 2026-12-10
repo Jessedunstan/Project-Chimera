@@ -244,13 +244,14 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                _heroHealth.CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
+                HeroHealthView().CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
                 float hWork = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(hManip, hCons);
                 var (_, bStriker, _, _, _, _) = GetActiveStriker(hWork);
                 float bForce = MathF.Max(4200.0f, bStriker.MassKg * MathF.Max(12.0f, bStriker.VelocityMs) * 280.0f);
                 if (DfBeastSimulationEngine.ApplyKineticStrike(ref beast, bForce, MathF.Max(12.0f, bStriker.ContactAreaM2 * 1e6f), bStriker.SharpnessRatio, out float shearKPa, out bool pierced))
                 {
                     _placementAudioPlayer?.Play();
+                    if (beast.IsAlive == 0) NotifyCompanions(Chimera.Core.Micro.Society.CompanionEvent.HeroDefended); // the Hero's strike killed it
                     string outcome = beast.IsAlive == 0
                         ? $"SLAIN! ({beast.Descriptor.Morphology} {beast.Descriptor.MaterialClass} shattered)"
                         : $"{(pierced ? "ARMOR PIERCED" : "GLANCED")} ({shearKPa:F0} kPa vs {beast.Descriptor.NaturalArmorShearFractureKPa:F0} kPa) | Integrity: {beast.StructuralIntegrity01:P0}";
@@ -296,7 +297,7 @@ public partial class MainWorld
             _cameraController.TriggerHeroActionSwing();
             _heroArm?.TriggerSwing(0.18f);
 
-            _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+            HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
             var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
             float strikeForceN = MathF.Max(3400.0f, toolStriker.MassKg * MathF.Max(10.0f, toolStriker.VelocityMs) * 240.0f);
@@ -342,23 +343,9 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                _cavernFloraEngine.HarvestCrop(hit.VoxelX, hit.VoxelY, hit.VoxelZ, _voxelWorld, out _);
-                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
-                _needsRemesh = true;
-                var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.PlumpHelmetMushroom, quality: SimItemQuality.Standard);
-                cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
-                cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
-                cropItem.MassKg = 0.45f;
-                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref cropItem, out _))
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom (0.45kg, {cropItem.Quality})! Backpack: {_heroBackpack.ItemCount}/{_heroBackpack.Capacity} slots.";
-                }
-                else
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Plump Helmet mushroom (0.45kg)! Dropped on ground at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).";
-                }
-                _commandChat?.AddLogMessage("[color=#ba68c8]🍄 Plump Helmet Harvested![/color] Gathered fresh cavern mushroom & fungal spores (0.45kg).");
-                _placementAudioPlayer?.Play();
+                // The worker owns the flora engine: it harvests, then ApplyHeroFloraResults gives the item (MainWorld.HeroFlora.cs).
+                // The worker checks the backpack room before it removes the crop (it also writes the backpack for mined drops).
+                _pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: true, hit.VoxelX, hit.VoxelY, hit.VoxelZ));
                 _heroStrikeCooldownTimer = 0.25f;
                 return;
             }
@@ -366,20 +353,26 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
-                _needsRemesh = true;
+                const float CaveWheatSheafMassKg = 0.35f; // mass of one harvested Cave Wheat sheaf
+                if (!HeroBackpackViewHasRoomFor(CaveWheatSheafMassKg))
+                {
+                    _lastMiningFeedback = "[HARVEST] Backpack full: the Cave Wheat stays. Make room first.";
+                    _heroStrikeCooldownTimer = 0.25f;
+                    return;
+                }
+                if (!_heroInventoryCommands.HasRoomFor(1))
+                {
+                    ShowHeroInventoryBusy();
+                    _heroStrikeCooldownTimer = 0.25f;
+                    return;
+                }
+                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetVoxel, Chimera.Core.Voxels.Voxel.Air); // the worker writes it
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
                 cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
                 cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
-                cropItem.MassKg = 0.35f;
-                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref cropItem, out _))
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf (0.35kg, {cropItem.Quality})! Backpack: {_heroBackpack.ItemCount}/{_heroBackpack.Capacity} slots.";
-                }
-                else
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf (0.35kg)! Dropped on ground at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).";
-                }
+                cropItem.MassKg = CaveWheatSheafMassKg;
+                // The worker owns the backpack: it inserts the sheaf; ApplyHeroInventoryResults shows the feedback.
+                _heroInventoryCommands.EnqueueInsert(InventoryTagCaveWheat, in cropItem);
                 _commandChat?.AddLogMessage("[color=#ffd54f]🌾 Cave Wheat Harvested![/color] Gathered golden subterranean wheat & viable seeds (0.35kg).");
                 _placementAudioPlayer?.Play();
                 _heroStrikeCooldownTimer = 0.25f;
@@ -399,7 +392,7 @@ public partial class MainWorld
             }
             else
             {
-                _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+                HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
                 var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);

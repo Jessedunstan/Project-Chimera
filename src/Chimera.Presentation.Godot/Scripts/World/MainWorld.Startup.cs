@@ -50,6 +50,7 @@ public partial class MainWorld
             "kinematics" or "ik" or "spine" or "vertebral" or "25" => GroundedAnchor(42.0f, -6.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
             "spore" or "bioluminescence" or "grotto" or "36" => ResolveCavernFloraGroveSpawn(),
+            "grapple_climb" or "grapple" or "cd1" => ResolveGrappleCliffSpawn(),
             "minecart" or "track" or "switch" or "rail" or "rollercoaster" or "38" => GroundedAnchor(-22.0f, 18.0f),
             "gear" or "torque" or "axle" or "39" => new Vector3(sx - 7.0f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 1.5f : sy + 1.2f, sz + 3.0f),
             "steam" or "vent" or "turbine" or "40" => new Vector3(sx + 5.0f, sy + 1.2f, sz - 2.5f),
@@ -76,6 +77,7 @@ public partial class MainWorld
 
     public override void _Ready()
     {
+        ApplyCommandLineSliderOverrides();
         InitializeWorldConfigFromCommandLine();
 
         InitializeWorldGeneratorsAndHistory();
@@ -136,6 +138,7 @@ public partial class MainWorld
         InitializeGeneticsAndPsychologyProfiles();
 
         InitializeColonistHomeAndTroglodytes(playerBaseX, playerBaseZ);
+        SetupFaithAltar();
 
         InitializeWeatherAndClouds();
 
@@ -154,6 +157,10 @@ public partial class MainWorld
         InitializeHeroMenus();
         SetupBuildingMode();
         SetupElvenSettlement();
+        SetupEvolvedLineages();
+        SetupCompanions();
+        SetupHumanCastle();
+        SetupCrab();
 
         InitializeCommandChat();
 
@@ -167,6 +174,9 @@ public partial class MainWorld
         InitializeMechanicalPowerAndRailCircuit(playerBaseX, playerBaseZ);
 
         InitializeSunkenSeaAndApexEcology(playerBaseX, playerBaseZ);
+        InitializeCavernEcologyDens();
+
+        PlaceHistoricalRuins(shelterX, shelterZ, spawnPos);
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

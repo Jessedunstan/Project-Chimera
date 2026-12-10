@@ -19,6 +19,10 @@ public partial class MainWorld
     private const int ElvenGroveSearchRadiusChunks = 400; // search bound for the nearest grove (buffer capacity of the scan)
     private const int FirstElvenSliderId = 600;
     private const int LastElvenSliderId = 629;
+    private const int FirstElvenPart2SliderId = 660;
+    private const int LastElvenPart2SliderId = 679;
+    private const float ElvenSpeechBubbleSeconds = 4.5f;   // time a speech bubble stays (UI bound)
+    private const float ElvenSpeechPauseSeconds = 2.0f;    // quiet time between two lines (UI bound)
 
     private readonly ContinuousParameterBank _elvenParameterBank = new();
     private readonly ConcurrentQueue<(SliderId Id, float Value)> _pendingElvenSliderChanges = new();
@@ -40,7 +44,15 @@ public partial class MainWorld
     private volatile int _elvenGrowthJobsTotal;
     private volatile string _elvenHudStatus = "Elves: no giant redwood grove in range";
     private volatile string _elvenDetailStatus = string.Empty;
+    private string _elvenLastSpeech = string.Empty;     // main thread
+    private int _elvenLastSpeechElf = -1;               // main thread
+    private int _elvenSpeechShown;                      // main thread
     private bool _elvenRemeshPending;                   // simulation worker only
+    private int _elvenSeenBirths;                       // simulation worker only
+    private int _elvenSeenDeaths;                       // simulation worker only
+    private ulong _elvenNextSpeechTick;                 // simulation worker only
+    private Vector3 _elvenListenerPos;                  // main thread writes, simulation worker reads
+    private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new(); // Elf = stable elf id
 
     /// <summary>Main thread, at world start: finds the nearest grove and plans the settlement in it.</summary>
     private void SetupElvenSettlement()
@@ -59,7 +71,7 @@ public partial class MainWorld
             return;
         }
 
-        _elvenEngine = new ElvenSettlementEngine(_elvenSettlement, _elvenParameterBank);
+        _elvenEngine = CreateEvolvedElvenEngine(_elvenSettlement, buildLineagesFirst: true);
         var talan = _elvenSettlement.Nodes[_elvenSettlement.HeartTalanNode].Position;
         _elvenHeartTalanPos = new Vector3(talan.X, talan.Y, talan.Z);
 
@@ -96,8 +108,10 @@ public partial class MainWorld
         }
         if (slidersChanged)
         {
-            engine = new ElvenSettlementEngine(settlement, _elvenParameterBank);
+            engine = RebuildEvolvedElvenEngine(settlement);
             _elvenEngine = engine;
+            _elvenSeenBirths = 0;
+            _elvenSeenDeaths = 0;
         }
 
         // The elves sleep while the streamer does not hold the grove. A step without the chunks would make the
@@ -126,7 +140,7 @@ public partial class MainWorld
         if (_elvenRemeshPending && microTick % ConstructionRemeshIntervalTicks == 0)
         {
             _elvenRemeshPending = false;
-            _needsRemesh = true;
+            RequestRemesh(RemeshWriter.Elves);
         }
 
         // Harm to the trees becomes friction with the Elven nation (the same value that trade and war read).
@@ -137,18 +151,55 @@ public partial class MainWorld
             _lastMiningFeedback = $"The elves of the grove saw the harm to their trees. Elven friction: {_elvenDiplomaticFriction:F0}";
         }
 
+        ReportElvenBirthsAndDeaths(engine);
+        ChooseElvenSpeech(engine, microTick);
+
         int back = _elfRenderFrontIndex ^ 1;
         _elfRenderCount = engine.ProjectRenderStates(_elfRenderBuffers[back]);
         _elfRenderFrontIndex = back;
+        if (_autoCaptureElvenCanopyProof) TrackElvenStairUseForProof(engine);
 
         if (microTick % HudStatusIntervalTicks == 0)
         {
             var t = engine.GetTelemetry();
             _elvenGrowthJobsDone = t.GrowthJobsDone;
             _elvenGrowthJobsTotal = t.GrowthJobsTotal;
-            _elvenHudStatus = $"Elves: {t.Population} in the grove | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%";
-            _elvenDetailStatus = $"{t.Resting} rest, {t.Foraging} forage, {t.SongShaping} sing the wood, {t.Tending} tend, {t.Watching} watch, {t.Mourning} mourn | grief {t.Grief01 * 100f:F0}% | {t.VoxelsGrown} voxels grown | missing {t.KnownMissingVoxels}";
+            _elvenHudStatus = $"Elves: {t.Population} in the grove (room for {t.HousingCapacity}, {t.Births} born, {t.Deaths} died) | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%{(settlement.StairJob < 0 ? " | no stair: every side of the heart tree meets a deck" : "")}";
+            _elvenDetailStatus = $"{t.Resting} rest, {t.Foraging} forage, {t.SongShaping} sing the wood, {t.Tending} tend, {t.Watching} watch, {t.Mourning} mourn | {engine.GroundTrips} trips down the stair to forage | grief {t.Grief01 * 100f:F0}% | {t.VoxelsGrown} voxels grown | missing {t.KnownMissingVoxels}";
         }
+    }
+
+    /// <summary>Simulation worker: tells the player about each birth and death in the grove.</summary>
+    private void ReportElvenBirthsAndDeaths(ElvenSettlementEngine engine)
+    {
+        if (engine.Births == _elvenSeenBirths && engine.Deaths == _elvenSeenDeaths) return;
+        string what = engine.LastLifeEvent switch
+        {
+            ElvenLifeEvent.Birth => "A child is born in the Elven grove.",
+            ElvenLifeEvent.DeathOfAge => "An elf of the grove died of old age.",
+            _ => "An elf of the grove died of hunger or exhaustion."
+        };
+        _elvenSeenBirths = engine.Births;
+        _elvenSeenDeaths = engine.Deaths;
+        _commandChat?.AddLogMessage($"[color=#69f0ae]🌲 {what} Population: {engine.Population}.[/color]");
+        GD.Print($"[Chimera.Elves] {what} Population {engine.Population}, {engine.Births} born, {engine.Deaths} died ({engine.DeathsOfAge} of age, {engine.DeathsOfNeglect} of neglect).");
+    }
+
+    /// <summary>
+    /// Simulation worker: when the Hero is near, the nearest elf says one line about its real state (Core
+    /// <see cref="ElvenSpeech"/>). A birth or death is news for one need cycle.
+    /// </summary>
+    private void ChooseElvenSpeech(ElvenSettlementEngine engine, ulong microTick)
+    {
+        if (microTick < _elvenNextSpeechTick) return;
+        Vector3 listener = _elvenListenerPos;
+        float range = _elvenParameterBank.GetSliderValue(SliderId.ElvenSpeechRange);
+        int elf = ElvenSpeech.FindNearestElf(engine, new System.Numerics.Vector3(listener.X, listener.Y, listener.Z), range);
+        if (elf < 0) return;
+
+        ulong newsTicks = (ulong)(_elvenParameterBank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
+        _pendingElvenSpeech.Enqueue((engine.GetElfId(elf), ElvenSpeech.ChooseTopic(engine, elf, microTick, newsTicks)));
+        _elvenNextSpeechTick = microTick + (ulong)((ElvenSpeechBubbleSeconds + ElvenSpeechPauseSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
     }
 
     /// <summary>Simulation worker: the Hero broke a voxel. The elves look at that place at once.</summary>
@@ -163,6 +214,27 @@ public partial class MainWorld
         // 1 at noon, 0.5 with the sun on the horizon, 0 at midnight.
         _elvenDaylight01 = Math.Clamp(0.5f + (sunDirection.Y * 0.5f), 0.0f, 1.0f);
         _elvenPresenter?.UpdateFromStates(_elfRenderBuffers[_elfRenderFrontIndex], _elfRenderCount, cameraPosition);
+
+        // The listener is the Hero, not the camera: in the Commander view the camera is far above the grove.
+        _elvenListenerPos = _cameraController?.HeroPosition ?? cameraPosition;
+        while (_pendingElvenSpeech.TryDequeue(out var speech))
+        {
+            string line = ElvenSpeech.GetLine(speech.Topic);
+            string tone = speech.Topic switch
+            {
+                ElvenSpeechTopic.ChildBorn => "Friendly",
+                ElvenSpeechTopic.ElderDied or ElvenSpeechTopic.KinStarved or ElvenSpeechTopic.Mourns => "Neutral",
+                ElvenSpeechTopic.Hungry or ElvenSpeechTopic.Tired or ElvenSpeechTopic.LongsForSong => "Teaching",
+                _ => "Lore"
+            };
+            if (_elvenPresenter?.ShowSpeech(speech.Elf, $"💬 \"{line}\"", tone, ElvenSpeechBubbleSeconds) == true)
+            {
+                _elvenLastSpeech = $"Elf {speech.Elf}: \"{line}\" ({speech.Topic})";
+                _elvenLastSpeechElf = speech.Elf;
+                _elvenSpeechShown++;
+                GD.Print($"[Chimera.Elves] {_elvenLastSpeech}");
+            }
+        }
     }
 
     /// <summary>Command Chat: <c>/elves</c>, <c>/elves go</c>, <c>/elves sliders</c>, <c>/elves set &lt;slider&gt; &lt;value&gt;</c>.</summary>
@@ -185,7 +257,7 @@ public partial class MainWorld
             case "sliders":
                 foreach (SliderId id in Enum.GetValues<SliderId>())
                 {
-                    if ((int)id < FirstElvenSliderId || (int)id > LastElvenSliderId) continue;
+                    if (!IsElvenSliderId(id)) continue;
                     if (!ContinuousParameterBank.TryGetDefinition(id, out var def)) continue;
                     _commandChat?.AddLogMessage($"{def.Name} = {_elvenParameterBank.GetSliderValue(id):G4} {def.Unit} ({def.MinValue:G4} to {def.MaxValue:G4})");
                 }
@@ -193,7 +265,7 @@ public partial class MainWorld
 
             case "set" when parts.Length >= 4:
                 if (!Enum.TryParse(parts[2], ignoreCase: true, out SliderId sliderId)
-                    || (int)sliderId < FirstElvenSliderId || (int)sliderId > LastElvenSliderId
+                    || !IsElvenSliderId(sliderId)
                     || !ContinuousParameterBank.TryGetDefinition(sliderId, out var definition))
                 {
                     _commandChat?.AddLogMessage($"[color=#ef5350]Unknown Elven slider '{parts[2]}'. Use /elves sliders.[/color]");
@@ -217,4 +289,29 @@ public partial class MainWorld
                 break;
         }
     }
+
+    private static readonly string[] ElvenCompassArrows = { "↑", "↗", "→", "↘", "↓", "↙", "←", "↖" };
+
+    /// <summary>
+    /// Main thread: the compass part for the grove, " | 🌲 Elven grove: 2610 m ↗". The arrow shows the side of the
+    /// grove relative to the view direction (up = ahead). Empty when the world has no grove.
+    /// </summary>
+    private string ElvenGroveCompassText(Vector3 heroPos)
+    {
+        if (_elvenSettlement == null || _cameraController?.Camera == null) return string.Empty;
+        Vector3 to = _elvenHeartTalanPos - heroPos;
+        to.Y = 0.0f;
+        Vector3 forward = -_cameraController.Camera.GlobalTransform.Basis.Z;
+        forward.Y = 0.0f;
+        if (to.LengthSquared() < 1.0f || forward.LengthSquared() < 1e-6f) return $" | 🌲 Elven grove: {to.Length():F0}m";
+
+        // Clockwise angle from the view direction to the grove, in eighths of a turn.
+        float angle = MathF.Atan2((forward.X * to.Z) - (forward.Z * to.X), forward.Dot(to));
+        int sector = ((int)MathF.Round(angle / (MathF.PI / 4.0f)) + ElvenCompassArrows.Length) % ElvenCompassArrows.Length;
+        return $" | 🌲 Elven grove: {to.Length():F0}m {ElvenCompassArrows[sector]}";
+    }
+
+    private static bool IsElvenSliderId(SliderId id) =>
+        ((int)id >= FirstElvenSliderId && (int)id <= LastElvenSliderId) ||
+        ((int)id >= FirstElvenPart2SliderId && (int)id <= LastElvenPart2SliderId);
 }

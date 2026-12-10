@@ -101,4 +101,57 @@ public class SpawnPointResolverTests
         }
         Assert.True(dcHasGrassUv, "DualContourMesher must emit grass turf UVs (< -10) on surface soil vertices in test seed");
     }
+
+    [Theory]
+    [InlineData("3249654f4f44954")]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("3")]
+    [InlineData("42")]
+    [InlineData("1337")]
+    [InlineData("ocean")]
+    [InlineData("chimera")]
+    [InlineData("dwarf")]
+    [InlineData("cafebabe")]
+    [InlineData("seaside")]
+    public void ResolvedStart_HasNoFluidInFeetOrHead_AndStandsOnSolidGround_InTheGeneratedChunks(string seedText)
+    {
+        ulong seed = WorldConfig.HashSeed(seedText);
+        var strata = new GeologicalStratigraphyGenerator(seed);
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strata, seed);
+        AssertDryAndStanding(strata, seed, spawn);
+    }
+
+    [Fact]
+    public void SearchThatStartsOnASeaColumn_EndsOnADryColumn()
+    {
+        // TEST SEED column (-1001, 846): surface 52, sea water 53 to 56.
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strata = new GeologicalStratigraphyGenerator(seed);
+        Assert.False(SpawnPointResolver.IsDryStandableColumn(strata, -1001, 846, out int seaSurface));
+        Assert.True(seaSurface < strata.SeaLevelY);
+
+        var spawn = SpawnPointResolver.FindNearestDryStandable(strata, -1001, 846);
+        Assert.True(MathF.Abs(spawn.X - -1001) <= 500 && MathF.Abs(spawn.Z - 846) <= 500);
+        AssertDryAndStanding(strata, seed, spawn);
+    }
+
+    private static void AssertDryAndStanding(GeologicalStratigraphyGenerator strata, ulong seed, Vector3 spawn)
+    {
+        int x = (int)MathF.Floor(spawn.X), z = (int)MathF.Floor(spawn.Z), feetY = (int)MathF.Floor(spawn.Y);
+        var world = new VoxelWorld();
+        var cavern = new DfCavernStratigraphyGenerator(worldSeed: seed);
+        for (int y = feetY - 1; y <= feetY + 1; y++)
+        {
+            var coord = new ChunkCoord(x >> 4, y >> 4, z >> 4);
+            if (!world.TryGetChunk(coord, out _)) world.GenerateSingleChunk(strata, cavern, coord);
+        }
+        Voxel ground = world.GetVoxel(x, feetY - 1, z);
+        Voxel feet = world.GetVoxel(x, feetY, z);
+        Voxel head = world.GetVoxel(x, feetY + 1, z);
+        Assert.True(ground.IsSolid, $"ground {ground.Material} at ({x},{feetY - 1},{z})");
+        Assert.False(feet.IsFluid || feet.IsSolid, $"feet {feet.Material} at ({x},{feetY},{z})");
+        Assert.False(head.IsFluid || head.IsSolid, $"head {head.Material} at ({x},{feetY + 1},{z})");
+        Assert.True(feetY > strata.SeaLevelY);
+    }
 }

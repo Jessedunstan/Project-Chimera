@@ -1,0 +1,663 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Common;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.Needs;
+using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Voxels;
+
+namespace Chimera.Core.Macro.Settlements;
+
+public enum HumanCastleActivity : byte
+{
+    Idle = 0,
+    /// <summary>Sleep in the ward. Restores the rest need of the <see cref="PawnNeedTracker"/>.</summary>
+    Rest = 1,
+    /// <summary>Eat at the cistern.</summary>
+    Eat = 2,
+    WalkToQuarry = 3,
+    /// <summary>Cut one voxel at a time out of the quarry face.</summary>
+    Quarry = 4,
+    /// <summary>Carry stone (or timber) to the next voxel of the course.</summary>
+    Haul = 5,
+    /// <summary>Lay the carried block into its planned cell.</summary>
+    Lay = 6,
+    /// <summary>No work can go on now; <see cref="HumanCastleSettlementEngine.WaitReason"/> says why.</summary>
+    Wait = 7
+}
+
+/// <summary>Why the build does not go on.</summary>
+public enum HumanCastleWaitReason : byte
+{
+    None = 0,
+    NoWorkers = 1,
+    NoReachableStone = 2,
+    ChunksNotLoaded = 3,
+    Done = 4
+}
+
+/// <summary>Blittable render state of one human for a future presenter (copy it through a double buffer).</summary>
+public readonly record struct HumanCastleRenderState(int Id, Vector3 Position, HumanCastleActivity Activity, MaterialId CarriedMaterial, byte CarriedUnits);
+
+/// <summary>Blittable summary for a HUD or chat line.</summary>
+public readonly record struct HumanCastleTelemetry(
+    int Population,
+    int JobsDone,
+    int JobsTotal,
+    int OpsDone,
+    int OpsTotal,
+    int StoneQuarried,
+    int StonePlaced,
+    int StoneInHands,
+    int SpoilRemoved,
+    int BlockedOps,
+    HumanCastleWaitReason WaitReason,
+    int Resting,
+    int Eating,
+    int Quarrying,
+    int Hauling,
+    int Laying,
+    int Waiting);
+
+/// <summary>
+/// Fixed-tick (60 Hz) simulation of the humans who build one castle. They quarry stone from a real quarry face (a
+/// voxel query of the world), carry it, and lay the plan course by course. Build speed comes from the number of
+/// workers, the carry distance and the mason time per voxel; there is no build timer. Needs reuse the repository's
+/// <see cref="PawnNeedTracker"/> (species <see cref="SubterraneanSpeciesKind.Human"/>), as the colonists do, so that
+/// the castle has no parallel needs model. Stone is conserved: voxels cut = units carried = voxels laid.
+/// All state is pre-allocated; <see cref="StepMicroTick"/> and <see cref="ProjectRenderStates"/> allocate nothing.
+/// </summary>
+public sealed class HumanCastleSettlementEngine
+{
+    /// <summary>Buffer capacity. The live count comes from the <c>HumanCastlePopulation</c> slider.</summary>
+    public const int MaxHumans = 64;
+
+    private const int QuarryDepthLimit = 24;          // deepest cut of one quarry column (scan bound)
+    private const int QuarryScanRingWidth = 8;        // width of the band that the quarry scan searches (scan bound)
+    private const float ArriveDistance = 1.5f;        // a worker reaches a cell when it is this near (reach of an arm and a tool)
+
+    /// <summary>Buffer capacity of the record of quarry cuts (for the restamp after a chunk reload).</summary>
+    public const int MaxCutCells = 65536;
+
+    private struct Human
+    {
+        public PawnNeedTracker Needs;
+        public Vector3 Position;
+        public Vector3 Target;
+        public HumanCastleActivity Activity;
+        public HumanCastleActivity NextActivity;
+        public MaterialId CarriedMaterial;
+        public int Carried;
+        public int ClaimedOp;
+        public float Work;
+    }
+
+    private readonly HumanCastlePlan _plan;
+    private readonly HumanCastleSettings _settings;
+    private readonly Human[] _humans = new Human[MaxHumans];
+    private readonly int[] _jobLaid;
+    private readonly int _population;
+    private readonly float _stepPerTick;
+    private readonly float _workPerTick;
+    private readonly int[] _activityCounts = new int[8];
+    private readonly bool[] _opLaid;
+    private readonly int[] _cutCells = new int[MaxCutCells * 3];
+    private int _cutCount;
+
+    /// <summary>Tracked chunks that the reload check visits each tick (round robin; it bounds the lock traffic).</summary>
+    public const int ChunksCheckedPerTick = 4;
+
+    // Every chunk that holds a planned voxel or a quarry cut, and what the engine saw there at its last visit.
+    // The table is sized from the plan and the quarry band, so no planned voxel or cut falls outside it.
+    private readonly ChunkCoord[] _trackedChunks;
+    private readonly VoxelChunk?[] _seenChunk;
+    private int _trackedCount;
+    private int _checkCursor;
+    private readonly int[] _opChunk;
+    private readonly int[] _cutChunk = new int[MaxCutCells];
+
+    private int _currentJob;
+    private int _claimCursor;
+    private int _quarryX;
+    private int _quarryZ;
+    private bool _hasQuarry;
+    private int _stoneOpsRemaining;
+
+    public HumanCastlePlan Plan => _plan;
+    public int Population => _population;
+    public int JobsDone => _currentJob;
+    public int OpsDone { get; private set; }
+    public int StoneQuarried { get; private set; }
+    public int StonePlaced { get; private set; }
+    public int SpoilRemoved { get; private set; }
+    public int BlockedOps { get; private set; }
+    public HumanCastleWaitReason WaitReason { get; private set; }
+    public bool WorldModifiedThisTick { get; private set; }
+    public bool IsComplete => _currentJob >= _plan.JobCount;
+    public (int X, int Z) QuarryColumn => (_quarryX, _quarryZ);
+    public bool HasQuarry => _hasQuarry;
+
+    /// <summary>Voxels written again after the streamer reloaded (regenerated) the castle site.</summary>
+    public int RestampedVoxels { get; private set; }
+
+    public int StoneInHands
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < _population; i++) n += _humans[i].CarriedMaterial == _plan.Stone ? _humans[i].Carried : 0;
+            return n;
+        }
+    }
+
+    public HumanCastleSettlementEngine(HumanCastlePlan plan, in HumanCastleSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        _plan = plan;
+        _settings = settings;
+        _population = Math.Clamp(settings.Population, 0, MaxHumans);
+        _stepPerTick = settings.WalkSpeed / SimulationConstants.MicroTicksPerSecond;
+        _workPerTick = 1.0f / MathF.Max(1.0f, settings.MasonSecondsPerVoxel * SimulationConstants.MicroTicksPerSecond);
+        _jobLaid = new int[plan.JobCount];
+        _opLaid = new bool[plan.OpCount];
+        _opChunk = new int[plan.OpCount];
+        var planChunks = new System.Collections.Generic.HashSet<ChunkCoord>();
+        foreach (ref readonly HumanCastleVoxelOp op in plan.Ops)
+        {
+            planChunks.Add(VoxelWorld.WorldToChunk(op.X, op.Y, op.Z, out _, out _, out _));
+        }
+        int bandChunks = ((2 * (plan.Reach + 3 + QuarryScanRingWidth)) / VoxelChunk.SizeX) + 2;
+        int quarryLayers = (QuarryDepthLimit / VoxelChunk.SizeY) + 2;
+        _trackedChunks = new ChunkCoord[planChunks.Count + (bandChunks * bandChunks * quarryLayers)];
+        _seenChunk = new VoxelChunk?[_trackedChunks.Length];
+        for (int i = 0; i < plan.OpCount; i++)
+        {
+            ref readonly HumanCastleVoxelOp op = ref plan.Ops[i];
+            _opChunk[i] = TrackChunk(VoxelWorld.WorldToChunk(op.X, op.Y, op.Z, out _, out _, out _));
+        }
+        foreach (ref readonly HumanCastleVoxelOp op in plan.Ops)
+        {
+            _stoneOpsRemaining += op.Material == plan.Stone ? 1 : 0;
+        }
+
+        // The builders camp at the gate, outside the wall.
+        (int gx, int gz) = plan.GateOutside;
+        for (int i = 0; i < _population; i++)
+        {
+            int x = gx + (i % 4) - 2, z = gz + (i / 4 % 4) - 2;
+            _humans[i] = new Human
+            {
+                Needs = new PawnNeedTracker((ulong)(i + 1), SubterraneanSpeciesKind.Human),
+                Position = new Vector3(x + 0.5f, plan.G(x, z) + 1, z + 0.5f),
+                ClaimedOp = -1,
+                Activity = HumanCastleActivity.Idle
+            };
+        }
+    }
+
+    public int GetActivityCount(HumanCastleActivity activity) => _activityCounts[(int)activity];
+
+    /// <summary>Advances the builders by one 60 Hz tick. Writes laid and cut voxels into <paramref name="world"/>.</summary>
+    public void StepMicroTick(ulong microTick, VoxelWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        WorldModifiedThisTick = false;
+        Array.Clear(_activityCounts);
+        AdvanceFinishedJobs();
+
+        // The streamer generates a chunk from the seed each time it loads it again. Write back what that chunk lost.
+        RestampReloadedChunks(world);
+
+        if (IsComplete)
+        {
+            WaitReason = HumanCastleWaitReason.Done;
+        }
+        else if (_population == 0)
+        {
+            WaitReason = HumanCastleWaitReason.NoWorkers;
+        }
+        else if (!IsLoaded(world, _plan.Site.CenterX, _plan.Site.SurfaceY, _plan.Site.CenterZ))
+        {
+            WaitReason = HumanCastleWaitReason.ChunksNotLoaded;
+            return;
+        }
+        else
+        {
+            WaitReason = HumanCastleWaitReason.None;
+            // Look for a quarry face once a second while there is none (the scan reads many voxels).
+            if (!_hasQuarry && microTick % SimulationConstants.MicroTicksPerSecond == 0)
+            {
+                FindQuarry(world);
+            }
+        }
+
+        for (int i = 0; i < _population; i++)
+        {
+            ref Human h = ref _humans[i];
+            h.Needs.PhysicalExertion = h.Activity is HumanCastleActivity.Quarry or HumanCastleActivity.Haul or HumanCastleActivity.Lay ? 1.0f : 0.0f;
+            h.Needs.StepSimulationTicks(microTick);
+            StepHuman(ref h, world);
+            _activityCounts[(int)h.Activity]++;
+        }
+    }
+
+    private void StepHuman(ref Human h, VoxelWorld world)
+    {
+        // Needs first, but never in the middle of a claimed block: the block is laid before the worker leaves.
+        if (h.ClaimedOp < 0 && h.Activity is not (HumanCastleActivity.Rest or HumanCastleActivity.Eat))
+        {
+            if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) >= RestStage.Tired)
+            {
+                h.Activity = HumanCastleActivity.Rest;
+                h.Needs.IsSleeping = true;
+            }
+            else if (ContinuousNeedCurves.GetHungerStage(h.Needs.FoodSaturation) >= HungerStage.Hungry)
+            {
+                h.Activity = HumanCastleActivity.Eat;
+                h.Target = CellCentre(_plan.WellX + 1, _plan.WellZ);
+            }
+        }
+
+        switch (h.Activity)
+        {
+            case HumanCastleActivity.Rest:
+                if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) == RestStage.Rested)
+                {
+                    h.Needs.IsSleeping = false;
+                    h.Activity = HumanCastleActivity.Idle;
+                }
+                return;
+
+            case HumanCastleActivity.Eat:
+                if (MoveTowards(ref h))
+                {
+                    // Food comes from the castle stores. The stores are not simulated yet.
+                    h.Needs.IngestFood(1.0f - h.Needs.FoodSaturation);
+                    h.Activity = HumanCastleActivity.Idle;
+                }
+                return;
+
+            case HumanCastleActivity.WalkToQuarry:
+                if (MoveTowards(ref h)) h.Activity = HumanCastleActivity.Quarry;
+                return;
+
+            case HumanCastleActivity.Quarry:
+                StepQuarry(ref h, world);
+                return;
+
+            case HumanCastleActivity.Haul:
+                if (MoveTowards(ref h)) h.Activity = HumanCastleActivity.Lay;
+                return;
+
+            case HumanCastleActivity.Lay:
+                h.Work += _workPerTick;
+                if (h.Work >= 1.0f && LayClaimedOp(ref h, world))
+                {
+                    h.Work = 0.0f;
+                    h.Activity = HumanCastleActivity.Idle;
+                }
+                return;
+
+            default:
+                ChooseWork(ref h);
+                return;
+        }
+    }
+
+    private void ChooseWork(ref Human h)
+    {
+        if (IsComplete)
+        {
+            h.Activity = HumanCastleActivity.Wait;
+            return;
+        }
+
+        int op = PeekClaimableOp();
+        if (op < 0)
+        {
+            h.Activity = HumanCastleActivity.Wait; // the course below is still in work
+            return;
+        }
+
+        bool needsStone = _plan.Ops[op].Material == _plan.Stone;
+        if (needsStone && (h.Carried == 0 || h.CarriedMaterial != _plan.Stone))
+        {
+            // Cut only the stone that the plan still needs, less the stone that is in hands.
+            if (!_hasQuarry || _stoneOpsRemaining - StoneInHands <= 0)
+            {
+                if (!_hasQuarry) WaitReason = HumanCastleWaitReason.NoReachableStone;
+                h.Activity = HumanCastleActivity.Wait;
+                return;
+            }
+            h.Target = CellCentre(_quarryX, _quarryZ);
+            h.Activity = HumanCastleActivity.WalkToQuarry;
+            return;
+        }
+
+        _claimCursor++;
+        h.ClaimedOp = op;
+        ref readonly HumanCastleVoxelOp target = ref _plan.Ops[op];
+        if (!needsStone && h.Carried == 0)
+        {
+            h.CarriedMaterial = target.Material;
+        }
+        h.Target = new Vector3(target.X + 0.5f, target.Y, target.Z + 0.5f);
+        h.Activity = HumanCastleActivity.Haul;
+    }
+
+    private void StepQuarry(ref Human h, VoxelWorld world)
+    {
+        if (!_hasQuarry || _quarryX != (int)MathF.Floor(h.Target.X) || _quarryZ != (int)MathF.Floor(h.Target.Z))
+        {
+            h.Activity = HumanCastleActivity.Idle; // another worker exhausted this face: choose again
+            return;
+        }
+
+        int columnTop = _plan.G(_quarryX, _quarryZ) + 1;
+        if (!IsLoaded(world, _quarryX, columnTop, _quarryZ) || !IsLoaded(world, _quarryX, columnTop - QuarryDepthLimit, _quarryZ))
+        {
+            return; // the streamer does not hold the quarry now: wait, do not count the face as cut out
+        }
+
+        h.Work += _workPerTick;
+        if (h.Work < 1.0f)
+        {
+            return;
+        }
+        h.Work = 0.0f;
+
+        // Cut the top voxel of the quarry column. Soil is spoil; building stone is a block to carry.
+        int top = _plan.G(_quarryX, _quarryZ) + 1;
+        int bottom = top - QuarryDepthLimit;
+        for (int y = top; y > bottom; y--)
+        {
+            Voxel v = world.GetVoxel(_quarryX, y, _quarryZ);
+            if (!v.IsSolid)
+            {
+                continue;
+            }
+            if (v.IsArchitectural)
+            {
+                break; // a built block (a wall, a floor): never quarry it; this face is closed
+            }
+            if (!world.SetVoxel(_quarryX, y, _quarryZ, Voxel.Air))
+            {
+                break;
+            }
+            WorldModifiedThisTick = true;
+            if (_cutCount < MaxCutCells)
+            {
+                _cutCells[_cutCount * 3] = _quarryX;
+                _cutCells[(_cutCount * 3) + 1] = y;
+                _cutCells[(_cutCount * 3) + 2] = _quarryZ;
+                _cutChunk[_cutCount] = TrackChunk(VoxelWorld.WorldToChunk(_quarryX, y, _quarryZ, out _, out _, out _));
+                _cutCount++;
+            }
+            if (HumanCastleSiteLocator.IsBuildingStone(v.Material))
+            {
+                StoneQuarried++;
+                h.Carried++;
+                h.CarriedMaterial = _plan.Stone;
+            }
+            else
+            {
+                SpoilRemoved++;
+            }
+            if (h.Carried >= _settings.CarryCapacity || _stoneOpsRemaining - StoneInHands <= 0)
+            {
+                h.Activity = HumanCastleActivity.Idle;
+            }
+            return;
+        }
+
+        // The column is cut out to the depth limit: find a new face.
+        _hasQuarry = false;
+        FindQuarry(world);
+        h.Activity = HumanCastleActivity.Idle;
+    }
+
+    private bool LayClaimedOp(ref Human h, VoxelWorld world)
+    {
+        int index = h.ClaimedOp;
+        ref readonly HumanCastleVoxelOp op = ref _plan.Ops[index];
+        if (!IsLoaded(world, op.X, op.Y, op.Z))
+        {
+            WaitReason = HumanCastleWaitReason.ChunksNotLoaded;
+            return false; // keep the claim; the worker waits at the cell until the streamer loads it
+        }
+        h.ClaimedOp = -1;
+        bool stone = op.Material == _plan.Stone;
+        bool changed = WriteOp(world, in op, out bool blocked);
+        _opLaid[index] = !blocked;
+
+        WorldModifiedThisTick |= changed;
+        if (blocked)
+        {
+            BlockedOps++; // something that is not terrain fills the cell (a tree, a dwarf wall): the block stays in hand
+        }
+        else if (stone)
+        {
+            h.Carried--;
+            StonePlaced++;
+        }
+        if (stone)
+        {
+            _stoneOpsRemaining--;
+        }
+        if (h.Carried <= 0)
+        {
+            h.Carried = 0;
+            h.CarriedMaterial = MaterialId.None;
+        }
+
+        // Claims never run ahead of the current job, so the op is in the current job.
+        _jobLaid[_currentJob]++;
+        OpsDone++;
+        return true;
+    }
+
+    /// <summary>Writes one planned voxel. Only foundation and cistern ops replace terrain; other ops fill air only.</summary>
+    private static bool WriteOp(VoxelWorld world, in HumanCastleVoxelOp op, out bool blocked)
+    {
+        Voxel current = world.GetVoxel(op.X, op.Y, op.Z);
+        if (op.ReplacesTerrain)
+        {
+            // Footings and the cistern replace terrain only; a built block (a dwarf wall) in the cell blocks the op.
+            blocked = current.IsArchitectural && current.Material != op.Material;
+            if (blocked) return false;
+            if (op.IsDig) return world.SetVoxel(op.X, op.Y, op.Z, Voxel.Air);
+            if (op.Material == MaterialId.LiquidWater) return world.SetVoxel(op.X, op.Y, op.Z, Voxel.CreateFluid(MaterialId.LiquidWater));
+            return world.SetVoxel(op.X, op.Y, op.Z, Voxel.CreateArchitectural(op.Material));
+        }
+
+        blocked = !current.IsAir && current.Material != op.Material;
+        return !blocked && world.PlaceVoxel(op.X, op.Y, op.Z, op.Material);
+    }
+
+    /// <summary>Chunks that hold a planned voxel or a quarry cut (for tests and diagnostics).</summary>
+    public ReadOnlySpan<ChunkCoord> TrackedChunks => _trackedChunks.AsSpan(0, _trackedCount);
+
+    /// <summary>True when the builders laid this op into the world (not blocked).</summary>
+    public bool IsOpLaid(int opIndex) => _opLaid[opIndex];
+
+    /// <summary>Index of the chunk in the tracked list; adds it when it is new. -1 when the list is full.</summary>
+    private int TrackChunk(ChunkCoord coord)
+    {
+        for (int i = 0; i < _trackedCount; i++)
+        {
+            if (_trackedChunks[i] == coord) return i;
+        }
+        if (_trackedCount >= _trackedChunks.Length) return -1; // cannot occur: the table holds the plan and the quarry band
+        _trackedChunks[_trackedCount] = coord;
+        return _trackedCount++;
+    }
+
+    /// <summary>
+    /// The elven pattern (restamp when a tree's chunk comes back), for each chunk: a chunk that was absent last tick
+    /// or that is a different chunk object now was generated again, so the engine writes back the laid voxels and the
+    /// quarry cuts of that chunk only. It runs once per reload, not each tick, so a block that the Hero breaks stays
+    /// broken. It runs on the simulation worker and does not depend on the thread that generated the chunk.
+    /// A restamp is not laying: the stone counters do not change.
+    /// </summary>
+    private void RestampReloadedChunks(VoxelWorld world)
+    {
+        int visits = Math.Min(ChunksCheckedPerTick, _trackedCount);
+        for (int v = 0; v < visits; v++)
+        {
+            int c = _checkCursor;
+            _checkCursor = (_checkCursor + 1) % _trackedCount;
+            world.TryGetChunk(_trackedChunks[c], out VoxelChunk? chunk);
+            VoxelChunk? seen = _seenChunk[c];
+            _seenChunk[c] = chunk;
+            if (chunk != null && !ReferenceEquals(chunk, seen) && (OpsDone > 0 || _cutCount > 0))
+            {
+                RestampChunk(world, c);
+            }
+        }
+    }
+
+    private void RestampChunk(VoxelWorld world, int chunkIndex)
+    {
+        int written = 0;
+        for (int i = 0; i < _opLaid.Length; i++)
+        {
+            if (!_opLaid[i] || _opChunk[i] != chunkIndex) continue;
+            ref readonly HumanCastleVoxelOp op = ref _plan.Ops[i];
+            Voxel current = world.GetVoxel(op.X, op.Y, op.Z);
+            bool matches = op.IsDig ? current.IsAir : current.Material == op.Material;
+            if (matches) continue;
+            if (!op.IsDig && !op.ReplacesTerrain && !current.IsAir)
+            {
+                world.SetVoxel(op.X, op.Y, op.Z, Voxel.Air); // regenerated terrain or flora in a laid cell
+            }
+            written += WriteOp(world, in op, out _) ? 1 : 0;
+        }
+        for (int c = 0; c < _cutCount; c++)
+        {
+            if (_cutChunk[c] != chunkIndex) continue;
+            int x = _cutCells[c * 3], y = _cutCells[(c * 3) + 1], z = _cutCells[(c * 3) + 2];
+            if (!world.GetVoxel(x, y, z).IsAir)
+            {
+                written += world.SetVoxel(x, y, z, Voxel.Air) ? 1 : 0;
+            }
+        }
+        RestampedVoxels += written;
+        WorldModifiedThisTick |= written > 0;
+    }
+
+    private void AdvanceFinishedJobs()
+    {
+        while (_currentJob < _plan.JobCount && _jobLaid[_currentJob] >= _plan.Jobs[_currentJob].OpCount)
+        {
+            _currentJob++;
+        }
+    }
+
+    /// <summary>The next op of the current job that no worker has claimed, or -1 (job barrier: a course rests on the one below).</summary>
+    private int PeekClaimableOp()
+    {
+        if (_currentJob >= _plan.JobCount) return -1;
+        ref readonly HumanCastleJob job = ref _plan.Jobs[_currentJob];
+        if (_claimCursor < job.OpStart) _claimCursor = job.OpStart;
+        return _claimCursor < job.OpStart + job.OpCount ? _claimCursor : -1;
+    }
+
+    private bool MoveTowards(ref Human h)
+    {
+        Vector3 to = h.Target - h.Position;
+        to.Y = 0.0f;
+        float d = to.Length();
+        if (d <= ArriveDistance)
+        {
+            return true;
+        }
+        float step = MathF.Min(_stepPerTick, d);
+        h.Position += to / d * step;
+        int x = (int)MathF.Floor(h.Position.X), z = (int)MathF.Floor(h.Position.Z);
+        h.Position.Y = _plan.G(x, z) + 1;
+        return false;
+    }
+
+    private Vector3 CellCentre(int x, int z) => new(x + 0.5f, _plan.G(x, z) + 1, z + 0.5f);
+
+    private static bool IsLoaded(VoxelWorld world, int x, int y, int z) =>
+        world.TryGetChunk(VoxelWorld.WorldToChunk(x, y, z, out _, out _, out _), out _);
+
+    /// <summary>
+    /// Chooses the quarry face: on a band just outside the castle footprint, the column whose first building stone
+    /// (a real voxel query of the world) lies under the least soil. Returns false when no stone is in reach.
+    /// </summary>
+    public bool FindQuarry(VoxelWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        int cx = _plan.Site.CenterX, cz = _plan.Site.CenterZ;
+        int best = int.MaxValue;
+        _hasQuarry = false;
+        for (int r = _plan.Reach + 3; r < _plan.Reach + 3 + QuarryScanRingWidth; r++)
+        {
+            for (int dz = -r; dz <= r; dz++)
+            {
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                    int x = cx + dx, z = cz + dz;
+                    if (_plan.IsInGateApproach(x, z))
+                    {
+                        continue; // keep the road to the gate whole
+                    }
+                    int top = _plan.G(x, z) + 1;
+                    if (!IsLoaded(world, x, top, z)) continue;
+                    for (int y = top, depth = 0; depth < QuarryDepthLimit; y--, depth++)
+                    {
+                        Voxel probe = world.GetVoxel(x, y, z);
+                        if (probe.IsArchitectural) break;
+                        MaterialId m = probe.Material;
+                        if (HumanCastleSiteLocator.IsBuildingStone(m))
+                        {
+                            if (depth < best)
+                            {
+                                best = depth;
+                                _quarryX = x;
+                                _quarryZ = z;
+                                _hasQuarry = true;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return _hasQuarry;
+    }
+
+    /// <summary>Copies the render state of each human into <paramref name="dest"/>. Returns the count. Zero allocation.</summary>
+    public int ProjectRenderStates(Span<HumanCastleRenderState> dest)
+    {
+        int n = Math.Min(dest.Length, _population);
+        for (int i = 0; i < n; i++)
+        {
+            ref readonly Human h = ref _humans[i];
+            dest[i] = new HumanCastleRenderState(i, h.Position, h.Activity, h.CarriedMaterial, (byte)Math.Min(h.Carried, byte.MaxValue));
+        }
+        return n;
+    }
+
+    public HumanCastleTelemetry GetTelemetry() => new(
+        _population,
+        _currentJob,
+        _plan.JobCount,
+        OpsDone,
+        _plan.OpCount,
+        StoneQuarried,
+        StonePlaced,
+        StoneInHands,
+        SpoilRemoved,
+        BlockedOps,
+        WaitReason,
+        _activityCounts[(int)HumanCastleActivity.Rest],
+        _activityCounts[(int)HumanCastleActivity.Eat],
+        _activityCounts[(int)HumanCastleActivity.Quarry] + _activityCounts[(int)HumanCastleActivity.WalkToQuarry],
+        _activityCounts[(int)HumanCastleActivity.Haul],
+        _activityCounts[(int)HumanCastleActivity.Lay],
+        _activityCounts[(int)HumanCastleActivity.Wait]);
+}

@@ -156,6 +156,7 @@ public partial class VolumeSelectionMarqueeNode3D : Node3D
             PawnJobKind.FellFlora => new Color(0.20f, 0.85f, 0.35f, 0.38f),         // Forest green
             PawnJobKind.ClearSilt => new Color(0.15f, 0.80f, 0.95f, 0.38f),         // Aqua cyan
             PawnJobKind.HarvestCrop => new Color(0.85f, 0.40f, 0.90f, 0.38f),       // Violet
+            PawnJobKind.HaulToStockpile => new Color(1.0f, 0.55f, 0.20f, 0.38f),    // Orange
             PawnJobKind.SmoothRock => new Color(0.80f, 0.85f, 0.90f, 0.38f),        // White stone
             PawnJobKind.ConstructStructure => new Color(0.95f, 0.85f, 0.30f, 0.38f),// Blueprint yellow
             _ => new Color(1.0f, 0.70f, 0.15f, 0.38f)
@@ -182,6 +183,7 @@ public partial class VolumeSelectionMarqueeNode3D : Node3D
             PawnJobKind.FellFlora => "🪓 Fell Flora & Trees [D -> F]",
             PawnJobKind.ClearSilt => "🧹 Clear Mud Silt [D -> S]",
             PawnJobKind.HarvestCrop => "🧺 Harvest Crops [D -> H]",
+            PawnJobKind.HaulToStockpile => "📦 Haul Loose Blocks To Stockpile",
             PawnJobKind.SmoothRock => "✨ Smooth Rock [D -> R]",
             PawnJobKind.ConstructStructure => "🔨 Construct Structure [D -> C]",
             _ => "📐 Architect Designation"

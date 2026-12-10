@@ -14,6 +14,65 @@ public static class DiplomacyRadarProjector
     public const int MaxProjectedBlips = 32;
 
     /// <summary>
+    /// Builds the radar beacons from the world history, zero allocation. Order: the present-day realms (a living realm is a capital,
+    /// a realm in ruins is a ruin marker), the spires, the newest frontier battles while the count is below <paramref name="battleLimit"/>,
+    /// then the other ruin sites from the newest fall back. Returns the number of beacons written.
+    /// </summary>
+    public static int BuildHistoryBeacons(
+        ReadOnlySpan<HistoricalCivilizationRecord> civs,
+        ReadOnlySpan<NecromancerSpireRecord> spires,
+        ReadOnlySpan<HistoricalRuinSite> ruins,
+        HistoricalLedger? ledger,
+        int battleLimit,
+        Span<DiplomacyRadarBeacon> output)
+    {
+        int n = 0;
+        for (int i = 0; i < civs.Length && n < output.Length; i++)
+        {
+            var kind = civs[i].IsActive != 0 ? RadarBeaconKind.CivilizationCapital : RadarBeaconKind.RuinSite;
+            output[n++] = new DiplomacyRadarBeacon(kind, (byte)civs[i].CivilizationId, civs[i].CapitalX, civs[i].CapitalY, civs[i].CapitalZ, civs[i].Name);
+        }
+
+        for (int i = 0; i < spires.Length && n < output.Length; i++)
+        {
+            output[n++] = new DiplomacyRadarBeacon(
+                RadarBeaconKind.NecromancerSpire,
+                5, // Necromancer Coven
+                spires[i].LocationX, spires[i].LocationY, spires[i].LocationZ,
+                spires[i].TowerName);
+        }
+
+        if (ledger != null)
+        {
+            for (int i = ledger.Count - 1; i >= 0 && n < Math.Min(battleLimit, output.Length); i--) // the newest battles first
+            {
+                ref readonly var evt = ref ledger.GetEvent(i);
+                if (evt.EventType == HistoricalEventType.FieldBattle)
+                {
+                    output[n++] = new DiplomacyRadarBeacon(
+                        RadarBeaconKind.FrontierBattlefield,
+                        (byte)evt.PrimaryEntityId,
+                        evt.LocationX, evt.LocationY, evt.LocationZ,
+                        new FixedString64("Frontier Battle"));
+                }
+            }
+        }
+
+        for (int r = ruins.Length - 1; r >= 0 && n < output.Length; r--)
+        {
+            ref readonly var ruin = ref ruins[r];
+            bool shown = false;
+            for (int i = 0; i < civs.Length && !shown; i++)
+            {
+                shown = civs[i].IsActive == 0 && civs[i].CapitalX == ruin.X && civs[i].CapitalZ == ruin.Z;
+            }
+            if (shown) continue;
+            output[n++] = new DiplomacyRadarBeacon(RadarBeaconKind.RuinSite, (byte)ruin.LineageId, ruin.X, ruin.Y, ruin.Z, ruin.RealmName);
+        }
+        return n;
+    }
+
+    /// <summary>
     /// Projects active world beacons (capitals, battlefields, necromancer spires) onto the 2D radar disc.
     /// If a beacon is beyond <paramref name="radiusMeters"/>, it is clamped to the outer perimeter ring (unit circle).
     /// Operates with zero heap allocations.

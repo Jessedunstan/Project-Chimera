@@ -4,7 +4,7 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specula
 // Project Chimera - Horizon Terrain Skirt & Far-LOD Heightfield Shader
 // Far terrain with the same climate rules as voxel_terrain.gdshader: steppe grass, slope-coupled snow from the
 // Core frost index (vertex colour alpha), drifting cloud shadows, and blue-violet aerial perspective.
-// Vertex data: COLOR.rgb = ground class colour, COLOR.a = frost index [0..1], UV.x = turf weight [0..1].
+// Vertex data: COLOR.rgb = ground class colour (land: the Core palette colour of the bedrock material), COLOR.a = frost index [0..1], UV.x = turf weight [0..1].
 
 uniform vec4 water_color : source_color = vec4(0.07, 0.25, 0.38, 1.0);
 uniform float sea_level_y = 56.0;
@@ -26,73 +26,13 @@ varying vec3 v_normal;
 varying vec4 v_color;
 varying vec2 v_uv;
 
-float hash2D_smooth(vec2 p) {
-    vec2 k = vec2(0.3183099, 0.3678794);
-    p = p * k + k.yx;
-    return fract(16.0 * k.x * fract(p.x * p.y * (p.x + p.y)));
-}
+#include "res://Shaders/surface_look.gdshaderinc"
 
-float smooth_noise2D(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash2D_smooth(i);
-    float b = hash2D_smooth(i + vec2(1.0, 0.0));
-    float c = hash2D_smooth(i + vec2(0.0, 1.0));
-    float d = hash2D_smooth(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
+#include "res://Shaders/cloud_field.gdshaderinc"
 
-float terrain_fbm2D(vec2 p) {
-    float v = 0.0;
-    float amp = 0.5;
-    mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-    v += amp * smooth_noise2D(p); p = rot * p * 2.03; amp *= 0.5;
-    v += amp * smooth_noise2D(p); p = rot * p * 2.01; amp *= 0.5;
-    v += amp * smooth_noise2D(p);
-    return v;
-}
-
-// --- Cloud field copy (must stay equal to volumetric_clouds.gdshader) ---
-float cloud_hash3D(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-float cloud_noise3D(vec3 x) {
-    vec3 p = floor(x);
-    vec3 w = fract(x);
-    vec3 u = w * w * (3.0 - 2.0 * w);
-    return mix(
-        mix(mix(cloud_hash3D(p), cloud_hash3D(p + vec3(1.0, 0.0, 0.0)), u.x),
-            mix(cloud_hash3D(p + vec3(0.0, 1.0, 0.0)), cloud_hash3D(p + vec3(1.0, 1.0, 0.0)), u.x), u.y),
-        mix(mix(cloud_hash3D(p + vec3(0.0, 0.0, 1.0)), cloud_hash3D(p + vec3(1.0, 0.0, 1.0)), u.x),
-            mix(cloud_hash3D(p + vec3(0.0, 1.0, 1.0)), cloud_hash3D(p + vec3(1.0, 1.0, 1.0)), u.x), u.y),
-        u.z);
-}
-
-float cloud_fbm3D(vec3 p) {
-    float f = 0.0;
-    float amp = 0.5;
-    mat3 m = mat3(vec3(0.00, 0.80, 0.60), vec3(-0.80, 0.36, -0.48), vec3(-0.60, -0.48, 0.64));
-    f += amp * cloud_noise3D(p); p = m * p * 2.02; amp *= 0.5;
-    f += amp * cloud_noise3D(p); p = m * p * 2.03; amp *= 0.5;
-    f += amp * cloud_noise3D(p); p = m * p * 2.01; amp *= 0.5;
-    f += amp * cloud_noise3D(p);
-    return f;
-}
-
+// Sun shadow [0..1] of the cloud deck at a world position (the same cloud field as volumetric_clouds.gdshader).
 float cloud_shadow_at(vec3 world_pos) {
-    vec3 sun_dir = normalize(u_sun_direction);
-    if (sun_dir.y < 0.05) return 0.0;
-    float mid_y = u_cloud_altitude + u_cloud_thickness * 0.45;
-    if (world_pos.y >= mid_y) return 0.0;
-    vec3 p = world_pos + sun_dir * ((mid_y - world_pos.y) / sun_dir.y) + u_cloud_wind_offset;
-    float macro_shape = cloud_fbm3D(p * vec3(0.0028, 0.0055, 0.0028));
-    float cov = clamp(u_cloud_coverage, 0.25, 0.88);
-    float threshold = mix(0.56, 0.30, cov);
-    return smoothstep(threshold, threshold + 0.14, macro_shape - 0.07);
+    return cloud_shadow_from_field(world_pos, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness);
 }
 
 void vertex() {
@@ -105,7 +45,8 @@ void vertex() {
 void fragment() {
     bool is_water = (v_world_position.y <= sea_level_y + 0.5);
     float cam_dist = length(v_world_position - CAMERA_POSITION_WORLD);
-    float cloud_shade = cloud_shadow_at(v_world_position);
+    // A cloud shadow only takes away sunlight: no cloud darkening on a face that is turned away from the sun.
+    float cloud_shade = cloud_shadow_at(v_world_position) * smoothstep(0.0, 0.25, dot(normalize(v_normal), normalize(u_sun_direction)));
     vec3 n = normalize(v_normal);
 
     vec3 col;
@@ -136,10 +77,9 @@ void fragment() {
         steppe = mix(steppe, vec3(0.53, 0.42, 0.18), smoothstep(0.62, 0.95, dryness) * (0.45 + mid_tuft * 0.55));
         vec3 grass = mix(lush, steppe, smoothstep(0.22, 0.60, dryness));
 
-        // Rock: strata bands and regional mineral warmth
-        float strata = sin(v_world_position.y * 0.9 + terrain_fbm2D(v_world_position.xz * 0.02) * 5.0) * 0.5 + 0.5;
-        vec3 rock = mix(vec3(0.17, 0.14, 0.13), vec3(0.36, 0.29, 0.24), strata * 0.6 + mid_tuft * 0.4);
-        rock *= mix(vec3(0.90, 0.94, 1.00), vec3(1.10, 0.98, 0.86), smoothstep(0.25, 0.78, macro_biome));
+        // Rock: the same material colour and patina rule as the near terrain, with the same broad mottling.
+        vec3 rock = weathered_rock_albedo(v_color.rgb, macro_biome) * mix(0.80, 1.10, mid_tuft);
+        rock = apply_surface_tone(rock, v_world_position, 0.0); // same tone as the near terrain, no 2.5 m scale
 
         float rock_w = max(1.0 - turf, smoothstep(0.30, 0.55, slope));
         col = mix(grass, rock, rock_w);
@@ -166,7 +106,5 @@ void fragment() {
     // Cloud shadows and aerial perspective
     col *= mix(1.04, 0.68, cloud_shade);
     col = mix(col, col * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
-    float aerial_haze = (1.0 - exp(-max(cam_dist - 96.0, 0.0) * 0.0012)) * 0.30;
-    vec3 horizon_sky = mix(vec3(0.44, 0.56, 0.78), vec3(0.56, 0.66, 0.84), smoothstep(sea_level_y, sea_level_y + 64.0, v_world_position.y));
-    ALBEDO = mix(col, horizon_sky, clamp(aerial_haze, 0.0, 0.30));
+    ALBEDO = apply_aerial_haze(col, cam_dist, v_world_position.y, sea_level_y);
 }

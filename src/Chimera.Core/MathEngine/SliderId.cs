@@ -212,5 +212,331 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- Faith Power Reservoir: Devotion, Prayer, Sacrifice, Blessings, Ritual (740 - 758) ---
+    FaithDevotionPowerRate = 740,
+    FaithPrayerPowerRate = 741,
+    FaithDecayHalfLife = 742,
+    FaithSacrificePowerCeiling = 743,
+    FaithSacrificeValueScale = 744,
+    FaithSacrificeValuePerKg = 745,
+    FaithBlessingMinimumSpend = 746,
+    FaithBlessingSpendFraction = 747,
+    FaithBlessingStrengthScale = 748,
+    FaithSerenityMaxMoodPoints = 749,
+    FaithSerenityHalfLife = 750,
+    FaithSerenityDuration = 751,
+    FaithMendingMaxFraction = 752,
+    FaithPrayerSessionDuration = 753,
+    FaithAltarReach = 754,
+    FaithBelieverDevotionMin = 755,
+    FaithBelieverDevotionMax = 756,
+    FaithRitualAskThreshold = 757,
+    FaithSerenityMoodNeed = 758,
+
+    // --- Voice-to-Sim: Synonym & Entity Resolver, Colonist Talk (720 - 726) ---
+    VoiceAmbiguityMargin = 720,
+    VoiceMinimumConfidence = 721,
+    VoiceTypoPenaltyPerEdit = 722,
+    VoiceCharactersPerTypoEdit = 723,
+    VoiceQueryCoverageWeight = 724,
+    VoiceColonistTalkDistance = 725,
+    VoiceHumanizerTimeout = 726,
+
+    // --- World Generation & Chunk Streaming (700 - 719) ---
+    SoilBareRockBelowFreezing = 700,
+    StreamingChunkLoadsPerTick = 701,
+    StreamingChunkUnloadsPerTick = 702,
+    StreamingSurfaceBandMargin = 703,
+    StreamingOffBandVerticalWeight = 704,
+    TeleportPrewarmRadiusChunks = 705,
+    TeleportPrewarmMaxFrameWaitMs = 706,
+
+    // --- Combat 2: Tissue Thickness, Wound Healing (646 - 659) ---
+    CombatSkinThicknessFraction = 646,
+    CombatFatThicknessFraction = 647,
+    CombatMuscleThicknessFraction = 648,
+    CombatBoneThicknessFraction = 649,
+    CombatWoundHealTime = 650,
+    CombatBloodRecoveryTime = 651,
+    CombatCardiacOutput = 652,
+    CombatJointMassCoupling = 653,
+    CombatHeroStartBandages = 654,
+    CombatStrikeSpeedSpread = 655,
+    CombatMaxGlancingAngle = 656,
+    CombatExertionCardiacFactor = 657,
+    CombatExertionSeconds = 658,
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 798) ---
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 805) ---
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 805) ---
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 807) ---
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 808) ---
+    EcologyCamouflageConcealThreshold = 790,
+    EcologyCamouflageStillSpeed = 791,
+    EcologyDenMoveSpeed = 792,
+    EcologyDenArrivalRadius = 793,
+    EcologyDenMinimumUrgency = 794,
+    EcologyDenRepathTicks = 795,
+    EcologyDenSearchRadius = 796,
+    EcologyDenMaxRoofHeight = 797,
+    EcologyDenMinEnclosedSides = 798,
+
+    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water (680 - 694) ---
+
+    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water, Ground Tone, Shade Light (680 - 697) ---
+
+    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water, Ground Tone, Shade Light, Haze (680 - 699) ---
+    TerrainRockPatinaRed = 680,
+    TerrainRockPatinaGreen = 681,
+    TerrainRockPatinaBlue = 682,
+    TerrainRockPatinaCoverage = 683,
+    TerrainRockBrightness = 684,
+    TerrainRockStrataContrast = 685,
+    TerrainRockCreviceShade = 686,
+    TerrainRockReliefStrength = 687,
+    TerrainOreSurfaceWeathering = 688,
+    TerrainGrassDetailStrength = 689,
+    TerrainGrassDetailRange = 690,
+    TerrainGrassBladeFrequency = 691,
+    CloudHorizonFadeLowElevation = 692,
+    CloudHorizonFadeHighElevation = 693,
+    WaterSkyReflectionStrength = 694,
+
+    // --- Elves part 2: Stair, Births and Deaths, Speech (660 - 679) ---
+    ElvenStairTreadLength = 660,
+    ElvenYearsPerHour = 661,
+    ElvenStarvationDeathHours = 662,
+    ElvenBirthIntervalYears = 663,
+    ElvenBirthMinSatiety = 664,
+    ElvenSpeechRange = 665,
+    ElvenGroundForageYield = 667,
+    ElvenMaturityYears = 668,
+    ElvenNewbornStatureFraction = 669,
+
+    // --- Colonist Jobs: Idle Rest (760 - 769) ---
+    ColonistIdleRestSeconds = 760,
+
+    TerrainSurfaceToneVariation = 695,
+    TerrainDampPatchShade = 696,
+    SurfaceShadeSkyLightShare = 697,
+
+
+    EcologyStormBuildUpRate = 799,
+    EcologyStormDrainRate = 800,
+    EcologyStormCloudThreshold = 801,
+    EcologyStormStartBudget = 802,
+    EcologyStormMaxBudget = 803,
+    EcologyHomeReturnTimeoutTicks = 804,
+    EcologyDenSearchMaxCells = 805,
+
+    // --- Lineage Evolution: population genetics over centuries (830 - 845) ---
+    EvolutionSpanYears = 830,
+    EvolutionSelectionStrength = 831,
+    EvolutionSelectionWidth = 832,
+    EvolutionOptimumShift = 833,
+    EvolutionNeutralTemperatureK = 834,
+    EvolutionTemperatureSpanK = 835,
+    EvolutionAltitudeSpanM = 836,
+    EvolutionGenerationLifespanFraction = 837,
+    EvolutionDwarfLifespanYears = 838,
+    EvolutionEffectivePopulation = 839,
+    EvolutionMigrationRate = 840,
+    EvolutionContactDistanceM = 841,
+    EvolutionAtavismReactivationRate = 842,
+    EvolutionAtavismCost = 843,
+    EvolutionDwarfHoldCount = 844,
+    EvolutionDwarfHoldRingRadiusM = 845,
+
+    // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 826) ---
+
+    // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 829) ---
+    HistorySpanYears = 810,
+    HistoryDetailWindowYears = 811,
+    HistoryGrowthRate = 812,
+    HistoryCarryingCapacity = 813,
+    HistoryFoundingPopulationFraction = 814,
+    HistoryFamineChance = 815,
+    HistoryFamineLossFraction = 816,
+    HistoryPlagueChanceAtCapacity = 817,
+    HistoryPlagueLossFraction = 818,
+    HistoryWarLossFraction = 819,
+    HistoryCollapsePopulationFraction = 820,
+    HistoryStabilityShockFactor = 821,
+    HistoryStabilityRecovery = 822,
+    HistorySchismStabilityFloor = 823,
+    HistoryMeanReignYears = 824,
+    HistoryMeanRuinsYears = 825,
+    HistorySuccessorCapitalDrift = 826,
+
+    // --- Pledged Companions: Oath, Opinion Events & Settlement Habitation (890 - 909) ---
+    CompanionRosterCapacity = 890,
+    CompanionsPledgedAtStart = 891,
+    CompanionOpinionBaseline = 892,
+    CompanionPledgeBaseThreshold = 893,
+    CompanionPledgePersonalityWeight = 894,
+    CompanionPledgeTraitWeight = 895,
+    CompanionOathBreakThreshold = 896,
+    CompanionOathBreakSeconds = 897,
+    CompanionOpinionChitchat = 898,
+    CompanionOpinionDeepTalk = 899,
+    CompanionOpinionKindWords = 900,
+    CompanionOpinionSlighted = 901,
+    CompanionOpinionInsulted = 902,
+    CompanionOpinionSocialFight = 903,
+    CompanionOpinionBlessed = 904,
+    CompanionOpinionMended = 905,
+    CompanionOpinionHeroDefended = 906,
+    CompanionOpinionWitnessedDeath = 907,
+    CompanionNeedSeekThreshold = 908,
+    CompanionWalkSpeed = 909,
+
+    // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 925) ---
+
+    // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 926) ---
+    FoveaDetailEnabled = 910,
+    FoveaConeHalfAngle = 911,
+    FoveaAcuityHalfEccentricity = 912,
+    FoveaLevel1MinAcuity = 913,
+    FoveaHysteresisMarginAngle = 914,
+    FoveaHysteresisPixelMargin = 915,
+    FoveaSaccadeSpeed = 916,
+    FoveaFastTravelSpeed = 917,
+    FoveaSettleTime = 918,
+    FoveaLevel0Budget = 919,
+    FoveaLevel1Budget = 920,
+    FoveaLevel0MinPixelsPerVoxel = 921,
+    FoveaLevel1MinPixelsPerVoxel = 922,
+    FoveaCoarseResidualScale = 923,
+    FoveaReselectInterval = 924,
+    FoveaMaxRemeshPerSelect = 925,
+
+    // --- Mobile Voxel Platforms: Giant Crabs, Ships, Airships (850 - 869) ---
+    MobilePlatformGravity = 850,
+    MobileHullWaterDrag = 851,
+    MobileBuoyancySampleCount = 852,
+    MobileHullContactSpacing = 853,
+    CrabLegCount = 854,
+    CrabLegLengthRatio = 855,
+    CrabStrideRatio = 856,
+    CrabFroudeNumber = 857,
+    CrabDutyFactor = 858,
+    CrabBodyClearanceRatio = 859,
+    CrabMaxDeckTilt = 860,
+    NomadWaypointCount = 861,
+    NomadLegDistanceStrides = 862,
+    NomadFatiguePerSecond = 863,
+    NomadRecoveryPerSecond = 864,
+    NomadRestThreshold = 865,
+    NomadResumeThreshold = 866,
+
+    CombatPinnedWallGap = 659,
+
+    // --- Builder Crew: Scaffolds and Quarry Supply Loop (870 - 874) ---
+    BuilderReachAboveFeet = 870,
+    BuilderScaffoldsEnabled = 871,
+    BuilderQuarryEnabled = 872,
+    BuilderQuarrySearchRadius = 873,
+    BuilderNoSourceRetryCycles = 874,
+
+    // --- Grapple Hook and Surface-Friction Climbing (950 - 969) ---
+    GrappleHookMass = 950,
+    GrappleLaunchSpeed = 951,
+    GrappleMaxRopeLength = 952,
+    GrappleRopeBreakingStrength = 953,
+    GrappleTineWidth = 954,
+    GrappleTineWedgeSlope = 955,
+    GrappleTineLength = 956,
+    GrappleTineCount = 957,
+    GrappleMinBiteDepth = 958,
+    GrappleBounceRestitution = 959,
+    GrappleArmPower = 960,
+    GrappleMaxHandSpeed = 961,
+    GrappleHookDragArea = 962,
+    ClimbGripNormalForce = 963,
+    ClimbMaxSpeed = 964,
+    ClimbFallGripRatio = 965,
+    ClimbStaminaSeconds = 966,
+    ClimbStaminaRecoverySeconds = 967,
+
+    HistoryCapitalMinSpacing = 827,
+    HistoryWarChance = 828,
+    HistorySurvivorFraction = 829,
+
+    EvolutionTemperatureWeight = 846,
+    EvolutionAltitudeWeight = 847,
+    EvolutionHazardWeight = 848,
+    EvolutionFoodWeight = 849,
+
+    // --- Lineage Evolution: creature lineage (970 - 979) ---
+    EvolutionLizardLifespanYears = 970,
+    EvolutionLizardGeneRange = 971,
+    EvolutionEffectiveToCensusRatio = 972,
+
+    ElvenCanopyFoodPerTree = 670,
+    ElvenCanopyFoodRegrowHours = 671,
+    ElvenGroundFoodRatio = 672,
+    ElvenGroundFoodRegrowHours = 673,
+
+    // --- Human Castles: site, plan and builders (930 - 949) ---
+    HumanCastleEnabled = 930,
+    HumanCastlePopulation = 931,
+    HumanCastleWardAreaPerPerson = 932,
+    HumanCastleKeepAreaPerPerson = 933,
+    HumanCastleKeepFloors = 934,
+    HumanCastleKeepFloorHeight = 935,
+    HumanCastleWallHeight = 936,
+    HumanCastleWallThickness = 937,
+    HumanCastleMerlonWidth = 938,
+    HumanCastleCrenelGapWidth = 939,
+    HumanCastleTowerSize = 940,
+    HumanCastleTowerExtraHeight = 941,
+    HumanCastleGateWidth = 942,
+    HumanCastleGateHeight = 943,
+    HumanCastleSiteMinDistance = 944,
+    HumanCastleDefensibilityWeight = 945,
+    HumanCastleWaterWeight = 946,
+    HumanCastleWalkSpeed = 947,
+    HumanCastleCarryCapacity = 948,
+    HumanCastleMasonSecondsPerVoxel = 949,
+
+    TerrainAerialHazeMax = 698,
+    TerrainAerialHazeDensity = 699,
+
+    GrappleRopeStretchAtBreak = 968,
+
+    StreamingGenerationThreads = 707,
+
+    // --- Pre-Play History: voxel ruins of fallen realms (980 - 988) ---
+    RuinAreaPerPerson = 980,
+    RuinMinHalfSize = 981,
+    RuinMaxHalfSize = 982,
+    RuinOriginalWallHeight = 983,
+    RuinWallLossPerCentury = 984,
+    RuinMaxVoxels = 985,
+    RuinTimberLifetimeYears = 986,
+    RuinSiteMargin = 987,
+    RuinsPerWorldCap = 988,
+
+    EcologyDenStartRetryTicks = 806,
+    EcologyDenSearchCellsPerTick = 807,
+
+    CrabDeckWidth = 867,
+    CrabDeckLength = 868,
+    CrabSpawnAtStart = 869,
+
+    BuilderQuarryGiveUpFactor = 876,
+
+    ElvenNeedUrgencyFloor = 674,
+    ElvenNightSongDrainRatio = 675,
+    ElvenBirthFoodMealsPerElf = 676,
+
+    EcologyStormStaticWindowSeconds = 808,
+
+    FoveaBudgetHoldMargin = 926,
 }

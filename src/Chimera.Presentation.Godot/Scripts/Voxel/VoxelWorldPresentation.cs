@@ -52,6 +52,12 @@ public partial class VoxelWorldPresentation : Node3D
     /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
     public int MaxGpuUploadsPerFrame { get; set; } = 24;
 
+    /// <summary>Frame profiler (<c>--log-frame-sections</c>): Stopwatch ticks spent in <see cref="_Process"/> since the last read. Main thread only.</summary>
+    public long ProfiledProcessTicks { get; set; }
+
+    /// <summary>Frame profiler: chunk meshes applied to the scene since the last read. Main thread only.</summary>
+    public int ProfiledMeshesApplied { get; set; }
+
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
     public int PendingMeshUploadCount => _pendingMeshUploads.Count;
 
@@ -66,6 +72,9 @@ public partial class VoxelWorldPresentation : Node3D
 
     /// <summary>Number of active chunk nodes currently rendering in the scene graph.</summary>
     public int ActiveChunkNodeCount => _chunkNodes.Count;
+
+    /// <summary>True when the chunk has a mesh node in the scene (the player can see its terrain).</summary>
+    public bool HasChunkNode(ChunkCoord coord) => _chunkNodes.ContainsKey(coord);
 
     public ShaderMaterial TerrainMaterial
     {
@@ -182,6 +191,22 @@ public partial class VoxelWorldPresentation : Node3D
         SurfaceClimateShaderUniforms.ApplyClimate(_terrainMaterial, in settings);
     }
 
+    /// <summary>Surface look sliders (rock, exposed ore, grass detail, water reflection) and the sky colours for the water.</summary>
+    public void SetSurfaceLook(in Chimera.Core.Macro.Atmosphere.SurfaceLookSettings look, GColor skyTop, GColor skyHorizon)
+    {
+        EnsureMaterialLoaded();
+        SurfaceClimateShaderUniforms.ApplyTerrainLook(_terrainMaterial, in look);
+        _terrainMaterial.SetShaderParameter("u_haze_sky_color", skyHorizon);
+        SurfaceClimateShaderUniforms.ApplyWaterLook(_fluidMaterial, in look, skyTop, skyHorizon);
+    }
+
+    /// <summary>Open-sky share [0..1] for the water sky reflection (each frame): 0 underground, so no sky shines in caves.</summary>
+    public void SetWaterSkyVisibility(float skyVisibility01)
+    {
+        EnsureMaterialLoaded();
+        _fluidMaterial.SetShaderParameter("u_sky_visibility", skyVisibility01);
+    }
+
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
     public void SetSurfaceAtmosphere(float steppeAridity01, global::Godot.Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, global::Godot.Vector3 sunDirection)
     {
@@ -190,6 +215,13 @@ public partial class VoxelWorldPresentation : Node3D
     }
 
     public override void _Process(double delta)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        ProcessFrame();
+        ProfiledProcessTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+    }
+
+    private void ProcessFrame()
     {
         // 1. Process queued throttled GPU mesh uploads (MaxGpuUploadsPerFrame)
         ProcessQueuedMeshUploads();
@@ -665,6 +697,7 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void ApplyChunkMesh(ChunkMeshData meshData, Material? customTerrainMaterial = null)
     {
+        ProfiledMeshesApplied++;
         EnsureMaterialLoaded();
         _pendingMeshUploads.Remove(meshData.Coord);
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);
@@ -719,6 +752,9 @@ public partial class VoxelWorldPresentation : Node3D
     /// Removes a limb from a humanoid rig and makes the limb a free body. Main thread only.
     /// Returns false if the rig has no such limb or the limb is already gone.
     /// </summary>
+    /// <summary>Top of the ground (world Y) below a point, from the real voxels. Severed body parts fall to it.</summary>
+    public System.Func<Vector3, float>? GroundHeightAt { get; set; }
+
     public bool SeverLimbOnRig(HumanoidVoxelRigNode rig, ulong victimEntityId, byte rigPartId, Vector3 linearVelocity, Vector3 angularVelocity)
     {
         if (!rig.TrySeverLimb(rigPartId, out var detachedPos, out var detachedExtents, out var limbColor))
@@ -729,6 +765,7 @@ public partial class VoxelWorldPresentation : Node3D
         {
             var flyingLimb = new SeveredVoxelLimbNode();
             flyingLimb.Initialize(victimEntityId, rigPartId, detachedPos, linearVelocity, angularVelocity, detachedExtents, limbColor, _severedCapShader);
+            flyingLimb.GroundHeightAt = GroundHeightAt;
             AddChild(flyingLimb);
         }
         return true;

@@ -18,7 +18,11 @@ uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
 // --- Water Parameters ---
 uniform vec4 water_deep_color : source_color = vec4(0.04, 0.22, 0.36, 0.94);
 uniform vec4 water_shallow_color : source_color = vec4(0.10, 0.42, 0.58, 0.72);
-uniform vec4 sky_reflection_color : source_color = vec4(0.36, 0.55, 0.84, 1.0);
+// Fresnel sky reflection (Core SurfaceLookSettings slider 694); the sky colours come from the environment sky.
+uniform float u_sky_reflection_strength : hint_range(0.0, 2.0) = 1.0;
+uniform vec4 u_sky_top_color : source_color = vec4(0.20, 0.42, 0.80, 1.0);
+uniform vec4 u_sky_horizon_color : source_color = vec4(0.58, 0.73, 0.92, 1.0);
+uniform float u_sky_visibility : hint_range(0.0, 1.0) = 1.0; // open-sky share at the eye (0 underground)
 uniform float depth_absorption_distance : hint_range(0.5, 20.0) = 2.6;
 uniform float refraction_strength : hint_range(0.0, 0.1) = 0.025;
 uniform float wave_speed : hint_range(0.1, 5.0) = 1.2;
@@ -173,9 +177,14 @@ void fragment() {
         vec2 capillary = vec2(cos(cap1.x + cap1.y * 0.6) + sin(cap2.x * 1.3 - cap2.y), sin(cap1.y + cap1.x * 0.4) + cos(cap2.y * 1.1 + cap2.x)) * 0.5;
         flow_distortion += capillary * 0.45 * ripple_fade;
 
-        // Perturb normal on upward water faces
-        vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * 0.2);
-        NORMAL = mix(v_normal, perturbed_normal, clamp(v_normal.y, 0.0, 1.0));
+        // Perturb normal on upward water faces. The wave normal is in world space; NORMAL is in view space.
+        // The wave tilt falls with distance (0.20 near, 0.05 beyond 120 m): far away, many tilted facets in one pixel
+        // each caught the sun or a grazing Fresnel reflection and the lake looked like white ice speckle.
+        float water_dist = length(v_world_position - CAMERA_POSITION_WORLD);
+        float wave_tilt = mix(0.20, 0.05, smoothstep(15.0, 120.0, water_dist));
+        vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
+        vec3 water_n_world = normalize(mix(v_normal, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
+        NORMAL = normalize((VIEW_MATRIX * vec4(water_n_world, 0.0)).xyz);
 
         // 2. Depth-Fade Absorption using hint_depth_texture
         vec2 refracted_screen_uv = SCREEN_UV + flow_distortion * refraction_strength;
@@ -210,23 +219,33 @@ void fragment() {
         // Transmitted background light is absorbed and tinted by water depth
         vec3 absorbed_screen = mix(bg_color * water_tint * 1.15, water_tint, absorption * 0.65);
 
-        // 4. Fresnel Reflection on surface
-        float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.5);
+        // 4. Fresnel sky reflection: Schlick with F0 = 0.02 (water, refractive index 1.33). The reflected ray samples
+        // the sky gradient of the environment (horizon colour low, zenith colour high).
+        vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
+        float cos_view = clamp(dot(-view_ray, water_n_world), 0.0, 1.0);
+        float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
+        vec3 reflect_ray = reflect(view_ray, water_n_world);
+        vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
+        // Only the top side reflects the sky (cull_disabled: from under water the back face is seen), and only under
+        // an open sky (a cave pool does not shine in the horizon sky colour).
+        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0) * clamp(v_normal.y, 0.0, 1.0)
+                        * float(FRONT_FACING) * u_sky_visibility;
 
         // Soft shore fade: smoothly fade alpha near shallow wall intersections
         float shore_softness = smoothstep(0.0, 0.15, water_depth);
 
-        // Fresnel sky reflection: at a low view angle the lake takes the colour of the sky
-        ALBEDO = mix(absorbed_screen, sky_reflection_color.rgb, clamp(fresnel * 0.6, 0.0, 0.6) * clamp(v_normal.y, 0.0, 1.0));
-        ROUGHNESS = 0.10;
+        // The transmitted water colour gives way to the reflected sky (emission: the reflection is not lit again).
+        ALBEDO = absorbed_screen * (1.0 - reflect_w);
+        // A little rougher with distance (0.10 to 0.18): the sun glint is one soft highlight, not single bright pixels.
+        ROUGHNESS = mix(0.10, 0.18, smoothstep(15.0, 120.0, water_dist));
         METALLIC = 0.02;
         SPECULAR = 0.50;
 
-        // Alpha blends from shallow transparency to deep opacity, boosted by Fresnel reflection
+        // Alpha blends from shallow transparency to deep opacity; the reflected part is opaque.
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
-        ALPHA = clamp((base_alpha + fresnel * 0.35) * shore_softness, 0.0, 0.95);
+        ALPHA = clamp(mix(base_alpha, 1.0, reflect_w) * shore_softness, 0.0, 0.97);
 
-        // Subtle cavern bioluminescent scattering emission
-        EMISSION = water_tint * 0.06;
+        // Subtle cavern bioluminescent scattering emission + the sky reflection
+        EMISSION = water_tint * 0.06 + sky_reflection * reflect_w;
     }
 }

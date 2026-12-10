@@ -20,6 +20,34 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    /// <summary>Simulation worker: the work after a streamed chunk is in the world (fog of war, streamer mark, surface flora, remesh).</summary>
+    private void FinishStreamedChunkLoad(ChunkCoord loadCoord)
+    {
+        if (loadCoord.Y >= -1)
+        {
+            _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
+        }
+        else
+        {
+            _fogOfWar.SeedCavernVisibilityForChunk(loadCoord, _voxelWorld);
+        }
+        _streamer.MarkChunkLoaded(loadCoord);
+
+        // If chunk is at surface elevation level, attempt procedural structure and flora generation
+        if (loadCoord.Y == 4)
+        {
+            ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
+
+            int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
+            int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
+            int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
+            var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
+            ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+        }
+
+        RequestRemesh(RemeshWriter.ChunkStreaming);
+    }
+
     private void StartSimulationWorker()
     {
         _simCts = new CancellationTokenSource();
@@ -31,18 +59,24 @@ public partial class MainWorld
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
             var activeCaveIns = new List<DfCaveInEvent>();
+            int generationThreads = _streamingSettings.GenerationThreads;
+            using var generationPool = generationThreads > 1
+                ? new ChunkGenerationPool(_voxelWorld, generationThreads, capacity: generationThreads * 8,
+                    chunk => VoxelWorld.PopulateChunkTerrain(chunk, _stratigraphy, _cavernGen, _macroGeometryGen, _fluvialDrainageGraph, -256, -256))
+                : null;
             var caveInEvents = new DfCaveInEvent[32];
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
                 _simWorkerThreadId = System.Environment.CurrentManagedThreadId;
-                if (_teleportPrewarmRequested)
+                if (_teleportPrewarm.TryTake(out long prewarmRequest))
                 {
-                    ServiceTeleportPrewarmOnWorker();
+                    ServiceTeleportPrewarmOnWorker(prewarmRequest);
                 }
 
                 if (_isPaused)
                 {
+                    ServiceHeroInventoryOnWorker(); // backpack actions need no simulation time; nothing else steps while paused
                     continue;
                 }
 
@@ -68,10 +102,12 @@ public partial class MainWorld
                         if (maxBandY < minBandY) maxBandY = minBandY;
                     }
 
+                    var previousCenter = _streamer.CurrentCenter;
                     _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: minBandY, maxChunkY: maxBandY);
+                    if (_voxelWorld.DeferredDirtyCount > 0 && !_streamer.CurrentCenter.Equals(previousCenter)) RequestRemesh(RemeshWriter.StreamingCenterMove); // a moved center can free deferred chunks
 
                     int unloadsThisTick = 0;
-                    int maxUnloads = _config.MaxMeshUploadsPerTick * 4;
+                    int maxUnloads = _streamingSettings.ChunkUnloadsPerTick;
                     while (unloadsThisTick < maxUnloads && _streamer.TryGetNextChunkToUnload(out var unloadCoord))
                     {
                         _voxelWorld.UnloadChunk(unloadCoord);
@@ -84,34 +120,35 @@ public partial class MainWorld
                     }
 
                     int loadsThisTick = 0;
-                    int maxLoads = _config.MaxMeshUploadsPerTick * 4;
-                    while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
+                    int maxLoads = _streamingSettings.ChunkLoadsPerTick;
+                    if (generationPool == null)
                     {
-                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
-                        if (loadCoord.Y >= -1)
+                        while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
                         {
-                            _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
+                            _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
+                            FinishStreamedChunkLoad(loadCoord);
+                            loadsThisTick++;
                         }
-                        else
+                    }
+                    else
+                    {
+                        // Generation threads fill chunks ahead; this thread inserts them in the streamer order (deterministic).
+                        if (!_streamer.CurrentCenter.Equals(previousCenter)) generationPool.DropUnwanted(_streamer);
+                        while (generationPool.InFlightCount < generationPool.Capacity && _streamer.TryGetNextChunkToLoad(out var requestCoord))
                         {
-                            _fogOfWar.SeedCavernVisibilityForChunk(loadCoord, _voxelWorld);
+                            if (!generationPool.Contains(requestCoord)) generationPool.TrySubmit(requestCoord);
                         }
-                        _streamer.MarkChunkLoaded(loadCoord);
-
-                        // If chunk is at surface elevation level, attempt procedural structure and flora generation
-                        if (loadCoord.Y == 4)
+                        while (loadsThisTick < maxLoads && generationPool.TryTakeNext(out var generated))
                         {
-                            ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
-
-                            int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
-                            int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
-                            int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
-                            var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
-                            ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+                            if (_streamer.IsChunkLoaded(generated.Coord))
+                            {
+                                _voxelWorld.ReturnDetachedChunk(generated); // the teleport prewarm loaded it meanwhile
+                                continue;
+                            }
+                            _voxelWorld.InsertGeneratedChunk(generated, _stratigraphy);
+                            FinishStreamedChunkLoad(generated.Coord);
+                            loadsThisTick++;
                         }
-
-                        _needsRemesh = true;
-                        loadsThisTick++;
                     }
 
                     // Predictive pre-warming for registered high-relief landmark chunks during idle worker ticks
@@ -130,12 +167,21 @@ public partial class MainWorld
                         loadsThisTick++;
                     }
 
-                    _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount;
+                    _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount + (generationPool?.InFlightCount ?? 0);
                 }
 
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
                 while (_pendingEdits.TryDequeue(out var edit))
                 {
+                    if (edit.WriteExact)
+                    {
+                        // Compare and set on the only writer thread: a cell that changed since the main thread read it stays.
+                        if (_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel))
+                        {
+                            _needsRemesh = true;
+                        }
+                        continue;
+                    }
                     if (edit.IsMine)
                     {
                         var key = (edit.X, edit.Y, edit.Z);
@@ -381,22 +427,30 @@ public partial class MainWorld
                 // User Mandate: When hero is deep underground, distant surface creatures step simulation without full 3D A* pathfinder
                 _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, heroDeepUnderground ? null : _pathfinder);
 
-                // Drain pending Commander Architect designations into PawnJobDriver3D (zero steady-state allocation)
-                while (_pendingArchitectOrders.TryDequeue(out var archOrder))
-                {
-                    _colonistJobDriver.EnqueueDesignation(in archOrder);
-                }
+                // Commander Architect orders and cancel boxes, in the order the player made them
+                ServicePendingDesignationCommands();
                 _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+                ServiceHaulHarvestProofOnWorker();
 
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);
+                StepCompanions(microTick);
                 StepElvenSettlement(microTick);
+                StepHumanCastle(microTick);
+                StepCrab(microTick);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
+                PublishColonistSpeechState(microTick);
                 StepTroglodyteMicroTick(microTick);
+                StepFaith();
+                StepHeroFoodRequests();
+                StepHeroTradeRequests();
 
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
+                ServiceHeroFloraRequestsOnWorker();
+                ServiceHeroInventoryOnWorker(); // after every backpack write of this tick (MainWorld.HeroInventory.cs)
+                ServiceFlumeVoxelRequestsOnWorker(); // the sluice gate's flume voxels (MainWorld.FlumeVoxels.cs)
                 _cavernFloraEngine.StepTick(_voxelWorld, microTick, 1.0f / 60.0f);
 
                 // Authoritative Hero Kinematics state stepped at 60Hz in _PhysicsProcess
@@ -422,7 +476,7 @@ public partial class MainWorld
                         if (newGrowth != curGrowth)
                         {
                             _voxelWorld.SetVoxel(hx, hy, hz, underfoot.WithFloraTurfGrowth(newGrowth));
-                            _needsRemesh = true;
+                            RequestRemesh(RemeshWriter.HeroTurfTrampling);
                         }
                     }
                 }
@@ -447,7 +501,7 @@ public partial class MainWorld
                             _voxelWorld.MarkChunkDirty(_newlyDiscoveredChunksScratch[c]);
                         }
                         _newlyDiscoveredChunksScratch.Clear();
-                        _needsRemesh = true;
+                        RequestRemesh(RemeshWriter.FogOfWarDiscovery);
                     }
                 }
 
@@ -462,13 +516,13 @@ public partial class MainWorld
                         int pumped = _mechanicalPresenter.PowerGrid.StepScrewPumps(_hydrologyEngine);
                         if (pumped > 0)
                         {
-                            _needsRemesh = true;
+                            RequestRemesh(RemeshWriter.ScrewPumps);
                         }
                     }
 
                     if (SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(_hydrologyEngine, _voxelWorld, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ) > 0)
                     {
-                        _needsRemesh = true;
+                        RequestRemesh(RemeshWriter.HydrologySync);
                     }
                 }
 
@@ -485,7 +539,8 @@ public partial class MainWorld
                 if (microTick % 60 == 0)
                 {
                     simTick++;
-                    _hazardCycle.StepSimulationTick(simTick);
+                    StepHazardCycleFromWeather(simTick, currentHeroBody.Position);
+                    ApplyPendingHazardRequest(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
                     _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: _floraOffsetX, offsetY: _floraOffsetY, offsetZ: _floraOffsetZ, growthMultiplier: 1.0f, dtSeconds: 1.0f);
 
@@ -500,7 +555,7 @@ public partial class MainWorld
                         int mudSynced = _hydrologyEngine.SynchronizeMudSiltToVoxelWorld(_voxelWorld, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                         if (mudSynced > 0)
                         {
-                            _needsRemesh = true;
+                            RequestRemesh(RemeshWriter.MudSiltSync);
                         }
                     }
                 }
@@ -532,7 +587,7 @@ public partial class MainWorld
                 _detonateEngine.StepMicroTick(microTick, _voxelWorld, ComputeAmbientWeatherMoisture01(moistureSamplePos));
                 if (_detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut)
                 {
-                    _needsRemesh = true;
+                    RequestRemesh(RemeshWriter.Detonate);
                 }
 
                 // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks
@@ -541,7 +596,8 @@ public partial class MainWorld
                 {
                     _needsRemesh = false;
                     dirtyMeshes = new List<ChunkMeshData>();
-                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar);
+                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer);
+                    CountRemeshedChunks(count);
                     if (count > 0)
                     {
                         foreach (var m in dirtyMeshes)
@@ -610,6 +666,8 @@ public partial class MainWorld
                 StepAndCopySkyCreatures(microTick, skyBuf);
 
                 // Wave 2 Recipe 8: Project SIMD ColonistLogisticsEngine transforms & haul states into DoubleBufferedSnapshot (0B GC)
+                // The worker is the only thread that steps the logistics engine. The main thread reads the snapshot.
+                _colonistLogistics?.StepMicroTick(microTick);
                 _colonistSnapshotBufIdx ^= 1;
                 var colBuf = _colonistSnapshotBuffers[_colonistSnapshotBufIdx];
                 _colonistLogistics?.ProjectRenderStates(colBuf, _stratigraphy);

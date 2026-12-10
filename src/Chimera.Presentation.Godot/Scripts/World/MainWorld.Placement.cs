@@ -23,7 +23,7 @@ public partial class MainWorld
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof)
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureCrabProof || _autoCaptureFoveaProof)
         {
             _placementPreviewBox.Visible = false;
             _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
@@ -278,7 +278,7 @@ public partial class MainWorld
             }
             else if (IsTargetingStorageCrate(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
-                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Colony Oak Storage Crate [Right-Click to Open Container ({_shelterStorageCrate?.ItemCount ?? 0}/{_shelterStorageCrate?.Capacity ?? 18} Slots)]";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Colony Oak Storage Crate [Right-Click to Open Container ({_shelterCrateView?.ItemCount ?? 0}/{_shelterStorageCrate?.Capacity ?? 18} Slots)]";
             }
             else
             {

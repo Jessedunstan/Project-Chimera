@@ -87,15 +87,19 @@ public struct DfBodyPartAnatomy : IEquatable<DfBodyPartAnatomy>
         };
     }
 
-    public static DfBodyPartAnatomy CreateStandardHumanoidLimb(byte partId, byte parentPartId)
+    public static DfBodyPartAnatomy CreateStandardHumanoidLimb(byte partId, byte parentPartId) =>
+        CreateHumanoidPart(partId, parentPartId, skinMm: 2.0f, fatMm: 4.0f, muscleMm: 12.0f, boneMm: 15.0f);
+
+    /// <summary>A humanoid body part with skin, fat, muscle and bone of the given thicknesses (mm).</summary>
+    public static DfBodyPartAnatomy CreateHumanoidPart(byte partId, byte parentPartId, float skinMm, float fatMm, float muscleMm, float boneMm)
     {
         return new DfBodyPartAnatomy(
             partId,
             parentPartId,
-            skin: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 2.0f, vascularity: 0.1f, materialCode: 201),
-            fat: new DfTissueLayer(DfTissueType.Fat, thicknessMm: 4.0f, vascularity: 0.05f, materialCode: 202),
-            muscle: new DfTissueLayer(DfTissueType.Muscle, thicknessMm: 12.0f, vascularity: 0.8f, materialCode: 203),
-            bone: new DfTissueLayer(DfTissueType.Bone, thicknessMm: 15.0f, vascularity: 0.2f, materialCode: 204)
+            skin: new DfTissueLayer(DfTissueType.Skin, thicknessMm: skinMm, vascularity: 0.1f, materialCode: 201),
+            fat: new DfTissueLayer(DfTissueType.Fat, thicknessMm: fatMm, vascularity: 0.05f, materialCode: 202),
+            muscle: new DfTissueLayer(DfTissueType.Muscle, thicknessMm: muscleMm, vascularity: 0.8f, materialCode: 203),
+            bone: new DfTissueLayer(DfTissueType.Bone, thicknessMm: boneMm, vascularity: 0.2f, materialCode: 204)
         );
     }
 

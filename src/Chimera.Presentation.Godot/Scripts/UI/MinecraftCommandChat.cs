@@ -99,6 +99,9 @@ public partial class MinecraftCommandChat : Control
         new("/sky", "/sky", "Board the SkyLeviathan nomad deck above the 108m cloud sea & inspect Sky Nomad history", "🧪 Proving Grounds"),
         new("/malachor", "/malachor", "Grant 4 Malachor V shards (10 kg) to experience magnetic buoyancy", "🔬 Physics & Atmosphere"),
         new("/mount", "/mount", "Mount or dismount the nearest SoarManta or SkyLeviathan", "👤 Avatar & Kinematics"),
+        new("/wounds", "/wounds", "List each wounded body part, its state, its bleed rate and the blood volume", "👤 Avatar & Kinematics"),
+        new("/bandage", "/bandage", "Bandage all open wounds: the bleeding stops at once", "👤 Avatar & Kinematics"),
+        new("/heal", "/heal", "Debug: heal all wounds of the Hero at once", "👤 Avatar & Kinematics"),
 
         // 🧠 Psychology & Mentorship
         new("/teach", "/teach", "Trigger an Elder Dwarf teaching session (cognitive fatigue & joy habit formation)", "🧠 Psychology & Mentorship"),
@@ -159,8 +162,9 @@ public partial class MinecraftCommandChat : Control
         _historyLabel = new RichTextLabel
         {
             BbcodeEnabled = true,
-            FitContent = true,
+            FitContent = false, // a fixed height: the label must not grow below the bottom of the screen
             ScrollActive = false,
+            ScrollFollowing = true, // show the newest lines
             CustomMinimumSize = new Vector2(560, 160)
         };
         _historyLabel.AddThemeFontSizeOverride("normal_font_size", 13);
@@ -518,8 +522,7 @@ public partial class MinecraftCommandChat : Control
         }
         if (raw.Equals("/clear", StringComparison.OrdinalIgnoreCase))
         {
-            _history.Clear();
-            _historyLabel.Text = "";
+            ClearLog();
             return;
         }
 
@@ -540,6 +543,20 @@ public partial class MinecraftCommandChat : Control
         }
     }
 
+    /// <summary>Removes all lines from the chat log (main thread).</summary>
+    public void ClearLog()
+    {
+        _history.Clear();
+        _historyLabel.Text = "";
+    }
+
+    /// <summary>The number of log lines added on the main thread since start (the in-game self-test reads it).</summary>
+    public int LogMessageCount { get; private set; }
+
+    /// <summary>The text of the newest log lines, oldest first (the in-game self-test reads command replies).</summary>
+    public string RecentLogText(int lines) =>
+        string.Join("\n", _history.Skip(Math.Max(0, _history.Count - Math.Max(0, lines))));
+
     public void AddLogMessage(string bbcodeMessage)
     {
         if (System.Environment.CurrentManagedThreadId != _mainThreadId)
@@ -550,6 +567,7 @@ public partial class MinecraftCommandChat : Control
             return;
         }
 
+        LogMessageCount++;
         _history.Add(bbcodeMessage);
         if (_history.Count > MaxHistoryLines)
         {

@@ -18,6 +18,11 @@ public partial class MainWorld
             ProcessMainWorldBuildingModeProofCapture();
         }
 
+        if (_autoCaptureScaffoldProof)
+        {
+            ProcessMainWorldScaffoldProofCapture();
+        }
+
         if (_autoCaptureVisualParityProof)
         {
             ProcessMainWorldVisualParityProofCapture();
@@ -31,6 +36,27 @@ public partial class MainWorld
         if (_autoCaptureCombatProof)
         {
             ProcessMainWorldCombatProofCapture();
+        }
+
+        if (_autoCaptureCompanionsProof) ProcessMainWorldCompanionsProofCapture();
+        if (_autoCaptureFaithProof)
+        {
+            ProcessMainWorldFaithProofCapture();
+        }
+
+        if (_autoCaptureVoiceProof)
+        {
+            ProcessMainWorldVoiceProofCapture();
+        }
+
+        if (_autoCaptureTeleportStreamingProof)
+        {
+            ProcessTeleportStreamingProofCapture();
+        }
+
+        if (_autoCaptureHaulHarvestProof)
+        {
+            ProcessMainWorldHaulHarvestProofCapture();
         }
 
         if (_autoCaptureMicroVoxelProof)
@@ -106,6 +132,16 @@ public partial class MainWorld
         if (_autoCaptureTradeDepotProof)
         {
             ProcessMainWorldTradeDepotProofCapture();
+        }
+
+        if (_autoCaptureFoveaProof)
+        {
+            ProcessMainWorldFoveaProofCapture();
+        }
+
+        if (_autoCaptureCrabProof)
+        {
+            ProcessMainWorldCrabProofCapture();
         }
     }
 
@@ -242,6 +278,11 @@ public partial class MainWorld
         if (_autoCaptureMagicSlidersProof)
         {
             ProcessMainWorldMagicSlidersProofCapture();
+        }
+
+        if (_autoSelfTest)
+        {
+            ProcessMainWorldSelfTest();
         }
     }
 

@@ -22,14 +22,15 @@ public partial class MainWorld
         }
     }
 
+    // Main thread (_PhysicsProcess, /malachor): reads the published backpack copy, not the worker-owned backpack.
     private float ComputeCarriedMalachorMassKg()
     {
-        if (_heroBackpack == null) return 0f;
+        if (_heroBackpackView == null) return 0f;
         float massKg = 0f;
-        for (int i = 0; i < _heroBackpack.Capacity; i++)
+        for (int i = 0; i < _heroBackpackView.Capacity; i++)
         {
-            if (!_heroBackpack.IsSlotOccupied(i)) continue;
-            ref readonly var slotItem = ref _heroBackpack.GetSlot(i);
+            if (!_heroBackpackView.IsSlotOccupied(i)) continue;
+            ref readonly var slotItem = ref _heroBackpackView.GetSlot(i);
             if (slotItem.Archetype == SimItemArchetypeId.MalachorVShard)
             {
                 massKg += slotItem.MassKg;
@@ -88,7 +89,7 @@ public partial class MainWorld
 
         _commandChat?.AddLogMessage(
             $"[color=#00e5ff]🦎 Lizard Ecology:[/color] White Camo Stealth={_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}% Tint=({_whiteLizardCamo.CurrentSkinTintRgb.X:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Y:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Z:F2}) | " +
-            $"Cyan Jet={_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa) | Usage: /lizard <status|tp white|tp cyan|leap>");
+            $"Cyan Jet={_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa) | Usage: /lizard <status|camo|den|tp white|tp cyan|leap> | /hazard <status|next|end>");
     }
 
     private void HandleEvoCommand(string[] parts)

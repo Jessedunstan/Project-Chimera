@@ -8,6 +8,20 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    /// <summary>True when any --capture-* argument is given. Such a run does not load or save the player session.</summary>
+    private bool _isAutomatedCaptureRun;
+
+    /// <summary>Returns true when the arguments ask for an automated capture (any argument that starts with "--capture-").</summary>
+    private static bool IsAutomatedCaptureRun(IReadOnlyList<string> args)
+    {
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith("--capture-", StringComparison.Ordinal)) return true;
+            if (arg == "--self-test") return true;
+        }
+        return false;
+    }
+
     private void CheckMainWorldAutoCaptureArgs()
     {
         var allArgs = new List<string>(OS.GetCmdlineArgs());
@@ -22,6 +36,8 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 GD.Print($"[MainWorld] Automated headless simulation quit configured for {quitFrames} frames.");
             }
+            if (arg == "--log-remesh-writers") _logRemeshWriters = true;
+            if (arg == "--log-frame-sections") _logFrameSections = true;
             if (arg.StartsWith("--capture-"))
             {
                 _ttsAudioEnabled = false; // Suppress TTS speech during automated proof captures to prevent COM thread hangs
@@ -431,9 +447,49 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
+            if (arg == "--capture-voice-proof")
+            {
+                _autoCaptureVoiceProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                break;
+            }
+            if (arg == "--capture-teleport-streaming-proof")
+            {
+                _autoCaptureTeleportStreamingProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                break;
+            }
+            if (arg == "--capture-cavern-ecology-proof")
+            {
+                _autoCaptureCavernEcologyProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                break;
+            }
+            if (arg == "--capture-haul-harvest-proof")
+            {
+                _autoCaptureHaulHarvestProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                GD.Print("[MainWorld] Automated haul and harvest proof capture active!");
+                break;
+            }
             if (arg == "--capture-combat-proof")
             {
                 _autoCaptureCombatProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                break;
+            }
+            if (arg == "--capture-companions-proof") { _autoCaptureCompanionsProof = true; _debugOverlayVisible = false; _ttsAudioEnabled = false; if (_hudLabel != null) _hudLabel.Visible = false; break; }
+            if (arg == "--capture-faith-proof")
+            {
+                _autoCaptureFaithProof = true;
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
@@ -447,9 +503,10 @@ public partial class MainWorld
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
-            if (arg == "--capture-visual-parity-proof")
+            if (arg == "--capture-visual-parity-proof" || arg == "--capture-visual-parity-pass2-proof")
             {
                 _autoCaptureVisualParityProof = true;
+                if (arg == "--capture-visual-parity-pass2-proof") _visualParityProofFolder = "49_visual_parity_pass2";
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
@@ -476,6 +533,41 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Continuous Magic Sliders & Spellcrafting proof capture active!");
+                break;
+            }
+            if (arg == "--self-test")
+            {
+                _autoSelfTest = true;
+                _ttsAudioEnabled = false;
+                GD.Print("[SelfTest] In-game self-test active: runtime checks on live objects, then quit with exit code 0 (all pass) or 1.");
+                break;
+            }
+            if (arg == "--capture-crab-proof")
+            {
+                _autoCaptureCrabProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated giant crab proof capture active!");
+                break;
+            }
+            if (arg == "--capture-scaffold-proof")
+            {
+                _autoCaptureScaffoldProof = true;
+                GameManager.IsCreativeMode = false; // the builder crew works only in Survival
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated builder scaffold and quarry proof capture active!");
+                break;
+            }
+            if (arg == "--capture-fovea-proof")
+            {
+                _autoCaptureFoveaProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated foveated mesh detail proof capture active!");
                 break;
             }
         }

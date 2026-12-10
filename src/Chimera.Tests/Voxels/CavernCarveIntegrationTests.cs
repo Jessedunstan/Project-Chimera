@@ -61,7 +61,10 @@ public class CavernCarveIntegrationTests
             int surfaceY = surface.GetSurfaceElevation(x, z);
             if (surfaceY >= 7 * VoxelChunk.SizeY - 1) continue; // Peak above the generated chunk band (Y 0..6).
             Assert.False(world.GetVoxel(x, surfaceY, z).IsAir, $"Surface voxel at ({x},{surfaceY},{z}) must survive carving.");
-            Assert.True(world.GetVoxel(x, surfaceY + 1, z).IsAir, "Sky above the surface must remain open.");
+            // Open: air, or sea water up to sea level (the generator fills basins below sea level with water).
+            Voxel above = world.GetVoxel(x, surfaceY + 1, z);
+            bool seaWater = above.IsFluid && above.Material == MaterialId.LiquidWater && surfaceY + 1 <= surface.SeaLevelY;
+            Assert.True(above.IsAir || seaWater, "Sky above the surface must remain open.");
 
             // No carved chamber may exist above world Y 11 (top of the translated Spore Forest band): solid roof >= 4 voxels.
             for (int y = 12; y < surfaceY; y++)

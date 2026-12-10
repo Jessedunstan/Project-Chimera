@@ -7,27 +7,56 @@ public partial class MainWorld
 {
     public override void _Process(double delta)
     {
+        long t = BeginFrameSections();
+        _voxelWorld?.AdvanceReaderEpoch(); // main thread holds no chunk reference here: removed chunks can be reused 2 frames later
         UpdateStreamingCenter();
+        t = MarkFrameSection(FrameSection.StreamingCenter, t);
         UpdateWaypointBeacons(delta);
+        t = MarkFrameSection(FrameSection.WaypointBeacons, t);
         ProcessDetonateSync();
+        t = MarkFrameSection(FrameSection.DetonateSync, t);
         UpdateCavernAtmosphere();
+        t = MarkFrameSection(FrameSection.CavernAtmosphere, t);
         UpdateCloudAtmosphere(delta);
+        t = MarkFrameSection(FrameSection.CloudAtmosphere, t);
         UpdateSnapshotPresenters();
+        t = MarkFrameSection(FrameSection.SnapshotPresenters, t);
         UpdateSimBotRigs();
+        t = MarkFrameSection(FrameSection.SimBotRigs, t);
         UpdateSporeLight();
+        UpdateCrabPresentation();
+        t = MarkFrameSection(FrameSection.SporeLight, t);
+        long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();
+        _lastMeshHandoffMs = (System.Diagnostics.Stopwatch.GetTimestamp() - handoffStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        t = MarkFrameSection(FrameSection.MeshHandoff, t);
+        UpdateTeleportStreamingWatch();
+        UpdateRemeshWriterLog();
+        UpdateFoveaObserver();
+        t = MarkFrameSection(FrameSection.StreamingDiagnostics, t);
         UpdatePawnRendersAndSpeechBubbles();
+        t = MarkFrameSection(FrameSection.PawnRendersAndSpeech, t);
         ProcessHeroInputIntent();
+        t = MarkFrameSection(FrameSection.HeroInputIntent, t);
         ProcessMinecartRiding(delta);
+        t = MarkFrameSection(FrameSection.MinecartRiding, t);
         ProcessHeroFluidAndCaveInEvents();
+        t = MarkFrameSection(FrameSection.HeroFluidAndCaveIn, t);
         UpdateCutawayAndSlice();
+        t = MarkFrameSection(FrameSection.CutawayAndSlice, t);
         UpdateWeatherParticles();
+        t = MarkFrameSection(FrameSection.WeatherParticles, t);
         UpdateHazardLighting();
+        t = MarkFrameSection(FrameSection.HazardLighting, t);
         ProcessDiluvianCrush(delta);
+        t = MarkFrameSection(FrameSection.DiluvianCrush, t);
         UpdateHazardAlertBanner(delta);
+        t = MarkFrameSection(FrameSection.HazardAlertBanner, t);
         UpdateMusicContext();
         UpdateRumbleAudio();
+        t = MarkFrameSection(FrameSection.MusicAndRumble, t);
         UpdateCrosshairAndArchitectMenu();
+        t = MarkFrameSection(FrameSection.CrosshairAndArchitectMenu, t);
 
         UpdatePlacementPreview();
         if (_designationOverlayDirty)
@@ -37,19 +66,31 @@ public partial class MainWorld
         }
         ApplyPendingHeroLimbLoss();
         ApplyPendingHeroRespawn();
+        ApplyHeroDeathPose();
+        ApplyHeroFloraResults();
+        ApplyHeroInventoryResults();
         UpdateBuildingMode();
+        UpdateCompanionLabels();
+        t = MarkFrameSection(FrameSection.PlacementAndBuilding, t);
 
-        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
         var (activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass) = GetActiveStriker(workSpeed);
+        t = MarkFrameSection(FrameSection.HudHealthAndStriker, t);
 
         UpdateInventoryTelemetry(activeName, activeStriker, condPct, pristineSharpness, massPct, cons, manip);
         UpdateMinimalHotbarLabel(activeName);
         UpdateDebugOverlay(activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass);
+        t = MarkFrameSection(FrameSection.HudLabels, t);
         UpdateLandmarkCompass();
+        t = MarkFrameSection(FrameSection.HudCompass, t);
         UpdateMiniMapVision();
+        ProcessCavernEcologyFrame();
+        t = MarkFrameSection(FrameSection.HudMiniMap, t);
         ProcessEarlyProofCaptures();
         ProcessLateProofCaptures();
         ProcessAutoQuitCountdown();
+        MarkFrameSection(FrameSection.ProofCaptures, t);
+        EndFrameSections();
     }
 }

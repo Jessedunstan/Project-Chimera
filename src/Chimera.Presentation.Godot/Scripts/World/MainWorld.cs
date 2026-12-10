@@ -414,6 +414,7 @@ public partial class MainWorld : Node3D
     private readonly ColonistRenderState[][] _colonistSnapshotBuffers = { new ColonistRenderState[256], new ColonistRenderState[256] };
     private int _colonistSnapshotBufIdx;
     private SimBotPlaytestHarness? _simBotHarness;
+    private ulong _simBotTick; // main thread only: one count for each _PhysicsProcess step of the SimBots
     private HumanoidVoxelRigNode? _simBotRig;
     private readonly List<SimBotPlaytestHarness> _simBotSquadHarnesses = new();
     private readonly List<HumanoidVoxelRigNode> _simBotSquadRigs = new();
@@ -475,10 +476,16 @@ public partial class MainWorld : Node3D
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<(System.Numerics.Vector3 Origin, float PeakOverpressurePa, float FireballRadiusM)> _pendingBlastShockwaves = new();
-    private readonly System.Collections.Concurrent.ConcurrentQueue<ArchitectDesignationOrder> _pendingArchitectOrders = new();
+    private readonly DesignationCommandQueue _pendingArchitectOrders = new(); // main thread -> worker: orders and cancel boxes, in arrival order
     private volatile int _queuedColonistOrderCount;
 
-    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false);
+    // WriteExact: the worker writes ExactVoxel only if the cell still holds ExpectedVoxel (main-thread pours, harvests, wear).
+    private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false,
+        bool WriteExact = false, Chimera.Core.Voxels.Voxel ExactVoxel = default, Chimera.Core.Voxels.Voxel ExpectedVoxel = default);
+
+    /// <summary>Main thread: asks the worker (the only voxel writer) to change one cell from <paramref name="expected"/> to <paramref name="exact"/>.</summary>
+    private void EnqueueExactVoxelWrite(int x, int y, int z, in Chimera.Core.Voxels.Voxel expected, in Chimera.Core.Voxels.Voxel exact) =>
+        _pendingEdits.Enqueue(new VoxelEditAction(x, y, z, exact.Material, IsMine: false, WriteExact: true, ExactVoxel: exact, ExpectedVoxel: expected));
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
     private volatile string _lastMiningFeedback = "Ready (Pickaxe: 12.5cm Micro-Voxel Carving | [T] /detonate | /barn)";
     private readonly CopyOnWriteMicroBrickPool _microBrickPool = new();
@@ -616,9 +623,7 @@ public partial class MainWorld : Node3D
 
     private bool _ttsAudioEnabled = true;
 
-    private const int TeleportPrewarmWaitMs = 30_000; // UI wait bound for one worker tick plus the prewarm
-    private readonly ManualResetEventSlim _teleportPrewarmDone = new(true);
-    private volatile bool _teleportPrewarmRequested;
+    private readonly TeleportPrewarmGate _teleportPrewarm = new();
     private volatile int _simWorkerThreadId;
     private Vector3 _teleportPrewarmTarget;
 
@@ -653,8 +658,8 @@ public partial class MainWorld : Node3D
     private void SavePlayerSession()
     {
         if (_cameraController == null) return;
-        // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
-        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof) return;
+        // A capture run starts from the seed only, so it must not change the spawn of normal play.
+        if (_isAutomatedCaptureRun) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(

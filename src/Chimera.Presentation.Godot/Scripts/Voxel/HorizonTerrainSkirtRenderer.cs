@@ -3,6 +3,8 @@ using Godot;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Presentation.Godot.Voxel;
 
@@ -27,6 +29,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private int _waterLevel = 56;
 
     private AlpineClimateSettings _climate = AlpineClimateSettings.Default;
+    private SurfaceLookSettings _look = SurfaceLookSettings.Default;
+    private Color _hazeSkyColor = new(0.58f, 0.73f, 0.92f); // default ProceduralSkyMaterial horizon of SetupEnvironment
 
     public int RebuildCount { get; private set; }
 
@@ -39,6 +43,16 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     }
 
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
+    /// <summary>Rock look sliders (680 - 684) and the sky horizon colour for the haze: the same values as the near terrain.</summary>
+    public void SetSurfaceLook(in SurfaceLookSettings look, Color skyHorizon)
+    {
+        _look = look;
+        _hazeSkyColor = skyHorizon;
+        if (_material == null) return;
+        SurfaceClimateShaderUniforms.ApplyTerrainLook(_material, in look);
+        _material.SetShaderParameter("u_haze_sky_color", skyHorizon);
+    }
+
     public void SetSurfaceAtmosphere(float steppeAridity01, Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, Vector3 sunDirection)
     {
         if (_material != null) SurfaceClimateShaderUniforms.ApplyAtmosphere(_material, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
@@ -61,6 +75,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         _material = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/horizon_terrain_skirt.gdshader") };
         _material.SetShaderParameter("sea_level_y", (float)_waterLevel);
         SurfaceClimateShaderUniforms.ApplyClimate(_material, in _climate);
+        SetSurfaceLook(in _look, _hazeSkyColor);
         _meshInstance = new MeshInstance3D
         {
             Name = "SkirtMesh",
@@ -107,6 +122,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
                 float h = _strat.GetContinuousSurfaceElevation(wx, wz);
+                // Without the ring sink: normals, slope and colour use the true surface; the sink moves only the vertex.
                 heights[iz * n + ix] = MathF.Max(h, _waterLevel) - SinkMeters;
             }
         }
@@ -133,8 +149,13 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 float worldY = heights[iz * n + ix] + SinkMeters;
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
                 // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
-                bool bedrock = _strat.GetSoilThickness(wx, wz, _strat.GetSurfaceElevation(wx, wz)) <= 0;
-                Color ground = ColorForTerrain(worldY, slope, bedrock);
+                int surfaceY = _strat.GetSurfaceElevation(wx, wz);
+                int soilThickness = _strat.GetSoilThickness(wx, wz, surfaceY);
+                bool bedrock = soilThickness <= 0;
+                // The rock colour is the Core palette colour of the bedrock material under the soil (same rule as near rock).
+                MaterialId rockMaterial = _strat.SampleVoxel(wx, surfaceY - Math.Max(soilThickness, 0) - 1, wz).EffectiveMaterial;
+                System.Numerics.Vector3 rockRgb = VoxelColorPalette.GetBaseColor(rockMaterial);
+                Color ground = ColorForTerrain(worldY, slope, new Color(rockRgb.X, rockRgb.Y, rockRgb.Z));
                 // Core frost index (air temperature from climate and altitude) in the alpha channel: the shader
                 // derives cured alpine grass and slope-coupled snow from it. No fixed snow altitude.
                 float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, _waterLevel, in _climate);
@@ -170,10 +191,10 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int i01 = (iz + 1) * n + ix;
                 int i11 = (iz + 1) * n + ix + 1;
 
-                var a = new Vector3(x0, heights[i00], z0);
-                var b = new Vector3(x1, heights[i10], z0);
-                var c = new Vector3(x0, heights[i01], z1);
-                var d = new Vector3(x1, heights[i11], z1);
+                var a = new Vector3(x0, heights[i00] - OverlapRingSink(ix, iz), z0);
+                var b = new Vector3(x1, heights[i10] - OverlapRingSink(ix + 1, iz), z0);
+                var c = new Vector3(x0, heights[i01] - OverlapRingSink(ix, iz + 1), z1);
+                var d = new Vector3(x1, heights[i11] - OverlapRingSink(ix + 1, iz + 1), z1);
 
                 AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
                 uvs.Add(new Vector2(turfWeights[i00], 0f)); uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));
@@ -212,7 +233,18 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         verts.Add(p2); normals.Add(n2); colors.Add(c2);
     }
 
-    private Color ColorForTerrain(float y, float slope, bool bedrock)
+    /// <summary>
+    /// Extra sink of the vertices in the ring that overlaps the voxel chunks. A 16 m cell cannot follow a gorge, an arch
+    /// or a lake bowl: there the coarse surface stood above the real terrain and showed as flat triangles. One cell of
+    /// sink hides it under the voxel terrain; where a chunk is not loaded yet, the lower skirt still fills the gap.
+    /// </summary>
+    private float OverlapRingSink(int ix, int iz)
+    {
+        int ring = Math.Max(Math.Abs(ix - GridHalfCells), Math.Abs(iz - GridHalfCells));
+        return ring <= _innerCells + 1 ? CellSizeMeters : 0.0f;
+    }
+
+    private Color ColorForTerrain(float y, float slope, Color rockMaterial)
     {
         if (y <= _waterLevel + 0.45f)
         {
@@ -222,10 +254,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         {
             return new Color(0.66f, 0.62f, 0.50f);          // coastal sandy shore matching SoilSand
         }
-        if (bedrock)
-        {
-            return new Color(0.32f, 0.33f, 0.35f);          // craggy dark slate/granite cliffs
-        }
-        return new Color(0.24f, 0.46f, 0.19f);              // meadow (the shader blends the steppe palette)
+        // Land: the bedrock material colour. The shader draws grass from the turf weight and rock from this colour.
+        return rockMaterial;
     }
 }

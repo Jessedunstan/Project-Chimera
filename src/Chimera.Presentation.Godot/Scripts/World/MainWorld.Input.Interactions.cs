@@ -98,6 +98,33 @@ public partial class MainWorld
         return false;
     }
 
+    private readonly record struct HeroFoodRequest(SimItemArchetypeId Item, float StaminaGain, string Feedback);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<HeroFoodRequest> _pendingHeroFoodRequests = new(); // main thread -> simulation worker
+    private readonly System.Collections.Concurrent.ConcurrentQueue<HeroFoodRequest> _pendingHeroFoodEaten = new();    // simulation worker -> main thread
+
+    /// <summary>Simulation worker: the Hero eats only an item that the backpack holds; one unit leaves the backpack.</summary>
+    private void StepHeroFoodRequests()
+    {
+        while (_pendingHeroFoodRequests.TryDequeue(out var food))
+        {
+            bool taken = TryTakeFromHeroBackpack(food.Item);
+            GD.Print($"[MainWorld] Eat {food.Item}: {(taken ? "one item taken from the backpack" : "refused, the backpack holds none")} (items now {_heroBackpack?.ItemCount ?? -1}).");
+            if (taken) _pendingHeroFoodEaten.Enqueue(food);
+            else _commandChat?.AddLogMessage($"[color=#ffcc80]🍄 Eat:[/color] Your backpack holds no {food.Item}. Nothing to eat.");
+        }
+    }
+
+    /// <summary>Main thread, each frame: the stamina of the food that the worker took from the backpack.</summary>
+    private void ApplyEatenHeroFood()
+    {
+        while (_pendingHeroFoodEaten.TryDequeue(out var food))
+        {
+            _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + food.StaminaGain);
+            TriggerAlertBanner(food.Feedback, 2.5f, new Color(0.4f, 0.9f, 0.4f));
+            _commandChat?.AddLogMessage($"[color=#a5d6a7]🍄 You eat {food.Item}.[/color] One leaves your backpack. Stamina +{food.StaminaGain:F0}.");
+        }
+    }
+
     /// <summary>Right click on a colonist or troglodyte, an open-air item use, a minecart or a gear clutch. True: the event is consumed.</summary>
     private bool TryHandleEntityAndItemTargetInput(bool isTroglodyte, SimItemArchetypeId heldArchetype, SVector3 origin, SVector3 dir, float maxDist, Vector3 camPos, Vector3 camFwd)
     {
@@ -112,10 +139,10 @@ public partial class MainWorld
                         TriggerTroglodyteBarter(_targetedEntityId);
                         return true;
                     case SimItemActionDispatcher.ItemActionOutcomeKind.ColonistHeal:
-                        if (heldArchetype == SimItemArchetypeId.SporeFilterGasMask) TriggerGiveGasMaskToColonist();
-                        else if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) TriggerShareAleWithColonist();
-                        else if (heldArchetype == SimItemArchetypeId.CinderTincture) TriggerTreatColonistWithTincture();
-                        return true;
+                        if (heldArchetype == SimItemArchetypeId.SporeFilterGasMask) { TriggerGiveGasMaskToColonist(); return true; }
+                        if (heldArchetype == SimItemArchetypeId.HeartyDwarvenAle) { TriggerShareAleWithColonist(); return true; }
+                        if (heldArchetype == SimItemArchetypeId.CinderTincture) { TriggerTreatColonistWithTincture(); return true; }
+                        break; // no handler for this item (for example a Plump Helmet): talk to the colonist
                 }
             }
             TriggerColonistDialogue(_targetedEntityId);
@@ -145,8 +172,8 @@ public partial class MainWorld
                         else if (heldArchetype == SimItemArchetypeId.CinderTincture) TriggerHeroApplyTincture();
                         else
                         {
-                            _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + openAirAction.StatDelta);
-                            TriggerAlertBanner(openAirAction.FeedbackMessage, 2.5f, new Color(0.4f, 0.9f, 0.4f));
+                            // The simulation worker takes one item from the backpack first (it also puts mined drops in).
+                            _pendingHeroFoodRequests.Enqueue(new HeroFoodRequest(heldArchetype, openAirAction.StatDelta, openAirAction.FeedbackMessage));
                         }
                         return true;
                     case SimItemActionDispatcher.ItemActionOutcomeKind.FluidHandle:
@@ -176,6 +203,8 @@ public partial class MainWorld
     /// <summary>Right click on a crafting station, depot, sluice, waterwheel, crop soil or crate. True: the event is consumed.</summary>
     private bool TryHandleStationInteractionInput(VoxelRaycastHit hit)
     {
+        if (TryHandleFaithAltarInput(hit)) return true;
+
         // In-World Dark Slab Reading Priority (Law IV & XI)
         if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var matchedSpire))
         {

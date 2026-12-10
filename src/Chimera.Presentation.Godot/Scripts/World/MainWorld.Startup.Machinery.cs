@@ -34,6 +34,12 @@ public partial class MainWorld
         _colonistHealth = PawnHealthSet.CreateFresh();
         _colonistMental = new AdvancedMentalBreakSystem();
         _colonistJobDriver = new PawnJobDriver3D();
+        // The simulation worker steps the job driver, the flora engine and the stockpile: one owner thread.
+        _colonistJobDriver.FloraEngine = _cavernFloraEngine;
+        // The colonist rests at a stroll or need goal (and backs off after a failed path) before the next request.
+        _colonistJobDriver.IdleRestTicks = (ulong)(new Chimera.Core.MathEngine.ContinuousParameterBank().GetSliderValue(Chimera.Core.MathEngine.SliderId.ColonistIdleRestSeconds)
+                                                   * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
+        _colonistJobDriver.Stockpile = _constructionStockpile;
         _colonistVisualThought = ColonistVisualThoughtEngine.CreateDefault(201, new SVector3(shelterX + 2, shelterY + 2.2f, shelterZ + 2));
         _timberCrossBeam = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 3, shelterZ - 2), FramingJointKind.HorizontalCrossBeam, MaterialId.WoodOak, isGrounded: false, spanMeters: 3.0f);
         _kneeBraceJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 2, shelterZ - 2), FramingJointKind.DiagonalKneeBrace, MaterialId.WoodOak, isGrounded: true, spanMeters: 1.4f);
@@ -279,7 +285,7 @@ public partial class MainWorld
         _mechanicalPresenter.ConfigureHydrologyCoordinates(pumpHx, pumpHy, pumpHz);
 
         // Fill intake canal with water for authentic screw pump fluid lifting
-        _voxelWorld.SetVoxel(playerBaseX - 8 + 3, mechY, playerBaseZ + 4, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, 285, 7));
+        _voxelWorld.SetVoxel(playerBaseX - 8 + 3, mechY, playerBaseZ + 4, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 285, fluidDepth: 7));
 
         // Initialize authoritative 60Hz Minecart Rail Physics Engine
         _railPhysicsEngine.ClearTracks();

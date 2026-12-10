@@ -160,10 +160,13 @@ public sealed class VoxelChunkStreamerTests
         Assert.Equal(1, world.ChunkCount);
         Assert.Equal(0, world.PooledChunkCount);
 
-        // Unloading chunk1 should return it to the chunk pool
+        // Unloading chunk1 retires it; after two reader epochs (frames) it is in the chunk pool
         bool unloaded = world.UnloadChunk(coord1);
         Assert.True(unloaded);
         Assert.Equal(0, world.ChunkCount);
+        Assert.Equal(1, world.RetiredChunkCount);
+        world.AdvanceReaderEpoch();
+        world.AdvanceReaderEpoch();
         Assert.Equal(1, world.PooledChunkCount);
 
         // Creating a new chunk at coord2 should reuse the pooled instance

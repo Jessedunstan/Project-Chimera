@@ -18,7 +18,8 @@ public partial class MainWorld
         _initialMesherSmooth = smooth;
         _mesher = smooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
-            : new GreedyVoxelMesher();
+            : new GreedyVoxelMesher(_stratigraphy);
+        RewrapFoveatedMesherAfterSwitch();
 
         var remeshedChunks = new List<ChunkMeshData>();
         _voxelWorld.MarkAllChunksDirty();
@@ -47,6 +48,10 @@ public partial class MainWorld
 
         string verb = parts[0].ToLowerInvariant();
 
+        if (!cmd.StartsWith('/') && TryHandleVoiceDirective(cmd)) return;
+        if (TryHandleEcologyCommand(verb, parts)) return;
+        if (TryHandleEvolutionCommand(verb, parts)) return;
+        if (TryHandleHistoryCommand(verb, parts)) return;
         if (TryHandleDialogueCommand(verb, parts)) return;
         if (TryHandleTeleportCommand(verb, parts)) return;
         if (TryHandleWorldCommand(verb, parts)) return;
@@ -56,9 +61,17 @@ public partial class MainWorld
         if (TryHandleCreatureCommand(verb, parts)) return;
         if (TryHandleItemCommand(verb, parts)) return;
         if (TryHandleSiegeCommand(verb, parts)) return;
+        if (TryHandleFoveaCommand(verb, parts)) return;
         if (TryHandleMachineCommand(verb, parts)) return;
         if (TryHandleAudioCommand(verb, parts)) return;
         if (TryHandleDebugCommand(verb, parts)) return;
+        if (TryHandleFaithCommand(verb, parts)) return;
+        if (TryHandleCombatCommand(verb, parts)) return;
+        if (TryHandleCompanionCommand(verb, parts)) return;
+        if (TryHandleGrappleCommand(verb, parts)) return;
+        if (TryHandleCastleCommand(verb, parts)) return;
+        if (TryHandleCrabCommand(verb, parts)) return;
+        if (TryAnswerUnknownVoiceLine(cmd)) return;
 
         _commandChat?.AddLogMessage($"[color=#888888]Command '{verb}' dispatched. Type /help for directory.[/color]");
     }

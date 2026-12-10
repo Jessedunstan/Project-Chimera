@@ -63,11 +63,16 @@ public partial class MainWorld
             {
                 if (_dfBrewingVats[i].IsCompleted)
                 {
+                    if (!_heroInventoryCommands.HasRoomFor(_dfBrewingVats[i].OutputDrinkUnits))
+                    {
+                        ShowHeroInventoryBusy(); // the vat keeps its drinks
+                        break;
+                    }
                     var arch = DfBrewingEngine.MapBeverageToArchetype(_dfBrewingVats[i].BeverageType);
                     for (int u = 0; u < _dfBrewingVats[i].OutputDrinkUnits; u++)
                     {
                         var item = SimItemOwnershipEngine.CreateInstance(arch, quality: SimItemQuality.Standard);
-                        _heroBackpack?.TryInsertItem(ref item, out _);
+                        _heroInventoryCommands.EnqueueInsert(InventoryTagBrewDraw, in item); // the worker owns the backpack
                     }
                     drawnTotal += _dfBrewingVats[i].OutputDrinkUnits;
                     _dfBrewingVats[i] = DfBrewingEngine.CreateVat((uint)(i + 1), _dfBrewingVats[i].BeverageType, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);

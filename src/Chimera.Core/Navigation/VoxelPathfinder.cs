@@ -342,7 +342,7 @@ public sealed class VoxelPathfinder
     /// 3. Step down 1 to 3 blocks: stepping off edge onto solid floor or fluid surface at (x', y-1..3, z').
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryGetTransition(
+    public static bool TryGetTransition(
         IVoxelVolume world,
         int x, int y, int z,
         int dx, int dz,

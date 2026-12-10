@@ -72,6 +72,16 @@ public partial class VolumetricCloudRenderer : Node3D
         AddChild(_meshInstance);
     }
 
+    /// <summary>
+    /// View elevation band (as sines) where the deck fades to the horizon sky. Low-angle rays cross hundreds of metres
+    /// of the layer and draw the 3D noise as long streaks: these rays fade out.
+    /// </summary>
+    public void SetHorizonFade(float lowElevationSin, float highElevationSin)
+    {
+        _material?.SetShaderParameter("u_horizon_fade_low", lowElevationSin);
+        _material?.SetShaderParameter("u_horizon_fade_high", highElevationSin);
+    }
+
     public void SetCloudLayer(float altitudeMeters, float thicknessMeters)
     {
         _cloudAltitude = altitudeMeters;

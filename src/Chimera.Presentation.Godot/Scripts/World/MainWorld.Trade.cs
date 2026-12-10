@@ -71,7 +71,7 @@ public partial class MainWorld
         }
         if (sub == "offer" || sub == "barter")
         {
-            TriggerTradeDepotInteraction();
+            TriggerTradeDepotInteraction(offeredOnPurpose: true);
             return;
         }
 
