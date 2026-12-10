@@ -453,5 +453,25 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.BuilderQuarryEnabled, SliderCategory.Social, "BuilderQuarryEnabled", "0/1", 0.0f, 1.0f, 1.0f));
         Register(new SliderDefinition(SliderId.BuilderQuarrySearchRadius, SliderCategory.Social, "BuilderQuarrySearchRadius", "blocks", 4.0f, 48.0f, 24.0f));
         Register(new SliderDefinition(SliderId.BuilderNoSourceRetryCycles, SliderCategory.Social, "BuilderNoSourceRetryCycles", "work cycles", 10.0f, 2000.0f, 200.0f));
+
+        // --- Grapple Hook and Surface-Friction Climbing (950 - 969) ---
+        Register(new SliderDefinition(SliderId.GrappleHookMass, SliderCategory.Material, "GrappleHookMass", "kg", 0.2f, 5.0f, 1.2f));
+        Register(new SliderDefinition(SliderId.GrappleLaunchSpeed, SliderCategory.Material, "GrappleLaunchSpeed", "m/s", 2.0f, 40.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.GrappleMaxRopeLength, SliderCategory.Material, "GrappleMaxRopeLength", "m", 2.0f, 100.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.GrappleRopeBreakingStrength, SliderCategory.Material, "GrappleRopeBreakingStrength", "N", 500.0f, 60000.0f, 12000.0f));
+        Register(new SliderDefinition(SliderId.GrappleTineWidth, SliderCategory.Material, "GrappleTineWidth", "m", 0.002f, 0.03f, 0.006f));
+        Register(new SliderDefinition(SliderId.GrappleTineWedgeSlope, SliderCategory.Material, "GrappleTineWedgeSlope", "ratio", 0.05f, 1.0f, 0.3f));
+        Register(new SliderDefinition(SliderId.GrappleTineLength, SliderCategory.Material, "GrappleTineLength", "m", 0.02f, 0.3f, 0.12f));
+        Register(new SliderDefinition(SliderId.GrappleTineCount, SliderCategory.Material, "GrappleTineCount", "count", 1.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.GrappleMinBiteDepth, SliderCategory.Material, "GrappleMinBiteDepth", "m", 0.005f, 0.1f, 0.025f));
+        Register(new SliderDefinition(SliderId.GrappleBounceRestitution, SliderCategory.Material, "GrappleBounceRestitution", "ratio", 0.0f, 0.9f, 0.3f));
+        Register(new SliderDefinition(SliderId.GrappleArmPower, SliderCategory.Material, "GrappleArmPower", "W", 50.0f, 1500.0f, 300.0f));
+        Register(new SliderDefinition(SliderId.GrappleMaxHandSpeed, SliderCategory.Material, "GrappleMaxHandSpeed", "m/s", 0.2f, 4.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.GrappleHookDragArea, SliderCategory.Material, "GrappleHookDragArea", "m2", 0.0005f, 0.05f, 0.004f));
+        Register(new SliderDefinition(SliderId.ClimbGripNormalForce, SliderCategory.Material, "ClimbGripNormalForce", "N", 200.0f, 4000.0f, 1200.0f));
+        Register(new SliderDefinition(SliderId.ClimbMaxSpeed, SliderCategory.Material, "ClimbMaxSpeed", "m/s", 0.1f, 2.0f, 0.6f));
+        Register(new SliderDefinition(SliderId.ClimbFallGripRatio, SliderCategory.Material, "ClimbFallGripRatio", "ratio", 0.1f, 0.99f, 0.6f));
+        Register(new SliderDefinition(SliderId.ClimbStaminaSeconds, SliderCategory.Material, "ClimbStaminaSeconds", "s", 10.0f, 600.0f, 90.0f));
+        Register(new SliderDefinition(SliderId.ClimbStaminaRecoverySeconds, SliderCategory.Material, "ClimbStaminaRecoverySeconds", "s", 5.0f, 300.0f, 30.0f));
     }
 }
