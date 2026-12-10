@@ -36,7 +36,9 @@ public enum ThoughtMemoryDefId : ushort
     SleptOnGround = 25,  // habitation thoughts (PledgedCompanionRoster); metadata in ThoughtDefRegistry
     SleptInBarracks = 26,
     DecentBedroom = 27,
-    AteWithoutTable = 28
+    AteWithoutTable = 28,
+    HeroFellGrief = 29,      // a companion saw the Hero fall (PledgedCompanionRoster); grief, no blame
+    HeroReturnedRelief = 30  // a companion saw the Hero come back
 }
 
 /// <summary>

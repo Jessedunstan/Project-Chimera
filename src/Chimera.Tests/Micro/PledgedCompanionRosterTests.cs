@@ -543,4 +543,89 @@ public class PledgedCompanionRosterTests
         Assert.Equal(before, roster.GetOpinion(3));
         Assert.Equal(CompanionOathState.Stranger, roster.GetOath(0));
     }
+
+    // --- Round 3: Hero fall and return, hunger with no food, a 3-day food balance ---
+
+    [Fact]
+    public void HeroFell_GivesGriefOnlyToCompanionsWhoSawIt_AndDoesNotBlameTheHero()
+    {
+        var world = FlatWorld();
+        for (int z = -4; z <= 24; z++) Wall(world, 10, z); // a wall hides companion 1 from the Hero
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var hero = new Vector3(2.5f, FloorY + 1, 2.5f);
+        roster.SetWorkPosition(0, new Vector3(6.5f, FloorY + 1, 2.5f));
+        for (int i = 1; i < 7; i++) roster.SetWorkPosition(i, new Vector3(15.5f, FloorY + 1, 2.5f));
+        float opinionBefore = roster.GetOpinion(0);
+
+        Assert.Equal(1, roster.RecordEventSeenFrom(CompanionEvent.HeroFell, 10, hero, world));
+        Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(10) < 0f);
+        Assert.Equal(0f, roster.GetMemory(1).GetAggregateMoodOffset(10));
+        Assert.Equal(opinionBefore, roster.GetOpinion(0));
+
+        Assert.Equal(1, roster.RecordEventSeenFrom(CompanionEvent.HeroReturned, 20, hero, world));
+        Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(20) > roster.GetMemory(0).GetAggregateMoodOffset(15) - 0.01f + 1f);
+        Assert.Equal(opinionBefore, roster.GetOpinion(0));
+    }
+
+    [Fact]
+    public void NoFood_AStarvedCompanionStopsWork_AndWorksAgainWhenFoodComes()
+    {
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        roster.GetNeeds(0).FoodSaturation = 0f;
+        ulong t = 0;
+        for (int k = 0; k < 120; k++) roster.Step(++t, places, Stockpile, null, pantry);
+        Assert.Equal(CompanionActivity.Hungry, roster.GetActivity(0));
+        Assert.False(roster.IsBuilderWorking(0));
+
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 1);
+        for (int k = 0; k < 60 * 30; k++) roster.Step(++t, places, Stockpile, null, pantry);
+        Assert.Equal(CompanionActivity.Working, roster.GetActivity(0));
+        Assert.True(roster.IsBuilderWorking(0));
+        Assert.Equal(0, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
+    }
+
+    [Fact]
+    public void ThreeGameDays_DefaultSliders_NobodyIsStuck_AndTheStockNeverGoesNegative()
+    {
+        const int SecondsPerDay = 60_000; // NeedConstants.TicksPerDay: one need tick per simulation second
+        var settings = PledgedCompanionSettings.Default;
+        var roster = Roster(in settings);
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Bunker");
+        for (int k = 0; k < 3; k++) places.AddPlace(CompanionPlaceKind.Rest, new Vector3(6f + k, 10f, 4f), hut);
+        int hall = places.AddBuilding("Hall");
+        for (int k = 0; k < 2; k++) places.AddPlace(CompanionPlaceKind.Dining, new Vector3(-6f - k, 10f, 4f), hall);
+        var pantry = new ConstructionMaterialStockpile();
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 12); // less than 3 days of food for 7: the stock runs out
+        for (int i = 0; i < 7; i++) roster.SetWorkPosition(i, Stockpile);
+
+        var walkingSeconds = new int[7];
+        int maxWalk = 0, meals = 0, lastStock = 12;
+        ulong t = 0;
+        for (int second = 0; second < 3 * SecondsPerDay; second++)
+        {
+            if (second == 2 * SecondsPerDay + SecondsPerDay / 2) pantry.Deposit(PledgedCompanionRoster.FoodMaterial, 20); // a harvest arrives
+            for (int k = 0; k < TicksPerSecond; k++) roster.Step(++t, places, Stockpile, null, pantry);
+            int stock = pantry.GetUnits(PledgedCompanionRoster.FoodMaterial);
+            Assert.True(stock >= 0);
+            if (stock < lastStock) meals += lastStock - stock;
+            lastStock = stock;
+            for (int i = 0; i < 7; i++)
+            {
+                var a = roster.GetActivity(i);
+                walkingSeconds[i] = a is CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal ? walkingSeconds[i] + 1 : 0;
+                maxWalk = Math.Max(maxWalk, walkingSeconds[i]);
+            }
+        }
+
+        Assert.True(maxWalk < 60, $"a companion walked for {maxWalk} s without arriving");
+        Assert.True(meals >= 12, $"only {meals} meals in 3 days");
+        for (int i = 0; i < 7; i++)
+        {
+            Assert.NotEqual(CompanionActivity.Hungry, roster.GetActivity(i)); // food came back: nobody stays hungry
+            Assert.True(roster.GetNeeds(i).FoodSaturation > 0f);
+        }
+    }
 }

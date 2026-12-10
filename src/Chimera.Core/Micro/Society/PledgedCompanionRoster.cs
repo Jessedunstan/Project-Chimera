@@ -33,7 +33,9 @@ public enum CompanionActivity : byte
     Working = 1,
     WalkingToRest = 2,
     Resting = 3,
-    WalkingToMeal = 4
+    WalkingToMeal = 4,
+    /// <summary>The food need is at 0 and the stockpile has no food: the companion stops work until food comes.</summary>
+    Hungry = 5
 }
 
 /// <summary>Real game events that change the opinion of a companion about the Hero.</summary>
@@ -52,7 +54,11 @@ public enum CompanionEvent : byte
     /// <summary>The companion saw the Hero defeat a hostile creature.</summary>
     HeroDefended = 8,
     /// <summary>The companion saw someone of the colony die.</summary>
-    WitnessedDeath = 9
+    WitnessedDeath = 9,
+    /// <summary>The companion saw the Hero fall. Grief: a mood thought, no opinion change (it does not blame the Hero).</summary>
+    HeroFell = 10,
+    /// <summary>The companion saw the Hero come back after a fall. Relief: a mood thought, no opinion change.</summary>
+    HeroReturned = 11
 }
 
 public enum CompanionPledgeAnswerKind : byte
@@ -169,6 +175,8 @@ public sealed class PledgedCompanionRoster
 
     private const int MicroTicksPerSecond = 60; // fixed simulation rate
     private const float ArrivalRadius = 1.0f;   // one voxel
+    private const float EyeHeightMeters = 1.5f; // eye height of a humanoid pawn above its feet (body geometry)
+    private const float LineOfSightStepsPerMeter = 4.0f; // a quarter voxel: no voxel is skipped
     /// <summary>The food of a meal: one unit of the harvested crop of the colony from the stockpile.</summary>
     public const MaterialId FoodMaterial = MaterialId.FloraPlumpHelmet;
     private const float MinOpinion = -100.0f;   // opinion range of the social model
@@ -428,6 +436,37 @@ public sealed class PledgedCompanionRoster
     }
 
     /// <summary>
+    /// Records an event for each companion that can see <paramref name="point"/>: no solid voxel on the line from
+    /// the companion's eyes to the point. It is not a meeting. Returns the number of companions that saw it.
+    /// </summary>
+    public int RecordEventSeenFrom(CompanionEvent e, long tick, Vector3 point, IVoxelVolume world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        int seen = 0;
+        for (int i = 0; i < _companions.Length; i++)
+        {
+            if (!HasLineOfSight(world, _companions[i].Position + new Vector3(0f, EyeHeightMeters, 0f), point + new Vector3(0f, EyeHeightMeters, 0f))) continue;
+            RecordEvent(i, e, tick, meeting: false);
+            seen++;
+        }
+        return seen;
+    }
+
+    /// <summary>True when no solid voxel lies on the straight line between two points (steps of a quarter voxel).</summary>
+    public static bool HasLineOfSight(IVoxelVolume world, Vector3 from, Vector3 to)
+    {
+        Vector3 delta = to - from;
+        float length = delta.Length();
+        int steps = (int)MathF.Ceiling(length * LineOfSightStepsPerMeter);
+        for (int s = 1; s < steps; s++)
+        {
+            Vector3 p = from + delta * ((float)s / steps);
+            if (world.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Records an event only for the companions within <paramref name="reachMeters"/> of one of two points (for a
     /// blessing: the altar and the Hero). It is not a meeting. Returns the number of companions it reached.
     /// </summary>
@@ -623,6 +662,7 @@ public sealed class PledgedCompanionRoster
             case CompanionActivity.Resting:
                 if (c.Needs.RestEnergy >= 1.0f) c.Activity = CompanionActivity.Working; // full rest
                 break;
+            case CompanionActivity.Hungry:
             case CompanionActivity.Working:
                 if (c.Needs.RestEnergy < Settings.NeedSeekThreshold)
                 {
@@ -635,6 +675,14 @@ public sealed class PledgedCompanionRoster
                     c.TargetPlace = places.FindNearestDiningPlace(c.Position, world);
                     c.Target = c.TargetPlace >= 0 ? places.Get(c.TargetPlace).Position : groundPosition;
                     c.Activity = CompanionActivity.WalkingToMeal;
+                }
+                else if (c.Needs.FoodSaturation <= 0.0f)
+                {
+                    c.Activity = CompanionActivity.Hungry; // no food in stock: off work until food comes
+                }
+                else if (c.Activity == CompanionActivity.Hungry)
+                {
+                    c.Activity = CompanionActivity.Working;
                 }
                 break;
         }
@@ -712,6 +760,8 @@ public sealed class PledgedCompanionRoster
         CompanionEvent.Mended => StagedThoughtDefId.RescuedByAlly,
         CompanionEvent.HeroDefended => StagedThoughtDefId.DefeatedHostileEntity,
         CompanionEvent.WitnessedDeath => StagedThoughtDefId.WitnessedDeath,
+        CompanionEvent.HeroFell => StagedThoughtDefId.MyFriendDied,
+        CompanionEvent.HeroReturned => StagedThoughtDefId.RescuedByAlly,
         _ => StagedThoughtDefId.None
     };
 
@@ -727,6 +777,8 @@ public sealed class PledgedCompanionRoster
         CompanionEvent.Mended => ThoughtMemoryDefId.RescuedMe,
         CompanionEvent.HeroDefended => ThoughtMemoryDefId.DefendedByHero,
         CompanionEvent.WitnessedDeath => ThoughtMemoryDefId.WitnessedDeath,
+        CompanionEvent.HeroFell => ThoughtMemoryDefId.HeroFellGrief,
+        CompanionEvent.HeroReturned => ThoughtMemoryDefId.HeroReturnedRelief,
         _ => ThoughtMemoryDefId.None
     };
 
