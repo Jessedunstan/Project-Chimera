@@ -1,0 +1,36 @@
+using System.IO;
+using Xunit;
+
+namespace Chimera.Tests;
+
+/// <summary>
+/// Faith and held-item input rules in MainWorld (Godot code). The test reads the source text, because the input
+/// handlers and the simulation worker hooks are Godot classes.
+/// </summary>
+public class FaithInputContractTests
+{
+    private static string WorldScript(string file)
+    {
+        string solutionDir = Path.GetFullPath(Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        return File.ReadAllText(Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", file));
+    }
+
+    /// <summary>The text from the signature to the next line that starts a member at class level ("    private " or "    /// ").</summary>
+    private static string Method(string code, string signature)
+    {
+        int start = code.IndexOf(signature, System.StringComparison.Ordinal);
+        Assert.True(start >= 0, $"'{signature}' is not in the source.");
+        int end = code.IndexOf("\n    /// ", start + signature.Length, System.StringComparison.Ordinal);
+        return end < 0 ? code[start..] : code[start..end];
+    }
+
+    [Fact]
+    public void HeroPrayerStop_ClearsTheLocalTickCount_SoNoBlessingFollows()
+    {
+        string step = Method(WorldScript("MainWorld.Faith.cs"), "private void StepFaith()");
+        int stop = step.IndexOf("Your prayer stops", System.StringComparison.Ordinal);
+        Assert.True(stop > 0);
+        string stopBranch = step[step.LastIndexOf("Interlocked.Exchange(ref _heroPrayerTicksLeft, 0)", stop, System.StringComparison.Ordinal)..stop];
+        Assert.Contains("heroTicks = 0;", stopBranch);
+    }
+}

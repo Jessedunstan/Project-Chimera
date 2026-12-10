@@ -202,6 +202,7 @@ public partial class MainWorld
             if (!heroAlive || HeroDistanceToAltar() > _faithSettings.AltarReachMeters)
             {
                 System.Threading.Interlocked.Exchange(ref _heroPrayerTicksLeft, 0);
+                heroTicks = 0; // this tick the Hero no longer prays: no prayer inflow and no ritual blessing
                 _commandChat?.AddLogMessage("[color=#ffcc80]🙏 Your prayer stops:[/color] you left the altar.");
             }
             else if (System.Threading.Interlocked.Decrement(ref _heroPrayerTicksLeft) == 0)
