@@ -126,7 +126,12 @@ public partial class MainWorld
         if (_autoCaptureTradeDepotProof)
         {
             ProcessMainWorldTradeDepotProofCapture();
+    
+        if (_autoCaptureFoveaProof)
+        {
+            ProcessMainWorldFoveaProofCapture();
         }
+    }
     }
 
     /// <summary>Runs the second group of automated proof captures (Thermocouple to Magic Sliders).</summary>
