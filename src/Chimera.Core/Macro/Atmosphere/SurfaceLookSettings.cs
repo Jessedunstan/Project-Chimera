@@ -7,7 +7,7 @@ namespace Chimera.Core.Macro.Atmosphere;
 /// <summary>
 /// Art values of the surface look (P1-I pass 2): bare rock, exposed ore, near-field grass, the cloud horizon fade
 /// and the water sky reflection. The terrain, cloud and water shaders get these values as uniforms.
-/// Read once from a <see cref="ContinuousParameterBank"/> (sliders 680 - 697).
+/// Read once from a <see cref="ContinuousParameterBank"/> (sliders 680 - 699).
 /// </summary>
 public readonly struct SurfaceLookSettings
 {
@@ -62,6 +62,12 @@ public readonly struct SurfaceLookSettings
     /// </summary>
     public readonly float ShadeSkyLightShare;
 
+    /// <summary>Largest share of the aerial haze colour in the far terrain colour [0..1].</summary>
+    public readonly float AerialHazeMax;
+
+    /// <summary>Growth of the aerial haze with distance beyond the clear radius (1/m).</summary>
+    public readonly float AerialHazeDensity;
+
     public SurfaceLookSettings(
         Vector3 rockPatinaColor,
         float rockPatinaCoverage,
@@ -78,7 +84,9 @@ public readonly struct SurfaceLookSettings
         float waterSkyReflection,
         float surfaceToneVariation,
         float dampPatchShade,
-        float shadeSkyLightShare)
+        float shadeSkyLightShare,
+        float aerialHazeMax,
+        float aerialHazeDensity)
     {
         RockPatinaColor = rockPatinaColor;
         RockPatinaCoverage = rockPatinaCoverage;
@@ -99,6 +107,8 @@ public readonly struct SurfaceLookSettings
         SurfaceToneVariation = surfaceToneVariation;
         DampPatchShade = dampPatchShade;
         ShadeSkyLightShare = shadeSkyLightShare;
+        AerialHazeMax = aerialHazeMax;
+        AerialHazeDensity = aerialHazeDensity;
     }
 
     public static SurfaceLookSettings FromBank(ContinuousParameterBank bank) => new(
@@ -120,7 +130,9 @@ public readonly struct SurfaceLookSettings
         bank.GetSliderValue(SliderId.WaterSkyReflectionStrength),
         bank.GetSliderValue(SliderId.TerrainSurfaceToneVariation),
         bank.GetSliderValue(SliderId.TerrainDampPatchShade),
-        bank.GetSliderValue(SliderId.SurfaceShadeSkyLightShare));
+        bank.GetSliderValue(SliderId.SurfaceShadeSkyLightShare),
+        bank.GetSliderValue(SliderId.TerrainAerialHazeMax),
+        bank.GetSliderValue(SliderId.TerrainAerialHazeDensity));
 
     /// <summary>The settings from the registered slider defaults.</summary>
     public static SurfaceLookSettings Default { get; } = FromBank(new ContinuousParameterBank());

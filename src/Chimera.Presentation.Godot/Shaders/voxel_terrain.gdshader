@@ -164,6 +164,8 @@ void fragment() {
     float core_turf_w = is_dual_contour ? clamp(-v_uv.y - 2000.0, 0.0, 1.0) : 0.0;
     float core_rock_w = is_dual_contour ? clamp(v_uv2.y, 0.0, 1.0) : 0.0;
     float core_ore_w  = is_dual_contour ? clamp(v_uv2.y - 1.0, 0.0, 1.0) : 0.0;
+    // Open sky over ore (Core, the same factor as for frost): UV2.y 2.0 under open sky, 2.5 in a cave.
+    float ore_open_sky = is_dual_contour ? 1.0 - clamp((v_uv2.y - 2.0) * 2.0, 0.0, 1.0) : 0.0;
     float core_sediment_snow_w = is_dual_contour ? clamp(1.0 - core_soil_w - core_rock_w, 0.0, 1.0) : 0.0;
 
     // Legacy RGB classification ONLY for GreedyVoxelMesher / architectural blocks (never misclassifying Core rock on DC!)
@@ -345,7 +347,12 @@ void fragment() {
 
         // 3. CORE BEDROCK: the material colour (sRGB vertex colour to linear albedo) under a weathered oxide and lichen
         // patina. Form comes from the sun on the faceted rock normals, not from dark colour bands.
-        vec3 phys_rock_albedo = weathered_rock_albedo(base_color, macro_biome); // shared with the far terrain
+        // An ore vertex carries the ore colour (lapis ultramarine, hematite red), and it is interpolated into the host
+        // rock triangles around it: that drew navy and dark red patches on bare slopes. The host rock takes the ore
+        // colour without its hue where the Core ore channel is above zero; the soft stain below gives the ore hue.
+        float ore_bleed = clamp(core_ore_w * 2.0, 0.0, 1.0); // 2.0: the hue is gone at half ore weight
+        vec3 host_srgb = mix(base_color, vec3(max(dot(base_color, vec3(0.299, 0.587, 0.114)), 0.40)), ore_bleed); // 0.40: no near-black host
+        vec3 phys_rock_albedo = weathered_rock_albedo(host_srgb, macro_biome); // shared with the far terrain
 
         float strata_warp = terrain_fbm2D(v_world_position.xz * 0.08) * 3.6;
         float strata_wave = sin(v_world_position.y * 2.1 + strata_warp);
@@ -390,7 +397,7 @@ void fragment() {
             vec3 ore_hue = ore_lin / max(dot(ore_lin, vec3(0.3333)), 0.02);
             float stain = smoothstep(0.30, 0.70, tri_mid * 0.6 + fine_grain * 0.4);
             vec3 ore_weathered = rock_col * mix(vec3(1.0), clamp(ore_hue, vec3(0.6), vec3(1.5)), 0.20 * stain);
-            rock_col = mix(rock_col, mix(ore_fresh, ore_weathered, u_ore_surface_weathering), ore_w);
+            rock_col = mix(rock_col, mix(ore_fresh, ore_weathered, u_ore_surface_weathering * ore_open_sky), ore_w);
         }
 
         // 4. CORE NON-ROCK/NON-EARTH MATERIALS (Sand, Snow, Ice, Flora): Preserve & modulate Core base_color (zero RGB guessing!)
@@ -463,7 +470,7 @@ void fragment() {
 
     // 2b. Embedded Crystalline Mineral & Ore Vein Flecks (Scenario 10 Ingestion)
     // Exposed surface ore of the smooth terrain is weathered above (no fresh crystal flecks); caves keep the flecks.
-    bool ore_weathered_surface = is_dual_contour && !is_subterranean && u_ore_surface_weathering > 0.0;
+    bool ore_weathered_surface = is_dual_contour && ore_open_sky > 0.5 && u_ore_surface_weathering > 0.0;
     if (!ore_weathered_surface && (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond || is_opal || is_obsidian || is_lapis_lazuli)) {
         float ore_cell = fract(sin(dot(floor(block_uv * 12.0), vec2(127.1, 311.7))) * 43758.5453);
         if (is_gold_ore && ore_cell > 0.62) {

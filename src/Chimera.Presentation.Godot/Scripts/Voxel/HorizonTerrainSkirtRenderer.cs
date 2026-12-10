@@ -122,7 +122,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
                 float h = _strat.GetContinuousSurfaceElevation(wx, wz);
-                heights[iz * n + ix] = MathF.Max(h, _waterLevel) - SinkMeters - OverlapRingSink(ix, iz);
+                // Without the ring sink: normals, slope and colour use the true surface; the sink moves only the vertex.
+                heights[iz * n + ix] = MathF.Max(h, _waterLevel) - SinkMeters;
             }
         }
 
@@ -145,7 +146,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
-                float worldY = heights[iz * n + ix] + SinkMeters + OverlapRingSink(ix, iz);
+                float worldY = heights[iz * n + ix] + SinkMeters;
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
                 // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
                 int surfaceY = _strat.GetSurfaceElevation(wx, wz);
@@ -190,10 +191,10 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int i01 = (iz + 1) * n + ix;
                 int i11 = (iz + 1) * n + ix + 1;
 
-                var a = new Vector3(x0, heights[i00], z0);
-                var b = new Vector3(x1, heights[i10], z0);
-                var c = new Vector3(x0, heights[i01], z1);
-                var d = new Vector3(x1, heights[i11], z1);
+                var a = new Vector3(x0, heights[i00] - OverlapRingSink(ix, iz), z0);
+                var b = new Vector3(x1, heights[i10] - OverlapRingSink(ix + 1, iz), z0);
+                var c = new Vector3(x0, heights[i01] - OverlapRingSink(ix, iz + 1), z1);
+                var d = new Vector3(x1, heights[i11] - OverlapRingSink(ix + 1, iz + 1), z1);
 
                 AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
                 uvs.Add(new Vector2(turfWeights[i00], 0f)); uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));

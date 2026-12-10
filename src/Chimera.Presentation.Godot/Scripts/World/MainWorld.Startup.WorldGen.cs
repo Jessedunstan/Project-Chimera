@@ -142,15 +142,21 @@ public partial class MainWorld
         _subterraneanFlora.InoculateCaverns();
     }
 
+    /// <summary>Stand rule of a spawn point: within 24 m of the standing height over the ground surface, and above 8 m.</summary>
+    private bool IsStandableSpawn(float x, float y, float z)
+    {
+        int surfaceY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(x), (int)MathF.Floor(z));
+        return MathF.Abs(y - (surfaceY + 1.0f)) <= 24.0f && y > 8.0f;
+    }
+
     /// <summary>Finds the player spawn point from the saved session or from a safe surface position. A capture run uses the seed only.</summary>
     private void InitializePlayerSpawnPoint(out Vector3 spawnPos)
     {
         if (TryGetVisualParitySpawnOverride(out spawnPos)) return;
         if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out var savedSession))
         {
-            int savedSurfaceY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(savedSession.PositionX), (int)MathF.Floor(savedSession.PositionZ));
             // Guard against stale sessions that saved while falling in unstreamed air
-            if (MathF.Abs(savedSession.PositionY - (savedSurfaceY + 1.0f)) <= 24.0f && savedSession.PositionY > 8.0f)
+            if (IsStandableSpawn(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ))
             {
                 spawnPos = new Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
                 _activeHotbarSlot = savedSession.ActiveHotbarSlot;

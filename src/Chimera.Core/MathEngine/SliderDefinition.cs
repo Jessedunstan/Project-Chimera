@@ -318,6 +318,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyDenMinEnclosedSides, SliderCategory.Ecology, "EcologyDenMinEnclosedSides", "sides", 0.0f, 4.0f, 2.0f));
         // --- Surface Look (680 - 694): art values of the terrain, cloud and water shaders (P1-I pass 2) ---
         // --- Surface Look (680 - 697): art values of the terrain, cloud and water shaders (P1-I pass 2) ---
+        // --- Surface Look (680 - 699): art values of the terrain, cloud and water shaders (P1-I pass 2) ---
         Register(new SliderDefinition(SliderId.TerrainRockPatinaRed, SliderCategory.Material, "TerrainRockPatinaRed", "linear albedo", 0.0f, 1.0f, 0.30f));
         Register(new SliderDefinition(SliderId.TerrainRockPatinaGreen, SliderCategory.Material, "TerrainRockPatinaGreen", "linear albedo", 0.0f, 1.0f, 0.24f));
         Register(new SliderDefinition(SliderId.TerrainRockPatinaBlue, SliderCategory.Material, "TerrainRockPatinaBlue", "linear albedo", 0.0f, 1.0f, 0.18f));
@@ -508,5 +509,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.HumanCastleWalkSpeed, SliderCategory.Social, "HumanCastleWalkSpeed", "m/s", 0.3f, 5f, 1.3f));
         Register(new SliderDefinition(SliderId.HumanCastleCarryCapacity, SliderCategory.Social, "HumanCastleCarryCapacity", "voxels per trip", 1f, 8f, 2f));
         Register(new SliderDefinition(SliderId.HumanCastleMasonSecondsPerVoxel, SliderCategory.Social, "HumanCastleMasonSecondsPerVoxel", "s", 0.1f, 120f, 3f));
+        Register(new SliderDefinition(SliderId.TerrainAerialHazeMax, SliderCategory.Thermodynamics, "TerrainAerialHazeMax", "ratio", 0.0f, 1.0f, 0.30f));
+        Register(new SliderDefinition(SliderId.TerrainAerialHazeDensity, SliderCategory.Thermodynamics, "TerrainAerialHazeDensity", "1/m", 0.0f, 0.01f, 0.0012f));
     }
 }
