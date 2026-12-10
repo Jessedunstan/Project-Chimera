@@ -113,8 +113,6 @@ public sealed partial class BlueprintBuilderCrew
     /// <summary>Strike removals that were lost because the queue was full (the oldest record goes).</summary>
     public int StrikeRemovalsDropped { get; private set; }
 
-    // A quarrier gives up a target after this number of strikes with no fracture (a tool that only deflects).
-    private const int MaxStrikesPerQuarryTarget = 64; // buffer bound, not a tuning value
 
     private const byte ScaffoldFree = 0;
     private const byte ScaffoldPlanned = 1;
@@ -1003,10 +1001,19 @@ public sealed partial class BlueprintBuilderCrew
         }
 
         b.QuarryDamage += outcome.DamageDealt;
-        if (b.QuarryStrikes >= MaxStrikesPerQuarryTarget)
+
+        // Give up after a multiple (slider) of the strikes that the material needs: the pick cannot break it. The
+        // material then counts as "no source in range" until the retry time, as when a search finds nothing.
+        float expectedStrikes = UniversalKineticStrikerEngine.CalculateMacroVoxelStrikeCount(in props);
+        if (b.QuarryStrikes >= MathF.Ceiling(expectedStrikes * Settings.QuarryGiveUpFactor))
         {
+            MaterialId material = b.QuarryMaterial;
             BlockStand(b.StandPosition, tick);
             ClearTrip(b, tick);
+            if (_noSourceMaterial != material) NoSourceReports++;
+            _noSourceMaterial = material;
+            _noSourceUntilTick = tick + (ulong)(WorkCycleTicks * Settings.NoSourceRetryWorkCycles);
+            NoteReason(BuildWaitReason.NoSourceInRange, material);
         }
     }
 }

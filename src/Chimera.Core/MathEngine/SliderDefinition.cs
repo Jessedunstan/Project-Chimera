@@ -336,5 +336,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.BuilderQuarryEnabled, SliderCategory.Social, "BuilderQuarryEnabled", "0/1", 0.0f, 1.0f, 1.0f));
         Register(new SliderDefinition(SliderId.BuilderQuarrySearchRadius, SliderCategory.Social, "BuilderQuarrySearchRadius", "blocks", 4.0f, 48.0f, 24.0f));
         Register(new SliderDefinition(SliderId.BuilderNoSourceRetryCycles, SliderCategory.Social, "BuilderNoSourceRetryCycles", "work cycles", 10.0f, 2000.0f, 200.0f));
+        Register(new SliderDefinition(SliderId.BuilderQuarryGiveUpFactor, SliderCategory.Social, "BuilderQuarryGiveUpFactor", "x expected strikes", 1.5f, 20.0f, 4.0f));
     }
 }

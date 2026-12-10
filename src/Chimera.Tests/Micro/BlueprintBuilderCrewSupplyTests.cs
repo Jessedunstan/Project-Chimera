@@ -119,6 +119,33 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void Quarry_GiveUpLimit_IsAboveTheStrikesThatEachRegistrySolidNeeds()
+    {
+        // The give-up limit (expected strikes x slider 876) must never stop a quarrier on a voxel that the pick breaks.
+        // Probe of this evening: no registry material deflects the Hero pick, so the give-up path does not fire today.
+        var settings = BuilderCrewSettings.Default;
+        var pick = StrikerGeometry.CreatePickaxe();
+        foreach (MaterialId m in Enum.GetValues<MaterialId>())
+        {
+            if (m == MaterialId.None || !MaterialRegistry.TryGetProperties(m, out var props) || BlueprintLayout.ClassifyAction(m) != BlueprintBuildAction.PlaceSolid) continue;
+            var world = new VoxelWorld();
+            world.SetVoxel(0, 0, 0, Voxel.CreateSolid(m));
+            float scale = UniversalKineticStrikerEngine.CalculateMacroVoxelFractureModifier(in pick, in props);
+            float damage = 0f;
+            int strikes = 0;
+            bool excavated = false;
+            int limit = (int)MathF.Ceiling(UniversalKineticStrikerEngine.CalculateMacroVoxelStrikeCount(in props) * settings.QuarryGiveUpFactor);
+            while (!excavated && strikes < limit)
+            {
+                excavated = world.MineVoxelWithStriker(0, 0, 0, in pick, out _, out VoxelExcavationOutcome outcome, damage, macroWorkScale: scale);
+                damage += outcome.DamageDealt;
+                strikes++;
+            }
+            Assert.True(excavated, $"{m}: not broken in {limit} strikes.");
+        }
+    }
+
+    [Fact]
     public void Quarry_RefusesPlayerBuiltVoxels()
     {
         var s = CreateQuarryScenario(() => Voxel.CreateSolid(MaterialId.RockGranite).WithPlayerBuilt(), waterBesideSlab: false);

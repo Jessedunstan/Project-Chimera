@@ -302,4 +302,5 @@ public enum SliderId : ushort
     BuilderQuarryEnabled = 872,
     BuilderQuarrySearchRadius = 873,
     BuilderNoSourceRetryCycles = 874,
+    BuilderQuarryGiveUpFactor = 876,
 }
