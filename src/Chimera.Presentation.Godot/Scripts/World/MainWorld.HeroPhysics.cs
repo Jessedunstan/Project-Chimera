@@ -1,0 +1,378 @@
+using Godot;
+using Chimera.Core.Ecology.Kinematics;
+using Chimera.Core.Macro.Acoustics;
+using Chimera.Core.Macro.Hydrology;
+using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Mechanisms;
+using Chimera.Core.Macro.Minecarts;
+using Chimera.Core.Micro.Physiology;
+using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Camera;
+using ContinuousKinematicsModifier = Chimera.Core.Physics.ContinuousKinematicsModifier;
+using SVector3 = System.Numerics.Vector3;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Hero physics on the main thread (_PhysicsProcess) and teleport with chunk prewarm.
+/// </summary>
+public partial class MainWorld
+{
+    public override void _PhysicsProcess(double delta)
+    {
+        // 60 Hz Synchronous Hero Kinematics stepped on Presentation Thread (zero input latency)
+        if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
+        {
+            var intent = _cameraController.GetHeroInputIntent();
+            lock (_heroInputLock)
+            {
+                if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
+                {
+                    var anchor = _skyCreatureEngine.Creatures[_mountedSkyCreatureId].DorsalDeckAnchor;
+                    _heroKinematicBody.Position = anchor;
+                    _heroKinematicBody.Velocity = SVector3.Zero;
+                    _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+                }
+                else
+                {
+                    float carriedMalachorKg = ComputeCarriedMalachorMassKg();
+                    if (_heroHealth.IsDead) intent = default; // a dead Hero does not move; gravity still acts
+                    AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
+                }
+                bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
+                if (_detonateEngine.ResolveHeroCollision(
+                        ref _heroKinematicBody.Position,
+                        ref _heroKinematicBody.Velocity,
+                        ref groundedOnDetonateBody,
+                        heroRadius: _heroKinematicBody.HalfExtents.X,
+                        heroHeight: _heroKinematicBody.HalfExtents.Y * 2.0f))
+                {
+                    if (groundedOnDetonateBody)
+                        _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+                }
+                _heroSubmersion.Step(in _heroKinematicBody);
+
+                // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)
+                if (_heroKinematicBody.IsGrounded)
+                {
+                    int gx = (int)MathF.Floor(_heroKinematicBody.Position.X);
+                    int gy = (int)MathF.Floor(_heroKinematicBody.Position.Y - 0.1f);
+                    int gz = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+                    var groundVoxel = _voxelWorld.GetVoxel(gx, gy, gz);
+                    if (groundVoxel.IsSolid)
+                    {
+                        _heroKinematicBody.Velocity = ContinuousKinematicsModifier.ApplyMudMovementDrag(_heroKinematicBody.Velocity, in groundVoxel);
+                        if (_heroKinematicBody.Velocity.LengthSquared() > 0.05f)
+                        {
+                            var worn = ContinuousKinematicsModifier.ApplyFootstepWear(groundVoxel, 0.10f);
+                            if (worn.Sliders.FloraTurfGrowthSlider != groundVoxel.Sliders.FloraTurfGrowthSlider)
+                            {
+                                _voxelWorld.SetVoxel(gx, gy, gz, worn);
+                            }
+                        }
+                    }
+                }
+            }
+            _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
+
+            // Continuous Holding-to-Mine cadence in Hero First-Person mode
+            if (_isHeroMining && _cameraController.Mode == CameraMode.HeroFirstPerson)
+            {
+                _heroStrikeCooldownTimer -= (float)delta;
+                if (_heroStrikeCooldownTimer <= 0.0f)
+                {
+                    TryDeliverHeroMiningStrike();
+                }
+            }
+        }
+
+        if (!_isPaused)
+        {
+            _forgeStation.StepSimulation((float)delta);
+            _blastFurnaceStation.StepTick((float)delta);
+            _alembicStation.StepTick((float)delta);
+            GeothermalThermocoupleEngine.StepSimulation(ref _thermocoupleState, (float)delta, 1420.0f, 285.0f);
+            AquiferDrainageEngine.StepSluiceGateMechanics(ref _sluiceGateState, _sluiceTargetAperture, 0.5f, (float)delta);
+
+            // Runic Spring Moisture Phase Transduction (Law XI & Classical Thermodynamics)
+            var activeHeld = GetActiveHeldSimItemArchetype();
+            if (activeHeld == SimItemArchetypeId.RunicSpringBucket && !_heroWaterBucketState.IsFull)
+            {
+                float relHumidity = 0.75f;
+                if (_heroWaterBucketState.StepRunicTransduction(relHumidity, (float)delta, out float manaSpent))
+                {
+                    _heroManaCurrent = Math.Max(0.0f, _heroManaCurrent - manaSpent * 0.1f);
+                }
+            }
+            AquiferDrainageEngine.StepSiphonAirTrapEquilibrium(ref _siphonTrapState, isSolidRoofIntact: true, 4.5f, (float)delta);
+            _flumeEngineState.ApertureFraction = _sluiceGateState.ApertureFraction;
+            TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, (float)delta);
+            if (_flumeEngineState.IsBladeLifted != _lastFlumeBladeLifted)
+            {
+                _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
+                int damX = (int)_shelterCenterPos.X - 5;
+                int surfaceY = (int)_shelterCenterPos.Y;
+                int damZ = (int)_shelterCenterPos.Z + 4;
+                int farmX = (int)_shelterCenterPos.X - 8;
+                int farmZ = (int)_shelterCenterPos.Z + 4;
+                TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+                _needsRemesh = true;
+            }
+            float wheelInflowQ = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].VolumetricFlowM3S : 0.0f;
+            float wheelImpactV = (_flumeSegments.Length > 1 && _flumeSegments[1].IsActive != 0) ? _flumeSegments[1].FlowVelocityMetersPerSecond : 0.0f;
+            OvershotWaterwheelKineticsEngine.StepWaterwheelKinetics(ref _waterwheelState, wheelInflowQ, wheelImpactV, loadTorqueNm: 20.0f, (float)delta);
+            _mechanicalPresenter?.UpdateWaterwheelState(_waterwheelState.AngularVelocityRadS, _waterwheelState.DfMechanicalPowerUnits, _waterwheelState.IsOperational != 0);
+            CrossbowBallisticEngine.StepCrossbowDevice(ref _heroCrossbow, (float)delta);
+            if (_activeCrossbowBolt.IsInFlight)
+            {
+                CrossbowBallisticEngine.StepBoltSimulation(ref _activeCrossbowBolt, _voxelWorld, (float)delta, out bool hitWall, out var rayHit);
+                if (hitWall)
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffb74d]🎯 Bolt Impact:[/color] Embedded into {rayHit.Voxel.Material} at ({rayHit.VoxelX}, {rayHit.VoxelY}, {rayHit.VoxelZ}) [Depth: {_activeCrossbowBolt.PenetrationDepthMm}mm].");
+                }
+            }
+            MinecartCableHoistPhysicsEngine.StepHoistSimulation(
+                in _shelterCableHoist,
+                ref _shelterCableHoistState,
+                totalCartMassKg: 350.0f,
+                trackInclineAngleRad: 0.785398f,
+                (float)delta,
+                out _shelterCableHoistTelemetry);
+
+            if (_volumetricAcoustics != null)
+            {
+                _volumetricAcoustics.StepSimulation((float)delta);
+                int hx = (int)MathF.Floor(_cameraController?.HeroPosition.X ?? 0);
+                int hy = (int)MathF.Floor(_cameraController?.HeroPosition.Y ?? 0);
+                int hz = (int)MathF.Floor(_cameraController?.HeroPosition.Z ?? 0);
+                int hgx = Math.Clamp(hx - (int)_shelterCenterPos.X + 8, 0, _volumetricAcoustics.DimX - 1);
+                int hgy = Math.Clamp(hy - (int)_shelterCenterPos.Y + 8, 0, _volumetricAcoustics.DimY - 1);
+                int hgz = Math.Clamp(hz - (int)_shelterCenterPos.Z + 8, 0, _volumetricAcoustics.DimZ - 1);
+                _volumetricAcoustics.SampleListener(hgx, hgy, hgz, _lastSoundSourceGridX, _lastSoundSourceGridY, _lastSoundSourceGridZ, out _heroAcousticSample);
+            }
+
+            CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
+            _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
+            _thermalThermodynamicsEngine.StepSimulationTick(_currentSimMicroTick);
+            _universalPhysicsEngine.StepTick((float)delta);
+            _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
+
+            // ProceduralKinematics: Spine balance & Leg IK evaluation (0-byte GC alloc)
+            Span<KinematicVertebra> heroSpine = stackalloc KinematicVertebra[3];
+            heroSpine[0] = new KinematicVertebra { Position = new System.Numerics.Vector3(0, 0.4f, 0), MassKg = 15.0f, LengthMeters = 0.3f };
+            heroSpine[1] = new KinematicVertebra { Position = new System.Numerics.Vector3(0, 0.8f, 0), MassKg = 25.0f, LengthMeters = 0.3f };
+            heroSpine[2] = new KinematicVertebra { Position = new System.Numerics.Vector3(0, 1.2f, 0), MassKg = 15.0f, LengthMeters = 0.3f };
+            System.Numerics.Vector3 lFoot = new(-0.15f, 0f, 0f);
+            System.Numerics.Vector3 rFoot = new(0.15f, 0f, 0f);
+            VertebralSpineKinematicEngine.EvaluatePosturalBalance(
+                heroSpine, lFoot, rFoot, isGrounded: _heroKinematicBody.IsGrounded, out _heroSpineBalance);
+            VertebralSpineKinematicEngine.SolveTwoBoneIk(
+                rootJoint: new System.Numerics.Vector3(0, 0.9f, 0),
+                targetEffector: lFoot,
+                poleVector: System.Numerics.Vector3.UnitZ,
+                length1: 0.45f,
+                length2: 0.45f,
+                out _heroLegIkResult);
+
+            _railPhysicsEngine.StepSimulation();
+            StochasticAcousticRaytracer.TraceCavernAcoustics(
+                soundOrigin: new System.Numerics.Vector3(_lastSoundSourceGridX, 1.0f, _lastSoundSourceGridZ),
+                listenerPos: new System.Numerics.Vector3(_cameraController?.HeroPosition.X ?? 0f, _cameraController?.HeroPosition.Y ?? 0f, _cameraController?.HeroPosition.Z ?? 0f),
+                listenerForward: System.Numerics.Vector3.UnitZ,
+                cavernRadiusMeters: _shelterAcoustics.NearestBoundaryDistanceM > 0.1f ? _shelterAcoustics.NearestBoundaryDistanceM : 15.0f,
+                boundaryMaterialAlpha: 0.035f,
+                rayCount: 32,
+                out _shelterBinauralAcoustics);
+
+            if (_fluvialDrainageGraph != null)
+            {
+                FluidSlurryErosionEngine.StepCellErosionDeposition(
+                    ref _fluvialSlurrySample,
+                    particleRadiusMeters: 0.00003f,
+                    dtSeconds: (float)delta,
+                    out float deltaEroded,
+                    out float deltaDeposited);
+                _fluvialSlurryTelemetry.TotalErodedMassKg += deltaEroded;
+                _fluvialSlurryTelemetry.TotalDepositedMassKg += deltaDeposited;
+                _fluvialSlurryTelemetry.MeanViscosityPaS = _fluvialSlurrySample.DynamicViscosityPaS;
+            }
+
+            _heroPharmacokinetics.StepSimulation((float)delta);
+            _colonistPharmacokinetics.StepSimulation((float)delta);
+            _colonistHealth.StepPharmacokinetics(in _colonistPharmacokinetics, (float)delta);
+            if (_colonistNeeds != null)
+            {
+                SubterraneanPsychologyEngine.ApplyPharmacologicalSuppression(
+                    ref _colonistNeeds.SpatialComfort,
+                    _colonistPharmacokinetics.ClaustrophobiaSuppression,
+                    _colonistPharmacokinetics.WarmthAndCamaraderieMood);
+            }
+
+            int heroX = (int)MathF.Floor(_cameraController?.HeroPosition.X ?? 0);
+            int heroY = (int)MathF.Floor(_cameraController?.HeroPosition.Y ?? 0);
+            int heroZ = (int)MathF.Floor(_cameraController?.HeroPosition.Z ?? 0);
+            bool isSheltered = _shelterStorageCrate != null && Math.Abs(heroX - _shelterStorageCrate.VoxelX) <= 6 && Math.Abs(heroZ - _shelterStorageCrate.VoxelZ) <= 6;
+            float heroAmbientSpore = SubterraneanSporeInhalationEngine.CalculateAmbientSporeDensity(heroX, heroY, heroZ, isSheltered, isNearSporeTreeOrCrops: false);
+            _heroRespiratory.StepSimulation(heroAmbientSpore, (float)delta);
+
+            float colAmbientSpore = SubterraneanSporeInhalationEngine.CalculateAmbientSporeDensity((int)_diningTablePos.X, (int)_diningTablePos.Y, (int)_diningTablePos.Z, isInsideSealedShelter: true, isNearSporeTreeOrCrops: false);
+            _colonistRespiratory.StepSimulation(colAmbientSpore, (float)delta);
+
+            // Continuous Hero Mana & Stamina Regeneration ODE
+            _heroManaCurrent = Math.Min(_heroManaMax, _heroManaCurrent + 6.0f * (float)delta);
+            _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
+
+            if (_orographicWeatherEngine != null)
+            {
+                _orographicWeatherEngine.StepSimulation();
+            }
+
+            if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
+            {
+                var mv = _cameraController?.GetHeroInputIntent().MoveDirection ?? System.Numerics.Vector2.Zero;
+                var intentSky = _cameraController?.GetHeroInputIntent() ?? default;
+                float h;
+                lock (_skyCreatureSyncLock)
+                {
+                    h = _skyCreatureEngine.Creatures[_mountedSkyCreatureId].HeadingRad;
+                }
+                float ch = MathF.Cos(h);
+                float sh = MathF.Sin(h);
+                _skyThrottleInput = ch * mv.X + sh * mv.Y;
+                _skyTurnInput = ch * mv.Y - sh * mv.X;
+                _skyClimbInput = (intentSky.Jump ? 1.0f : 0.0f) - (intentSky.Dive ? 1.0f : 0.0f);
+            }
+            else
+            {
+                _skyThrottleInput = 0.35f;
+                _skyTurnInput = 0.08f;
+                _skyClimbInput = 0.0f;
+            }
+
+            if (_cavernBiomeTensor != null)
+            {
+                _currentCavernBiomeBlend = _cavernBiomeTensor.SampleBiomeBlend(heroX, heroY, heroZ);
+            }
+
+            if (_colonistLogistics != null)
+            {
+                _colonistLogistics.StepMicroTick(_currentSimMicroTick);
+            }
+
+            if (_simBotHarness != null && _voxelWorld != null)
+            {
+                _simBotHarness.StepMicroTick(_currentSimMicroTick, _voxelWorld);
+            }
+            if (_simBotSquadHarnesses.Count > 0 && _voxelWorld != null)
+            {
+                for (int sb = 0; sb < _simBotSquadHarnesses.Count; sb++)
+                {
+                    _simBotSquadHarnesses[sb].StepMicroTick(_currentSimMicroTick, _voxelWorld);
+                }
+            }
+
+            if (_voxelWorld != null && _microBrickPool.ActiveBrickCount > 0)
+            {
+                _microBrickPool.StepFluidMicroSeepage(_voxelWorld, _currentSimMicroTick);
+            }
+        }
+    }
+
+    private void TeleportHero(Vector3 targetPos)
+    {
+        lock (_heroInputLock)
+        {
+            _heroKinematicBody.Position = new System.Numerics.Vector3(targetPos.X, targetPos.Y, targetPos.Z);
+            _heroKinematicBody.Velocity = System.Numerics.Vector3.Zero;
+        }
+        if (_cameraController != null)
+        {
+            _cameraController.SetHeroPosition(targetPos);
+            _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
+        }
+
+        // Synchronous Teleport Prewarm & Meshing (Law IV & Law XII):
+        // Ensure destination chunks and cavern walls are generated, discovered, and meshed immediately
+        // so the player lands in fully-rendered 3D space with zero black voids or missing walls.
+        // The streamer, the fog of war and the mesher scratch buffers belong to the simulation worker.
+        // While the worker runs, the worker does the prewarm and this thread waits for it (no shared-mesher race).
+        bool workerRuns = _simTask != null && !_simTask.IsCompleted;
+        if (workerRuns && System.Environment.CurrentManagedThreadId != _simWorkerThreadId)
+        {
+            _teleportPrewarmTarget = targetPos;
+            _teleportPrewarmDone.Reset();
+            _teleportPrewarmRequested = true;
+            if (!_teleportPrewarmDone.Wait(TeleportPrewarmWaitMs))
+            {
+                GD.PushWarning("[MainWorld] Teleport prewarm: the simulation worker did not answer in time. Chunk streaming loads the destination.");
+            }
+            return;
+        }
+
+        var teleportDirtyMeshes = new List<ChunkMeshData>();
+        PrewarmTeleportDestination(targetPos, teleportDirtyMeshes);
+        for (int i = 0; i < teleportDirtyMeshes.Count; i++)
+        {
+            if (workerRuns) _completedChunkMeshes.Enqueue(teleportDirtyMeshes[i]);
+            else _voxelPresentation.ApplyChunkMesh(teleportDirtyMeshes[i]);
+        }
+    }
+
+    /// <summary>Runs a teleport prewarm request from the main thread on the simulation worker.</summary>
+    private void ServiceTeleportPrewarmOnWorker()
+    {
+        _teleportPrewarmRequested = false;
+        try
+        {
+            var meshes = new List<ChunkMeshData>();
+            PrewarmTeleportDestination(_teleportPrewarmTarget, meshes);
+            for (int i = 0; i < meshes.Count; i++)
+            {
+                _completedChunkMeshes.Enqueue(meshes[i]);
+            }
+        }
+        finally
+        {
+            _teleportPrewarmDone.Set();
+        }
+    }
+
+    /// <summary>Generates, discovers and meshes the chunks around a teleport destination. One thread at a time.</summary>
+    private void PrewarmTeleportDestination(Vector3 targetPos, List<ChunkMeshData> teleportDirtyMeshes)
+    {
+        int centerChunkX = (int)MathF.Floor(targetPos.X / 16.0f);
+        int centerChunkY = (int)MathF.Floor(targetPos.Y / 16.0f);
+        int centerChunkZ = (int)MathF.Floor(targetPos.Z / 16.0f);
+
+        for (int dx = -2; dx <= 2; dx++)
+        {
+            for (int dz = -2; dz <= 2; dz++)
+            {
+                for (int dy = -2; dy <= 2; dy++)
+                {
+                    var coord = new ChunkCoord(centerChunkX + dx, centerChunkY + dy, centerChunkZ + dz);
+                    if (!_streamer.IsChunkLoaded(coord))
+                    {
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, coord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
+                        _streamer.MarkChunkLoaded(coord);
+                    }
+                    if (coord.Y >= -1)
+                    {
+                        _fogOfWar.SeedSurfaceVisibilityForChunk(coord, _stratigraphy);
+                    }
+                    else
+                    {
+                        _fogOfWar.SeedCavernVisibilityForChunk(coord, _voxelWorld);
+                    }
+                }
+            }
+        }
+
+        _fogOfWar.SetHeroSight((int)MathF.Floor(targetPos.X), (int)MathF.Floor(targetPos.Y) + 1, (int)MathF.Floor(targetPos.Z), radius: 36);
+        _fogOfWar.UpdateLineOfSight();
+
+        _voxelWorld.RemeshDirty(_mesher, teleportDirtyMeshes, _fogOfWar);
+    }
+}

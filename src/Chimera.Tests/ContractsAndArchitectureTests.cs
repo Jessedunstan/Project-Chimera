@@ -291,7 +291,7 @@ public class ContractsAndArchitectureTests
         string gameManagerPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "Game", "GameManager.cs");
 
         string camCode = System.IO.File.ReadAllText(camPath);
-        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorldCode = MainWorldSource.ReadAll(mainWorldPath);
         string gmCode = System.IO.File.ReadAllText(gameManagerPath);
 
         Assert.Contains("public bool IsUiModalOpen", camCode);
@@ -317,7 +317,7 @@ public class ContractsAndArchitectureTests
 
         // 2. MainWorld.cs must not contain hardcoded fake shelter primitive meshes
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
-        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorldCode = MainWorldSource.ReadAll(mainWorldPath);
 
         Assert.DoesNotContain("SetupShelterVisual", mainWorldCode);
         Assert.DoesNotContain("ShelterDoor", mainWorldCode);
@@ -490,7 +490,7 @@ public class ContractsAndArchitectureTests
         Assert.Contains("UpdateSliceCap", presCode);
 
         string mainPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
-        string mainCode = System.IO.File.ReadAllText(mainPath);
+        string mainCode = MainWorldSource.ReadAll(mainPath);
         Assert.Contains("UpdateSliceCap", mainCode);
     }
 
@@ -537,7 +537,7 @@ public class ContractsAndArchitectureTests
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
-        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorldCode = MainWorldSource.ReadAll(mainWorldPath);
 
         // 1. Simulation worker loop must halt microTick progression when _isPaused is true
         Assert.Contains("private volatile bool _isPaused;", mainWorldCode);
@@ -640,7 +640,7 @@ public class ContractsAndArchitectureTests
         // 1. Verify MainWorld.cs hooks DfStructuralIntegrityScanner into interactive mining
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), $"MainWorld.cs must exist at {mainWorldPath}");
-        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorldCode = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("DfStructuralIntegrityScanner.ScanAndExecuteCaveIns", mainWorldCode);
         Assert.Contains("CaveInEvents", mainWorldCode);
 
@@ -929,7 +929,7 @@ public class ContractsAndArchitectureTests
         // 5. Invariant: MainWorld.cs uses authentic procedural world generators
         string mainWorldFile = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldFile), "MainWorld.cs must exist.");
-        string mainCode = System.IO.File.ReadAllText(mainWorldFile);
+        string mainCode = MainWorldSource.ReadAll(mainWorldFile);
         bool usesProceduralWorld = mainCode.Contains("GeologicalStratigraphyGenerator") ||
                                    mainCode.Contains("DfCavernStratigraphyGenerator") ||
                                    mainCode.Contains("CavernRegionCarver") ||
@@ -1288,7 +1288,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
 
-        string mainCode = System.IO.File.ReadAllText(mainWorldPath);
+        string mainCode = MainWorldSource.ReadAll(mainWorldPath);
 
         // Law IX & Law X: Viewmodel First-Person Arm & Embodied Tool Rig
         Assert.Contains("HeroFirstPersonArmNode3D", mainCode);
@@ -1346,7 +1346,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
 
-        string content = System.IO.File.ReadAllText(mainWorldPath);
+        string content = MainWorldSource.ReadAll(mainWorldPath);
         int workerStart = content.IndexOf("private void StartSimulationWorker()");
         Assert.True(workerStart > 0, "StartSimulationWorker method must exist");
 
@@ -1432,7 +1432,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
 
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("SafeQuitAutomatedCapture", mainWorld);
         Assert.Contains("DisplayServer.TtsStop()", mainWorld);
         // Lesson 2026-11-26: Environment.Exit(0) after GetTree().Quit(0) caused 0xC0000409; graceful Quit is verified exit 0.
@@ -1509,7 +1509,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // Invariant 2: Presentation Actualization in MainWorld.cs & VoxelShelterBuilder.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_sluiceGateState", mainWorld);
         Assert.Contains("_siphonTrapState", mainWorld);
         Assert.Contains("TriggerSluiceGateInteraction", mainWorld);
@@ -1556,7 +1556,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // Invariant 2: Presentation Actualization in MainWorld.cs & VoxelShelterBuilder.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_flumeEngineState", mainWorld);
         Assert.Contains("TorricelliSluiceFlumeEngine.StepFlumeHydraulics", mainWorld);
         Assert.Contains("TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates", mainWorld);
@@ -1595,7 +1595,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // Invariant 2: Presentation Actualization in MainWorld.cs, MechanicalAndMinecartPresenter.cs & VoxelShelterBuilder.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_waterwheelState", mainWorld);
         Assert.Contains("OvershotWaterwheelKineticsEngine.StepWaterwheelKinetics", mainWorld);
         Assert.Contains("UpdateWaterwheelState", mainWorld);
@@ -1846,7 +1846,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
 
         // 1. Audit MainWorld.cs for illegal action dispatch guards
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
-        string mainWorldCode = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorldCode = MainWorldSource.ReadAll(mainWorldPath);
 
         // Disallow pattern: if (_activeHotbarSlot == N) { Trigger... } in action dispatch
         var forbiddenActionPatterns = new string[]
@@ -2002,7 +2002,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("SwitchToMesher", mainWorld);
         Assert.Contains("DualContourMesher", mainWorld);
         Assert.Contains("/mesher", mainWorld);
@@ -2037,7 +2037,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("TriggerStructuralCrackPropagation", mainWorld);
         Assert.Contains("StructuralCrackPropagationEngine", mainWorld);
         Assert.Contains("/crack", mainWorld);
@@ -2072,7 +2072,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_railPhysicsEngine", mainWorld);
         Assert.Contains("MinecartRailPhysicsEngine", mainWorld);
         Assert.Contains("/rail", mainWorld);
@@ -2109,7 +2109,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("EvaluateCantileverCeilingSafety", mainWorld);
         Assert.Contains("CantileverMiningSafetyEvaluator", mainWorld);
         Assert.Contains("/cantilever", mainWorld);
@@ -2144,7 +2144,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_heroSpineBalance", mainWorld);
         Assert.Contains("_heroLegIkResult", mainWorld);
         Assert.Contains("VertebralSpineKinematicEngine", mainWorld);
@@ -2182,7 +2182,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_verticalShaftRouter", mainWorld);
         Assert.Contains("VerticalShaftTransitEngine", mainWorld);
         Assert.Contains("/shaft", mainWorld);
@@ -2215,7 +2215,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify Presentation Actualization in MainWorld.cs & ScenarioNavigatorModal.cs (Law III & IV)
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorld = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorld = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("_thermalThermodynamicsEngine", mainWorld);
         Assert.Contains("ThermalThermodynamicsEngine", mainWorld);
         Assert.Contains("/thermo", mainWorld);
@@ -2253,7 +2253,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Verify MainWorld.cs integrates audio controls in Pause Menu [Esc]
         string mainWorldPath = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), "MainWorld.cs must exist");
-        string mainWorldText = System.IO.File.ReadAllText(mainWorldPath);
+        string mainWorldText = MainWorldSource.ReadAll(mainWorldPath);
         Assert.Contains("SetupPauseMenu", mainWorldText);
         Assert.Contains("RefreshPauseMenuUi", mainWorldText);
         Assert.Contains("_pauseMusicSlider", mainWorldText);
@@ -2295,7 +2295,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.DoesNotContain(".TryPlace(", buildingModeText);
 
         // 2. Godot consumer: the simulation worker steps construction; input and chat reach the feature.
-        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
+        string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
         Assert.Contains("StepBlueprintConstruction(microTick)", mainWorldText);
         Assert.Contains("HandleBuildingModeInput(@event)", mainWorldText);
         Assert.Contains("\"/blueprint\"", mainWorldText);
@@ -2321,7 +2321,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.NotNull(dir);
 
         string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
-        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
+        string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         string elvesText = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Elves.cs"));
 
         // 1. The simulation worker steps the engine; the player has a command and a proof capture.
@@ -2388,7 +2388,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "horizon_terrain_skirt.gdshader")));
 
         // 4. Player-facing proof capture and living wiki coverage.
-        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Scripts", "World", "MainWorld.cs"));
+        string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(godotDir, "Scripts", "World", "MainWorld.cs"));
         Assert.Contains("--capture-visual-parity-proof", mainWorldText);
         Assert.Contains("SetSurfaceClimate(in surfaceClimate)", mainWorldText);
         string matrixContent = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
@@ -2412,7 +2412,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.Contains("BlueprintBuilderCrew.MaxBuilders", buildingModeText);
 
         // 2. Godot consumer: builder pawns go through the pawn snapshot; carried blocks have a presenter.
-        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
+        string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
         Assert.Contains("ProjectBuilderCrewPawns(_publishedPawnsScratch)", mainWorldText);
         Assert.Contains("\"/stockpile\"", mainWorldText);
         Assert.Contains("--capture-builder-crew-proof", mainWorldText);

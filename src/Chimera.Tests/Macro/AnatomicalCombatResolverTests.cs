@@ -336,8 +336,7 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("rig.RestoreSeveredLimbs();", combat);                 // the Hero rig gets its limbs back
         Assert.Contains("TeleportHero(_shelterCenterPos +", combat);          // Law V: the shelter position comes from the seed
 
-        string world = string.Concat(System.Linq.Enumerable.Select(
-            System.IO.Directory.GetFiles(worldDir, "MainWorld*.cs"), System.IO.File.ReadAllText));
+        string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         Assert.Contains("StepHeroRespawn();", world);                          // simulation worker
         Assert.Contains("ApplyPendingHeroRespawn();", world);                  // main thread
     }
@@ -357,7 +356,7 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("_pendingHeroLimbLoss.Enqueue(", combat);             // worker -> main thread
         Assert.Contains("SeverLimbOnRig(", combat);                           // the Hero rig loses the limb
 
-        string world = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
+        string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         Assert.Contains("TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, BeastStrikeSeed(in beast, microTick));", world);
         Assert.Contains("ApplyPendingHeroLimbLoss();", world);
         Assert.Contains("HandleBeastStrikeCommand(parts);", world);          // Law VIII: test command in Command Chat

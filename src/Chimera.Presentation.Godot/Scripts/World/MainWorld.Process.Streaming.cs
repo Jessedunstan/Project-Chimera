@@ -1,0 +1,96 @@
+using Godot;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Camera;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Frame hooks for chunk streaming, waypoint beacons, the Detonate bridge and the chunk mesh handoff.
+/// </summary>
+public partial class MainWorld
+{
+    /// <summary>Moves the chunk streaming center to the hero or the Commander target.</summary>
+    private void UpdateStreamingCenter()
+    {
+        // 0. Dynamic Minecraft-Scale Chunk Streaming around Hero/Camera position (thread-safe handoff to 60Hz worker)
+        if (_cameraController != null && !_isPaused)
+        {
+            Vector3 centerPos;
+            if (_cameraController.Mode == CameraMode.CommanderOrbit)
+            {
+                // In Commander Orbit, center streaming directly on CommanderTarget on the ground to prevent voids
+                centerPos = _cameraController.CommanderTarget;
+            }
+            else
+            {
+                centerPos = _cameraController.HeroPosition;
+            }
+            _streamingCenterChunkX = (int)MathF.Floor(centerPos.X / 16.0f);
+            _streamingCenterChunkY = (int)MathF.Floor(centerPos.Y / 16.0f);
+            _streamingCenterChunkZ = (int)MathF.Floor(centerPos.Z / 16.0f);
+            _horizonSkirtRenderer?.UpdateCenter(centerPos);
+        }
+    }
+
+    /// <summary>Updates the floating in-world waypoint beacons.</summary>
+    private void UpdateWaypointBeacons(double delta)
+    {
+        // Floating In-World 3D Waypoint Beacons Update
+        if (_cameraController != null && _beaconManager != null)
+        {
+            _beaconManager.UpdateBeacons(_cameraController.HeroPosition, (float)delta);
+        }
+    }
+
+    /// <summary>Syncs the Detonate presenter and plays the first fluid splash event.</summary>
+    private void ProcessDetonateSync()
+    {
+        // Sync Hybrid Detonate x Teardown Presenter + CoW Damaged Terrain Bricks (read-only Model-View bridge)
+        _detonatePresenter?.SyncFromEngine(_detonateEngine);
+        _detonatePresenter?.SyncDamagedTerrainBricks(_microBrickPool);
+        Span<FluidSplashEvent> splashEvents = stackalloc FluidSplashEvent[8];
+        int splashCount = _detonateEngine.DrainFluidSplashEvents(splashEvents);
+        if (splashCount > 0)
+        {
+            TriggerFluidSplash(splashEvents[0].Position, splashEvents[0].IsMagma);
+        }
+    }
+
+    /// <summary>Unloads retired chunk meshes and applies the remeshed chunks from the worker thread.</summary>
+    private void ProcessChunkMeshHandoff()
+    {
+        while (_retiredChunkMeshes.TryDequeue(out var unloadCoord))
+        {
+            _voxelPresentation.UnloadChunkMesh(unloadCoord);
+        }
+
+        // Lossless Chunk Mesh Handoff: Drain all remeshed chunk meshes from the 60Hz worker thread.
+        // Guarantees zero dropped chunks, zero missing terrain holes, and immediate appearance of placed blocks!
+        List<ChunkMeshData>? immediateMeshBatch = null;
+        while (_completedChunkMeshes.TryDequeue(out var meshData))
+        {
+            immediateMeshBatch ??= new List<ChunkMeshData>();
+            immediateMeshBatch.Add(meshData);
+        }
+        if (immediateMeshBatch != null)
+        {
+            if (immediateMeshBatch.Count <= 8)
+            {
+                // Immediate GPU update for interactive player block placement & mining
+                for (int i = 0; i < immediateMeshBatch.Count; i++)
+                {
+                    _voxelPresentation.ApplyChunkMesh(immediateMeshBatch[i]);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < immediateMeshBatch.Count; i++)
+                {
+                    _voxelPresentation.EnqueueMeshUpload(immediateMeshBatch[i]);
+                }
+                _voxelPresentation.ProcessQueuedMeshUploads();
+            }
+        }
+    }
+}

@@ -15,7 +15,8 @@ $topologyPath = Join-Path $repoRoot "docs/NEURAL_HYPERGRAPH_TOPOLOGY.json"
 # Load source content excluding generated and test binaries
 $coreFiles = Get-ChildItem -Path $corePath -Recurse -Filter "*.cs" | Where-Object { $_.FullName -notmatch "\\obj\\" -and $_.FullName -notmatch "\\bin\\" }
 $godotFiles = Get-ChildItem -Path $godotPath -Recurse -Filter "*.cs" | Where-Object { $_.FullName -notmatch "\\obj\\" -and $_.FullName -notmatch "\\bin\\" -and $_.FullName -notmatch "\\\.godot\\" }
-$mainWorldText = [System.IO.File]::ReadAllText($mainWorldPath)
+# MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
+$mainWorldText = ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
 
 $allCoreText = ($coreFiles | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join " "
 $allGodotText = ($godotFiles | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join " "

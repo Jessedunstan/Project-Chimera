@@ -1,0 +1,549 @@
+using Godot;
+using Chimera.Presentation.Godot.Audio;
+using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Game;
+using Chimera.Presentation.Godot.UI;
+using Chimera.Presentation.Godot.Voxel;
+using Chimera.Presentation.Godot.Magic;
+using SVector3 = System.Numerics.Vector3;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Scene node setup: environment, lighting, HUD, audio, particles and the placement preview nodes.
+/// </summary>
+public partial class MainWorld
+{
+    private void SetupEnvironment()
+    {
+        var env = new global::Godot.Environment();
+        var sky = new Sky();
+        var skyMaterial = new ProceduralSkyMaterial
+        {
+            SkyTopColor = new Color(0.20f, 0.42f, 0.80f),
+            SkyHorizonColor = new Color(0.58f, 0.73f, 0.92f),
+            GroundBottomColor = new Color(0.38f, 0.46f, 0.54f),
+            GroundHorizonColor = new Color(0.68f, 0.78f, 0.88f)
+        };
+        sky.SkyMaterial = skyMaterial;
+        env.BackgroundMode = global::Godot.Environment.BGMode.Sky;
+        env.Sky = sky;
+        env.AmbientLightSource = global::Godot.Environment.AmbientSource.Sky;
+        env.AmbientLightColor = new Color(0.85f, 0.90f, 0.98f);
+        env.AmbientLightEnergy = 0.38f;
+        env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
+        // ACES lowers the saturation of bright surfaces: restore the contrast and colour of sunlit terrain (P1-I).
+        env.AdjustmentEnabled = true;
+        env.AdjustmentContrast = 1.12f;
+        env.AdjustmentSaturation = 1.12f;
+        env.SsaoEnabled = true;
+
+        // Atmospheric Distance Fog (Natural Mountain Haze replacing the void without washing out terrain albedo)
+        env.FogEnabled = true;
+        env.FogLightColor = new Color(0.68f, 0.78f, 0.88f);
+        env.FogDensity = 0.0010f;
+        env.FogSkyAffect = 0.25f;
+
+        _worldEnvironment = new WorldEnvironment
+        {
+            Environment = env
+        };
+        AddChild(_worldEnvironment);
+    }
+
+    private void SetupLighting()
+    {
+        _sunLight = new DirectionalLight3D
+        {
+            Name = "SunLight",
+            RotationDegrees = new Vector3(-45.0f, 40.0f, 0.0f),
+            LightColor = new Color(1.0f, 0.96f, 0.90f),
+            LightEnergy = 0.95f,
+            ShadowEnabled = true,
+            ShadowBias = 0.08f,
+            ShadowNormalBias = 2.0f,
+            DirectionalShadowMaxDistance = 160.0f,
+            DirectionalShadowBlendSplits = true,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
+        };
+        AddChild(_sunLight);
+
+        _heroCavernLanternLight = new OmniLight3D
+        {
+            Name = "HeroCavernLanternLight",
+            LightColor = new Color(1.0f, 0.84f, 0.62f),
+            LightEnergy = 0.0f,
+            OmniRange = 16.0f,
+            OmniAttenuation = 1.25f,
+            ShadowEnabled = false,
+            Visible = false
+        };
+        AddChild(_heroCavernLanternLight);
+    }
+
+    private void SetupCavernSporeParticles()
+    {
+        var mat = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(24, 8, 24),
+            Direction = new Vector3(0, 1, 0),
+            Spread = 35.0f,
+            InitialVelocityMin = 0.1f,
+            InitialVelocityMax = 0.35f,
+            Gravity = new Vector3(0, -0.04f, 0),
+            ScaleMin = 0.08f,
+            ScaleMax = 0.18f,
+            Color = new Color(0.32f, 0.92f, 0.72f, 0.65f)
+        };
+
+        var quad = new QuadMesh { Size = new Vector2(0.12f, 0.12f) };
+        var meshMat = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.38f, 1.0f, 0.78f, 0.85f),
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles
+        };
+        quad.Material = meshMat;
+
+        _cavernSporeParticles = new GpuParticles3D
+        {
+            Name = "CavernSporeParticles",
+            Position = new Vector3(-8.0f, 14.0f, -8.0f),
+            Amount = 140,
+            Lifetime = 6.0f,
+            ProcessMaterial = mat,
+            DrawPass1 = quad
+        };
+        AddChild(_cavernSporeParticles);
+    }
+
+    private void SetupHud()
+    {
+        var canvas = new CanvasLayer();
+
+        // 0. Proving Grounds Quick-Access Button [F4] (Top-Left)
+        _scenarioNavButton = new Button
+        {
+            Position = new Vector2(20, 20),
+            Text = " 🧭 Scenarios [F4] "
+        };
+        _scenarioNavButton.AddThemeFontSizeOverride("font_size", 12);
+        _scenarioNavButton.Pressed += () => _scenarioNavigator?.Toggle();
+        canvas.AddChild(_scenarioNavButton);
+
+        // 0b. Persistent Compass & Proximity Navigation Ribbon (Top-Center)
+        var compassBg = new StyleBoxFlat
+        {
+            BgColor = new Color(0.05f, 0.08f, 0.13f, 0.72f),
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            ContentMarginLeft = 14,
+            ContentMarginRight = 14,
+            ContentMarginTop = 4,
+            ContentMarginBottom = 4,
+            BorderWidthBottom = 1,
+            BorderColor = new Color(0.35f, 0.55f, 0.78f, 0.35f)
+        };
+        _landmarkCompassLabel = new Label
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0.0f,
+            AnchorBottom = 0.0f,
+            OffsetLeft = -390,
+            OffsetRight = 360,
+            OffsetTop = 12,
+            OffsetBottom = 42,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visible = true
+        };
+        _landmarkCompassLabel.AddThemeFontSizeOverride("font_size", 12);
+        _landmarkCompassLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f, 1.0f));
+        _landmarkCompassLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.04f, 0.07f, 0.9f));
+        _landmarkCompassLabel.AddThemeConstantOverride("outline_size", 2);
+        _landmarkCompassLabel.AddThemeStyleboxOverride("normal", compassBg);
+        canvas.AddChild(_landmarkCompassLabel);
+
+        // 1. Diagnostic F3 Overlay (hidden by default like Minecraft)
+        _hudLabel = new Label
+        {
+            Position = new Vector2(20, 56),
+            Text = "Project Chimera Voxel Engine",
+            Visible = false
+        };
+        _hudLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.9f));
+        _hudLabel.AddThemeFontSizeOverride("font_size", 13);
+        canvas.AddChild(_hudLabel);
+
+        // 2. Tactical Emergency Alert Banner (Top-Center)
+        _alertBanner = new Label
+        {
+            Position = new Vector2(240, 48),
+            Size = new Vector2(800, 32),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visible = false
+        };
+        _alertBanner.AddThemeFontSizeOverride("font_size", 15);
+        canvas.AddChild(_alertBanner);
+
+        // 3. Central Crosshair for Hero Mode
+        _crosshairLabel = new Label
+        {
+            Text = "+",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            AnchorLeft = 0.5f,
+            AnchorTop = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = -12,
+            OffsetTop = -14,
+            OffsetRight = 12,
+            OffsetBottom = 14,
+            Visible = false
+        };
+        _crosshairLabel.AddThemeFontSizeOverride("font_size", 22);
+        _crosshairLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 1.0f, 0.85f));
+        canvas.AddChild(_crosshairLabel);
+
+        // 4. Clean Immersive Bottom Hotbar HUD
+        _minimalHotbarLabel = new Label
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 1.0f,
+            AnchorBottom = 1.0f,
+            OffsetLeft = -500,
+            OffsetRight = 500,
+            OffsetTop = -58,
+            OffsetBottom = -10,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _minimalHotbarLabel.AddThemeFontSizeOverride("font_size", 13);
+        _minimalHotbarLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.95f));
+        _minimalHotbarLabel.Visible = false; // Superseded by Tactile 9-slot Hotbar HUD
+        canvas.AddChild(_minimalHotbarLabel);
+
+        // 4b. Tactile 9-Slot Minecraft-Style Hotbar HUD with Rapid Tier 2 Access
+        _tactileHotbarHud = new TactileHotbarHud();
+        _tactileHotbarHud.OnSlotSelected += (slotNum, item) =>
+        {
+            _activeHotbarSlot = slotNum;
+            if (_heroArm != null)
+            {
+                _heroArm.EquipCatalogItem(item.Key);
+            }
+        };
+        canvas.AddChild(_tactileHotbarHud);
+
+        // 4c. Continuous Physics-Coupled Arcane Spell Hotbar & Spellcrafting Matrix (Law VIII [Q] Toggle)
+        _arcaneHotbarController = new ArcaneHotbarController();
+        if (_cameraController?.Camera != null)
+        {
+            _arcaneHotbarController.AttachToCamera(_cameraController.Camera);
+        }
+        _arcaneHotbarController.OnArcaneModeToggled += (isArcane) =>
+        {
+            if (_tactileHotbarHud != null)
+            {
+                _tactileHotbarHud.Visible = !isArcane;
+            }
+            if (_heroArm != null && _cameraController != null)
+            {
+                _heroArm.Visible = !isArcane && (_cameraController.Mode == CameraMode.HeroFirstPerson);
+            }
+        };
+        canvas.AddChild(_arcaneHotbarController);
+
+        _spellcraftingModal = new SpellcraftingMatrixModal();
+        _spellcraftingModal.ConnectArcaneController(_arcaneHotbarController);
+        canvas.AddChild(_spellcraftingModal);
+
+        // Universal Slider-Driven Arcane Particle Emitter
+        _arcaneParticleEmitter = new UniversalArcaneParticleEmitter();
+        AddChild(_arcaneParticleEmitter);
+
+        // 5. Tactical Radar Mini-Map HUD Overlay (Top-Right)
+        _miniMapHud = new MiniMapHudNode2D();
+        _miniMapHud.Initialize(_config.Seed);
+        canvas.AddChild(_miniMapHud);
+
+        // 6. In-World Storage Container Menu (Bi-directional item transfer)
+        _containerStorageMenu = new ContainerStorageMenu();
+        _containerStorageMenu.OnContainerClosed += () =>
+        {
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = false;
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+            }
+        };
+        _containerStorageMenu.OnItemTransferred += () =>
+        {
+            _placementAudioPlayer?.Play();
+        };
+        canvas.AddChild(_containerStorageMenu);
+
+        // 7. Visual Scenario Navigator Modal [F4]
+        _scenarioNavigator = new ScenarioNavigatorModal();
+        _scenarioNavigator.OnScenarioTeleportRequested += (pos, title) =>
+        {
+            TeleportHero(pos);
+            if (title.Contains("Smooth", StringComparison.OrdinalIgnoreCase) || title.Contains("Dual Contouring", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchToMesher(true);
+            }
+            TriggerAlertBanner($"★ Teleported to {title} ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
+            _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {title} at ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0}).[/color]");
+        };
+        _scenarioNavigator.OnModalToggled += (isOpen) =>
+        {
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = isOpen || _isPaused;
+            }
+        };
+        canvas.AddChild(_scenarioNavigator);
+
+        // 8. Floating In-World 3D Waypoint Beacons & Glowing Landmark Pillars (Default OFF; [B] toggles ON/OFF)
+        _beaconManager = new InWorldWaypointBeaconManager
+        {
+            Name = "InWorldWaypointBeaconManager",
+            BeaconsVisible = false
+        };
+        AddChild(_beaconManager);
+
+        AddChild(canvas);
+        _hudCanvas = canvas;
+
+        // 9. Initial Proving Ground Engine Banner & Hotkey Guide (Law VIII & XII)
+        TriggerAlertBanner($"⚔️ Project Chimera Test Bed: All 16 Subsystems Active! [F4] Scenario Navigator | [Q] Arcane Hotbar | [M] Spell Matrix | /mesher smooth", 6.0f, new Color(0.20f, 0.85f, 1.0f));
+        _commandChat?.AddLogMessage($"[color=#00e5ff]★ Project Chimera Test Bed Active (Seed: {_config.SeedString})[/color] [b][F4][/b] Scenario Navigator | [b][Q][/b] Arcane Hotbar | [b][M][/b] Spell Matrix | [b][V][/b] Camera Mode | [b][B][/b] Waypoint Beacons | Type [b]/help[/b] or [b]/test[/b] for scenario warps.");
+    }
+
+    public void UpdateSfxVolumes()
+    {
+        float sfxDb = GameSettings.SfxMuted ? -80.0f : (GameSettings.SfxVolumeLinear <= 0.001f ? -80.0f : Mathf.LinearToDb(GameSettings.SfxVolumeLinear));
+        if (_placementAudioPlayer != null) _placementAudioPlayer.VolumeDb = sfxDb;
+
+        float rumbleDb = GameSettings.SfxMuted ? -80.0f : (GameSettings.RumbleVolumeLinear <= 0.001f ? -80.0f : Mathf.LinearToDb(GameSettings.RumbleVolumeLinear));
+        if (_rumblePlayer != null) _rumblePlayer.VolumeDb = rumbleDb;
+    }
+
+    private void SetupAudio()
+    {
+        try
+        {
+            // 1. Authoritative Ambient Music & Procedural Soundtrack Manager
+            _musicManager = new AmbientMusicManager
+            {
+                Name = "AmbientMusicManager"
+            };
+            AddChild(_musicManager);
+
+            // 2. Procedural Seismic Tremor & Flood Rumble Generator
+            var gen = new AudioStreamGenerator
+            {
+                MixRate = 22050.0f,
+                BufferLength = 0.2f
+            };
+            _rumblePlayer = new AudioStreamPlayer
+            {
+                Name = "TremorRumblePlayer",
+                Stream = gen,
+                VolumeDb = -4.0f,
+                Bus = "Master"
+            };
+            AddChild(_rumblePlayer);
+            _rumblePlayer.Play();
+            _rumblePlayback = _rumblePlayer.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+            GD.Print("[Chimera] Procedural Tremor/Diluvian Audio Generator online.");
+
+            // 3. Apply persistent player settings
+            GameSettings.ApplyMasterAudio();
+            UpdateSfxVolumes();
+        }
+        catch (Exception ex)
+        {
+            GD.Print($"[Chimera] Audio setup notice (running headless or no physical audio hardware): {ex.Message}");
+        }
+    }
+
+    private void SetupWeatherParticles()
+    {
+        try
+        {
+            _weatherParticleMaterial = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
+                EmissionBoxExtents = new Vector3(32.0f, 1.0f, 32.0f),
+                Direction = new Vector3(0.0f, -1.0f, 0.0f),
+                Spread = 5.0f,
+                InitialVelocityMin = 18.0f,
+                InitialVelocityMax = 26.0f,
+                Gravity = new Vector3(0.0f, -9.8f, 0.0f),
+                Color = new Color(0.6f, 0.75f, 1.0f, 0.65f)
+            };
+
+            var quadMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                AlbedoColor = new Color(0.75f, 0.85f, 1.0f, 0.35f)
+            };
+
+            var quad = new QuadMesh
+            {
+                Size = new Vector2(0.02f, 0.35f),
+                Material = quadMat
+            };
+
+            _weatherParticles = new GpuParticles3D
+            {
+                Name = "DfWeatherParticles",
+                Amount = 800,
+                Lifetime = 1.2,
+                Preprocess = 0.5,
+                SpeedScale = 1.0f,
+                ProcessMaterial = _weatherParticleMaterial,
+                DrawPass1 = quad,
+                Position = new Vector3(0.0f, 95.0f, 0.0f),
+                Emitting = true
+            };
+
+            AddChild(_weatherParticles);
+            GD.Print("[Chimera] DF Atmospheric Weather GPU Particles initialized.");
+        }
+        catch (Exception ex)
+        {
+            GD.Print($"[Chimera] Notice initializing weather particles (running headless): {ex.Message}");
+        }
+    }
+
+    private void SetupPlacementPreview()
+    {
+        var boxMesh = new BoxMesh
+        {
+            Size = new Vector3(1.02f, 1.02f, 1.02f)
+        };
+        _previewMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.2f, 0.95f, 1.0f, 0.40f), // Glowing neon cyan
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+        _placementPreviewBox = new MeshInstance3D
+        {
+            Name = "PlacementPreviewBox",
+            Mesh = boxMesh,
+            MaterialOverride = _previewMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false
+        };
+        AddChild(_placementPreviewBox);
+    }
+
+    private void SetupPlacementAudio()
+    {
+        const int sampleRate = 22050;
+        const float duration = 0.035f; // 35ms crisp tactile thud
+        int numSamples = (int)(sampleRate * duration);
+        byte[] pcmData = new byte[numSamples * 2];
+
+        for (int i = 0; i < numSamples; i++)
+        {
+            float t = (float)i / sampleRate;
+            float decay = MathF.Exp(-t * 90.0f);
+            float wave = MathF.Sin(2.0f * MathF.PI * 180.0f * t) * decay;
+            short sample = (short)(wave * 28000);
+            pcmData[i * 2] = (byte)(sample & 0xFF);
+            pcmData[i * 2 + 1] = (byte)((sample >> 8) & 0xFF);
+        }
+
+        var wav = new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            MixRate = sampleRate,
+            Stereo = false,
+            Data = pcmData
+        };
+
+        _placementAudioPlayer = new AudioStreamPlayer
+        {
+            Name = "PlacementAudioPlayer",
+            Stream = wav,
+            VolumeDb = -4.0f
+        };
+        AddChild(_placementAudioPlayer);
+    }
+
+    private void SetupFluidSplashParticles()
+    {
+        var quadMesh = new QuadMesh
+        {
+            Size = new Vector2(0.14f, 0.14f)
+        };
+
+        _waterSplashMaterial = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+            EmissionRingRadius = 0.45f,
+            EmissionRingInnerRadius = 0.1f,
+            Direction = new Vector3(0, 1, 0),
+            Spread = 45.0f,
+            InitialVelocityMin = 2.5f,
+            InitialVelocityMax = 4.5f,
+            Gravity = new Vector3(0, -9.81f, 0),
+            ScaleMin = 0.8f,
+            ScaleMax = 1.4f,
+            Color = new Color(0.6f, 0.85f, 1.0f, 0.85f)
+        };
+
+        _magmaSplashMaterial = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+            EmissionRingRadius = 0.45f,
+            EmissionRingInnerRadius = 0.1f,
+            Direction = new Vector3(0, 1, 0),
+            Spread = 55.0f,
+            InitialVelocityMin = 2.0f,
+            InitialVelocityMax = 5.0f,
+            Gravity = new Vector3(0, -6.0f, 0),
+            ScaleMin = 0.6f,
+            ScaleMax = 1.2f,
+            Color = new Color(1.0f, 0.45f, 0.1f, 0.95f)
+        };
+
+        _fluidSplashParticles = new GpuParticles3D
+        {
+            Name = "FluidSplashParticles",
+            Amount = 32,
+            Lifetime = 0.65f,
+            OneShot = true,
+            Explosiveness = 0.95f,
+            DrawPass1 = quadMesh,
+            ProcessMaterial = _waterSplashMaterial,
+            Emitting = false
+        };
+        AddChild(_fluidSplashParticles);
+    }
+
+    private void TriggerFluidSplash(SVector3 pos, bool inMagma)
+    {
+        if (_fluidSplashParticles == null) return;
+        _fluidSplashParticles.GlobalPosition = new Vector3(pos.X, pos.Y, pos.Z);
+        _fluidSplashParticles.ProcessMaterial = inMagma ? _magmaSplashMaterial : _waterSplashMaterial;
+        _fluidSplashParticles.Restart();
+        _fluidSplashParticles.Emitting = true;
+    }
+}

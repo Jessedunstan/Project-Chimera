@@ -36,7 +36,8 @@ $topology = $jsonContent | ConvertFrom-Json
 
 $mainWorldContent = ""
 if (Test-Path $mainWorldPath) {
-    $mainWorldContent = [System.IO.File]::ReadAllText($mainWorldPath, [System.Text.Encoding]::UTF8)
+    # MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
+    $mainWorldContent = ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
 }
 
 $allTestsContent = ""

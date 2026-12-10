@@ -44,7 +44,8 @@ Write-Host "-> Gate 1 (Model-View Purity): PASS ($($coreFiles.Count) Core C# fil
 # 2. Voxel Primacy Gate: Verify No Fake Shelter BoxMesh Props in MainWorld.cs
 $mainWorldPath = Join-Path $presDir "World\MainWorld.cs"
 if (Test-Path $mainWorldPath) {
-    $mwText = Get-Content -Path $mainWorldPath -Raw -Encoding UTF8
+    # MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
+    $mwText = ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
     if ($mwText -match "VoxelShelterBuilder\.BuildStarterShelter") {
         Write-Host "-> Gate 2 (Voxel Primacy): PASS (VoxelShelterBuilder constructs real discrete voxels)" -ForegroundColor Green
     } else {

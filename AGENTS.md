@@ -14,13 +14,13 @@
 - **Law IX (Embodied Agency & Causal Mass):** Interactions require physical contact/animation; excavation derives from `UniversalKineticStrikerEngine` (no magical block deletion).
 - **Law X (Voxel Artistry & Mass Conservation):** Discrete micro-voxels, hue-shifted ramps (3:1 contrast), mass $m = \sum V_i \rho_i$, sharpening reduces $A_{\text{tip}}$ ($45\text{mm}^2 \rightarrow 12\text{mm}^2$), 35°–45° canted viewmodels.
 - **Law XI (The DF TEST):** Authentic anatomy/tissues, burrowing restricted to `MaterialCategory.Soil`, inverted U-bend siphon air traps (zero hardcoded `IsInsideActiveAirPocket` boxes), natural hazard sensing (no fixed rain/den clocks).
-- **Law XII (Eye-Verification & Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law — Incident #067):** Visually inspect shader/render captures via `read_file` at 100% production fidelity inside **TEST SEED `3249654f4f44954`** (`MainWorld.cs` `/test <id>`). Design Labs (`LAB: *`, `design_lab.html`, `DesignLabWorld`, `Launch_DesignLab_*`) are eradicated and machine-blocked by `audit_tactile_and_transcript_skills.ps1` and `ContractsAndArchitectureTests`.
+- **Law XII (Eye-Verification & Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law — Incident #067):** Visually inspect shader/render captures via `read_file` at 100% production fidelity inside **TEST SEED `3249654f4f44954`** (`MainWorld*.cs` `/test <id>`). Design Labs (`LAB: *`, `design_lab.html`, `DesignLabWorld`, `Launch_DesignLab_*`) are eradicated and machine-blocked by `audit_tactile_and_transcript_skills.ps1` and `ContractsAndArchitectureTests`.
 
 ## 1. Canonical 3-Chat Studio Topology & Lane Ownership
-1. **`1 - COMMANDER (Mainline & Gameplay)`:** Owns `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (`MainWorld.cs`), `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json`. Integrates & verifies in TEST SEED `3249654f4f44954` (`dotnet build Chimera.sln --no-incremental`).
+1. **`1 - COMMANDER (Mainline & Gameplay)`:** Owns `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (`MainWorld*.cs`: one partial class in many files, map in `docs/MAINWORLD_FILE_MAP.md`), `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json`. Integrates & verifies in TEST SEED `3249654f4f44954` (`dotnet build Chimera.sln --no-incremental`).
 2. **`2 - TEST SEED & R&D (Isolated Deep-Sim)`:** Owns `src/Staging/<Module>/` & `TESTS/` ONLY.
 3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`:** Owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
-- **Lane Guard & Anti-Usurpation Invariant:** Non-Commander chats cannot edit `Chimera.Core` or `MainWorld.cs` (unless explicitly authorized by user). **Anti-Identity-Amnesia:** Verify identity from `transcript.jsonl` step 0 after compaction.
+- **Lane Guard & Anti-Usurpation Invariant:** Non-Commander chats cannot edit `Chimera.Core` or `MainWorld*.cs` (unless explicitly authorized by user). **Anti-Identity-Amnesia:** Verify identity from `transcript.jsonl` step 0 after compaction.
 
 ## 2. Session Bootstrap & Toolchain
 1. Read `docs/handoffs/<your-chat>.md`, `docs/CHAT_ROSTER.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, `docs/PROJECT_GOALS_AND_TODO.md`, `wiki/README.md`.

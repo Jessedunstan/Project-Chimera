@@ -123,15 +123,20 @@ foreach ($file in $rngFiles) {
 # 5. Audit Law VIII Banned Debug Hotkeys & Anti-Redstone Sweep
 Write-Host "[5/5] Auditing Law VIII Debug Hotkeys & Anti-Redstone Invariant..." -ForegroundColor Yellow
 $mainWorldFile = Join-Path (Get-Location).Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.cs"
+# MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): scan all of them.
+$mainWorldFiles = @()
 if (Test-Path $mainWorldFile) {
-    $mwLines = Get-Content $mainWorldFile
+    $mainWorldFiles = Get-ChildItem -Path (Split-Path $mainWorldFile) -Filter 'MainWorld*.cs' | Sort-Object Name
+}
+foreach ($mwFile in $mainWorldFiles) {
+    $mwLines = Get-Content $mwFile.FullName
     for ($i = 0; $i -lt $mwLines.Count; $i++) {
         $line = $mwLines[$i]
         if ($line -match "Keycode\s*==\s*Key\.(G|H|F1|F2)\b" -or $line -match "hotbarKey\.Keycode\s*==\s*Key\.T\b") {
             $violations += [PSCustomObject]@{
                 Category = "Banned Debug Hotkey"
                 Severity = "HIGH (Law VIII Violation)"
-                File = "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.cs"
+                File = "src\Chimera.Presentation.Godot\Scripts\World\$($mwFile.Name)"
                 Line = $i + 1
                 Snippet = $line.Trim()
                 Fix = "Move simulation/debug triggers strictly into [T]/[/] Command Chat handlers."
