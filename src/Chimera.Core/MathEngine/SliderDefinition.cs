@@ -263,5 +263,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatBloodRecoveryTime, SliderCategory.Biology, "CombatBloodRecoveryTime", "s", 10.0f, 7200.0f, 600.0f));
         Register(new SliderDefinition(SliderId.CombatCardiacOutput, SliderCategory.Biology, "CombatCardiacOutput", "ml/s", 40.0f, 500.0f, 100.0f));
         Register(new SliderDefinition(SliderId.CombatJointMassCoupling, SliderCategory.Biology, "CombatJointMassCoupling", "fraction for each joint", 0.0f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.CombatHeroStartBandages, SliderCategory.Biology, "CombatHeroStartBandages", "cloth rolls", 0.0f, 10.0f, 3.0f));
     }
 }

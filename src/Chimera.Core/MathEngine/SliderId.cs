@@ -222,5 +222,6 @@ public enum SliderId : ushort
     CombatWoundHealTime = 650,
     CombatBloodRecoveryTime = 651,
     CombatCardiacOutput = 652,
-    CombatJointMassCoupling = 653
+    CombatJointMassCoupling = 653,
+    CombatHeroStartBandages = 654
 }

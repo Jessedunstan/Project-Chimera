@@ -185,6 +185,17 @@ public partial class MainWorld
                     _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You are dead.");
                     return true;
                 }
+                if (_heroCombatAnatomy.ActiveBleedMlPerTick <= 0.0f)
+                {
+                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] No wound bleeds. The cloth stays in your backpack.");
+                    return true;
+                }
+                if (_heroBackpack == null || !AnatomicalCombatResolver.TryTakeBandageItem(_heroBackpack))
+                {
+                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You have no woven cloth roll in your backpack. You cannot bandage your wounds.");
+                    return true;
+                }
+                _commandChat?.AddLogMessage($"[color=#a5d6a7]🩹 /bandage:[/color] You use one woven cloth roll ({AnatomicalCombatResolver.CountBandageItems(_heroBackpack)} left).");
                 _pendingHeroBandage = true;
                 return true;
             case "/heal":

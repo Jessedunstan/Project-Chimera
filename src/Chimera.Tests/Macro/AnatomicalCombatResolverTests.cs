@@ -439,6 +439,30 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void BandageItem_IsConsumedFromTheBackpack_AndRefusedWhenThereIsNone()
+    {
+        var backpack = new Chimera.Core.Macro.Items.SimItemContainer(containerId: 7, name: new Chimera.Core.Macro.History.FixedString64("test backpack"), capacity: 6, maxWeightKg: 80.0f);
+        var torch = Chimera.Core.Macro.Items.SimItemOwnershipEngine.CreateInstance(Chimera.Core.Macro.Items.SimItemArchetypeId.MinersSafetyTorch);
+        backpack.TryInsertItem(ref torch, out _);
+        Assert.False(AnatomicalCombatResolver.TryTakeBandageItem(backpack)); // no cloth: refused
+        Assert.Equal(1, backpack.ItemCount);                                  // the torch stays
+
+        for (int i = 0; i < 2; i++)
+        {
+            var cloth = Chimera.Core.Macro.Items.SimItemOwnershipEngine.CreateInstance(AnatomicalCombatResolver.BandageItem);
+            backpack.TryInsertItem(ref cloth, out _);
+        }
+        float massWithCloth = backpack.TotalMassKg;
+        Assert.Equal(2, AnatomicalCombatResolver.CountBandageItems(backpack));
+        Assert.True(AnatomicalCombatResolver.TryTakeBandageItem(backpack));
+        Assert.Equal(1, AnatomicalCombatResolver.CountBandageItems(backpack));
+        Assert.True(backpack.TotalMassKg < massWithCloth, "The used cloth leaves the backpack with its mass.");
+        Assert.True(AnatomicalCombatResolver.TryTakeBandageItem(backpack));
+        Assert.False(AnatomicalCombatResolver.TryTakeBandageItem(backpack));
+        Assert.Equal(1, backpack.ItemCount);
+    }
+
+    [Fact]
     public void ClosedWound_HealsAtTheSliderRate_AndTheTissueRecovers_ButAnOpenWoundDoesNotHeal()
     {
         var (anatomy, health, report) = WoundWithoutSevering();

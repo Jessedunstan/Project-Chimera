@@ -1,5 +1,6 @@
 using System;
 using Chimera.Core.Macro.Beasts;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
@@ -423,6 +424,38 @@ public static class AnatomicalCombatResolver
             float partRate = part.CurrentBleedRateMlPerTick * clotting;
             part.CurrentBleedRateMlPerTick = partRate < ClosedWoundMlPerTick ? 0.0f : partRate;
         }
+    }
+
+    /// <summary>The item that a bandage uses: one roll of woven cloth (1.2 kg, from the item registry).</summary>
+    public const SimItemArchetypeId BandageItem = SimItemArchetypeId.WovenClothRoll;
+
+    /// <summary>
+    /// Takes one bandage item (a woven cloth roll) out of a container. Returns false, and changes nothing, when the
+    /// container has no such item.
+    /// </summary>
+    public static bool TryTakeBandageItem(SimItemContainer container)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        for (int i = 0; i < container.Capacity; i++)
+        {
+            if (container.IsSlotOccupied(i) && container.GetSlot(i).Archetype == BandageItem)
+            {
+                return container.TryExtractItem(i, out _);
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The number of bandage items in a container.</summary>
+    public static int CountBandageItems(SimItemContainer container)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        int count = 0;
+        for (int i = 0; i < container.Capacity; i++)
+        {
+            if (container.IsSlotOccupied(i) && container.GetSlot(i).Archetype == BandageItem) count++;
+        }
+        return count;
     }
 
     /// <summary>
