@@ -418,7 +418,7 @@ public sealed class ElvenSettlementEngine
         // 4. Travel or act.
         if (!arrived)
         {
-            Travel(ref elf, tick);
+            Travel(ref elf, tick, world);
         }
         else
         {
@@ -552,7 +552,7 @@ public sealed class ElvenSettlementEngine
                 // A hungry elf on the heart tree goes down the stair: the forest floor holds the fruit and fungi of the
                 // whole grove. Elves on other trees forage in their own canopy (the walk over the bridges is too long).
                 int ground = _settlement.StairGroundNode;
-                bool groundOpen = ground >= 0 && _settlement.Nodes[ground].IsOpen
+                bool groundOpen = ground >= 0 && _settlement.Nodes[ground].IsOpen && IsStairWhole()
                     && _settlement.Nodes[elf.Node].Tree == _settlement.Nodes[ground].Tree;
                 targetNode = groundOpen && elf.Satiety01 < _groundForageBelow01 ? ground : PickForageNode(pick, in elf);
                 break;
@@ -773,13 +773,14 @@ public sealed class ElvenSettlementEngine
         elf.Activity = activity;
     }
 
-    private void Travel(ref ElfState elf, ulong tick)
+    private void Travel(ref ElfState elf, ulong tick, VoxelWorld world)
     {
         if (elf.EdgeIndex < 0)
         {
             int next = _settlement.FindNextHop(elf.Node, elf.TargetNode);
             bool cannotClimb = next >= 0 && _settlement.Edges[next].Kind == ElvenNavEdgeKind.Climb && elf.Phenotype.ClimbSpeedMps <= 0.0f;
-            if (next < 0 || cannotClimb)
+            bool stairBroken = next >= 0 && next == _settlement.StairEdge && !IsStairWhole();
+            if (next < 0 || cannotClimb || stairBroken)
             {
                 // No open way, or the elf is too weak to climb it. Stay here and keep watch until the next choice.
                 elf.TargetNode = elf.Node;
@@ -792,6 +793,11 @@ public sealed class ElvenSettlementEngine
 
             elf.EdgeIndex = next;
             elf.EdgeDistance = 0.0f;
+        }
+
+        if (elf.EdgeIndex == _settlement.StairEdge && !TurnOnBrokenStair(ref elf, world))
+        {
+            return; // no intact way off the stair: the elf waits on its step
         }
 
         ref readonly ElvenNavEdge edge = ref _settlement.Edges[elf.EdgeIndex];
@@ -962,6 +968,49 @@ public sealed class ElvenSettlementEngine
     // ---------------------------------------------------------------------------------------------------------
 
     private long LifespanTicks(in ElvenPhenotype phenotype) => (long)(phenotype.LifespanYears / _yearsPerTick);
+
+    /// <summary>The stair is grown and no voxel of it is known to be missing.</summary>
+    private bool IsStairWhole() => _settlement.StairJob >= 0 && _settlement.Jobs[_settlement.StairJob].IsDone;
+
+    /// <summary>
+    /// An elf on the stair checks the real step voxels. When a step ahead is missing, it turns back to the end behind it
+    /// (if those steps are intact). Returns false when no intact way leads off the stair: the elf waits on its step.
+    /// </summary>
+    private bool TurnOnBrokenStair(ref ElfState elf, VoxelWorld world)
+    {
+        int cell = StairCellOf(in elf);
+        bool goingDown = elf.Node != _settlement.StairGroundNode;
+        int last = _settlement.StairStepCount - 1;
+        if (AreStairStepsSolid(world, cell, goingDown ? 0 : last))
+        {
+            return true;
+        }
+
+        if (!AreStairStepsSolid(world, cell, goingDown ? last : 0))
+        {
+            return false;
+        }
+
+        // Turn back: the elf now walks from the other end, at the same place on the edge.
+        elf.Node = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+        elf.EdgeDistance = _settlement.Edges[elf.EdgeIndex].Length - elf.EdgeDistance;
+        elf.TargetNode = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+        return true;
+    }
+
+    private bool AreStairStepsSolid(VoxelWorld world, int from, int to)
+    {
+        int step = to >= from ? 1 : -1;
+        for (int i = from; i != to + step; i += step)
+        {
+            (int x, int y, int z) = _settlement.GetStairStep(i);
+            if (!world.GetVoxel(x, y, z).IsSolid)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsChild(in ElfState elf) => elf.AgeTicks < _maturityTicks;

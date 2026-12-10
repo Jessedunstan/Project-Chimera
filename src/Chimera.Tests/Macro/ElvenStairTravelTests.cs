@@ -135,6 +135,66 @@ public sealed class ElvenStairTravelTests
         Assert.True(sim.Engine.GroundTrips >= 1 && sim.Engine.StairReturns >= 1);
     }
 
+    [Fact]
+    public void BrokenStair_TheElfOnItTurnsBack_AndNoElfStartsDownIt()
+    {
+        Sim sim = CreateGrownSim();
+        ElvenCanopySettlement settlement = sim.Settlement;
+        int top = settlement.StairStepCount - 1;
+
+        // Wait for an elf in the upper half of the stair on its way down.
+        int walker = -1;
+        for (int t = 0; t < MaxMinutes * TicksPerMinute && walker < 0; t++)
+        {
+            sim.Step();
+            for (int e = 0; e < sim.Engine.Population; e++)
+            {
+                int c = sim.Engine.GetElfStairCell(e);
+                if (c > top / 2 && c < top - 2 && sim.Engine.GetElfNode(e) != settlement.StairGroundNode)
+                {
+                    walker = sim.Engine.GetElfId(e);
+                    break;
+                }
+            }
+        }
+        Assert.True(walker >= 0, "An elf walks down the stair.");
+
+        // The Hero mines a step below the elf.
+        int index = sim.Engine.FindElfIndex(walker);
+        int cell = sim.Engine.GetElfStairCell(index);
+        (int x, int y, int z) = settlement.GetStairStep(cell - 3);
+        sim.World.SetVoxel(x, y, z, Voxel.Air);
+        sim.Engine.ReportDisturbance(sim.World, x, y, z);
+
+        // The elf turns back up, walks only on intact steps, and arrives on the talan.
+        int lowest = cell;
+        bool arrivedOnTalan = false;
+        for (int t = 0; t < 2 * TicksPerMinute && !arrivedOnTalan; t++)
+        {
+            sim.Step();
+            index = sim.Engine.FindElfIndex(walker);
+            int c = sim.Engine.GetElfStairCell(index);
+            if (c >= 0)
+            {
+                lowest = Math.Min(lowest, c);
+                Assert.True(c > cell - 3, $"The elf stands on the missing step {cell - 3} (cell {c}).");
+            }
+            arrivedOnTalan = c < 0 && sim.Engine.GetElfNode(index) == settlement.Edges[settlement.StairEdge].NodeB;
+
+            // No other elf starts down the broken stair.
+            for (int e = 0; e < sim.Engine.Population; e++)
+            {
+                if (sim.Engine.GetElfId(e) != walker && sim.Engine.GetElfStairCell(e) == top && sim.Engine.GetElfNode(e) != settlement.StairGroundNode)
+                {
+                    Assert.Fail($"Elf {sim.Engine.GetElfId(e)} starts down the broken stair.");
+                }
+            }
+        }
+
+        _output.WriteLine($"Walker {walker}: at cell {cell} when step {cell - 3} broke, lowest cell after {lowest}, back on the talan {arrivedOnTalan}.");
+        Assert.True(arrivedOnTalan, "The elf turned back and reached the heart talan.");
+    }
+
     private static Vector3 WalkPoint(ElvenCanopySettlement settlement, int cell)
     {
         if (cell >= settlement.StairStepCount)
