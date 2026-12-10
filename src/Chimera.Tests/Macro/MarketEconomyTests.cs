@@ -13,6 +13,7 @@ namespace Chimera.Tests.Macro;
 /// NPC market economy: supply-and-demand prices, merchants, arbitrage, conservation of coin and goods, store growth and
 /// closure, plots on real terrain, and the 2,000-year run on the TEST SEED.
 /// </summary>
+[Collection(PerfTestCollection.Name)] // wall-clock budgets: run after the parallel tests
 public sealed class MarketEconomyTests
 {
     private const ulong TestSeed = 0x03249654F4F44954UL;
