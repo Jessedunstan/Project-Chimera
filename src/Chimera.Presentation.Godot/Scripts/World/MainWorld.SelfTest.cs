@@ -237,9 +237,22 @@ public partial class MainWorld
             bool refused = reply.Contains("Go to the altar", StringComparison.Ordinal);
             return (far && refused, $"hero {d:F1} m from the altar (reach {w._faithSettings.AltarReachMeters:F1} m), refusal {(refused ? "shown" : "NOT shown")}");
         }),
-        ("grapple_throw_and_release", "/grapple", 30, (w, reply, ticks) =>
+        ("grapple_no_argument_prints_usage", "/grapple", 30, (w, reply, ticks) =>
         {
-            // /grapple throws the hook along the camera aim through the real path; the check then lets go of the rope.
+            // A bare /grapple prints the usage and does not throw the hook (before: it threw the hook).
+            GrapplePhase after;
+            lock (w._heroInputLock)
+            {
+                after = w._heroGrapple.Phase;
+                if (after != GrapplePhase.Stowed) GrappleHookEngine.Release(ref w._heroGrapple);
+            }
+            bool usage = reply.Contains("Use /grapple throw", StringComparison.Ordinal);
+            return (w._selfTestGrappleBefore == GrapplePhase.Stowed && after == GrapplePhase.Stowed && usage,
+                $"hook {w._selfTestGrappleBefore} before, {after} {ticks} simulation ticks after /grapple; usage {(usage ? "shown" : "NOT shown")}");
+        }),
+        ("grapple_throw_and_release", "/grapple throw", 30, (w, reply, ticks) =>
+        {
+            // /grapple throw throws the hook along the camera aim through the real path; the check then lets go of the rope.
             GrapplePhase after;
             lock (w._heroInputLock)
             {
@@ -247,7 +260,7 @@ public partial class MainWorld
                 GrappleHookEngine.Release(ref w._heroGrapple);
             }
             return (w._selfTestGrappleBefore == GrapplePhase.Stowed && after != GrapplePhase.Stowed,
-                $"hook {w._selfTestGrappleBefore} before, {after} {ticks} simulation ticks after /grapple, then released");
+                $"hook {w._selfTestGrappleBefore} before, {after} {ticks} simulation ticks after /grapple throw, then released");
         }),
         ("castle_off", "/castle", 0, (w, reply, _) =>
             (w._castleEngine == null && w._castleStatus.Contains("off", StringComparison.Ordinal), $"engine {(w._castleEngine == null ? "none" : "RUNNING")}; status: {w._castleStatus}")),
@@ -271,7 +284,14 @@ public partial class MainWorld
         ("crab_moves", null, 600, (w, reply, ticks) =>
         {
             float moved = System.Numerics.Vector3.Distance(w._crabLatestPose.BodyCenter, w._selfTestCrabCenter);
-            return (moved >= 1.0f, $"body moved {moved:F2} m in {ticks} simulation ticks (need 1 m; no command removes the crab, so it stays)");
+            return (moved >= 1.0f, $"body moved {moved:F2} m in {ticks} simulation ticks (need 1 m)");
+        }),
+        ("crab_remove", "/crab remove", 30, (w, reply, ticks) =>
+        {
+            // The worker drops its walker at its next step: a reference read after the ticks (self-test only).
+            bool gone = w._crabDeckReplica == null && w._crabPresenter == null && w._crabNomad == null;
+            return (gone && reply.Contains("is gone", StringComparison.Ordinal),
+                $"replica {(w._crabDeckReplica == null ? "none" : "PRESENT")}, presenter {(w._crabPresenter == null ? "none" : "PRESENT")}, walker {(w._crabNomad == null ? "none" : "PRESENT")} {ticks} simulation ticks after /crab remove");
         }),
         ("possession_roundtrip_possess", "/possess", 30, (w, reply, ticks) => w.CheckPossessionBegins(ticks)),
         ("possession_roundtrip_move", null, 120, (w, reply, ticks) => w.CheckPossessionMoves(ticks)),
@@ -379,9 +399,8 @@ public partial class MainWorld
             string report = $"report: main {DescribeDoorApproach(_mainDoorApproach)}; brewery {DescribeDoorApproach(_breweryDoorApproach)}";
             if (!_mainDoorApproach.Open)
             {
-                // The builder may not cut into water: a closed main door is a defect unless the reason is water at the doorstep.
-                bool water = _mainDoorApproach.Reason?.StartsWith("water at the doorstep", StringComparison.Ordinal) == true;
-                return (water, $"main door closed, path not checked; {report}");
+                // The site search (VoxelShelterBuilder.ChooseShelterOrigin) makes an open main door the rule: closed for any reason is a defect.
+                return (false, $"main door closed, path not checked; {report}");
             }
             int ox = (int)_shelterCenterPos.X, oy = (int)_shelterCenterPos.Y, oz = (int)_shelterCenterPos.Z;
             int doorX = ox + 2, doorZ = oz + VoxelShelterBuilder.ShelterLength - 1;

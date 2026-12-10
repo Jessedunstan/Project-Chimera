@@ -51,11 +51,13 @@ public partial class VoxelWorldPresentation : Node3D
 
     /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
     public int MaxGpuUploadsPerFrame { get; set; } = 24;
+    private ulong _uploadBudgetFrame = ulong.MaxValue; // the process frame that _uploadsThisFrame counts
+    private int _uploadsThisFrame;
 
     /// <summary>Frame profiler (<c>--log-frame-sections</c>): Stopwatch ticks spent in <see cref="_Process"/> since the last read. Main thread only.</summary>
     public long ProfiledProcessTicks { get; set; }
 
-    /// <summary>Frame profiler: chunk meshes applied to the scene since the last read. Main thread only.</summary>
+    /// <summary>Frame profiler: chunk meshes applied to the scene since the last read (direct and queued uploads). Main thread only.</summary>
     public int ProfiledMeshesApplied { get; set; }
 
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
@@ -666,14 +668,21 @@ public partial class VoxelWorldPresentation : Node3D
     /// <summary>
     /// Processes up to <see cref="MaxGpuUploadsPerFrame"/> chunk mesh uploads to the GPU scene graph.
     /// Prevents GPU upload bottlenecks and frame hitching when streaming large volumes of terrain.
+    /// The budget is for the whole frame: MainWorld and this node both call it in one frame (it was 2 to 3 budgets, up to 72 uploads).
     /// </summary>
     public void ProcessQueuedMeshUploads()
     {
         if (_uploadQueue.Count == 0) return;
 
+        ulong frame = Engine.GetProcessFrames();
+        if (frame != _uploadBudgetFrame)
+        {
+            _uploadBudgetFrame = frame;
+            _uploadsThisFrame = 0;
+        }
         EnsureMaterialLoaded();
         int uploadsThisFrame = 0;
-        while (_uploadQueue.Count > 0 && uploadsThisFrame < MaxGpuUploadsPerFrame)
+        while (_uploadQueue.Count > 0 && _uploadsThisFrame < MaxGpuUploadsPerFrame)
         {
             ChunkCoord coord = _uploadQueue.Dequeue();
 
@@ -682,6 +691,8 @@ public partial class VoxelWorldPresentation : Node3D
                 var chunkNode = GetOrCreateChunkNode(coord);
                 chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
                 uploadsThisFrame++;
+                _uploadsThisFrame++;
+                ProfiledMeshesApplied++;
             }
         }
 

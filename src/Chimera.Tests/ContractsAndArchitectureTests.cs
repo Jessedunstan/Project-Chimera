@@ -324,8 +324,13 @@ public class ContractsAndArchitectureTests
         // Also covered at runtime by --self-test shelter_waterworks_voxels (MainWorld.SelfTest.cs).
         Assert.Contains("VoxelShelterBuilder.ConstructShelter", mainWorldCode);
         // Also covered at runtime by --self-test hero_ground_headroom (MainWorld.SelfTest.cs).
-        Assert.Contains("SpawnPointResolver.FindSafeSurfaceSpawn", mainWorldCode);
+        Assert.Contains("SpawnPointResolver.ResolveStartPositions", mainWorldCode); // it calls FindSafeSurfaceSpawn
         Assert.Contains("PlayerSessionPersistence.TryLoadSession", mainWorldCode);
+        // Respawn stands on the main room floor centre (VoxelShelterBuilder.FloorCentreFeet), not on the wall corner at the origin.
+        Assert.Contains("TeleportHero(ShelterFloorCentre());", mainWorldCode);
+        Assert.DoesNotContain("TeleportHero(_shelterCenterPos", mainWorldCode);
+        // The self-test shelter_door_walkable fails for a closed main door: no exception for water at the doorstep.
+        Assert.DoesNotContain("\"water at the doorstep\"", mainWorldCode);
     }
 
     [Fact]

@@ -63,6 +63,33 @@ public class SpawnPointResolverTests
     }
 
     [Fact]
+    public void ResolveStartPositions_ASavedPositionMovesOnlyTheHero_NotTheWorldStartOrTheShelter()
+    {
+        // Before: MainWorld built the shelter and the first chunks around the saved Hero position, so the test world moved.
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strat = new GeologicalStratigraphyGenerator(seed);
+        var fresh = SpawnPointResolver.ResolveStartPositions(strat, seed, savedHeroPosition: null);
+        Assert.False(fresh.UsesSavedPosition);
+        Assert.Equal(fresh.World, fresh.Hero);
+        Assert.Equal(SpawnPointResolver.FindSafeSurfaceSpawn(strat, seed, SpawnPointResolver.DefaultSpawnRadiusMeters), fresh.World);
+
+        // A dry standable saved position 300 m away.
+        var far = SpawnPointResolver.FindNearestDryStandable(strat, (int)fresh.World.X + 300, (int)fresh.World.Z, 200);
+        Assert.True(SpawnPointResolver.IsStandableSavedPosition(strat, far));
+        var resumed = SpawnPointResolver.ResolveStartPositions(strat, seed, far);
+        Assert.True(resumed.UsesSavedPosition);
+        Assert.Equal(far, resumed.Hero);
+        Assert.Equal(fresh.World, resumed.World);
+        var shelter = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(resumed.World.X), (int)MathF.Floor(resumed.World.Z));
+        Assert.Equal((455, 57, -343), shelter); // the TEST SEED shelter
+
+        // A saved position in the air (saved while falling) is not used.
+        var falling = SpawnPointResolver.ResolveStartPositions(strat, seed, far + new Vector3(0f, 40f, 0f));
+        Assert.False(falling.UsesSavedPosition);
+        Assert.Equal(fresh.World, falling.Hero);
+    }
+
+    [Fact]
     public void SpawnPointResolver_IsDeterministic_ForSameSeed()
     {
         ulong seed = 987654321UL;

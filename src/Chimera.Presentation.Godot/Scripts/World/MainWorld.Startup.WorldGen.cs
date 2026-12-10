@@ -142,37 +142,35 @@ public partial class MainWorld
         _subterraneanFlora.InoculateCaverns();
     }
 
-    /// <summary>Stand rule of a spawn point: within 24 m of the standing height over the ground surface, and above 8 m.</summary>
-    private bool IsStandableSpawn(float x, float y, float z)
-    {
-        // A saved position on a sea or lake column is not standable: the start search then finds a dry column.
-        if (!SpawnPointResolver.IsDryStandableColumn(_stratigraphy, (int)MathF.Floor(x), (int)MathF.Floor(z), out int surfaceY)) return false;
-        return MathF.Abs(y - (surfaceY + 1.0f)) <= 24.0f && y > 8.0f;
-    }
+    /// <summary>Stand rule of a spawn point (SpawnPointResolver.IsStandableSavedPosition): a dry column, within 24 m of the standing height, above 8 m.</summary>
+    private bool IsStandableSpawn(float x, float y, float z) =>
+        SpawnPointResolver.IsStandableSavedPosition(_stratigraphy, new System.Numerics.Vector3(x, y, z));
 
-    /// <summary>Finds the player spawn point from the saved session or from a safe surface position. A capture run uses the seed only.</summary>
-    private void InitializePlayerSpawnPoint(out Vector3 spawnPos)
+    /// <summary>
+    /// Finds the Hero spawn point (the saved session, or the start position of the seed) and the world start (the start
+    /// position of the seed: the shelter and the first chunks go there, so a saved session does not move them).
+    /// A capture run uses the seed only.
+    /// </summary>
+    private void InitializePlayerSpawnPoint(out Vector3 spawnPos, out Vector3 worldStart)
     {
-        if (TryGetVisualParitySpawnOverride(out spawnPos)) return;
-        if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out var savedSession))
+        if (TryGetVisualParitySpawnOverride(out spawnPos))
         {
-            // Guard against stale sessions that saved while falling in unstreamed air
-            if (IsStandableSpawn(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ))
-            {
-                spawnPos = new Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
-                _activeHotbarSlot = savedSession.ActiveHotbarSlot;
-                _tactileHotbarHud.SelectSlot(_activeHotbarSlot - 1); // the HUD exists already (SetupHud) and starts on slot 1
-            }
-            else
-            {
-                var resolved = SpawnPointResolver.FindSafeSurfaceSpawn(_stratigraphy, _config.Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
-                spawnPos = new Vector3(resolved.X, resolved.Y, resolved.Z);
-            }
+            worldStart = spawnPos;
+            return;
         }
-        else
+        System.Numerics.Vector3? saved = null;
+        PlayerSessionState savedSession = default;
+        if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out savedSession))
         {
-            var resolved = SpawnPointResolver.FindSafeSurfaceSpawn(_stratigraphy, _config.Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
-            spawnPos = new Vector3(resolved.X, resolved.Y, resolved.Z);
+            saved = new System.Numerics.Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
+        }
+        var start = SpawnPointResolver.ResolveStartPositions(_stratigraphy, _config.Seed, saved);
+        spawnPos = new Vector3(start.Hero.X, start.Hero.Y, start.Hero.Z);
+        worldStart = new Vector3(start.World.X, start.World.Y, start.World.Z);
+        if (start.UsesSavedPosition)
+        {
+            _activeHotbarSlot = savedSession.ActiveHotbarSlot;
+            _tactileHotbarHud.SelectSlot(_activeHotbarSlot - 1); // the HUD exists already (SetupHud) and starts on slot 1
         }
     }
 }

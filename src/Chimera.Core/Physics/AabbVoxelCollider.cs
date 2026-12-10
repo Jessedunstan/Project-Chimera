@@ -198,7 +198,15 @@ public static class AabbVoxelCollider
 
         // --- Y axis ---
         float dy = v.Y * Dt;
-        if (dy != 0f)
+        if (wasGrounded && dy < 0f && TrySettleOnFeetLayer(world, ref p, h))
+        {
+            // The slope walk above holds the feet inside the top natural voxel layer (the smooth surface is below the voxel
+            // top). When it does not apply, the sweep below skips the layer that the feet are already in: the body fell
+            // through it and was held in the solid ground (the red lizard of the TEST SEED, 2 m down in silt).
+            v.Y = 0f;
+            flags |= KinematicCollisionFlags.Grounded;
+        }
+        else if (dy != 0f)
         {
             Aabb box = Aabb.FromFeetCenter(p, h);
             if (Sweep(world, box.Min, box.Max, AxisY, dy, out float face))
@@ -424,6 +432,22 @@ public static class AabbVoxelCollider
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// If the feet are inside a solid voxel layer under the footprint, lifts them onto the top of that layer when the body
+    /// fits there. Returns true when the feet are inside a solid layer (lifted or not): the body must not fall in this tick.
+    /// </summary>
+    private static bool TrySettleOnFeetLayer(IVoxelVolume world, ref Vector3 p, Vector3 h)
+    {
+        int layer = FloorToInt(p.Y + Skin);
+        if (p.Y - layer <= Skin) return false; // the feet are on the top face of the layer below: a normal fall or contact
+        int xMin = FloorToInt(p.X - h.X + Skin), xMax = FloorToInt(p.X + h.X - Skin);
+        int zMin = FloorToInt(p.Z - h.Z + Skin), zMax = FloorToInt(p.Z + h.Z - Skin);
+        if (!LayerSolid(world, AxisY, layer, AxisX, xMin, xMax, zMin, zMax)) return false;
+        var lifted = new Vector3(p.X, layer + 1f, p.Z);
+        if (!Overlaps(world, Aabb.FromFeetCenter(lifted, h))) p = lifted;
+        return true;
     }
 
     private static bool LayerSolid(
