@@ -83,7 +83,7 @@ public partial class MainWorld
                 microTick++;
                 _currentSimMicroTick = (uint)microTick;
                 activeCaveIns.Clear();
-                long tickStart = _logFrameSections ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; // worker profiler (--log-frame-sections)
+                long tickStart = BeginWorkerTick(); // worker profiler (--log-frame-sections)
                 long wt = tickStart;
 
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)

@@ -273,6 +273,8 @@ public partial class MainWorld
     private readonly long[] _workerSectionTicksSum = new long[(int)WorkerSection.Count];
     private readonly long[] _workerSectionTicksWorst = new long[(int)WorkerSection.Count];
     private int _workerProfiledTicks;
+    private long _workerTickAllocatedStart; // the worker can change thread between ticks (await), not inside one tick
+    private long _workerAllocatedSum;
 
     /// <summary>Simulation worker: adds the time since <paramref name="start"/> to a worker section and returns the current timestamp.</summary>
     private long MarkWorkerSection(WorkerSection section, long start)
@@ -285,16 +287,25 @@ public partial class MainWorld
         return now;
     }
 
+    /// <summary>Simulation worker, start of a tick: returns the tick start timestamp, or 0 when the profiler is off.</summary>
+    private long BeginWorkerTick()
+    {
+        if (!_logFrameSections) return 0;
+        _workerTickAllocatedStart = GC.GetAllocatedBytesForCurrentThread();
+        return Stopwatch.GetTimestamp();
+    }
+
     /// <summary>Simulation worker, end of a tick: adds the whole tick and logs the window every <see cref="WorkerLogWindowTicks"/> ticks.</summary>
     private void EndWorkerTick(long tickStart)
     {
         if (!_logFrameSections) return;
         MarkWorkerSection(WorkerSection.WholeTick, tickStart);
+        _workerAllocatedSum += GC.GetAllocatedBytesForCurrentThread() - _workerTickAllocatedStart;
         if (++_workerProfiledTicks < WorkerLogWindowTicks) return;
 
         double msPerTick = 1000.0 / Stopwatch.Frequency;
         var text = new System.Text.StringBuilder();
-        text.Append($"[MainWorld] Worker sections in {_workerProfiledTicks} ticks, mean/worst ms:");
+        text.Append($"[MainWorld] Worker sections in {_workerProfiledTicks} ticks, allocated {_workerAllocatedSum / _workerProfiledTicks} B/tick, mean/worst ms:");
         for (int i = 0; i < (int)WorkerSection.Count; i++)
         {
             double mean = _workerSectionTicksSum[i] * msPerTick / _workerProfiledTicks;
@@ -306,5 +317,6 @@ public partial class MainWorld
         Array.Clear(_workerSectionTicksSum);
         Array.Clear(_workerSectionTicksWorst);
         _workerProfiledTicks = 0;
+        _workerAllocatedSum = 0;
     }
 }
