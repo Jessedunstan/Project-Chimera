@@ -28,7 +28,6 @@ public partial class MainWorld
     private const ulong ElvenProofChildWaitCapMs = 180_000UL;      // bound of the wait for a child next to an adult
     private const ulong ElvenProofStairUseWaitCapMs = 420_000UL;   // bound of the wait for an elf trip down and up the stair
     private const float ElvenProofYearsPerHour = 3000.0f;          // proof only: maturity of 50 years = 1 minute
-    private const float ElvenProofGroundForageBelow = 0.7f;        // proof only: hungry elves go down sooner
     private const float ElvenProofChildNearAdultM = 6.0f;          // a child and an adult in one picture
     private ulong _elvenProofWaitStartMs;
     private ElvenStairTripTracker? _elvenProofStairTracker;        // simulation worker only
@@ -331,14 +330,13 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Main thread, proof start: proof-only slider values (faster elf years, hungrier ground foraging). They go through
+    /// Main thread, proof start: proof-only slider values (faster elf years). They go through
     /// the same queue as a Command Chat slider change, so the worker makes a new population with them.
     /// </summary>
     private void ApplyElvenProofSliders()
     {
         _pendingElvenSliderChanges.Enqueue((SliderId.ElvenYearsPerHour, ElvenProofYearsPerHour));
-        _pendingElvenSliderChanges.Enqueue((SliderId.ElvenGroundForageBelowSatiety, ElvenProofGroundForageBelow));
-        GD.Print($"[MainWorld] Elven canopy proof sliders (proof only): ElvenYearsPerHour {ElvenProofYearsPerHour}, ElvenGroundForageBelowSatiety {ElvenProofGroundForageBelow}.");
+        GD.Print($"[MainWorld] Elven canopy proof sliders (proof only): ElvenYearsPerHour {ElvenProofYearsPerHour}.");
     }
 
     /// <summary>

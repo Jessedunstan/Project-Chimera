@@ -195,6 +195,56 @@ public sealed class ElvenStairTravelTests
         Assert.True(arrivedOnTalan, "The elf turned back and reached the heart talan.");
     }
 
+    [Fact]
+    public void SteadyState_GroundTripsComeAtABoundedRate_WhenTheCanopyFoodRunsLow()
+    {
+        Sim sim = CreateGrownSim();
+        const int windowMinutes = 10;
+        const int windows = 5;
+        int maxTripsPerWindow = 3 * sim.Engine.Population; // bound: fewer than three trips for each elf in ten minutes
+        for (int t = 0; t < windowMinutes * TicksPerMinute; t++)
+        {
+            sim.Step(); // first window: the start (founders begin hungry)
+        }
+
+        var trips = new int[windows];
+        float lowestNeed = 1.0f;
+        Vector3 lowest = Vector3.One;
+        long allocated = 0;
+        for (int w = 0; w < windows; w++)
+        {
+            int before = sim.Engine.GroundTrips;
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int t = 0; t < windowMinutes * TicksPerMinute; t++)
+            {
+                sim.Step();
+                if (t % 60 == 0)
+                {
+                    for (int e = 0; e < sim.Engine.Population; e++)
+                    {
+                        Vector3 needs = sim.Engine.GetElfNeeds(e);
+                        lowestNeed = MathF.Min(lowestNeed, MathF.Min(needs.X, MathF.Min(needs.Y, needs.Z)));
+                        lowest = Vector3.Min(lowest, needs);
+                    }
+                }
+            }
+            allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
+            trips[w] = sim.Engine.GroundTrips - before;
+        }
+
+        _output.WriteLine($"Ground trips in each {windowMinutes}-minute window after the start: {string.Join(", ", trips)}; lowest need {lowestNeed:F2} (rest, food, song {lowest}); " +
+                          $"heart canopy food {sim.Engine.GetCanopyFood01(sim.Settlement.HeartTreeIndex):F2}, floor food {sim.Engine.GroundFood01:F2}; deaths {sim.Engine.Deaths}.");
+        foreach (int n in trips)
+        {
+            Assert.InRange(n, 1, maxTripsPerWindow);
+        }
+        // Food: no elf runs empty and none dies of neglect. (Song can run empty in runs this long with no stair trips
+        // at all, so this test checks the need that the trips serve.)
+        Assert.True(lowest.Y > 0.0f, "Every elf still finds food.");
+        Assert.Equal(0, sim.Engine.DeathsOfNeglect);
+        Assert.Equal(0, allocated);
+    }
+
     private static Vector3 WalkPoint(ElvenCanopySettlement settlement, int cell)
     {
         if (cell >= settlement.StairStepCount)
