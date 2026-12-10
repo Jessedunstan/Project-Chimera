@@ -137,7 +137,7 @@ public sealed class CavernDenTripTests
             for (int z = -2; z <= 3; z++)
             {
                 world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
-                world.SetVoxel(x, 1, z, new Voxel(x < 8 ? MaterialId.LiquidWater : MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, x < 8 ? Voxel.CreateFluid(MaterialId.LiquidWater) : new Voxel(MaterialId.RockGranite));
                 if (x >= 8) world.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
             }
         }
@@ -223,7 +223,7 @@ public sealed class CavernDenTripTests
             for (int z = -2; z <= 3; z++)
             {
                 world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
-                world.SetVoxel(x, 1, z, new Voxel(x < 8 ? MaterialId.LiquidWater : MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, x < 8 ? Voxel.CreateFluid(MaterialId.LiquidWater) : new Voxel(MaterialId.RockGranite));
                 if (x >= 8) world.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
             }
         }
@@ -278,6 +278,34 @@ public sealed class CavernDenTripTests
         {
             Assert.False(under.IsSolid && MathF.Abs(body.Position.Y - (oy + 1)) < 0.01f, $"Expected the corner target to fail as in proof run 12; the lizard is at {body.Position}.");
         }
+    }
+
+    [Fact]
+    public void WalkHome_Timeout_InWater_EndsTheTrip_ButKeepsTheOldHome()
+    {
+        // The creature waits in a pool of water (y = 1) when the walk home times out: water is not a home.
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 16; x++)
+            for (int z = -4; z <= 4; z++)
+            {
+                world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+            }
+        var settings = new CavernDenSettings(Settings.MoveSpeedMs, Settings.ArrivalRadiusM, Settings.MinimumUrgency, Settings.RepathTicks, homeReturnTimeoutTicks: 60);
+        var home = new Vector3(40.5f, 1.0f, 0.5f); // outside the world: no path
+        var inWater = new Vector3(0.5f, 1.6f, 0.5f);
+        var trip = new CavernDenTrip(home, inWater);
+        trip.Step(1, CycleAtPhase(RainHazardPhase.WaterAccumulation), inWater, in settings, world);
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+
+        var clear = new EnvironmentalHazardCycle(CycleSeconds);
+        for (ulong t = 2; t < 200 && trip.Phase != DenTripPhase.Roaming; t++)
+        {
+            trip.Step(t, clear, inWater, in settings, world); // the creature does not move (it is held in the water)
+        }
+
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+        Assert.Equal(home, trip.HomePosition);
     }
 
     [Fact]

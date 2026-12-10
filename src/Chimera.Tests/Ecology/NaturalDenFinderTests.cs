@@ -116,11 +116,11 @@ public sealed class NaturalDenFinderTests
         AddAlcove(world, 8);
         Assert.True(NaturalDenFinder.IsDenCell(world, 8, 0, 0, in Settings));
 
-        world.SetVoxel(8, 1, 0, new Voxel(MaterialId.LiquidWater)); // flooded body cell
+        world.SetVoxel(8, 1, 0, Voxel.CreateFluid(MaterialId.LiquidWater)); // flooded body cell
         Assert.False(NaturalDenFinder.IsDenCell(world, 8, 0, 0, in Settings));
 
         world.SetVoxel(8, 1, 0, Voxel.Air);
-        world.SetVoxel(8, 2, 0, new Voxel(MaterialId.LiquidWater)); // flooded head cell
+        world.SetVoxel(8, 2, 0, Voxel.CreateFluid(MaterialId.LiquidWater)); // flooded head cell
         Assert.False(NaturalDenFinder.IsDenCell(world, 8, 0, 0, in Settings));
     }
 
