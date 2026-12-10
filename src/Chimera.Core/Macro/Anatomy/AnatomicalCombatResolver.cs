@@ -46,13 +46,16 @@ public readonly struct AnatomicalCombatSettings
     public float HumanoidBodyMassKg { get; }
     /// <summary>Fraction of the effective mass behind a joint that takes part in an impact on the part beyond the joint.</summary>
     public float JointMassCoupling { get; }
+    /// <summary>Woven cloth rolls (bandages) in the backpack of a new Hero.</summary>
+    public int HeroStartBandages { get; }
 
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
         float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
         float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
-        float humanoidBodyMassKg, float jointMassCoupling)
+        float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages)
     {
+        HeroStartBandages = heroStartBandages;
         HumanoidBodyMassKg = humanoidBodyMassKg;
         JointMassCoupling = jointMassCoupling;
         CardiacOutputMlPerSecond = cardiacOutputMlPerSecond;
@@ -89,7 +92,8 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatBloodRecoveryTime),
             bank.GetSliderValue(SliderId.CombatCardiacOutput),
             bank.GetSliderValue(SliderId.CombatHumanoidBodyMass),
-            bank.GetSliderValue(SliderId.CombatJointMassCoupling));
+            bank.GetSliderValue(SliderId.CombatJointMassCoupling),
+            (int)bank.GetSliderValue(SliderId.CombatHeroStartBandages));
     }
 }
 

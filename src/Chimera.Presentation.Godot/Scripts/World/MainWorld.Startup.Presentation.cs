@@ -52,7 +52,8 @@ public partial class MainWorld
         {
             Name = "VoxelWorldPresentation",
             SnapshotBuffer = _snapshotBuffer,
-            AugmentedPawnEntityId = _creatureAgents[4].EntityId // the colonist; the builder crew has no graft showcase
+            AugmentedPawnEntityId = _creatureAgents[4].EntityId, // the colonist; the builder crew has no graft showcase
+            GroundHeightAt = GroundHeightBelow // severed body parts fall to the real ground voxels
         };
         AddChild(_voxelPresentation);
         // Snow thresholds of the Core surface climate: the same values go to the near and the far terrain material.

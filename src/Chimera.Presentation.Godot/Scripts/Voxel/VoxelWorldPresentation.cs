@@ -719,7 +719,10 @@ public partial class VoxelWorldPresentation : Node3D
     /// Removes a limb from a humanoid rig and makes the limb a free body. Main thread only.
     /// Returns false if the rig has no such limb or the limb is already gone.
     /// </summary>
-    public bool SeverLimbOnRig(HumanoidVoxelRigNode rig, ulong victimEntityId, byte rigPartId, Vector3 linearVelocity, Vector3 angularVelocity, System.Func<Vector3, float>? groundHeightAt = null)
+    /// <summary>Top of the ground (world Y) below a point, from the real voxels. Severed body parts fall to it.</summary>
+    public System.Func<Vector3, float>? GroundHeightAt { get; set; }
+
+    public bool SeverLimbOnRig(HumanoidVoxelRigNode rig, ulong victimEntityId, byte rigPartId, Vector3 linearVelocity, Vector3 angularVelocity)
     {
         if (!rig.TrySeverLimb(rigPartId, out var detachedPos, out var detachedExtents, out var limbColor))
         {
@@ -729,7 +732,7 @@ public partial class VoxelWorldPresentation : Node3D
         {
             var flyingLimb = new SeveredVoxelLimbNode();
             flyingLimb.Initialize(victimEntityId, rigPartId, detachedPos, linearVelocity, angularVelocity, detachedExtents, limbColor, _severedCapShader);
-            flyingLimb.GroundHeightAt = groundHeightAt;
+            flyingLimb.GroundHeightAt = GroundHeightAt;
             AddChild(flyingLimb);
         }
         return true;

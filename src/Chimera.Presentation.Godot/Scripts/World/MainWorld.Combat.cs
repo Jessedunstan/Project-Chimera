@@ -91,7 +91,7 @@ public partial class MainWorld
         {
             if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig))
             {
-                if (_voxelPresentation.SeverLimbOnRig(rig, HeroCombatEntityId, loss.RigPartId, loss.LinearVelocity, loss.AngularVelocity, GroundHeightBelow))
+                if (_voxelPresentation.SeverLimbOnRig(rig, HeroCombatEntityId, loss.RigPartId, loss.LinearVelocity, loss.AngularVelocity))
                 {
                     _heroRigLimbsLost++;
                 }
