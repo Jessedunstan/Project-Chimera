@@ -95,6 +95,9 @@ public static class HumanCastleSiteLocator
     /// <summary>Radial span of the scan beyond the minimum distance (scan bound, buffer capacity of the search).</summary>
     public const int SearchSpanMeters = 512;
 
+    /// <summary>World bounds rule (Law IV): a settlement stays within 500 m of the start area.</summary>
+    public const float MaxDistanceFromStart = 500.0f;
+
     /// <summary>Search radius for open water around a candidate (scan bound).</summary>
     public const int WaterSearchRadius = 128;
 
@@ -123,7 +126,11 @@ public static class HumanCastleSiteLocator
         int reach = half + settings.WallThickness + settings.TowerSize; // half width of the full castle footprint
         int step = Math.Max(4, half);
         float minDist = MathF.Max(settings.SiteMinDistance, reach * 2.0f);
-        float maxDist = minDist + SearchSpanMeters;
+        float maxDist = MathF.Min(minDist + SearchSpanMeters, MaxDistanceFromStart - reach);
+        if (maxDist < minDist)
+        {
+            return false; // the minimum distance slider puts every site outside the world bounds
+        }
         int rings = (int)(maxDist / step) + 1;
         int sea = stratigraphy.SeaLevelY;
 

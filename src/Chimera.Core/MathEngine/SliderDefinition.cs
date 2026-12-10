@@ -489,7 +489,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ElvenGroundFoodRatio, SliderCategory.Ecology, "ElvenGroundFoodRatio", "ratio to one tree store", 0.0f, 20.0f, 4.0f));
         Register(new SliderDefinition(SliderId.ElvenGroundFoodRegrowHours, SliderCategory.Ecology, "ElvenGroundFoodRegrowHours", "h (empty to full)", 0.02f, 48.0f, 0.25f));
         // Human Castles (930 - 949)
-        Register(new SliderDefinition(SliderId.HumanCastleEnabled, SliderCategory.Material, "HumanCastleEnabled", "flag", 0f, 1f, 1f));
+        Register(new SliderDefinition(SliderId.HumanCastleEnabled, SliderCategory.Material, "HumanCastleEnabled", "flag", 0f, 1f, 0f));
         Register(new SliderDefinition(SliderId.HumanCastlePopulation, SliderCategory.Social, "HumanCastlePopulation", "people", 2f, 64f, 12f));
         Register(new SliderDefinition(SliderId.HumanCastleWardAreaPerPerson, SliderCategory.Material, "HumanCastleWardAreaPerPerson", "m2 per person", 10f, 200f, 40f));
         Register(new SliderDefinition(SliderId.HumanCastleKeepAreaPerPerson, SliderCategory.Material, "HumanCastleKeepAreaPerPerson", "m2 per person", 2f, 40f, 6f));

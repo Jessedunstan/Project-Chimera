@@ -22,6 +22,7 @@ public partial class MainWorld
     private volatile string _castleStatus = "Human castle: the site survey is in progress.";
     private volatile string _castleDetail = string.Empty;
     private bool _castleRemeshPending;                          // simulation worker only
+    private bool _castleSurveyStarted;                          // main thread only
 
     /// <summary>Main thread, at world start: starts the site survey and the plan on a background task.</summary>
     private void SetupHumanCastle()
@@ -29,9 +30,12 @@ public partial class MainWorld
         var settings = HumanCastleSettings.FromBank(_castleParameterBank);
         if (!settings.Enabled)
         {
-            _castleStatus = "Human castle: off (slider HumanCastleEnabled = 0).";
+            _castleStatus = "Human castle: off (slider HumanCastleEnabled = 0). Type /castle on to survey a site.";
             return;
         }
+        if (_castleSurveyStarted) return;
+        _castleSurveyStarted = true;
+        _castleStatus = "Human castle: the site survey is in progress.";
 
         var stratigraphy = _stratigraphy;
         int fromX = (int)MathF.Round(_shelterCenterPos.X);
@@ -45,6 +49,23 @@ public partial class MainWorld
         }
 
         Task.Run(() =>
+        {
+            try
+            {
+                PlanHumanCastle(stratigraphy, settings, fromX, fromZ, avoidX, avoidZ);
+            }
+            catch (Exception ex)
+            {
+                // No code awaits this task, so the task reports its own failure.
+                _castleStatus = $"Human castle: the plan failed ({ex.GetType().Name}: {ex.Message}). No castle in this world.";
+                GD.PrintErr($"[Chimera.Castle] The castle plan failed: {ex}");
+            }
+        });
+    }
+
+    /// <summary>Background task: locates the site, makes the plan and the engine, and publishes them.</summary>
+    private void PlanHumanCastle(Chimera.Core.Macro.Geology.GeologicalStratigraphyGenerator stratigraphy, HumanCastleSettings settings, int fromX, int fromZ, int[] avoidX, int[] avoidZ)
+    {
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             HumanCastlePlan? plan = HumanCastlePlan.CreateNear(stratigraphy, settings, fromX, fromZ, avoidX, avoidZ);
@@ -62,7 +83,11 @@ public partial class MainWorld
             GD.Print($"[Chimera.Castle] Site and plan in {watch.ElapsedMilliseconds} ms (background task): centre ({plan.Site.CenterX}, {plan.Site.SurfaceY}, {plan.Site.CenterZ}), " +
                      $"{plan.JobCount} jobs, {plan.OpCount} voxels ({plan.StoneVoxelCount} {plan.Stone}), {plan.TerrainVoxelsReplaced} terrain voxels in foundations, " +
                      $"gate side {plan.GateSide}, wall top Y {plan.WallTopY}, keep {plan.KeepFloorCount} floors, {settings.Population} builders.");
-        });
+            if (plan.IsTruncated)
+            {
+                GD.PrintErr($"[Chimera.Castle] The plan is larger than {HumanCastlePlan.MaxVoxelOps} voxels and is cut short. Lower HumanCastlePopulation.");
+            }
+        }
     }
 
     /// <summary>Simulation worker, each tick.</summary>
@@ -100,6 +125,14 @@ public partial class MainWorld
     {
         if (verb != "/castle") return false;
 
+        if (parts.Length > 1 && parts[1].Equals("on", StringComparison.OrdinalIgnoreCase))
+        {
+            _castleParameterBank.SetSliderValue(SliderId.HumanCastleEnabled, 1.0f);
+            SetupHumanCastle();
+            _commandChat?.AddLogMessage($"[color=#ffb74d]🏰 {_castleStatus}[/color]");
+            return true;
+        }
+
         var plan = _castlePlan;
         if (plan == null)
         {
@@ -130,7 +163,7 @@ public partial class MainWorld
         _commandChat?.AddLogMessage($"[color=#ffb74d]🏰 {_castleStatus}[/color]");
         _commandChat?.AddLogMessage($"Castle centre ({plan.Site.CenterX}, {plan.Site.SurfaceY}, {plan.Site.CenterZ}): {to.Length():F0} m {arrow} from the Hero. The people are simulated but not drawn yet.");
         if (_castleDetail.Length > 0) _commandChat?.AddLogMessage(_castleDetail);
-        _commandChat?.AddLogMessage("Commands: /castle | /castle go");
+        _commandChat?.AddLogMessage("Commands: /castle | /castle go | /castle on");
         return true;
     }
 }

@@ -327,6 +327,16 @@ public sealed class HumanCastlePlan
     private int GateU0 => -(_s.GateWidth / 2);
     private int GateU1 => GateU0 + _s.GateWidth - 1;
 
+    /// <summary>
+    /// True for the road in front of the gate: the strip on the gate axis, outside the wall, as wide as the gate plus
+    /// a tower width on each side (the gatehouse and a margin). Quarries keep out of it.
+    /// </summary>
+    public bool IsInGateApproach(int x, int z)
+    {
+        GateFrame(x - Site.CenterX, z - Site.CenterZ, out int u, out int w);
+        return w > 0 && u >= GateU0 - _s.TowerSize && u <= GateU1 + _s.TowerSize;
+    }
+
     /// <summary>Wall columns of the gate passage.</summary>
     public bool IsGateColumn(int dx, int dz)
     {
