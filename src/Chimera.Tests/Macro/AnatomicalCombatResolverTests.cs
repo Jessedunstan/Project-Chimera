@@ -246,6 +246,103 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void StepRespawn_ALivingVictim_NeverRespawns()
+    {
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+        health.InflictDamage(PawnBodyPartIndex.LeftArm, 5.0f);
+        float armHealth = health.GetPartEfficiency(PawnBodyPartIndex.LeftArm);
+        int ticksDead = 7; // a value from an earlier death must not stay
+
+        Assert.False(AnatomicalCombatResolver.StepRespawn(in Settings, anatomy, ref health, ref ticksDead));
+        Assert.Equal(0, ticksDead);
+        Assert.Equal(armHealth, health.GetPartEfficiency(PawnBodyPartIndex.LeftArm)); // no free healing
+    }
+
+    [Fact]
+    public void StepRespawn_ADeadVictim_RespawnsHealed_ExactlyAfterTheSliderDelay()
+    {
+        // Kill the victim with real strikes: wounds, a bleed rate and damaged tissue layers stay behind.
+        var striker = new StrikerGeometry(massKg: 40.0f, velocityMs: 12.0f, contactAreaMm2: 30.0f, sharpnessRatio: 0.9f);
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+        for (ulong seed = 0; seed < 500 && !health.IsDead; seed++)
+        {
+            AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
+            health.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _);
+        }
+        Assert.True(health.IsDead, "The strikes must kill the victim.");
+
+        int delayTicks = (int)MathF.Ceiling(Settings.RespawnDelaySeconds * 60.0f);
+        Assert.True(delayTicks > 1, "The default respawn delay must be longer than one tick.");
+        int ticksDead = 0;
+        for (int t = 1; t < delayTicks; t++)
+        {
+            Assert.False(AnatomicalCombatResolver.StepRespawn(in Settings, anatomy, ref health, ref ticksDead), $"Respawn too early at tick {t}.");
+            Assert.True(health.IsDead);
+        }
+        Assert.True(AnatomicalCombatResolver.StepRespawn(in Settings, anatomy, ref health, ref ticksDead));
+
+        Assert.False(health.IsDead);
+        Assert.Equal(0, ticksDead);
+        Assert.Equal(1.0f, health.GetOverallHealthFraction());
+        Assert.Equal(0.0f, health.BloodLoss);
+        Assert.Equal(0.0f, anatomy.ActiveBleedMlPerTick);
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            Assert.Equal(1.0f, health.GetPartEfficiency((PawnBodyPartIndex)i));
+        }
+
+        // The tissue layers are whole again: the same strike gives the same wound as on a fresh body.
+        var freshAnatomy = new HumanoidCombatAnatomy();
+        var freshHealth = PawnHealthSet.CreateFresh();
+        var weak = new StrikerGeometry(massKg: 3.0f, velocityMs: 9.0f, contactAreaMm2: 40.0f, sharpnessRatio: 0.8f);
+        AnatomicalStrikeReport onFresh = AnatomicalCombatResolver.ResolveStrike(in weak, 11, in Settings, freshAnatomy, ref freshHealth);
+        AnatomicalStrikeReport onRespawned = AnatomicalCombatResolver.ResolveStrike(in weak, 11, in Settings, anatomy, ref health);
+        Assert.Equal(onFresh.Part, onRespawned.Part);
+        Assert.Equal(onFresh.DeepestLayer, onRespawned.DeepestLayer);
+        Assert.Equal(onFresh.BleedRateAddedMlPerTick, onRespawned.BleedRateAddedMlPerTick);
+    }
+
+    [Fact]
+    public void StepRespawn_DoesNotAllocate()
+    {
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+        int ticksDead = 0;
+        health.IsDead = true;
+        while (!AnatomicalCombatResolver.StepRespawn(in Settings, anatomy, ref health, ref ticksDead)) { } // warm-up: one full respawn
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int cycle = 0; cycle < 3; cycle++)
+        {
+            health.IsDead = true;
+            while (!AnatomicalCombatResolver.StepRespawn(in Settings, anatomy, ref health, ref ticksDead)) { }
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Architecture_HeroRespawn_IsWiredInTheGame()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+        string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+
+        string combat = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Combat.cs"));
+        Assert.Contains("AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead)", combat);
+        Assert.Contains("rig.RestoreSeveredLimbs();", combat);                 // the Hero rig gets its limbs back
+        Assert.Contains("TeleportHero(_shelterCenterPos +", combat);          // Law V: the shelter position comes from the seed
+
+        string world = string.Concat(System.Linq.Enumerable.Select(
+            System.IO.Directory.GetFiles(worldDir, "MainWorld*.cs"), System.IO.File.ReadAllText));
+        Assert.Contains("StepHeroRespawn();", world);                          // simulation worker
+        Assert.Contains("ApplyPendingHeroRespawn();", world);                  // main thread
+    }
+
+    [Fact]
     public void Architecture_BeastContactAttack_GoesThroughTheAnatomicalResolver_InTheGame()
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;

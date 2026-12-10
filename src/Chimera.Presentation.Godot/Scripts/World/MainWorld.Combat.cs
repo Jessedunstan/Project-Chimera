@@ -3,6 +3,7 @@ using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Presentation.Godot.Camera;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -91,6 +92,44 @@ public partial class MainWorld
                 }
             }
         }
+    }
+
+    private int _heroTicksDead;                // simulation worker
+    private volatile bool _heroRespawnPending; // simulation worker -> main thread
+
+    /// <summary>
+    /// Simulation worker, each tick: a dead Hero waits for the respawn delay (slider CombatHeroRespawnDelay).
+    /// Then the Hero has full health and no wounds, and the main thread moves the Hero to the shelter.
+    /// </summary>
+    private void StepHeroRespawn()
+    {
+        if (_heroHealth.IsDead && _heroTicksDead == 0)
+        {
+            string notice = $"☠ You are dead. You respawn at the shelter in {_combatSettings.RespawnDelaySeconds:F0} s.";
+            TriggerAlertBanner(notice, _combatSettings.RespawnDelaySeconds, new Color(0.95f, 0.25f, 0.2f));
+            _commandChat?.AddLogMessage($"[color=#ff5252]{notice}[/color]");
+        }
+        if (AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead))
+        {
+            _activeHeroSyndromeCount = 0;
+            _heroRespawnPending = true;
+        }
+    }
+
+    /// <summary>Main thread: puts the limbs back on the Hero rig and moves the Hero to the shelter. The Hero keeps all items.</summary>
+    private void ApplyPendingHeroRespawn()
+    {
+        if (!_heroRespawnPending) return;
+        _heroRespawnPending = false;
+
+        _pendingHeroLimbLoss.Clear();
+        if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.RestoreSeveredLimbs();
+        _heroRigLimbsLost = 0;
+        TeleportHero(_shelterCenterPos + new Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f));
+
+        const string notice = "You are back at the shelter. Your wounds are healed.";
+        TriggerAlertBanner(notice, WoundBannerSeconds, new Color(0.55f, 0.9f, 0.55f));
+        _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
     }
 
     /// <summary>Simulation worker, each tick: the open wounds of the Hero bleed and clot.</summary>

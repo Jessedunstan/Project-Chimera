@@ -38,7 +38,7 @@ public class TenThousandTickChaosFuzzTests
     private static readonly SliderId[] ChaosSliders =
     {
         SliderId.CombatNaturalWeaponMassFraction, SliderId.CombatNaturalStrikeSpeed, SliderId.CombatClottingTime,
-        SliderId.CombatBloodVolumePerBodyMass, SliderId.CombatHumanoidBodyMass,
+        SliderId.CombatBloodVolumePerBodyMass, SliderId.CombatHumanoidBodyMass, SliderId.CombatHeroRespawnDelay,
         SliderId.ClimateAltitudeExaggeration, SliderId.ClimateSnowHoldSlope, SliderId.ClimateSnowShedSlope,
     };
 

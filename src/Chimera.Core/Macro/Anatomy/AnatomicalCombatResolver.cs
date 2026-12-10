@@ -28,9 +28,12 @@ public readonly struct AnatomicalCombatSettings
     public float ClottingSeconds { get; }
     /// <summary>Blood volume of a humanoid victim, ml (body mass x blood volume for each kilogram).</summary>
     public float HumanoidBloodVolumeMl { get; }
+    /// <summary>Time between the death of the Hero and the respawn, s.</summary>
+    public float RespawnDelaySeconds { get; }
 
-    public AnatomicalCombatSettings(float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl)
+    public AnatomicalCombatSettings(float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds)
     {
+        RespawnDelaySeconds = respawnDelaySeconds;
         NaturalWeaponMassFraction = naturalWeaponMassFraction;
         NaturalStrikeSpeedMs = naturalStrikeSpeedMs;
         ClottingSeconds = clottingSeconds;
@@ -44,7 +47,8 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatNaturalWeaponMassFraction),
             bank.GetSliderValue(SliderId.CombatNaturalStrikeSpeed),
             bank.GetSliderValue(SliderId.CombatClottingTime),
-            bank.GetSliderValue(SliderId.CombatHumanoidBodyMass) * bank.GetSliderValue(SliderId.CombatBloodVolumePerBodyMass));
+            bank.GetSliderValue(SliderId.CombatHumanoidBodyMass) * bank.GetSliderValue(SliderId.CombatBloodVolumePerBodyMass),
+            bank.GetSliderValue(SliderId.CombatHeroRespawnDelay));
     }
 }
 
@@ -55,8 +59,12 @@ public sealed class HumanoidCombatAnatomy
 {
     private readonly DfBodyPartAnatomy[] _parts = new DfBodyPartAnatomy[PawnBodyPartRegistry.TotalParts];
 
-    public HumanoidCombatAnatomy()
+    public HumanoidCombatAnatomy() => Reset();
+
+    /// <summary>Gives each body part its full tissue layers and closes all wounds.</summary>
+    public void Reset()
     {
+        ActiveBleedMlPerTick = 0.0f;
         for (int i = 0; i < _parts.Length; i++)
         {
             var index = (PawnBodyPartIndex)i;
@@ -230,5 +238,27 @@ public static class AnatomicalCombatResolver
 
         rate *= MathF.Exp(-1.0f / MathF.Max(settings.ClottingSeconds * TicksPerSecond, 1.0f));
         anatomy.ActiveBleedMlPerTick = rate < ClosedWoundMlPerTick ? 0.0f : rate;
+    }
+
+    /// <summary>
+    /// Counts the ticks that the victim is dead. Returns true on the tick that the respawn is due: the victim
+    /// then has full health, full tissue layers and no open wound. Call it one time for each 60 Hz tick.
+    /// </summary>
+    public static bool StepRespawn(in AnatomicalCombatSettings settings, HumanoidCombatAnatomy anatomy, ref PawnHealthSet health, ref int ticksDead)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        if (!health.IsDead)
+        {
+            ticksDead = 0;
+            return false;
+        }
+
+        ticksDead++;
+        if (ticksDead < settings.RespawnDelaySeconds * TicksPerSecond) return false;
+
+        ticksDead = 0;
+        health = PawnHealthSet.CreateFresh();
+        anatomy.Reset();
+        return true;
     }
 }
