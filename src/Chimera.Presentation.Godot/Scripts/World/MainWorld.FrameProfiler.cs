@@ -241,4 +241,70 @@ public partial class MainWorld
         _windowGen0Start = GC.CollectionCount(0);
         _windowGen2Start = GC.CollectionCount(2);
     }
+
+    // --- Simulation worker sections (same --log-frame-sections arg); the worker writes and logs these, no other thread ---
+
+    private enum WorkerSection
+    {
+        Streaming,
+        Edits,
+        Ecology,
+        DesignationsAndBlueprints,
+        Companions,
+        Elves,
+        Castle,
+        Crab,
+        Colonists,
+        TroglodytesFaithFoodTrade,
+        FloraAndRequests,
+        TurfAndFogOfWar,
+        Hydrology,
+        SunkenSea,
+        WeatherAndNarrative,
+        Detonate,
+        Remesh,
+        EvolutionAndPublish,
+        WholeTick,
+        Count // buffer capacity of the counters
+    }
+
+    private const int WorkerLogWindowTicks = 600; // 10 s of 60 Hz worker ticks
+
+    private readonly long[] _workerSectionTicksSum = new long[(int)WorkerSection.Count];
+    private readonly long[] _workerSectionTicksWorst = new long[(int)WorkerSection.Count];
+    private int _workerProfiledTicks;
+
+    /// <summary>Simulation worker: adds the time since <paramref name="start"/> to a worker section and returns the current timestamp.</summary>
+    private long MarkWorkerSection(WorkerSection section, long start)
+    {
+        if (!_logFrameSections) return 0;
+        long now = Stopwatch.GetTimestamp();
+        long ticks = now - start;
+        _workerSectionTicksSum[(int)section] += ticks;
+        if (ticks > _workerSectionTicksWorst[(int)section]) _workerSectionTicksWorst[(int)section] = ticks;
+        return now;
+    }
+
+    /// <summary>Simulation worker, end of a tick: adds the whole tick and logs the window every <see cref="WorkerLogWindowTicks"/> ticks.</summary>
+    private void EndWorkerTick(long tickStart)
+    {
+        if (!_logFrameSections) return;
+        MarkWorkerSection(WorkerSection.WholeTick, tickStart);
+        if (++_workerProfiledTicks < WorkerLogWindowTicks) return;
+
+        double msPerTick = 1000.0 / Stopwatch.Frequency;
+        var text = new System.Text.StringBuilder();
+        text.Append($"[MainWorld] Worker sections in {_workerProfiledTicks} ticks, mean/worst ms:");
+        for (int i = 0; i < (int)WorkerSection.Count; i++)
+        {
+            double mean = _workerSectionTicksSum[i] * msPerTick / _workerProfiledTicks;
+            double worst = _workerSectionTicksWorst[i] * msPerTick;
+            if (mean < 0.02 && worst < 1.0) continue; // the log shows only sections that cost time
+            text.Append($" {(WorkerSection)i}={mean:F2}/{worst:F1}");
+        }
+        GD.Print(text.ToString());
+        Array.Clear(_workerSectionTicksSum);
+        Array.Clear(_workerSectionTicksWorst);
+        _workerProfiledTicks = 0;
+    }
 }
