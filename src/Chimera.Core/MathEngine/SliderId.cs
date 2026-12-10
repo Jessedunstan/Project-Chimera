@@ -317,4 +317,15 @@ public enum SliderId : ushort
     HistoryCapitalMinSpacing = 827,
     HistoryWarChance = 828,
     HistorySurvivorFraction = 829,
+
+    // --- Pre-Play History: voxel ruins of fallen realms (980 - 988) ---
+    RuinAreaPerPerson = 980,
+    RuinMinHalfSize = 981,
+    RuinMaxHalfSize = 982,
+    RuinOriginalWallHeight = 983,
+    RuinWallLossPerCentury = 984,
+    RuinMaxVoxels = 985,
+    RuinTimberLifetimeYears = 986,
+    RuinSiteMargin = 987,
+    RuinsPerWorldCap = 988,
 }

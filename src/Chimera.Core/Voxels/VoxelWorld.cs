@@ -608,6 +608,7 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
         }
+        Chimera.Core.Macro.History.HistoricalRuinRegistry.ApplyToChunk(this, coord); // historical ruins: re-applied on every generation
 
         // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
         MarkAllNeighborsDirty(coord);

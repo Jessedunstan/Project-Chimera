@@ -351,5 +351,15 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.HistoryCapitalMinSpacing, SliderCategory.Social, "HistoryCapitalMinSpacing", "m", 0f, 400f, 160f));
         Register(new SliderDefinition(SliderId.HistoryWarChance, SliderCategory.Social, "HistoryWarChance", "chance per year", 0f, 1f, 0.17f));
         Register(new SliderDefinition(SliderId.HistorySurvivorFraction, SliderCategory.Social, "HistorySurvivorFraction", "fraction", 0.01f, 1.0f, 0.3f));
+        // --- Pre-Play History: voxel ruins of fallen realms (980 - 988) ---
+        Register(new SliderDefinition(SliderId.RuinAreaPerPerson, SliderCategory.Social, "RuinAreaPerPerson", "m2 per person", 0.0f, 1.0f, 0.02f));
+        Register(new SliderDefinition(SliderId.RuinMinHalfSize, SliderCategory.Social, "RuinMinHalfSize", "m", 1f, 16f, 3f));
+        Register(new SliderDefinition(SliderId.RuinMaxHalfSize, SliderCategory.Social, "RuinMaxHalfSize", "m", 2f, 32f, 10f));
+        Register(new SliderDefinition(SliderId.RuinOriginalWallHeight, SliderCategory.Social, "RuinOriginalWallHeight", "m", 1f, 12f, 5f));
+        Register(new SliderDefinition(SliderId.RuinWallLossPerCentury, SliderCategory.Social, "RuinWallLossPerCentury", "m per 100 years", 0.0f, 5.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.RuinMaxVoxels, SliderCategory.Social, "RuinMaxVoxels", "voxels", 64f, 16384f, 2048f));
+        Register(new SliderDefinition(SliderId.RuinTimberLifetimeYears, SliderCategory.Social, "RuinTimberLifetimeYears", "years", 10f, 2000f, 300f));
+        Register(new SliderDefinition(SliderId.RuinSiteMargin, SliderCategory.Social, "RuinSiteMargin", "m", 0f, 256f, 48f));
+        Register(new SliderDefinition(SliderId.RuinsPerWorldCap, SliderCategory.Social, "RuinsPerWorldCap", "ruins", 0f, 256f, 64f));
     }
 }
