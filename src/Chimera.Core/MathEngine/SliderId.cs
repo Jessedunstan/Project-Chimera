@@ -220,5 +220,7 @@ public enum SliderId : ushort
     ElvenStarvationDeathHours = 662,
     ElvenBirthIntervalYears = 663,
     ElvenBirthMinSatiety = 664,
-    ElvenSpeechRange = 665
+    ElvenSpeechRange = 665,
+    ElvenGroundForageBelowSatiety = 666,
+    ElvenGroundForageYield = 667
 }

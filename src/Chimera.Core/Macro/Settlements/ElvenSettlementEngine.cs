@@ -53,7 +53,8 @@ public readonly record struct ElfRenderState(
     float Mood01,
     bool IsSinging,
     bool IsClimbing,
-    float StatureM);
+    float StatureM,
+    int StairCell = -1);
 
 /// <summary>Blittable summary of the settlement for a HUD or chat line.</summary>
 public readonly record struct ElvenSettlementTelemetry(
@@ -146,6 +147,8 @@ public sealed class ElvenSettlementEngine
     private readonly long _neglectDeathTicks;
     private readonly double _birthIntervalTicks;
     private readonly float _birthMinSatiety01;
+    private readonly float _groundForageBelow01;
+    private readonly float _groundForageYield;
     private int _population;
     private int _housingCapacity;
     private double _birthProgress;
@@ -177,6 +180,10 @@ public sealed class ElvenSettlementEngine
 
     /// <summary>Resting places in the open chambers. A child is born only while the population is below it.</summary>
     public int HousingCapacity => _housingCapacity;
+
+    /// <summary>Arrivals of elves on the forest floor by the stair, and returns from it to the heart talan.</summary>
+    public int GroundTrips { get; private set; }
+    public int StairReturns { get; private set; }
 
     public int Births { get; private set; }
     public int Deaths { get; private set; }
@@ -220,6 +227,8 @@ public sealed class ElvenSettlementEngine
         _neglectDeathTicks = Math.Max(1L, (long)(bank.GetSliderValue(SliderId.ElvenStarvationDeathHours) * ticksPerHour));
         _birthIntervalTicks = Math.Max(1.0, bank.GetSliderValue(SliderId.ElvenBirthIntervalYears) / _yearsPerTick);
         _birthMinSatiety01 = bank.GetSliderValue(SliderId.ElvenBirthMinSatiety);
+        _groundForageBelow01 = bank.GetSliderValue(SliderId.ElvenGroundForageBelowSatiety);
+        _groundForageYield = bank.GetSliderValue(SliderId.ElvenGroundForageYield);
         float cycleTicks = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * SimulationConstants.MicroTicksPerSecond);
         _needRecoveryRatio = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedRecoveryRatio));
         _needDecayPerTick = 1.0f / cycleTicks;
@@ -522,7 +531,12 @@ public sealed class ElvenSettlementEngine
                 break;
 
             case ElvenActivity.Forage:
-                targetNode = PickForageNode(pick, in elf);
+                // A hungry elf on the heart tree goes down the stair: the forest floor holds the fruit and fungi of the
+                // whole grove. Elves on other trees forage in their own canopy (the walk over the bridges is too long).
+                int ground = _settlement.StairGroundNode;
+                bool groundOpen = ground >= 0 && _settlement.Nodes[ground].IsOpen
+                    && _settlement.Nodes[elf.Node].Tree == _settlement.Nodes[ground].Tree;
+                targetNode = groundOpen && elf.Satiety01 < _groundForageBelow01 ? ground : PickForageNode(pick, in elf);
                 break;
 
             case ElvenActivity.SongShape:
@@ -770,6 +784,17 @@ public sealed class ElvenSettlementEngine
         if (elf.EdgeDistance >= edge.Length)
         {
             elf.Node = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+            if (edge.Kind == ElvenNavEdgeKind.Stair)
+            {
+                if (elf.Node == _settlement.StairGroundNode)
+                {
+                    GroundTrips++;
+                }
+                else
+                {
+                    StairReturns++;
+                }
+            }
             elf.EdgeIndex = -1;
             elf.EdgeDistance = 0.0f;
             elf.IsClimbing = false;
@@ -809,9 +834,20 @@ public sealed class ElvenSettlementEngine
 
             case ElvenActivity.Forage:
             {
-                // The yield is the share of the tree's leaves that are still there.
+                // The yield is the share of the tree's leaves that are still there. On the forest floor it is the
+                // litter of the whole grove (mean foliage) times the ground yield slider.
                 int tree = _settlement.Nodes[elf.Node].Tree;
-                elf.Satiety01 = MathF.Min(1.0f, elf.Satiety01 + (recovery * _warden.GetFoliage01(tree)));
+                float yield = _warden.GetFoliage01(tree);
+                if (elf.Node == _settlement.StairGroundNode)
+                {
+                    float foliage = 0.0f;
+                    for (int t = 0; t < _settlement.TreeCount; t++)
+                    {
+                        foliage += _warden.GetFoliage01(t);
+                    }
+                    yield = _groundForageYield * foliage / _settlement.TreeCount;
+                }
+                elf.Satiety01 = MathF.Min(1.0f, elf.Satiety01 + (recovery * yield));
                 if (elf.Satiety01 >= 1.0f)
                 {
                     elf.NextDecisionTick = tick + 1;
@@ -907,6 +943,20 @@ public sealed class ElvenSettlementEngine
     // ---------------------------------------------------------------------------------------------------------
 
     private long LifespanTicks(in ElvenPhenotype phenotype) => (long)(phenotype.LifespanYears / _yearsPerTick);
+
+    /// <summary>Stair cell under the elf while it walks the stair, or -1.</summary>
+    private int StairCellOf(in ElfState elf)
+    {
+        if (elf.EdgeIndex < 0 || elf.EdgeIndex != _settlement.StairEdge)
+        {
+            return -1;
+        }
+
+        float fromGround = elf.Node == _settlement.StairGroundNode
+            ? elf.EdgeDistance
+            : _settlement.Edges[elf.EdgeIndex].Length - elf.EdgeDistance;
+        return _settlement.GetStairCellAt(fromGround);
+    }
 
     /// <summary>
     /// Ages every elf by one tick. An elf dies at the end of its lifespan, or when it had no food or no rest for
@@ -1152,7 +1202,8 @@ public sealed class ElvenSettlementEngine
                 Mood01: elf.Mood01,
                 IsSinging: elf.IsSinging,
                 IsClimbing: elf.IsClimbing,
-                StatureM: elf.Phenotype.StatureM);
+                StatureM: elf.Phenotype.StatureM,
+                StairCell: StairCellOf(in elf));
         }
 
         return n;
@@ -1191,6 +1242,9 @@ public sealed class ElvenSettlementEngine
 
     /// <summary>Age of one elf in elf years (the <c>ElvenYearsPerHour</c> slider sets the pace).</summary>
     public float GetElfAgeYears(int elfIndex) => (float)(_elves[elfIndex].AgeTicks * _yearsPerTick);
+
+    /// <summary>Stair cell under the elf while it walks the stair, or -1.</summary>
+    public int GetElfStairCell(int elfIndex) => StairCellOf(in _elves[elfIndex]);
 
     /// <summary>Growth job the elf sings, or -1.</summary>
     public int GetElfTargetJob(int elfIndex) => _elves[elfIndex].TargetJob;

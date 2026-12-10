@@ -29,14 +29,20 @@ public enum ElvenNavNodeKind : byte
 {
     Landing = 0,
     Talan = 1,
-    BridgeEnd = 2
+    BridgeEnd = 2,
+
+    /// <summary>The forest floor at the foot of the stair.</summary>
+    Ground = 3
 }
 
 public enum ElvenNavEdgeKind : byte
 {
     Walk = 0,
     Climb = 1,
-    Bridge = 2
+    Bridge = 2,
+
+    /// <summary>The stair cells, from the ground node (NodeA) up to a heart talan ring node (NodeB).</summary>
+    Stair = 3
 }
 
 /// <summary>One planned voxel write. Material 0 means "open this cell" (carve living wood or leaf to air).</summary>
@@ -165,6 +171,8 @@ public sealed class ElvenCanopySettlement
     private readonly int[] _stairX = new int[MaxStairSteps];
     private readonly int[] _stairY = new int[MaxStairSteps];
     private readonly int[] _stairZ = new int[MaxStairSteps];
+    private readonly float[] _stairCum = new float[MaxStairSteps + 1]; // path length from the ground to each cell, then to the talan node
+    private int _stairTopNode = -1; // heart talan ring node next to the top stair cell
     private int _stairCount;
 
     private int _treeCount;
@@ -236,6 +244,12 @@ public sealed class ElvenCanopySettlement
 
     /// <summary>Growth job of the stair, or -1.</summary>
     public int StairJob { get; private set; } = -1;
+
+    /// <summary>Nav node on the forest floor at the stair foot, or -1. It opens when the stair is grown.</summary>
+    public int StairGroundNode { get; private set; } = -1;
+
+    /// <summary>Nav edge of the stair (ground node to the heart talan ring node at the stair top), or -1.</summary>
+    public int StairEdge { get; private set; } = -1;
 
     /// <summary>Planned fill steps in the head room of the stair (0 in a good plan: the stair takes a free side).</summary>
     public int StairConflicts { get; private set; }
@@ -909,6 +923,56 @@ public sealed class ElvenCanopySettlement
 
         EndJob(jobIndex);
         StairJob = jobIndex;
+
+        // Nav: the forest floor node stands on the lowest stair cell. The stair edge follows the cells.
+        var foot = new Vector3(_stairX[0] + 0.5f, _stairY[0] + 1, _stairZ[0] + 0.5f);
+        int ground = AddNode(foot, tree, -1, ElvenNavNodeKind.Ground, jobIndex, 0);
+        // The top end is the heart talan ring node nearest to the top cell, so the last step stays on the talan floor.
+        int ring = _talanFirstNode[tree * GiantRedwoodLocator.CanopyTierCount];
+        var top = new Vector3(_stairX[_stairCount - 1] + 0.5f, _stairY[_stairCount - 1] + 1, _stairZ[_stairCount - 1] + 0.5f);
+        _stairTopNode = HeartTalanNode;
+        for (int k = 0; ring >= 0 && k < RingNodeCount; k++)
+        {
+            if (Vector3.DistanceSquared(_nodes[ring + k].Position, top) < Vector3.DistanceSquared(_nodes[_stairTopNode].Position, top))
+            {
+                _stairTopNode = ring + k;
+            }
+        }
+
+        if (ground >= 0 && _edgeCount < MaxEdges)
+        {
+            StairGroundNode = ground;
+            StairEdge = _edgeCount;
+            AddEdge(ground, _stairTopNode, ElvenNavEdgeKind.Stair, tree, 0.0f);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Vector3 StairWalkPoint(int i) =>
+        i < _stairCount
+            ? new Vector3(_stairX[i] + 0.5f, _stairY[i] + 1, _stairZ[i] + 0.5f)
+            : _nodes[_stairTopNode].Position;
+
+    /// <summary>Fills the path lengths along the stair cells and returns the full length to the heart talan node.</summary>
+    private float MeasureStairPath()
+    {
+        _stairCum[0] = 0.0f;
+        for (int i = 1; i <= _stairCount; i++)
+        {
+            _stairCum[i] = _stairCum[i - 1] + Vector3.Distance(StairWalkPoint(i - 1), StairWalkPoint(i));
+        }
+        return _stairCum[_stairCount];
+    }
+
+    /// <summary>Stair cell under a walker that covered <paramref name="distanceFromGround"/> metres of the stair edge.</summary>
+    public int GetStairCellAt(float distanceFromGround)
+    {
+        int i = 0;
+        while (i < _stairCount - 1 && _stairCum[i + 1] <= distanceFromGround)
+        {
+            i++;
+        }
+        return i;
     }
 
     /// <summary>
@@ -1234,7 +1298,11 @@ public sealed class ElvenCanopySettlement
         Vector3 a = _nodes[nodeA].Position;
         Vector3 b = _nodes[nodeB].Position;
         float length;
-        if (kind == ElvenNavEdgeKind.Climb)
+        if (kind == ElvenNavEdgeKind.Stair)
+        {
+            length = MeasureStairPath();
+        }
+        else if (kind == ElvenNavEdgeKind.Climb)
         {
             GetLanePoint(tree, a.Y, out Vector3 laneA);
             GetLanePoint(tree, b.Y, out Vector3 laneB);
@@ -1705,6 +1773,14 @@ public sealed class ElvenCanopySettlement
                 Vector3 p = Vector3.Lerp(a, b, t);
                 p.Y -= edge.SagDepth * 4.0f * t * (1.0f - t);
                 return p;
+            }
+
+            case ElvenNavEdgeKind.Stair:
+            {
+                int i = GetStairCellAt(s);
+                float segment = _stairCum[i + 1] - _stairCum[i];
+                float f = segment > 0.0f ? Math.Clamp((s - _stairCum[i]) / segment, 0.0f, 1.0f) : 0.0f;
+                return Vector3.Lerp(StairWalkPoint(i), StairWalkPoint(i + 1), f);
             }
 
             case ElvenNavEdgeKind.Climb:
