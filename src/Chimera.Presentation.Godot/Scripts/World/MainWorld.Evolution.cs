@@ -30,6 +30,7 @@ public partial class MainWorld
     private readonly ContinuousParameterBank _evolutionParameterBank = new();
     private volatile EvolvedLineages? _evolvedLineages;
     private LineagePopulationSpec[] _evolutionPopulations = Array.Empty<LineagePopulationSpec>(); // written once in _Ready
+    private int[] _evolutionHistoryLineage = Array.Empty<int>(); // chronicle lineage index per population, -1 = none; written once in _Ready
     private string[] _evolutionPopulationUse = Array.Empty<string>();                             // written once in _Ready
 
     /// <summary>Main thread, at start-up. Builds, evolves and applies the populations once; later calls do nothing.</summary>
@@ -60,6 +61,19 @@ public partial class MainWorld
         _evolutionPopulations = LineagePopulationPlanner.Plan(
             _config.Seed, _stratigraphy, _config.WaterSeaLevelY, in climate, in settings,
             _shelterCenterPos.X, _shelterCenterPos.Z, groveX, groveZ, lizardX, lizardZ);
+        // Each dwarf or elf realm of the chronicle is a population at its capital; its census drives the drift.
+        var withRealms = new System.Collections.Generic.List<LineagePopulationSpec>(_evolutionPopulations);
+        var lineageOf = new System.Collections.Generic.List<int>(new int[_evolutionPopulations.Length]);
+        for (int p = 0; p < lineageOf.Count; p++) lineageOf[p] = -1;
+        foreach (var civ in _chronicleGenerator.Civilizations)
+        {
+            if (civ.SpeciesId != 1 && civ.SpeciesId != 2) continue; // only the dwarf and elf realms have a genome
+            var env = LineagePopulationPlanner.SampleEnvironment(_config.Seed, civ.CapitalX, civ.CapitalY, civ.CapitalZ, _config.WaterSeaLevelY, in climate);
+            withRealms.Add(new LineagePopulationSpec(civ.Name.ToString(), civ.SpeciesId == 1 ? LineageSpecies.Dwarf : LineageSpecies.Elf, env, civ.CapitalX, civ.CapitalZ, (int)settings.EffectivePopulation));
+            lineageOf.Add(civ.CivilizationId - 1);
+        }
+        _evolutionPopulations = withRealms.ToArray();
+        _evolutionHistoryLineage = lineageOf.ToArray();
         _evolutionPopulationUse = new string[_evolutionPopulations.Length];
         for (int p = 0; p < _evolutionPopulations.Length; p++)
         {
@@ -85,7 +99,17 @@ public partial class MainWorld
     {
         var settings = LineageEvolutionSettings.FromBank(_evolutionParameterBank);
         var engine = new LineageEvolutionEngine(_config.Seed, _evolutionPopulations, in settings, _elvenParameterBank);
-        engine.EvolveYears(settings.SpanYears);
+        int centuries = _chronicleGenerator.CenturiesPerLineage;
+        ReadOnlySpan<Chimera.Core.Macro.History.CenturyPopulationSample> samples = _chronicleGenerator.CenturyPopulations;
+        int[] census = new int[_evolutionPopulations.Length * Math.Max(centuries, 1)];
+        for (int p = 0; p < _evolutionPopulations.Length && centuries > 0; p++)
+        {
+            int lineage = _evolutionHistoryLineage[p];
+            if (lineage < 0) continue; // no history: the planned size stays
+            for (int c = 0; c < centuries; c++) { var s = samples[(lineage * centuries) + c]; census[(p * centuries) + c] = LineagePopulationHistory.CenturyCensus(s.MinPopulation, s.EndPopulation); }
+        }
+        if (centuries > 0) LineagePopulationHistory.EvolveWithPopulationHistory(engine, census, centuries, _chronicleGenerator.SpanYears, LineagePopulationHistory.EffectiveToCensusRatio(_evolutionParameterBank));
+        else engine.EvolveYears(settings.SpanYears);
         int elfId = LineagePopulationPlanner.FindFirst(_evolutionPopulations, LineageSpecies.Elf);
         return new EvolvedLineages(engine, elfId, LineageEvolutionReport.BuildLines(engine, _evolutionPopulationUse));
     }
