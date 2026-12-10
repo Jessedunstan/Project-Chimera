@@ -232,6 +232,40 @@ public sealed partial class BlueprintBuilderCrew
     }
 
     /// <summary>
+    /// The dry ground cell for the colony stockpile nearest to the landmark column (<paramref name="x"/>, <paramref name="z"/>),
+    /// in squares of growing half size up to <paramref name="searchRadius"/>: the ground cell of the column
+    /// (<paramref name="surfaceElevation"/>) must be solid with 2 cells above it that are not solid and not fluid.
+    /// Returns the feet position. Returns false if all columns in range are under water: the caller keeps the landmark
+    /// and says so. Called once when the crew musters (the delegate is not in the tick loop).
+    /// </summary>
+    public static bool TryFindDryStockpileFeet(IVoxelVolume world, int x, int z, int searchRadius, Func<int, int, int> surfaceElevation, out Vector3 feetPosition)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(surfaceElevation);
+        for (int r = 0; r <= searchRadius; r++)
+        {
+            int bestDistanceSq = int.MaxValue;
+            feetPosition = default;
+            for (int dz = -r; dz <= r; dz++)
+            {
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue; // the square ring of half size r only
+                    int distanceSq = (dx * dx) + (dz * dz);
+                    if (distanceSq >= bestDistanceSq) continue;
+                    if (!TryResolveStandCell(world, x + dx, surfaceElevation(x + dx, z + dz), z + dz, verticalSearch: 0, out var feet)) continue;
+                    bestDistanceSq = distanceSq;
+                    feetPosition = feet;
+                }
+            }
+            if (bestDistanceSq != int.MaxValue) return true;
+        }
+
+        feetPosition = default;
+        return false;
+    }
+
+    /// <summary>
     /// One 60 Hz step for all builders. Writes the steps that changed a voxel into <paramref name="modified"/>
     /// (as many as fit) and returns their number. Complete sites are retired from <paramref name="ledger"/>.
     /// </summary>
@@ -821,13 +855,15 @@ public sealed partial class BlueprintBuilderCrew
 
     /// <summary>
     /// Finds a valid stand cell in the column (x, z), from <paramref name="nominalY"/> + search down to
-    /// <paramref name="nominalY"/> - search. Returns the feet position at the cell centre.
+    /// <paramref name="nominalY"/> - search. Returns the feet position at the cell centre. A cell under water is not a
+    /// stand cell: the pathfinder walks on the top of a fluid, so it never finds a path to the bottom of a pond.
     /// </summary>
     private static bool TryResolveStandCell(IVoxelVolume world, int x, int nominalY, int z, int verticalSearch, out Vector3 feetPosition)
     {
         for (int footY = nominalY + verticalSearch; footY >= nominalY - verticalSearch - 1; footY--)
         {
-            if (VoxelPathfinder.IsValidStandPosition(world, x, footY, z) && world.GetVoxel(x, footY, z).IsSolid)
+            if (VoxelPathfinder.IsValidStandPosition(world, x, footY, z) && world.GetVoxel(x, footY, z).IsSolid
+                && !world.GetVoxel(x, footY + 1, z).IsFluid && !world.GetVoxel(x, footY + 2, z).IsFluid)
             {
                 feetPosition = new Vector3(x + 0.5f, footY + 1.0f, z + 0.5f);
                 return true;
