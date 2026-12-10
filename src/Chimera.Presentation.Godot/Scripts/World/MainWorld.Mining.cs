@@ -358,14 +358,8 @@ public partial class MainWorld
                 cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
                 cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
                 cropItem.MassKg = 0.35f;
-                if (_heroBackpack != null && _heroBackpack.TryInsertItem(ref cropItem, out _))
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf (0.35kg, {cropItem.Quality})! Backpack: {_heroBackpack.ItemCount}/{_heroBackpack.Capacity} slots.";
-                }
-                else
-                {
-                    _lastMiningFeedback = $"[HARVEST] Harvested Cave Wheat sheaf (0.35kg)! Dropped on ground at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}).";
-                }
+                // The worker owns the backpack: it inserts the sheaf; ApplyHeroInventoryResults shows the feedback.
+                _heroInventoryCommands.EnqueueInsert(InventoryTagCaveWheat, in cropItem);
                 _commandChat?.AddLogMessage("[color=#ffd54f]🌾 Cave Wheat Harvested![/color] Gathered golden subterranean wheat & viable seeds (0.35kg).");
                 _placementAudioPlayer?.Play();
                 _heroStrikeCooldownTimer = 0.25f;

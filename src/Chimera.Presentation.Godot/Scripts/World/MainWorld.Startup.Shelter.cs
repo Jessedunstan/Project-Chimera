@@ -86,6 +86,7 @@ public partial class MainWorld
             var cloth = SimItemOwnershipEngine.CreateInstance(Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.BandageItem, quality: SimItemQuality.Standard);
             _heroBackpack.TryInsertItem(ref cloth, out _);
         }
+        InitializeHeroInventoryPublishing(); // before the worker starts: the backpack and crate are worker-owned after this
     }
 
     /// <summary>Makes the forge, brewing, trade, crossbow, sluice, flume and waterwheel stations near the shelter.</summary>

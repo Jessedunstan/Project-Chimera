@@ -66,6 +66,7 @@ public partial class MainWorld
         ApplyPendingHeroRespawn();
         ApplyHeroDeathPose();
         ApplyHeroFloraResults();
+        ApplyHeroInventoryResults();
         UpdateBuildingMode();
         UpdateCompanionLabels();
         t = MarkFrameSection(FrameSection.PlacementAndBuilding, t);

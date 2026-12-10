@@ -23,8 +23,13 @@ public partial class ContainerStorageMenu : Control
 
     public bool IsOpen => Visible;
 
+    // The live containers belong to the simulation worker: this menu only names them in transfer commands.
+    // It draws the published views and sends each transfer through the command queue.
     private SimItemContainer? _activeContainer;
     private SimItemContainer? _heroBackpack;
+    private SimItemContainer? _containerView;
+    private SimItemContainer? _backpackView;
+    private HeroInventoryCommandQueue? _commands;
 
     private Label _containerHeaderLabel = null!;
     private Label _heroHeaderLabel = null!;
@@ -195,10 +200,14 @@ public partial class ContainerStorageMenu : Control
     /// <summary>
     /// Opens the bi-directional container menu linking the target in-world container and hero inventory.
     /// </summary>
-    public void Open(SimItemContainer container, SimItemContainer heroBackpack)
+    public void Open(SimItemContainer container, SimItemContainer heroBackpack,
+        SimItemContainer containerView, SimItemContainer backpackView, HeroInventoryCommandQueue commands)
     {
         _activeContainer = container;
         _heroBackpack = heroBackpack;
+        _containerView = containerView;
+        _backpackView = backpackView;
+        _commands = commands;
         Visible = true;
         RefreshSlots();
     }
@@ -211,6 +220,9 @@ public partial class ContainerStorageMenu : Control
         Visible = false;
         _activeContainer = null;
         _heroBackpack = null;
+        _containerView = null;
+        _backpackView = null;
+        _commands = null;
         OnContainerClosed?.Invoke();
     }
 
@@ -234,19 +246,19 @@ public partial class ContainerStorageMenu : Control
     /// </summary>
     public void RefreshSlots()
     {
-        if (_activeContainer == null || _heroBackpack == null) return;
+        if (_containerView == null || _backpackView == null) return;
 
         // Container Telemetry Header
-        _containerHeaderLabel.Text = $"📦 {_activeContainer.Name} ({_activeContainer.ItemCount}/{_activeContainer.Capacity} Slots | {_activeContainer.TotalMassKg:F1}kg / {_activeContainer.MaxWeightCapacityKg:F0}kg)";
-        _heroHeaderLabel.Text = $"🎒 {_heroBackpack.Name} ({_heroBackpack.ItemCount}/{_heroBackpack.Capacity} Slots | {_heroBackpack.TotalMassKg:F1}kg / {_heroBackpack.MaxWeightCapacityKg:F0}kg)";
+        _containerHeaderLabel.Text = $"📦 {_containerView.Name} ({_containerView.ItemCount}/{_containerView.Capacity} Slots | {_containerView.TotalMassKg:F1}kg / {_containerView.MaxWeightCapacityKg:F0}kg)";
+        _heroHeaderLabel.Text = $"🎒 {_backpackView.Name} ({_backpackView.ItemCount}/{_backpackView.Capacity} Slots | {_backpackView.TotalMassKg:F1}kg / {_backpackView.MaxWeightCapacityKg:F0}kg)";
 
         // Refresh Crate Slots
         for (int i = 0; i < _crateSlotButtons.Length; i++)
         {
             var btn = _crateSlotButtons[i];
-            if (i < _activeContainer.Capacity && _activeContainer.IsSlotOccupied(i))
+            if (i < _containerView.Capacity && _containerView.IsSlotOccupied(i))
             {
-                ref readonly var item = ref _activeContainer.GetSlot(i);
+                ref readonly var item = ref _containerView.GetSlot(i);
                 FormatSlotButton(btn, in item, isCrate: true, i);
             }
             else
@@ -261,9 +273,9 @@ public partial class ContainerStorageMenu : Control
         for (int i = 0; i < _heroSlotButtons.Length; i++)
         {
             var btn = _heroSlotButtons[i];
-            if (i < _heroBackpack.Capacity && _heroBackpack.IsSlotOccupied(i))
+            if (i < _backpackView.Capacity && _backpackView.IsSlotOccupied(i))
             {
-                ref readonly var item = ref _heroBackpack.GetSlot(i);
+                ref readonly var item = ref _backpackView.GetSlot(i);
                 FormatSlotButton(btn, in item, isCrate: false, i);
             }
             else
@@ -319,77 +331,57 @@ public partial class ContainerStorageMenu : Control
 
     private void OnCrateSlotClicked(int slotIndex)
     {
-        if (_activeContainer == null || _heroBackpack == null) return;
-        if (!_activeContainer.IsSlotOccupied(slotIndex)) return;
-
-        if (_activeContainer.TryTransferItem(slotIndex, _heroBackpack))
-        {
-            _feedbackLabel.Text = $"Transferred item to Backpack.";
-            RefreshSlots();
-            OnItemTransferred?.Invoke();
-        }
-        else
-        {
-            _feedbackLabel.Text = $"Backpack is full or exceeds weight limit!";
-        }
+        if (_activeContainer == null || _heroBackpack == null || _containerView == null || _commands == null) return;
+        if (!_containerView.IsSlotOccupied(slotIndex)) return;
+        _commands.EnqueueTransfer(TagCrateToBackpack, _activeContainer, slotIndex, _heroBackpack);
     }
 
     private void OnHeroSlotClicked(int slotIndex)
     {
-        if (_activeContainer == null || _heroBackpack == null) return;
-        if (!_heroBackpack.IsSlotOccupied(slotIndex)) return;
-
-        if (_heroBackpack.TryTransferItem(slotIndex, _activeContainer))
-        {
-            _feedbackLabel.Text = $"Stowed item in Storage Crate.";
-            RefreshSlots();
-            OnItemTransferred?.Invoke();
-        }
-        else
-        {
-            _feedbackLabel.Text = $"Storage Crate is full or exceeds weight limit!";
-        }
+        if (_activeContainer == null || _heroBackpack == null || _backpackView == null || _commands == null) return;
+        if (!_backpackView.IsSlotOccupied(slotIndex)) return;
+        _commands.EnqueueTransfer(TagBackpackToCrate, _heroBackpack, slotIndex, _activeContainer);
     }
 
     private void StowAll()
     {
-        if (_activeContainer == null || _heroBackpack == null) return;
-
-        int transferred = 0;
-        for (int i = 0; i < _heroBackpack.Capacity; i++)
+        if (_activeContainer == null || _heroBackpack == null || _backpackView == null || _commands == null) return;
+        int sent = 0;
+        for (int i = 0; i < _backpackView.Capacity; i++)
         {
-            if (_heroBackpack.IsSlotOccupied(i))
-            {
-                if (_heroBackpack.TryTransferItem(i, _activeContainer))
-                {
-                    transferred++;
-                }
-            }
+            if (_backpackView.IsSlotOccupied(i) && _commands.EnqueueTransfer(TagBackpackToCrate, _heroBackpack, i, _activeContainer)) sent++;
         }
-
-        _feedbackLabel.Text = transferred > 0 ? $"Stowed {transferred} items into Crate." : "Nothing to stow.";
-        RefreshSlots();
-        if (transferred > 0) OnItemTransferred?.Invoke();
+        if (sent == 0) _feedbackLabel.Text = "Nothing to stow.";
     }
 
     private void RetrieveAll()
     {
-        if (_activeContainer == null || _heroBackpack == null) return;
-
-        int transferred = 0;
-        for (int i = 0; i < _activeContainer.Capacity; i++)
+        if (_activeContainer == null || _heroBackpack == null || _containerView == null || _commands == null) return;
+        int sent = 0;
+        for (int i = 0; i < _containerView.Capacity; i++)
         {
-            if (_activeContainer.IsSlotOccupied(i))
-            {
-                if (_activeContainer.TryTransferItem(i, _heroBackpack))
-                {
-                    transferred++;
-                }
-            }
+            if (_containerView.IsSlotOccupied(i) && _commands.EnqueueTransfer(TagCrateToBackpack, _activeContainer, i, _heroBackpack)) sent++;
         }
+        if (sent == 0) _feedbackLabel.Text = "Nothing to retrieve.";
+    }
 
-        _feedbackLabel.Text = transferred > 0 ? $"Retrieved {transferred} items to Backpack." : "Nothing to retrieve.";
+    // Tags of this menu's transfer commands (MainWorld.HeroInventory.cs sends their results back here).
+    public const int TagCrateToBackpack = 8;
+    public const int TagBackpackToCrate = 9;
+
+    /// <summary>Main thread: shows the result of one transfer, after MainWorld refreshed the views this frame.</summary>
+    public void ShowTransferResult(in HeroInventoryResult result, bool toBackpack)
+    {
+        if (!Visible) return;
+        if (result.Done)
+        {
+            _feedbackLabel.Text = toBackpack ? "Transferred item to Backpack." : "Stowed item in Storage Crate.";
+            OnItemTransferred?.Invoke();
+        }
+        else
+        {
+            _feedbackLabel.Text = toBackpack ? "Backpack is full or exceeds weight limit!" : "Storage Crate is full or exceeds weight limit!";
+        }
         RefreshSlots();
-        if (transferred > 0) OnItemTransferred?.Invoke();
     }
 }
