@@ -63,9 +63,11 @@ public partial class MainWorld
         int spireZ = (int)((long)((_config.Seed >> 8) % 65UL) - 32L) - 48;
         int spireY = _stratigraphy.GetSurfaceElevation(spireX, spireZ);
         _activeGrimoireSlab = DfNecromancerGrimoireEngine.GenerateGrimoireSlab(_config.Seed, 666u, 0UL);
-        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, worldSeed: _config.Seed, totalYears: 2000, necromancerTowerX: spireX, necromancerTowerY: spireY, necromancerTowerZ: spireZ);
+        var historyWatch = System.Diagnostics.Stopwatch.StartNew();
+        _chronicleGenerator.GenerateWorldHistory(_historicalLedger, _config.Seed, ChronicleHistorySettings.Default, spireX, spireY, spireZ, _stratigraphy.GetSurfaceElevation);
+        historyWatch.Stop();
         DfNecromancerGrimoireEngine.RecordTowerAndGrimoireInLiveLedger(_historicalLedger, in _activeGrimoireSlab, spireX, spireY, spireZ, 1995);
-        GD.Print($"[Chimera.History] Generated 2,000 years of world history: {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Civilizations.Length} civilizations, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} spires, Outsiders w/ Sky Nomad Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4.");
+        GD.Print($"[Chimera.History] Generated {_chronicleGenerator.SpanYears} years of world history in {historyWatch.Elapsed.TotalMilliseconds:F1} ms: {_chronicleGenerator.RiseCount} successor realms rose, {_chronicleGenerator.FallCount} realms fell, {_chronicleGenerator.LivingRealmCount} stand, {_chronicleGenerator.Eras.Length} era summaries, {_historicalLedger.Count} chronicle events, {_chronicleGenerator.Artifacts.Length} artifacts, {_chronicleGenerator.Spires.Length} spires, Outsiders w/ Sky Nomad Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4.");
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
         _fluvialDrainageGraph = _macroGeometryGen.CreateAndSolveDrainageGraph(-256, -256, 512, 512);

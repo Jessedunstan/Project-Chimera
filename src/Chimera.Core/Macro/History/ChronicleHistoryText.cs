@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+
+namespace Chimera.Core.Macro.History;
+
+/// <summary>
+/// Builds the short chronicle text of the /history Command Chat command from the era summaries of the generator.
+/// It allocates strings, so call it only on a player command, not in a simulation loop.
+/// </summary>
+public static class ChronicleHistoryText
+{
+    /// <summary>Most era lines in the world chronicle (UI bound).</summary>
+    public const int MaxEraLines = 8;
+
+    /// <summary>A summary line, then up to <see cref="MaxEraLines"/> realm eras from the oldest to the newest.</summary>
+    public static List<string> BuildWorldChronicle(ProceduralHistoricalChronicleGenerator generator)
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+        var reigns = SortedReigns(generator.Eras);
+        int founders = 0;
+        for (int i = 0; i < reigns.Count; i++) if (reigns[i].PolityId <= ProceduralHistoricalChronicleGenerator.LineageCount) founders++;
+
+        var lines = new List<string>(MaxEraLines + 1)
+        {
+            $"Chronicle of {generator.SpanYears} years: {founders + generator.RiseCount} realms rose and {generator.FallCount} fell. {generator.LivingRealmCount} stand today."
+        };
+
+        int pick = Math.Min(MaxEraLines, reigns.Count);
+        for (int k = 0; k < pick; k++)
+        {
+            // Evenly spaced picks from the oldest to the newest era. The first and the last era are always in the list.
+            int index = pick == 1 ? 0 : (int)((long)k * (reigns.Count - 1) / (pick - 1));
+            lines.Add(FormatEra(reigns[index]));
+        }
+        return lines;
+    }
+
+    /// <summary>All eras of the lineage of the first realm whose name contains <paramref name="query"/> (case is ignored).</summary>
+    public static List<string> BuildCivilizationChronicle(ProceduralHistoricalChronicleGenerator generator, string query)
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+        var lines = new List<string>();
+        string needle = (query ?? string.Empty).Trim();
+        var reigns = SortedReigns(generator.Eras);
+        CivilizationEraSummary? match = null;
+        if (needle.Length > 0)
+        {
+            foreach (var era in reigns)
+            {
+                if (era.Name.ToString().Contains(needle, StringComparison.OrdinalIgnoreCase)) { match = era; break; }
+            }
+        }
+
+        if (match == null)
+        {
+            lines.Add($"No realm named '{needle}' is in the chronicle. Type /history to see the realms.");
+            return lines;
+        }
+
+        var lineage = new List<CivilizationEraSummary>();
+        foreach (var era in generator.Eras) if (era.LineageId == match.Value.LineageId) lineage.Add(era);
+        lineage.Sort(static (a, b) => a.StartYear.CompareTo(b.StartYear));
+
+        lines.Add($"{match.Value.Name} and the {SpeciesWord(match.Value.SpeciesId)} line: {lineage.Count} eras.");
+        foreach (var era in lineage)
+        {
+            string marker = era.PolityId == match.Value.PolityId && era.Kind == ChronicleEraKind.Reign ? "> " : "  ";
+            lines.Add(marker + FormatEra(era));
+        }
+        return lines;
+    }
+
+    /// <summary>One era as one line of text.</summary>
+    public static string FormatEra(in CivilizationEraSummary era)
+    {
+        if (era.Kind == ChronicleEraKind.Ruins)
+        {
+            return $"Years {era.StartYear}-{era.EndYear}: the ruins of {era.Name} stood empty.";
+        }
+
+        string end = era.FallCause == CivilizationFallCause.None
+            ? "still stands"
+            : "fell to " + ProceduralHistoricalChronicleGenerator.CauseWord(era.FallCause);
+        return $"Years {era.StartYear}-{era.EndYear}: {era.Name} ({SpeciesWord(era.SpeciesId)}), {Count(era.RulerCount, "ruler")}, peak {era.PeakPopulation:N0} people, {Count(era.WarCount, "war")}; {end}.";
+    }
+
+    private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+
+    public static string SpeciesWord(byte speciesId) => speciesId switch
+    {
+        1 => "dwarves",
+        2 => "elves",
+        3 => "humans",
+        4 => "goblins",
+        5 => "sky nomads",
+        _ => "unknown people"
+    };
+
+    private static List<CivilizationEraSummary> SortedReigns(ReadOnlySpan<CivilizationEraSummary> eras)
+    {
+        var reigns = new List<CivilizationEraSummary>(eras.Length);
+        foreach (var era in eras) if (era.Kind == ChronicleEraKind.Reign) reigns.Add(era);
+        reigns.Sort(static (a, b) => a.StartYear != b.StartYear ? a.StartYear.CompareTo(b.StartYear) : a.LineageId.CompareTo(b.LineageId));
+        return reigns;
+    }
+}

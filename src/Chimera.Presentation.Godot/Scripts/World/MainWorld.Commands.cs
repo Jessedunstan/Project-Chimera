@@ -50,6 +50,7 @@ public partial class MainWorld
         if (!cmd.StartsWith('/') && TryHandleVoiceDirective(cmd)) return;
         if (TryHandleEcologyCommand(verb, parts)) return;
         if (TryHandleEvolutionCommand(verb, parts)) return;
+        if (TryHandleHistoryCommand(verb, parts)) return;
         if (TryHandleDialogueCommand(verb, parts)) return;
         if (TryHandleTeleportCommand(verb, parts)) return;
         if (TryHandleWorldCommand(verb, parts)) return;

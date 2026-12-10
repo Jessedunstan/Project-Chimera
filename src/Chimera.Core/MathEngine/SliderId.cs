@@ -339,4 +339,23 @@ public enum SliderId : ushort
     EvolutionAtavismCost = 843,
     EvolutionDwarfHoldCount = 844,
     EvolutionDwarfHoldRingRadiusM = 845,
+
+    // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 826) ---
+    HistorySpanYears = 810,
+    HistoryDetailWindowYears = 811,
+    HistoryGrowthRate = 812,
+    HistoryCarryingCapacity = 813,
+    HistoryFoundingPopulationFraction = 814,
+    HistoryFamineChance = 815,
+    HistoryFamineLossFraction = 816,
+    HistoryPlagueChanceAtCapacity = 817,
+    HistoryPlagueLossFraction = 818,
+    HistoryWarLossFraction = 819,
+    HistoryCollapsePopulationFraction = 820,
+    HistoryStabilityShockFactor = 821,
+    HistoryStabilityRecovery = 822,
+    HistorySchismStabilityFloor = 823,
+    HistoryMeanReignYears = 824,
+    HistoryMeanRuinsYears = 825,
+    HistorySuccessorCapitalDrift = 826,
 }
