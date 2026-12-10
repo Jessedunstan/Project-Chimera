@@ -107,15 +107,19 @@ The result: two agents that work on two features edit different files. They shar
 |---|---|
 | `MainWorld.Beasts.cs` | Forgotten Beasts, Hero syndromes, necromantic thralls and the grimoire |
 | `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, hologram, placement, builder crew |
+| `MainWorld.ColonistTalk.cs` | The colonist answers a spoken or typed question from its real state, in a speech bubble |
 | `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |
+| `MainWorld.Ecology.cs` | Cavern ecology: the hazard cycle, lizard den trips, camouflage, and the proof capture `--capture-cavern-ecology-proof` |
 | `MainWorld.Elves.cs` | The Elves of the giant redwoods: settlement plan, growth, presenter |
+| `MainWorld.Faith.cs` | Faith power: prayer at the altar, sacrifice, blessings, and the ritual |
 | `MainWorld.HaulHarvestProof.cs` | Proof capture `--capture-haul-harvest-proof`: a colonist hauls a block and harvests a crop into the stockpile |
 | `MainWorld.HeroFlora.cs` | Hero crop harvest and planting: main thread -> worker request queue, result back to the main thread |
 | `MainWorld.Narrative.cs` | Narrative director, speech audio and the storyteller |
 | `MainWorld.Siege.cs` | Drawbridge and siege engines |
 | `MainWorld.Trade.cs` | Trade and diplomacy |
+| `MainWorld.Voice.cs` | Voice and plain-sentence input: intent to Command Chat command, and spoken answers |
 | `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
 
 ### Proof captures
@@ -124,6 +128,8 @@ The result: two agents that work on two features edit different files. They shar
 |---|---|
 | `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
 | `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
+| `MainWorld.FaithProof.cs` | Proof capture `--capture-faith-proof` |
+| `MainWorld.VoiceProof.cs` | Proof capture `--capture-voice-proof` |
 | `MainWorld.TeleportStreaming.cs` | Chunk streaming priority (surface band first), the teleport streaming watch (log of the seconds until each ring is complete) and proof capture `--capture-teleport-streaming-proof` |
 | `MainWorld.ProofArgs.cs` | Command line arguments for automated proof captures, and the helpers that all proof captures share |
 | `MainWorld.RemeshDiagnostics.cs` | One counter for each system that asks for a chunk remesh; `--log-remesh-writers` logs the counts and the chunk meshes per second every 10 s |
