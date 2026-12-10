@@ -177,7 +177,11 @@ void fragment() {
         flow_distortion += capillary * 0.45 * ripple_fade;
 
         // Perturb normal on upward water faces. The wave normal is in world space; NORMAL is in view space.
-        vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * 0.2);
+        // The wave tilt falls with distance (0.20 near, 0.05 beyond 120 m): far away, many tilted facets in one pixel
+        // each caught the sun or a grazing Fresnel reflection and the lake looked like white ice speckle.
+        float water_dist = length(v_world_position - CAMERA_POSITION_WORLD);
+        float wave_tilt = mix(0.20, 0.05, smoothstep(15.0, 120.0, water_dist));
+        vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
         vec3 water_n_world = normalize(mix(v_normal, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
         NORMAL = normalize((VIEW_MATRIX * vec4(water_n_world, 0.0)).xyz);
 
@@ -228,7 +232,8 @@ void fragment() {
 
         // The transmitted water colour gives way to the reflected sky (emission: the reflection is not lit again).
         ALBEDO = absorbed_screen * (1.0 - reflect_w);
-        ROUGHNESS = 0.10;
+        // A little rougher with distance (0.10 to 0.18): the sun glint is one soft highlight, not single bright pixels.
+        ROUGHNESS = mix(0.10, 0.18, smoothstep(15.0, 120.0, water_dist));
         METALLIC = 0.02;
         SPECULAR = 0.50;
 
