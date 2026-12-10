@@ -52,6 +52,12 @@ public partial class VoxelWorldPresentation : Node3D
     /// <summary>Maximum chunk meshes uploaded to GPU scene graph per frame to prevent framerate hitching (Future-Proofing Invariant).</summary>
     public int MaxGpuUploadsPerFrame { get; set; } = 24;
 
+    /// <summary>Frame profiler (<c>--log-frame-sections</c>): Stopwatch ticks spent in <see cref="_Process"/> since the last read. Main thread only.</summary>
+    public long ProfiledProcessTicks { get; set; }
+
+    /// <summary>Frame profiler: chunk meshes applied to the scene since the last read. Main thread only.</summary>
+    public int ProfiledMeshesApplied { get; set; }
+
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
     public int PendingMeshUploadCount => _pendingMeshUploads.Count;
 
@@ -193,6 +199,13 @@ public partial class VoxelWorldPresentation : Node3D
     }
 
     public override void _Process(double delta)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        ProcessFrame();
+        ProfiledProcessTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+    }
+
+    private void ProcessFrame()
     {
         // 1. Process queued throttled GPU mesh uploads (MaxGpuUploadsPerFrame)
         ProcessQueuedMeshUploads();
@@ -668,6 +681,7 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void ApplyChunkMesh(ChunkMeshData meshData, Material? customTerrainMaterial = null)
     {
+        ProfiledMeshesApplied++;
         EnsureMaterialLoaded();
         _pendingMeshUploads.Remove(meshData.Coord);
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);

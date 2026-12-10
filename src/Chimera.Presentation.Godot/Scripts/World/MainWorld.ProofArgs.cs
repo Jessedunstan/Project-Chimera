@@ -36,6 +36,7 @@ public partial class MainWorld
                 GD.Print($"[MainWorld] Automated headless simulation quit configured for {quitFrames} frames.");
             }
             if (arg == "--log-remesh-writers") _logRemeshWriters = true;
+            if (arg == "--log-frame-sections") _logFrameSections = true;
             if (arg.StartsWith("--capture-"))
             {
                 _ttsAudioEnabled = false; // Suppress TTS speech during automated proof captures to prevent COM thread hangs
