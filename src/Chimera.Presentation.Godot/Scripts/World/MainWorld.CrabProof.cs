@@ -118,10 +118,10 @@ public partial class MainWorld
             {
                 bool grounded;
                 lock (_heroInputLock) grounded = _heroKinematicBody.IsGrounded;
-                if (!(_heroOnCrabDeck && grounded) && now - _crabProofWaitStartMs < CrabProofStepTimeoutMs) break;
+                if (!(_heroCrabRide.OnDeck && grounded) && now - _crabProofWaitStartMs < CrabProofStepTimeoutMs) break;
                 _crabProofHeroLocalStart = HeroDeckLocal();
                 _crabProofStartBody = pose.BodyCenter;
-                GD.Print($"[MainWorld] Crab proof: Hero on the deck {_heroOnCrabDeck}, grounded {grounded}, deck-local start {_crabProofHeroLocalStart}.");
+                GD.Print($"[MainWorld] Crab proof: Hero on the deck {_heroCrabRide.OnDeck}, grounded {grounded}, deck-local start {_crabProofHeroLocalStart}.");
                 _crabProofWaitStartMs = now;
                 _crabProofStep = 7;
                 break;
@@ -133,7 +133,7 @@ public partial class MainWorld
                 SVector3 end = HeroDeckLocal();
                 SVector3 heroWorld;
                 lock (_heroInputLock) heroWorld = _heroKinematicBody.Position;
-                GD.Print($"[MainWorld] Crab proof: crab walked {walked:F1} m with the Hero. Hero deck-local start {_crabProofHeroLocalStart}, end {end}, drift {SVector3.Distance(end, _crabProofHeroLocalStart):F3} m. Hero world {heroWorld}, on deck {_heroOnCrabDeck}. Tilt {pose.DeckTiltRadians * 180f / MathF.PI:F1} deg.");
+                GD.Print($"[MainWorld] Crab proof: crab walked {walked:F1} m with the Hero. Hero deck-local start {_crabProofHeroLocalStart}, end {end}, drift {SVector3.Distance(end, _crabProofHeroLocalStart):F3} m. Hero world {heroWorld}, on deck {_heroCrabRide.OnDeck}. Tilt {pose.DeckTiltRadians * 180f / MathF.PI:F1} deg.");
                 GD.Print($"[MainWorld] Crab proof status: {CrabStatusLine()}");
                 _crabProofView = 3;
                 _crabProofStep = 8;

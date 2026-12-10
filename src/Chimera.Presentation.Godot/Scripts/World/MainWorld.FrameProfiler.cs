@@ -254,6 +254,7 @@ public partial class MainWorld
         Elves,
         Castle,
         Crab,
+        SkyIsland,
         Colonists,
         TroglodytesFaithFoodTrade,
         FloraAndRequests,

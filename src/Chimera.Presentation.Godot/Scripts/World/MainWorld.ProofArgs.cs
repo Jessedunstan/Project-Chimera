@@ -570,6 +570,15 @@ public partial class MainWorld
                 GD.Print("[VisualAudit] Automated voxel surface look audit capture active!");
                 break;
             }
+            if (arg == "--capture-sailing-island-proof")
+            {
+                _autoCaptureSkyIslandProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[IslandProof] Automated sailing island proof capture active!");
+                break;
+            }
             if (arg == "--capture-crab-proof")
             {
                 _autoCaptureCrabProof = true;

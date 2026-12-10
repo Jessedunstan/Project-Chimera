@@ -26,6 +26,22 @@ public readonly struct MobilePlatformContact
 }
 
 /// <summary>
+/// Ride state of one body on one moving platform (a crab deck, a sailing island). Any number of bodies can ride one
+/// platform; each keeps its own state.
+/// </summary>
+public struct MobilePlatformRide
+{
+    /// <summary>True while the body is inside the platform hand-over zone and steps against the platform.</summary>
+    public bool OnDeck;
+    /// <summary>Set on deck contact; cleared when the body lands on other ground or in water.</summary>
+    public bool Carried;
+    /// <summary>True after the body left the platform in the air; <see cref="LeaveVelocity"/> holds the carry.</summary>
+    public bool Left;
+    /// <summary>Platform point velocity at the moment the body left it (horizontal), m/s.</summary>
+    public Vector3 LeaveVelocity;
+}
+
+/// <summary>
 /// Collision of a world body (hero, pawn, crate) with a moving <see cref="MobileVoxelPlatform"/>.
 /// <para>
 /// The body box goes into the platform frame with the pose at the start of the tick. The one project collider,
@@ -53,6 +69,45 @@ public static class MobilePlatformRider
         return p.X >= -margin && p.X <= platform.SizeX + margin
             && p.Y >= -margin && p.Y <= platform.SizeY + margin
             && p.Z >= -margin && p.Z <= platform.SizeZ + margin;
+    }
+
+    /// <summary>
+    /// Hand-over of one body between the world and a moving platform, one 60 Hz tick. Near the platform the body steps
+    /// against the platform (<see cref="Step(MobileVoxelPlatform, ref KinematicBodyState, in KinematicInput, float, ref bool)"/>)
+    /// and the method returns true. Else it returns false and the caller steps the body against the world. A body that
+    /// jumped or stepped off in the air keeps the platform velocity of the moment it left (the world step sets only the
+    /// walk), until it lands on other ground or in water.
+    /// </summary>
+    public static bool TryStepOnPlatform(
+        MobileVoxelPlatform platform, IVoxelVolume world, ref KinematicBodyState body, in KinematicInput intent, ref MobilePlatformRide ride)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        ArgumentNullException.ThrowIfNull(world);
+        if (!IsNearPlatform(platform, body.Position, AabbVoxelCollider.StepHeight))
+        {
+            ride.OnDeck = false;
+            if (!ride.Carried) return false;
+            if (body.IsGrounded || body.InFluid)
+            {
+                ride.Carried = false; // landed on the world (ground or water)
+                ride.Left = false;
+                return false;
+            }
+            if (!ride.Left)
+            {
+                Vector3 pv = platform.PointVelocity(body.Position);
+                ride.LeaveVelocity = new Vector3(pv.X, 0f, pv.Z);
+                ride.Left = true;
+            }
+            Vector3 moved = body.Position + (ride.LeaveVelocity * AabbVoxelCollider.Dt);
+            if (!AabbVoxelCollider.Overlaps(world, Aabb.FromFeetCenter(moved, body.HalfExtents))) body.Position = moved;
+            return false;
+        }
+
+        ride.OnDeck = true;
+        ride.Left = false;
+        Step(platform, ref body, in intent, intent.Gravity, ref ride.Carried);
+        return true;
     }
 
     /// <summary>

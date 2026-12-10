@@ -75,6 +75,11 @@ public partial class MainWorld
                         return;
                     }
 
+                    if (TryHandleSkyIslandClick(origin, dir, maxDist))
+                    {
+                        return;
+                    }
+
                     // Social Interaction, Medical Treatment & Tribal Barter Priority: If targeting an entity within 4m
                     bool isTroglodyte = _targetedEntityId >= 301 && _targetedEntityId <= 303;
                     string heldKey = _tactileHotbarHud != null ? _tactileHotbarHud.ActiveItem.Key : "";
