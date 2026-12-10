@@ -2381,11 +2381,11 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             Assert.Contains("cloud_shadow_at(", shaderText);
         }
 
-        // 3. The cloud field copy in the terrain shaders must use the coverage threshold of the cloud shader.
-        const string threshold = "mix(0.56, 0.30, cov)";
-        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "volumetric_clouds.gdshader")));
-        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "voxel_terrain.gdshader")));
-        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "horizon_terrain_skirt.gdshader")));
+        // 3. The clouds and the cloud shadows of the near and far terrain use one cloud field (one include file).
+        const string cloudField = "#include \"res://Shaders/cloud_field.gdshaderinc\"";
+        Assert.Contains(cloudField, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "volumetric_clouds.gdshader")));
+        Assert.Contains(cloudField, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "voxel_terrain.gdshader")));
+        Assert.Contains(cloudField, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "horizon_terrain_skirt.gdshader")));
 
         // 4. Player-facing proof capture and living wiki coverage.
         string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(godotDir, "Scripts", "World", "MainWorld.cs"));

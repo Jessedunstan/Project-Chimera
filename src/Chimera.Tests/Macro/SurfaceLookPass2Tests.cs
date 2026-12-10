@@ -49,6 +49,9 @@ public class SurfaceLookPass2Tests
         Assert.Equal(bank.GetSliderValue(SliderId.TerrainRockBrightness), look.RockBrightness);
         Assert.Equal(bank.GetSliderValue(SliderId.TerrainGrassDetailRange), look.GrassDetailRangeM);
         Assert.Equal(bank.GetSliderValue(SliderId.WaterSkyReflectionStrength), look.WaterSkyReflection);
+        Assert.Equal(bank.GetSliderValue(SliderId.TerrainSurfaceToneVariation), look.SurfaceToneVariation);
+        Assert.Equal(bank.GetSliderValue(SliderId.TerrainDampPatchShade), look.DampPatchShade);
+        Assert.Equal(bank.GetSliderValue(SliderId.SurfaceShadeSkyLightShare), look.ShadeSkyLightShare);
         Assert.True(look.CloudFadeLowSin >= 0f && look.CloudFadeLowSin < look.CloudFadeHighSin && look.CloudFadeHighSin < 1f);
         // Weathered rock patina is warm (red > green > blue), as the rust-brown crags of the reference.
         Assert.True(look.RockPatinaColor.X > look.RockPatinaColor.Y && look.RockPatinaColor.Y > look.RockPatinaColor.Z);
@@ -57,7 +60,7 @@ public class SurfaceLookPass2Tests
     [Fact]
     public void SurfaceLookSettings_CloudFadeBand_StaysOrderedWhenTheSlidersCross()
     {
-        var look = new SurfaceLookSettings(default, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 30f, 20f, cloudFadeLowDeg: 20f, cloudFadeHighDeg: 5f, 1f);
+        var look = new SurfaceLookSettings(default, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 30f, 20f, cloudFadeLowDeg: 20f, cloudFadeHighDeg: 5f, 1f, 0.35f, 0.22f, 0.45f);
 
         Assert.True(look.CloudFadeHighSin > look.CloudFadeLowSin);
         Assert.Equal(MathF.Sin(5f * MathF.PI / 180f), look.CloudFadeLowSin, 5);
@@ -165,10 +168,11 @@ public class SurfaceLookPass2Tests
             Assert.DoesNotContain("float hash2D_smooth(", text);
             Assert.Contains("weathered_rock_albedo(", text);
             Assert.Contains("apply_aerial_haze(", text);
+            Assert.Contains("apply_surface_tone(", text);
         }
 
         string shared = System.IO.File.ReadAllText(System.IO.Path.Combine(shaders, "surface_look.gdshaderinc"));
-        foreach (string uniform in new[] { "u_rock_patina_color", "u_rock_patina_coverage", "u_rock_brightness", "u_haze_sky_color" })
+        foreach (string uniform in new[] { "u_rock_patina_color", "u_rock_patina_coverage", "u_rock_brightness", "u_haze_sky_color", "u_surface_tone_variation", "u_damp_patch_shade" })
         {
             Assert.Contains("uniform", shared);
             Assert.Contains(uniform, shared);

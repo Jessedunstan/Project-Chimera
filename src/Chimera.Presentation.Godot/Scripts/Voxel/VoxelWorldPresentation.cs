@@ -194,6 +194,13 @@ public partial class VoxelWorldPresentation : Node3D
         SurfaceClimateShaderUniforms.ApplyWaterLook(_fluidMaterial, in look, skyTop, skyHorizon);
     }
 
+    /// <summary>Open-sky share [0..1] for the water sky reflection (each frame): 0 underground, so no sky shines in caves.</summary>
+    public void SetWaterSkyVisibility(float skyVisibility01)
+    {
+        EnsureMaterialLoaded();
+        _fluidMaterial.SetShaderParameter("u_sky_visibility", skyVisibility01);
+    }
+
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
     public void SetSurfaceAtmosphere(float steppeAridity01, global::Godot.Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, global::Godot.Vector3 sunDirection)
     {

@@ -93,47 +93,11 @@ float rock_relief_height(vec3 p, vec3 tri_w) {
     return strata * (0.8 * u_rock_strata_contrast) + grain * 0.42 - fracture * 0.28;
 }
 
-// --- Cloud field copy (must stay equal to volumetric_clouds.gdshader: hash3D / noise3D / fbm3D / threshold) ---
-float cloud_hash3D(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
+#include "res://Shaders/cloud_field.gdshaderinc"
 
-float cloud_noise3D(vec3 x) {
-    vec3 p = floor(x);
-    vec3 w = fract(x);
-    vec3 u = w * w * (3.0 - 2.0 * w);
-    return mix(
-        mix(mix(cloud_hash3D(p), cloud_hash3D(p + vec3(1.0, 0.0, 0.0)), u.x),
-            mix(cloud_hash3D(p + vec3(0.0, 1.0, 0.0)), cloud_hash3D(p + vec3(1.0, 1.0, 0.0)), u.x), u.y),
-        mix(mix(cloud_hash3D(p + vec3(0.0, 0.0, 1.0)), cloud_hash3D(p + vec3(1.0, 0.0, 1.0)), u.x),
-            mix(cloud_hash3D(p + vec3(0.0, 1.0, 1.0)), cloud_hash3D(p + vec3(1.0, 1.0, 1.0)), u.x), u.y),
-        u.z);
-}
-
-float cloud_fbm3D(vec3 p) {
-    float f = 0.0;
-    float amp = 0.5;
-    mat3 m = mat3(vec3(0.00, 0.80, 0.60), vec3(-0.80, 0.36, -0.48), vec3(-0.60, -0.48, 0.64));
-    f += amp * cloud_noise3D(p); p = m * p * 2.02; amp *= 0.5;
-    f += amp * cloud_noise3D(p); p = m * p * 2.03; amp *= 0.5;
-    f += amp * cloud_noise3D(p); p = m * p * 2.01; amp *= 0.5;
-    f += amp * cloud_noise3D(p);
-    return f;
-}
-
-// Sun shadow [0..1] of the cloud deck at a world position.
+// Sun shadow [0..1] of the cloud deck at a world position (the same cloud field as volumetric_clouds.gdshader).
 float cloud_shadow_at(vec3 world_pos) {
-    vec3 sun_dir = normalize(u_sun_direction);
-    if (sun_dir.y < 0.05) return 0.0;
-    float mid_y = u_cloud_altitude + u_cloud_thickness * 0.45;
-    if (world_pos.y >= mid_y) return 0.0;
-    vec3 p = world_pos + sun_dir * ((mid_y - world_pos.y) / sun_dir.y) + u_cloud_wind_offset;
-    float macro_shape = cloud_fbm3D(p * vec3(0.0028, 0.0055, 0.0028));
-    float cov = clamp(u_cloud_coverage, 0.25, 0.88);
-    float threshold = mix(0.56, 0.30, cov);
-    return smoothstep(threshold, threshold + 0.14, macro_shape - 0.07);
+    return cloud_shadow_from_field(world_pos, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness);
 }
 
 void vertex() {
@@ -334,14 +298,16 @@ void fragment() {
 
         // Near-field grass blades and tufts (no meshes). The blade pattern is stretched along a wind-combed lean
         // direction. Each scale fades when a pixel covers more than about one period (no aliasing) and with distance.
-        {
-            vec2 gp = v_world_position.xz;
-            float px_m = length(fwidth(gp)); // world metres for each pixel on the ground
+        // The fade comes first: beyond the detail range (near_fade = 0) the block is skipped (frame cost per pixel).
+        // fwidth stays outside the branch (derivatives need uniform control flow).
+        vec2 gp = v_world_position.xz;
+        float px_m = length(fwidth(gp)); // world metres for each pixel on the ground
+        float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.35, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
+        if (near_fade > 0.001) {
             float blade_f = u_grass_blade_frequency;
             float tuft_f = blade_f * 0.12;   // tuft clumps: about 8 blades across
             float blade_fade = 1.0 - smoothstep(0.45, 1.1, px_m * blade_f);
             float tuft_fade = 1.0 - smoothstep(0.45, 1.1, px_m * tuft_f);
-            float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.35, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
             float lean = smooth_noise2D(gp * 0.35 + vec2(7.7, 1.3)) * 6.28318; // patches of blades lean together
             vec2 along = vec2(cos(lean), sin(lean));
             vec2 across = vec2(-along.y, along.x);
@@ -361,6 +327,7 @@ void fragment() {
         // Bare soil weathers like the rock: the patina coverage also lowers its chroma (0.7: at full coverage 70 % grey).
         soil_base_tint = mix(soil_base_tint, vec3(dot(soil_base_tint, vec3(0.299, 0.587, 0.114))), u_rock_patina_coverage * 0.7);
         vec3 earth_loam = mix(soil_base_tint * 0.66, soil_base_tint * 1.14, dirt_clod);
+        earth_loam = apply_surface_tone(earth_loam, v_world_position, 1.0); // shared with the far terrain
         vec3 deep_moss = mix(vec3(0.10, 0.22, 0.08), vec3(0.20, 0.31, 0.11), mid_tuft);
         float moss_patch = smoothstep(0.38, 0.74, terrain_fbm2D(v_world_position.xz * 0.24 + vec2(v_world_position.y * 0.22)));
         vec3 slope_earth_moss = mix(earth_loam, deep_moss, moss_patch * 0.58);
@@ -388,6 +355,7 @@ void fragment() {
         // Broad tonal mottling from the triplanar noise (no stripes); thin bedding bands at the strata contrast slider.
         vec3 rock_col = phys_rock_albedo * mix(0.80, 1.10, smoothstep(0.16, 0.78, tri_mid)) * mix(0.92, 1.06, tri_macro);
         rock_col *= 1.0 + ((strata_band - 0.5) + strata_fine * 0.3) * u_rock_strata_contrast;
+        rock_col = apply_surface_tone(rock_col, v_world_position, 1.0); // shared with the far terrain
 
         // Cavity AO in deep tectonic fractures + weathered sun-bleached highlight along convex rock edges
         float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.48) - 0.5) * 2.0;
@@ -449,7 +417,9 @@ void fragment() {
         mat_roughness = mix(mat_roughness, 0.58, snow_w);
 
         // 5. Cloud shadows: the real cloud deck projected along the sun direction (they drift with the wind).
-        float cloud_shade = cloud_shadow_at(v_world_position);
+        // A cloud shadow only takes away sunlight: a face that is turned away from the sun gets no cloud darkening
+        // (before, those faces were darkened twice, by the missing sun and by the cloud, and showed as navy patches).
+        float cloud_shade = cloud_shadow_at(v_world_position) * smoothstep(0.0, 0.25, dot(world_n, normalize(u_sun_direction)));
         base_color *= mix(1.04, 0.68, cloud_shade);
         base_color = mix(base_color, base_color * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
 

@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
 // Project Chimera - Volumetric Atmospheric Clouds Shader (Sprint 10.2 Refined)
-// Evaluates continuous 3D FBM cumulus sculpting with Beer-Lambert light extinction,
+// Evaluates the shared cloud field (cloud_field.gdshaderinc) as flat-based, round-topped columns with Beer-Lambert light extinction,
 // Henyey-Greenstein anisotropic forward scattering, vertical anvil shading,
 // and radial horizon fade (zero planar edge cutoff, zero HDR whiteout).
 // Driven deterministically by Chimera.Core.Macro.Atmosphere.AtmosphericWeatherEngine.
@@ -21,6 +21,10 @@ uniform vec4 u_cloud_shadow_color : source_color = vec4(0.42, 0.50, 0.62, 1.0);
 // Horizon fade band as sines of the view elevation (Core SurfaceLookSettings, sliders 692 - 693).
 uniform float u_horizon_fade_low = 0.052;  // sin(3 deg): rays below this are fully faded
 uniform float u_horizon_fade_high = 0.242; // sin(14 deg): rays above this have full opacity
+
+uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
+
+#include "res://Shaders/cloud_field.gdshaderinc"
 
 varying vec3 v_world_position;
 varying vec3 v_camera_position;
@@ -53,53 +57,34 @@ float noise3D(vec3 x) {
     );
 }
 
-float fbm3D(vec3 p) {
-    float f = 0.0;
-    float amp = 0.5;
-    mat3 m = mat3(
-        vec3(0.00,  0.80,  0.60),
-        vec3(-0.80,  0.36, -0.48),
-        vec3(-0.60, -0.48,  0.64)
-    );
-
-    f += amp * noise3D(p); p = m * p * 2.02; amp *= 0.5;
-    f += amp * noise3D(p); p = m * p * 2.03; amp *= 0.5;
-    f += amp * noise3D(p); p = m * p * 2.01; amp *= 0.5;
-    f += amp * noise3D(p);
-    return f;
-}
-
 // Henyey-Greenstein phase function for forward-scattering silver linings
 float henyeyGreenstein(float cosTheta, float g) {
     float g2 = g * g;
     return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.001, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
 }
 
-// Evaluates cumulus cloud density at world coordinate p
-float sampleCloudDensity(vec3 p, out float heightFraction) {
+// Cloud density at world position p. The 2D cloud field gives each cloud a column (shared with the terrain cloud
+// shadows); the column has a flat base and a rounded top; 3D noise of 2 octaves erodes the outline.
+float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     float layerBottom = u_cloud_altitude;
     float layerTop = u_cloud_altitude + u_cloud_thickness;
     heightFraction = clamp((p.y - layerBottom) / max(1.0, u_cloud_thickness), 0.0, 1.0);
     if (p.y < layerBottom || p.y > layerTop) return 0.0;
 
-    // Flat cumulus base with billowing rounded tops
-    float verticalEnvelope = smoothstep(0.0, 0.18, heightFraction) * smoothstep(1.0, 0.45, heightFraction);
-
-    // Macro cumulus towers + fine wispy detail erosion
     vec3 advected = p + u_wind_offset;
-    float macroShape = fbm3D(advected * vec3(0.0028, 0.0055, 0.0028));
-    float detailErosion = fbm3D(advected * vec3(0.0095, 0.014, 0.0095) + vec3(4.2, 1.9, 7.1));
-    float sculpted = macroShape - (1.0 - detailErosion) * 0.24 * (0.4 + 0.6 * heightFraction);
-    // Fine 30 m billows erode the edges: crisp cumulus outlines in place of soft smeared sheets.
-    sculpted -= (1.0 - noise3D(advected * 0.034 + vec3(9.1, 3.7, 5.3))) * 0.07 * (0.3 + 0.7 * heightFraction);
-
-    // Map coverage [0..1] into distinct puffy cloud formations with clear sky gaps
-    float cov = clamp(u_cloud_coverage, 0.25, 0.88);
-    float threshold = mix(0.56, 0.30, cov); // keep equal to cloud_shadow_at() in voxel_terrain.gdshader
-    // The threshold rises with height: each cloud is a dome (wide flat base, narrow top), not a flat sheet of noise.
-    float domeThreshold = threshold + heightFraction * 0.10;
-    float density = smoothstep(domeThreshold, domeThreshold + 0.12, sculpted) * verticalEnvelope * 2.2;
-    return density * u_cloud_density;
+    float column = cloud_column(advected.xz, u_cloud_coverage);
+    if (column <= 0.0) return 0.0;
+    // Rounded top: the top height rises with the square root of the column strength (a dome over the cover field).
+    float top = sqrt(column) * 1.05;
+    float body = smoothstep(0.0, 0.06, heightFraction) * smoothstep(0.0, 0.12, top - heightFraction);
+    // Outline erosion (about 45 m and 20 m billows), stronger at the top than at the flat base.
+    // The 2 light samples toward the sun skip it (frame cost: 2 noise3D for each main sample only).
+    float density = body;
+    if (withErosion) {
+        float detail = noise3D(advected * 0.022 + vec3(9.1, 3.7, 5.3)) * 0.65 + noise3D(advected * 0.05 + vec3(2.3, 8.1, 4.4)) * 0.35;
+        density -= (1.0 - detail) * 0.35 * (0.3 + 0.7 * heightFraction);
+    }
+    return clamp(density, 0.0, 1.0) * 2.2 * u_cloud_density;
 }
 
 void vertex() {
@@ -126,6 +111,12 @@ void fragment() {
 
     float tNear = max(0.0, min(tBottom, tTop));
     float tFar = max(tBottom, tTop);
+    // The march stops at the opaque scene: a peak or a floating rock inside the cloud layer is in front of the cloud
+    // behind it. Before, the march went through it and the rock showed as a pale ghost shape under a cloud veil.
+    float sceneDepth = texture(depth_texture, SCREEN_UV).r;
+    vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
+    vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
+    tFar = min(tFar, length(sceneWorld - rayOrigin));
     if (tNear >= tFar || tFar <= 0.0) {
         discard;
     }
@@ -158,13 +149,13 @@ void fragment() {
 
     for (int i = 0; i < numSteps; i++) {
         float hFrac = 0.0;
-        float density = sampleCloudDensity(currentPos, hFrac);
+        float density = sampleCloudDensity(currentPos, hFrac, true);
 
         if (density > 0.01) {
             // Secondary light sample toward sun for Beer-Lambert optical extinction
             float dummyH = 0.0;
-            float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.22), dummyH);
-            float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.55), dummyH);
+            float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.22), dummyH, false);
+            float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.55), dummyH, false);
             float opticalDepth = (shadowD1 * 0.6 + shadowD2 * 0.4) * 2.8;
             float lightTransmittance = exp(-opticalDepth);
 

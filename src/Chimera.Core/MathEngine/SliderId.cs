@@ -280,6 +280,8 @@ public enum SliderId : ushort
     EcologyDenMinEnclosedSides = 798,
 
     // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water (680 - 694) ---
+
+    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water, Ground Tone, Shade Light (680 - 697) ---
     TerrainRockPatinaRed = 680,
     TerrainRockPatinaGreen = 681,
     TerrainRockPatinaBlue = 682,
@@ -310,4 +312,8 @@ public enum SliderId : ushort
 
     // --- Colonist Jobs: Idle Rest (760 - 769) ---
     ColonistIdleRestSeconds = 760,
+
+    TerrainSurfaceToneVariation = 695,
+    TerrainDampPatchShade = 696,
+    SurfaceShadeSkyLightShare = 697,
 }
