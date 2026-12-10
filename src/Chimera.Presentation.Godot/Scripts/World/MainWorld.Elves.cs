@@ -214,7 +214,8 @@ public partial class MainWorld
         _elvenDaylight01 = Math.Clamp(0.5f + (sunDirection.Y * 0.5f), 0.0f, 1.0f);
         _elvenPresenter?.UpdateFromStates(_elfRenderBuffers[_elfRenderFrontIndex], _elfRenderCount, cameraPosition);
 
-        _elvenListenerPos = cameraPosition;
+        // The listener is the Hero, not the camera: in the Commander view the camera is far above the grove.
+        _elvenListenerPos = _cameraController?.HeroPosition ?? cameraPosition;
         while (_pendingElvenSpeech.TryDequeue(out var speech))
         {
             string line = ElvenSpeech.GetLine(speech.Topic);

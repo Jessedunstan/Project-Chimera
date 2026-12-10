@@ -1,4 +1,5 @@
 using System;
+using Chimera.Presentation.Godot.Voxel;
 using Godot;
 
 namespace Chimera.Presentation.Godot.UI;
@@ -18,7 +19,8 @@ public partial class SocialSpeechBubbleNode3D : Node3D
     private Label3D _label = null!;
     private float _remainingLifetime;
     private float _totalDuration = 4.0f;
-    private Vector3 _baseOffset = new(0, 2.15f, 0);
+    private Vector3 _baseOffset = new(0, HumanoidVoxelRigNode.ThoughtLabelHeightM, 0);
+    private const int WrapWidthPx = 480; // UI bound: a long line wraps to about 3.6 m at the label pixel size
 
     public void Setup(string text, string tone, float duration = 4.0f)
     {
@@ -41,12 +43,17 @@ public partial class SocialSpeechBubbleNode3D : Node3D
         {
             Text = text,
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            FontSize = 13,
-            OutlineSize = 5,
+            // Same size as the pawn thought label (it was 13 px at the default 0.005 m pixel: a third of the label).
+            PixelSize = HumanoidVoxelRigNode.ThoughtLabelPixelSize,
+            FontSize = HumanoidVoxelRigNode.ThoughtLabelFontSize,
+            OutlineSize = HumanoidVoxelRigNode.ThoughtLabelOutlineSize,
             OutlineModulate = new Color(0.04f, 0.06f, 0.10f, 0.95f),
             NoDepthTest = true,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Width = WrapWidthPx,
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            // The text grows up from its position, so a wrapped bubble stays above the label under it.
+            VerticalAlignment = VerticalAlignment.Bottom,
             Position = _baseOffset,
             Modulate = textColor
         };
