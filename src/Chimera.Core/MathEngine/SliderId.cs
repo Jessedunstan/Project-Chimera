@@ -321,4 +321,26 @@ public enum SliderId : ushort
 
     EcologyHomeReturnTimeoutTicks = 804,
     EcologyDenSearchMaxCells = 805,
+
+    // --- Human Castles: site, plan and builders (930 - 949) ---
+    HumanCastleEnabled = 930,
+    HumanCastlePopulation = 931,
+    HumanCastleWardAreaPerPerson = 932,
+    HumanCastleKeepAreaPerPerson = 933,
+    HumanCastleKeepFloors = 934,
+    HumanCastleKeepFloorHeight = 935,
+    HumanCastleWallHeight = 936,
+    HumanCastleWallThickness = 937,
+    HumanCastleMerlonWidth = 938,
+    HumanCastleCrenelGapWidth = 939,
+    HumanCastleTowerSize = 940,
+    HumanCastleTowerExtraHeight = 941,
+    HumanCastleGateWidth = 942,
+    HumanCastleGateHeight = 943,
+    HumanCastleSiteMinDistance = 944,
+    HumanCastleDefensibilityWeight = 945,
+    HumanCastleWaterWeight = 946,
+    HumanCastleWalkSpeed = 947,
+    HumanCastleCarryCapacity = 948,
+    HumanCastleMasonSecondsPerVoxel = 949,
 }
