@@ -212,5 +212,12 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- Voice-to-Sim: Synonym & Entity Resolver (720 - 724) ---
+    VoiceAmbiguityMargin = 720,
+    VoiceMinimumConfidence = 721,
+    VoiceTypoPenaltyPerEdit = 722,
+    VoiceCharactersPerTypoEdit = 723,
+    VoiceQueryCoverageWeight = 724
 }

@@ -253,5 +253,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
+
+        // --- Voice-to-Sim Resolver (720 - 724) ---
+        Register(new SliderDefinition(SliderId.VoiceAmbiguityMargin, SliderCategory.Social, "VoiceAmbiguityMargin", "score", 0.0f, 0.5f, 0.08f));
+        Register(new SliderDefinition(SliderId.VoiceMinimumConfidence, SliderCategory.Social, "VoiceMinimumConfidence", "score", 0.1f, 0.95f, 0.5f));
+        Register(new SliderDefinition(SliderId.VoiceTypoPenaltyPerEdit, SliderCategory.Social, "VoiceTypoPenaltyPerEdit", "score", 0.0f, 0.5f, 0.15f));
+        Register(new SliderDefinition(SliderId.VoiceCharactersPerTypoEdit, SliderCategory.Social, "VoiceCharactersPerTypoEdit", "chars", 2.0f, 12.0f, 5.0f));
+        Register(new SliderDefinition(SliderId.VoiceQueryCoverageWeight, SliderCategory.Social, "VoiceQueryCoverageWeight", "ratio", 0.0f, 0.6f, 0.2f));
     }
 }
