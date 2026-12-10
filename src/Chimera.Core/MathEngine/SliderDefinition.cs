@@ -552,7 +552,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.AfterlifeRecoveryGrowth, SliderCategory.Biology, "AfterlifeRecoveryGrowth", "extra recovery time for each earlier mend, as a fraction of the base time", 0.0f, 10.0f, 1.0f));
         Register(new SliderDefinition(SliderId.AfterlifeMendPartFloor, SliderCategory.Biology, "AfterlifeMendPartFloor", "fraction of full health that an amulet mend gives each destroyed (not severed) part", 0.05f, 1.0f, 0.25f));
         Register(new SliderDefinition(SliderId.AfterlifeMendBloodLossCeiling, SliderCategory.Biology, "AfterlifeMendBloodLossCeiling", "blood loss fraction after an amulet mend, at most", 0.0f, 0.8f, 0.5f));
-        Register(new SliderDefinition(SliderId.AfterlifeHealCost, SliderCategory.Social, "AfterlifeHealCost", "faith power that one healing touch spends", 0.0f, 100.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.AfterlifeHealCost, SliderCategory.Social, "AfterlifeHealCost", "faith power that one healing touch spends", 0.0f, 100.0f, 1.0f));
         Register(new SliderDefinition(SliderId.AfterlifeHealCooldownSeconds, SliderCategory.Social, "AfterlifeHealCooldownSeconds", "s between two healing touches", 0.0f, 600.0f, 20.0f));
         Register(new SliderDefinition(SliderId.AfterlifeHealStrength, SliderCategory.Social, "AfterlifeHealStrength", "mending strength of one healing touch (0..1)", 0.0f, 1.0f, 0.6f));
         Register(new SliderDefinition(SliderId.AfterlifeTouchReach, SliderCategory.Biology, "AfterlifeTouchReach", "m: a healing touch or a spirit entering a host needs this contact distance", 0.5f, 6.0f, 2.0f));

@@ -1,0 +1,70 @@
+using Godot;
+using Chimera.Core.Micro.Fantasy;
+using Chimera.Presentation.Godot.Game;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Self-test check <c>mortal_wound_offers_fate</c>: a mortal wound (/fate wound) leads to the dying state, then the
+/// encounter with the Forge; [P] stops the encounter clock; /fate amulet mends the Hero, who wakes with the amulet on.
+/// The player's session file must not change (a self-test never writes player files). Every wait has a time limit.
+/// </summary>
+public partial class MainWorld
+{
+    private const ulong SelfTestFateExtraWaitMs = 30000; // wall-clock margin over the slider times on a loaded machine
+
+    private long _selfTestFateSessionTime;
+    private bool _selfTestFateReachedEncounter;
+    private string _selfTestFatePause = "not run";
+    private int _selfTestFateTicksMark;
+
+    /// <summary>Self-test steps 10 to 14. True when the check is done (reported).</summary>
+    private bool StepSelfTestFate(ulong now)
+    {
+        var fate = ReadFateView();
+        ulong elapsed = now - _selfTestStepStartMs;
+        switch (_selfTestStep)
+        {
+            case 10:
+                _selfTestFateSessionTime = PlayerSessionPersistence.SessionWriteTimeTicks(_config.Seed);
+                _commandChat.ExecuteDirectly("/fate wound");
+                _selfTestStepStartMs = now;
+                _selfTestStep = 11;
+                return false;
+            case 11:
+                if (fate.State != HeroFateState.Encounter && elapsed < (ulong)(_fateSettings.DyingTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs) return false;
+                _selfTestFateReachedEncounter = fate.State == HeroFateState.Encounter;
+                _selfTestFateTicksMark = fate.TicksInState;
+                PressKeyForSelfTest(Key.P); // pause through the real key path
+                _selfTestStepStartMs = now;
+                _selfTestStep = 12;
+                return false;
+            case 12:
+                if (elapsed < SelfTestPauseWindowMs) return false;
+                _selfTestFatePause = $"paused {_isPaused}, encounter clock {_selfTestFateTicksMark} -> {fate.TicksInState} ticks in {elapsed} ms";
+                bool held = _isPaused && fate.TicksInState == _selfTestFateTicksMark;
+                PressKeyForSelfTest(Key.P);
+                if (!held) _selfTestFatePause = "FAILED: " + _selfTestFatePause;
+                _commandChat.ExecuteDirectly("/fate amulet");
+                _selfTestStepStartMs = now;
+                _selfTestStep = 13;
+                return false;
+            case 13:
+                bool woke = fate.State == HeroFateState.Alive && fate.AmuletHolder == AmuletHolder.Hero && !HeroHealthView().IsDead;
+                if (!woke && elapsed < (ulong)(_fateSettings.RecoveryTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs) return false;
+                long sessionTime = PlayerSessionPersistence.SessionWriteTimeTicks(_config.Seed);
+                bool pauseHeld = !_selfTestFatePause.StartsWith("FAILED", System.StringComparison.Ordinal);
+                SelfTestReport("mortal_wound_offers_fate", _selfTestFateReachedEncounter && pauseHeld && woke && sessionTime == _selfTestFateSessionTime,
+                    $"encounter {_selfTestFateReachedEncounter}; {_selfTestFatePause}; after the amulet: {fate.State}, amulet {fate.AmuletHolder}, mends {fate.MendCount}, dead {HeroHealthView().IsDead}; session file unchanged {sessionTime == _selfTestFateSessionTime}");
+                return true;
+        }
+        return true;
+    }
+
+    /// <summary>Sends one key press and release through the input path of the game (_UnhandledInput).</summary>
+    private static void PressKeyForSelfTest(Key key)
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = false });
+    }
+}

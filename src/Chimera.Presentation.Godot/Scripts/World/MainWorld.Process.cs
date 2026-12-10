@@ -67,6 +67,8 @@ public partial class MainWorld
         }
         ApplyPendingHeroLimbLoss();
         ApplyPendingHeroRespawn();
+        UpdateHeroFate();
+        UpdateAutoSave();
         ApplyHeroDeathPose();
         ApplyHeroFloraResults();
         ApplyHeroInventoryResults();

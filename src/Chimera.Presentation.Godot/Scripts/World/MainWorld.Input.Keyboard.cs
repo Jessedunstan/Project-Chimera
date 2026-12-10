@@ -81,8 +81,8 @@ public partial class MainWorld
             }
         }
 
-        // 0a. In-Game Pause Menu Toggle (Escape key when no modals are open)
-        if (@event is InputEventKey escKey && escKey.Pressed && !escKey.Echo && escKey.Keycode == Key.Escape)
+        // 0a. In-Game Pause Menu Toggle (Escape or [P] when no modals are open, Law VIII). It works in every fate state.
+        if (@event is InputEventKey escKey && escKey.Pressed && !escKey.Echo && escKey.Keycode is Key.Escape or Key.P)
         {
             TogglePause();
             GetViewport().SetInputAsHandled();

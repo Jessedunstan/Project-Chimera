@@ -62,7 +62,9 @@ public enum HeroFateEvent : byte
     LeftHost = 9,
     HostAttached = 10,
     /// <summary>The host died: the spirit is thrown out.</summary>
-    HostLost = 11
+    HostLost = 11,
+    /// <summary>The body lives again before the choice (a debug heal or a healer): the Hero is alive.</summary>
+    Revived = 12
 }
 
 /// <summary>Fate parameters from the slider bank (no fixed values in the machine).</summary>
@@ -194,6 +196,7 @@ public struct HeroFateMachine
 
             case HeroFateState.Dying:
                 if (input.Decapitated) return Die(HeroTrueDeathCause.Decapitated);
+                if (!input.BodyDead) return Revive();
                 if (TicksInState < settings.DyingTicks) return HeroFateEvent.None;
                 if (input.AmuletWorn) return BeginRecovery(in settings, HeroFateEvent.AmuletMends);
                 if (Path == HeroFatePath.Amulet) return Die(HeroTrueDeathCause.AmuletNotWorn);
@@ -202,6 +205,7 @@ public struct HeroFateMachine
 
             case HeroFateState.Encounter:
                 if (input.Decapitated) return Die(HeroTrueDeathCause.Decapitated);
+                if (!input.BodyDead) return Revive();
                 switch (input.Choice)
                 {
                     case HeroFateChoice.Amulet:
@@ -225,6 +229,7 @@ public struct HeroFateMachine
                 return HeroFateEvent.Woke;
 
             case HeroFateState.Spirit:
+                if (input.Choice == HeroFateChoice.LetGo) return Die(HeroTrueDeathCause.LetGo);
                 if (input.EnterHost < 0) return HeroFateEvent.None;
                 HostIndex = input.EnterHost;
                 HostAttached = false;
@@ -232,6 +237,7 @@ public struct HeroFateMachine
                 return HeroFateEvent.EnteredHost;
 
             case HeroFateState.Possessing:
+                if (input.Choice == HeroFateChoice.LetGo && !HostAttached) return Die(HeroTrueDeathCause.LetGo);
                 if (!input.HostAlive)
                 {
                     HostIndex = -1;
@@ -271,6 +277,12 @@ public struct HeroFateMachine
         if (Path == HeroFatePath.Amulet && !input.AmuletWorn) return Die(HeroTrueDeathCause.AmuletNotWorn);
         Enter(HeroFateState.Dying);
         return HeroFateEvent.MortalWound;
+    }
+
+    private HeroFateEvent Revive()
+    {
+        Enter(HeroFateState.Alive);
+        return HeroFateEvent.Revived;
     }
 
     private HeroFateEvent BeginRecovery(in HeroFateSettings settings, HeroFateEvent e)
@@ -321,16 +333,15 @@ public static class HeroFateRules
     /// falls to the slider ceiling, and the body is alive. The wounds then heal through the normal wound model
     /// (<see cref="AnatomicalCombatResolver.StepHealing"/>): this is not a full heal.
     /// </summary>
-    public static unsafe void ApplyAmuletMend(ref PawnHealthSet health, HumanoidCombatAnatomy anatomy, in HeroFateSettings settings)
+    /// <remarks>A body with no tissue model (<paramref name="anatomy"/> null, for example a companion) has no severed part.</remarks>
+    public static unsafe void ApplyAmuletMend(ref PawnHealthSet health, HumanoidCombatAnatomy? anatomy, in HeroFateSettings settings)
     {
-        ArgumentNullException.ThrowIfNull(anatomy);
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
         {
             var part = (PawnBodyPartIndex)i;
-            ref DfBodyPartAnatomy tissue = ref anatomy.GetPart(part);
-            tissue.CurrentBleedRateMlPerTick = 0.0f;
+            if (anatomy != null) anatomy.GetPart(part).CurrentBleedRateMlPerTick = 0.0f;
             if (health.PartHealth[i] > 0.0f) continue;
-            if (AnatomicalCombatResolver.GetPartCondition(anatomy, in health, part) == HumanoidPartCondition.Severed) continue;
+            if (anatomy != null && AnatomicalCombatResolver.GetPartCondition(anatomy, in health, part) == HumanoidPartCondition.Severed) continue;
             health.PartHealth[i] = PawnBodyPartRegistry.GetPart(part).MaxHp * settings.MendPartFloor;
         }
         health.BloodLoss = MathF.Min(health.BloodLoss, settings.MendBloodLossCeiling);

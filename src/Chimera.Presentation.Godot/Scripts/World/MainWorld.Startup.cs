@@ -174,6 +174,8 @@ public partial class MainWorld
         SetupElvenSettlement();
         SetupEvolvedLineages();
         SetupCompanions();
+        SetupHeroFate();
+        SetupAutoSave();
         SetupHumanCastle();
         SetupCrab();
 

@@ -992,10 +992,15 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead)", combat);
         Assert.Contains("rig.RestoreSeveredLimbs();", combat);                 // the Hero rig gets its limbs back
         Assert.Contains("TeleportHero(ShelterFloorCentre());", combat);       // Law V: the shelter floor centre comes from the seed (_shelterCenterPos)
+        // The fate of the Hero holds a dead body (dying, encounter, spirit) until a true death; only then the respawn runs.
+        Assert.Contains("if (_heroHealth.IsDead && _fate.State != HeroFateState.TrueDeath)", combat);
+        Assert.Contains("_fate.BeginNewLife();", combat);
 
         string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         Assert.Contains("StepHeroRespawn();", world);                          // simulation worker
         Assert.Contains("ApplyPendingHeroRespawn();", world);                  // main thread
+        Assert.Contains("StepHeroFate(microTick);", world);                    // the fate step comes before the respawn step
+        Assert.True(world.IndexOf("StepHeroFate(microTick);", StringComparison.Ordinal) < world.IndexOf("StepHeroRespawn();", StringComparison.Ordinal));
     }
 
     [Fact]

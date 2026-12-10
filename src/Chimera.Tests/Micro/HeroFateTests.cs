@@ -176,6 +176,38 @@ public class HeroFateTests
     }
 
     [Fact]
+    public void BodyThatLivesAgainWhileDying_IsAliveWithNoEncounter()
+    {
+        var m = HeroFateMachine.CreateAlive();
+        m.Step(in Settings, Dead());
+        Assert.Equal(HeroFateEvent.Revived, m.Step(in Settings, HeroFateTickInput.Living));
+        Assert.Equal(HeroFateState.Alive, m.State);
+        var e = InEncounter();
+        Assert.Equal(HeroFateEvent.Revived, e.Step(in Settings, HeroFateTickInput.Living));
+        Assert.Equal(HeroFatePath.None, e.Path);
+    }
+
+    [Fact]
+    public void Spirit_CanLetGo_ButNotFromAnAttachedHost()
+    {
+        var m = InEncounter();
+        m.Step(in Settings, Dead(choice: HeroFateChoice.Spirit));
+        Assert.Equal(HeroFateEvent.TrueDeath, m.Step(in Settings, Dead(choice: HeroFateChoice.LetGo)));
+        Assert.Equal(HeroTrueDeathCause.LetGo, m.Cause);
+    }
+
+    [Fact]
+    public void AmuletMend_WorksOnABodyWithNoTissueModel()
+    {
+        var health = PawnHealthSet.CreateFresh();
+        health.InflictDamage(PawnBodyPartIndex.Heart, 1000.0f);
+        Assert.True(health.IsDead);
+        HeroFateRules.ApplyAmuletMend(ref health, null, in Settings);
+        Assert.False(health.IsDead);
+        Assert.Equal(Settings.MendPartFloor, health.GetPartEfficiency(PawnBodyPartIndex.Heart), 3);
+    }
+
+    [Fact]
     public void FateOff_EveryDeathIsFinal_TheOldRespawnRule()
     {
         var off = new HeroFateSettings(false, 8, 120, 10, 1, 0.25f, 0.5f, 2, 20, 0.6f, 2, 2.5f, 40, 0);

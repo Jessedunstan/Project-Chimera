@@ -203,9 +203,13 @@ public partial class MainWorld
                 RunGuarded(lane.Name, () => lane.Check(this, reply, ticks));
                 _selfTestCommandIndex++;
                 if (_selfTestCommandIndex < LaneCommandChecks.Length) _selfTestStep = 8;
-                else FinishSelfTest();
+                else _selfTestStep = 10;
                 return;
             }
+            default:
+                // 10 and up: the fate check (MainWorld.SelfTest.Fate.cs), then the end.
+                if (StepSelfTestFate(now)) FinishSelfTest();
+                return;
         }
     }
 
