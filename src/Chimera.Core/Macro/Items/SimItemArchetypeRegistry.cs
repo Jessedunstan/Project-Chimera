@@ -159,5 +159,8 @@ public static class SimItemArchetypeRegistry
         Register(SimItemArchetypeId.ForgedMetalIngot, "forged_metal_ingot", MaterialId.MetalSteel, 7.80f, 0.35f, 320.0f, 4500f, SimItemClassification.SolidVoxelBlock);
         Register(SimItemArchetypeId.WovenClothRoll, "woven_cloth_roll", MaterialId.FloraSporeCap, 1.20f, 0.00f, 95.0f, 90f, SimItemClassification.OrganicGib);
         Register(SimItemArchetypeId.ChitinShellPlate, "chitin_shell_plate", MaterialId.Bone, 1.60f, 0.20f, 110.0f, 2400f, SimItemClassification.OrganicGib);
+
+        // 11. Hero fate: the amulet of the Earth Forge (worn on the neck; it mends a mortal wound)
+        Register(SimItemArchetypeId.EmberHeartAmulet, "ember_heart_amulet", MaterialId.MetalGold, 0.12f, 0.00f, 20.0f, 9000f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel);
     }
 }

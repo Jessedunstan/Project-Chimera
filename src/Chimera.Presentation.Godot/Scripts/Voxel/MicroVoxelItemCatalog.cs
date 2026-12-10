@@ -198,6 +198,7 @@ public static class MicroVoxelItemCatalog
         "forged_metal_ingot" => SimItemArchetypeId.ForgedMetalIngot,
         "woven_cloth_roll" => SimItemArchetypeId.WovenClothRoll,
         "chitin_shell_plate" => SimItemArchetypeId.ChitinShellPlate,
+        "ember_heart_amulet" => SimItemArchetypeId.EmberHeartAmulet,
         _ => SimItemArchetypeId.None
     };
 
@@ -751,6 +752,7 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition("forged_metal_ingot", "Forged Metal Ingot", ItemCategory.Blocks, MaterialId.MetalSteel, 7.80f, 0.35f, 320.0f, 4500f, "Smelted steel bar.", BuildAdamantineWafer, "DF", "Refined metal bar forged in the Dwarven Blast Furnace."));
         Register(new ItemDefinition("woven_cloth_roll", "Woven Cloth Roll", ItemCategory.Organics, MaterialId.FloraSporeCap, 1.20f, 0.00f, 95.0f, 90f, "Loom-woven pig tail cloth.", BuildPigTail, "DF", "Spun and woven subterranean textile cloth."));
         Register(new ItemDefinition("chitin_shell_plate", "Chitin Shell Plate", ItemCategory.Organics, MaterialId.Bone, 1.60f, 0.20f, 110.0f, 2400f, "Hardened cavern shell plate.", BuildBone, "DF", "Armored carapace shell harvested from cavern arthropods."));
+        Register(new ItemDefinition("ember_heart_amulet", "Ember-Heart Amulet", ItemCategory.Utility, MaterialId.MetalGold, 0.12f, 0.00f, 20.0f, 9000f, "A gold amulet on a chain. A coal from the Earth Forge glows in it. Worn on the neck, it mends a mortal wound.", BuildEmberHeartAmulet, "Chimera", "The Earth Forge gives it to a dying believer who still has a part to play."));
     }
 
     // =========================================================================
@@ -1334,6 +1336,22 @@ public static class MicroVoxelItemCatalog
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.05f, 0), new Vector3(0.055f, 0.055f, 0.055f), 0xFFD50000, MaterialId.RockGranite));
         // Vertical cat/dragon slit pupil
         voxels.Add(new ToolMicroVoxel(new Vector3(0.028f, 0.05f, 0), new Vector3(0.005f, 0.045f, 0.012f), 0xFF000000, MaterialId.RockBasalt));
+        return voxels.ToArray();
+    }
+
+    private static ToolMicroVoxel[] BuildEmberHeartAmulet()
+    {
+        var voxels = new List<ToolMicroVoxel>(12);
+        // Gold chain links (a loop above the pendant)
+        voxels.Add(new ToolMicroVoxel(new Vector3(-0.030f, 0.085f, 0), new Vector3(0.008f, 0.040f, 0.008f), 0xFFE6B422, MaterialId.MetalGold));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0.030f, 0.085f, 0), new Vector3(0.008f, 0.040f, 0.008f), 0xFFE6B422, MaterialId.MetalGold));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.108f, 0), new Vector3(0.068f, 0.008f, 0.008f), 0xFFB8860B, MaterialId.MetalGold));
+        // Gold setting (hue-shifted ramp: bright face, darker rim)
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0), new Vector3(0.060f, 0.060f, 0.016f), 0xFF8B5A00, MaterialId.MetalGold));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0.004f), new Vector3(0.048f, 0.048f, 0.014f), 0xFFFFC94A, MaterialId.MetalGold));
+        // The ember heart: a glowing coal of the Forge
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0.010f), new Vector3(0.026f, 0.026f, 0.010f), 0xFFFF5A1F, MaterialId.RockGranite));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.044f, 0.014f), new Vector3(0.010f, 0.010f, 0.006f), 0xFFFFE08A, MaterialId.RockGranite));
         return voxels.ToArray();
     }
 

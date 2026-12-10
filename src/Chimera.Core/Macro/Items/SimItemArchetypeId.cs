@@ -99,5 +99,8 @@ public enum SimItemArchetypeId : ushort
     CutGemstone = 65,
     ForgedMetalIngot = 66,
     WovenClothRoll = 67,
-    ChitinShellPlate = 68
+    ChitinShellPlate = 68,
+
+    // --- Hero fate (the Earth Forge encounter) ---
+    EmberHeartAmulet = 69
 }
