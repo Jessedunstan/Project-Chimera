@@ -311,19 +311,6 @@ public class LineageEvolutionEngineTests
     }
 
     [Fact]
-    public void TwoThousandYears_For32Populations_IsCheap()
-    {
-        var engine = Build(ManyPopulations(32), DefaultSettings);
-        var watch = Stopwatch.StartNew();
-        engine.EvolveYears(2000);
-        watch.Stop();
-        int generations = 0;
-        for (int p = 0; p < engine.PopulationCount; p++) generations += engine.GetGenerations(p);
-        _output.WriteLine($"2,000 years for 32 populations: {watch.Elapsed.TotalMilliseconds:F2} ms, {generations} population generations");
-        Assert.True(generations > 32 * 10);
-    }
-
-    [Fact]
     public void Report_HasOneLinePerPopulation_WithAncestralAndEvolvedTraits()
     {
         var engine = Build(new[] { Pop("Dwarves of the shelter", LineageSpecies.Dwarf, ColdK, 0), Pop("Elves of the redwood grove", LineageSpecies.Elf, HotK, FarApartM) }, DefaultSettings);
@@ -497,5 +484,42 @@ public class LineageEvolutionEngineTests
             pops[i] = new LineagePopulationSpec($"p{i}", species, new LineageEnvironment(250.0f + (i * 2.5f), i * 50.0f, (i % 4) / 4.0f, (i % 3) / 2.0f), i * 1000.0f, 0.0f, 100 + (i * 50));
         }
         return pops;
+    }
+}
+
+/// <summary>Timing test of the evolution engine. It runs in the serial Perf collection.</summary>
+[Collection(PerfTestCollection.Name)]
+public class LineageEvolutionPerfTests
+{
+    private readonly ITestOutputHelper _output;
+
+    public LineageEvolutionPerfTests(ITestOutputHelper output) => _output = output;
+
+    [Fact]
+    public void TwoThousandYears_For32Populations_StepsEveryGeneration_InUnder100Ms()
+    {
+        // 16 dwarf holds and 16 lizard populations: both have a fixed generation time, so the count is exact.
+        var pops = new LineagePopulationSpec[32];
+        for (int i = 0; i < pops.Length; i++)
+        {
+            var species = i < 16 ? LineageSpecies.Dwarf : LineageSpecies.CavernLizard;
+            pops[i] = new LineagePopulationSpec($"p{i}", species, new LineageEnvironment(250.0f + (i * 2.5f), i * 50.0f, (i % 4) / 4.0f, (i % 3) / 2.0f), i * 1000.0f, 0.0f, 100 + (i * 50));
+        }
+        var settings = LineageEvolutionSettings.FromBank(new ContinuousParameterBank());
+        var engine = new LineageEvolutionEngine(0x3249654f4f44954UL, pops, in settings, new ContinuousParameterBank());
+
+        var watch = Stopwatch.StartNew();
+        engine.EvolveYears(2000);
+        watch.Stop();
+
+        int expected = 0, actual = 0;
+        for (int p = 0; p < pops.Length; p++)
+        {
+            expected += (int)Math.Floor(2000.0 / engine.GenerationYears(p));
+            actual += engine.GetGenerations(p);
+        }
+        _output.WriteLine($"2,000 years for 32 populations: {watch.Elapsed.TotalMilliseconds:F2} ms, {actual} population generations");
+        Assert.Equal(expected, actual);
+        Assert.True(watch.Elapsed.TotalMilliseconds < 100.0, $"took {watch.Elapsed.TotalMilliseconds:F1} ms");
     }
 }
