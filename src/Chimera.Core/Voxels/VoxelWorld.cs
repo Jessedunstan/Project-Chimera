@@ -358,7 +358,13 @@ public sealed class VoxelWorld : IVoxelVolume
         return false;
     }
 
-    /// <summary>Places a solid or fluid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air.</summary>
+    /// <summary>
+    /// A world generation structure can take this cell: air, or water (generated sea and lake water, so a shipwreck or a
+    /// tree on the sea floor is the same whether its chunk loads before or after the water).
+    /// </summary>
+    private static bool IsOpenForStructure(Voxel voxel) => voxel.IsAir || (voxel.IsFluid && voxel.Material == MaterialId.LiquidWater);
+
+    /// <summary>Places a solid or fluid voxel of <paramref name="material"/> at WORLD coordinates, only if the cell is Air or water.</summary>
     /// <returns>True if the voxel was placed.</returns>
     public bool PlaceVoxel(int worldX, int worldY, int worldZ, MaterialId material, bool isArchitectural = true)
     {
@@ -367,7 +373,7 @@ public sealed class VoxelWorld : IVoxelVolume
             return false;
         }
 
-        if (!GetVoxel(worldX, worldY, worldZ).IsAir)
+        if (!IsOpenForStructure(GetVoxel(worldX, worldY, worldZ)))
         {
             return false;
         }
@@ -641,7 +647,7 @@ public sealed class VoxelWorld : IVoxelVolume
                     for (int x = 0; x < VoxelChunk.SizeX; x++)
                     {
                         Voxel kept = existing.GetVoxel(x, y, z);
-                        if (!kept.IsAir && generated.GetVoxel(x, y, z).IsAir) generated.SetVoxel(x, y, z, kept);
+                        if (!kept.IsAir && IsOpenForStructure(generated.GetVoxel(x, y, z))) generated.SetVoxel(x, y, z, kept);
                     }
             ReturnDetachedChunk(existing);
         }

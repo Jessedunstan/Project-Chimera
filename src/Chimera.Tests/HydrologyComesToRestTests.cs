@@ -1,7 +1,11 @@
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine;
 using Chimera.Core.Voxels;
+using Chimera.Core.WorldGen.MacroGeometry;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Chimera.Tests;
 
@@ -12,6 +16,10 @@ namespace Chimera.Tests;
 /// </summary>
 public class HydrologyComesToRestTests
 {
+    private readonly ITestOutputHelper _output;
+
+    public HydrologyComesToRestTests(ITestOutputHelper output) => _output = output;
+
     // The water depths of the TEST SEED shelter canal row after 100 steps (from the idle game reproduction).
     private static readonly byte[] SloshingRow = { 6, 4, 6, 1, 5, 2, 6, 1, 6, 3 };
 
@@ -106,4 +114,57 @@ public class HydrologyComesToRestTests
             Assert.Equal(0, SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(hydrology, world, 0, 0, 0));
         }
     }
+
+    [Fact]
+    public void GeneratedSeaWater_InTheGameHydrologyBox_ComesToRest_WithNoVoxelWrites()
+    {
+        // TEST SEED shore: the column (-1001, 846) has the surface at 52 and sea water up to 56. The box has the game size
+        // (64^3) and the game vertical placement (ground - 48), so it holds sea, sea floor and shore.
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strata = new GeologicalStratigraphyGenerator(seed);
+        var cavern = new DfCavernStratigraphyGenerator(worldSeed: seed);
+        var macro = new MacroGeometryVolumeGenerator(seed);
+        int offsetX = -1001 - 32, offsetZ = 846 - 32, offsetY = strata.SeaLevelY - 48;
+        const int size = 64;
+
+        var world = new VoxelWorld();
+        for (int cy = FloorDiv(offsetY, 16) - 1; cy <= FloorDiv(offsetY + size, 16) + 1; cy++)
+            for (int cz = FloorDiv(offsetZ, 16) - 1; cz <= FloorDiv(offsetZ + size, 16) + 1; cz++)
+                for (int cx = FloorDiv(offsetX, 16) - 1; cx <= FloorDiv(offsetX + size, 16) + 1; cx++)
+                    world.GenerateSingleChunk(strata, cavern, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
+
+        var hydrology = new DfSubterraneanHydrologyEngine(size, size, size);
+        SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(hydrology, world, offsetX, offsetY, offsetZ);
+        int seaCells = 0;
+        for (int z = 0; z < size; z++)
+            for (int x = 0; x < size; x++)
+                if (hydrology.GetCell(x, strata.SeaLevelY - offsetY, z).WaterDepth == 7) seaCells++;
+        Assert.True(seaCells > 200, $"only {seaCells} sea cells at sea level in the box");
+
+        // The game steps the hydrology at 10 Hz (every 6 micro ticks) and writes the changes back to the voxels.
+        ulong tick = 0;
+        int firstStepWrites = 0, settleWrites = 0, lastStepWithWrites = -1;
+        for (int i = 0; i < 300; i++)
+        {
+            hydrology.Step(tick += 6);
+            int writes = SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(hydrology, world, offsetX, offsetY, offsetZ);
+            if (i == 0) firstStepWrites = writes;
+            settleWrites += writes;
+            if (writes > 0) lastStepWithWrites = i;
+        }
+        int water = TotalWater(hydrology);
+        int restWrites = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            hydrology.Step(tick += 6);
+            restWrites += SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(hydrology, world, offsetX, offsetY, offsetZ);
+        }
+        _output.WriteLine($"sea cells {seaCells}, first step writes {firstStepWrites}, writes in 300 steps {settleWrites}, last step with writes {lastStepWithWrites}, writes in the next 100 steps {restWrites}");
+
+        // An idle sea makes no voxel writes, so no remesh, and keeps its water.
+        Assert.Equal(0, restWrites);
+        Assert.Equal(water, TotalWater(hydrology));
+    }
+
+    private static int FloorDiv(int a, int b) => (int)Math.Floor(a / (double)b);
 }

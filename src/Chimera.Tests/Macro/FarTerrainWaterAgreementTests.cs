@@ -19,7 +19,7 @@ public class FarTerrainWaterAgreementTests
 
     public FarTerrainWaterAgreementTests(ITestOutputHelper output) => _output = output;
 
-    [Fact(Skip = "Worldgen defect: VoxelChunk.PopulateFromStratigraphy turns the generator's sea-level water into air (the Air layer check comes before the water branch). Remove Skip when Worldgen fixes it.")]
+    [Fact]
     public void FarTerrainWater_EqualsGeneratedChunkSurfaceWater_At200Columns()
     {
         var strata = new GeologicalStratigraphyGenerator(WorldConfig.HashSeed(TestSeed));
