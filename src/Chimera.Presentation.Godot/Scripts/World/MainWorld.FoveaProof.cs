@@ -94,6 +94,7 @@ public partial class MainWorld
                 }
                 if (++_foveaProofCounter < FoveaProofStableFrames) return;
                 _voxelWorld.MarkAllChunksDirty();
+                _needsRemesh = true;
                 GD.Print($"[MainWorld] Fovea proof: stream-in settled ({_loadedChunkCount} chunks). All chunks meshed again with fovea off.");
                 NextFoveaProofStep(1, now);
                 return;
@@ -189,12 +190,14 @@ public partial class MainWorld
                 return;
             }
 
-            case 7: // (e) fovea off again: the triangles must equal step (a)
+            case 7: // (e) fovea off again: the triangles must equal step (a); the worst frame shows the cost of the full remesh
                 AimFoveaProof();
+                if (frameMs > _foveaProofWorstMs) _foveaProofWorstMs = frameMs;
                 if (!WaitFoveaProofQuiet(meshesQuiet, stepMs, "e")) return;
                 long trianglesBack = _foveaTotalTriangles;
                 GD.Print($"[MainWorld] Fovea proof (e) OFF again: triangles {trianglesBack}, step (a) {_foveaProofTrianglesOff}: " +
-                    $"{(trianglesBack == _foveaProofTrianglesOff ? "EQUAL (exact round trip)" : $"DIFFERENT by {trianglesBack - _foveaProofTrianglesOff}")}.");
+                    $"{(trianglesBack == _foveaProofTrianglesOff ? "EQUAL (exact round trip)" : $"DIFFERENT by {trianglesBack - _foveaProofTrianglesOff}")}. " +
+                    $"Worst frame while all chunks were meshed again: {_foveaProofWorstMs:F2} ms.");
                 SaveFoveaProofScreenshot("3_fovea_off_again.png");
                 _foveaProofStep = done;
                 SafeQuitAutomatedCapture("[MainWorld] Automated fovea proof capture complete. Quitting.");

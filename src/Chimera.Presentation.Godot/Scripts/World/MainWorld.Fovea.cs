@@ -102,6 +102,11 @@ public partial class MainWorld
         {
             _voxelWorld.MarkChunkDirty(_foveaChanged[i]);
         }
+
+        if (changed > 0)
+        {
+            _needsRemesh = true; // the worker meshes dirty chunks only when this flag is set
+        }
     }
 
     /// <summary>
@@ -251,6 +256,7 @@ public partial class MainWorld
 
             // Coarse chunks get the mesh of today again.
             _voxelWorld?.MarkAllChunksDirty();
+            _needsRemesh = true;
         }
 
         _commandChat?.AddLogMessage($"[color=#00e5ff]Foveated mesh detail:[/color] {(on ? "ON: chunks change level a few at a time." : "OFF: all chunks get the full mesh again.")}");
