@@ -20,6 +20,7 @@ public partial class MainWorld
         _lastMeshHandoffMs = (System.Diagnostics.Stopwatch.GetTimestamp() - handoffStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         UpdateTeleportStreamingWatch();
         UpdateRemeshWriterLog();
+        UpdateFoveaObserver();
         UpdatePawnRendersAndSpeechBubbles();
         ProcessHeroInputIntent();
         ProcessMinecartRiding(delta);

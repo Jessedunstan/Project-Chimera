@@ -58,6 +58,7 @@ public partial class MainWorld
         if (TryHandleCreatureCommand(verb, parts)) return;
         if (TryHandleItemCommand(verb, parts)) return;
         if (TryHandleSiegeCommand(verb, parts)) return;
+        if (TryHandleFoveaCommand(verb, parts)) return;
         if (TryHandleMachineCommand(verb, parts)) return;
         if (TryHandleAudioCommand(verb, parts)) return;
         if (TryHandleDebugCommand(verb, parts)) return;

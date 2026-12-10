@@ -70,6 +70,7 @@ public struct ObserverMotionState
     public bool HasSample;
     public float AngularSpeedRadPerSec;
     public float LinearSpeedMetersPerSec;
+    public Vector3 LinearVelocity;
     public ulong LastFastTick;
     public bool HasFastMotion;
 
@@ -83,7 +84,8 @@ public struct ObserverMotionState
         {
             AngularSpeedRadPerSec = ObserverDetailScorer.AngularSpeedRadPerSec(LastGaze, LastTick, gaze, tick);
             float seconds = (tick - LastTick) / ObserverDetailScorer.TicksPerSecond;
-            LinearSpeedMetersPerSec = Vector3.Distance(LastPosition, position) / seconds;
+            LinearVelocity = (position - LastPosition) / seconds;
+            LinearSpeedMetersPerSec = LinearVelocity.Length();
         }
 
         if (!HasSample || tick > LastTick)
