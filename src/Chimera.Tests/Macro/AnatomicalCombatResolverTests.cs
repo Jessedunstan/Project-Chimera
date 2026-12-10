@@ -156,6 +156,91 @@ public class AnatomicalCombatResolverTests
         Assert.True(strikes > 1, "One strike must not always end the fight.");
     }
 
+    /// <summary>
+    /// Physical basis of the tissue model. The tissue wall of a body part (skin, fat, muscle, bone) scales with the
+    /// size of the part (geometric similarity): each layer is a slider fraction of the part radius, from the box size
+    /// in PawnBodyPartRegistry. The defaults give an arm or a leg of radius 100 mm the classic limb wall of
+    /// 2 / 4 / 12 / 15 mm. The torso (radius 125 mm) and the head (200 mm) get thicker walls; a hand (75 mm) a thinner one.
+    /// A strike damages a part by the depth of its cut as a fraction of the part radius: a cut through the full wall
+    /// takes about one third of the part health, not all of it. Thus one strike on the torso is a deep wound, not a
+    /// death. The energy of a Forgotten Beast claw (tens of kJ) is still far above the cut energy of any tissue wall,
+    /// so each strike cuts deep, a limb hit severs the limb, and a hit on the neck or the head is fatal.
+    /// </summary>
+    [Fact]
+    public void TissueWall_ScalesWithThePartSize_TorsoSkullAndThighAreThickerThanAHand()
+    {
+        var anatomy = new HumanoidCombatAnatomy();
+        float hand = anatomy.GetPart(PawnBodyPartIndex.LeftHand).TotalThicknessMm;
+        float torso = anatomy.GetPart(PawnBodyPartIndex.Torso).TotalThicknessMm;
+        float skull = anatomy.GetPart(PawnBodyPartIndex.Skull).TotalThicknessMm;
+        float thigh = anatomy.GetPart(PawnBodyPartIndex.LeftLeg).TotalThicknessMm;
+        _output.WriteLine($"tissue wall: hand {hand:F1} mm, thigh {thigh:F1} mm, torso {torso:F1} mm, skull {skull:F1} mm");
+        Assert.True(torso > hand && skull > hand && thigh > hand);
+
+        // The wall of each part is the slider fractions times its radius (no table of fixed numbers).
+        float fractions = Settings.SkinThicknessFraction + Settings.FatThicknessFraction + Settings.MuscleThicknessFraction + Settings.BoneThicknessFraction;
+        Assert.Equal(HumanoidCombatAnatomy.PartRadiusMm(PawnBodyPartIndex.Torso) * fractions, torso, 2);
+        Assert.Equal(HumanoidCombatAnatomy.PartRadiusMm(PawnBodyPartIndex.LeftHand) * fractions, hand, 2);
+    }
+
+    /// <summary>
+    /// Measures the number of strikes of the default Forgotten Beast that kill a fresh Hero, over many strike seeds.
+    /// Physical basis: (1) the damage of a strike is its cut depth over the part radius, so a thick part (torso,
+    /// head) takes several deep wounds; (2) all wounds together cannot bleed faster than the heart pumps (slider
+    /// CombatCardiacOutput, about 6 L/min). Before the cap, one cut into muscle lost about 150 ml/s and a severed leg
+    /// 450 ml/s, more than the full flow of the heart, so four strikes always killed by blood loss. The beast stays
+    /// dangerous: its claw has tens of kJ, so a strike on the neck or the head is fatal and a limb hit severs the limb.
+    /// </summary>
+    [Fact]
+    public void ForgottenBeast_FightDuration_OverManySeeds_IsLongerThanBefore_ButTheBeastStillKills()
+    {
+        // The default Forgotten Beast of the game (slot 0: seed 0xB3A57001, threat 1.1) and its natural weapon.
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        const int fights = 400;
+        const int maxStrikes = 200;
+        const int ticksBetweenStrikes = 132; // the 2.2 s attack cooldown of DfBeastSimulationEngine
+        var strikesToKill = new int[fights];
+        var histogram = new int[maxStrikes + 1];
+
+        for (int fight = 0; fight < fights; fight++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var anatomy = new HumanoidCombatAnatomy();
+            int strikes = 0;
+            while (!health.IsDead && strikes < maxStrikes)
+            {
+                AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in Settings, anatomy, ref health);
+                strikes++;
+                for (int t = 0; t < ticksBetweenStrikes && !health.IsDead; t++)
+                {
+                    AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+                    AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+                    health.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _); // blood loss can kill
+                }
+            }
+            strikesToKill[fight] = strikes;
+            histogram[strikes]++;
+        }
+
+        Array.Sort(strikesToKill);
+        int p10 = strikesToKill[fights / 10], median = strikesToKill[fights / 2], p90 = strikesToKill[fights * 9 / 10], max = strikesToKill[fights - 1];
+        double mean = 0; foreach (int n in strikesToKill) mean += n; mean /= fights;
+        var text = new System.Text.StringBuilder();
+        for (int n = 1; n <= max; n++) if (histogram[n] > 0) text.Append($"{n}:{histogram[n]} ");
+        _output.WriteLine($"Beast {beast.MassKg:F0} kg, weapon {striker.MassKg:F0} kg at {striker.VelocityMs:F1} m/s ({0.5f * striker.MassKg * striker.VelocityMs * striker.VelocityMs / 1000f:F0} kJ), {striker.ContactAreaMm2:F0} mm2, sharpness {striker.SharpnessRatio:F2}");
+        _output.WriteLine($"Strikes to kill a fresh Hero over {fights} fights: mean {mean:F1}, p10 {p10}, median {median}, p90 {p90}, max {max}");
+        _output.WriteLine($"Histogram (strikes:fights): {text}");
+
+        // Before the tissue model (all parts with the limb wall, damage = layer count fraction, no heart flow cap),
+        // the same measurement gave: mean 2.1, median 2, p90 4, max 5, and 159 of 400 fights ended at the first strike.
+        Assert.True(max < maxStrikes, "The beast must kill the Hero in each fight.");
+        Assert.InRange(mean, 4.0, 10.0);  // the fight lasts longer than before
+        Assert.InRange(median, 3, 8);
+        Assert.InRange(p90, 6, 20);       // a beast stays dangerous: no fight lasts very long
+        Assert.True(histogram[1] <= fights / 5, $"{histogram[1]} of {fights} fights end at the first strike (a hit on the neck or the head).");
+    }
+
     [Fact]
     public void OnlyAppendagesCanBeSevered_TheTrunkAndTheOrgansStayOnTheBody()
     {
@@ -208,7 +293,13 @@ public class AnatomicalCombatResolverTests
         Assert.True(report.Severed, "The beast must sever a limb in 2000 strikes.");
 
         float startRate = anatomy.ActiveBleedMlPerTick;
-        float expectedLoss = startRate * Settings.ClottingSeconds * 60.0f / Settings.HumanoidBloodVolumeMl;
+        // The total loss is the integral of the bleed rate. The heart flow (cardiac output) caps the rate: while the
+        // wound rate is above the cap, the victim loses the cap; after that the rate decays with the clotting time.
+        float clotTicks = Settings.ClottingSeconds * 60.0f;
+        float capPerTick = Settings.CardiacOutputMlPerSecond / 60.0f;
+        float expectedLoss = (startRate <= capPerTick
+            ? startRate * clotTicks
+            : (capPerTick * clotTicks * MathF.Log(startRate / capPerTick)) + (capPerTick * clotTicks)) / Settings.HumanoidBloodVolumeMl;
 
         // One second: the wound bleeds, the rate falls, the victim lives.
         for (int t = 0; t < 60; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
@@ -241,6 +332,129 @@ public class AnatomicalCombatResolverTests
         {
             AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
             AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    private static (HumanoidCombatAnatomy Anatomy, PawnHealthSet Health, AnatomicalStrikeReport Report) WoundWithoutSevering()
+    {
+        var striker = new StrikerGeometry(massKg: 3.0f, velocityMs: 9.0f, contactAreaMm2: 40.0f, sharpnessRatio: 0.8f);
+        for (ulong seed = 0; seed < 500; seed++)
+        {
+            var anatomy = new HumanoidCombatAnatomy();
+            var health = PawnHealthSet.CreateFresh();
+            var report = AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
+            if (!report.Severed && !report.PartDestroyed && report.DamageApplied > 0.0f && anatomy.ActiveBleedMlPerTick > 0.0f && !health.IsDead)
+                return (anatomy, health, report);
+        }
+        throw new InvalidOperationException("No strike seed gives a wound without severing.");
+    }
+
+    [Fact]
+    public void Bandage_StopsTheBleedingAtOnce()
+    {
+        var (anatomy, health, report) = WoundWithoutSevering();
+        Assert.Equal(HumanoidPartCondition.Bleeding, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, report.Part));
+        float rate = anatomy.ActiveBleedMlPerTick;
+
+        float stopped = AnatomicalCombatResolver.ApplyBandage(anatomy);
+        Assert.Equal(rate, stopped, 5);
+        Assert.Equal(0.0f, anatomy.ActiveBleedMlPerTick);
+
+        float loss = health.BloodLoss;
+        for (int t = 0; t < 600; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+        Assert.Equal(loss, health.BloodLoss); // no more blood goes out
+        Assert.Equal(HumanoidPartCondition.Healing, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, report.Part));
+    }
+
+    [Fact]
+    public void ClosedWound_HealsAtTheSliderRate_AndTheTissueRecovers_ButAnOpenWoundDoesNotHeal()
+    {
+        var (anatomy, health, report) = WoundWithoutSevering();
+        float wounded = health.GetPartEfficiency(report.Part);
+        Assert.True(wounded < 1.0f);
+        Assert.True(anatomy.GetPart(report.Part).AccumulatedDamage > 0.0f);
+
+        // An open wound: the part does not heal (one tick of bleeding and healing).
+        AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+        AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+        Assert.Equal(wounded, health.GetPartEfficiency(report.Part));
+        float bloodLoss = health.BloodLoss;
+        Assert.True(bloodLoss > 0.0f);
+
+        // Close the wound. Ten seconds of healing: the part health rises by 10 s / heal time of the full health.
+        AnatomicalCombatResolver.ApplyBandage(anatomy);
+        float painBefore = health.Pain;
+        for (int t = 0; t < 600; t++) AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+        float expected = MathF.Min(1.0f, wounded + (10.0f / Settings.WoundHealSeconds));
+        Assert.Equal(expected, health.GetPartEfficiency(report.Part), 3);
+        Assert.True(health.BloodLoss < bloodLoss, "The body makes new blood when no wound is open.");
+        Assert.True(health.Pain < painBefore || painBefore == 0.0f);
+
+        // After the full heal time the part is whole again, the tissue damage is gone, and the blood comes back.
+        int fullTicks = (int)MathF.Ceiling(MathF.Max(Settings.WoundHealSeconds, Settings.BloodRecoverySeconds) * 60.0f);
+        for (int t = 0; t < fullTicks; t++) AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+        Assert.Equal(1.0f, health.GetPartEfficiency(report.Part));
+        Assert.Equal(0.0f, anatomy.GetPart(report.Part).AccumulatedDamage);
+        Assert.Equal(0.0f, health.BloodLoss);
+        Assert.Equal(HumanoidPartCondition.Intact, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, report.Part));
+    }
+
+    [Fact]
+    public void SeveredPart_DoesNotGrowBack_AndADeadVictimDoesNotHeal()
+    {
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+        anatomy.GetPart(PawnBodyPartIndex.LeftArm).IsAmputated = true;
+        health.AmputatePart(PawnBodyPartIndex.LeftArm);
+        health.InflictDamage(PawnBodyPartIndex.RightLeg, 5.0f);
+        for (int t = 0; t < (int)(Settings.WoundHealSeconds * 60.0f) + 60; t++) AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+
+        Assert.Equal(0.0f, health.GetPartEfficiency(PawnBodyPartIndex.LeftArm));
+        Assert.Equal(0.0f, health.GetPartEfficiency(PawnBodyPartIndex.LeftHand));
+        Assert.Equal(HumanoidPartCondition.Severed, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, PawnBodyPartIndex.LeftArm));
+        Assert.Equal(HumanoidPartCondition.Severed, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, PawnBodyPartIndex.LeftHand)); // lost with the arm
+        Assert.Equal(1.0f, health.GetPartEfficiency(PawnBodyPartIndex.RightLeg)); // the closed wound healed
+
+        var dead = PawnHealthSet.CreateFresh();
+        dead.InflictDamage(PawnBodyPartIndex.RightLeg, 5.0f);
+        dead.IsDead = true;
+        float leg = dead.GetPartEfficiency(PawnBodyPartIndex.RightLeg);
+        for (int t = 0; t < 600; t++) AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref dead);
+        Assert.Equal(leg, dead.GetPartEfficiency(PawnBodyPartIndex.RightLeg));
+    }
+
+    [Fact]
+    public void HealFully_RestoresAllPartsAndTheBlood()
+    {
+        var (anatomy, health, _) = WoundWithoutSevering();
+        health.AmputatePart(PawnBodyPartIndex.RightArm);
+        health.BloodLoss = 0.4f;
+        AnatomicalCombatResolver.HealFully(anatomy, ref health);
+        Assert.Equal(0.0f, anatomy.ActiveBleedMlPerTick);
+        Assert.Equal(0.0f, health.BloodLoss);
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++) Assert.Equal(1.0f, health.GetPartEfficiency((PawnBodyPartIndex)i));
+    }
+
+    [Fact]
+    public void HealingBandageAndCondition_DoNotAllocate()
+    {
+        var striker = new StrikerGeometry(massKg: 3.0f, velocityMs: 9.0f, contactAreaMm2: 40.0f, sharpnessRatio: 0.8f);
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+        AnatomicalCombatResolver.ResolveStrike(in striker, 1, in Settings, anatomy, ref health); // warm-up
+        AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+        AnatomicalCombatResolver.ApplyBandage(anatomy);
+        AnatomicalCombatResolver.GetPartCondition(anatomy, in health, PawnBodyPartIndex.Torso);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong seed = 2; seed < 300; seed++)
+        {
+            AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, anatomy, ref health);
+            AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
+            AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+            if (seed % 7 == 0) AnatomicalCombatResolver.ApplyBandage(anatomy);
+            for (int p = 0; p < PawnBodyPartRegistry.TotalParts; p++) AnatomicalCombatResolver.GetPartCondition(anatomy, in health, (PawnBodyPartIndex)p);
         }
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }

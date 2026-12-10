@@ -253,5 +253,14 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
+
+        // --- Combat 2: tissue thickness as a fraction of the body part radius, wound healing (646 - 659) ---
+        Register(new SliderDefinition(SliderId.CombatSkinThicknessFraction, SliderCategory.Biology, "CombatSkinThicknessFraction", "fraction of part radius", 0.005f, 0.1f, 0.02f));
+        Register(new SliderDefinition(SliderId.CombatFatThicknessFraction, SliderCategory.Biology, "CombatFatThicknessFraction", "fraction of part radius", 0.005f, 0.3f, 0.04f));
+        Register(new SliderDefinition(SliderId.CombatMuscleThicknessFraction, SliderCategory.Biology, "CombatMuscleThicknessFraction", "fraction of part radius", 0.02f, 0.5f, 0.12f));
+        Register(new SliderDefinition(SliderId.CombatBoneThicknessFraction, SliderCategory.Biology, "CombatBoneThicknessFraction", "fraction of part radius", 0.02f, 0.4f, 0.15f));
+        Register(new SliderDefinition(SliderId.CombatWoundHealTime, SliderCategory.Biology, "CombatWoundHealTime", "s", 10.0f, 3600.0f, 240.0f));
+        Register(new SliderDefinition(SliderId.CombatBloodRecoveryTime, SliderCategory.Biology, "CombatBloodRecoveryTime", "s", 10.0f, 7200.0f, 600.0f));
+        Register(new SliderDefinition(SliderId.CombatCardiacOutput, SliderCategory.Biology, "CombatCardiacOutput", "ml/s", 40.0f, 500.0f, 100.0f));
     }
 }

@@ -30,15 +30,47 @@ public readonly struct AnatomicalCombatSettings
     public float HumanoidBloodVolumeMl { get; }
     /// <summary>Time between the death of the Hero and the respawn, s.</summary>
     public float RespawnDelaySeconds { get; }
+    /// <summary>Thickness of each tissue layer (skin, fat, muscle, bone) as a fraction of the radius of the body part.</summary>
+    public float SkinThicknessFraction { get; }
+    public float FatThicknessFraction { get; }
+    public float MuscleThicknessFraction { get; }
+    public float BoneThicknessFraction { get; }
+    /// <summary>Time for a closed wound to heal from zero to full part health, s.</summary>
+    public float WoundHealSeconds { get; }
+    /// <summary>Time for the body to make again the full blood volume, s.</summary>
+    public float BloodRecoverySeconds { get; }
+    /// <summary>Blood flow of the heart, ml/s. All open wounds together cannot bleed faster than this flow.</summary>
+    public float CardiacOutputMlPerSecond { get; }
 
     public AnatomicalCombatSettings(float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds)
+        : this(naturalWeaponMassFraction, naturalStrikeSpeedMs, clottingSeconds, humanoidBloodVolumeMl, respawnDelaySeconds,
+               DefaultTissue.SkinThicknessFraction, DefaultTissue.FatThicknessFraction, DefaultTissue.MuscleThicknessFraction, DefaultTissue.BoneThicknessFraction,
+               DefaultTissue.WoundHealSeconds, DefaultTissue.BloodRecoverySeconds, DefaultTissue.CardiacOutputMlPerSecond)
     {
+    }
+
+    public AnatomicalCombatSettings(
+        float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
+        float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
+        float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond)
+    {
+        CardiacOutputMlPerSecond = cardiacOutputMlPerSecond;
         RespawnDelaySeconds = respawnDelaySeconds;
         NaturalWeaponMassFraction = naturalWeaponMassFraction;
         NaturalStrikeSpeedMs = naturalStrikeSpeedMs;
         ClottingSeconds = clottingSeconds;
         HumanoidBloodVolumeMl = humanoidBloodVolumeMl;
+        SkinThicknessFraction = skinThicknessFraction;
+        FatThicknessFraction = fatThicknessFraction;
+        MuscleThicknessFraction = muscleThicknessFraction;
+        BoneThicknessFraction = boneThicknessFraction;
+        WoundHealSeconds = woundHealSeconds;
+        BloodRecoverySeconds = bloodRecoverySeconds;
     }
+
+    /// <summary>The settings of the default slider bank.</summary>
+    public static AnatomicalCombatSettings Default => DefaultTissue;
+    private static readonly AnatomicalCombatSettings DefaultTissue = FromBank(new ContinuousParameterBank());
 
     public static AnatomicalCombatSettings FromBank(ContinuousParameterBank bank)
     {
@@ -48,38 +80,87 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatNaturalStrikeSpeed),
             bank.GetSliderValue(SliderId.CombatClottingTime),
             bank.GetSliderValue(SliderId.CombatHumanoidBodyMass) * bank.GetSliderValue(SliderId.CombatBloodVolumePerBodyMass),
-            bank.GetSliderValue(SliderId.CombatHeroRespawnDelay));
+            bank.GetSliderValue(SliderId.CombatHeroRespawnDelay),
+            bank.GetSliderValue(SliderId.CombatSkinThicknessFraction),
+            bank.GetSliderValue(SliderId.CombatFatThicknessFraction),
+            bank.GetSliderValue(SliderId.CombatMuscleThicknessFraction),
+            bank.GetSliderValue(SliderId.CombatBoneThicknessFraction),
+            bank.GetSliderValue(SliderId.CombatWoundHealTime),
+            bank.GetSliderValue(SliderId.CombatBloodRecoveryTime),
+            bank.GetSliderValue(SliderId.CombatCardiacOutput));
     }
 }
 
 /// <summary>
 /// The layered tissue state (skin, fat, muscle, bone) of each body part of one humanoid. Wounds stay in it.
+/// The thickness of each layer is a slider fraction of the radius of the part, so a large part has thick layers.
 /// </summary>
 public sealed class HumanoidCombatAnatomy
 {
     private readonly DfBodyPartAnatomy[] _parts = new DfBodyPartAnatomy[PawnBodyPartRegistry.TotalParts];
+    private readonly AnatomicalCombatSettings _settings;
 
-    public HumanoidCombatAnatomy() => Reset();
+    public HumanoidCombatAnatomy() : this(AnatomicalCombatSettings.Default) { }
+
+    public HumanoidCombatAnatomy(in AnatomicalCombatSettings settings)
+    {
+        _settings = settings;
+        Reset();
+    }
+
+    /// <summary>
+    /// Radius of a body part, mm: half of the smaller of its width (X) and depth (Z). A strike from the front or
+    /// from the side must go through this distance to reach the centre of the part.
+    /// </summary>
+    public static float PartRadiusMm(PawnBodyPartIndex part)
+    {
+        ref readonly BodyPartInfo info = ref PawnBodyPartRegistry.GetPart(part);
+        return MathF.Min(info.LocalBoxSize.X, info.LocalBoxSize.Z) * 0.5f * 1000.0f; // m to mm
+    }
 
     /// <summary>Gives each body part its full tissue layers and closes all wounds.</summary>
     public void Reset()
     {
-        ActiveBleedMlPerTick = 0.0f;
         for (int i = 0; i < _parts.Length; i++)
         {
             var index = (PawnBodyPartIndex)i;
             sbyte parent = PawnBodyPartRegistry.GetPart(index).ParentIndex;
             byte parentId = parent < 0 ? (byte)i : (byte)parent;
+            float radiusMm = PartRadiusMm(index);
             _parts[i] = index is PawnBodyPartIndex.LeftEar or PawnBodyPartIndex.RightEar or PawnBodyPartIndex.Nose
                 ? DfBodyPartAnatomy.CreateEarOrCartilageAppendage((byte)i, parentId)
-                : DfBodyPartAnatomy.CreateStandardHumanoidLimb((byte)i, parentId);
+                : DfBodyPartAnatomy.CreateHumanoidPart(
+                    (byte)i,
+                    parentId,
+                    skinMm: radiusMm * _settings.SkinThicknessFraction,
+                    fatMm: radiusMm * _settings.FatThicknessFraction,
+                    muscleMm: radiusMm * _settings.MuscleThicknessFraction,
+                    boneMm: radiusMm * _settings.BoneThicknessFraction);
         }
     }
 
     public ref DfBodyPartAnatomy GetPart(PawnBodyPartIndex part) => ref _parts[(int)part];
 
     /// <summary>Sum of the bleed rates of all open wounds, ml for each 60 Hz tick. Clotting makes it fall.</summary>
-    public float ActiveBleedMlPerTick { get; internal set; }
+    public float ActiveBleedMlPerTick
+    {
+        get
+        {
+            float sum = 0.0f;
+            for (int i = 0; i < _parts.Length; i++) sum += _parts[i].CurrentBleedRateMlPerTick;
+            return sum;
+        }
+    }
+}
+
+/// <summary>The condition of one body part, for the wound list of the player.</summary>
+public enum HumanoidPartCondition : byte
+{
+    Intact = 0,
+    Healing = 1,   // a closed wound: the part health comes back
+    Bleeding = 2,  // an open wound
+    Destroyed = 3, // no health; the part does not grow back
+    Severed = 4    // cut off the body (or a child of a part that was cut off)
 }
 
 /// <summary>
@@ -94,6 +175,16 @@ public static class AnatomicalCombatResolver
 
     // Frontal area (m^2) of each part that an attacker can reach from outside; 0 for a part inside its parent.
     private static readonly float[] ExternalFrontalArea = BuildExternalFrontalAreas();
+
+    // Radius (mm) of each part, from its box size.
+    private static readonly float[] PartRadiusMm = BuildPartRadii();
+
+    private static float[] BuildPartRadii()
+    {
+        var radii = new float[PawnBodyPartRegistry.TotalParts];
+        for (int i = 0; i < radii.Length; i++) radii[i] = HumanoidCombatAnatomy.PartRadiusMm((PawnBodyPartIndex)i);
+        return radii;
+    }
 
     // True for an appendage: the centre of the part is outside the box of its parent (arm, leg, hand, neck, head,
     // ear, nose), or the part is on the outside of an appendage (foot, jaw, eye). The trunk (torso, ribcage,
@@ -198,9 +289,15 @@ public static class AnatomicalCombatResolver
         ref DfBodyPartAnatomy tissue = ref anatomy.GetPart(zone);
         DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref tissue, in striker);
 
-        // Part damage: the fraction of the tissue layers that the strike went through.
+        // Part damage: the depth of the cut as a fraction of the radius of the part. A cut through the full
+        // tissue wall of a thick part (torso, skull, thigh) is a smaller fraction of the part than the same cut in a hand.
         ref readonly BodyPartInfo info = ref PawnBodyPartRegistry.GetPart(zone);
-        float depthFraction = (wound.PenetratedLayerIndex + 1) / (float)Math.Max(1, (int)tissue.LayerCount);
+        float cutDepthMm = 0.0f;
+        for (int layer = 0; layer <= wound.PenetratedLayerIndex && layer < tissue.LayerCount; layer++)
+        {
+            cutDepthMm += tissue.GetLayer(layer).ThicknessMm;
+        }
+        float depthFraction = Math.Clamp(cutDepthMm / MathF.Max(PartRadiusMm[(int)zone], float.Epsilon), 0.0f, 1.0f);
         float damage = info.MaxHp * depthFraction;
 
         // The trunk cannot leave the body: there, a cut through the bone is a broken bone and a deep wound.
@@ -218,14 +315,14 @@ public static class AnatomicalCombatResolver
             destroyed = health.InflictDamage(zone, damage);
         }
 
-        anatomy.ActiveBleedMlPerTick += MathF.Max(0.0f, wound.BleedRateAddedMlPerTick);
-
         return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, severed, destroyed, damage, wound.BleedRateAddedMlPerTick, health.IsDead);
     }
 
     /// <summary>
     /// One 60 Hz tick of bleeding: the open wounds take blood from the victim, and clotting lowers the bleed rate
-    /// (exponential decay with the clotting time constant). Call it one time for each tick.
+    /// (exponential decay with the clotting time constant). The blood that all wounds lose in one tick is not more
+    /// than the flow of the heart (slider CombatCardiacOutput): a wound bleeds only the blood that the heart pumps to it.
+    /// Call it one time for each tick.
     /// </summary>
     public static void StepBleeding(HumanoidCombatAnatomy anatomy, in AnatomicalCombatSettings settings, ref PawnHealthSet health)
     {
@@ -234,10 +331,100 @@ public static class AnatomicalCombatResolver
         if (rate <= 0.0f) return;
 
         float bloodVolumeMl = MathF.Max(settings.HumanoidBloodVolumeMl, float.Epsilon);
-        health.BloodLoss = Math.Clamp(health.BloodLoss + (rate / bloodVolumeMl), 0.0f, 1.0f);
+        float lossMl = MathF.Min(rate, settings.CardiacOutputMlPerSecond / TicksPerSecond);
+        health.BloodLoss = Math.Clamp(health.BloodLoss + (lossMl / bloodVolumeMl), 0.0f, 1.0f);
 
-        rate *= MathF.Exp(-1.0f / MathF.Max(settings.ClottingSeconds * TicksPerSecond, 1.0f));
-        anatomy.ActiveBleedMlPerTick = rate < ClosedWoundMlPerTick ? 0.0f : rate;
+        // Each wound clots by itself: a wound is closed when its own rate is below the numeric floor.
+        float clotting = MathF.Exp(-1.0f / MathF.Max(settings.ClottingSeconds * TicksPerSecond, 1.0f));
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            ref DfBodyPartAnatomy part = ref anatomy.GetPart((PawnBodyPartIndex)i);
+            float partRate = part.CurrentBleedRateMlPerTick * clotting;
+            part.CurrentBleedRateMlPerTick = partRate < ClosedWoundMlPerTick ? 0.0f : partRate;
+        }
+    }
+
+    /// <summary>
+    /// A bandage on all open wounds: the bleeding stops at once. Returns the bleed rate that stopped, ml for each tick.
+    /// </summary>
+    public static float ApplyBandage(HumanoidCombatAnatomy anatomy)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        float stopped = 0.0f;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            ref DfBodyPartAnatomy part = ref anatomy.GetPart((PawnBodyPartIndex)i);
+            stopped += part.CurrentBleedRateMlPerTick;
+            part.CurrentBleedRateMlPerTick = 0.0f;
+        }
+        return stopped;
+    }
+
+    /// <summary>
+    /// One 60 Hz tick of healing for a living victim. A closed wound heals: the part health comes back at the rate
+    /// of the slider CombatWoundHealTime, and the tissue damage and pain of the part fall with it. A part with an
+    /// open wound does not heal. A part with no health (severed or destroyed) does not grow back. When no wound is
+    /// open, the body makes new blood at the rate of the slider CombatBloodRecoveryTime. Pain falls at the heal rate.
+    /// </summary>
+    public static unsafe void StepHealing(HumanoidCombatAnatomy anatomy, in AnatomicalCombatSettings settings, ref PawnHealthSet health)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        if (health.IsDead) return;
+
+        float healFractionPerTick = 1.0f / MathF.Max(settings.WoundHealSeconds * TicksPerSecond, 1.0f);
+        bool anyOpenWound = false;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            ref DfBodyPartAnatomy tissue = ref anatomy.GetPart((PawnBodyPartIndex)i);
+            if (tissue.CurrentBleedRateMlPerTick > 0.0f)
+            {
+                anyOpenWound = true;
+                continue;
+            }
+
+            float hp = health.PartHealth[i];
+            float maxHp = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i).MaxHp;
+            if (hp <= 0.0f || hp >= maxHp || maxHp <= 0.0f) continue;
+
+            float oldDamage = 1.0f - (hp / maxHp);
+            float newHp = MathF.Min(maxHp, hp + (maxHp * healFractionPerTick));
+            health.PartHealth[i] = newHp;
+            float remaining = (1.0f - (newHp / maxHp)) / oldDamage; // oldDamage > 0 here
+            tissue.AccumulatedDamage *= remaining;
+            tissue.PainLevel *= remaining;
+        }
+
+        health.Pain = MathF.Max(0.0f, health.Pain - healFractionPerTick);
+        if (!anyOpenWound)
+        {
+            health.BloodLoss = MathF.Max(0.0f, health.BloodLoss - (1.0f / MathF.Max(settings.BloodRecoverySeconds * TicksPerSecond, 1.0f)));
+        }
+    }
+
+    /// <summary>Full heal (a debug command): full health, full tissue layers, no open wound, no blood loss.</summary>
+    public static void HealFully(HumanoidCombatAnatomy anatomy, ref PawnHealthSet health)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        health = PawnHealthSet.CreateFresh();
+        anatomy.Reset();
+    }
+
+    /// <summary>The condition of one body part: severed, destroyed, bleeding, healing or intact.</summary>
+    public static HumanoidPartCondition GetPartCondition(HumanoidCombatAnatomy anatomy, in PawnHealthSet health, PawnBodyPartIndex part)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        float efficiency = health.GetPartEfficiency(part);
+        if (efficiency <= 0.0f)
+        {
+            // A part is severed when it or a parent part was cut off.
+            for (int p = (int)part; p >= 0; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
+            {
+                if (anatomy.GetPart((PawnBodyPartIndex)p).IsAmputated) return HumanoidPartCondition.Severed;
+            }
+            return HumanoidPartCondition.Destroyed;
+        }
+        if (anatomy.GetPart(part).CurrentBleedRateMlPerTick > 0.0f) return HumanoidPartCondition.Bleeding;
+        return efficiency < 1.0f ? HumanoidPartCondition.Healing : HumanoidPartCondition.Intact;
     }
 
     /// <summary>

@@ -212,5 +212,14 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- Combat 2: Tissue Thickness, Wound Healing (646 - 659) ---
+    CombatSkinThicknessFraction = 646,
+    CombatFatThicknessFraction = 647,
+    CombatMuscleThicknessFraction = 648,
+    CombatBoneThicknessFraction = 649,
+    CombatWoundHealTime = 650,
+    CombatBloodRecoveryTime = 651,
+    CombatCardiacOutput = 652
 }
