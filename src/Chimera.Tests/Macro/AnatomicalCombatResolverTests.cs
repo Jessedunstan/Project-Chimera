@@ -265,14 +265,34 @@ public class AnatomicalCombatResolverTests
     public void JointMassCoupling_Sweep_MoreCoupledMass_SeversMoreAndKillsSooner()
     {
         double lastSeverShare = -1.0, lastMean = double.MaxValue;
-        foreach (float coupling in new[] { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f })
+        foreach (float coupling in new[] { 0.5f, 0.6f, 0.7f, 0.8f, 0.85f, 0.9f, 1.0f })
         {
             var settings = SettingsWithCoupling(coupling);
             BeastFightStats r = RunDefaultBeastFights(in settings);
-            Print($"coupling {coupling:F1} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings):F1} kg)", in r);
+            Print($"coupling {coupling:F2} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings):F1} kg)", in r);
             Assert.True(r.LimbSeverShare >= lastSeverShare, "More coupled mass must not sever less.");
             Assert.True(r.Mean <= lastMean + 0.5, "More coupled mass must not make the fight much longer.");
             lastSeverShare = r.LimbSeverShare;
+            lastMean = r.Mean;
+        }
+    }
+
+    /// <summary>
+    /// Measurement of slider CombatExertionCardiacFactor: in a fight the heart beats faster, so the heart output that
+    /// limits the blood loss rises from the resting 6 L/min to about 15 to 20 L/min (factor 2.5 to 3.3).
+    /// </summary>
+    [Fact]
+    public void ExertionFactor_Sweep_AFasterHeartBleedsOutSooner()
+    {
+        double lastMean = double.MaxValue;
+        foreach (float factor in new[] { 1.0f, 2.0f, 3.0f, 4.0f })
+        {
+            var bank = new ContinuousParameterBank();
+            bank.SetSliderValue(SliderId.CombatExertionCardiacFactor, factor);
+            var settings = AnatomicalCombatSettings.FromBank(bank);
+            BeastFightStats r = RunDefaultBeastFights(in settings);
+            Print($"exertion factor {factor:F1} ({settings.CardiacOutputMlPerSecond * factor:F0} ml/s in the fight)", in r);
+            Assert.True(r.Mean < lastMean, "A faster heart must end the fight sooner.");
             lastMean = r.Mean;
         }
     }
@@ -311,8 +331,10 @@ public class AnatomicalCombatResolverTests
     /// CombatCardiacOutput, about 6 L/min); (3) the struck part is not fixed: the energy that can deform tissue in a
     /// two-body impact is 1/2 mu v^2, with the reduced mass mu of the claw and the effective part mass (part mass plus
     /// the slider CombatJointMassCoupling share of the mass behind each joint). A standing victim braces: planted feet
-    /// and tense muscles couple most of the body (default 0.9, arm about 60 kg), so the claw severs a part of the limb
-    /// strikes. The rest of its energy throws the body.
+    /// and tense muscles couple most of the body (default 0.85). (4) No two strikes are the same: the claw speed
+    /// varies (slider CombatStrikeSpeedSpread) and the claw meets the surface at an angle (slider
+    /// CombatMaxGlancingAngle), so only E cos^2(angle) deforms tissue. (5) In a fight the heart beats faster: the heart
+    /// output that limits the blood loss is the resting output times CombatExertionCardiacFactor.
     /// </summary>
     [Fact]
     public void ForgottenBeast_FightDuration_OverManySeeds_IsLongerThanBefore_ButTheBeastStillKills()
@@ -323,22 +345,24 @@ public class AnatomicalCombatResolverTests
         Print($"default (coupling {Settings.JointMassCoupling:F2})", in r);
         _output.WriteLine($"Histogram (strikes:fights): {text}");
 
-        // Measured table (JointMassCoupling_Sweep, 400 fights each, free Hero, cardiac output 100 ml/s):
-        //   coupling 0.5: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
-        //   coupling 0.6: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
-        //   coupling 0.7: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
-        //   coupling 0.8: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
-        //   coupling 0.9: mean 13.9, p90 19, limb strikes that sever 13.3%, first-strike deaths 0  <- default
-        //   coupling 1.0: mean 10.0, p90 15, limb strikes that sever 100%, first-strike deaths 10
-        // Severing is a step in the coupling: the strike energy on one part has no spread (fixed claw speed and area),
-        // so a part is severed at all strikes or at none. Only 0.9 gives a sever share of 10% to 25%. The mean stays near
-        // 14 because the heart flow cap limits the blood loss: a Hero who bleeds at the cap dies after about 42 s
-        // (19 strikes at 2.2 s). With the cap at 200 ml/s the same 0.9 coupling gives mean 9.5; at 400 ml/s, 6.2.
+        // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg).
+        // JointMassCoupling_Sweep (exertion factor 3, 300 ml/s in the fight):
+        //   coupling 0.50: mean 7.9, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
+        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
+        //   coupling 0.70: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
+        //   coupling 0.80: mean 7.7, p90 8, limb strikes that sever 6.6%,  first-strike deaths 1
+        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 13.3%, first-strike deaths 1  <- default
+        //   coupling 0.90: mean 7.4, p90 8, limb strikes that sever 19.6%, first-strike deaths 2
+        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 35.2%, first-strike deaths 2
+        // ExertionFactor_Sweep (coupling 0.9): factor 1: mean 13.0, p90 19; 2: mean 9.3, p90 10; 3: mean 7.4, p90 8;
+        //   4: mean 6.3, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        // Before the spread, severing was a step (0% up to coupling 0.8, 100% at 1.0); with the resting heart output
+        // the mean stayed near 14 strikes, because a Hero who bleeds at the cap needs about 42 s to die.
         // History: before the tissue model, mean 2.1 and 159 first-strike deaths; with the full beast energy, mean 5.0
         // and each limb hit severed.
         Assert.True(r.Max < BeastFightMaxStrikes, "The beast must kill the Hero in each fight.");
-        Assert.InRange(r.Mean, 8.0, 16.0);
-        Assert.InRange(r.P90, 10, 22);  // a beast stays deadly: under one minute of fight in nine of ten fights
+        Assert.InRange(r.Mean, 6.0, 10.0);
+        Assert.InRange(r.P90, 6, 12);   // a beast stays deadly: under half a minute of fight in nine of ten fights
         Assert.InRange(r.LimbSeverShare, 0.10, 0.25);
         Assert.True(r.FirstStrikeDeaths <= BeastFights / 20, $"{r.FirstStrikeDeaths} of {BeastFights} fights end at the first strike.");
         Assert.True(r.FirstStrikesOnALimb > 0 && r.FirstStrikeLimbSevers < r.FirstStrikesOnALimb, "A first strike on a free limb must not always sever it.");
@@ -450,13 +474,22 @@ public class AnatomicalCombatResolverTests
         Assert.True(report.Severed, "The beast must sever a limb in 2000 strikes.");
 
         float startRate = anatomy.ActiveBleedMlPerTick;
-        // The total loss is the integral of the bleed rate. The heart flow (cardiac output) caps the rate: while the
-        // wound rate is above the cap, the victim loses the cap; after that the rate decays with the clotting time.
+        // The total loss is the integral of the bleed rate r(t) = r0 exp(-t / clot time). The heart output caps the
+        // rate: while the wound rate is above the cap, the victim loses the cap. The strike puts the victim in the fight,
+        // so for CombatExertionSeconds the cap is the resting output times the exertion factor; then the resting output.
         float clotTicks = Settings.ClottingSeconds * 60.0f;
-        float capPerTick = Settings.CardiacOutputMlPerSecond / 60.0f;
-        float expectedLoss = (startRate <= capPerTick
-            ? startRate * clotTicks
-            : (capPerTick * clotTicks * MathF.Log(startRate / capPerTick)) + (capPerTick * clotTicks)) / Settings.HumanoidBloodVolumeMl;
+        float restCapPerTick = Settings.CardiacOutputMlPerSecond / 60.0f;
+        float fightCapPerTick = restCapPerTick * Settings.ExertionCardiacFactor;
+        float fightTicks = Settings.ExertionSeconds * 60.0f;
+        float CappedIntegral(float from, float to, float cap)
+        {
+            float crossing = startRate > cap ? clotTicks * MathF.Log(startRate / cap) : 0.0f; // the rate falls below the cap
+            float cappedPart = cap * (Math.Clamp(crossing, from, to) - from);
+            float freeFrom = MathF.Max(crossing, from);
+            float freePart = freeFrom >= to ? 0.0f : startRate * clotTicks * (MathF.Exp(-freeFrom / clotTicks) - (float.IsPositiveInfinity(to) ? 0.0f : MathF.Exp(-to / clotTicks)));
+            return cappedPart + freePart;
+        }
+        float expectedLoss = (CappedIntegral(0.0f, fightTicks, fightCapPerTick) + CappedIntegral(fightTicks, float.PositiveInfinity, restCapPerTick)) / Settings.HumanoidBloodVolumeMl;
 
         // One second: the wound bleeds, the rate falls, the victim lives.
         for (int t = 0; t < 60; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);

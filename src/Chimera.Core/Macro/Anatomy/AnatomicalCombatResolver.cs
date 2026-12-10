@@ -48,13 +48,26 @@ public readonly struct AnatomicalCombatSettings
     public float JointMassCoupling { get; }
     /// <summary>Woven cloth rolls (bandages) in the backpack of a new Hero.</summary>
     public int HeroStartBandages { get; }
+    /// <summary>Spread of the striker speed from strike to strike, as a fraction of the speed (uniform, +/-).</summary>
+    public float StrikeSpeedSpread { get; }
+    /// <summary>Largest angle between the strike and the normal of the part surface, degrees (uniform from 0).</summary>
+    public float MaxGlancingAngleDeg { get; }
+    /// <summary>Heart output in a fight as a multiple of the resting output (raised heart rate).</summary>
+    public float ExertionCardiacFactor { get; }
+    /// <summary>Time after the last strike for which the victim is still in the fight (raised heart output), s.</summary>
+    public float ExertionSeconds { get; }
 
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
         float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
         float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
-        float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages)
+        float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages,
+        float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds)
     {
+        StrikeSpeedSpread = strikeSpeedSpread;
+        MaxGlancingAngleDeg = maxGlancingAngleDeg;
+        ExertionCardiacFactor = exertionCardiacFactor;
+        ExertionSeconds = exertionSeconds;
         HeroStartBandages = heroStartBandages;
         HumanoidBodyMassKg = humanoidBodyMassKg;
         JointMassCoupling = jointMassCoupling;
@@ -93,7 +106,11 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatCardiacOutput),
             bank.GetSliderValue(SliderId.CombatHumanoidBodyMass),
             bank.GetSliderValue(SliderId.CombatJointMassCoupling),
-            (int)bank.GetSliderValue(SliderId.CombatHeroStartBandages));
+            (int)bank.GetSliderValue(SliderId.CombatHeroStartBandages),
+            bank.GetSliderValue(SliderId.CombatStrikeSpeedSpread),
+            bank.GetSliderValue(SliderId.CombatMaxGlancingAngle),
+            bank.GetSliderValue(SliderId.CombatExertionCardiacFactor),
+            bank.GetSliderValue(SliderId.CombatExertionSeconds));
     }
 }
 
@@ -127,6 +144,7 @@ public sealed class HumanoidCombatAnatomy
     /// <summary>Gives each body part its full tissue layers and closes all wounds.</summary>
     public void Reset()
     {
+        TicksSinceLastStrike = int.MaxValue;
         for (int i = 0; i < _parts.Length; i++)
         {
             var index = (PawnBodyPartIndex)i;
@@ -146,6 +164,9 @@ public sealed class HumanoidCombatAnatomy
     }
 
     public ref DfBodyPartAnatomy GetPart(PawnBodyPartIndex part) => ref _parts[(int)part];
+
+    /// <summary>60 Hz ticks since the last strike on this body. A fresh body has not been struck (it rests).</summary>
+    public int TicksSinceLastStrike { get; internal set; } = int.MaxValue;
 
     /// <summary>Sum of the bleed rates of all open wounds, ml for each 60 Hz tick. Clotting makes it fall.</summary>
     public float ActiveBleedMlPerTick
@@ -306,6 +327,32 @@ public static class AnatomicalCombatResolver
     public static bool IsExternalPart(PawnBodyPartIndex part) => ExternalFrontalArea[(int)part] > 0.0f;
 
     /// <summary>
+    /// SplitMix64: value number <paramref name="index"/> of the generator that starts at the seed, as a uniform value
+    /// in [0, 1). Value 1 selects the body part; values 2 and 3 give the speed and the angle of the strike.
+    /// </summary>
+    private static float SeedUnit(ulong strikeSeed, ulong index)
+    {
+        ulong z = strikeSeed + (0x9E3779B97F4A7C15UL * index);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        z ^= z >> 31;
+        return (z >> 40) / (float)(1UL << 24);
+    }
+
+    /// <summary>
+    /// The striker of one strike, with its deterministic spread: the speed varies by +/- the slider fraction, and the
+    /// strike meets the part surface at an angle from 0 to the slider angle. Only the normal part of the velocity
+    /// deforms tissue, so the normal energy is E cos^2(angle).
+    /// </summary>
+    public static StrikerGeometry StrikerWithSpread(in StrikerGeometry striker, ulong strikeSeed, in AnatomicalCombatSettings settings)
+    {
+        float speedFactor = 1.0f + (settings.StrikeSpeedSpread * ((2.0f * SeedUnit(strikeSeed, 2)) - 1.0f));
+        float angle = settings.MaxGlancingAngleDeg * (MathF.PI / 180.0f) * SeedUnit(strikeSeed, 3);
+        float normalSpeed = striker.VelocityMs * MathF.Max(speedFactor, 0.0f) * MathF.Cos(angle);
+        return new StrikerGeometry(striker.MassKg, normalSpeed, striker.ContactAreaMm2, striker.SharpnessRatio, striker.StrikerMaterial);
+    }
+
+    /// <summary>
     /// Selects the body part that a strike hits. Deterministic for a seed. The chance of a part is its frontal
     /// area. A destroyed part cannot be hit.
     /// </summary>
@@ -318,12 +365,7 @@ public static class AnatomicalCombatResolver
         }
         if (total <= 0.0f) return PawnBodyPartIndex.Torso;
 
-        // SplitMix64 finaliser: one uniform value in [0, 1) from the seed.
-        ulong z = strikeSeed + 0x9E3779B97F4A7C15UL;
-        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-        z ^= z >> 31;
-        float pick = (z >> 40) / (float)(1UL << 24) * total;
+        float pick = SeedUnit(strikeSeed, 1) * total;
 
         var last = PawnBodyPartIndex.Torso;
         for (int i = 0; i < ExternalFrontalArea.Length; i++)
@@ -372,7 +414,9 @@ public static class AnatomicalCombatResolver
         ArgumentNullException.ThrowIfNull(anatomy);
         PawnBodyPartIndex zone = SelectStrikeZone(strikeSeed, in health);
         ref DfBodyPartAnatomy tissue = ref anatomy.GetPart(zone);
-        StrikerGeometry onPart = EffectiveStrikerOnPart(in striker, zone, in settings, victimPinned);
+        StrikerGeometry spread = StrikerWithSpread(in striker, strikeSeed, in settings);
+        StrikerGeometry onPart = EffectiveStrikerOnPart(in spread, zone, in settings, victimPinned);
+        anatomy.TicksSinceLastStrike = 0; // the victim is in the fight: its heart output rises
         DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref tissue, in onPart);
 
         // Part damage: the depth of the cut as a fraction of the radius of the part. A cut through the full
@@ -405,19 +449,31 @@ public static class AnatomicalCombatResolver
     }
 
     /// <summary>
+    /// The heart output that limits the blood loss, ml/s: the resting output (slider CombatCardiacOutput), times the
+    /// exertion factor while the victim is in a fight (struck within the last CombatExertionSeconds).
+    /// </summary>
+    public static float HeartOutputMlPerSecond(HumanoidCombatAnatomy anatomy, in AnatomicalCombatSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        bool inFight = anatomy.TicksSinceLastStrike < settings.ExertionSeconds * TicksPerSecond;
+        return settings.CardiacOutputMlPerSecond * (inFight ? MathF.Max(settings.ExertionCardiacFactor, 1.0f) : 1.0f);
+    }
+
+    /// <summary>
     /// One 60 Hz tick of bleeding: the open wounds take blood from the victim, and clotting lowers the bleed rate
     /// (exponential decay with the clotting time constant). The blood that all wounds lose in one tick is not more
-    /// than the flow of the heart (slider CombatCardiacOutput): a wound bleeds only the blood that the heart pumps to it.
+    /// than the flow of the heart (HeartOutputMlPerSecond): a wound bleeds only the blood that the heart pumps to it.
     /// Call it one time for each tick.
     /// </summary>
     public static void StepBleeding(HumanoidCombatAnatomy anatomy, in AnatomicalCombatSettings settings, ref PawnHealthSet health)
     {
         ArgumentNullException.ThrowIfNull(anatomy);
+        if (anatomy.TicksSinceLastStrike < int.MaxValue) anatomy.TicksSinceLastStrike++;
         float rate = anatomy.ActiveBleedMlPerTick;
         if (rate <= 0.0f) return;
 
         float bloodVolumeMl = MathF.Max(settings.HumanoidBloodVolumeMl, float.Epsilon);
-        float lossMl = MathF.Min(rate, settings.CardiacOutputMlPerSecond / TicksPerSecond);
+        float lossMl = MathF.Min(rate, HeartOutputMlPerSecond(anatomy, in settings) / TicksPerSecond);
         health.BloodLoss = Math.Clamp(health.BloodLoss + (lossMl / bloodVolumeMl), 0.0f, 1.0f);
 
         // Each wound clots by itself: a wound is closed when its own rate is below the numeric floor.

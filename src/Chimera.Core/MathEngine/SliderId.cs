@@ -223,5 +223,9 @@ public enum SliderId : ushort
     CombatBloodRecoveryTime = 651,
     CombatCardiacOutput = 652,
     CombatJointMassCoupling = 653,
-    CombatHeroStartBandages = 654
+    CombatHeroStartBandages = 654,
+    CombatStrikeSpeedSpread = 655,
+    CombatMaxGlancingAngle = 656,
+    CombatExertionCardiacFactor = 657,
+    CombatExertionSeconds = 658
 }
