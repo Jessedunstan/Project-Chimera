@@ -67,7 +67,7 @@ public partial class MainWorld
                     for (int u = 0; u < _dfBrewingVats[i].OutputDrinkUnits; u++)
                     {
                         var item = SimItemOwnershipEngine.CreateInstance(arch, quality: SimItemQuality.Standard);
-                        _heroBackpack?.TryInsertItem(ref item, out _);
+                        _heroInventoryCommands.EnqueueInsert(InventoryTagBrewDraw, in item); // the worker owns the backpack
                     }
                     drawnTotal += _dfBrewingVats[i].OutputDrinkUnits;
                     _dfBrewingVats[i] = DfBrewingEngine.CreateVat((uint)(i + 1), _dfBrewingVats[i].BeverageType, DfBrewingEngine.OptimalFermentTempUrist, inputCrops: 2);

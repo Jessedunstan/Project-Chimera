@@ -37,15 +37,13 @@ public partial class MainWorld
                 break;
 
             case "/malachor":
-                if (_heroBackpack != null)
+                // The worker inserts the shards; the mass message shows when the last result arrives (MainWorld.HeroInventory.cs).
+                const int MalachorShardsGiven = 4; // shards that the debug command gives
+                for (int m = 0; m < MalachorShardsGiven; m++)
                 {
-                    for (int m = 0; m < 4; m++)
-                    {
-                        var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard, quality: SimItemQuality.Standard);
-                        _heroBackpack.TryInsertItem(ref shard, out _);
-                    }
+                    var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard, quality: SimItemQuality.Standard);
+                    _heroInventoryCommands.EnqueueInsert(m == MalachorShardsGiven - 1 ? InventoryTagMalachorLastShard : InventoryTagMalachorShard, in shard);
                 }
-                _commandChat?.AddLogMessage($"[color=#e0f7fa]💎 Malachor V:[/color] Carried Malachor V mass = [b]{ComputeCarriedMalachorMassKg():F1} kg[/b] (magnetic buoyancy active in AabbVoxelCollider).");
                 break;
 
             default:

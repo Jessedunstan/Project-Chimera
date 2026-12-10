@@ -278,7 +278,7 @@ public partial class MainWorld
             }
             else if (IsTargetingStorageCrate(hit.VoxelX, hit.VoxelY, hit.VoxelZ))
             {
-                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Colony Oak Storage Crate [Right-Click to Open Container ({_shelterStorageCrate?.ItemCount ?? 0}/{_shelterStorageCrate?.Capacity ?? 18} Slots)]";
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Colony Oak Storage Crate [Right-Click to Open Container ({_shelterCrateView?.ItemCount ?? 0}/{_shelterStorageCrate?.Capacity ?? 18} Slots)]";
             }
             else
             {

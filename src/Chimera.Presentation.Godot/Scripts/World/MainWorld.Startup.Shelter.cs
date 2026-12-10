@@ -81,6 +81,7 @@ public partial class MainWorld
         _heroBackpack.TryInsertItem(ref initialTorch, out _);
         var initialSpade = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ExcavationSpade, quality: SimItemQuality.Standard);
         _heroBackpack.TryInsertItem(ref initialSpade, out _);
+        InitializeHeroInventoryPublishing(); // before the worker starts: the backpack and crate are worker-owned after this
     }
 
     /// <summary>Makes the forge, brewing, trade, crossbow, sluice, flume and waterwheel stations near the shelter.</summary>

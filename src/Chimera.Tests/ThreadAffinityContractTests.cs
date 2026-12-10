@@ -176,6 +176,67 @@ public class ThreadAffinityContractTests
         Assert.Contains("UpdateColonistCarryPresenter();", MethodBody(world, "private void UpdateBuildingMode("));
     }
 
+    // Main-thread methods that changed the Hero backpack before the HeroInventoryCommandQueue seam.
+    public static readonly TheoryData<string> MainThreadBackpackMethods = new()
+    {
+        "private void TriggerAlembicRetortInteraction(",
+        "private void ContinueAlembicRetortLoad(",
+        "private void TriggerAlembicVatInteraction(",
+        "private void TryDeliverHeroMiningStrike(",
+        "private void HandleBrewCommand(",
+        "private bool TryHandleItemCommand(",
+        "private void OpenContainerMenu(",
+        "private void ApplyHeroInventoryResults(",
+        "private float ComputeCarriedMalachorMassKg(",
+    };
+
+    private static readonly string[] ContainerWrites =
+        { "TryInsertItem(", "TryInsertAt(", "TryExtractItem(", "TryTransferItem(", "TryExtractFirstOf(", "CopyFrom(" };
+
+    [Theory]
+    [MemberData(nameof(MainThreadBackpackMethods))]
+    public void MainThreadMethods_DoNotWriteTheHeroBackpack_TheySendACommand(string signature)
+    {
+        // The worker writes the backpack (mined drops, harvests). Two writers would pick the same free slot.
+        string body = MethodBody(ReadMainWorld(), signature);
+        foreach (string write in ContainerWrites)
+        {
+            Assert.DoesNotContain("_heroBackpack." + write, body);
+            Assert.DoesNotContain("_heroBackpack?." + write, body);
+            Assert.DoesNotContain("_shelterStorageCrate." + write, body);
+        }
+    }
+
+    [Fact]
+    public void HeroBackpack_TheWorkerServicesTheCommandsAndPublishes_TheMainThreadReadsTheView()
+    {
+        string world = ReadMainWorld();
+        string serve = MethodBody(world, "private void ServiceHeroInventoryOnWorker(");
+        int service = serve.IndexOf("_heroInventoryCommands.Service(_heroBackpack)", StringComparison.Ordinal);
+        int publish = serve.IndexOf("_heroBackpackPublished?.Publish(_heroBackpack)", StringComparison.Ordinal);
+        Assert.True(service >= 0 && service < publish, "Service the commands, then publish, on the worker.");
+
+        string step = MethodBody(world, "private void StartSimulationWorker(");
+        int flora = step.IndexOf("ServiceHeroFloraRequestsOnWorker();", StringComparison.Ordinal);
+        int inventory = step.IndexOf("ServiceHeroInventoryOnWorker();", StringComparison.Ordinal);
+        Assert.True(flora >= 0 && flora < inventory, "The worker services the inventory after the harvest insert.");
+
+        Assert.Contains("ApplyHeroInventoryResults();", MethodBody(world, "public override void _Process("));
+        string malachor = MethodBody(world, "private float ComputeCarriedMalachorMassKg(");
+        Assert.DoesNotMatch(@"_heroBackpack\b", malachor); // the live backpack; _heroBackpackView is the copy
+        Assert.Contains("_heroBackpackView", malachor);
+    }
+
+    [Fact]
+    public void ContainerStorageMenu_DrawsTheViews_AndNeverWritesAContainer()
+    {
+        string menu = ReadGodotScript("UI", "ContainerStorageMenu.cs");
+        foreach (string write in ContainerWrites) Assert.DoesNotContain("." + write, menu);
+        string refresh = MethodBody(menu, "public void RefreshSlots(");
+        Assert.DoesNotContain("_heroBackpack", refresh);
+        Assert.DoesNotContain("_activeContainer", refresh);
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;

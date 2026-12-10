@@ -22,14 +22,15 @@ public partial class MainWorld
         }
     }
 
+    // Main thread (_PhysicsProcess, /malachor): reads the published backpack copy, not the worker-owned backpack.
     private float ComputeCarriedMalachorMassKg()
     {
-        if (_heroBackpack == null) return 0f;
+        if (_heroBackpackView == null) return 0f;
         float massKg = 0f;
-        for (int i = 0; i < _heroBackpack.Capacity; i++)
+        for (int i = 0; i < _heroBackpackView.Capacity; i++)
         {
-            if (!_heroBackpack.IsSlotOccupied(i)) continue;
-            ref readonly var slotItem = ref _heroBackpack.GetSlot(i);
+            if (!_heroBackpackView.IsSlotOccupied(i)) continue;
+            ref readonly var slotItem = ref _heroBackpackView.GetSlot(i);
             if (slotItem.Archetype == SimItemArchetypeId.MalachorVShard)
             {
                 massKg += slotItem.MassKg;

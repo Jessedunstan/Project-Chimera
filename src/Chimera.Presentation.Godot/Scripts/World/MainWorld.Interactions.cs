@@ -290,31 +290,14 @@ public partial class MainWorld
         _heroArm?.TriggerSwing(0.20f);
         _placementAudioPlayer?.Play();
 
-        // Check if player has Plump Helmets or Cave Wheat in backpack to brew
-        SimItemArchetypeId cropToBrew = SimItemArchetypeId.None;
-        if (_heroBackpack != null)
-        {
-            for (int i = 0; i < _heroBackpack.Capacity; i++)
-            {
-                if (_heroBackpack.IsSlotOccupied(i))
-                {
-                    ref readonly var slotItem = ref _heroBackpack.GetSlot(i);
-                    if (slotItem.Archetype == SimItemArchetypeId.PlumpHelmetMushroom)
-                    {
-                        cropToBrew = SimItemArchetypeId.PlumpHelmetMushroom;
-                        _heroBackpack.TryExtractItem(i, out _);
-                        break;
-                    }
-                    if (slotItem.Archetype == SimItemArchetypeId.CaveWheatSheaf)
-                    {
-                        cropToBrew = SimItemArchetypeId.CaveWheatSheaf;
-                        _heroBackpack.TryExtractItem(i, out _);
-                        break;
-                    }
-                }
-            }
-        }
+        // The worker owns the backpack: it takes the first Plump Helmet or Cave Wheat; ContinueAlembicRetortLoad goes on.
+        _heroInventoryCommands.EnqueueTakeFirstOf(InventoryTagAlembicRetortCrop, SimItemArchetypeId.PlumpHelmetMushroom, SimItemArchetypeId.CaveWheatSheaf);
+    }
 
+    /// <summary>Main thread: the second half of <see cref="TriggerAlembicRetortInteraction"/>, when the take result arrives.</summary>
+    private void ContinueAlembicRetortLoad(in HeroInventoryResult take)
+    {
+        SimItemArchetypeId cropToBrew = take.Done ? take.Item.Archetype : SimItemArchetypeId.None;
         if (cropToBrew == SimItemArchetypeId.None)
         {
             _lastMiningFeedback = "[ALEMBIC RETORT] No brewable crop in backpack! Harvest Plump Helmets or Cave Wheat first.";
@@ -331,6 +314,8 @@ public partial class MainWorld
         }
         else
         {
+            // The retort is busy: the crop goes back into the backpack (before this seam it was lost).
+            _heroInventoryCommands.EnqueueInsert(InventoryTagCropReturned, take.Item);
             _lastMiningFeedback = $"[ALEMBIC RETORT] Retort currently active ({_alembicStation.Stage}). Progress: {(_alembicStation.Stage == AlembicStage.Distilling ? _alembicStation.DistillationProgress : _alembicStation.FermentationProgress) * 100f:F0}%.";
             _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Alembic Status:[/color] Stage: {_alembicStation.Stage}, Temp: {_alembicStation.TemperatureUrist:F0}°U.");
         }
@@ -369,7 +354,7 @@ public partial class MainWorld
             for (int i = 0; i < drinkUnits; i++)
             {
                 var drinkItem = SimItemOwnershipEngine.CreateInstance(drink, quality: SimItemQuality.Standard);
-                _heroBackpack?.TryInsertItem(ref drinkItem, out _);
+                _heroInventoryCommands.EnqueueInsert(InventoryTagAlembicDrink, in drinkItem); // the worker owns the backpack
             }
 
             _lastMiningFeedback = $"[AGING CASK] Drew {drinkUnits}x {drink} ({seedUnits} spent seeds composted)!";
@@ -570,8 +555,8 @@ public partial class MainWorld
                 _cameraController.IsUiModalOpen = true;
                 Input.MouseMode = Input.MouseModeEnum.Visible;
             }
-            _containerStorageMenu.Open(_shelterStorageCrate, _heroBackpack);
-            _lastMiningFeedback = $"[CONTAINER] Opened {_shelterStorageCrate.Name} ({_shelterStorageCrate.ItemCount}/{_shelterStorageCrate.Capacity} Slots)";
+            _containerStorageMenu.Open(_shelterStorageCrate, _heroBackpack, _shelterCrateView!, _heroBackpackView!, _heroInventoryCommands);
+            _lastMiningFeedback = $"[CONTAINER] Opened {_shelterStorageCrate.Name} ({_shelterCrateView!.ItemCount}/{_shelterStorageCrate.Capacity} Slots)";
             _commandChat?.AddLogMessage($"[color=#66bb6a]📦 Opened {_shelterStorageCrate.Name}[/color] Click items to transfer. [E/Esc] to close.");
             _placementAudioPlayer?.Play();
         }
