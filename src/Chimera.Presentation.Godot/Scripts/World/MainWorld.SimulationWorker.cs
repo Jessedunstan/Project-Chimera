@@ -680,7 +680,7 @@ public partial class MainWorld
                 var updated = new WorldRenderSnapshot(
                     microTickIndex: microTick,
                     simulationTickIndex: simTick,
-                    dirtyMeshes: dirtyMeshes,
+                    dirtyMeshes: null, // chunk meshes go to the main thread through _completedChunkMeshes only: in the snapshot too, each was uploaded twice
                     pawns: _publishedPawnsScratch,
                     environment: projectedEnv,
                     heroKinematicState: currentHeroBody,
