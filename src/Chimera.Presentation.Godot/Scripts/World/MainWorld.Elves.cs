@@ -157,6 +157,7 @@ public partial class MainWorld
         int back = _elfRenderFrontIndex ^ 1;
         _elfRenderCount = engine.ProjectRenderStates(_elfRenderBuffers[back]);
         _elfRenderFrontIndex = back;
+        if (_autoCaptureElvenCanopyProof) TrackElvenStairUseForProof(engine);
 
         if (microTick % HudStatusIntervalTicks == 0)
         {

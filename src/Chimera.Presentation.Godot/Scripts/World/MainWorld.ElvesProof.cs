@@ -2,7 +2,11 @@ using System;
 using Godot;
 using Chimera.Core.Physics;
 using Chimera.Presentation.Godot.Camera;
+using System.Threading;
+using Chimera.Core.Macro.Settlements;
+using Chimera.Core.MathEngine;
 using SVector2 = System.Numerics.Vector2;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -20,7 +24,16 @@ public partial class MainWorld
     private const ulong ElvenProofTimeoutMs = 45UL * 60_000UL; // wall-clock bound of the capture run
     private const ulong ElvenProofLogIntervalMs = 30_000UL;
     private const ulong ElvenProofQuietWaitCapMs = 120_000UL;      // wall-clock bound of the wait for a quiet world
-    private const ulong ElvenProofGrowthWaitCapMs = 20UL * 60_000UL; // bound of the wait for all works once the stair is grown
+    private const ulong ElvenProofGrowthWaitCapMs = 5UL * 60_000UL; // bound of the wait for all works once the stair is grown
+    private const ulong ElvenProofChildWaitCapMs = 180_000UL;      // bound of the wait for a child next to an adult
+    private const ulong ElvenProofStairUseWaitCapMs = 420_000UL;   // bound of the wait for an elf trip down and up the stair
+    private const float ElvenProofYearsPerHour = 3000.0f;          // proof only: maturity of 50 years = 1 minute
+    private const float ElvenProofGroundForageBelow = 0.7f;        // proof only: hungry elves go down sooner
+    private const float ElvenProofChildNearAdultM = 6.0f;          // a child and an adult in one picture
+    private ulong _elvenProofWaitStartMs;
+    private int _elvenProofStairElf = -1;                          // simulation worker only
+    private int _elvenProofStairTrips;                             // worker writes, main thread reads
+    private readonly System.Collections.Generic.List<int> _elvenProofStairCells = new();
     private const ulong ElvenProofSpeechWaitCapMs = 120_000UL;     // bound of the wait for an elf to speak
     private bool _elvenProofQuietCapLogged;
     private ulong _elvenProofSpeechWaitStartMs;
@@ -46,7 +59,7 @@ public partial class MainWorld
 
     private void ProcessMainWorldElvenCanopyProofCapture()
     {
-        const int done = 8;
+        const int done = 10;
         if (_cameraController == null || _elvenProofStep >= done) return;
         if (_elvenProofStartMs == 0) _elvenProofStartMs = Time.GetTicksMsec();
         ulong elapsedMs = Time.GetTicksMsec() - _elvenProofStartMs;
@@ -80,6 +93,7 @@ public partial class MainWorld
             if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
             if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
             if (_heroArm != null) _heroArm.Visible = false;
+            ApplyElvenProofSliders();
             GD.Print($"[MainWorld] Compass at the start, before the teleport:{ElvenGroveCompassText(_cameraController.HeroPosition)}");
             TeleportHero(_elvenHeartTalanPos + new Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f));
             AimElvenProofView(wide: true);
@@ -166,10 +180,16 @@ public partial class MainWorld
             case 5:
             {
                 var feet = _heroKinematicBody.Position;
-                var next = settlement.GetStairStep(Math.Min(_elvenProofStairCursor, settlement.StairStepCount - 1));
-                var eye = new Vector3(feet.X, feet.Y + CameraController.PlayerEyeHeight, feet.Z);
-                var look = new Vector3(next.X + 0.5f, next.Y + 1.0f + CameraController.PlayerEyeHeight * 0.5f, next.Z + 0.5f);
-                if (eye.DistanceSquaredTo(look) > 0.25f) _cameraController.SetExplicitCameraView(eye, look);
+                {
+                    // Third-person view: out from the trunk and up, so the stair and the Hero rig are both in the picture.
+                    var heartTree = settlement.GetTree(settlement.HeartTreeIndex);
+                    var outward = new Vector3(feet.X - (heartTree.OriginX + 0.5f), 0.0f, feet.Z - (heartTree.OriginZ + 0.5f));
+                    outward = outward.LengthSquared() > 0.01f ? outward.Normalized() : Vector3.Right;
+                    var heroFeet = new Vector3(feet.X, feet.Y, feet.Z);
+                    _cameraController.SetExplicitCameraView(heroFeet + (outward * 7.0f) + new Vector3(0.0f, 3.0f, 0.0f), heroFeet + new Vector3(0.0f, 0.8f, 0.0f));
+                    _cameraController.HeroAvatar.Visible = true;
+                    _cameraController.HeroRig.Visible = true;
+                }
 
                 _elvenProofWalkFrames++;
                 if (_elvenProofWalkFrames % 60 == 0)
@@ -190,6 +210,8 @@ public partial class MainWorld
                 if (!atTop && !timedOut) return true;
 
                 _elvenProofWalkingStair = false;
+                _cameraController.HeroAvatar.Visible = false;
+                _cameraController.HeroRig.Visible = false;
                 int floorY = settlement.GetTalanFloorY(settlement.HeartTreeIndex, 0);
                 bool onTalanLevel = MathF.Abs(feet.Y - (floorY + 1)) < 0.05f;
                 GD.Print($"[MainWorld] Elven stair walk {(atTop && onTalanLevel ? "PASSED" : "FAILED")}: from step {_elvenProofStairFoot} to step {_elvenProofStairCursor} of {settlement.StairStepCount} in {_elvenProofWalkFrames} frames. " +
@@ -240,13 +262,115 @@ public partial class MainWorld
                 if (++_elvenProofSpeechFrame < ElvenProofSpeechFrames) return true;
                 SaveElvenProofScreenshot("8_elf_speaks.png");
                 GD.Print($"[MainWorld] Elven speech in the picture: {_elvenLastSpeech}");
-                GD.Print($"[MainWorld] Elven canopy proof end: {_elvenHudStatus}");
-                SafeQuitAutomatedCapture("[MainWorld] Automated Elven canopy proof capture complete. Quitting.");
+                _elvenProofWaitStartMs = Time.GetTicksMsec();
                 _elvenProofStep = 8;
+                return true;
+
+            case 8:
+            {
+                // A child next to an adult. Bounded wait; the log says when no pair was found.
+                var states = _elfRenderBuffers[_elfRenderFrontIndex];
+                int child = -1;
+                int adult = -1;
+                for (int i = 0; i < _elfRenderCount && adult < 0; i++)
+                {
+                    if (!states[i].IsChild) continue;
+                    for (int j = 0; j < _elfRenderCount; j++)
+                    {
+                        if (states[j].IsChild || SVector3.Distance(states[i].Position, states[j].Position) > ElvenProofChildNearAdultM) continue;
+                        child = i;
+                        adult = j;
+                        break;
+                    }
+                }
+                if (adult < 0)
+                {
+                    if (Time.GetTicksMsec() - _elvenProofWaitStartMs < ElvenProofChildWaitCapMs) return true;
+                    GD.Print($"[MainWorld] Elven child: no child stood within {ElvenProofChildNearAdultM} m of an adult in {ElvenProofChildWaitCapMs / 1000UL} s. No child picture. {_elvenHudStatus}");
+                    _elvenProofWaitStartMs = Time.GetTicksMsec();
+                    _elvenProofStep = 9;
+                    return true;
+                }
+
+                var c = states[child].Position;
+                var a = states[adult].Position;
+                var mid = new Vector3((c.X + a.X) * 0.5f, (c.Y + a.Y) * 0.5f, (c.Z + a.Z) * 0.5f);
+                var across = new Vector3(-(a.Z - c.Z), 0.0f, a.X - c.X);
+                across = across.LengthSquared() > 0.01f ? across.Normalized() : Vector3.Right;
+                _cameraController.SetExplicitCameraView(mid + (across * 3.5f) + new Vector3(0.0f, 1.4f, 0.0f), mid + new Vector3(0.0f, 0.9f, 0.0f));
+                if (++_elvenProofSettleFrames < ElvenProofSpeechFrames) return true;
+                _elvenProofSettleFrames = 0;
+                SaveElvenProofScreenshot("9_child_next_to_adult.png");
+                GD.Print($"[MainWorld] Elven child: elf {child} (stature {states[child].StatureM:F2} m) next to adult elf {adult} (stature {states[adult].StatureM:F2} m), " +
+                         $"{SVector3.Distance(c, a):F1} m apart. Proof sliders: ElvenYearsPerHour {ElvenProofYearsPerHour}.");
+                _elvenProofWaitStartMs = Time.GetTicksMsec();
+                _elvenProofStep = 9;
+                return true;
+            }
+
+            case 9:
+                // The worker logs each stair trip of one elf (cell indices). Wait for its descent and return.
+                if (Volatile.Read(ref _elvenProofStairTrips) < 2 && Time.GetTicksMsec() - _elvenProofWaitStartMs < ElvenProofStairUseWaitCapMs) return true;
+                GD.Print($"[MainWorld] Elven stair use: {Volatile.Read(ref _elvenProofStairTrips)} trips of the tracked elf logged (2 = descent and return).");
+                GD.Print($"[MainWorld] Elven canopy proof end: {_elvenHudStatus} | {_elvenDetailStatus}");
+                SafeQuitAutomatedCapture("[MainWorld] Automated Elven canopy proof capture complete. Quitting.");
+                _elvenProofStep = 10;
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Main thread, proof start: proof-only slider values (faster elf years, hungrier ground foraging). They go through
+    /// the same queue as a Command Chat slider change, so the worker makes a new population with them.
+    /// </summary>
+    private void ApplyElvenProofSliders()
+    {
+        _pendingElvenSliderChanges.Enqueue((SliderId.ElvenYearsPerHour, ElvenProofYearsPerHour));
+        _pendingElvenSliderChanges.Enqueue((SliderId.ElvenGroundForageBelowSatiety, ElvenProofGroundForageBelow));
+        GD.Print($"[MainWorld] Elven canopy proof sliders (proof only): ElvenYearsPerHour {ElvenProofYearsPerHour}, ElvenGroundForageBelowSatiety {ElvenProofGroundForageBelow}.");
+    }
+
+    /// <summary>
+    /// Simulation worker, proof only: follows the first elf that steps onto the top stair cell, and logs the stair cells
+    /// of its trip down and of its trip back up.
+    /// </summary>
+    private void TrackElvenStairUseForProof(ElvenSettlementEngine engine)
+    {
+        var settlement = _elvenSettlement;
+        if (settlement == null || settlement.StairEdge < 0 || _elvenProofStairTrips >= 2) return;
+        if (_elvenProofStairElf < 0 || _elvenProofStairElf >= engine.Population)
+        {
+            _elvenProofStairElf = -1;
+            for (int e = 0; e < engine.Population; e++)
+            {
+                if (engine.GetElfStairCell(e) == settlement.StairStepCount - 1 && engine.GetElfNode(e) != settlement.StairGroundNode)
+                {
+                    _elvenProofStairElf = e;
+                    _elvenProofStairCells.Clear();
+                    break;
+                }
+            }
+            return;
+        }
+
+        int cell = engine.GetElfStairCell(_elvenProofStairElf);
+        if (cell >= 0)
+        {
+            if (_elvenProofStairCells.Count == 0 || _elvenProofStairCells[^1] != cell) _elvenProofStairCells.Add(cell);
+            return;
+        }
+        if (_elvenProofStairCells.Count == 0) return;
+
+        int node = engine.GetElfNode(_elvenProofStairElf);
+        bool onFloor = node == settlement.StairGroundNode;
+        var p = engine.GetElfPosition(_elvenProofStairElf);
+        GD.Print($"[MainWorld] Elven stair use: elf {_elvenProofStairElf} walked {(onFloor ? "DOWN" : "UP")} {_elvenProofStairCells.Count} cells " +
+                 $"[{string.Join(",", _elvenProofStairCells)}], now at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on the {(onFloor ? "forest floor" : "heart talan")}, " +
+                 $"activity {engine.GetElfActivity(_elvenProofStairElf)}, satiety {engine.GetElfNeeds(_elvenProofStairElf).Y:F2}, trips down {engine.GroundTrips}.");
+        _elvenProofStairCells.Clear();
+        Volatile.Write(ref _elvenProofStairTrips, _elvenProofStairTrips + 1);
     }
 
     /// <summary>Puts the Hero on the lowest stair cell that is free to walk (not buried in the ground) and aims from below.</summary>
