@@ -253,5 +253,13 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
+
+        // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 795) ---
+        Register(new SliderDefinition(SliderId.EcologyCamouflageConcealThreshold, SliderCategory.Ecology, "EcologyCamouflageConcealThreshold", "stealth [0..1]", 0.05f, 1.0f, 0.6f));
+        Register(new SliderDefinition(SliderId.EcologyCamouflageStillSpeed, SliderCategory.Ecology, "EcologyCamouflageStillSpeed", "m/s", 0.0f, 2.0f, 0.1f));
+        Register(new SliderDefinition(SliderId.EcologyDenMoveSpeed, SliderCategory.Ecology, "EcologyDenMoveSpeed", "m/s", 0.5f, 10.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenArrivalRadius, SliderCategory.Ecology, "EcologyDenArrivalRadius", "m", 0.5f, 6.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.EcologyDenMinimumUrgency, SliderCategory.Ecology, "EcologyDenMinimumUrgency", "urgency [0..1]", 0.06f, 1.0f, 0.3f));
+        Register(new SliderDefinition(SliderId.EcologyDenRepathTicks, SliderCategory.Ecology, "EcologyDenRepathTicks", "ticks", 10.0f, 600.0f, 30.0f));
     }
 }
