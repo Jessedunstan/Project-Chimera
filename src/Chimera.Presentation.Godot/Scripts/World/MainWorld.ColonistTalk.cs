@@ -37,6 +37,7 @@ public partial class MainWorld
     {
         if (_creatureAgents.Length <= TalkingColonistSlot || !_creatureAgents[TalkingColonistSlot].IsAlive || _colonistNeeds == null) return false;
 
+        if (VoiceIntentParser.IsSpeakerStatusQuestion(in d, sentence)) return false; // "can you check my health": the Hero health report
         ColonistQuestion question = ColonistAnswerComposer.Classify(sentence);
         bool toColonistActor = d.Verb == VoiceVerbClass.Tell && d.Target.Kind == VoiceEntityKind.Actor
             && (VoiceActor)d.Target.Id == VoiceActor.Colonist && d.SubVerb is not (VoiceVerbClass.Build or VoiceVerbClass.Give);

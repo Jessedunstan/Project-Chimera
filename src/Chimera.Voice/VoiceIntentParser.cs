@@ -127,6 +127,36 @@ public sealed class VoiceIntentParser
             hasCoordinates, hasCoordinates ? numbers[0] : 0, hasCoordinates ? numbers[1] : 0, hasCoordinates ? numbers[2] : 0, legacy);
     }
 
+    private static readonly string[] SpeakerWords = { "i", "me", "my", "myself", "mine" };
+
+    /// <summary>
+    /// True when the sentence is a status question about the speaker ("can you check my health", "how hurt am I").
+    /// Such a question goes to the Hero health report, also when a colonist is near.
+    /// </summary>
+    public static bool IsSpeakerStatusQuestion(in VoiceDirective d, string sentence)
+    {
+        if (d.Verb != VoiceVerbClass.Status) return false;
+        foreach (string word in SpeakerWords)
+        {
+            if (ContainsWord(sentence, word)) return true;
+        }
+        return false;
+    }
+
+    private static bool ContainsWord(string sentence, string word)
+    {
+        int i = 0;
+        while ((i = sentence.IndexOf(word, i, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            int end = i + word.Length;
+            bool startOk = i == 0 || !char.IsLetter(sentence[i - 1]);
+            bool endOk = end >= sentence.Length || !char.IsLetter(sentence[end]);
+            if (startOk && endOk) return true;
+            i = end;
+        }
+        return false;
+    }
+
     /// <summary>The entity kinds that a verb class acts on. Tell uses the kinds of its second verb.</summary>
     public static uint PrimaryKinds(VoiceVerbClass verb, bool isTellObject = false) => verb switch
     {
