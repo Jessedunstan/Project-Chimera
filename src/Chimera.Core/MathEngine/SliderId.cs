@@ -301,4 +301,11 @@ public enum SliderId : ushort
     MobileHullWaterDrag = 851,
     MobileBuoyancySampleCount = 852,
     MobileHullContactSpacing = 853,
+    CrabLegCount = 854,
+    CrabLegLengthRatio = 855,
+    CrabStrideRatio = 856,
+    CrabFroudeNumber = 857,
+    CrabDutyFactor = 858,
+    CrabBodyClearanceRatio = 859,
+    CrabMaxDeckTilt = 860,
 }
