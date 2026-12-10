@@ -8,6 +8,9 @@ namespace Chimera.Core.Voxels.Mobile;
 /// <summary>Tuning values of the nomad route follower. All values come from sliders 861 to 866.</summary>
 public readonly struct NomadRouteSettings
 {
+    /// <summary>Smallest gap between the rest and resume need values (need units; prevents a flip each tick).</summary>
+    public const float NeedHysteresis = 0.1f;
+
     public int WaypointCount { get; }
     /// <summary>Distance between two waypoints, in crab strides.</summary>
     public float LegDistanceStrides { get; }
@@ -28,7 +31,8 @@ public readonly struct NomadRouteSettings
         FatiguePerSecond = fatiguePerSecond;
         RecoveryPerSecond = recoveryPerSecond;
         RestThreshold = restThreshold;
-        ResumeThreshold = Math.Min(resumeThreshold, restThreshold);
+        // Resume must lie clearly below rest, or the crab would rest and walk on alternate ticks.
+        ResumeThreshold = Math.Min(resumeThreshold, restThreshold - NeedHysteresis);
     }
 
     public static NomadRouteSettings Default { get; } = FromBank(new ContinuousParameterBank());
@@ -66,6 +70,10 @@ public sealed class NomadRouteFollower
     public ReadOnlySpan<Vector3> Waypoints => _waypoints.AsSpan(0, WaypointCount);
     public int CurrentWaypoint { get; private set; }
     public int WaypointsReached { get; private set; }
+    /// <summary>Waypoints given up because the crab was blocked.</summary>
+    public int WaypointsSkipped { get; private set; }
+    /// <summary>Gait cycles of blocked travel before the nomad skips to the next waypoint (no slider id is free in block 850-869).</summary>
+    public const int BlockedCyclesBeforeSkip = 2;
     /// <summary>Rest need in [0, 1].</summary>
     public float Need { get; private set; }
     public bool IsResting { get; private set; }
@@ -98,6 +106,7 @@ public sealed class NomadRouteFollower
                 float h = heading + turn;
                 float x = at.X + MathF.Sin(h) * legDistance, z = at.Z + MathF.Cos(h) * legDistance;
                 if (!crab.TryGetTerrainTop(world, x, z, hipY, out float top)) continue;
+                if (world.GetVoxel((int)MathF.Floor(x), (int)top, (int)MathF.Floor(z)).IsFluid) continue; // a lake bed is no waypoint
                 float climb = MathF.Abs(top - (hipY - crab.BodyHeightAboveFeet));
                 if (climb < bestClimb)
                 {
@@ -134,6 +143,13 @@ public sealed class NomadRouteFollower
                 IsResting = true;
                 RestStops++;
                 Crab.Halt();
+            }
+            else if (Crab.BlockedTicks >= BlockedCyclesBeforeSkip * Crab.CycleTicks)
+            {
+                // The way is blocked (cliff, chasm, deep water): give up this waypoint and walk to the next one.
+                WaypointsSkipped++;
+                CurrentWaypoint = (CurrentWaypoint + 1) % WaypointCount;
+                Crab.SetGoal(_waypoints[CurrentWaypoint]);
             }
             else if (Crab.Arrived)
             {

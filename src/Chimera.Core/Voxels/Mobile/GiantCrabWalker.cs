@@ -5,6 +5,9 @@ using Chimera.Core.MathEngine;
 
 namespace Chimera.Core.Voxels.Mobile;
 
+/// <summary>Why the travel rule of a <see cref="GiantCrabWalker"/> stopped the body.</summary>
+public enum CrabBlockReason : byte { None, NoGround, LegReach, DeckOverlap }
+
 /// <summary>Tuning values of a giant crab walker. All values come from sliders 850 and 854 to 860.</summary>
 public readonly struct GiantCrabSettings
 {
@@ -81,6 +84,7 @@ public sealed class GiantCrabWalker
     private readonly bool[] _planted = new bool[MaxLegs];
     private readonly float[] _phaseOffset = new float[MaxLegs];
     private ulong _tick;
+    private bool _swingFoundNoGround;
     private float _slopeX, _slopeZ;
     private float _bodyVy, _slopeVx, _slopeVz;
     private readonly float _swingSeconds;
@@ -104,6 +108,15 @@ public sealed class GiantCrabWalker
     public Vector3 Goal { get; private set; }
     public bool HasGoal { get; private set; }
     public bool Arrived { get; private set; }
+    /// <summary>True when the travel rule stopped the body on the last tick (cliff, chasm, deep water, leg reach).</summary>
+    public bool Blocked { get; private set; }
+    /// <summary>Ticks in a row with <see cref="Blocked"/>.</summary>
+    public int BlockedTicks { get; private set; }
+    /// <summary>Why the travel rule last stopped the body.</summary>
+    public CrabBlockReason LastBlockReason { get; private set; }
+
+    /// <summary>Largest hip-to-foot distance, as a multiple of the leg length (two leg segments of 0.75 leg length; bumpy voxel terrain needs the spare reach).</summary>
+    public const float MaxLegReachRatio = 1.5f;
 
     public ReadOnlySpan<Vector3> Feet => _feet.AsSpan(0, LegCount);
     public bool IsPlanted(int leg) => _planted[leg];
@@ -131,7 +144,9 @@ public sealed class GiantCrabWalker
         StrideLength = settings.StrideRatio * LegLength;
         Speed = MathF.Sqrt(settings.FroudeNumber * settings.GravityMs2 * LegLength);
         float cycleSeconds = StrideLength / (Speed * settings.DutyFactor);
-        CycleTicks = Math.Max(2, (int)MathF.Round(cycleSeconds / Dt));
+        // At least 2 swing ticks in a cycle, so that a foot moves through the air (gait resolution at 60 Hz).
+        int minCycle = (int)MathF.Ceiling(2f / (1f - settings.DutyFactor));
+        CycleTicks = Math.Max(minCycle, (int)MathF.Round(cycleSeconds / Dt));
         _swingSeconds = (1f - settings.DutyFactor) * CycleTicks * Dt;
         Heading = heading;
 
@@ -163,6 +178,8 @@ public sealed class GiantCrabWalker
         Goal = goal;
         HasGoal = true;
         Arrived = false;
+        Blocked = false;
+        BlockedTicks = 0;
     }
 
     /// <summary>Phase of the gait cycle in [0, 1).</summary>
@@ -197,6 +214,32 @@ public sealed class GiantCrabWalker
         return deck;
     }
 
+    /// <summary>
+    /// Travel rule: the body may move to <paramref name="candidate"/> only when the last lift-off found ground, every
+    /// planted foot stays inside the leg reach of its hip, and the deck at the moved pose does not overlap more world
+    /// voxels than now (a cliff face stops the crab; a chasm or deep water with no ground in reach stops it too).
+    /// </summary>
+    private bool CanTravelTo(IVoxelVolume world, Vector3 candidate, float heading)
+    {
+        if (_swingFoundNoGround) { LastBlockReason = CrabBlockReason.NoGround; return false; }
+        float reach = MaxLegReachRatio * LegLength;
+        Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading);
+        for (int i = 0; i < LegCount; i++)
+        {
+            if (!_planted[i]) continue;
+            Vector3 n = _neutralLocal[i];
+            Vector3 hipLocal = new(MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z);
+            Vector3 hip = candidate + Vector3.Transform(hipLocal, yaw);
+            if (Vector3.DistanceSquared(hip, _feet[i]) > reach * reach) { LastBlockReason = CrabBlockReason.LegReach; return false; }
+        }
+        Vector3 delta = new(candidate.X - BodyCenter.X, 0f, candidate.Z - BodyCenter.Z);
+        int now = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Deck.Orientation);
+        int moved = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position + delta, Deck.Orientation);
+        if (moved > now) { LastBlockReason = CrabBlockReason.DeckOverlap; return false; }
+        LastBlockReason = CrabBlockReason.None;
+        return true;
+    }
+
     /// <summary>Stops the walk. Swinging feet finish their step and plant; the deck stays on the planted feet.</summary>
     public void Halt() => HasGoal = false;
 
@@ -210,7 +253,6 @@ public sealed class GiantCrabWalker
         _tick++;
 
         // --- Body travel toward the goal ---
-        bool moving = false;
         if (HasGoal && !Arrived)
         {
             var toGoal = new Vector2(Goal.X - BodyCenter.X, Goal.Z - BodyCenter.Z);
@@ -223,13 +265,28 @@ public sealed class GiantCrabWalker
             {
                 float wanted = MathF.Atan2(toGoal.X, toGoal.Y);
                 float diff = WrapAngle(wanted - Heading);
-                float maxTurn = Speed / LegLength * Dt; // turn rate from speed and leg length (allometric)
-                Heading += Math.Clamp(diff, -maxTurn, maxTurn);
-                Vector3 forward = new(MathF.Sin(Heading), 0f, MathF.Cos(Heading));
-                BodyCenter += forward * (Speed * Dt);
-                moving = true;
+                // Turn rate: the outermost foot circle moves at the walking speed (feet keep up with a turn).
+                float footRadius = 0.5f * MathF.Sqrt((Deck.SizeX * Deck.SizeX) + (Deck.SizeZ * Deck.SizeZ)) + (0.5f * LegLength);
+                float maxTurn = Speed / footRadius * Dt;
+                float heading = Heading + Math.Clamp(diff, -maxTurn, maxTurn);
+                Vector3 forward = new(MathF.Sin(heading), 0f, MathF.Cos(heading));
+                Vector3 candidate = BodyCenter + forward * (Speed * Dt);
+                if (CanTravelTo(world, candidate, heading))
+                {
+                    Heading = heading;
+                    BodyCenter = candidate;
+                    Blocked = false;
+                    BlockedTicks = 0;
+                }
+                else
+                {
+                    Blocked = true;
+                    BlockedTicks++;
+                }
             }
         }
+        _swingFoundNoGround = false;
+        bool walking = HasGoal && !Arrived;
 
         // --- Gait: fixed two-group phase pattern ---
         float duty = _settings.DutyFactor;
@@ -240,12 +297,18 @@ public sealed class GiantCrabWalker
             bool stance = phase < duty;
             if (_planted[i])
             {
-                if (stance || !moving) continue;
+                // Feet keep stepping while the crab has a goal, also when the body is blocked: a foot that is out of
+                // reach steps back under its hip, and the body can move again.
+                if (stance || !walking) continue;
                 // Lift-off: aim at the neutral spot under the hip at touchdown, half a stride ahead.
                 Vector3 forward = new(MathF.Sin(Heading), 0f, MathF.Cos(Heading));
                 Vector3 predicted = BodyCenter + forward * (Speed * swingSeconds + 0.5f * StrideLength);
                 Vector3 n = NeutralWorld(i, predicted);
-                if (!TerrainTop(world, n.X, n.Z, BodyCenter.Y, out float top)) continue; // no ground: keep the foot planted
+                if (!TerrainTop(world, n.X, n.Z, BodyCenter.Y, out float top))
+                {
+                    _swingFoundNoGround = true; // no ground: keep the foot planted; the body stops next tick
+                    continue;
+                }
                 _swingFrom[i] = _feet[i];
                 _swingTo[i] = new Vector3(n.X, top, n.Z);
                 _planted[i] = false;
@@ -320,7 +383,8 @@ public sealed class GiantCrabWalker
         }
         else
         {
-            float w = 1f / _swingSeconds;
+            // The semi-implicit spring is stable for w·Dt ≤ 1: limit w to half of that bound.
+            float w = MathF.Min(1f / _swingSeconds, 0.5f / Dt);
             float bodyY = BodyCenter.Y;
             Follow(ref bodyY, ref _bodyVy, targetY, w);
             Follow(ref _slopeX, ref _slopeVx, slopeX, w);
