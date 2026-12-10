@@ -132,6 +132,10 @@ public sealed class ObserverDetailScorerTests
         // 1 metre in one tick = 60 m/s, above the fast travel speed.
         Assert.False(motion.Observe(new Vector3(1f, 0f, 0f), Vector3.UnitZ, 11, in settings));
         Assert.InRange(motion.LinearSpeedMetersPerSec, 59f, 61f);
+
+        // A new session starts the tick index again: the state resets and is settled.
+        Assert.True(motion.Observe(Vector3.Zero, Vector3.UnitZ, 0, in settings));
+        Assert.Equal(0f, motion.LinearSpeedMetersPerSec);
     }
 
     [Fact]

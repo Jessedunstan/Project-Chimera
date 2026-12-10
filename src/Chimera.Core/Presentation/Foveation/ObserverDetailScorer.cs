@@ -76,10 +76,16 @@ public struct ObserverMotionState
 
     /// <summary>
     /// Records a camera sample at a simulation tick and returns true when the gaze is settled.
-    /// A sample at the same tick as the last sample does not change the speeds.
+    /// A sample at the same tick as the last sample does not change the speeds. A tick index that goes back resets the state.
     /// </summary>
     public bool Observe(Vector3 position, Vector3 gaze, ulong tick, in FoveationSettings settings)
     {
+        if (HasSample && tick < LastTick)
+        {
+            // The tick index went back (a new session): start again.
+            this = default;
+        }
+
         if (HasSample && tick > LastTick)
         {
             AngularSpeedRadPerSec = ObserverDetailScorer.AngularSpeedRadPerSec(LastGaze, LastTick, gaze, tick);
