@@ -174,7 +174,7 @@ public sealed class ElvenStairTests
     }
 
     [Fact]
-    public void Stair_GrowsOverTime_FromTheTalanDown_NotAtTheStart()
+    public void Stair_GrowsOverTime_FromTheGroundUp_NotAtTheStart()
     {
         GiantRedwoodSite[] grove = ElvenTestGrove.FindTestSeedGrove();
         VoxelWorld world = ElvenTestGrove.BuildWorld(grove);
@@ -183,15 +183,28 @@ public sealed class ElvenStairTests
 
         var bottom = settlement.GetStairStep(0);
         var top = settlement.GetStairStep(settlement.StairStepCount - 1);
-        var nextToTop = settlement.GetStairStep(settlement.StairStepCount - 2);
         Assert.False(settlement.Jobs[settlement.StairJob].IsDone);
         Assert.True(settlement.IsJobAvailable(settlement.StairJob, world), "Elves sing the stair from the heart talan, which is open at tick 0.");
-        Assert.False(world.GetVoxel(bottom.X, bottom.Y, bottom.Z).IsSolid);
+        Assert.False(world.GetVoxel(top.X, top.Y, top.Z).IsSolid);
 
-        // A few voxels of song grow the top of the stair first.
+        // A few voxels of song grow the foot of the stair first: a half-grown stair can be climbed from the ground.
         settlement.AdvanceJob(settlement.StairJob, 3.0f, world);
-        Assert.True(world.GetVoxel(nextToTop.X, nextToTop.Y, nextToTop.Z).IsSolid || world.GetVoxel(top.X, top.Y, top.Z).IsSolid);
-        Assert.False(world.GetVoxel(bottom.X, bottom.Y, bottom.Z).IsSolid);
+        Assert.True(world.GetVoxel(bottom.X, bottom.Y, bottom.Z).IsSolid);
+        Assert.False(world.GetVoxel(top.X, top.Y, top.Z).IsSolid);
+
+        // At any time, the grown steps are one connected run from the foot.
+        for (int k = 0; k < 40; k++)
+        {
+            settlement.AdvanceJob(settlement.StairJob, 3.0f, world);
+            bool gap = false;
+            for (int i = 0; i < settlement.StairStepCount; i++)
+            {
+                var step = settlement.GetStairStep(i);
+                bool solid = world.GetVoxel(step.X, step.Y, step.Z).IsSolid;
+                Assert.False(gap && solid, $"Step {i} grew above a missing step.");
+                gap |= !solid;
+            }
+        }
     }
 
     [Theory]

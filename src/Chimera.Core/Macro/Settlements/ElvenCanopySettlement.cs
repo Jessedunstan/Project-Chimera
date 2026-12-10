@@ -939,7 +939,8 @@ public sealed class ElvenCanopySettlement
 
         const int baseTier = 0;
         int jobIndex = BeginJob(ElvenGrowthJobKind.Stair, tree, -1, baseTier, HeartTalanNode, isFoundation: false);
-        for (int i = _stairCount - 1; i >= 0; i--)
+        // From the ground up: a half-grown stair is a short stair that a walker can climb, not steps that end in the air.
+        for (int i = 0; i < _stairCount; i++)
         {
             AddOp(_stairX[i], _stairY[i], _stairZ[i], MaterialId.WoodRedwood);
             for (int h = 1; h <= _stairClearance; h++)
