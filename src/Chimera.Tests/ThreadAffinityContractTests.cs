@@ -117,9 +117,10 @@ public class ThreadAffinityContractTests
         // The worker steps the colonist job driver. A right-drag cancel on the main thread changed its queue and
         // its active job at the same time (race). The main thread sends the box; the worker cancels.
         string world = ReadMainWorld();
-        Assert.Equal(1, CountOccurrences(world, ".CancelDesignationsInBox("));
-        Assert.Contains("_pendingDesignationCancels.Enqueue(", ReadGodotScript("World", "MainWorld.Input.Mouse.cs"));
-        Assert.Contains("ServicePendingDesignationCancels();", ReadGodotScript("World", "MainWorld.SimulationWorker.cs"));
+        // The worker applies cancels through DesignationCommandQueue.ApplyTo, in arrival order with the orders.
+        Assert.Equal(0, CountOccurrences(world, ".CancelDesignationsInBox("));
+        Assert.Contains("_pendingArchitectOrders.EnqueueCancel(", ReadGodotScript("World", "MainWorld.Input.Mouse.cs"));
+        Assert.Contains("ServicePendingDesignationCommands();", ReadGodotScript("World", "MainWorld.SimulationWorker.cs"));
     }
 
     private static int CountOccurrences(string text, string value)

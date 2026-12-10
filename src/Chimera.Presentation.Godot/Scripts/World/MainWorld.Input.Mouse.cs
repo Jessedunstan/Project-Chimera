@@ -149,7 +149,7 @@ public partial class MainWorld
                     if (drag.Button == MouseButton.Right)
                     {
                         // The job driver belongs to the simulation worker: it cancels the box there and shows the count.
-                        _pendingDesignationCancels.Enqueue((minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ));
+                        _pendingArchitectOrders.EnqueueCancel(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ);
                         _colonyRegistry.CancelVolume(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ);
                         _designationOverlay?.Redraw();
                         _lastMiningFeedback = $"Cancelling designations in box [{minX}..{maxX}, {minZ}..{maxZ}]...";

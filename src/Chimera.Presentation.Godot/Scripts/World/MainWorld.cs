@@ -476,7 +476,7 @@ public partial class MainWorld : Node3D
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<VoxelEditAction> _pendingEdits = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<(System.Numerics.Vector3 Origin, float PeakOverpressurePa, float FireballRadiusM)> _pendingBlastShockwaves = new();
-    private readonly System.Collections.Concurrent.ConcurrentQueue<ArchitectDesignationOrder> _pendingArchitectOrders = new();
+    private readonly DesignationCommandQueue _pendingArchitectOrders = new(); // main thread -> worker: orders and cancel boxes, in arrival order
     private volatile int _queuedColonistOrderCount;
 
     private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false);
