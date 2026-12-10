@@ -332,6 +332,7 @@ public partial class MainWorld
     private const int EcologyProofStableFrames = 240;  // drawn frames for the near chunk rings to load before the first shot
     private const int EcologyProofSettleFrames = 30;   // drawn frames between two proof steps
     private const int EcologyProofMaxWaitSteps = 120;  // steps (of EcologyProofSettleFrames each) before a wait fails
+    private const uint EcologyProofMinWaitSimTicks = 3600; // and simulation ticks: under load the worker runs fewer ticks than the drawn frames
     private const float EcologyProofTintMatch = 0.08f;  // colour distance (RGB) at which the tint follows the material
 
     private bool _autoCaptureCavernEcologyProof;
@@ -340,6 +341,7 @@ public partial class MainWorld
     private int _ecologyProofLastCountedFrame = -1;
     private int _ecologyProofNextDrawnFrame;
     private int _ecologyProofWaitSteps;
+    private uint _ecologyProofWaitStartSimTick;
 
     private void ProcessCavernEcologyProofCapture()
     {
@@ -452,9 +454,12 @@ public partial class MainWorld
             _ecologyProofWaitSteps = 0;
             return true;
         }
-        if (++_ecologyProofWaitSteps > EcologyProofMaxWaitSteps)
+        uint simTick = _currentSimMicroTick;
+        if (_ecologyProofWaitSteps == 0) _ecologyProofWaitStartSimTick = simTick;
+        uint waitedSimTicks = simTick - _ecologyProofWaitStartSimTick;
+        if (++_ecologyProofWaitSteps > EcologyProofMaxWaitSteps && waitedSimTicks >= EcologyProofMinWaitSimTicks)
         {
-            GD.PrintErr($"[MainWorld] Cavern ecology proof failed: {what} did not happen. {DescribeWhiteLizardCamo()}");
+            GD.PrintErr($"[MainWorld] Cavern ecology proof failed: {what} did not happen in {waitedSimTicks} simulation ticks. {DescribeWhiteLizardCamo()}");
             _ecologyProofStep = 99;
             SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
         }
