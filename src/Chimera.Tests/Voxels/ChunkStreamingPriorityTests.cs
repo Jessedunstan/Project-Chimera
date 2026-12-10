@@ -264,6 +264,18 @@ public sealed class ChunkStreamingPriorityTests
         Assert.Equal((int)bank.GetSliderValue(SliderId.StreamingSurfaceBandMargin), settings.SurfaceBandMarginChunks);
         Assert.Equal((int)bank.GetSliderValue(SliderId.StreamingOffBandVerticalWeight), settings.OffBandVerticalWeight);
         Assert.True(settings.ChunkLoadsPerTick > 0 && settings.ChunkUnloadsPerTick > 0);
+        Assert.Equal(ChunkStreamingSettings.ResolveGenerationThreads((int)bank.GetSliderValue(SliderId.StreamingGenerationThreads), Environment.ProcessorCount), settings.GenerationThreads);
+    }
+
+    [Fact]
+    public void GenerationThreads_ZeroMeansHalfTheProcessors_FromOneToTheCap_AndAnyOtherValueIsUsed()
+    {
+        Assert.Equal(1, ChunkStreamingSettings.ResolveGenerationThreads(0, 1));
+        Assert.Equal(1, ChunkStreamingSettings.ResolveGenerationThreads(0, 2));
+        Assert.Equal(3, ChunkStreamingSettings.ResolveGenerationThreads(0, 6));
+        Assert.Equal(ChunkStreamingSettings.MaxAutoGenerationThreads, ChunkStreamingSettings.ResolveGenerationThreads(0, 64));
+        Assert.Equal(1, ChunkStreamingSettings.ResolveGenerationThreads(1, 64)); // 1 is the single-thread path
+        Assert.Equal(6, ChunkStreamingSettings.ResolveGenerationThreads(6, 2));
     }
 
     /// <summary>Streams a small TEST SEED area (4 chunks for each tick) and counts the meshes of each chunk.</summary>

@@ -537,54 +537,66 @@ public sealed class VoxelWorld : IVoxelVolume
         }
     }
 
-    // Structure voxels of a chunk that existed before its generation (one buffer for each generating thread).
-    [ThreadStatic] private static Voxel[]? s_keptStructureVoxels;
-
     /// <summary>
-    /// A structure (a giant redwood from the surface chunk) can write voxels into a chunk above it before that chunk is
-    /// generated; the write creates the chunk. Generation then fills the chunk again. This keeps the voxels that are
-    /// not air, so that the tree crown does not depend on the load order. Returns true when the chunk existed.
+    /// Any thread: takes a chunk buffer from the recycling pool (or a new one) that is not in the world.
+    /// Fill it with <see cref="PopulateChunkTerrain"/>, then give it to <see cref="InsertGeneratedChunk"/> or <see cref="ReturnDetachedChunk"/>.
     /// </summary>
-    private bool TryKeepStructureVoxels(ChunkCoord coord)
+    public VoxelChunk RentDetachedChunk(ChunkCoord coord)
     {
-        VoxelChunk? existing;
         lock (_chunkSyncLock)
         {
-            if (!_chunks.TryGetValue(coord, out existing)) return false;
+            if (_chunkPool.Count > 0)
+            {
+                var pooled = _chunkPool.Pop();
+                pooled.Reset(coord);
+                return pooled;
+            }
         }
-        var kept = s_keptStructureVoxels ??= new Voxel[VoxelChunk.TotalVoxels];
-        int i = 0;
-        for (int y = 0; y < VoxelChunk.SizeY; y++)
-            for (int z = 0; z < VoxelChunk.SizeZ; z++)
-                for (int x = 0; x < VoxelChunk.SizeX; x++)
-                    kept[i++] = existing.GetVoxel(x, y, z);
-        return true;
+        return new VoxelChunk(coord);
     }
 
-    /// <summary>Writes the kept structure voxels back where the generated chunk is air (as a structure write does).</summary>
-    private static void RestoreStructureVoxels(VoxelChunk chunk)
+    /// <summary>Chunk buffers in the recycling pool.</summary>
+    public int RecycledChunkCount
     {
-        var kept = s_keptStructureVoxels!;
-        int i = 0;
-        for (int y = 0; y < VoxelChunk.SizeY; y++)
-            for (int z = 0; z < VoxelChunk.SizeZ; z++)
-                for (int x = 0; x < VoxelChunk.SizeX; x++)
-                {
-                    Voxel v = kept[i++];
-                    if (!v.IsAir && chunk.GetVoxel(x, y, z).IsAir) chunk.SetVoxel(x, y, z, v);
-                }
+        get
+        {
+            lock (_chunkSyncLock)
+            {
+                return _chunkPool.Count;
+            }
+        }
+    }
+
+    /// <summary>Any thread: gives a detached chunk buffer back to the recycling pool (a dropped generation request).</summary>
+    public void ReturnDetachedChunk(VoxelChunk chunk)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+        chunk.Reset(default);
+        lock (_chunkSyncLock)
+        {
+            _chunkPool.Push(chunk);
+        }
     }
 
     /// <summary>
-    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
+    /// Pure per-chunk terrain generation: stratigraphy, sky islands, caverns and river gorges for one detached chunk.
+    /// It reads only immutable generators (the stratigraphy column cache is per thread), so any thread can run it.
+    /// It does not touch the world: cross-chunk structures and dirty marks happen in <see cref="InsertGeneratedChunk"/>.
     /// </summary>
-    public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)
+    public static void PopulateChunkTerrain(
+        VoxelChunk chunk,
+        GeologicalStratigraphyGenerator stratigraphy,
+        DfCavernStratigraphyGenerator cavernGen,
+        MacroGeometryVolumeGenerator? macroGen = null,
+        HydrologicalDrainageGraph? drainageGraph = null,
+        int graphOriginX = 0,
+        int graphOriginZ = 0)
     {
+        ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(stratigraphy);
         ArgumentNullException.ThrowIfNull(cavernGen);
 
-        bool keptStructure = TryKeepStructureVoxels(coord);
-        var chunk = GetOrCreateChunk(coord);
+        ChunkCoord coord = chunk.Coord;
         chunk.PopulateFromStratigraphy(stratigraphy);
         SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
         if (coord.Y <= 0)
@@ -596,7 +608,43 @@ public sealed class VoxelWorld : IVoxelVolume
                 CavernRegionCarver.DefaultDeepCrustMaxWorldY);
         }
 
-        if (keptStructure) RestoreStructureVoxels(chunk);
+        // Apply Macro-Geometry River Gorge Incision if present
+        if (macroGen != null && coord.Y >= -1 && coord.Y <= 4)
+        {
+            CarveRiverGorgeChunk(chunk, macroGen, drainageGraph, graphOriginX, graphOriginZ);
+        }
+    }
+
+    /// <summary>
+    /// Simulation worker only: puts a generated chunk into the world, then does the cross-chunk work in a fixed order.
+    /// A structure (a giant redwood from the surface chunk) can write voxels into a chunk above it before that chunk is
+    /// generated; the write creates the chunk. Those voxels stay where the generated chunk is air, so the tree crown does
+    /// not depend on the load order. Then the surface slice places its structures and the 26 neighbours get dirty marks.
+    /// </summary>
+    public VoxelChunk InsertGeneratedChunk(VoxelChunk generated, GeologicalStratigraphyGenerator stratigraphy)
+    {
+        ArgumentNullException.ThrowIfNull(generated);
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        ChunkCoord coord = generated.Coord;
+
+        VoxelChunk? existing;
+        lock (_chunkSyncLock)
+        {
+            _chunks.TryGetValue(coord, out existing);
+            _chunks[coord] = generated;
+        }
+
+        if (existing != null && !ReferenceEquals(existing, generated))
+        {
+            for (int y = 0; y < VoxelChunk.SizeY; y++)
+                for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                    for (int x = 0; x < VoxelChunk.SizeX; x++)
+                    {
+                        Voxel kept = existing.GetVoxel(x, y, z);
+                        if (!kept.IsAir && generated.GetVoxel(x, y, z).IsAir) generated.SetVoxel(x, y, z, kept);
+                    }
+            ReturnDetachedChunk(existing);
+        }
 
         // Procedural structure placement check on surface slice
         if (coord.Y == 0)
@@ -607,8 +655,14 @@ public sealed class VoxelWorld : IVoxelVolume
         // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
         MarkAllNeighborsDirty(coord);
 
-        return chunk;
+        return generated;
     }
+
+    /// <summary>
+    /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
+    /// </summary>
+    public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)
+        => GenerateSingleChunk(stratigraphy, cavernGen, coord, macroGen: null, drainageGraph: null);
 
     /// <summary>
     /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns,
@@ -626,37 +680,9 @@ public sealed class VoxelWorld : IVoxelVolume
         ArgumentNullException.ThrowIfNull(stratigraphy);
         ArgumentNullException.ThrowIfNull(cavernGen);
 
-        bool keptStructure = TryKeepStructureVoxels(coord);
-        var chunk = GetOrCreateChunk(coord);
-        chunk.PopulateFromStratigraphy(stratigraphy);
-        SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
-        if (coord.Y <= 0)
-        {
-            CavernRegionCarver.CarveChunk(
-                chunk,
-                cavernGen,
-                CavernRegionCarver.DefaultCavernDepthOffset,
-                CavernRegionCarver.DefaultDeepCrustMaxWorldY);
-        }
-
-        // Apply Macro-Geometry River Gorge Incision if present
-        if (macroGen != null && coord.Y >= -1 && coord.Y <= 4)
-        {
-            CarveRiverGorgeChunk(chunk, macroGen, drainageGraph, graphOriginX, graphOriginZ);
-        }
-
-        if (keptStructure) RestoreStructureVoxels(chunk);
-
-        // Procedural structure placement check on surface slice
-        if (coord.Y == 0)
-        {
-            ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
-        }
-
-        // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
-        MarkAllNeighborsDirty(coord);
-
-        return chunk;
+        var chunk = RentDetachedChunk(coord);
+        PopulateChunkTerrain(chunk, stratigraphy, cavernGen, macroGen, drainageGraph, graphOriginX, graphOriginZ);
+        return InsertGeneratedChunk(chunk, stratigraphy);
     }
 
     private void MarkAllNeighborsDirty(ChunkCoord coord)

@@ -512,5 +512,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.TerrainAerialHazeMax, SliderCategory.Thermodynamics, "TerrainAerialHazeMax", "ratio", 0.0f, 1.0f, 0.30f));
         Register(new SliderDefinition(SliderId.TerrainAerialHazeDensity, SliderCategory.Thermodynamics, "TerrainAerialHazeDensity", "1/m", 0.0f, 0.01f, 0.0012f));
         Register(new SliderDefinition(SliderId.GrappleRopeStretchAtBreak, SliderCategory.Material, "GrappleRopeStretchAtBreak", "strain", 0.01f, 0.5f, 0.1f));
+        Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (0 = from the processor count)", 0.0f, 8.0f, 0.0f));
     }
 }

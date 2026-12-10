@@ -503,4 +503,6 @@ public enum SliderId : ushort
     TerrainAerialHazeDensity = 699,
 
     GrappleRopeStretchAtBreak = 968,
+
+    StreamingGenerationThreads = 707,
 }
