@@ -1,4 +1,5 @@
 using System;
+using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
@@ -87,5 +88,80 @@ public sealed class WeatherCloudSignalTests
         for (int s = 60; s < seconds; s++) { min = MathF.Min(min, samples[s]); max = MathF.Max(max, samples[s]); }
         _output.WriteLine($"After the first minute: min {min:F3}, max {max:F3}");
         Assert.True(max - min <= 0.01f, $"The orographic cloud field changed by {max - min:F3} after the first minute.");
+    }
+
+    private static readonly StormWaterSettings DefaultStorm = StormWaterSettings.FromBank(new Chimera.Core.MathEngine.ContinuousParameterBank());
+
+    /// <summary>Runs the game's hazard step at 1 Hz over the real Df engine for the given seconds; counts the storms.</summary>
+    private static (int storms, int minDownpour, int naturalEnds, bool timerAtEnd) RunHazardOverRealWeather(int seconds)
+    {
+        var weather = new DfAtmosphericWeatherEngine(16, 16);
+        ref var centre = ref weather.GetCell(8, 8);
+        centre.Precipitation = DfPrecipitationType.Rain;
+        centre.PrecipitationIntensity = 0.5f;
+        float urist = DfMaterialTensor.KelvinToUrist(293.15f);
+        var cycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 600); // as MainWorld.Startup.Shelter
+        int storms = 0, naturalEnds = 0, minDownpour = int.MaxValue, downpour = 0;
+        for (int s = 1; s <= seconds; s++)
+        {
+            weather.Step(ambientTempUrist: urist, densitySliderVal: 0.5f, evilFrequencySliderVal: 0.2f, dtSeconds: 1.0f);
+            float sum = 0f;
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    sum += weather.GetCell(8 + dx, 8 + dz).CloudDensity;
+            var before = cycle.CurrentPhase;
+            cycle.StepWeatherTick((ulong)s * 60, sum / 9f, in DefaultStorm);
+            if (cycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+            {
+                if (before != RainHazardPhase.LethalDownpour) { storms++; downpour = 0; }
+                downpour++;
+            }
+            else if (before == RainHazardPhase.LethalDownpour)
+            {
+                naturalEnds++;
+                minDownpour = Math.Min(minDownpour, downpour);
+            }
+        }
+        return (storms, minDownpour, naturalEnds, cycle.UsesTimerFallback);
+    }
+
+    [Fact]
+    public void StaticWeather_TheOldTimerStartsTheStorms_AndEachDownpourEndsNaturally()
+    {
+        const int seconds = 4 * 3600; // four hours of game time at the 1 Hz hazard step
+        var a = RunHazardOverRealWeather(seconds);
+        var b = RunHazardOverRealWeather(seconds);
+        _output.WriteLine($"Static weather, {seconds} s: {a.storms} storms, {a.naturalEnds} natural ends, shortest downpour {a.minDownpour} s, timer driver {a.timerAtEnd}.");
+
+        Assert.True(a.timerAtEnd, "The cloud signal of the real engine is static: the timer must drive the hazard.");
+        // One cycle: 600 s of timer (warning at 480 s, downpour at 630 s) plus the downpour of StartBudget / Drain s.
+        int cycleSeconds = 630 + (int)(DefaultStorm.StartBudget / DefaultStorm.DrainPerSecond);
+        Assert.InRange(a.storms, (seconds / cycleSeconds) - 1, (seconds / cycleSeconds) + 1);
+        Assert.True(a.naturalEnds >= a.storms - 1, "Each downpour must end by itself.");
+        Assert.True(a.minDownpour >= (int)(DefaultStorm.StartBudget / DefaultStorm.DrainPerSecond) - 1, $"Shortest downpour {a.minDownpour} s.");
+        Assert.Equal(a, b); // deterministic
+    }
+
+    [Fact]
+    public void ChangingCloudBelowTheThreshold_LeavesTheTimer_AndMakesNoStorm()
+    {
+        var cycle = new EnvironmentalHazardCycle(600);
+        for (int s = 1; s <= 3600; s++)
+        {
+            float cloud = 0.2f + (0.1f * MathF.Sin(s * 0.01f)); // a changing but dry sky
+            cycle.StepWeatherTick((ulong)s * 60, cloud, in DefaultStorm);
+            Assert.NotEqual(RainHazardPhase.LethalDownpour, cycle.CurrentPhase);
+        }
+        Assert.False(cycle.UsesTimerFallback);
+    }
+
+    [Fact]
+    public void StepWeatherTick_DoesNotAllocate()
+    {
+        var cycle = new EnvironmentalHazardCycle(600);
+        cycle.StepWeatherTick(1, 0.5f, in DefaultStorm);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int s = 2; s <= 2000; s++) cycle.StepWeatherTick((ulong)s, 0.5f, in DefaultStorm);
+        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 }

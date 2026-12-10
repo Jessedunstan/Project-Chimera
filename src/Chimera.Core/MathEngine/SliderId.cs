@@ -275,6 +275,8 @@ public enum SliderId : ushort
     // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 805) ---
 
     // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 807) ---
+
+    // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips, Storm Water (790 - 808) ---
     EcologyCamouflageConcealThreshold = 790,
     EcologyCamouflageStillSpeed = 791,
     EcologyDenMoveSpeed = 792,
@@ -529,4 +531,6 @@ public enum SliderId : ushort
     BuilderQuarryGiveUpFactor = 876,
 
     ElvenNeedUrgencyFloor = 674,
+
+    EcologyStormStaticWindowSeconds = 808,
 }

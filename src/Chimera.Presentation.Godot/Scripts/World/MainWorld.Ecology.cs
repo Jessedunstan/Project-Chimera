@@ -48,6 +48,7 @@ public partial class MainWorld
     private int _lizardDenSearchTicks;
     private double _lizardDenSearchMaxTickMs;
     private StormWaterSettings _stormSettings = StormWaterSettings.FromBank(new ContinuousParameterBank());
+    private bool _hazardDriverLogged;
     private float _lastHazardCloudWater;
     private int _hazardEndedByCommand;
     private bool _naturalHazardEndSeen;
@@ -162,7 +163,15 @@ public partial class MainWorld
             cloud = sum / count;
         }
         _lastHazardCloudWater = cloud;
-        _hazardCycle.StepStormTick(simTick, cloud, in _stormSettings);
+        bool timerBefore = _hazardCycle.UsesTimerFallback;
+        _hazardCycle.StepWeatherTick(simTick, cloud, in _stormSettings);
+        if (!_hazardDriverLogged || timerBefore != _hazardCycle.UsesTimerFallback)
+        {
+            _hazardDriverLogged = true;
+            _ecologyLogQueue.Enqueue(_hazardCycle.UsesTimerFallback
+                ? $"Hazard driver: the old timer ({_hazardCycle.CycleDurationSeconds} s cycle), while the weather cloud signal does not change in a {_stormSettings.StaticWindowSeconds} s window (slider 808); the downpour ends when its storm water is spent."
+                : $"Hazard driver: storm water from the weather cloud signal (it changes; threshold {_stormSettings.CloudThreshold01:F2}).");
+        }
     }
 
     /// <summary>
@@ -356,7 +365,7 @@ public partial class MainWorld
             if (_heroArm != null) _heroArm.Visible = false;
             if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
             // Proof only: a fast downpour drain (slider 800 at 50 budget/s, the default is 2) so that the natural end comes in seconds.
-            _stormSettings = new StormWaterSettings(_stormSettings.BuildUpPerSecond, 50.0f, _stormSettings.CloudThreshold01, _stormSettings.StartBudget, _stormSettings.MaxBudget);
+            _stormSettings = new StormWaterSettings(_stormSettings.BuildUpPerSecond, 50.0f, _stormSettings.CloudThreshold01, _stormSettings.StartBudget, _stormSettings.MaxBudget, _stormSettings.StaticWindowSeconds);
             GD.Print("[MainWorld] Cavern ecology proof: storm water drain set to 50 per second for the proof only (default 2).");
             _ecologyProofStep = 0;
             return;

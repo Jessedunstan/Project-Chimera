@@ -136,6 +136,55 @@ public sealed class EnvironmentalHazardCycle
     /// at least the start budget after it, so that a forced storm has a real downpour in the storm mode and does not end
     /// on the next tick for want of water.
     /// </summary>
+    /// <summary>
+    /// True while the cloud signal is static (it did not change in the last window of
+    /// <see cref="StormWaterSettings.StaticWindowSeconds"/>): then the old timer starts each storm. True at the start,
+    /// until a window shows a change.
+    /// </summary>
+    public bool UsesTimerFallback { get; private set; } = true;
+    private float _cloudWindowMin = float.MaxValue;
+    private float _cloudWindowMax = float.MinValue;
+    private int _cloudWindowSeconds;
+
+    /// <summary>
+    /// 1 Hz step that the game uses. When the cloud signal changes, it is the storm mode (<see cref="StepStormTick"/>).
+    /// When the cloud signal is static, no budget can build up from it, so the old timer starts each storm
+    /// (<see cref="StepSimulationTick"/>, one cycle of <see cref="CycleDurationSeconds"/>), and the downpour has the
+    /// start budget and ends when it is spent (the natural end).
+    /// </summary>
+    public void StepWeatherTick(ulong simulationTickIndex, float cloudWater01, in StormWaterSettings settings)
+    {
+        float cloud = Math.Clamp(cloudWater01, 0.0f, 1.0f);
+        _cloudWindowMin = MathF.Min(_cloudWindowMin, cloud);
+        _cloudWindowMax = MathF.Max(_cloudWindowMax, cloud);
+        if (++_cloudWindowSeconds >= settings.StaticWindowSeconds)
+        {
+            UsesTimerFallback = _cloudWindowMax - _cloudWindowMin <= 0.0f;
+            _cloudWindowMin = float.MaxValue;
+            _cloudWindowMax = float.MinValue;
+            _cloudWindowSeconds = 0;
+        }
+
+        if (!UsesTimerFallback)
+        {
+            StepStormTick(simulationTickIndex, cloud, in settings);
+            return;
+        }
+        if (CurrentPhase != RainHazardPhase.LethalDownpour)
+        {
+            StepSimulationTick(simulationTickIndex);
+            if (CurrentPhase == RainHazardPhase.LethalDownpour) StormWaterBudget = MathF.Max(StormWaterBudget, settings.StartBudget);
+            return;
+        }
+        StormWaterBudget -= settings.DrainPerSecond;
+        if (StormWaterBudget <= 0.0f)
+        {
+            ResetCycle(CycleDurationSeconds); // the natural end: the storm water is spent
+            return;
+        }
+        StepSimulationTick(simulationTickIndex);
+    }
+
     public void ForceNextPhase(ulong simulationTickIndex, in StormWaterSettings settings)
     {
         if (CurrentPhase == RainHazardPhase.LethalDownpour) return;
@@ -203,9 +252,12 @@ public readonly struct StormWaterSettings
     public float StartBudget { get; }
     /// <summary>The largest budget.</summary>
     public float MaxBudget { get; }
+    /// <summary>Seconds of cloud signal with no change after which the old timer starts the storms.</summary>
+    public int StaticWindowSeconds { get; }
 
-    public StormWaterSettings(float buildUpPerSecond, float drainPerSecond, float cloudThreshold01, float startBudget, float maxBudget)
+    public StormWaterSettings(float buildUpPerSecond, float drainPerSecond, float cloudThreshold01, float startBudget, float maxBudget, int staticWindowSeconds = 300)
     {
+        StaticWindowSeconds = Math.Max(1, staticWindowSeconds);
         BuildUpPerSecond = MathF.Max(0.0f, buildUpPerSecond);
         DrainPerSecond = MathF.Max(1e-3f, drainPerSecond);
         CloudThreshold01 = Math.Clamp(cloudThreshold01, 0.0f, 1.0f);
@@ -221,6 +273,7 @@ public readonly struct StormWaterSettings
             bank.GetSliderValue(SliderId.EcologyStormDrainRate),
             bank.GetSliderValue(SliderId.EcologyStormCloudThreshold),
             bank.GetSliderValue(SliderId.EcologyStormStartBudget),
-            bank.GetSliderValue(SliderId.EcologyStormMaxBudget));
+            bank.GetSliderValue(SliderId.EcologyStormMaxBudget),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyStormStaticWindowSeconds)));
     }
 }
