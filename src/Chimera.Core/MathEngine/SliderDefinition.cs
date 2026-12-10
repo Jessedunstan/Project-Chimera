@@ -348,7 +348,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyHomeReturnTimeoutTicks, SliderCategory.Ecology, "EcologyHomeReturnTimeoutTicks", "ticks", 60.0f, 36000.0f, 1800.0f));
         Register(new SliderDefinition(SliderId.EcologyDenSearchMaxCells, SliderCategory.Ecology, "EcologyDenSearchMaxCells", "cells", 64.0f, 32768.0f, 4096.0f));
         // Human Castles (930 - 949)
-        Register(new SliderDefinition(SliderId.HumanCastleEnabled, SliderCategory.Material, "HumanCastleEnabled", "flag", 0f, 1f, 1f));
+        Register(new SliderDefinition(SliderId.HumanCastleEnabled, SliderCategory.Material, "HumanCastleEnabled", "flag", 0f, 1f, 0f));
         Register(new SliderDefinition(SliderId.HumanCastlePopulation, SliderCategory.Social, "HumanCastlePopulation", "people", 2f, 64f, 12f));
         Register(new SliderDefinition(SliderId.HumanCastleWardAreaPerPerson, SliderCategory.Material, "HumanCastleWardAreaPerPerson", "m2 per person", 10f, 200f, 40f));
         Register(new SliderDefinition(SliderId.HumanCastleKeepAreaPerPerson, SliderCategory.Material, "HumanCastleKeepAreaPerPerson", "m2 per person", 2f, 40f, 6f));
