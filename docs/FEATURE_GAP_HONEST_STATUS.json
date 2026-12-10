@@ -3,7 +3,8 @@
   "rules": "LIVE = one key type has a code use in src/Chimera.Presentation.Godot/Scripts/ and a call in a non-skipped test. LIVE means wired and tested; it does not mean Law III done (a player-facing control or effect): a field, a start-up registration, a debug overlay or a Command Chat readout is a code use too. CORE-ONLY = key types + runtime test, but no key type that Godot uses and a test runs. UNTESTED = no runtime test. MISSING = no key type. Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; the evidence fields are for the reader and can be old.",
   "notes": [
     "34 of 34 LIVE modules have a wired-and-tested key type that no other LIVE module shares; 0 rest only on shared key types.",
-    "GranularCellState is evidence for GranularAvalanche and GranularMechanics"
+    "GranularCellState is evidence for GranularAvalanche and GranularMechanics",
+    "Manual scan 2026-12-10 (not enforced by a test): 4 LIVE modules have no gameplay use in Godot. VerticalShaftNavigation: a field, start-up registration and a Command Chat readout; no player movement uses the router. GpuVoxelPipeline: one start-up call of SimdGreedyVoxelMesher on test data; the real chunk mesher does not use it. ProceduralMagicSliders: a Command Chat readout and the debug overlay. VoxelTexturing: a Command Chat readout and the debug overlay. Code inside #if blocks still counts as a code use."
   ],
   "summary": {
     "LIVE": 34,

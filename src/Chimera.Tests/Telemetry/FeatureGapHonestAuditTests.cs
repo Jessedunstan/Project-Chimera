@@ -187,6 +187,10 @@ public sealed class FeatureGapHonestAuditTests
         Assert.Equal(new[] { "B" }, methods);
     }
 
+    // Review finding 2, as text: LIVE means wired and tested, not Law III done. A full WIRED status is follow-up work.
+    private const string ReadoutOnlyNote =
+        "Manual scan 2026-12-10 (not enforced by a test): 4 LIVE modules have no gameplay use in Godot. VerticalShaftNavigation: a field, start-up registration and a Command Chat readout; no player movement uses the router. GpuVoxelPipeline: one start-up call of SimdGreedyVoxelMesher on test data; the real chunk mesher does not use it. ProceduralMagicSliders: a Command Chat readout and the debug overlay. VoxelTexturing: a Command Chat readout and the debug overlay. Code inside #if blocks still counts as a code use.";
+
     /// <summary>Names the key types that two or more LIVE modules share as evidence (the audit matches type names).</summary>
     private static List<string> SharedEvidenceNotes(List<HonestModuleReport> reports)
     {
@@ -203,6 +207,7 @@ public sealed class FeatureGapHonestAuditTests
             $"{live.Count - own} rest only on shared key types.",
         };
         notes.AddRange(shared);
+        notes.Add(ReadoutOnlyNote);
         return notes;
     }
 
