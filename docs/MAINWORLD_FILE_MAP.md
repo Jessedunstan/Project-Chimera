@@ -110,6 +110,8 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, hologram, placement, builder crew |
 | `MainWorld.ColonistTalk.cs` | The colonist answers a spoken or typed question from its real state, in a speech bubble |
 | `MainWorld.Crab.cs` | Giant crab: worker step of the walker and nomad route, published pose, deck replica, Hero riding, `/crab` commands |
+| `MainWorld.Economy.cs` | NPC market economy: start-up build and 2,000-year history run, worker step at 1 Hz, depot market board and Hero sales and purchases, `/market` commands, caravan merchants, air bladder breath bonus |
+| `MainWorld.EconomyProof.cs` | Proof capture `--capture-economy-proof`: depot market board, a grain sale lowers the price, a caravan merchant sets out, the sea merchant sells a Diver Air Bladder, a dive with the longer breath, the 2,000-year summary |
 | `MainWorld.CrabProof.cs` | Proof capture `--capture-crab-proof`: the crab walks on real terrain, the Hero rides the deck, a block is built on the deck |
 | `MainWorld.SkyIsland.cs` | Sailing sky island: worker step of the free Malachor V island, published pose, replica grid, Hero riding and helm, `/island` commands |
 | `MainWorld.SkyIslandProof.cs` | Proof capture `--capture-sailing-island-proof`: board, sail, turn, build under way, jump off and land |

@@ -26,6 +26,10 @@ public partial class MainWorld
                 HandleTradeCommand(parts);
                 break;
 
+            case "/market":
+                HandleMarketCommand(parts);
+                break;
+
             default:
                 return false;
         }

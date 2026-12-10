@@ -149,6 +149,11 @@ public partial class MainWorld
             ProcessSkyIslandProofCapture();
         }
 
+        if (_autoCaptureEconomyProof)
+        {
+            ProcessMainWorldEconomyProofCapture();
+        }
+
         if (_autoCaptureTreeFallProof)
         {
             ProcessTreeFallProofCapture();
