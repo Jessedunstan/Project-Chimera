@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Presentation.Foveation;
@@ -612,20 +614,24 @@ public sealed class ObserverDetailScorerTests
         FoveationSettings settings = SelectorSettings(256);
         ObserverView view = ForwardView();
 
-        // Warm-up: every chunk gets a last level and an assigned level.
+        // Warm-up: every chunk gets a last level and a published level.
         for (int i = 0; i < 40; i++)
         {
             selector.Select(in view, true, in settings, chunks, mesher, changed);
         }
 
+        Assert.Equal(0, selector.PendingCount);
+
+        // A steady view changes no level: the selection does not allocate.
+        int changes = 0;
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10; i++)
         {
-            view.GazeDirection = DirectionAtYaw(i * 3f);
-            selector.Select(in view, (i & 1) == 0, in settings, chunks, mesher, changed);
+            changes += selector.Select(in view, true, in settings, chunks, mesher, changed);
         }
 
         long after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, changes);
         Assert.Equal(0L, after - before);
     }
 
@@ -640,16 +646,99 @@ public sealed class ObserverDetailScorerTests
         Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
         foveated.PublishObserver(ViewLookingAt(centre + new Vector3(0f, 20f, -40f), centre), settled: true);
 
-        foveated.SetAssignedLevel(chunk.Coord, 2);
+        foveated.PublishAssignedLevels(new Dictionary<ChunkCoord, byte> { [chunk.Coord] = 2 }.ToFrozenDictionary());
         var coarse = new ChunkMeshData();
         foveated.GenerateMesh(chunk, coarse);
         Assert.Equal(2, foveated.LastLevel);
         Assert.True(coarse.IndexCount < plain.IndexCount);
 
-        foveated.ClearAssignedLevel(chunk.Coord);
+        foveated.PublishAssignedLevels(null);
         var full = new ChunkMeshData();
         foveated.GenerateMesh(chunk, full);
         Assert.Equal(0, foveated.LastLevel);
         Assert.Equal(MeshHash(plain), MeshHash(full));
+    }
+
+    [Fact]
+    public void FoveatedMesher_LevelTableSwap_IsSafeWhileAnotherThreadMeshes()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        var foveated = new FoveatedDetailMesher(new DualContourMesher(), EnabledSettings());
+        Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        foveated.PublishObserver(ViewLookingAt(centre + new Vector3(0f, 20f, -40f), centre), settled: true);
+
+        // Two tables with many entries, so a torn read of a table that changes in place would show.
+        var table1 = new Dictionary<ChunkCoord, byte>();
+        var table2 = new Dictionary<ChunkCoord, byte>();
+        for (int i = 0; i < 2000; i++)
+        {
+            table1[new ChunkCoord(i, 1, 0)] = 1;
+            table2[new ChunkCoord(0, 1, i)] = 2;
+        }
+
+        table1[chunk.Coord] = 1;
+        table2[chunk.Coord] = 2;
+        FrozenDictionary<ChunkCoord, byte> frozen1 = table1.ToFrozenDictionary();
+        FrozenDictionary<ChunkCoord, byte> frozen2 = table2.ToFrozenDictionary();
+        foveated.PublishAssignedLevels(frozen1);
+
+        var stop = new ManualResetEventSlim(false);
+        Exception? meshError = null;
+        int meshes = 0;
+        bool badLevel = false;
+        var mesherThread = new Thread(() =>
+        {
+            try
+            {
+                var mesh = new ChunkMeshData();
+                while (!stop.IsSet)
+                {
+                    foveated.GenerateMesh(chunk, mesh);
+                    byte level = foveated.LastLevel;
+                    if (level != 1 && level != 2) badLevel = true;
+                    meshes++;
+                }
+            }
+            catch (Exception e)
+            {
+                meshError = e;
+            }
+        });
+        mesherThread.Start();
+
+        // The selection thread (here: the test thread) swaps the tables while the other thread meshes.
+        int swaps = 0;
+        var watch = Stopwatch.StartNew();
+        while ((meshes < 50 || swaps < 1000) && watch.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            foveated.PublishAssignedLevels((swaps & 1) == 0 ? frozen2 : frozen1);
+            swaps++;
+        }
+
+        stop.Set();
+        mesherThread.Join();
+
+        Assert.Null(meshError);
+        Assert.False(badLevel, "Each mesh must use a level from one of the published tables.");
+        Assert.True(meshes > 0);
+        Assert.Equal(meshes, foveated.LevelCounts[1] + foveated.LevelCounts[2]);
+    }
+
+    [Fact]
+    public void ChunkSelector_Forget_RemovesTheLevelOfAnUnloadedChunk()
+    {
+        var front = new ChunkCoord(0, 0, 4);
+        ChunkCoord[] chunks = { front };
+        var changed = new ChunkCoord[1];
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(front).Centre);
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings settings = SelectorSettings(16);
+
+        Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
+        selector.Forget(front);
+
+        // The chunk loads again: it is new to the selector, so it gets a level and a mesh again.
+        Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
     }
 }
