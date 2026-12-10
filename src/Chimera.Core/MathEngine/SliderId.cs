@@ -212,5 +212,8 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- World Generation & Chunk Streaming (700 - 719) ---
+    SoilBareRockBelowFreezing = 700
 }

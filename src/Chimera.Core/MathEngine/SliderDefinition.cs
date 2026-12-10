@@ -253,5 +253,8 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
+
+        // --- World Generation & Chunk Streaming (700 - 719) ---
+        Register(new SliderDefinition(SliderId.SoilBareRockBelowFreezing, SliderCategory.Thermodynamics, "SoilBareRockBelowFreezing", "K", 0.0f, 30.0f, 7.8f));
     }
 }
