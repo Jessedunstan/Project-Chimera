@@ -387,6 +387,7 @@ public partial class MainWorld
                     _colonistJobDriver.EnqueueDesignation(in archOrder);
                 }
                 _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+                ServiceHaulHarvestProofOnWorker();
 
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);

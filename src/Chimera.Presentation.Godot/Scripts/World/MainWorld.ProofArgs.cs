@@ -431,6 +431,14 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
+            if (arg == "--capture-haul-harvest-proof")
+            {
+                _autoCaptureHaulHarvestProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                GD.Print("[MainWorld] Automated haul and harvest proof capture active!");
+                break;
+            }
             if (arg == "--capture-combat-proof")
             {
                 _autoCaptureCombatProof = true;
