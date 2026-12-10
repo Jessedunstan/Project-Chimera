@@ -789,9 +789,25 @@ public sealed class VoxelWorld : IVoxelVolume
     /// </summary>
     public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar = null)
     {
+        return RemeshDirty(mesher, output, fogOfWar, streamer: null);
+    }
+
+    /// <summary>
+    /// Number of dirty chunks that the last streaming remesh kept for later, because a neighbor chunk was still in the load queue.
+    /// </summary>
+    public int DeferredDirtyCount { get; private set; }
+
+    /// <summary>
+    /// Re-meshes dirty chunks for chunk streaming. A chunk that the streamer retires is not meshed (it unloads soon).
+    /// A chunk with a neighbor that is still in the load queue stays dirty until the neighbor loads, so each new chunk
+    /// is meshed one time and not again for each neighbor that arrives (see <see cref="DeferredDirtyCount"/>).
+    /// </summary>
+    public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar, VoxelChunkStreamer? streamer)
+    {
         ArgumentNullException.ThrowIfNull(mesher);
         ArgumentNullException.ThrowIfNull(output);
 
+        DeferredDirtyCount = 0;
         _dirtyScratch.Clear();
         lock (_chunkSyncLock)
         {
@@ -831,6 +847,21 @@ public sealed class VoxelWorld : IVoxelVolume
                     continue;
                 }
 
+                if (streamer != null)
+                {
+                    if (streamer.IsRetiring(coord))
+                    {
+                        chunk.IsDirty = false;
+                        continue;
+                    }
+
+                    if (HasNeighborAwaitingLoad(coord, streamer))
+                    {
+                        DeferredDirtyCount++;
+                        continue;
+                    }
+                }
+
                 for (int dz = -1; dz <= 1; dz++)
                 {
                     for (int dy = -1; dy <= 1; dy++)
@@ -855,6 +886,25 @@ public sealed class VoxelWorld : IVoxelVolume
 
         _dirtyScratch.Clear();
         return remeshedCount;
+    }
+
+    /// <summary>True when one of the 26 neighbors is not resident and the streamer will load it. Call inside the chunk lock.</summary>
+    private bool HasNeighborAwaitingLoad(ChunkCoord coord, VoxelChunkStreamer streamer)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    ChunkCoord neighbor = coord.Step(dx, dy, dz);
+                    if (!_chunks.ContainsKey(neighbor) && streamer.IsAwaitingLoad(neighbor)) return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Marks a chunk dirty if it is currently resident in the world.</summary>

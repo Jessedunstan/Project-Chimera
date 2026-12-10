@@ -259,7 +259,7 @@ public partial class MainWorld
             if (_constructionRemeshPending)
             {
                 _constructionRemeshPending = false;
-                _needsRemesh = true;
+                RequestRemesh(RemeshWriter.Construction);
             }
             if (_constructionActiveSites != 0)
             {
@@ -309,7 +309,7 @@ public partial class MainWorld
         if (_constructionRemeshPending && (microTick % ConstructionRemeshIntervalTicks == 0 || _constructionLedger.ActiveSiteCount == 0))
         {
             _constructionRemeshPending = false;
-            _needsRemesh = true;
+            RequestRemesh(RemeshWriter.Construction);
         }
 
         _constructionActiveSites = _constructionLedger.ActiveSiteCount;

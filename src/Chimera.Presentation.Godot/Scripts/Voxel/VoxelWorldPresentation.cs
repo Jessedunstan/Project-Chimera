@@ -67,6 +67,9 @@ public partial class VoxelWorldPresentation : Node3D
     /// <summary>Number of active chunk nodes currently rendering in the scene graph.</summary>
     public int ActiveChunkNodeCount => _chunkNodes.Count;
 
+    /// <summary>True when the chunk has a mesh node in the scene (the player can see its terrain).</summary>
+    public bool HasChunkNode(ChunkCoord coord) => _chunkNodes.ContainsKey(coord);
+
     public ShaderMaterial TerrainMaterial
     {
         get

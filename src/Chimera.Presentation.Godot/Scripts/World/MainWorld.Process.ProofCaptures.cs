@@ -43,6 +43,11 @@ public partial class MainWorld
             ProcessMainWorldVoiceProofCapture();
         }
 
+        if (_autoCaptureTeleportStreamingProof)
+        {
+            ProcessTeleportStreamingProofCapture();
+        }
+
         if (_autoCaptureMicroVoxelProof)
         {
             ProcessMicroVoxelProofCapture();

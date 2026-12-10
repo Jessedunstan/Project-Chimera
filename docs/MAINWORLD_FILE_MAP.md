@@ -121,7 +121,9 @@ The result: two agents that work on two features edit different files. They shar
 |---|---|
 | `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
 | `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
+| `MainWorld.TeleportStreaming.cs` | Chunk streaming priority (surface band first), the teleport streaming watch (log of the seconds until each ring is complete) and proof capture `--capture-teleport-streaming-proof` |
 | `MainWorld.ProofArgs.cs` | Command line arguments for automated proof captures, and the helpers that all proof captures share |
+| `MainWorld.RemeshDiagnostics.cs` | One counter for each system that asks for a chunk remesh; `--log-remesh-writers` logs the counts and the chunk meshes per second every 10 s |
 | `MainWorld.VisualParity.cs` | Proof capture `--capture-visual-parity-proof` (three fixed views) |
 | `MainWorld.Proofs.Systems.cs` | Drainage, colonist thought, lizard, framing, mechanisms, spore light, runesmithing, minecart switch, cable hoist, gear assembly, steam vent, acoustics |
 | `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |

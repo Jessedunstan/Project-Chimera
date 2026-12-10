@@ -243,4 +243,13 @@ public enum SliderId : ushort
     VoiceQueryCoverageWeight = 724,
     VoiceColonistTalkDistance = 725,
     VoiceHumanizerTimeout = 726,
+
+    // --- World Generation & Chunk Streaming (700 - 719) ---
+    SoilBareRockBelowFreezing = 700,
+    StreamingChunkLoadsPerTick = 701,
+    StreamingChunkUnloadsPerTick = 702,
+    StreamingSurfaceBandMargin = 703,
+    StreamingOffBandVerticalWeight = 704,
+    TeleportPrewarmRadiusChunks = 705,
+    TeleportPrewarmMaxFrameWaitMs = 706,
 }

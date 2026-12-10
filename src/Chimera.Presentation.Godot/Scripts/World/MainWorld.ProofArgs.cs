@@ -8,6 +8,19 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    /// <summary>True when any --capture-* argument is given. Such a run does not load or save the player session.</summary>
+    private bool _isAutomatedCaptureRun;
+
+    /// <summary>Returns true when the arguments ask for an automated capture (any argument that starts with "--capture-").</summary>
+    private static bool IsAutomatedCaptureRun(IReadOnlyList<string> args)
+    {
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith("--capture-", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
     private void CheckMainWorldAutoCaptureArgs()
     {
         var allArgs = new List<string>(OS.GetCmdlineArgs());
@@ -22,6 +35,7 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 GD.Print($"[MainWorld] Automated headless simulation quit configured for {quitFrames} frames.");
             }
+            if (arg == "--log-remesh-writers") _logRemeshWriters = true;
             if (arg.StartsWith("--capture-"))
             {
                 _ttsAudioEnabled = false; // Suppress TTS speech during automated proof captures to prevent COM thread hangs
@@ -436,6 +450,14 @@ public partial class MainWorld
                 _autoCaptureVoiceProof = true;
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
+                break;
+            }
+            if (arg == "--capture-teleport-streaming-proof")
+            {
+                _autoCaptureTeleportStreamingProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
             if (arg == "--capture-combat-proof")

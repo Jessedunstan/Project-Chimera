@@ -399,36 +399,36 @@ public sealed class DfSubterraneanHydrologyEngine
                 {
                     int idx = GetIndex(x, y, z);
                     ref var cell = ref _cells[idx];
-                    ref var scratchCell = ref _scratch[idx];
                     if (cell.IsSolid || cell.WaterDepth <= 1) continue;
 
-                    // Lateral flow to adjacent cells using double-buffered scratch values
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x + 1, y, z);
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x - 1, y, z);
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x, y, z + 1);
-                    TryLateralEqualizeWater(ref cell, scratchCell.WaterDepth, x, y, z - 1);
+                    // Lateral flow to adjacent cells
+                    TryLateralEqualizeWater(ref cell, x + 1, y, z);
+                    TryLateralEqualizeWater(ref cell, x - 1, y, z);
+                    TryLateralEqualizeWater(ref cell, x, y, z + 1);
+                    TryLateralEqualizeWater(ref cell, x, y, z - 1);
                 }
             }
         }
     }
 
-    private void TryLateralEqualizeWater(ref DfHydrologyCell source, byte sourceSnapshotDepth, int targetX, int targetY, int targetZ)
+    /// <summary>
+    /// Moves water from a source cell to a lower neighbour. The rule uses the live depths and moves at most half of the
+    /// difference, so the source never ends lower than the target. Each move lowers the sum of the squared depths, so the
+    /// water always comes to rest (all neighbours within 1 step of depth) and does not slosh for ever.
+    /// </summary>
+    private void TryLateralEqualizeWater(ref DfHydrologyCell source, int targetX, int targetY, int targetZ)
     {
         if (!InBounds(targetX, targetY, targetZ)) return;
-        int targetIdx = GetIndex(targetX, targetY, targetZ);
-        ref var target = ref _cells[targetIdx];
-        ref var targetSnapshot = ref _scratch[targetIdx];
+        ref var target = ref _cells[GetIndex(targetX, targetY, targetZ)];
+        if (target.IsSolid) return;
 
-        if (target.IsSolid || targetSnapshot.WaterDepth >= sourceSnapshotDepth || source.WaterDepth <= 1) return;
+        int delta = source.WaterDepth - target.WaterDepth;
+        if (delta < 2) return;
 
-        int delta = sourceSnapshotDepth - targetSnapshot.WaterDepth;
-        if (delta >= 2)
-        {
-            float rate = Math.Clamp(FlowRateMultiplier, 0.1f, 2.0f);
-            byte transfer = (byte)Math.Clamp((int)MathF.Round((delta / 2.0f) * rate), 1, source.WaterDepth - 1);
-            source.WaterDepth -= transfer;
-            target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
-        }
+        float rate = Math.Clamp(FlowRateMultiplier, 0.1f, 2.0f);
+        byte transfer = (byte)Math.Clamp((int)MathF.Round((delta / 2.0f) * rate), 1, delta / 2);
+        source.WaterDepth -= transfer;
+        target.WaterDepth += transfer;
     }
 
     private void StepHydrostaticPressure()

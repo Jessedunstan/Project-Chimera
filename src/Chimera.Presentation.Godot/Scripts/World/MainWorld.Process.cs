@@ -15,7 +15,11 @@ public partial class MainWorld
         UpdateSnapshotPresenters();
         UpdateSimBotRigs();
         UpdateSporeLight();
+        long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();
+        _lastMeshHandoffMs = (System.Diagnostics.Stopwatch.GetTimestamp() - handoffStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        UpdateTeleportStreamingWatch();
+        UpdateRemeshWriterLog();
         UpdatePawnRendersAndSpeechBubbles();
         ProcessHeroInputIntent();
         ProcessMinecartRiding(delta);

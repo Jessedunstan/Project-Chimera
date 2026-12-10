@@ -16,6 +16,8 @@ public sealed class GeologicalStratigraphyGenerator
     private const int ColumnCacheSize = 256;
     private readonly ulong _worldSeed;
     private readonly int _seaLevelY;
+    private readonly float _thinSoilLineY;  // climate freezing level: thin soil above (SoilClimateSettings)
+    private readonly float _bareRockLineY;  // climate frost line: no soil above (SoilClimateSettings)
 
     private struct ColumnCacheEntry
     {
@@ -23,6 +25,8 @@ public sealed class GeologicalStratigraphyGenerator
         public int WorldX;
         public int WorldZ;
         public int SeaLevelY;
+        public float BareRockLineY;
+        public float ThinSoilLineY;
         public float ContSurfaceY;
         public int SurfaceY;
         public int SoilThickness;
@@ -39,10 +43,23 @@ public sealed class GeologicalStratigraphyGenerator
     public int SeaLevelY => _seaLevelY;
 
     public GeologicalStratigraphyGenerator(ulong worldSeed, int seaLevelY = DefaultSeaLevelY)
+        : this(worldSeed, seaLevelY, SoilClimateSettings.Default)
+    {
+    }
+
+    public GeologicalStratigraphyGenerator(ulong worldSeed, int seaLevelY, in SoilClimateSettings soilClimate)
     {
         _worldSeed = worldSeed;
         _seaLevelY = seaLevelY;
+        _thinSoilLineY = soilClimate.ThinSoilLineWorldY(seaLevelY);
+        _bareRockLineY = soilClimate.BareRockLineWorldY(seaLevelY);
     }
+
+    /// <summary>World Y of the climate freezing level. Above it, the topsoil is thin.</summary>
+    public float ThinSoilLineY => _thinSoilLineY;
+
+    /// <summary>World Y of the climate frost line. Above it, frost strips all topsoil to bare rock.</summary>
+    public float BareRockLineY => _bareRockLineY;
 
     private static ColumnCacheEntry[] GetThreadColumnCache()
     {
@@ -55,13 +72,16 @@ public sealed class GeologicalStratigraphyGenerator
         int slot = (worldX & 15) | ((worldZ & 15) << 4);
         ref ColumnCacheEntry entry = ref cache[slot];
 
-        if (entry.Valid == 0 || entry.Seed != _worldSeed || entry.WorldX != worldX || entry.WorldZ != worldZ || entry.SeaLevelY != _seaLevelY)
+        if (entry.Valid == 0 || entry.Seed != _worldSeed || entry.WorldX != worldX || entry.WorldZ != worldZ || entry.SeaLevelY != _seaLevelY
+            || entry.BareRockLineY != _bareRockLineY || entry.ThinSoilLineY != _thinSoilLineY)
         {
             float contY = ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
             entry.Seed = _worldSeed;
             entry.WorldX = worldX;
             entry.WorldZ = worldZ;
             entry.SeaLevelY = _seaLevelY;
+            entry.BareRockLineY = _bareRockLineY;
+            entry.ThinSoilLineY = _thinSoilLineY;
             entry.ContSurfaceY = contY;
             entry.SurfaceY = Math.Clamp((int)MathF.Floor(contY), 16, 220);
             entry.HasSoil = 0;
@@ -139,8 +159,8 @@ public sealed class GeologicalStratigraphyGenerator
 
     private int ComputeSoilThicknessInternal(int worldX, int worldZ, int surfaceElevation, float contSurfaceY)
     {
-        // High steep mountain peaks strip topsoil to bare bedrock
-        if (surfaceElevation > 114)
+        // Above the climate frost line, frost strips the topsoil of high mountain peaks to bare bedrock
+        if (surfaceElevation > _bareRockLineY)
         {
             return 0;
         }
@@ -191,8 +211,8 @@ public sealed class GeologicalStratigraphyGenerator
         }
 
         float noise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
-        int thickness = surfaceElevation > 94
-            ? 2 + (int)((noise + 1.0f) * 0.75f) // High mountain shoulders: 2 to 3 meters
+        int thickness = surfaceElevation > _thinSoilLineY
+            ? 2 + (int)((noise + 1.0f) * 0.75f) // High mountain shoulders above the freezing level: 2 to 3 meters
             : 3 + (int)((noise + 1.0f) * 1.0f); // Plains, forests & valleys: 3 to 5 meters of deep fertile soil
         return Math.Clamp(thickness, 0, 5);
     }
@@ -264,8 +284,9 @@ public sealed class GeologicalStratigraphyGenerator
         // ----------------------------------------------------
         // SUBTERRANEAN 3D CAVERNS (Single-Pass Density Noise)
         // Strict Invariant: Must be >= 8 meters below surface to preserve a solid mountain mantle and roof.
+        // The cave band stops 4 m below sea level.
         // ----------------------------------------------------
-        if (depthBelowSurface >= 8 && worldY > 8 && worldY < 52)
+        if (depthBelowSurface >= 8 && worldY > 8 && worldY < _seaLevelY - 4)
         {
             float caveNoise = DeterministicNoise3D.Noise3D(_worldSeed + 888UL, worldX * 0.035f, worldY * 0.045f, worldZ * 0.035f);
             if (caveNoise > 0.42f)
@@ -288,7 +309,7 @@ public sealed class GeologicalStratigraphyGenerator
         {
             // Check for deep raw adamantine spires
             float adamantineNoise = DeterministicNoise3D.Noise2D(_worldSeed + 999UL, worldX * 0.05f, worldZ * 0.05f);
-            if (adamantineNoise > 0.85f && worldY <= 8)
+            if (adamantineNoise > 0.85f)
             {
                 var adamantineProps = MaterialRegistry.GetProperties(MaterialId.MetalAdamantine);
                 return new StratumSample(

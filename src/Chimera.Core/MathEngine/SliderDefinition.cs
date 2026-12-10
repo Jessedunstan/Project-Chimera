@@ -282,5 +282,13 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.VoiceQueryCoverageWeight, SliderCategory.Social, "VoiceQueryCoverageWeight", "ratio", 0.0f, 0.6f, 0.2f));
         Register(new SliderDefinition(SliderId.VoiceColonistTalkDistance, SliderCategory.Social, "VoiceColonistTalkDistance", "m", 1.0f, 30.0f, 6.0f));
         Register(new SliderDefinition(SliderId.VoiceHumanizerTimeout, SliderCategory.Social, "VoiceHumanizerTimeout", "s", 0.5f, 30.0f, 4.0f));
+        // --- World Generation & Chunk Streaming (700 - 719) ---
+        Register(new SliderDefinition(SliderId.SoilBareRockBelowFreezing, SliderCategory.Thermodynamics, "SoilBareRockBelowFreezing", "K", 0.0f, 30.0f, 7.8f));
+        Register(new SliderDefinition(SliderId.StreamingChunkLoadsPerTick, SliderCategory.Material, "StreamingChunkLoadsPerTick", "chunks per streaming tick", 1.0f, 128.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.StreamingChunkUnloadsPerTick, SliderCategory.Material, "StreamingChunkUnloadsPerTick", "chunks per streaming tick", 1.0f, 512.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.StreamingSurfaceBandMargin, SliderCategory.Material, "StreamingSurfaceBandMargin", "chunks", 0.0f, 4.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.StreamingOffBandVerticalWeight, SliderCategory.Material, "StreamingOffBandVerticalWeight", "priority per squared chunk", 1.0f, 256.0f, 64.0f));
+        Register(new SliderDefinition(SliderId.TeleportPrewarmRadiusChunks, SliderCategory.Material, "TeleportPrewarmRadiusChunks", "chunks", 0.0f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.TeleportPrewarmMaxFrameWaitMs, SliderCategory.Material, "TeleportPrewarmMaxFrameWaitMs", "ms", 0.0f, 16.0f, 8.0f));
     }
 }
