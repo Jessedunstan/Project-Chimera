@@ -57,6 +57,7 @@ public partial class MainWorld
     private BuilderCrewPresenter? _builderCrewPresenter;
     private bool _stockpileBeaconRegistered;
     private volatile string _builderCrewHudStatus = "Builders: not mustered";
+    private int _builderNoSourceReportsSeen; // simulation worker only
 
     private bool _autoCaptureBuildingModeProof;
     private bool _autoCaptureBuilderCrewProof; // set with _autoCaptureBuildingModeProof: builders do the work
@@ -269,9 +270,13 @@ public partial class MainWorld
             }
 
             // With no site, the builders walk back to the stockpile.
+            // The builders also remove the scaffolds of complete sites here: remesh the cells that they change.
             if (_builderCrewReady && !creative)
             {
-                _builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch);
+                if (_builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch) > 0)
+                {
+                    _constructionRemeshPending = true;
+                }
                 PublishBuilderCrewState(microTick);
             }
             return;
@@ -390,10 +395,28 @@ public partial class MainWorld
             int hauling = crew.CountActivity(BuilderActivity.Loading) + crew.CountActivity(BuilderActivity.HaulingToSite);
             int placing = crew.CountActivity(BuilderActivity.Placing);
             int returning = crew.CountActivity(BuilderActivity.ReturningToStockpile);
-            string missing = crew.MissingMaterial != MaterialId.None && _constructionLedger.ActiveSiteCount > 0
-                ? $" | WAITING FOR {crew.MissingMaterial} (use /stockpile add {crew.MissingMaterial} <units>)"
+            var site = crew.GetSiteStatus(_constructionLedger.GetActiveSite(0), _constructionStockpile);
+            string missing = site.MissingMaterial != MaterialId.None && _constructionLedger.ActiveSiteCount > 0
+                ? $" | missing {site.MissingUnits} {site.MissingMaterial}"
                 : string.Empty;
-            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.CountActivity(BuilderActivity.Idle)} idle | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned) | stock {_constructionStockpile.TotalUnits} units{missing}";
+            string reason = site.Reason switch
+            {
+                BuildWaitReason.MissingMaterial => $" | WAITING FOR {site.ReasonMaterial} ({site.QuarriersAtWork} quarrying; /stockpile add {site.ReasonMaterial} <units>)",
+                BuildWaitReason.NoSourceInRange => $" | WAITING FOR {site.ReasonMaterial}: none in range (/stockpile add {site.ReasonMaterial} <units>)",
+                BuildWaitReason.ScaffoldsOff => " | WAITING: next layer out of reach, scaffolds are off",
+                BuildWaitReason.NoRoomForScaffold => " | WAITING: next layer out of reach, no room for a scaffold",
+                BuildWaitReason.NoBuilderFree => " | WAITING: no builder is free",
+                _ => string.Empty
+            };
+            string siteLine = site.TotalSteps > 0 ? $" | site {site.BuiltSteps}/{site.TotalSteps}" : string.Empty;
+            _builderCrewHudStatus = $"Builders: {hauling} hauling, {placing} placing, {returning} returning, {crew.QuarriersAtWork} quarrying, {crew.CountActivity(BuilderActivity.Idle)} idle ({site.DisabledBuilders} off duty) | placed {crew.UnitsPlaced} blocks in {crew.TripsCompleted} trips ({crew.TripsAbandoned} abandoned){siteLine} | scaffold {site.ScaffoldVoxelsUp} up | stock {_constructionStockpile.TotalUnits} units{missing}{reason}";
+
+            // "None in range" goes to the chat once for each material, not on each retry.
+            if (crew.NoSourceReports != _builderNoSourceReportsSeen)
+            {
+                _builderNoSourceReportsSeen = crew.NoSourceReports;
+                _commandChat?.AddLogMessage($"[color=#ffb74d]Builders: waiting for {crew.NoSourceMaterial}: none in range of the stockpile.[/color]");
+            }
         }
     }
 

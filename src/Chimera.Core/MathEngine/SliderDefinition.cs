@@ -442,5 +442,11 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.NomadRestThreshold, SliderCategory.Ecology, "NomadRestThreshold", "need [0..1]", 0.3f, 1.0f, 0.8f));
         Register(new SliderDefinition(SliderId.NomadResumeThreshold, SliderCategory.Ecology, "NomadResumeThreshold", "need [0..1]", 0.0f, 0.7f, 0.2f));
         Register(new SliderDefinition(SliderId.CombatPinnedWallGap, SliderCategory.Biology, "CombatPinnedWallGap", "m", 0.0f, 1.0f, 0.375f));
+        // --- Builder Crew: Scaffolds and Quarry Supply Loop (870 - 874) ---
+        Register(new SliderDefinition(SliderId.BuilderReachAboveFeet, SliderCategory.Social, "BuilderReachAboveFeet", "blocks", 1.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.BuilderScaffoldsEnabled, SliderCategory.Social, "BuilderScaffoldsEnabled", "0/1", 0.0f, 1.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.BuilderQuarryEnabled, SliderCategory.Social, "BuilderQuarryEnabled", "0/1", 0.0f, 1.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.BuilderQuarrySearchRadius, SliderCategory.Social, "BuilderQuarrySearchRadius", "blocks", 4.0f, 48.0f, 24.0f));
+        Register(new SliderDefinition(SliderId.BuilderNoSourceRetryCycles, SliderCategory.Social, "BuilderNoSourceRetryCycles", "work cycles", 10.0f, 2000.0f, 200.0f));
     }
 }

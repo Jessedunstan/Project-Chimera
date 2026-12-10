@@ -419,4 +419,11 @@ public enum SliderId : ushort
     NomadResumeThreshold = 866,
 
     CombatPinnedWallGap = 659,
+
+    // --- Builder Crew: Scaffolds and Quarry Supply Loop (870 - 874) ---
+    BuilderReachAboveFeet = 870,
+    BuilderScaffoldsEnabled = 871,
+    BuilderQuarryEnabled = 872,
+    BuilderQuarrySearchRadius = 873,
+    BuilderNoSourceRetryCycles = 874,
 }
