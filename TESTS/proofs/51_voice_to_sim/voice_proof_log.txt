@@ -1,0 +1,32 @@
+[MainWorld] Voice proof waits for the terrain: 600 frames, 601 drawn, 3949 chunks loaded, 272 pending, stable 0.
+[MainWorld] Voice proof waits for the terrain: 1200 frames, 1201 drawn, 4221 chunks loaded, 0 pending, stable 46.
+[MainWorld] Voice proof waits for the terrain: 1800 frames, 1801 drawn, 4221 chunks loaded, 0 pending, stable 3.
+[MainWorld] Voice proof waits for the terrain: 2400 frames, 2401 drawn, 4221 chunks loaded, 0 pending, stable 20.
+[MainWorld] Voice proof waits for the terrain: 3000 frames, 3001 drawn, 4221 chunks loaded, 0 pending, stable 0.
+[MainWorld] Voice proof waits for the terrain: 3600 frames, 3601 drawn, 4221 chunks loaded, 0 pending, stable 41.
+[MainWorld] Voice proof state before 'how hurt am I': hotbar [4] Iron Pickaxe | stockpile RockGranite 652 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice: 'how hurt am I' -> Status/Unknown primary None: (0.00, 0 candidates, ambiguous False) target None: state None side None quantity 0
+[MainWorld] Voice understood: status -> Hero health
+[MainWorld] Voice status: Hero not hurt, health 100%, blood loss 0%, bleeding 0.0 ml/s, wounded parts 0, lost none.
+[MainWorld] Voice proof state after 'how hurt am I': hotbar [4] Iron Pickaxe | stockpile RockGranite 652 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice proof state before 'equip the lantern': hotbar [4] Iron Pickaxe | stockpile RockGranite 652 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice: 'equip the lantern' -> Equip/Unknown primary Item:Soul Soil Lantern (1.00, 1 candidates, ambiguous False) target None: state None side None quantity 0
+[MainWorld] Voice understood: equip -> Soul Soil Lantern (hotbar 5B)
+[MainWorld] Voice proof state after 'equip the lantern': hotbar [5] Soul Soil Lantern | stockpile RockGranite 652 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice proof state before 'give the stockpile 20 granite': hotbar [5] Soul Soil Lantern | stockpile RockGranite 652 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice: 'give the stockpile 20 granite' -> Give/Unknown primary Material:Granite (1.00, 1 candidates, ambiguous False) target Place:Colony state None side None quantity 20
+[MainWorld] Voice understood: give -> 20 Granite -> colony stockpile
+[MainWorld] Voice proof state after 'give the stockpile 20 granite': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice proof state before 'give me some rock': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice: 'give me some rock' -> Give/Unknown primary Material:Limestone (0.46, 6 candidates, ambiguous True) target None: state None side None quantity 0
+[MainWorld] Voice asked back: Give what: Limestone, Basalt, Granite, Sandstone, Shale, Chalk?
+[MainWorld] Voice proof state after 'give me some rock': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice proof state before 'what are the colonists doing': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice: 'what are the colonists doing' -> Tell/Unknown primary None: (0.00, 0 candidates, ambiguous False) target Actor:Colonist state None side None quantity 0
+[MainWorld] Voice understood: ask -> Colonist
+[MainWorld] Voice proof state after 'what are the colonists doing': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice proof state before 'take me to the forge': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (478.5, 55.7, -351.5), 8.0 m from the shelter centre, forge 25.1 m | Hero health 100%
+[MainWorld] Voice: 'take me to the forge' -> Go/Unknown primary Place:Forge (1.00, 1 candidates, ambiguous False) target None: state None side None quantity 0
+[MainWorld] Voice understood: go -> Forge
+[MainWorld] Voice proof state after 'take me to the forge': hotbar [5] Soul Soil Lantern | stockpile RockGranite 672 units | Hero at (498.0, 57.2, -336.0), 17.5 m from the shelter centre, forge 1.6 m | Hero health 100%
+[MainWorld] Voice proof screenshot /Users/shaun/projects/jesse-w-voice/TESTS/proofs/51_voice_to_sim/1_voice_chat_log.png: Ok

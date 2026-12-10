@@ -431,6 +431,13 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
+            if (arg == "--capture-voice-proof")
+            {
+                _autoCaptureVoiceProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                break;
+            }
             if (arg == "--capture-combat-proof")
             {
                 _autoCaptureCombatProof = true;

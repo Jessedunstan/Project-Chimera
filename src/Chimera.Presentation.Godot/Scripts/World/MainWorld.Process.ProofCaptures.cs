@@ -33,6 +33,11 @@ public partial class MainWorld
             ProcessMainWorldCombatProofCapture();
         }
 
+        if (_autoCaptureVoiceProof)
+        {
+            ProcessMainWorldVoiceProofCapture();
+        }
+
         if (_autoCaptureMicroVoxelProof)
         {
             ProcessMicroVoxelProofCapture();
