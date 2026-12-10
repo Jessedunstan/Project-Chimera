@@ -19,6 +19,9 @@ public sealed class SoilClimateLimitTests
     // FNV-1a hash of GetSoilThickness on the TEST SEED sample, recorded with the old fixed heights (commit 8378653).
     private const ulong OldSoilThicknessHash = 17624611645005394194UL;
 
+    // FNV-1a hash of the SampleVoxel layers and materials on a TEST SEED sample, recorded with the fixed cave band 52 m (commit a8cc7f6).
+    private const ulong OldStratumMaterialHash = 1434138214932805070UL;
+
     private static ulong TestSeed => WorldConfig.HashSeed("3249654f4f44954");
 
     [Fact]
@@ -55,6 +58,29 @@ public sealed class SoilClimateLimitTests
         // The sample has columns above both lines, so the hash covers the changed code.
         Assert.True(aboveThinLine > 0 && aboveBareRockLine > 0, $"columns above 94 m: {aboveThinLine}, above 114 m: {aboveBareRockLine}");
         Assert.Equal(OldSoilThicknessHash, hash);
+    }
+
+    [Fact]
+    public void DefaultSliders_GiveTheOldStratumMaterials_OnTestSeedColumns()
+    {
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        ulong hash = 14695981039346656037UL;
+        for (int x = -SampleHalfSpan; x <= SampleHalfSpan; x += SampleStep * 8)
+        {
+            for (int z = -SampleHalfSpan; z <= SampleHalfSpan; z += SampleStep * 8)
+            {
+                int surfaceY = strat.GetSurfaceElevation(x, z);
+                for (int y = 0; y <= surfaceY; y++)
+                {
+                    var sample = strat.SampleVoxel(x, y, z);
+                    hash = (hash ^ (ulong)sample.LayerType) * 1099511628211UL;
+                    hash = (hash ^ (ulong)sample.PrimaryMaterial) * 1099511628211UL;
+                    hash = (hash ^ (ulong)sample.VeinMaterial) * 1099511628211UL;
+                }
+            }
+        }
+
+        Assert.Equal(OldStratumMaterialHash, hash);
     }
 
     [Fact]

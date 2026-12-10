@@ -284,8 +284,9 @@ public sealed class GeologicalStratigraphyGenerator
         // ----------------------------------------------------
         // SUBTERRANEAN 3D CAVERNS (Single-Pass Density Noise)
         // Strict Invariant: Must be >= 8 meters below surface to preserve a solid mountain mantle and roof.
+        // The cave band stops 4 m below sea level.
         // ----------------------------------------------------
-        if (depthBelowSurface >= 8 && worldY > 8 && worldY < 52)
+        if (depthBelowSurface >= 8 && worldY > 8 && worldY < _seaLevelY - 4)
         {
             float caveNoise = DeterministicNoise3D.Noise3D(_worldSeed + 888UL, worldX * 0.035f, worldY * 0.045f, worldZ * 0.035f);
             if (caveNoise > 0.42f)
@@ -308,7 +309,7 @@ public sealed class GeologicalStratigraphyGenerator
         {
             // Check for deep raw adamantine spires
             float adamantineNoise = DeterministicNoise3D.Noise2D(_worldSeed + 999UL, worldX * 0.05f, worldZ * 0.05f);
-            if (adamantineNoise > 0.85f && worldY <= 8)
+            if (adamantineNoise > 0.85f)
             {
                 var adamantineProps = MaterialRegistry.GetProperties(MaterialId.MetalAdamantine);
                 return new StratumSample(
