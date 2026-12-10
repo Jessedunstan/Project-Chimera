@@ -78,6 +78,7 @@ public partial class MainWorld
         for (int p = 0; p < _evolutionPopulations.Length; p++)
         {
             _evolutionPopulationUse[p] = p == 0 ? "spawns: the elder dwarf (teaching genome)"
+                : _evolutionHistoryLineage[p] >= 0 ? "realm of the chronicle, census by century (shown only)"
                 : _evolutionPopulations[p].Species switch
                 {
                     LineageSpecies.Elf => "spawns: the grove elves",
