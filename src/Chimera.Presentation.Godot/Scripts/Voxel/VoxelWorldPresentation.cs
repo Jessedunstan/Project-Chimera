@@ -55,7 +55,7 @@ public partial class VoxelWorldPresentation : Node3D
     /// <summary>Frame profiler (<c>--log-frame-sections</c>): Stopwatch ticks spent in <see cref="_Process"/> since the last read. Main thread only.</summary>
     public long ProfiledProcessTicks { get; set; }
 
-    /// <summary>Frame profiler: chunk meshes applied to the scene since the last read. Main thread only.</summary>
+    /// <summary>Frame profiler: chunk meshes applied to the scene since the last read (direct and queued uploads). Main thread only.</summary>
     public int ProfiledMeshesApplied { get; set; }
 
     /// <summary>Number of pending chunk meshes waiting to be uploaded to GPU.</summary>
@@ -682,6 +682,7 @@ public partial class VoxelWorldPresentation : Node3D
                 var chunkNode = GetOrCreateChunkNode(coord);
                 chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
                 uploadsThisFrame++;
+                ProfiledMeshesApplied++;
             }
         }
 

@@ -8,6 +8,8 @@ namespace Chimera.Presentation.Godot.World;
 /// Frame profiler for capture runs. With <c>--log-frame-sections</c>, the log shows the mean and the worst
 /// wall time of each top-level section of <c>_Process</c> and <c>_PhysicsProcess</c> for each 10 s window.
 /// The time of a section is summed over one frame (physics can step more than once in a frame).
+/// Each window also logs the frames over one and two 60 Hz ticks, the main thread allocation (total and by section),
+/// the GC counts, and the per-section split of the slowest frame.
 /// The steady state does not allocate: the counters are fixed arrays. Only the 10 s log line allocates.
 /// </summary>
 public partial class MainWorld
@@ -54,6 +56,8 @@ public partial class MainWorld
         VoxelPresentationProcess, // VoxelWorldPresentation._Process: queued mesh uploads, pawn sync, rigs
         OutsideProcess, // the time between frames that is not in a measured section: render (RenderCpu is part of it), engine, other nodes
         RenderCpu, // engine: CPU render time of the main viewport plus the frame setup, previous frame
+        EngineProcessAll, // engine: the process step of all nodes (this _Process included), previous frame
+        EnginePhysicsAll, // engine: the physics step of all nodes and the physics server, previous frame
         WholeFrame,
         Count // buffer capacity of the counters
     }
@@ -77,6 +81,15 @@ public partial class MainWorld
     private long _primitivesSum;
     private int _drawCallsWorst;
     private bool _renderTimeMeasureOn;
+    private readonly long[] _slowestFrameTicks = new long[(int)FrameSection.Count]; // the per-section split of the slowest frame of the window
+    private int _slowestFrameMeshes;
+    private int _framesOverBudget; // frames over one 60 Hz tick
+    private int _framesOverDoubleBudget; // frames over two 60 Hz ticks
+    private long _windowAllocatedBytesStart; // main thread allocated bytes at the window start
+    private readonly long[] _frameSectionBytesSum = new long[(int)FrameSection.Count]; // main thread bytes allocated in each section in the window
+    private long _frameSectionLastAllocated;
+    private int _windowGen0Start;
+    private int _windowGen2Start;
 
     private static long MsToTicks(double ms) => (long)(ms * Stopwatch.Frequency / 1000.0);
 
@@ -86,6 +99,9 @@ public partial class MainWorld
         if (!_logFrameSections) return 0;
         long now = Stopwatch.GetTimestamp();
         _frameSectionTicksThisFrame[(int)section] += now - start;
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        _frameSectionBytesSum[(int)section] += allocated - _frameSectionLastAllocated;
+        _frameSectionLastAllocated = allocated;
         return now;
     }
 
@@ -106,11 +122,23 @@ public partial class MainWorld
             frame[(int)FrameSection.WholeFrame] = now - _frameSectionLastProcessStart;
             Rid viewport = GetViewport().GetViewportRid();
             frame[(int)FrameSection.RenderCpu] = MsToTicks(RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewport) + RenderingServer.GetFrameSetupTimeCpu());
+            frame[(int)FrameSection.EngineProcessAll] = MsToTicks(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0);
+            frame[(int)FrameSection.EnginePhysicsAll] = MsToTicks(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0);
             int drawCalls = (int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
             _drawCallsSum += drawCalls;
             _drawCallsWorst = Math.Max(_drawCallsWorst, drawCalls);
             _primitivesSum += (long)Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame);
 
+            int meshes = _voxelPresentation?.ProfiledMeshesApplied ?? 0;
+            long whole = frame[(int)FrameSection.WholeFrame];
+            if (whole > _slowestFrameTicks[(int)FrameSection.WholeFrame])
+            {
+                Array.Copy(frame, _slowestFrameTicks, frame.Length);
+                _slowestFrameMeshes = meshes;
+            }
+            double tickMs = 1000.0 / Engine.PhysicsTicksPerSecond;
+            if (whole > MsToTicks(tickMs)) _framesOverBudget++;
+            if (whole > MsToTicks(2 * tickMs)) _framesOverDoubleBudget++;
             for (int i = 0; i < (int)FrameSection.Count; i++)
             {
                 _frameSectionTicksSum[i] += frame[i];
@@ -119,7 +147,6 @@ public partial class MainWorld
             _frameSectionFrames++;
             _physicsStepsSum += _physicsStepsThisFrame;
             _physicsStepsWorst = Math.Max(_physicsStepsWorst, _physicsStepsThisFrame);
-            int meshes = _voxelPresentation?.ProfiledMeshesApplied ?? 0;
             _meshesAppliedSum += meshes;
             _meshesAppliedWorst = Math.Max(_meshesAppliedWorst, meshes);
         }
@@ -137,9 +164,14 @@ public partial class MainWorld
             _voxelPresentation.ProfiledMeshesApplied = 0;
         }
 
-        if (_frameSectionWindowStart == 0) _frameSectionWindowStart = now;
+        if (_frameSectionWindowStart == 0)
+        {
+            _frameSectionWindowStart = now;
+            ResetFrameWindowAllocationCounters();
+        }
         double seconds = (now - _frameSectionWindowStart) / (double)Stopwatch.Frequency;
         if (seconds >= FrameSectionLogWindowSeconds && _frameSectionFrames > 0) LogFrameSections(now, seconds);
+        _frameSectionLastAllocated = GC.GetAllocatedBytesForCurrentThread();
         return now;
     }
 
@@ -154,6 +186,7 @@ public partial class MainWorld
     {
         if (!_logFrameSections) return 0;
         _physicsStepsThisFrame++;
+        _frameSectionLastAllocated = GC.GetAllocatedBytesForCurrentThread();
         return Stopwatch.GetTimestamp();
     }
 
@@ -170,8 +203,29 @@ public partial class MainWorld
             if (mean < 0.05 && worst < 1.0) continue; // the log shows only sections that cost time
             text.Append($" {(FrameSection)i}={mean:F2}/{worst:F1}");
         }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - _windowAllocatedBytesStart;
+        text.Append($". Frames over {1000.0 / Engine.PhysicsTicksPerSecond:F2} ms {_framesOverBudget}, over {2000.0 / Engine.PhysicsTicksPerSecond:F2} ms {_framesOverDoubleBudget}; main thread allocated {allocated / frames} B/frame; GC gen0 {GC.CollectionCount(0) - _windowGen0Start} gen2 {GC.CollectionCount(2) - _windowGen2Start}.");
+        text.Append(" Allocated B/frame by section:");
+        for (int i = 0; i < (int)FrameSection.Count; i++)
+        {
+            long bytesPerFrame = _frameSectionBytesSum[i] / frames;
+            if (bytesPerFrame >= 64) text.Append($" {(FrameSection)i}={bytesPerFrame}");
+        }
+        text.Append('.');
+        text.Append($" Slowest frame {_slowestFrameTicks[(int)FrameSection.WholeFrame] * msPerTick:F1} ms (meshes applied {_slowestFrameMeshes}):");
+        for (int i = 0; i < (int)FrameSection.Count; i++)
+        {
+            double ms = _slowestFrameTicks[i] * msPerTick;
+            if (ms >= 0.5) text.Append($" {(FrameSection)i}={ms:F1}");
+        }
         GD.Print(text.ToString());
 
+        Array.Clear(_slowestFrameTicks);
+        Array.Clear(_frameSectionBytesSum);
+        _slowestFrameMeshes = 0;
+        _framesOverBudget = 0;
+        _framesOverDoubleBudget = 0;
+        ResetFrameWindowAllocationCounters();
         Array.Clear(_frameSectionTicksSum);
         Array.Clear(_frameSectionTicksWorst);
         _frameSectionFrames = 0;
@@ -183,5 +237,12 @@ public partial class MainWorld
         _drawCallsWorst = 0;
         _primitivesSum = 0;
         _frameSectionWindowStart = now;
+    }
+
+    private void ResetFrameWindowAllocationCounters()
+    {
+        _windowAllocatedBytesStart = GC.GetAllocatedBytesForCurrentThread();
+        _windowGen0Start = GC.CollectionCount(0);
+        _windowGen2Start = GC.CollectionCount(2);
     }
 }
