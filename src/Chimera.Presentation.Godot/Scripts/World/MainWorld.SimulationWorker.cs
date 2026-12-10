@@ -76,6 +76,7 @@ public partial class MainWorld
 
                 if (_isPaused)
                 {
+                    ServiceHeroInventoryOnWorker(); // backpack actions need no simulation time; nothing else steps while paused
                     continue;
                 }
 
@@ -172,6 +173,15 @@ public partial class MainWorld
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
                 while (_pendingEdits.TryDequeue(out var edit))
                 {
+                    if (edit.WriteExact)
+                    {
+                        // Compare and set on the only writer thread: a cell that changed since the main thread read it stays.
+                        if (_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel))
+                        {
+                            _needsRemesh = true;
+                        }
+                        continue;
+                    }
                     if (edit.IsMine)
                     {
                         var key = (edit.X, edit.Y, edit.Z);
@@ -439,6 +449,7 @@ public partial class MainWorld
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
                 ServiceHeroFloraRequestsOnWorker();
                 ServiceHeroInventoryOnWorker(); // after every backpack write of this tick (MainWorld.HeroInventory.cs)
+                ServiceFlumeVoxelRequestsOnWorker(); // the sluice gate's flume voxels (MainWorld.FlumeVoxels.cs)
                 _cavernFloraEngine.StepTick(_voxelWorld, microTick, 1.0f / 60.0f);
 
                 // Authoritative Hero Kinematics state stepped at 60Hz in _PhysicsProcess

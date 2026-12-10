@@ -131,8 +131,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320));
-                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, solidMat, IsMine: false));
+                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320)); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1.0f, hit.VoxelZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat} ({steamM3:F1} m³ flash steam)!";
@@ -162,8 +161,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320));
-                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, solidMat, IsMine: false));
+                EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320)); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(placeX + 0.5f, placeY + 1.0f, placeZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat} ({steamM3:F1} m³ flash steam)!";
@@ -174,8 +172,7 @@ public partial class MainWorld
             }
 
             // Normal Water Placement: 12L poured creates level 7 water cell
-            _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 285, fluidDepth: 7));
-            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.LiquidWater, IsMine: false));
+            EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 285, fluidDepth: 7)); // the worker writes it
             _placementAudioPlayer?.Play();
             _lastMiningFeedback = $"💧 Water Discharged: {dischargedLiters:F1}L subterranean water poured at ({placeX}, {placeY}, {placeZ})";
             TriggerAlertBanner($"💧 Water Discharged: {dischargedLiters:F1}L water poured!", 3.0f, new Color(0.4f, 0.8f, 1.0f));
@@ -246,8 +243,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                _voxelWorld.SetVoxel(hit.VoxelX, hit.VoxelY, hit.VoxelZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380));
-                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, solidMat, IsMine: false));
+                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380)); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1.0f, hit.VoxelZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🔥 RAPID THERMAL QUENCH! Molten lava met water -> {solidMat} formed ({steamM3:F1} m³ flash steam)!";
@@ -277,8 +273,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380));
-                _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, solidMat, IsMine: false));
+                EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380)); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(placeX + 0.5f, placeY + 1.0f, placeZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🔥 RAPID THERMAL QUENCH! Molten lava met water -> {solidMat} formed ({steamM3:F1} m³ flash steam)!";
@@ -289,8 +284,7 @@ public partial class MainWorld
             }
 
             // Normal Magma Placement: 12L basalt lava fluid (Level 7)
-            _voxelWorld.SetVoxel(placeX, placeY, placeZ, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1350, fluidDepth: 7));
-            _pendingEdits.Enqueue(new VoxelEditAction(placeX, placeY, placeZ, MaterialId.LiquidMagma, IsMine: false));
+            EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1350, fluidDepth: 7)); // the worker writes it
             _placementAudioPlayer?.Play();
             _lastMiningFeedback = $"🌋 Magma Poured: {dischargedLiters:F1}L basalt lava flowing at ({placeX}, {placeY}, {placeZ})";
             TriggerAlertBanner($"🌋 Magma Poured: {dischargedLiters:F1}L basalt lava flowing!", 3.0f, new Color(1.0f, 0.4f, 0.1f));

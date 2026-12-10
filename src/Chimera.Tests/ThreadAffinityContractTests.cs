@@ -218,8 +218,8 @@ public class ThreadAffinityContractTests
 
         string step = MethodBody(world, "private void StartSimulationWorker(");
         int flora = step.IndexOf("ServiceHeroFloraRequestsOnWorker();", StringComparison.Ordinal);
-        int inventory = step.IndexOf("ServiceHeroInventoryOnWorker();", StringComparison.Ordinal);
-        Assert.True(flora >= 0 && flora < inventory, "The worker services the inventory after the harvest insert.");
+        int inventory = flora < 0 ? -1 : step.IndexOf("ServiceHeroInventoryOnWorker();", flora, StringComparison.Ordinal);
+        Assert.True(flora >= 0 && flora < inventory, "In the tick, the worker services the inventory after the harvest insert.");
 
         Assert.Contains("ApplyHeroInventoryResults();", MethodBody(world, "public override void _Process("));
         string malachor = MethodBody(world, "private float ComputeCarriedMalachorMassKg(");
@@ -235,6 +235,46 @@ public class ThreadAffinityContractTests
         string refresh = MethodBody(menu, "public void RefreshSlots(");
         Assert.DoesNotContain("_heroBackpack", refresh);
         Assert.DoesNotContain("_activeContainer", refresh);
+    }
+
+    // Main-thread methods that wrote VoxelWorld directly before round 7; the worker is the only voxel writer.
+    public static readonly TheoryData<string> MainThreadVoxelMethods = new()
+    {
+        "private bool TryHandleWaterBucketInput(",
+        "private bool TryHandleMagmaCrucibleInput(",
+        "private void TryDeliverHeroMiningStrike(",
+        "public override void _PhysicsProcess(",
+        "private void TriggerSluiceGateInteraction(",
+    };
+
+    [Theory]
+    [MemberData(nameof(MainThreadVoxelMethods))]
+    public void MainThreadMethods_DoNotWriteVoxels_TheySendAnExactWriteToTheWorker(string signature)
+    {
+        string body = MethodBody(ReadMainWorld(), signature);
+        Assert.DoesNotContain("_voxelWorld.SetVoxel(", body);
+        Assert.DoesNotContain("_voxelWorld.MineVoxel", body);
+        Assert.DoesNotContain("_voxelWorld.PlaceVoxel(", body);
+        Assert.DoesNotContain("_voxelWorld.PlaceOrSealVoxel(", body);
+        Assert.DoesNotContain("ApplyFlumeVoxelUpdates(", body); // it writes voxels: the worker calls it
+    }
+
+    [Fact]
+    public void ExactVoxelWrites_AreAppliedByTheWorker_WithCompareAndSet()
+    {
+        string worker = MethodBody(ReadMainWorld(), "private void StartSimulationWorker(");
+        Assert.Contains("_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel)", worker);
+    }
+
+    [Fact]
+    public void PausedWorker_StillServicesTheBackpackCommands()
+    {
+        // Review A2: while paused the worker skipped the step, so every backpack action waited with no feedback.
+        string worker = MethodBody(ReadMainWorld(), "private void StartSimulationWorker(");
+        int paused = worker.IndexOf("if (_isPaused)", StringComparison.Ordinal);
+        int service = worker.IndexOf("ServiceHeroInventoryOnWorker();", paused, StringComparison.Ordinal);
+        int skip = worker.IndexOf("continue;", paused, StringComparison.Ordinal);
+        Assert.True(paused >= 0 && service > paused && service < skip, "The paused branch services the backpack commands.");
     }
 
     private static int CountOccurrences(string text, string value)

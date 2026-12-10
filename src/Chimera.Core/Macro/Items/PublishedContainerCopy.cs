@@ -10,6 +10,7 @@ public sealed class PublishedContainerCopy
 {
     private readonly object _gate = new();
     private readonly SimItemContainer _copy;
+    private int _version; // changes only when the published content changes
 
     public PublishedContainerCopy(SimItemContainer source)
     {
@@ -22,13 +23,33 @@ public sealed class PublishedContainerCopy
     /// <summary>Owner thread: publishes the current state of <paramref name="source"/>.</summary>
     public void Publish(SimItemContainer source)
     {
-        lock (_gate) _copy.CopyFrom(source);
+        lock (_gate)
+        {
+            if (_copy.ContentEquals(source)) return;
+            _copy.CopyFrom(source);
+            _version++;
+        }
     }
 
     /// <summary>Reader thread: copies the last published state into <paramref name="view"/> (same capacity).</summary>
     public void CopyTo(SimItemContainer view)
     {
         lock (_gate) view.CopyFrom(_copy);
+    }
+
+    /// <summary>
+    /// Reader thread: copies the last published state into <paramref name="view"/> if it changed since
+    /// <paramref name="seenVersion"/>. True if the view changed (for example: redraw the menu).
+    /// </summary>
+    public bool CopyToIfChanged(SimItemContainer view, ref int seenVersion)
+    {
+        lock (_gate)
+        {
+            if (seenVersion == _version) return false;
+            view.CopyFrom(_copy);
+            seenVersion = _version;
+            return true;
+        }
     }
 
     /// <summary>Reader thread: a new view with the same identity, filled with the last published state.</summary>

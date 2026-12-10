@@ -290,8 +290,23 @@ public partial class MainWorld
         _heroArm?.TriggerSwing(0.20f);
         _placementAudioPlayer?.Play();
 
+        // The main thread owns the alembic: check it first, so no crop leaves the backpack for a busy retort.
+        if (_alembicStation.Stage != AlembicStage.Idle && _alembicStation.Stage != AlembicStage.ReadyToDraw)
+        {
+            ShowAlembicBusy();
+            return;
+        }
         // The worker owns the backpack: it takes the first Plump Helmet or Cave Wheat; ContinueAlembicRetortLoad goes on.
-        _heroInventoryCommands.EnqueueTakeFirstOf(InventoryTagAlembicRetortCrop, SimItemArchetypeId.PlumpHelmetMushroom, SimItemArchetypeId.CaveWheatSheaf);
+        if (!_heroInventoryCommands.EnqueueTakeFirstOf(InventoryTagAlembicRetortCrop, SimItemArchetypeId.PlumpHelmetMushroom, SimItemArchetypeId.CaveWheatSheaf))
+        {
+            ShowHeroInventoryBusy();
+        }
+    }
+
+    private void ShowAlembicBusy()
+    {
+        _lastMiningFeedback = $"[ALEMBIC RETORT] Retort currently active ({_alembicStation.Stage}). Progress: {(_alembicStation.Stage == AlembicStage.Distilling ? _alembicStation.DistillationProgress : _alembicStation.FermentationProgress) * 100f:F0}%.";
+        _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Alembic Status:[/color] Stage: {_alembicStation.Stage}, Temp: {_alembicStation.TemperatureUrist:F0}°U.");
     }
 
     /// <summary>Main thread: the second half of <see cref="TriggerAlembicRetortInteraction"/>, when the take result arrives.</summary>
@@ -314,10 +329,10 @@ public partial class MainWorld
         }
         else
         {
-            // The retort is busy: the crop goes back into the backpack (before this seam it was lost).
-            _heroInventoryCommands.EnqueueInsert(InventoryTagCropReturned, take.Item);
-            _lastMiningFeedback = $"[ALEMBIC RETORT] Retort currently active ({_alembicStation.Stage}). Progress: {(_alembicStation.Stage == AlembicStage.Distilling ? _alembicStation.DistillationProgress : _alembicStation.FermentationProgress) * 100f:F0}%.";
-            _commandChat?.AddLogMessage($"[color=#90caf9]ℹ Alembic Status:[/color] Stage: {_alembicStation.Stage}, Temp: {_alembicStation.TemperatureUrist:F0}°U.");
+            // Last resort (the stage is checked before the take): give the crop back. A refused return says "lost".
+            if (!_heroInventoryCommands.EnqueueInsert(InventoryTagCropReturned, take.Item))
+                _commandChat?.AddLogMessage($"[color=#ffab40]🎒 Backpack busy:[/color] {take.Item.Archetype} could not go back and is lost.");
+            ShowAlembicBusy();
         }
     }
 
@@ -349,6 +364,11 @@ public partial class MainWorld
         _heroArm?.TriggerSwing(0.20f);
         _placementAudioPlayer?.Play();
 
+        if (_alembicStation.Stage == AlembicStage.ReadyToDraw && !_heroInventoryCommands.HasRoomFor(_alembicStation.OutputDrinkUnits))
+        {
+            ShowHeroInventoryBusy(); // the cask keeps its drinks
+            return;
+        }
         if (_alembicStation.TryDrawDrink(out var drink, out int drinkUnits, out int seedUnits))
         {
             for (int i = 0; i < drinkUnits; i++)
@@ -464,9 +484,8 @@ public partial class MainWorld
         int farmZ = (int)_shelterCenterPos.Z + 4;
 
         TorricelliSluiceFlumeEngine.StepFlumeHydraulics(ref _flumeEngineState, _flumeSegments, 1.0f / 60.0f);
-        TorricelliSluiceFlumeEngine.ApplyFlumeVoxelUpdates(in _flumeEngineState, _flumeSegments, _voxelWorld, damX, surfaceY, damZ, farmX, farmZ);
+        RequestFlumeVoxelUpdate(damX, surfaceY, damZ, farmX, farmZ); // the worker writes the voxels
         _lastFlumeBladeLifted = _flumeEngineState.IsBladeLifted;
-        _needsRemesh = true;
 
         float aquiferQ = AquiferDrainageEngine.ComputeOrificeDischargeFlowRate(_sluiceGateState, 4.5f, 0.5f);
         _commandChat?.AddLogMessage($"[color=#80deea]🌊 Sluice Gate Actuated:[/color] Blade [b]{(_sluiceTargetAperture > 0.5f ? "RAISED (Open)" : "LOWERED (Closed)")}[/b] (Target: {_sluiceTargetAperture * 100:F0}%).");

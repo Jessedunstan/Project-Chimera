@@ -117,6 +117,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Elves.cs` | The Elves of the giant redwoods: settlement plan, growth, presenter |
 | `MainWorld.Evolution.cs` | Lineage evolution at start-up (dwarf holds, elf grove) and the `/evolution` command |
 | `MainWorld.Faith.cs` | Faith power: prayer at the altar, sacrifice, blessings, and the ritual |
+| `MainWorld.FlumeVoxels.cs` | Sluice flume voxels: the main thread sends the flume state, the worker writes the voxels |
 | `MainWorld.Fovea.cs` | Foveated mesh detail: the observer state from the camera, chunk level selection, `/fovea` |
 | `MainWorld.Grapple.cs` | Grappling hook, rope swing and reel, and surface-friction climbing: `/grapple`, `/climb` |
 | `MainWorld.HeroInventory.cs` | Hero backpack and shelter crate commands: the worker applies them, the main thread reads the published copies |

@@ -39,6 +39,11 @@ public partial class MainWorld
             case "/malachor":
                 // The worker inserts the shards; the mass message shows when the last result arrives (MainWorld.HeroInventory.cs).
                 const int MalachorShardsGiven = 4; // shards that the debug command gives
+                if (!_heroInventoryCommands.HasRoomFor(MalachorShardsGiven))
+                {
+                    ShowHeroInventoryBusy();
+                    break;
+                }
                 for (int m = 0; m < MalachorShardsGiven; m++)
                 {
                     var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard, quality: SimItemQuality.Standard);
