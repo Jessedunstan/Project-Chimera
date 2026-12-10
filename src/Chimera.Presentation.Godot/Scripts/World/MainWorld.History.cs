@@ -55,7 +55,7 @@ public partial class MainWorld
             // A war ruin is breached on the side toward the nearest other capital (the enemy).
             int bx = 0, bz = 0;
             long best = long.MaxValue;
-            for (int i = 0; i < civs.Length - 1; i++)
+            for (int i = 0; i < civs.Length - 1; i++) // the last realm is the Sky Nomads: their capital is in the sky and they fight no ground wars
             {
                 if (civs[i].CivilizationId == site.LineageId) continue;
                 long dx = civs[i].CapitalX - site.X, dz = civs[i].CapitalZ - site.Z;
