@@ -40,7 +40,19 @@ public sealed class VoxelWorld : IVoxelVolume
 
     private readonly object _chunkSyncLock = new();
     private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
-    private readonly Stack<VoxelChunk> _chunkPool = new();
+    // Recycling: a chunk removed from the world can still be read by a main-thread reader that took its reference
+    // just before (GetVoxel reads after the lock). It waits in the retire ring until the reader epoch is
+    // ReaderEpochsBeforeReuse past its retirement; only then can a rent refill it for another coordinate.
+    public const int MaxPooledChunks = 512;        // buffer capacity: reusable chunk buffers kept (more go to the GC)
+    public const int RetiredChunkCapacity = 512;   // buffer capacity: removed chunks waiting for the readers
+    public const long ReaderEpochsBeforeReuse = 2; // reader frames that must pass before a removed chunk is reused
+
+    private readonly Stack<VoxelChunk> _chunkPool = new(MaxPooledChunks);
+    private readonly VoxelChunk?[] _retiredChunks = new VoxelChunk?[RetiredChunkCapacity];
+    private readonly long[] _retiredEpochs = new long[RetiredChunkCapacity];
+    private int _retiredHead, _retiredCount;
+    private long _readerEpoch;
+    private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
 
@@ -54,6 +66,76 @@ public sealed class VoxelWorld : IVoxelVolume
     public int PooledChunkCount
     {
         get { lock (_chunkSyncLock) return _chunkPool.Count; }
+    }
+
+    /// <summary>Chunks removed from the world that wait for the readers before they can be reused.</summary>
+    public int RetiredChunkCount
+    {
+        get { lock (_chunkSyncLock) return _retiredCount; }
+    }
+
+    /// <summary>Removed chunks given to the garbage collector because the retire ring was full.</summary>
+    public long DroppedRetiredChunkCount
+    {
+        get { lock (_chunkSyncLock) return _droppedRetiredChunkCount; }
+    }
+
+    /// <summary>Reusable chunk buffers given to the garbage collector because the pool was full.</summary>
+    public long DroppedPooledChunkCount
+    {
+        get { lock (_chunkSyncLock) return _droppedPooledChunkCount; }
+    }
+
+    /// <summary>The reader epoch (frames of the reader thread since start).</summary>
+    public long ReaderEpoch
+    {
+        get { lock (_chunkSyncLock) return _readerEpoch; }
+    }
+
+    /// <summary>
+    /// The reader thread (the main thread), once each frame, when it holds no chunk reference: advances the reader epoch
+    /// and moves the retired chunks that no reader can still hold into the recycling pool. Without a caller nothing is
+    /// recycled (new chunks are allocated), which is safe. Allocates 0 bytes.
+    /// </summary>
+    public void AdvanceReaderEpoch()
+    {
+        lock (_chunkSyncLock)
+        {
+            _readerEpoch++;
+            while (_retiredCount > 0 && _readerEpoch - _retiredEpochs[_retiredHead] >= ReaderEpochsBeforeReuse)
+            {
+                VoxelChunk chunk = _retiredChunks[_retiredHead]!;
+                _retiredChunks[_retiredHead] = null;
+                _retiredHead = (_retiredHead + 1) % RetiredChunkCapacity;
+                _retiredCount--;
+                PushPooledLocked(chunk);
+            }
+        }
+    }
+
+    // A chunk that was in the world: a reader may still hold it, so it waits in the retire ring. Caller holds the lock.
+    private void RetireChunkLocked(VoxelChunk chunk)
+    {
+        if (_retiredCount == RetiredChunkCapacity)
+        {
+            _droppedRetiredChunkCount++; // never reused: the garbage collector frees it after the last reader
+            return;
+        }
+        int index = (_retiredHead + _retiredCount) % RetiredChunkCapacity;
+        _retiredChunks[index] = chunk;
+        _retiredEpochs[index] = _readerEpoch;
+        _retiredCount++;
+    }
+
+    // A chunk that no reader can hold. A rent resets it. Caller holds the lock.
+    private void PushPooledLocked(VoxelChunk chunk)
+    {
+        if (_chunkPool.Count >= MaxPooledChunks)
+        {
+            _droppedPooledChunkCount++;
+            return;
+        }
+        _chunkPool.Push(chunk);
     }
 
     /// <summary>Read-only view of the resident chunks (iteration order is NOT deterministic; sort if needed).</summary>
@@ -520,8 +602,7 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             if (_chunks.Remove(coord, out VoxelChunk? removedChunk))
             {
-                removedChunk.Reset(default);
-                _chunkPool.Push(removedChunk);
+                RetireChunkLocked(removedChunk); // not reset: a reader may still read it until the epoch passes
 
                 // Dirty adjacent face-neighbors so their border faces are updated
                 MarkDirtyIfPresent(coord.Step(-1, 0, 0));
@@ -567,14 +648,17 @@ public sealed class VoxelWorld : IVoxelVolume
         }
     }
 
-    /// <summary>Any thread: gives a detached chunk buffer back to the recycling pool (a dropped generation request).</summary>
+    /// <summary>
+    /// Any thread: gives a detached chunk buffer that was never in the world (a dropped generation request) straight back
+    /// to the recycling pool. A chunk that was in the world goes through the retire ring instead.
+    /// </summary>
     public void ReturnDetachedChunk(VoxelChunk chunk)
     {
         ArgumentNullException.ThrowIfNull(chunk);
         chunk.Reset(default);
         lock (_chunkSyncLock)
         {
-            _chunkPool.Push(chunk);
+            PushPooledLocked(chunk);
         }
     }
 
@@ -643,7 +727,7 @@ public sealed class VoxelWorld : IVoxelVolume
                         Voxel kept = existing.GetVoxel(x, y, z);
                         if (!kept.IsAir && generated.GetVoxel(x, y, z).IsAir) generated.SetVoxel(x, y, z, kept);
                     }
-            ReturnDetachedChunk(existing);
+            lock (_chunkSyncLock) RetireChunkLocked(existing); // it was in the world: a reader may still hold it
         }
 
         // Procedural structure placement check on surface slice

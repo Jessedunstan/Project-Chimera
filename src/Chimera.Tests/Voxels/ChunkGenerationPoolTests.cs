@@ -134,6 +134,8 @@ public sealed class ChunkGenerationPoolTests
         // Fill the recycling pool with 40 buffers (Y = 2: no structures).
         for (int i = 0; i < 40; i++) world.GenerateSingleChunk(Strat, CavernGen, new ChunkCoord(1000 + i, 2, 0));
         for (int i = 0; i < 40; i++) world.UnloadChunk(new ChunkCoord(1000 + i, 2, 0));
+        world.AdvanceReaderEpoch(); // unloaded chunks are reusable after two reader epochs (retire ring)
+        world.AdvanceReaderEpoch();
         Assert.Equal(40, world.RecycledChunkCount);
 
         var streamer = new VoxelChunkStreamer(new WorldConfig(Seed, SeedText, renderDistanceChunks: 3));

@@ -8,6 +8,7 @@ public partial class MainWorld
     public override void _Process(double delta)
     {
         long t = BeginFrameSections();
+        _voxelWorld?.AdvanceReaderEpoch(); // main thread holds no chunk reference here: removed chunks can be reused 2 frames later
         UpdateStreamingCenter();
         t = MarkFrameSection(FrameSection.StreamingCenter, t);
         UpdateWaypointBeacons(delta);
