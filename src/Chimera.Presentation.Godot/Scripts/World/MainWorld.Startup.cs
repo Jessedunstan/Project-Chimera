@@ -155,6 +155,7 @@ public partial class MainWorld
         InitializeHeroMenus();
         SetupBuildingMode();
         SetupElvenSettlement();
+        SetupEvolvedLineages();
 
         InitializeCommandChat();
 
