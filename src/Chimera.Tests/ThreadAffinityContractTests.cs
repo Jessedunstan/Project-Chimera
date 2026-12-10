@@ -59,7 +59,6 @@ public class ThreadAffinityContractTests
     };
 
     [Theory]
-    [InlineData("private void ServiceHeroFloraRequestsOnWorker(")]
     [InlineData("private void ReportColonistHaulResults(")]
     [InlineData("private void LogColonistJobTrace(")]
     [InlineData("private void ServicePendingDesignationCommands(")]
@@ -155,18 +154,18 @@ public class ThreadAffinityContractTests
     }
 
     [Fact]
-    public void HeroHarvest_ReservesBackpackRoomBeforeTheWorkerRemovesTheCrop_AndNeverDropsItIntoNothing()
+    public void HeroHarvest_TheWorkerChecksTheBackpackRoom_ThenHarvestsAndInsertsInOneStep()
     {
-        // A full backpack lost the crop: the worker removed it, then the main thread printed "Dropped on ground"
-        // and made no item. Now the main thread holds room before it sends the request, and a crop that still finds
-        // no room goes back into the ground.
-        string mining = ReadGodotScript("World", "MainWorld.Mining.cs");
-        int reserve = mining.IndexOf("if (!TryReserveHeroHarvestSlot())", StringComparison.Ordinal);
-        int send = mining.IndexOf("_pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: true", StringComparison.Ordinal);
-        Assert.True(reserve >= 0 && reserve < send, "The room check must come before the harvest request.");
-        string flora = ReadGodotScript("World", "MainWorld.HeroFlora.cs");
-        Assert.DoesNotContain("Dropped on ground", flora);
-        Assert.Contains("IsReturn: true", flora);
+        // The worker also writes the backpack (mined drops): the harvest insert is on the worker too, so two writers
+        // never pick the same free slot. With no room the crop stays on the plant (nothing is lost).
+        string serve = MethodBody(ReadMainWorld(), "private void ServiceHeroFloraRequestsOnWorker(");
+        int room = serve.IndexOf("_heroBackpack.IsFull", StringComparison.Ordinal);
+        int harvest = serve.IndexOf("_cavernFloraEngine.HarvestCrop(", StringComparison.Ordinal);
+        int insert = serve.IndexOf("_heroBackpack.TryInsertItem(", StringComparison.Ordinal);
+        Assert.True(room >= 0 && room < harvest && harvest < insert, "Room check, then harvest, then insert, on the worker.");
+        string apply = MethodBody(ReadMainWorld(), "private void ApplyHeroFloraResults(");
+        Assert.DoesNotContain("_heroBackpack", apply);
+        Assert.DoesNotContain("Dropped on ground", ReadGodotScript("World", "MainWorld.HeroFlora.cs"));
     }
 
     [Fact]
