@@ -151,7 +151,9 @@ public sealed class ElvenSettlementEngine
     private readonly double _birthIntervalTicks;
     private readonly float _birthMinSatiety01;
     private readonly float _groundForageYield;
-    private readonly float _needUrgencyFloor01;   // below this level a need grows urgent and comes before other work
+    private readonly float _needUrgencyFloor01;
+    private readonly float _nightSongDrainRatio;  // song drain in full darkness, as a share of the day drain
+    private readonly float _birthFoodMealsPerElf; // stored meals for each elf (the newborn too) before a birth   // below this level a need grows urgent and comes before other work
     private readonly float[] _canopyFood;          // leaf food store of each tree, in full meals (one meal = satiety 0 to 1)
     private readonly float _canopyFoodCapacity;
     private readonly float _canopyRegrowPerTick;   // share of the store that grows back each tick (full leaves, full light)
@@ -260,6 +262,8 @@ public sealed class ElvenSettlementEngine
         _needRecoveryRatio = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedRecoveryRatio));
         _needDecayPerTick = 1.0f / cycleTicks;
         _needUrgencyFloor01 = bank.GetSliderValue(SliderId.ElvenNeedUrgencyFloor);
+        _nightSongDrainRatio = bank.GetSliderValue(SliderId.ElvenNightSongDrainRatio);
+        _birthFoodMealsPerElf = bank.GetSliderValue(SliderId.ElvenBirthFoodMealsPerElf);
 
         // An elf thinks again about what to do once in the time that a need takes to refill.
         _decisionPeriodTicks = Math.Max(1UL, (ulong)(cycleTicks / _needRecoveryRatio));
@@ -417,7 +421,11 @@ public sealed class ElvenSettlementEngine
         bool singing = arrived && (elf.Activity == ElvenActivity.SongShape || elf.Activity == ElvenActivity.Mourn);
         if (!singing && !IsChild(in elf))
         {
-            elf.Communion01 = MathF.Max(0.0f, elf.Communion01 - _needDecayPerTick);
+            // The wish for song follows the light in which elves sing: in darkness it grows more slowly.
+            float day = Math.Clamp(Daylight01, 0.0f, 1.0f);
+            float songLight = MathF.Min(1.0f, day + (4.0f * day * (1.0f - day)));
+            float songDrain = _needDecayPerTick * (_nightSongDrainRatio + ((1.0f - _nightSongDrainRatio) * songLight));
+            elf.Communion01 = MathF.Max(0.0f, elf.Communion01 - songDrain);
         }
         elf.IsSinging = singing;
 

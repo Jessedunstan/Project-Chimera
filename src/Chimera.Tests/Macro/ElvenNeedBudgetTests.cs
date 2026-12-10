@@ -122,6 +122,30 @@ public sealed class ElvenNeedBudgetTests
     }
 
     /// <summary>
+    /// Elves do not sing in full darkness, so the song need must last a night: in darkness it drains at the
+    /// <see cref="SliderId.ElvenNightSongDrainRatio"/> share of the day rate. Ten dark minutes (the night of a 20-minute day).
+    /// </summary>
+    [Fact]
+    public void SongNeed_LastsANightInFullDarkness()
+    {
+        (VoxelWorld world, ElvenSettlementEngine engine) = CreateGrownSim();
+        engine.Daylight01 = 0.0f;
+        float lowest = 1.0f;
+        ulong total = (ulong)(10 * TicksPerMinute);
+        for (ulong tick = 0; tick < total; tick++)
+        {
+            engine.StepMicroTick(tick, world);
+            for (int e = 0; e < engine.Population; e++)
+            {
+                lowest = MathF.Min(lowest, engine.GetElfNeeds(e).Z);
+            }
+        }
+
+        _output.WriteLine($"Lowest song need after ten dark minutes: {lowest:F2}.");
+        Assert.True(lowest > 0.0f, $"The song need lasts the night: lowest {lowest}.");
+    }
+
+    /// <summary>
     /// Review B1: a hungry elf goes to a tree that has food, not to the nearest tree when that one is empty. No food
     /// regrows and the floor has none, so the trees empty one by one; no elf waits at an empty tree while another has food.
     /// </summary>
@@ -189,6 +213,8 @@ public sealed class ElvenNeedBudgetTests
         float moodHigh = 0.0f;
         long allocated = 0;
         int popMax = 0;
+        Vector3 windowLow = Vector3.One;
+        long emptyRest = 0, emptyFood = 0, emptySong = 0, elfTicks = 0;
         ulong total = (ulong)(hours * 60 * TicksPerMinute);
         ulong warmUp = (ulong)(10 * TicksPerMinute);
         for (ulong tick = 0; tick < total; tick++)
@@ -208,6 +234,27 @@ public sealed class ElvenNeedBudgetTests
                 }
             }
             popMax = Math.Max(popMax, engine.Population);
+            if (tick >= warmUp)
+            {
+                for (int e = 0; e < engine.Population; e++)
+                {
+                    Vector3 n = engine.GetElfNeeds(e);
+                    windowLow = Vector3.Min(windowLow, n);
+                    emptyRest += n.X <= floor ? 1 : 0;
+                    emptyFood += n.Y <= floor ? 1 : 0;
+                    emptySong += n.Z <= floor ? 1 : 0;
+                    elfTicks++;
+                }
+            }
+
+            if ((tick + 1) % (ulong)(dayMinutes * TicksPerMinute) == 0)
+            {
+                _output.WriteLine($"  [{(tick + 1) / TicksPerMinute} min] pop {engine.Population} neglect {engine.DeathsOfNeglect} trips {engine.GroundTrips} low {windowLow} " +
+                                  $"below-floor rest/food/song {100.0 * emptyRest / Math.Max(1, elfTicks):F1}/{100.0 * emptyFood / Math.Max(1, elfTicks):F1}/{100.0 * emptySong / Math.Max(1, elfTicks):F1}% " +
+                                  $"heart food {engine.GetCanopyFood01(engine.Settlement.HeartTreeIndex):F2} floor food {engine.GroundFood01:F2}");
+                windowLow = Vector3.One;
+                emptyRest = emptyFood = emptySong = elfTicks = 0;
+            }
         }
 
         _output.WriteLine($"cycle {needCycleSeconds} s: lowest rest, food, song {low}; mood {moodLow:F2} to {moodHigh:F2}; population now {engine.Population}, most {popMax}; " +
