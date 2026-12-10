@@ -138,6 +138,7 @@ public sealed class ElvenCanopySettlement
         GiantRedwoodLocator.CrownLeafClusterRise + GiantRedwoodLocator.CrownLeafClusterRadius);
 
     private readonly GiantRedwoodSite[] _sites = new GiantRedwoodSite[MaxTrees];
+    private readonly Func<int, int, int>? _surfaceElevation; // world Y of the first air above the terrain at (x, z)
     private readonly int[] _doorDir = new int[MaxTrees];
     private readonly bool[] _treeConnected = new bool[MaxTrees];
     private readonly bool[] _treeWasLoaded = new bool[MaxTrees];
@@ -257,12 +258,18 @@ public sealed class ElvenCanopySettlement
     /// <summary>Air cells the plan keeps above each stair cell: the headroom plus the rise of one step.</summary>
     public int StairClearanceVoxels => _stairClearance;
 
-    /// <summary>World cell of stair step <paramref name="index"/>: 0 is on the ground layer, the last is level with the talan floor.</summary>
+    /// <summary>World cell of stair step <paramref name="index"/>: 0 is the top terrain voxel of its column (the foot), the last is level with the talan floor.</summary>
     public (int X, int Y, int Z) GetStairStep(int index) => (_stairX[index], _stairY[index], _stairZ[index]);
 
-    public ElvenCanopySettlement(ulong worldSeed, ReadOnlySpan<GiantRedwoodSite> grove, ContinuousParameterBank bank)
+    /// <param name="surfaceElevation">
+    /// World Y of the first air above the terrain at (x, z), the same query that gives <see cref="GiantRedwoodSite.SurfaceY"/>.
+    /// The stair foot stands on it. Null means flat ground at the tree base.
+    /// </param>
+    public ElvenCanopySettlement(ulong worldSeed, ReadOnlySpan<GiantRedwoodSite> grove, ContinuousParameterBank bank,
+        Func<int, int, int>? surfaceElevation = null)
     {
         ArgumentNullException.ThrowIfNull(bank);
+        _surfaceElevation = surfaceElevation;
         if (grove.Length == 0)
         {
             throw new ArgumentException("A settlement needs at least one giant redwood. Use GiantRedwoodLocator.FindNearestGrove to get the grove.", nameof(grove));
@@ -320,7 +327,7 @@ public sealed class ElvenCanopySettlement
     {
         Span<GiantRedwoodSite> grove = stackalloc GiantRedwoodSite[MaxTrees];
         int count = GiantRedwoodLocator.FindNearestGrove(worldSeed, stratigraphy, fromX, fromZ, maxRadiusChunks, grove);
-        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank);
+        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank, stratigraphy.GetSurfaceElevation);
     }
 
     /// <summary>
@@ -337,7 +344,7 @@ public sealed class ElvenCanopySettlement
     {
         Span<GiantRedwoodSite> grove = stackalloc GiantRedwoodSite[MaxTrees];
         int count = GiantRedwoodLocator.FindLargestGroveAmongNearest(worldSeed, stratigraphy, fromX, fromZ, maxRadiusChunks, grove);
-        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank);
+        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank, stratigraphy.GetSurfaceElevation);
     }
 
     public GiantRedwoodSite GetTree(int treeIndex) => _sites[treeIndex];
@@ -796,7 +803,7 @@ public sealed class ElvenCanopySettlement
     /// <summary>
     /// Plans the cells of a square spiral stair around a tree: one cell wide, in the first ring of air outside the rim
     /// of the lowest talan (so the stair never runs under the talan). The stair rises one voxel (the step height of a
-    /// walker) every <c>ElvenStairTreadLength</c> cells, from the ground layer under the tree base to the talan floor
+    /// walker) every <c>ElvenStairTreadLength</c> cells, from the real terrain surface at the foot column to the talan floor
     /// level. The top cell is beside the rim on the side <paramref name="topSide"/> (0 to 3, the cardinal directions).
     /// </summary>
     private void PlanStairCells(int tree, int topSide)
@@ -817,20 +824,31 @@ public sealed class ElvenCanopySettlement
         // One turn must rise more than the clearance, so that the turn above does not touch the head room below.
         int tread = Math.Min(_stairTread, perimeter / (_stairClearance + 1));
         int floorY = site.SurfaceY + talanRelY;
-        int groundY = site.SurfaceY - 1;
-        int count = Math.Min(MaxStairSteps, ((floorY - groundY) * tread) + 1);
-        IsPlanTruncated |= count == MaxStairSteps;
         int top = (2 * radius * topSide) + radius - 1;
-        for (int k = 0; k < count; k++)
+
+        // From the talan down, one voxel lower for each tread, until a cell reaches the real terrain of its column (rising
+        // ground cuts the stair, falling ground makes it longer). That cell is the foot: it is the top terrain voxel.
+        int count = 0;
+        bool reachedGround = false;
+        for (int k = 0; k < MaxStairSteps && !reachedGround; k++)
         {
             int p = (((top - k) % perimeter) + perimeter) % perimeter;
             GetSquareRingCell(p, radius, out int dx, out int dz);
-            int i = count - 1 - k;
-            _stairX[i] = site.OriginX + dx;
-            _stairY[i] = floorY - (k / tread);
-            _stairZ[i] = site.OriginZ + dz;
+            int x = site.OriginX + dx;
+            int z = site.OriginZ + dz;
+            int y = floorY - (k / tread);
+            int groundTop = (_surfaceElevation?.Invoke(x, z) ?? site.SurfaceY) - 1;
+            reachedGround = y <= groundTop;
+            _stairX[count] = x;
+            _stairY[count] = reachedGround ? groundTop : y;
+            _stairZ[count] = z;
+            count++;
         }
 
+        IsPlanTruncated |= !reachedGround;
+        Array.Reverse(_stairX, 0, count);
+        Array.Reverse(_stairY, 0, count);
+        Array.Reverse(_stairZ, 0, count);
         _stairCount = count;
     }
 

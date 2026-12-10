@@ -373,25 +373,11 @@ public partial class MainWorld
         Volatile.Write(ref _elvenProofStairTrips, _elvenProofStairTrips + 1);
     }
 
-    /// <summary>Puts the Hero on the lowest stair cell that is free to walk (not buried in the ground) and aims from below.</summary>
+    /// <summary>Puts the Hero on the stair foot (step 0, on the terrain surface) and aims from below.</summary>
     private void StartElvenStairProof()
     {
         var settlement = _elvenSettlement!;
-        int foot = 0;
-        for (int i = 0; i < settlement.StairStepCount; i++)
-        {
-            var step = settlement.GetStairStep(i);
-            bool free = _voxelWorld.GetVoxel(step.X, step.Y, step.Z).IsSolid;
-            for (int h = 1; h <= settlement.StairClearanceVoxels && free; h++)
-            {
-                free = !_voxelWorld.GetVoxel(step.X, step.Y + h, step.Z).IsSolid;
-            }
-            if (free)
-            {
-                foot = i;
-                break;
-            }
-        }
+        const int foot = 0; // the stair foot stands on the real terrain (the plan reads the surface height)
 
         _elvenProofStairFoot = foot;
         _elvenProofStairCursor = foot;
