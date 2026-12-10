@@ -16,6 +16,7 @@ public partial class MainWorld
     private const int CombatProofDeathShotFrames = 3; // drawn frames for the renderer to show the lost limbs of the dead Hero
     private const float CombatProofViewDistanceInEyeHeights = 1.8f; // camera distance for a full-body view
     private const ulong CombatProofHealingWaitMsec = 15000; // wall time of healing between two wound lists
+    private const ulong CombatProofMaxTerrainWaitMsec = 120000; // wall time limit for the full chunk queue (far prewarm chunks are not in the view)
 
     private bool _autoCaptureCombatProof;
     private int _combatProofStep = -1;
@@ -25,6 +26,7 @@ public partial class MainWorld
     private int _combatProofStrikes;
     private int _combatProofRespawnWaitSteps;
     private ulong _combatProofHealingStartMsec;
+    private ulong _combatProofStartMsec;
     private float _combatProofTorsoHealthAtBandage;
     private float _combatProofBloodAtBandage;
 
@@ -46,20 +48,26 @@ public partial class MainWorld
             if (_heroArm != null) _heroArm.Visible = false;
             if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
             AimCombatProofView();
+            _combatProofStartMsec = Time.GetTicksMsec();
             _combatProofStep = 0;
             return;
         }
 
         if (_combatProofStep == 0)
         {
-            if (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _combatProofLastLoadedChunks)
+            bool terrainWaitOver = Time.GetTicksMsec() - _combatProofStartMsec > CombatProofMaxTerrainWaitMsec;
+            if (!terrainWaitOver && (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _combatProofLastLoadedChunks))
             {
                 _combatProofLastLoadedChunks = _loadedChunkCount;
                 _combatProofStableFrames = 0;
                 return;
             }
             if (++_combatProofStableFrames < CombatProofStableFrames) return;
-            if (_combatProofStableFrames == CombatProofStableFrames) AimCombatProofView(); // the terrain is loaded now: find the open side again
+            if (_combatProofStableFrames == CombatProofStableFrames)
+            {
+                if (terrainWaitOver) GD.Print($"[MainWorld] Combat proof: the chunk queue did not settle in {CombatProofMaxTerrainWaitMsec / 1000} s ({_loadedChunkCount} loaded, {_pendingChunkLoadCount} pending). The capture continues.");
+                AimCombatProofView(); // the terrain is loaded now: find the open side again
+            }
         }
         if (_combatProofStep == 10 && _heroHealth.IsDead)
         {
