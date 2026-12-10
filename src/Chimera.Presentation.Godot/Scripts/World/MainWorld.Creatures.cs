@@ -88,7 +88,7 @@ public partial class MainWorld
 
         _commandChat?.AddLogMessage(
             $"[color=#00e5ff]🦎 Lizard Ecology:[/color] White Camo Stealth={_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}% Tint=({_whiteLizardCamo.CurrentSkinTintRgb.X:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Y:F2},{_whiteLizardCamo.CurrentSkinTintRgb.Z:F2}) | " +
-            $"Cyan Jet={_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa) | Usage: /lizard <status|tp white|tp cyan|leap>");
+            $"Cyan Jet={_cyanLizardJet.State} ({_cyanLizardJet.ChamberPressure:F2} MPa) | Usage: /lizard <status|camo|den|tp white|tp cyan|leap> | /hazard <status|next|end>");
     }
 
     private void HandleEvoCommand(string[] parts)

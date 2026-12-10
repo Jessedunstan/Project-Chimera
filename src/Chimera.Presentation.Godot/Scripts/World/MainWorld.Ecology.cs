@@ -1,0 +1,381 @@
+using System.Collections.Concurrent;
+using System.Threading;
+using Godot;
+using Chimera.Core.Ecology.Appearance;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Camera;
+using Chimera.Staging.RainWorldEcology.Behavior;
+using SVector3 = System.Numerics.Vector3;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Cavern predator ecology: the chromatic camouflage of the White Lizard (concealment from the debug overlay and
+/// the minimap) and the den trips of the lizards during the rain hazard cycle (<see cref="CavernDenTrip"/>).
+/// Chat: <c>/lizard camo</c>, <c>/lizard den</c>, <c>/hazard [status|next|end]</c>.
+/// Proof: <c>--capture-cavern-ecology-proof</c>.
+/// </summary>
+public partial class MainWorld
+{
+    private const int LizardDenTripRed = 0;
+    private const int LizardDenTripWhite = 1;
+    private const int LizardDenTripCyan = 2;
+    private const int HazardRequestNone = 0;
+    private const int HazardRequestNextPhase = 1;
+    private const int HazardRequestEnd = 2;
+    private const int LizardMinimapBlipRadiusMeters = 3; // UI bound: the ring size of a lizard blip on the minimap
+
+    private static readonly string[] LizardDenTripNames = { "Red", "White", "Cyan" };
+
+    private readonly CamouflageConcealmentSettings _camoConcealSettings = CamouflageConcealmentSettings.FromBank(new ContinuousParameterBank());
+    private readonly CavernDenSettings _lizardDenSettings = CavernDenSettings.FromBank(new ContinuousParameterBank());
+    private readonly CavernDenTrip?[] _lizardDenTrips = new CavernDenTrip?[3];
+    private readonly DenTripPhase[] _lizardDenTripLastPhase = new DenTripPhase[3];
+    private readonly ConcurrentQueue<string> _ecologyLogQueue = new();
+    private volatile bool _whiteLizardConcealed;
+    private int _pendingHazardRequest;
+    private RainHazardPhase _ecologyLastHazardPhase = RainHazardPhase.Clear;
+
+    /// <summary>Gives each lizard its den: the nearest open den of the shelter evacuation (real den data), and its home (the spawn).</summary>
+    private void InitializeCavernEcologyDens()
+    {
+        if (_evacuationController == null) return;
+        CreateLizardDenTrip(LizardDenTripRed, _redLizardBody.Position);
+        CreateLizardDenTrip(LizardDenTripWhite, _whiteLizardBody.Position);
+        CreateLizardDenTrip(LizardDenTripCyan, _cyanLizardBody.Position);
+    }
+
+    private void CreateLizardDenTrip(int trip, SVector3 home)
+    {
+        if (!_evacuationController.TryGetNearestOpenDen(home, out var den)) return;
+        _lizardDenTrips[trip] = new CavernDenTrip(home, den.Position);
+        GD.Print($"[MainWorld] Cavern ecology: {LizardDenTripNames[trip]} Lizard home {home}, den {den.DenId} at {den.Position}.");
+    }
+
+    /// <summary>
+    /// Worker thread, each tick: steps the den trip of one lizard and moves its body over the real voxels.
+    /// Returns true when the den trip controls the lizard (its normal behaviour must not run in this tick).
+    /// </summary>
+    private bool StepLizardDenTrip(int trip, ref KinematicBodyState body, int agentIndex, ulong microTick, float bodyDryMassKg)
+    {
+        var denTrip = _lizardDenTrips[trip];
+        if (denTrip == null || _hazardCycle == null || _creatureAgents.Length <= agentIndex || !_creatureAgents[agentIndex].IsAlive) return false;
+
+        LogHazardPhaseChange();
+        bool owns = denTrip.Step(microTick, _hazardCycle, body.Position, in _lizardDenSettings, _voxelWorld, _pathfinder);
+        if (denTrip.Phase != _lizardDenTripLastPhase[trip])
+        {
+            string line = $"{LizardDenTripNames[trip]} Lizard den trip {_lizardDenTripLastPhase[trip]} -> {denTrip.Phase} at ({body.Position.X:F1}, {body.Position.Y:F1}, {body.Position.Z:F1}), hazard {_hazardCycle.CurrentPhase}, urgency {denTrip.LastHazardUrgency:F2}";
+            _lizardDenTripLastPhase[trip] = denTrip.Phase;
+            _ecologyLogQueue.Enqueue(line);
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 Den:[/color] {line}");
+        }
+        if (!owns) return false;
+
+        var input = denTrip.ToKinematicInput();
+        AabbVoxelCollider.Step(_voxelWorld, ref body, in input, _stratigraphy, bodyDryMassKg: bodyDryMassKg);
+        _creatureAgents[agentIndex].Position = body.Position;
+        if (input.MoveSpeed > 0.05f)
+        {
+            _creatureAgents[agentIndex].HeadingRadians = MathF.Atan2(input.MoveDirection.X, input.MoveDirection.Y);
+        }
+        if (trip == LizardDenTripRed)
+        {
+            _redApexLizard.Position = body.Position;
+            _redApexLizard.HeadingRad = _creatureAgents[agentIndex].HeadingRadians;
+        }
+        return true;
+    }
+
+    private void LogHazardPhaseChange()
+    {
+        var phase = _hazardCycle.CurrentPhase;
+        if (phase == _ecologyLastHazardPhase) return;
+        _ecologyLogQueue.Enqueue($"Hazard phase {_ecologyLastHazardPhase} -> {phase} (dangerous for creatures: {CavernDenTrip.IsHazardDangerous(_hazardCycle)}, tremor {_hazardCycle.TremorIntensity:F2}, flood {_hazardCycle.FloodLevelMeters:F1} m)");
+        _ecologyLastHazardPhase = phase;
+    }
+
+    /// <summary>Worker thread: the White Lizard is concealed when its stealth is above the slider threshold and it does not move.</summary>
+    private void UpdateWhiteLizardConcealment()
+    {
+        _whiteLizardConcealed = CamouflageConcealment.IsConcealed(_whiteLizardCamo.CamouflageStealthFactor, _whiteLizardBody.Velocity, in _camoConcealSettings);
+    }
+
+    /// <summary>Worker thread, at the 1 Hz hazard step: applies a hazard request of the Command Chat to the real hazard cycle.</summary>
+    private void ApplyPendingHazardRequest(ulong simTick)
+    {
+        int request = Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNone);
+        if (request == HazardRequestNone || _hazardCycle == null) return;
+
+        if (request == HazardRequestNextPhase && _hazardCycle.CurrentPhase != RainHazardPhase.LethalDownpour)
+        {
+            var start = _hazardCycle.CurrentPhase;
+            int limit = (_hazardCycle.CycleDurationSeconds * 2) + 1; // more than one full cycle: the loop always ends
+            for (int s = 0; s < limit && _hazardCycle.CurrentPhase == start; s++)
+            {
+                _hazardCycle.StepSimulationTick(simTick);
+            }
+        }
+        else if (request == HazardRequestEnd)
+        {
+            _hazardCycle.ResetCycle(_hazardCycle.CycleDurationSeconds);
+            _evacuationController?.Reset(); // the hazard ended: the dens open and the creatures leave
+        }
+        _commandChat?.AddLogMessage($"[color=#4fc3f7]🌧 Hazard:[/color] phase {_hazardCycle.CurrentPhase}, cycle timer {_hazardCycle.CurrentCycleTimerSeconds} s of {_hazardCycle.CycleDurationSeconds} s.");
+    }
+
+    /// <summary>Main thread: adds a minimap blip for each lizard that the Hero can see (a concealed White Lizard has no blip).</summary>
+    private int AppendVisibleLizardBlips(UnitVisionCircle[] circles, int count)
+    {
+        if (_creatureAgents == null) return count;
+        count = AppendLizardBlip(circles, count, 0, concealed: false);
+        count = AppendLizardBlip(circles, count, 8, concealed: _whiteLizardConcealed);
+        count = AppendLizardBlip(circles, count, 9, concealed: false);
+        return count;
+    }
+
+    private int AppendLizardBlip(UnitVisionCircle[] circles, int count, int agentIndex, bool concealed)
+    {
+        if (concealed || count >= circles.Length || _creatureAgents.Length <= agentIndex || !_creatureAgents[agentIndex].IsAlive) return count;
+        var p = _creatureAgents[agentIndex].Position;
+        circles[count] = new UnitVisionCircle((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z), LizardMinimapBlipRadiusMeters, unitKind: 3);
+        return count + 1;
+    }
+
+    /// <summary>The White Lizard text of the debug overlay: hidden when concealed, else the distance to the Hero.</summary>
+    private string DescribeWhiteLizardForOverlay()
+    {
+        string den = _lizardDenTrips[LizardDenTripWhite]?.Phase.ToString() ?? "no den";
+        if (_whiteLizardConcealed) return $"White Camo [{_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}% HIDDEN, Den {den}]";
+        float distance = _cameraController != null ? _cameraController.HeroPosition.DistanceTo(new Vector3(_whiteLizardBody.Position.X, _whiteLizardBody.Position.Y, _whiteLizardBody.Position.Z)) : 0.0f;
+        return $"White Camo [{_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}% SEEN {distance:F0} m, Den {den}]";
+    }
+
+    /// <summary>Main thread, each frame: prints the ecology log lines of the worker and runs the proof capture.</summary>
+    private void ProcessCavernEcologyFrame()
+    {
+        while (_ecologyLogQueue.TryDequeue(out var line))
+        {
+            GD.Print($"[MainWorld] Cavern ecology: {line}");
+        }
+        if (_autoCaptureCavernEcologyProof) ProcessCavernEcologyProofCapture();
+    }
+
+    /// <summary>Chat: <c>/lizard camo</c>, <c>/lizard den</c> and <c>/hazard [status|next|end]</c>. Returns true when it handled the command.</summary>
+    private bool TryHandleEcologyCommand(string verb, string[] parts)
+    {
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if ((verb == "/lizard" || verb == "lizard") && sub == "camo")
+        {
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 /lizard camo:[/color] {DescribeWhiteLizardCamo()} | Conceal at stealth >= {_camoConcealSettings.ConcealThreshold:F2} and speed <= {_camoConcealSettings.StillSpeedMs:F2} m/s.");
+            return true;
+        }
+        if ((verb == "/lizard" || verb == "lizard") && sub == "den")
+        {
+            _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 /lizard den:[/color] Hazard {_hazardCycle?.CurrentPhase} (dangerous: {(_hazardCycle != null && CavernDenTrip.IsHazardDangerous(_hazardCycle))}) | {DescribeLizardDenTrip(LizardDenTripRed, _redLizardBody.Position)} | {DescribeLizardDenTrip(LizardDenTripWhite, _whiteLizardBody.Position)} | {DescribeLizardDenTrip(LizardDenTripCyan, _cyanLizardBody.Position)}");
+            return true;
+        }
+        if (verb == "/hazard" || verb == "hazard")
+        {
+            if (sub == "next") Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNextPhase);
+            else if (sub == "end") Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestEnd);
+            _commandChat?.AddLogMessage($"[color=#4fc3f7]🌧 /hazard {sub}:[/color] phase {_hazardCycle?.CurrentPhase}, cycle timer {_hazardCycle?.CurrentCycleTimerSeconds} s of {_hazardCycle?.CycleDurationSeconds} s. Usage: /hazard <status|next|end>");
+            return true;
+        }
+        return false;
+    }
+
+    private string DescribeWhiteLizardCamo()
+    {
+        var p = _whiteLizardBody.Position;
+        var tint = _whiteLizardCamo.CurrentSkinTintRgb;
+        var below = _voxelWorld?.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y) - 1, (int)MathF.Floor(p.Z)) ?? Chimera.Core.Voxels.Voxel.Air;
+        string material = below.IsAir ? "Air" : below.Material.ToString();
+        return $"White Lizard at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on {material}, tint ({tint.X:F2}, {tint.Y:F2}, {tint.Z:F2}), stealth {_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}%, {(_whiteLizardConcealed ? "HIDDEN" : "SEEN")}";
+    }
+
+    private string DescribeLizardDenTrip(int trip, SVector3 position)
+    {
+        var denTrip = _lizardDenTrips[trip];
+        if (denTrip == null) return $"{LizardDenTripNames[trip]}: no den";
+        float toDen = SVector3.Distance(position, denTrip.DenPosition);
+        return $"{LizardDenTripNames[trip]}: {denTrip.Phase} ({denTrip.Behavior}), {toDen:F1} m to den";
+    }
+
+    // --- Proof capture: --capture-cavern-ecology-proof ---
+
+    private const int EcologyProofStableFrames = 240;  // drawn frames for the near chunk rings to load before the first shot
+    private const int EcologyProofSettleFrames = 30;   // drawn frames between two proof steps
+    private const int EcologyProofMaxWaitSteps = 120;  // steps (of EcologyProofSettleFrames each) before a wait fails
+    private const float EcologyProofTintMatch = 0.08f;  // colour distance (RGB) at which the tint follows the material
+
+    private bool _autoCaptureCavernEcologyProof;
+    private int _ecologyProofStep = -1;
+    private int _ecologyProofStableFrames;
+    private int _ecologyProofLastCountedFrame = -1;
+    private int _ecologyProofNextDrawnFrame;
+    private int _ecologyProofWaitSteps;
+
+    private void ProcessCavernEcologyProofCapture()
+    {
+        const int done = 9;
+        if (_cameraController == null || _ecologyProofStep >= done) return;
+
+        if (_ecologyProofStep < 0)
+        {
+            if (_hudCanvas != null) _hudCanvas.Visible = false;
+            _commandChat.Visible = false;
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+            if (_heroArm != null) _heroArm.Visible = false;
+            if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
+            _ecologyProofStep = 0;
+            return;
+        }
+        if (_ecologyProofStep == 0)
+        {
+            // The lizards and the den are near the spawn, and the near chunk rings load first. Under load the far chunk
+            // queue can stay full for minutes, so the proof counts drawn frames and does not wait for an empty queue.
+            int drawn = Engine.GetFramesDrawn();
+            if (drawn == _ecologyProofLastCountedFrame) return;
+            _ecologyProofLastCountedFrame = drawn;
+            if (++_ecologyProofStableFrames < EcologyProofStableFrames) return;
+            if (_ecologyProofStableFrames == EcologyProofStableFrames) GD.Print($"[MainWorld] Cavern ecology proof: {EcologyProofStableFrames} frames drawn, {_loadedChunkCount} chunks loaded, {_pendingChunkLoadCount} in the queue. {DescribeWhiteLizardCamo()}");
+        }
+
+        AimEcologyProofViewAtWhiteLizard();
+        if (Engine.GetFramesDrawn() < _ecologyProofNextDrawnFrame) return;
+        _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofSettleFrames;
+
+        var white = _lizardDenTrips[LizardDenTripWhite];
+        switch (_ecologyProofStep)
+        {
+            case 0: // at home, still since the start: the tint follows the home floor and the lizard is concealed
+                if (!WaitForEcologyProof(_whiteLizardConcealed, "the White Lizard is concealed at home")) break;
+                SaveEcologyProofShot("1_white_lizard_home_concealed.png");
+                Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNextPhase);
+                _ecologyProofStep = 1;
+                break;
+            case 1: // the hazard becomes dangerous: the lizards go to the den
+                if (!WaitForEcologyProof(_hazardCycle.CurrentPhase != RainHazardPhase.Clear, "the hazard phase changes")) break;
+                LogEcologyProofState("hazard dangerous");
+                _ecologyProofStep = 2;
+                break;
+            case 2:
+                if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("going to the den");
+                if (!WaitForEcologyProof(white == null || white.Phase == DenTripPhase.AtDen, "the White Lizard is at the den")) break;
+                LogEcologyProofState("at the den");
+                _ecologyProofStep = 3;
+                break;
+            case 3: // the tint follows the den floor (the lizard does not move now)
+                if (!WaitForEcologyProof(WhiteLizardTintMatchesFloor(), "the White Lizard tint follows the den floor")) break;
+                SaveEcologyProofShot("2_white_lizard_at_den_tint_follows_floor.png");
+                _ecologyProofStep = 4;
+                break;
+            case 4:
+                if (!WaitForEcologyProof(_whiteLizardConcealed, "the White Lizard is concealed at the den")) break;
+                SaveEcologyProofShot("3_white_lizard_at_den_concealed.png");
+                Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestEnd);
+                _ecologyProofStep = 5;
+                break;
+            case 5: // the hazard ends: the lizards come back
+                if (!WaitForEcologyProof(_hazardCycle.CurrentPhase == RainHazardPhase.Clear, "the hazard ends")) break;
+                LogEcologyProofState("hazard ended");
+                _ecologyProofStep = 6;
+                break;
+            case 6:
+                if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("coming back");
+                if (!WaitForEcologyProof(white == null || white.Phase == DenTripPhase.Roaming, "the White Lizard is at home")) break;
+                LogEcologyProofState("back home");
+                _ecologyProofStep = 7;
+                break;
+            case 7:
+                if (!WaitForEcologyProof(WhiteLizardTintMatchesFloor(), "the White Lizard tint follows the home floor")) break;
+                SaveEcologyProofShot("4_white_lizard_back_home.png");
+                _ecologyProofStep = 8;
+                break;
+            case 8:
+                _ecologyProofStep = done;
+                SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture complete. Quitting.");
+                break;
+        }
+    }
+
+    /// <summary>Returns the condition. Counts the failed checks and stops the proof when the wait is too long.</summary>
+    private bool WaitForEcologyProof(bool condition, string what)
+    {
+        if (condition)
+        {
+            _ecologyProofWaitSteps = 0;
+            return true;
+        }
+        if (++_ecologyProofWaitSteps > EcologyProofMaxWaitSteps)
+        {
+            GD.PrintErr($"[MainWorld] Cavern ecology proof failed: {what} did not happen. {DescribeWhiteLizardCamo()}");
+            _ecologyProofStep = 9;
+            SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
+        }
+        return false;
+    }
+
+    private bool WhiteLizardTintMatchesFloor()
+    {
+        var p = _whiteLizardBody.Position;
+        var below = _voxelWorld.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y) - 1, (int)MathF.Floor(p.Z));
+        if (below.IsAir) return false;
+        var floorColour = VoxelChromaticCamouflageEngine.GetMaterialColorRgb(below.Material);
+        return SVector3.Distance(_whiteLizardCamo.CurrentSkinTintRgb, floorColour) <= EcologyProofTintMatch;
+    }
+
+    private void LogEcologyProofState(string label)
+    {
+        GD.Print($"[MainWorld] Cavern ecology proof ({label}): hazard {_hazardCycle.CurrentPhase} | {DescribeLizardDenTrip(LizardDenTripRed, _redLizardBody.Position)} | {DescribeLizardDenTrip(LizardDenTripWhite, _whiteLizardBody.Position)} | {DescribeLizardDenTrip(LizardDenTripCyan, _cyanLizardBody.Position)} | Red alive {_creatureAgents[0].IsAlive}");
+    }
+
+    /// <summary>Puts the camera near the White Lizard, on the side with the most free air (from the real voxels).</summary>
+    private void AimEcologyProofViewAtWhiteLizard()
+    {
+        var p = _whiteLizardBody.Position;
+        var target = new Vector3(p.X, p.Y + 0.3f, p.Z);
+        const int compassDirections = 8;
+        const float maxDistance = 3.0f; // metres: the lizard must fill a part of the picture
+        Vector3 bestDir = Vector3.Back;
+        float bestFree = -1.0f;
+        for (int d = 0; d < compassDirections; d++)
+        {
+            float angle = d * Mathf.Tau / compassDirections;
+            var dir = new Vector3(Mathf.Sin(angle), 0.6f, Mathf.Cos(angle)).Normalized();
+            float free = 0.0f;
+            while (free < maxDistance)
+            {
+                Vector3 q = target + (dir * (free + 0.5f));
+                if (!_voxelWorld.GetVoxel(Mathf.FloorToInt(q.X), Mathf.FloorToInt(q.Y), Mathf.FloorToInt(q.Z)).IsAir) break;
+                free += 0.5f;
+            }
+            if (free > bestFree)
+            {
+                bestFree = free;
+                bestDir = dir;
+            }
+        }
+        _cameraController.SetExplicitCameraView(target + (bestDir * Mathf.Max(bestFree, 1.0f)), target);
+    }
+
+    private void SaveEcologyProofShot(string fileName)
+    {
+        GD.Print($"[MainWorld] Cavern ecology proof shot {fileName}: {DescribeWhiteLizardCamo()}");
+        var img = GetViewport()?.GetTexture()?.GetImage();
+        if (img == null || img.IsEmpty())
+        {
+            GD.PrintErr($"[MainWorld] Cavern ecology proof: no viewport image for {fileName}.");
+            return;
+        }
+        string targetDir = ResolveProofOutputDirectory("53_cavern_ecology");
+        System.IO.Directory.CreateDirectory(targetDir);
+        string targetFile = System.IO.Path.Combine(targetDir, fileName);
+        Error result = img.SavePng(targetFile);
+        GD.Print($"[MainWorld] Cavern ecology proof screenshot {targetFile}: {result}");
+    }
+}

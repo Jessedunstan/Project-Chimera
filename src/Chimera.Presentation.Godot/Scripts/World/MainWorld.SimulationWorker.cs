@@ -486,6 +486,7 @@ public partial class MainWorld
                 {
                     simTick++;
                     _hazardCycle.StepSimulationTick(simTick);
+                    ApplyPendingHazardRequest(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
                     _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: _floraOffsetX, offsetY: _floraOffsetY, offsetZ: _floraOffsetZ, growthMultiplier: 1.0f, dtSeconds: 1.0f);
 

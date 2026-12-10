@@ -167,6 +167,7 @@ public partial class MainWorld
         InitializeMechanicalPowerAndRailCircuit(playerBaseX, playerBaseZ);
 
         InitializeSunkenSeaAndApexEcology(playerBaseX, playerBaseZ);
+        InitializeCavernEcologyDens();
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

@@ -48,6 +48,7 @@ public partial class MainWorld
         UpdateDebugOverlay(activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass);
         UpdateLandmarkCompass();
         UpdateMiniMapVision();
+        ProcessCavernEcologyFrame();
         ProcessEarlyProofCaptures();
         ProcessLateProofCaptures();
         ProcessAutoQuitCountdown();

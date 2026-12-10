@@ -431,6 +431,14 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
                 break;
             }
+            if (arg == "--capture-cavern-ecology-proof")
+            {
+                _autoCaptureCavernEcologyProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                break;
+            }
             if (arg == "--capture-combat-proof")
             {
                 _autoCaptureCombatProof = true;
