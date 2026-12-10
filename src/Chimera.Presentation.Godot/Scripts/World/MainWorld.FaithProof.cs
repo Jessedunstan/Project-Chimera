@@ -156,14 +156,15 @@ public partial class MainWorld
             }
         }
         var eye = _heroKinematicBody.Position + new System.Numerics.Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f);
-        var toAltar = _faithAltarCenter - eye;
+        var altarTop = new System.Numerics.Vector3(_faithAltarX + 0.5f, _faithAltarMaxY + 0.5f, _faithAltarZ + 0.5f); // aim at the top block, as a player does
+        var toAltar = altarTop - eye;
         float before = (float)ColonyFaithReservoir.Power;
         if (VoxelRaycast.Cast(_voxelWorld, eye, System.Numerics.Vector3.Normalize(toAltar), toAltar.Length() + 1.0f, out var hit) && TryHandleFaithAltarInput(hit))
         {
             GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetHeldOfferingArchetype()}. Power before {before:F2}.");
             return;
         }
-        GD.PrintErr("[MainWorld] Faith proof: the ray from the Hero eye did not hit the altar. /sacrifice instead.");
+        GD.PrintErr($"[MainWorld] Faith proof: the ray from the Hero eye did not hit the altar (hit {hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}). /sacrifice instead.");
         HandleChatCommand("/sacrifice");
     }
 
