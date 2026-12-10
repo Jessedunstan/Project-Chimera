@@ -68,6 +68,30 @@ public class ThreadAffinityContractTests
     }
 
     [Fact]
+    public void ColonistLogistics_IsSteppedOnTheSimulationWorkerOnly_AndTheMainThreadReadsTheSnapshot()
+    {
+        // The worker steps the engine and projects it into the snapshot in the same tick.
+        string worker = ReadGodotScript("World", "MainWorld.SimulationWorker.cs").Replace("\r\n", "\n");
+        int step = worker.IndexOf("_colonistLogistics?.StepMicroTick(microTick);", StringComparison.Ordinal);
+        int project = worker.IndexOf("_colonistLogistics?.ProjectRenderStates(", StringComparison.Ordinal);
+        Assert.True(step >= 0 && project > step, "The simulation worker must step the logistics engine before it projects it.");
+
+        // No other MainWorld file steps the engine or reads its colonist records (the main thread used to do both).
+        string world = ReadMainWorld();
+        Assert.Equal(1, CountOccurrences(world, "_colonistLogistics?.StepMicroTick(") + CountOccurrences(world, "_colonistLogistics.StepMicroTick("));
+        Assert.Equal(0, CountOccurrences(world, "_colonistLogistics.GetColonist(") + CountOccurrences(world, "_colonistLogistics?.GetColonist("));
+        Assert.DoesNotContain("_colonistLogistics", MethodBody(world, "public override void _PhysicsProcess("));
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        int count = 0;
+        for (int at = text.IndexOf(value, StringComparison.Ordinal); at >= 0; at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+
+    [Fact]
     public void HeroPosition_ReadsTheAvatarNode_OnTheMainThreadOnly()
     {
         string camera = ReadGodotScript("Camera", "CameraController.cs");

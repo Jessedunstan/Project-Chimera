@@ -256,11 +256,6 @@ public partial class MainWorld
                 _currentCavernBiomeBlend = _cavernBiomeTensor.SampleBiomeBlend(heroX, heroY, heroZ);
             }
 
-            if (_colonistLogistics != null)
-            {
-                _colonistLogistics.StepMicroTick(_currentSimMicroTick);
-            }
-
             if (_simBotHarness != null && _voxelWorld != null)
             {
                 _simBotHarness.StepMicroTick(_currentSimMicroTick, _voxelWorld);
