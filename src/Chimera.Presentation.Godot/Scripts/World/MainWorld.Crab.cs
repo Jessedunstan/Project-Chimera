@@ -40,6 +40,7 @@ public partial class MainWorld
     private GiantCrabPose _crabLatestPose;               // main thread copy of the last published pose
     private ulong _crabPhysicsSyncFrame;
     private bool _heroOnCrabDeck;
+    private bool _heroCarriedByCrab;                     // set on deck contact; cleared when the Hero lands on other ground
 
     /// <summary>Main thread, at world start: spawns a crab only when the slider <c>CrabSpawnAtStart</c> is on.</summary>
     private void SetupCrab()
@@ -139,11 +140,26 @@ public partial class MainWorld
         if (!MobilePlatformRider.IsNearPlatform(deck, _heroKinematicBody.Position, AabbVoxelCollider.StepHeight))
         {
             _heroOnCrabDeck = false;
+            if (_heroCarriedByCrab)
+            {
+                if (_heroKinematicBody.IsGrounded)
+                {
+                    _heroCarriedByCrab = false; // landed on the world
+                }
+                else
+                {
+                    // A Hero who jumped or stepped off keeps the deck velocity in the air (the world step sets only the walk).
+                    SVector3 carry = deck.PointVelocity(_heroKinematicBody.Position) * AabbVoxelCollider.Dt;
+                    carry.Y = 0f;
+                    SVector3 moved = _heroKinematicBody.Position + carry;
+                    if (!AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(moved, _heroKinematicBody.HalfExtents))) _heroKinematicBody.Position = moved;
+                }
+            }
             return false;
         }
 
         _heroOnCrabDeck = true;
-        MobilePlatformRider.Step(deck, ref _heroKinematicBody, in intent, intent.Gravity);
+        MobilePlatformRider.Step(deck, ref _heroKinematicBody, in intent, intent.Gravity, ref _heroCarriedByCrab);
         return true;
     }
 
