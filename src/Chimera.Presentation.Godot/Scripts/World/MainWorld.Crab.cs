@@ -41,8 +41,7 @@ public partial class MainWorld
     private MobileVoxelPlatformPresenter? _crabPresenter;
     private GiantCrabPose _crabLatestPose;               // main thread copy of the last published pose
     private ulong _crabPhysicsSyncFrame;
-    private bool _heroOnCrabDeck;
-    private bool _heroCarriedByCrab;                     // set on deck contact; cleared when the Hero lands on other ground
+    private MobilePlatformRide _heroCrabRide;            // Hero on the deck, carried, and the carry after a jump off
 
     /// <summary>Main thread, at world start: spawns a crab only when the slider <c>CrabSpawnAtStart</c> is on.</summary>
     private void SetupCrab()
@@ -100,7 +99,7 @@ public partial class MainWorld
         AddChild(_crabPresenter);
         _crabPresenter.Initialize(_crabDeckReplica, _voxelPresentation.TerrainMaterial, crabSettings.LegCount, legLength);
         _crabLatestPose = default;
-        _heroOnCrabDeck = false;
+        _heroCrabRide = default;
 
         _crabSpawnHip = new SVector3(x + 0.5f, surface + legLength, z + 0.5f);
         _crabSpawnHeading = angle + MathF.PI; // it first faces the Hero
@@ -172,30 +171,7 @@ public partial class MainWorld
         _crabPhysicsSyncFrame = Engine.GetPhysicsFrames();
         if (_crabLatestPose.Tick == 0) return false;
 
-        if (!MobilePlatformRider.IsNearPlatform(deck, _heroKinematicBody.Position, AabbVoxelCollider.StepHeight))
-        {
-            _heroOnCrabDeck = false;
-            if (_heroCarriedByCrab)
-            {
-                if (_heroKinematicBody.IsGrounded)
-                {
-                    _heroCarriedByCrab = false; // landed on the world
-                }
-                else
-                {
-                    // A Hero who jumped or stepped off keeps the deck velocity in the air (the world step sets only the walk).
-                    SVector3 carry = deck.PointVelocity(_heroKinematicBody.Position) * AabbVoxelCollider.Dt;
-                    carry.Y = 0f;
-                    SVector3 moved = _heroKinematicBody.Position + carry;
-                    if (!AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(moved, _heroKinematicBody.HalfExtents))) _heroKinematicBody.Position = moved;
-                }
-            }
-            return false;
-        }
-
-        _heroOnCrabDeck = true;
-        MobilePlatformRider.Step(deck, ref _heroKinematicBody, in intent, intent.Gravity, ref _heroCarriedByCrab);
-        return true;
+        return MobilePlatformRider.TryStepOnPlatform(deck, _voxelWorld, ref _heroKinematicBody, in intent, ref _heroCrabRide);
     }
 
     /// <summary>Main thread, each frame.</summary>
@@ -238,8 +214,7 @@ public partial class MainWorld
                 _crabPresenter = null;
                 _crabDeckReplica = null;
                 _crabLatestPose = default;
-                _heroOnCrabDeck = false;
-                _heroCarriedByCrab = false;
+                _heroCrabRide = default;
                 _crabRemoveRequested = true;
                 _commandChat?.AddLogMessage("[color=#ffab40]🦀 The giant crab is gone. Type /crab to spawn a new one.[/color]");
                 break;
@@ -300,6 +275,6 @@ public partial class MainWorld
         GiantCrabPose p = _crabLatestPose;
         int planted = 0;
         for (int i = 0; i < p.LegCount; i++) if (p.IsPlanted(i)) planted++;
-        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroOnCrabDeck}";
+        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroCrabRide.OnDeck}";
     }
 }
