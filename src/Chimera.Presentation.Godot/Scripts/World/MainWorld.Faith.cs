@@ -159,7 +159,13 @@ public partial class MainWorld
         if (!CheckHeroAtAltar("Sacrifice")) return;
         _cameraController?.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.25f);
-        _pendingFaithSacrifices.Enqueue(new FaithSacrificeRequest(GetActiveHeldSimItemArchetype()));
+        var held = GetActiveHeldSimItemArchetype();
+        if (held == SimItemArchetypeId.None)
+        {
+            _commandChat?.AddLogMessage("[color=#ffcc80]🔥 Sacrifice:[/color] The held slot has no item kind. Hold an item that is in your backpack.");
+            return;
+        }
+        _pendingFaithSacrifices.Enqueue(new FaithSacrificeRequest(held));
     }
 
     /// <summary>Simulation worker: takes one item of the requested kind from the backpack. False when there is none.</summary>
