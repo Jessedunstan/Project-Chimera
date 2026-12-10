@@ -113,6 +113,8 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Economy.cs` | NPC market economy: start-up build and 2,000-year history run, worker step at 1 Hz, depot market board and Hero sales and purchases, `/market` commands, caravan merchants, air bladder breath bonus |
 | `MainWorld.EconomyProof.cs` | Proof capture `--capture-economy-proof`: depot market board, a grain sale lowers the price, a caravan merchant sets out, the sea merchant sells a Diver Air Bladder, a dive with the longer breath, the 2,000-year summary |
 | `MainWorld.CrabProof.cs` | Proof capture `--capture-crab-proof`: the crab walks on real terrain, the Hero rides the deck, a block is built on the deck |
+| `MainWorld.TreeFelling.cs` | Tree felling: worker chop queue and fall step (`TreeFellingEngine`), crab push, Hero hit, falling-body presenter, splash on landing |
+| `MainWorld.TreeFellProof.cs` | Proof capture `--capture-tree-fall-proof`: chop a real tree until it falls, crab push, a fall into water |
 | `MainWorld.FoveaProof.cs` | Proof capture `--capture-fovea-proof`: triangle counts and pictures with foveated mesh detail on and off |
 | `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |

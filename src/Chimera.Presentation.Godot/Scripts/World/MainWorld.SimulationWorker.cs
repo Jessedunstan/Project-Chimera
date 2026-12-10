@@ -420,6 +420,7 @@ public partial class MainWorld
                     }
 
                 }
+                StepTreeFelling(); // Hero chops and a falling tree (MainWorld.TreeFelling.cs)
 
                 wt = MarkWorkerSection(WorkerSection.Edits, wt);
                 int checkHeroX = (int)MathF.Floor(_heroKinematicBody.Position.X);

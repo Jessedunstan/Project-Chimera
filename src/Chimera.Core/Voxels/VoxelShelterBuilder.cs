@@ -19,6 +19,13 @@ public static class VoxelShelterBuilder
     /// <summary>The Z row (from the origin) of the inside doorway between the main room and the brewery wing: the row inside the south wall.</summary>
     public const int InsideDoorwayRow = ShelterLength - 2;
 
+    /// <summary>
+    /// The feet position of a body that stands on the main room floor centre: the centre of cell (originX + 2, originZ + 2),
+    /// on the top face of the floor, with the 3 free cells of the room above it. Respawn and the shelter teleports use it.
+    /// </summary>
+    public static System.Numerics.Vector3 FloorCentreFeet(int originX, int originY, int originZ) =>
+        new(originX + (ShelterWidth / 2) + 0.5f, originY + 1.0f, originZ + (ShelterLength / 2) + 0.5f);
+
     /// <summary>The default shelter site: this many cells to +X and to +Z of the start column.</summary>
     public const int ShelterOffsetFromStart = 6;
 

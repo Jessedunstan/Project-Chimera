@@ -148,6 +148,11 @@ public partial class MainWorld
         {
             ProcessMainWorldEconomyProofCapture();
         }
+
+        if (_autoCaptureTreeFallProof)
+        {
+            ProcessTreeFallProofCapture();
+        }
     }
 
     /// <summary>Runs the second group of automated proof captures (Thermocouple to Magic Sliders).</summary>

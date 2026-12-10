@@ -18,13 +18,14 @@ namespace Chimera.Presentation.Godot.World;
 /// <see cref="NomadRouteFollower"/>. Simulation worker: spawn, deck edits, step, publish a <see cref="GiantCrabPose"/>.
 /// Main thread: a replica of the deck grid gets the published pose; the Hero rides on the replica
 /// (<see cref="MobilePlatformRider"/>) and the presenter draws it. Commands: <c>/crab</c>, <c>/crab go</c>,
-/// <c>/crab status</c>, <c>/crab build</c>.
+/// <c>/crab status</c>, <c>/crab build</c>, <c>/crab remove</c>.
 /// </summary>
 public partial class MainWorld
 {
     private readonly ContinuousParameterBank _crabParameterBank = new();
     private readonly PublishedValue<GiantCrabPose> _publishedCrabPose = new();
     private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingCrabDeckBlocks = new();
+    private readonly ConcurrentQueue<SVector3> _pendingCrabGoals = new(); // /crab goto: the worker sets the walk goal
 
     // Spawn request, main thread -> simulation worker. The volatile flag is written last.
     private SVector3 _crabSpawnHip;
@@ -32,6 +33,7 @@ public partial class MainWorld
     private ulong _crabSpawnSeed;
     private int _crabSpawnWidth, _crabSpawnLength;
     private volatile bool _crabSpawnRequested;
+    private volatile bool _crabRemoveRequested;
     private int _crabSpawnCount;
 
     private NomadRouteFollower? _crabNomad;              // simulation worker only
@@ -112,6 +114,13 @@ public partial class MainWorld
     /// <summary>Simulation worker, each tick.</summary>
     private void StepCrab(ulong microTick)
     {
+        if (_crabRemoveRequested)
+        {
+            _crabNomad = null;
+            _pendingCrabDeckBlocks.Clear();
+            _crabRemoveRequested = false;
+            GD.Print("[MainWorld] Crab removed.");
+        }
         if (_crabSpawnRequested)
         {
             var platformSettings = MobilePlatformSettings.FromBank(_crabParameterBank);
@@ -129,7 +138,9 @@ public partial class MainWorld
         {
             nomad.Crab.Deck.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
         }
+        while (_pendingCrabGoals.TryDequeue(out SVector3 goal)) nomad.Crab.SetGoal(goal);
         nomad.Step(_voxelWorld);
+        PushTreeWithCrab(nomad.Crab);
         _publishedCrabPose.Publish(GiantCrabPose.Capture(nomad, microTick + 1)); // tick 0 means "no pose yet"
     }
 
@@ -204,7 +215,7 @@ public partial class MainWorld
         return deck.LocalToWorld(new SVector3(0.5f * deck.SizeX, 2.05f, 0.5f * deck.SizeZ));
     }
 
-    /// <summary>Command Chat: <c>/crab</c> (spawn), <c>/crab go</c>, <c>/crab status</c>, <c>/crab build</c>.</summary>
+    /// <summary>Command Chat: <c>/crab</c> (spawn), <c>/crab go</c>, <c>/crab goto &lt;x&gt; &lt;z&gt;</c>, <c>/crab status</c>, <c>/crab build</c>, <c>/crab remove</c>.</summary>
     private bool TryHandleCrabCommand(string verb, string[] parts)
     {
         if (verb != "/crab") return false;
@@ -219,7 +230,18 @@ public partial class MainWorld
         {
             case "spawn":
                 SpawnCrabNearHero();
-                _commandChat?.AddLogMessage("[color=#ffab40]🦀 A giant crab comes out near you. /crab go puts you on its deck; /crab status tells its state.[/color]");
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 A giant crab comes out near you. /crab go puts you on its deck; /crab status tells its state; /crab remove removes it.[/color]");
+                break;
+            case "remove":
+                // Main thread: the replica and the presenter. The worker drops its walker at its next step.
+                _crabPresenter?.QueueFree();
+                _crabPresenter = null;
+                _crabDeckReplica = null;
+                _crabLatestPose = default;
+                _heroOnCrabDeck = false;
+                _heroCarriedByCrab = false;
+                _crabRemoveRequested = true;
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 The giant crab is gone. Type /crab to spawn a new one.[/color]");
                 break;
             case "go":
                 if (_crabLatestPose.Tick == 0)
@@ -231,6 +253,18 @@ public partial class MainWorld
                 TeleportHero(new Vector3(p.X, p.Y + 0.2f, p.Z));
                 _commandChat?.AddLogMessage("[color=#ffab40]🦀 You stand on the deck of the giant crab. It carries you.[/color]");
                 break;
+            case "goto":
+            {
+                if (parts.Length < 4 || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gx)
+                    || !float.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gz))
+                {
+                    _commandChat?.AddLogMessage("[color=#ef5350]Usage: /crab goto <x> <z>[/color]");
+                    break;
+                }
+                _pendingCrabGoals.Enqueue(new SVector3(gx, 0f, gz)); // the walker steers in x and z only
+                _commandChat?.AddLogMessage($"[color=#ffab40]🦀 The crab walks toward ({gx:F0}, {gz:F0}). It goes on with its route when it arrives.[/color]");
+                break;
+            }
             case "build":
             {
                 var deck = _crabDeckReplica!;

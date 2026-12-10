@@ -428,6 +428,23 @@ public sealed class CopyOnWriteMicroBrickPool
         }
     }
 
+    /// <summary>The brick of a cell and the material it records. False when the cell has no damaged brick.</summary>
+    public bool TryGetBrick(int x, int y, int z, out MicroVoxelBrick8x8x8 brick, out MaterialId material)
+    {
+        lock (_syncLock)
+        {
+            if (_damagedBricks.TryGetValue((x, y, z), out var rec))
+            {
+                brick = rec.Brick;
+                material = rec.Material;
+                return true;
+            }
+            brick = default;
+            material = MaterialId.None;
+            return false;
+        }
+    }
+
     public MicroVoxelBrick8x8x8 GetOrAllocateFullBrick(int x, int y, int z, MaterialId material = MaterialId.RockGranite)
     {
         lock (_syncLock)

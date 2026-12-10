@@ -233,8 +233,9 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         Voxel voxelA = queryVolume.GetVoxel(ax + offsetX, ay + offsetY, az + offsetZ);
                         Voxel voxelB = queryVolume.GetVoxel(bx + offsetX, by + offsetY, bz + offsetZ);
 
-                        bool solidA = architecturalOnly ? IsArchitecturalVoxel(voxelA) : voxelA.IsSolid;
-                        bool solidB = architecturalOnly ? IsArchitecturalVoxel(voxelB) : voxelB.IsSolid;
+                        // A micro-carved cell is drawn by the brick presenter, so its faces and its neighbours' faces stay open.
+                        bool solidA = (architecturalOnly ? IsArchitecturalVoxel(voxelA) : voxelA.IsSolid) && !voxelA.IsMicroCarved;
+                        bool solidB = (architecturalOnly ? IsArchitecturalVoxel(voxelB) : voxelB.IsSolid) && !voxelB.IsMicroCarved;
                         bool fluidA = !architecturalOnly && voxelA.IsFluid;
                         bool fluidB = !architecturalOnly && voxelB.IsFluid;
 

@@ -85,7 +85,7 @@ public partial class MainWorld
                 }
                 int heroX = _faithAltarX + 2;
                 int heroZ = _faithAltarZ + 1;
-                TeleportHero(new Vector3(heroX + 0.5f, _stratigraphy.GetSurfaceElevation(heroX, heroZ) + 1.0f, heroZ + 0.5f));
+                TeleportHero(DrySurfaceFeet(heroX, heroZ));
                 GD.Print($"[MainWorld] Faith proof start: {PublishedColonyFaith.Meme} power {PublishedColonyFaith.Power:F2} (devotion only so far, {PublishedColonyFaith.LastBelieverCount} believers). Hero {HeroDistanceToAltar():F1} m from the altar. Colonist job {_colonistJobDriver.CurrentJob}, joy {_colonistNeeds.JoyLevel:F2} -> {FaithProofJoyNeed:F2}.");
                 _colonistNeeds.JoyLevel = FaithProofJoyNeed;
                 _faithProofWaitStartMs = now;

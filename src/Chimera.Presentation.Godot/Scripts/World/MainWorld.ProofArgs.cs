@@ -551,6 +551,16 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated market economy proof capture active!");
                 break;
             }
+
+            if (arg == "--capture-tree-fall-proof")
+            {
+                _autoCaptureTreeFallProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[TreeProof] Automated tree fall proof capture active!");
+                break;
+            }
             if (arg == "--capture-crab-proof")
             {
                 _autoCaptureCrabProof = true;
