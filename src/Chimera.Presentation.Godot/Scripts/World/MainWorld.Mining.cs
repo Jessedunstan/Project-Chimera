@@ -251,6 +251,7 @@ public partial class MainWorld
                 if (DfBeastSimulationEngine.ApplyKineticStrike(ref beast, bForce, MathF.Max(12.0f, bStriker.ContactAreaM2 * 1e6f), bStriker.SharpnessRatio, out float shearKPa, out bool pierced))
                 {
                     _placementAudioPlayer?.Play();
+                    if (beast.IsAlive == 0) NotifyCompanions(Chimera.Core.Micro.Society.CompanionEvent.HeroDefended); // the Hero's strike killed it
                     string outcome = beast.IsAlive == 0
                         ? $"SLAIN! ({beast.Descriptor.Morphology} {beast.Descriptor.MaterialClass} shattered)"
                         : $"{(pierced ? "ARMOR PIERCED" : "GLANCED")} ({shearKPa:F0} kPa vs {beast.Descriptor.NaturalArmorShearFractureKPa:F0} kPa) | Integrity: {beast.StructuralIntegrity01:P0}";

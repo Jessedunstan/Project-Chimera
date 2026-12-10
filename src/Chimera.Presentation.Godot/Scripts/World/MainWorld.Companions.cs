@@ -30,7 +30,6 @@ public partial class MainWorld
     private PledgedCompanionRoster? _companionRoster;                        // simulation worker steps it; names are read-only
     private readonly CompanionSettlementPlaces _companionPlaces = new();     // simulation worker
     private bool _companionColonistWasAlive = true;                          // simulation worker: death watch of colonist slot 4
-    private readonly byte[] _companionBeastWasAlive = new byte[4];           // simulation worker: same size as _forgottenBeasts
     private Label3D[]? _companionLabels;                                     // main thread: name and oath above each builder rig
     private readonly (CompanionOathState Oath, CompanionActivity Activity)[] _companionLabelState = new (CompanionOathState, CompanionActivity)[PledgedCompanionRoster.MaxCompanions]; // main thread: text cache
     private readonly CompanionActivity[] _companionLastActivity = new CompanionActivity[PledgedCompanionRoster.MaxCompanions]; // simulation worker
@@ -177,27 +176,19 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Simulation worker: deaths that the companions see. A Forgotten Beast dies only from the Hero's strikes
-    /// (MainWorld.Mining.cs, DfBeastSimulationEngine.ApplyKineticStrike), so its death is the Hero defending the colony.
-    /// The death of the slot-4 colonist is a witnessed death.
+    /// Simulation worker: deaths and falls that the companions see. The death of the slot-4 colonist is a witnessed
+    /// death; the Hero's fall and return give grief and relief.
     /// </summary>
     private void WatchCompanionWitnessedEvents(long tick)
     {
-        for (int i = 0; i < _companionBeastWasAlive.Length; i++)
-        {
-            byte alive = i < _activeBeastCount ? _forgottenBeasts[i].IsAlive : (byte)0;
-            if (_companionBeastWasAlive[i] == 1 && alive == 0 && i < _activeBeastCount)
-            {
-                NotifyCompanions(CompanionEvent.HeroDefended);
-                GD.Print($"[MainWorld] Companions: Forgotten Beast #{_forgottenBeasts[i].EntityId} is dead -> HeroDefended for each companion.");
-            }
-            _companionBeastWasAlive[i] = alive;
-        }
+        // HeroDefended comes from the Hero strike path (MainWorld.Mining.cs): a beast that a bridge or a siege engine kills
+        // is not credited to the Hero. A death is seen only within talk distance and with a line of sight.
         bool colonistAlive = _creatureAgents.Length > TalkingColonistSlot && _creatureAgents[TalkingColonistSlot].IsAlive;
-        if (_companionColonistWasAlive && !colonistAlive)
+        if (_companionColonistWasAlive && !colonistAlive && _companionRoster != null)
         {
-            NotifyCompanions(CompanionEvent.WitnessedDeath);
-            GD.Print($"[MainWorld] Companions: {ColonistName} is dead -> WitnessedDeath for each companion.");
+            float reach = _voiceParameterBank.GetSliderValue(SliderId.VoiceColonistTalkDistance);
+            int saw = _companionRoster.RecordEventSeenFrom(CompanionEvent.WitnessedDeath, tick, _creatureAgents[TalkingColonistSlot].Position, _voxelWorld, reach);
+            GD.Print($"[MainWorld] Companions: {ColonistName} is dead -> WitnessedDeath for {saw} companions within {reach:F0} m.");
         }
         _companionColonistWasAlive = colonistAlive;
 

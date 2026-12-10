@@ -699,4 +699,18 @@ public class PledgedCompanionRosterTests
         StepSecondsInWorld(roster, places, world, t, 5);
         Assert.InRange(roster.GetPosition(1).Y, FloorY - 3.1f, FloorY - 2.9f);
     }
+
+    [Fact]
+    public void AWitnessedEvent_ReachesOnlyCompanionsWithinTheDistance()
+    {
+        var world = FlatWorld();
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var death = new Vector3(2.5f, FloorY + 1, 2.5f);
+        roster.SetWorkPosition(0, new Vector3(5.5f, FloorY + 1, 2.5f));
+        for (int i = 1; i < 7; i++) roster.SetWorkPosition(i, new Vector3(20.5f, FloorY + 1, 2.5f)); // in sight, 18 m away
+
+        Assert.Equal(1, roster.RecordEventSeenFrom(CompanionEvent.WitnessedDeath, 10, death, world, maxDistance: 6f));
+        Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(10) < 0f);
+        Assert.Equal(0f, roster.GetMemory(1).GetAggregateMoodOffset(10));
+    }
 }

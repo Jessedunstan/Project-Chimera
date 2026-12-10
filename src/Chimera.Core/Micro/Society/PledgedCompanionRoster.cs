@@ -460,14 +460,16 @@ public sealed class PledgedCompanionRoster
 
     /// <summary>
     /// Records an event for each companion that can see <paramref name="point"/>: no solid voxel on the line from
-    /// the companion's eyes to the point. It is not a meeting. Returns the number of companions that saw it.
+    /// the companion's eyes to the point, and the point is not farther than <paramref name="maxDistance"/>. It is not
+    /// a meeting. Returns the number of companions that saw it.
     /// </summary>
-    public int RecordEventSeenFrom(CompanionEvent e, long tick, Vector3 point, IVoxelVolume world)
+    public int RecordEventSeenFrom(CompanionEvent e, long tick, Vector3 point, IVoxelVolume world, float maxDistance = float.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(world);
         int seen = 0;
         for (int i = 0; i < _companions.Length; i++)
         {
+            if (Vector3.Distance(_companions[i].Position, point) > maxDistance) continue;
             if (!HasLineOfSight(world, _companions[i].Position + new Vector3(0f, EyeHeightMeters, 0f), point + new Vector3(0f, EyeHeightMeters, 0f))) continue;
             RecordEvent(i, e, tick, meeting: false);
             seen++;
