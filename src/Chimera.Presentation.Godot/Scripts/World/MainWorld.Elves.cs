@@ -164,7 +164,7 @@ public partial class MainWorld
             var t = engine.GetTelemetry();
             _elvenGrowthJobsDone = t.GrowthJobsDone;
             _elvenGrowthJobsTotal = t.GrowthJobsTotal;
-            _elvenHudStatus = $"Elves: {t.Population} in the grove (room for {t.HousingCapacity}, {t.Births} born, {t.Deaths} died) | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%";
+            _elvenHudStatus = $"Elves: {t.Population} in the grove (room for {t.HousingCapacity}, {t.Births} born, {t.Deaths} died) | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%{(settlement.StairJob < 0 ? " | no stair: every side of the heart tree meets a deck" : "")}";
             _elvenDetailStatus = $"{t.Resting} rest, {t.Foraging} forage, {t.SongShaping} sing the wood, {t.Tending} tend, {t.Watching} watch, {t.Mourning} mourn | {engine.GroundTrips} trips down the stair to forage | grief {t.Grief01 * 100f:F0}% | {t.VoxelsGrown} voxels grown | missing {t.KnownMissingVoxels}";
         }
     }

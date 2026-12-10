@@ -928,6 +928,15 @@ public sealed class ElvenCanopySettlement
             return;
         }
 
+        if (bestConflicts > 0)
+        {
+            // Every side meets a deck, a talan or a lantern in the head room. The head-room carve would cut that wood,
+            // and the two jobs would regrow and cut it for ever. No stair: the plan says so.
+            _stairCount = 0;
+            IsPlanTruncated = true;
+            return;
+        }
+
         const int baseTier = 0;
         int jobIndex = BeginJob(ElvenGrowthJobKind.Stair, tree, -1, baseTier, HeartTalanNode, isFoundation: false);
         for (int i = _stairCount - 1; i >= 0; i--)
