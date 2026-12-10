@@ -19,7 +19,10 @@ public partial class SocialSpeechBubbleNode3D : Node3D
     private Label3D _label = null!;
     private float _remainingLifetime;
     private float _totalDuration = 4.0f;
-    private Vector3 _baseOffset = new(0, HumanoidVoxelRigNode.ThoughtLabelHeightM, 0);
+    /// <summary>The bubble sits this far above the pawn thought label, so that the two texts do not overlap (UI layout).</summary>
+    public const float AboveLabelM = 0.35f;
+
+    private Vector3 _baseOffset = new(0, HumanoidVoxelRigNode.ThoughtLabelHeightM + AboveLabelM, 0);
     private const int WrapWidthPx = 480; // UI bound: a long line wraps to about 3.6 m at the label pixel size
 
     public void Setup(string text, string tone, float duration = 4.0f)

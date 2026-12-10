@@ -309,7 +309,6 @@ public enum SliderId : ushort
     ElvenBirthIntervalYears = 663,
     ElvenBirthMinSatiety = 664,
     ElvenSpeechRange = 665,
-    ElvenGroundForageBelowSatiety = 666,
     ElvenGroundForageYield = 667,
     ElvenMaturityYears = 668,
     ElvenNewbornStatureFraction = 669,
@@ -470,4 +469,9 @@ public enum SliderId : ushort
     EvolutionLizardLifespanYears = 970,
     EvolutionLizardGeneRange = 971,
     EvolutionEffectiveToCensusRatio = 972,
+
+    ElvenCanopyFoodPerTree = 670,
+    ElvenCanopyFoodRegrowHours = 671,
+    ElvenGroundFoodRatio = 672,
+    ElvenGroundFoodRegrowHours = 673,
 }

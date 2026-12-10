@@ -52,7 +52,7 @@ public partial class MainWorld
     private int _elvenSeenDeaths;                       // simulation worker only
     private ulong _elvenNextSpeechTick;                 // simulation worker only
     private Vector3 _elvenListenerPos;                  // main thread writes, simulation worker reads
-    private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new();
+    private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new(); // Elf = stable elf id
 
     /// <summary>Main thread, at world start: finds the nearest grove and plans the settlement in it.</summary>
     private void SetupElvenSettlement()
@@ -164,7 +164,7 @@ public partial class MainWorld
             var t = engine.GetTelemetry();
             _elvenGrowthJobsDone = t.GrowthJobsDone;
             _elvenGrowthJobsTotal = t.GrowthJobsTotal;
-            _elvenHudStatus = $"Elves: {t.Population} in the grove (room for {t.HousingCapacity}, {t.Births} born, {t.Deaths} died) | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%";
+            _elvenHudStatus = $"Elves: {t.Population} in the grove (room for {t.HousingCapacity}, {t.Births} born, {t.Deaths} died) | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%{(settlement.StairJob < 0 ? " | no stair: every side of the heart tree meets a deck" : "")}";
             _elvenDetailStatus = $"{t.Resting} rest, {t.Foraging} forage, {t.SongShaping} sing the wood, {t.Tending} tend, {t.Watching} watch, {t.Mourning} mourn | {engine.GroundTrips} trips down the stair to forage | grief {t.Grief01 * 100f:F0}% | {t.VoxelsGrown} voxels grown | missing {t.KnownMissingVoxels}";
         }
     }
@@ -198,7 +198,7 @@ public partial class MainWorld
         if (elf < 0) return;
 
         ulong newsTicks = (ulong)(_elvenParameterBank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
-        _pendingElvenSpeech.Enqueue((elf, ElvenSpeech.ChooseTopic(engine, elf, microTick, newsTicks)));
+        _pendingElvenSpeech.Enqueue((engine.GetElfId(elf), ElvenSpeech.ChooseTopic(engine, elf, microTick, newsTicks)));
         _elvenNextSpeechTick = microTick + (ulong)((ElvenSpeechBubbleSeconds + ElvenSpeechPauseSeconds) * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
     }
 

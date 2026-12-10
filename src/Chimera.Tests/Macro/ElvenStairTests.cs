@@ -87,6 +87,73 @@ public sealed class ElvenStairTests
         Assert.True(IsFloorPath(world, (top.X, top.Z), ((int)MathF.Floor(node.X), (int)MathF.Floor(node.Z)), floorY, settlement.HeadroomVoxels));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Stair_FootStandsOnTheRealTerrain_OnRisingAndFallingGround(int slope)
+    {
+        GiantRedwoodSite[] grove = ElvenTestGrove.SyntheticGrove();
+        int heart = new ElvenCanopySettlement(ElvenTestGrove.TestSeed, grove, new ContinuousParameterBank()).HeartTreeIndex;
+        GiantRedwoodSite site = grove[heart];
+
+        // Ground that rises (or falls) one voxel for every two voxels along +Z around the heart tree; flat elsewhere.
+        int Elevation(int x, int z) =>
+            Math.Abs(x - site.OriginX) <= 20 && Math.Abs(z - site.OriginZ) <= 20 ? site.SurfaceY + (slope * ((z - site.OriginZ) >> 1)) : site.SurfaceY;
+
+        VoxelWorld world = ElvenTestGrove.BuildWorld(grove);
+        var soil = Voxel.CreateSolid((Chimera.Core.Macro.Materials.MaterialId)Chimera.Core.Macro.Materials.DfMaterialManifest.MatSoilDirt);
+        for (int x = site.OriginX - 20; x <= site.OriginX + 20; x++)
+        {
+            for (int z = site.OriginZ - 20; z <= site.OriginZ + 20; z++)
+            {
+                for (int y = site.SurfaceY - 16; y < Elevation(x, z); y++)
+                {
+                    if (world.GetVoxel(x, y, z).IsAir)
+                    {
+                        world.SetVoxel(x, y, z, soil);
+                    }
+                }
+            }
+        }
+
+        var settlement = new ElvenCanopySettlement(ElvenTestGrove.TestSeed, grove, new ContinuousParameterBank(), Elevation);
+        var flat = new ElvenCanopySettlement(ElvenTestGrove.TestSeed, grove, new ContinuousParameterBank());
+        Assert.True(settlement.GrowFoundation(world));
+        ElvenTestGrove.SingEverything(settlement, world);
+        Assert.False(settlement.IsPlanTruncated);
+        Assert.True(settlement.Jobs[settlement.StairJob].IsDone);
+
+        // The foot is the top terrain voxel of its column, and the forest floor node stands on it.
+        var foot = settlement.GetStairStep(0);
+        Assert.Equal(Elevation(foot.X, foot.Z) - 1, foot.Y);
+        Assert.Equal(Elevation(foot.X, foot.Z), settlement.Nodes[settlement.StairGroundNode].Position.Y);
+        Assert.True(ElvenTestGrove.IsSupported(world, settlement.Nodes[settlement.StairGroundNode].Position));
+
+        // No step above the foot is buried in the terrain, every step has head room, and each rise is one voxel at most.
+        int clearance = settlement.StairClearanceVoxels;
+        for (int i = 0; i < settlement.StairStepCount; i++)
+        {
+            var step = settlement.GetStairStep(i);
+            Assert.True(world.GetVoxel(step.X, step.Y, step.Z).IsSolid, $"Step {i} at {step} is not solid.");
+            for (int h = 1; h <= clearance; h++)
+            {
+                Assert.False(world.GetVoxel(step.X, step.Y + h, step.Z).IsSolid, $"Step {i} at {step} has no head room at +{h}.");
+            }
+            if (i > 0)
+            {
+                Assert.True(step.Y >= Elevation(step.X, step.Z), $"Step {i} at {step} is inside the terrain.");
+                var below = settlement.GetStairStep(i - 1);
+                Assert.InRange(step.Y - below.Y, 0, (int)AabbVoxelCollider.StepHeight);
+            }
+        }
+
+        // A foot on higher ground cuts the stair short; a foot on lower ground makes it longer than on flat ground.
+        int footRise = Elevation(foot.X, foot.Z) - site.SurfaceY;
+        _output.WriteLine($"Slope {slope}: {settlement.StairStepCount} steps (flat: {flat.StairStepCount}), foot {foot}, foot rise {footRise}.");
+        Assert.NotEqual(0, footRise);
+        Assert.True(footRise > 0 ? settlement.StairStepCount < flat.StairStepCount : settlement.StairStepCount > flat.StairStepCount);
+    }
+
     [Fact]
     public void Stair_IsDeterministicForTheSeed_AndFollowsTheTreadSlider()
     {
@@ -107,7 +174,7 @@ public sealed class ElvenStairTests
     }
 
     [Fact]
-    public void Stair_GrowsOverTime_FromTheTalanDown_NotAtTheStart()
+    public void Stair_GrowsOverTime_FromTheGroundUp_NotAtTheStart()
     {
         GiantRedwoodSite[] grove = ElvenTestGrove.FindTestSeedGrove();
         VoxelWorld world = ElvenTestGrove.BuildWorld(grove);
@@ -116,15 +183,28 @@ public sealed class ElvenStairTests
 
         var bottom = settlement.GetStairStep(0);
         var top = settlement.GetStairStep(settlement.StairStepCount - 1);
-        var nextToTop = settlement.GetStairStep(settlement.StairStepCount - 2);
         Assert.False(settlement.Jobs[settlement.StairJob].IsDone);
         Assert.True(settlement.IsJobAvailable(settlement.StairJob, world), "Elves sing the stair from the heart talan, which is open at tick 0.");
-        Assert.False(world.GetVoxel(bottom.X, bottom.Y, bottom.Z).IsSolid);
+        Assert.False(world.GetVoxel(top.X, top.Y, top.Z).IsSolid);
 
-        // A few voxels of song grow the top of the stair first.
+        // A few voxels of song grow the foot of the stair first: a half-grown stair can be climbed from the ground.
         settlement.AdvanceJob(settlement.StairJob, 3.0f, world);
-        Assert.True(world.GetVoxel(nextToTop.X, nextToTop.Y, nextToTop.Z).IsSolid || world.GetVoxel(top.X, top.Y, top.Z).IsSolid);
-        Assert.False(world.GetVoxel(bottom.X, bottom.Y, bottom.Z).IsSolid);
+        Assert.True(world.GetVoxel(bottom.X, bottom.Y, bottom.Z).IsSolid);
+        Assert.False(world.GetVoxel(top.X, top.Y, top.Z).IsSolid);
+
+        // At any time, the grown steps are one connected run from the foot.
+        for (int k = 0; k < 40; k++)
+        {
+            settlement.AdvanceJob(settlement.StairJob, 3.0f, world);
+            bool gap = false;
+            for (int i = 0; i < settlement.StairStepCount; i++)
+            {
+                var step = settlement.GetStairStep(i);
+                bool solid = world.GetVoxel(step.X, step.Y, step.Z).IsSolid;
+                Assert.False(gap && solid, $"Step {i} grew above a missing step.");
+                gap |= !solid;
+            }
+        }
     }
 
     [Theory]

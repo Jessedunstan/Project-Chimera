@@ -339,7 +339,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ElvenBirthIntervalYears, SliderCategory.Social, "ElvenBirthIntervalYears", "years per pair", 1.0f, 3000.0f, 150.0f));
         Register(new SliderDefinition(SliderId.ElvenBirthMinSatiety, SliderCategory.Biology, "ElvenBirthMinSatiety", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
         Register(new SliderDefinition(SliderId.ElvenSpeechRange, SliderCategory.Social, "ElvenSpeechRange", "m", 2.0f, 30.0f, 8.0f));
-        Register(new SliderDefinition(SliderId.ElvenGroundForageBelowSatiety, SliderCategory.Biology, "ElvenGroundForageBelowSatiety", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
         Register(new SliderDefinition(SliderId.ElvenGroundForageYield, SliderCategory.Ecology, "ElvenGroundForageYield", "ratio to canopy yield", 0.0f, 3.0f, 1.5f));
         Register(new SliderDefinition(SliderId.ElvenMaturityYears, SliderCategory.Biology, "ElvenMaturityYears", "years", 5.0f, 500.0f, 50.0f));
         Register(new SliderDefinition(SliderId.ElvenNewbornStatureFraction, SliderCategory.Biology, "ElvenNewbornStatureFraction", "fraction of adult stature", 0.1f, 0.9f, 0.3f));
@@ -484,5 +483,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EvolutionLizardLifespanYears, SliderCategory.Biology, "EvolutionLizardLifespanYears", "years", 2.0f, 60.0f, 12.0f));
         Register(new SliderDefinition(SliderId.EvolutionLizardGeneRange, SliderCategory.Biology, "EvolutionLizardGeneRange", "fraction of spawn value", 0.05f, 1.0f, 0.5f));
         Register(new SliderDefinition(SliderId.EvolutionEffectiveToCensusRatio, SliderCategory.Biology, "EvolutionEffectiveToCensusRatio", "Ne / N", 0.01f, 1.0f, 0.1f));
+        Register(new SliderDefinition(SliderId.ElvenCanopyFoodPerTree, SliderCategory.Ecology, "ElvenCanopyFoodPerTree", "full meals", 0.5f, 50.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.ElvenCanopyFoodRegrowHours, SliderCategory.Ecology, "ElvenCanopyFoodRegrowHours", "h (empty to full, full leaves, full light)", 0.02f, 24.0f, 0.05f));
+        Register(new SliderDefinition(SliderId.ElvenGroundFoodRatio, SliderCategory.Ecology, "ElvenGroundFoodRatio", "ratio to one tree store", 0.0f, 20.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.ElvenGroundFoodRegrowHours, SliderCategory.Ecology, "ElvenGroundFoodRegrowHours", "h (empty to full)", 0.02f, 48.0f, 0.25f));
     }
 }
