@@ -61,6 +61,12 @@ public partial class CameraController : Node3D
     public Camera3D Camera { get; private set; } = null!;
     public CharacterBody3D HeroAvatar { get; private set; } = null!;
     public HumanoidVoxelRigNode HeroRig => _heroRig;
+
+    private const float DeadEyeHeight = 0.2f;              // eye height of a body that lies on the ground, m (view bound)
+    private const float DeadViewRoll = Mathf.Pi * 0.45f;   // the view of a body on its side, rad (view bound)
+
+    /// <summary>True while the Hero is dead: the first-person view lies on the ground. Key bindings do not change.</summary>
+    public bool IsHeroDeadView { get; set; }
     public IVoxelVolume? VoxelWorld { get; set; }
 
     public KinematicBodyState KinematicBody => _kinematicBody;
@@ -568,6 +574,12 @@ public partial class CameraController : Node3D
             Vector3 eyePos = _visualHeroPosition + new Vector3(0f, PlayerEyeHeight, 0f);
             Camera.GlobalPosition = eyePos;
             Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
+            if (IsHeroDeadView)
+            {
+                // The dead Hero lies on the ground: the eye is near the ground and the view is turned on its side.
+                Camera.GlobalPosition = _visualHeroPosition + new Vector3(0f, DeadEyeHeight, 0f);
+                Camera.Rotation = new Vector3(0f, _heroYaw, DeadViewRoll);
+            }
         }
 
         // Apply dynamic trauma shake to final camera transform

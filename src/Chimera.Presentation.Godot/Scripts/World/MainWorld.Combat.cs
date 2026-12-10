@@ -40,6 +40,7 @@ public partial class MainWorld
     private const long NoCommandedSeed = -1;
     private int _pendingCommandedBeastStrikes; // Command Chat (main thread) -> simulation worker
     private long _commandedStrikeSeed = NoCommandedSeed; // optional seed of /beast strike, for a repeatable strike
+    private volatile bool _commandedStrikePinned;           // /beast strike ... pinned: the Hero is held against a wall (test)
 
     /// <summary>The seed of a strike in normal play: one value for each beast and tick.</summary>
     private static ulong BeastStrikeSeed(in DfBeastInstance beast, ulong microTick) => ((ulong)beast.EntityId << 32) ^ microTick;
@@ -61,6 +62,7 @@ public partial class MainWorld
         {
             System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, seed);
         }
+        _commandedStrikePinned = parts.Length >= 5 && parts[4].Equals("pinned", System.StringComparison.OrdinalIgnoreCase);
         System.Threading.Interlocked.Add(ref _pendingCommandedBeastStrikes, count);
         _commandChat?.AddLogMessage($"[color=#ff8a65]👹 /beast strike {count}:[/color] Forgotten Beast #{_forgottenBeasts[0].EntityId} strikes the Hero. Each strike hits one body part.");
     }
@@ -69,12 +71,15 @@ public partial class MainWorld
     private void ServiceCommandedBeastStrikes(in DfBeastInstance beast, in System.Numerics.Vector3 heroPosition, ulong microTick)
     {
         int count = System.Threading.Interlocked.Exchange(ref _pendingCommandedBeastStrikes, 0);
+        if (count == 0) return;
+        bool pinned = _commandedStrikePinned;
+        _commandedStrikePinned = false;
         long fixedSeed = System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, NoCommandedSeed);
         var contact = new BeastAttackOutcome { Triggered = 1, AttackVector = DfBeastAttackVector.None };
         for (int i = 0; i < count && !_heroHealth.IsDead; i++)
         {
             ulong seed = fixedSeed >= 0 ? (ulong)fixedSeed + (ulong)i : BeastStrikeSeed(in beast, microTick + (ulong)i);
-            TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, seed);
+            TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, seed, pinned);
             _commandChat?.AddLogMessage($"[color=#ffab91]{_lastMiningFeedback}[/color]");
         }
     }
@@ -86,7 +91,7 @@ public partial class MainWorld
         {
             if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig))
             {
-                if (_voxelPresentation.SeverLimbOnRig(rig, HeroCombatEntityId, loss.RigPartId, loss.LinearVelocity, loss.AngularVelocity))
+                if (_voxelPresentation.SeverLimbOnRig(rig, HeroCombatEntityId, loss.RigPartId, loss.LinearVelocity, loss.AngularVelocity, GroundHeightBelow))
                 {
                     _heroRigLimbsLost++;
                 }
@@ -273,10 +278,44 @@ public partial class MainWorld
         return text.ToString();
     }
 
-    /// <summary>Main thread, each frame: a dead Hero rig lies on the ground until the respawn.</summary>
+    /// <summary>Main thread, each frame: a dead Hero rig lies on the ground, and the first-person view lies with it, until the respawn.</summary>
     private void ApplyHeroDeathPose()
     {
-        if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = _heroHealth.IsDead;
+        if (_cameraController == null) return;
+        _cameraController.IsHeroDeadView = _heroHealth.IsDead;
+        if (_cameraController.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = _heroHealth.IsDead;
+    }
+
+    private const int GroundSearchDepthVoxels = 64; // search bound for the ground below a falling body part
+
+    private const float PinnedContactDistanceM = 0.5f; // a wall this close behind the body stops it (about the half body depth plus a gap)
+
+    /// <summary>
+    /// Simulation worker: true when a solid voxel is right behind the Hero at chest height, in the direction of the
+    /// strike. Then the body cannot move away and the strike delivers its full energy.
+    /// </summary>
+    private bool IsHeroPinnedAgainstVoxels(in System.Numerics.Vector3 heroPosition, in System.Numerics.Vector3 beastPosition)
+    {
+        if (_voxelWorld == null) return false;
+        var away = heroPosition - beastPosition;
+        away.Y = 0.0f;
+        if (away.LengthSquared() <= float.Epsilon) return false;
+        away = System.Numerics.Vector3.Normalize(away);
+        float chestHeight = PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso).LocalBoxCenter.Y;
+        var behind = heroPosition + (away * PinnedContactDistanceM) + new System.Numerics.Vector3(0.0f, chestHeight, 0.0f);
+        return !_voxelWorld.GetVoxel(Mathf.FloorToInt(behind.X), Mathf.FloorToInt(behind.Y), Mathf.FloorToInt(behind.Z)).IsAir;
+    }
+
+    /// <summary>Main thread: the top of the first solid voxel below a point (world Y), for a severed part that falls.</summary>
+    private float GroundHeightBelow(Vector3 point)
+    {
+        if (_voxelWorld == null) return point.Y - GroundSearchDepthVoxels;
+        int x = Mathf.FloorToInt(point.X), z = Mathf.FloorToInt(point.Z), top = Mathf.FloorToInt(point.Y);
+        for (int y = top; y > top - GroundSearchDepthVoxels; y--)
+        {
+            if (!_voxelWorld.GetVoxel(x, y, z).IsAir) return y + 1.0f;
+        }
+        return point.Y - GroundSearchDepthVoxels;
     }
 
     /// <summary>
@@ -301,7 +340,7 @@ public partial class MainWorld
     }
 
     /// <summary>Returns true when the attack was a physical strike and this method applied it.</summary>
-    private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed)
+    private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed, bool forcePinned = false)
     {
         if (attack.AttackVector is DfBeastAttackVector.FireBreath or DfBeastAttackVector.FrostBreath or DfBeastAttackVector.ParalyzingBreath)
         {
@@ -309,12 +348,13 @@ public partial class MainWorld
         }
 
         var striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast.Descriptor, in _combatSettings);
-        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
+        bool pinned = forcePinned || IsHeroPinnedAgainstVoxels(in heroPosition, in beast.Position);
+        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth, pinned);
 
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
         string vector = attack.AttackVector == DfBeastAttackVector.None ? "strike" : attack.AttackVector.ToString();
-        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? " (Hero pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
 
         byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
         if (rigLimb != 0)
