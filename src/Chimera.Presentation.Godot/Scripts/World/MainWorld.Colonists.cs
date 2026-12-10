@@ -165,7 +165,9 @@ public partial class MainWorld
                 AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
             }
             _creatureAgents[8].Position = _whiteLizardBody.Position;
-            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, _whiteLizardBody.Velocity, _voxelWorld);
+            // Only a walk breaks the camouflage: the vertical speed of the grounded body (gravity each tick) is not a movement.
+            var whiteWalkVelocity = new SVector3(_whiteLizardBody.Velocity.X, 0.0f, _whiteLizardBody.Velocity.Z);
+            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, whiteWalkVelocity, _voxelWorld);
             _creatureAgents[8].BaseColorRgb = _whiteLizardCamo.CurrentSkinTintRgb;
             _creatureAgents[8].CamouflageStealth01 = _whiteLizardCamo.CamouflageStealthFactor;
             UpdateWhiteLizardConcealment();
