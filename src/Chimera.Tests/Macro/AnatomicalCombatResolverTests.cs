@@ -184,7 +184,7 @@ public class AnatomicalCombatResolverTests
     }
 
     private readonly record struct BeastFightStats(double Mean, int P10, int Median, int P90, int Max, int[] Histogram,
-        int TotalStrikes, int SeveringStrikes, int LimbStrikes, int LimbSevers, int FirstStrikesOnALimb, int FirstStrikeLimbSevers, int FirstStrikeDeaths)
+        int TotalStrikes, int SeveringStrikes, int LimbStrikes, int LimbSevers, int FirstStrikesOnALimb, int FirstStrikeLimbSevers, int FirstStrikeDeaths, int OrganHits)
     {
         public double LimbSeverShare => LimbStrikes == 0 ? 0.0 : LimbSevers / (double)LimbStrikes;
     }
@@ -205,7 +205,7 @@ public class AnatomicalCombatResolverTests
         const int ticksBetweenStrikes = 132; // the 2.2 s attack cooldown of DfBeastSimulationEngine
         var strikesToKill = new int[BeastFights];
         var histogram = new int[BeastFightMaxStrikes + 1];
-        int totalStrikes = 0, severingStrikes = 0, limbStrikes = 0, limbSevers = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0;
+        int totalStrikes = 0, severingStrikes = 0, limbStrikes = 0, limbSevers = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0, organHits = 0;
 
         for (int fight = 0; fight < BeastFights; fight++)
         {
@@ -217,6 +217,7 @@ public class AnatomicalCombatResolverTests
                 var report = AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in settings, anatomy, ref health);
                 totalStrikes++;
                 if (report.Severed) severingStrikes++;
+                if (report.OrganHit != PawnBodyPartIndex.Count) organHits++;
                 if (IsLimb(report.Part))
                 {
                     limbStrikes++;
@@ -242,7 +243,7 @@ public class AnatomicalCombatResolverTests
         Array.Sort(strikesToKill);
         double mean = 0; foreach (int n in strikesToKill) mean += n; mean /= BeastFights;
         return new BeastFightStats(mean, strikesToKill[BeastFights / 10], strikesToKill[BeastFights / 2], strikesToKill[BeastFights * 9 / 10],
-            strikesToKill[BeastFights - 1], histogram, totalStrikes, severingStrikes, limbStrikes, limbSevers, firstStrikesOnALimb, firstStrikeLimbSevers, histogram[1]);
+            strikesToKill[BeastFights - 1], histogram, totalStrikes, severingStrikes, limbStrikes, limbSevers, firstStrikesOnALimb, firstStrikeLimbSevers, histogram[1], organHits);
     }
 
     private static AnatomicalCombatSettings SettingsWithCoupling(float coupling)
@@ -254,7 +255,7 @@ public class AnatomicalCombatResolverTests
 
     private void Print(string label, in BeastFightStats r)
     {
-        _output.WriteLine($"{label}: mean {r.Mean:F1}, p10 {r.P10}, median {r.Median}, p90 {r.P90}, max {r.Max}; limb strikes that sever {r.LimbSevers} of {r.LimbStrikes} ({r.LimbSeverShare:P1}); all severing strikes {r.SeveringStrikes} of {r.TotalStrikes}; first strikes on a limb {r.FirstStrikesOnALimb}, severed {r.FirstStrikeLimbSevers}; first-strike deaths {r.FirstStrikeDeaths} of {BeastFights}");
+        _output.WriteLine($"{label}: mean {r.Mean:F1}, p10 {r.P10}, median {r.Median}, p90 {r.P90}, max {r.Max}; limb strikes that sever {r.LimbSevers} of {r.LimbStrikes} ({r.LimbSeverShare:P1}); all severing strikes {r.SeveringStrikes} of {r.TotalStrikes}; first strikes on a limb {r.FirstStrikesOnALimb}, severed {r.FirstStrikeLimbSevers}; first-strike deaths {r.FirstStrikeDeaths} of {BeastFights}; organ hits {r.OrganHits}");
     }
 
     /// <summary>
@@ -298,10 +299,68 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
-    public void PartMasses_SumToTheBodyMass()
+    public void Organs_AStrikeThroughTheWallHitsTheOrganOnItsPath_WithItsPhysiology()
     {
-        // With coupling 0 the effective mass of a part is its own mass (the torso: its own mass).
-        var settings = SettingsWithCoupling(0.0f);
+        // The path: every organ found is inside the struck part, and some paths miss all organs.
+        var fresh = PawnHealthSet.CreateFresh();
+        int torsoMisses = 0;
+        for (ulong seed = 0; seed < 400; seed++)
+        {
+            var organ = AnatomicalCombatResolver.OrganOnStrikePath(PawnBodyPartIndex.Torso, seed, in fresh);
+            if (organ == PawnBodyPartIndex.Count) { torsoMisses++; continue; }
+            Assert.True(organ is PawnBodyPartIndex.Heart or PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung or PawnBodyPartIndex.Stomach, $"{organ} is not a torso organ");
+        }
+        for (ulong seed = 0; seed < 400; seed++)
+        {
+            var organ = AnatomicalCombatResolver.OrganOnStrikePath(PawnBodyPartIndex.Head, seed, in fresh);
+            Assert.True(organ is PawnBodyPartIndex.Brain or PawnBodyPartIndex.Count, $"{organ} is not in the head");
+        }
+        Assert.InRange(torsoMisses, 1, 399);
+
+        // The beast claw on a free and on a pinned Hero goes through the wall: collect the organ hits and their effects.
+        // (A pinned head is cut off: the brain is hit through the skull of a free head.)
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        bool heart = false, lung = false, brain = false, gut = false;
+        for (ulong seed = 0; seed < 4000 && !(heart && lung && brain && gut); seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var anatomy = new HumanoidCombatAnatomy();
+            var report = AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, anatomy, ref health, victimPinned: seed % 2 == 0);
+            if (report.OrganHit == PawnBodyPartIndex.Count) continue;
+            Assert.True(report.OrganDamageApplied > 0.0f);
+            Assert.True(health.GetPartEfficiency(report.OrganHit) < 1.0f);
+            health.CalculateCapacities(out float consciousness, out _, out _, out _, out _, out _, out float breathing, out _);
+            switch (report.OrganHit)
+            {
+                case PawnBodyPartIndex.Heart:
+                    heart = true; // a cut heart bleeds at the full heart output
+                    Assert.True(anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick * 60.0f >= AnatomicalCombatResolver.HeartOutputMlPerSecond(anatomy, in Settings) - 0.01f);
+                    break;
+                case PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung:
+                    lung = true; // less oxygen: lower breathing and lower consciousness
+                    Assert.True(health.IsDead || (breathing < 1.0f && consciousness < 1.0f));
+                    break;
+                case PawnBodyPartIndex.Brain:
+                    brain = true; // unconscious or dead, by the energy of the strike
+                    Assert.True(health.IsDead || consciousness < 1.0f);
+                    break;
+                case PawnBodyPartIndex.Stomach:
+                    gut = true; // a gut wound bleeds and hurts
+                    Assert.True(anatomy.GetPart(PawnBodyPartIndex.Stomach).CurrentBleedRateMlPerTick > 0.0f && health.Pain > 0.0f);
+                    break;
+            }
+        }
+        _output.WriteLine($"organ hits found: heart {heart}, lung {lung}, brain {brain}, gut {gut}");
+        Assert.True(heart && lung && gut, "Torso strikes through the wall must reach the heart, a lung and the gut.");
+        Assert.True(brain, "A head strike through the skull must reach the brain.");
+    }
+
+    [Fact]
+    public void PartMasses_SumToTheBodyMass_AndMatchHumanSegmentData()
+    {
+        var settings = Settings;
+        float body = settings.HumanoidBodyMassKg;
         float sum = 0.0f;
         var text = new System.Text.StringBuilder();
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
@@ -316,12 +375,31 @@ public class AnatomicalCombatResolverTests
                 countsInBody = offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z; // an inner part is inside its parent box
             }
             if (!countsInBody) continue;
-            float mass = AnatomicalCombatResolver.EffectivePartMassKg((PawnBodyPartIndex)i, in settings);
+            float mass = AnatomicalCombatResolver.PartMassKg((PawnBodyPartIndex)i, in settings);
             sum += mass;
-            text.Append($"{(PawnBodyPartIndex)i} {mass:F1} kg, ");
+            text.Append($"{(PawnBodyPartIndex)i} {mass:F2} kg, ");
         }
-        _output.WriteLine($"part masses: {text}sum {sum:F2} kg of {settings.HumanoidBodyMassKg:F0} kg");
-        Assert.Equal(settings.HumanoidBodyMassKg, sum, 1);
+        _output.WriteLine($"part masses: {text}sum {sum:F2} kg of {body:F0} kg");
+        Assert.Equal(body, sum, 1);
+
+        float Mass(PawnBodyPartIndex p) => AnatomicalCombatResolver.PartMassKg(p, in settings);
+        float head = Mass(PawnBodyPartIndex.Head);
+        float arm = Mass(PawnBodyPartIndex.LeftArm) + Mass(PawnBodyPartIndex.LeftHand);
+        float leg = Mass(PawnBodyPartIndex.LeftLeg); // the leg box holds the foot
+        float torso = Mass(PawnBodyPartIndex.Torso);
+        _output.WriteLine($"head {head / body:P1} ({head:F1} kg), torso {torso / body:P1}, arm {arm / body:P1}, leg {leg / body:P1}");
+        Assert.InRange(head / body, 0.07f, 0.08f);   // head about 5 kg (Dempster head and neck 8.1%)
+        Assert.InRange(torso / body, 0.43f, 0.50f);
+        Assert.InRange(arm / body, 0.045f, 0.055f);
+        Assert.InRange(leg / body, 0.16f, 0.17f);
+
+        // A box is not solid: the tissue (about 1,050 kg/m3, Winter Table 4.1 segment densities) fills only a share of it.
+        foreach (var p in new[] { PawnBodyPartIndex.Torso, PawnBodyPartIndex.Head, PawnBodyPartIndex.LeftArm, PawnBodyPartIndex.LeftHand, PawnBodyPartIndex.LeftLeg })
+        {
+            float fill = AnatomicalCombatResolver.PartFillFactor(p, in settings, tissueDensityKgM3: 1050.0f);
+            _output.WriteLine($"fill factor {p}: {fill:F2}");
+            Assert.InRange(fill, 0.05f, 1.0f);
+        }
     }
 
     /// <summary>
@@ -345,17 +423,20 @@ public class AnatomicalCombatResolverTests
         Print($"default (coupling {Settings.JointMassCoupling:F2})", in r);
         _output.WriteLine($"Histogram (strikes:fights): {text}");
 
-        // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg).
+        // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg;
+        // part masses from human segment data; organs in the torso and the head).
         // JointMassCoupling_Sweep (exertion factor 3, 300 ml/s in the fight):
-        //   coupling 0.50: mean 7.9, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
-        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
-        //   coupling 0.70: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0
-        //   coupling 0.80: mean 7.7, p90 8, limb strikes that sever 6.6%,  first-strike deaths 1
-        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 13.3%, first-strike deaths 1  <- default
-        //   coupling 0.90: mean 7.4, p90 8, limb strikes that sever 19.6%, first-strike deaths 2
-        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 35.2%, first-strike deaths 2
-        // ExertionFactor_Sweep (coupling 0.9): factor 1: mean 13.0, p90 19; 2: mean 9.3, p90 10; 3: mean 7.4, p90 8;
-        //   4: mean 6.3, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        //   coupling 0.50: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 113
+        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 119
+        //   coupling 0.70: mean 7.7, p90 8, limb strikes that sever 2.1%,  first-strike deaths 0, organ hits 127
+        //   coupling 0.80: mean 7.6, p90 8, limb strikes that sever 9.5%,  first-strike deaths 1, organ hits 146
+        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 15.6%, first-strike deaths 1, organ hits 152  <- default
+        //   coupling 0.90: mean 7.3, p90 8, limb strikes that sever 23.4%, first-strike deaths 2, organ hits 158
+        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 37.1%, first-strike deaths 2, organ hits 181
+        // ExertionFactor_Sweep (coupling 0.85): factor 1: mean 13.2, p90 19; 2: mean 9.3, p90 10; 3: mean 7.5, p90 8;
+        //   4: mean 6.4, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        // The ranges below did not move with the segment masses and the organs: all measured values stay inside them.
+        // Organ hits do not shorten the fight much, because the heart output cap already limits the total blood loss.
         // Before the spread, severing was a step (0% up to coupling 0.8, 100% at 1.0); with the resting heart output
         // the mean stayed near 14 strikes, because a Hero who bleeds at the cap needs about 42 s to die.
         // History: before the tissue model, mean 2.1 and 159 first-strike deaths; with the full beast energy, mean 5.0
