@@ -349,7 +349,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.HistoryMeanRuinsYears, SliderCategory.Social, "HistoryMeanRuinsYears", "years", 1f, 1000f, 40f));
         Register(new SliderDefinition(SliderId.HistorySuccessorCapitalDrift, SliderCategory.Social, "HistorySuccessorCapitalDrift", "m", 0f, 160f, 64f));
         Register(new SliderDefinition(SliderId.HistoryCapitalMinSpacing, SliderCategory.Social, "HistoryCapitalMinSpacing", "m", 0f, 400f, 160f));
-        Register(new SliderDefinition(SliderId.HistoryWarChance, SliderCategory.Social, "HistoryWarChance", "chance per year", 0f, 1f, 0.17f));
+        Register(new SliderDefinition(SliderId.HistoryWarChance, SliderCategory.Social, "HistoryWarChance", "chance per year", 0f, 0.85f, 0.17f)); // below the 0.88 relic band of the same yearly roll
         Register(new SliderDefinition(SliderId.HistorySurvivorFraction, SliderCategory.Social, "HistorySurvivorFraction", "fraction", 0.01f, 1.0f, 0.3f));
         // --- Pre-Play History: voxel ruins of fallen realms (980 - 988) ---
         Register(new SliderDefinition(SliderId.RuinAreaPerPerson, SliderCategory.Social, "RuinAreaPerPerson", "m2 per person", 0.0f, 1.0f, 0.02f));
