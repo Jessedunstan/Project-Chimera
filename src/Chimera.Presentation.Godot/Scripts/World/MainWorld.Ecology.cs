@@ -285,7 +285,7 @@ public partial class MainWorld
         var tint = _whiteLizardCamo.CurrentSkinTintRgb;
         var below = _voxelWorld?.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y) - 1, (int)MathF.Floor(p.Z)) ?? Chimera.Core.Voxels.Voxel.Air;
         string material = below.IsAir ? "Air" : below.Material.ToString();
-        return $"White Lizard at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on {material}, tint ({tint.X:F2}, {tint.Y:F2}, {tint.Z:F2}), stealth {_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}%, {(_whiteLizardConcealed ? "HIDDEN" : "SEEN")}";
+        return $"White Lizard at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on {material}, tint ({tint.X:F2}, {tint.Y:F2}, {tint.Z:F2}), stealth {_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}%, {(_whiteLizardConcealed ? "HIDDEN" : "SEEN")}, grounded {_whiteLizardBody.IsGrounded}, velocity ({_whiteLizardBody.Velocity.X:F2}, {_whiteLizardBody.Velocity.Y:F2}, {_whiteLizardBody.Velocity.Z:F2})";
     }
 
     private string DescribeLizardDenTrip(int trip, SVector3 position)
