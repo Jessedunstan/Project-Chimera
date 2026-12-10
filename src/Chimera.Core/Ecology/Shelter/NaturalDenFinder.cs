@@ -17,9 +17,12 @@ public readonly struct NaturalDenSettings
     public int MinEnclosedSides { get; }
     /// <summary>The most standable cells that one search visits (the walking search stops after them).</summary>
     public int MaxCells { get; }
+    /// <summary>The most ticks in one hazard that a search that could not start (creature in the air) is tried again.</summary>
+    public int StartRetryTicks { get; }
 
-    public NaturalDenSettings(int searchRadius, int maxRoofHeight, int minEnclosedSides, int maxCells = 4096)
+    public NaturalDenSettings(int searchRadius, int maxRoofHeight, int minEnclosedSides, int maxCells = 4096, int startRetryTicks = 300)
     {
+        StartRetryTicks = Math.Max(0, startRetryTicks);
         SearchRadius = Math.Clamp(searchRadius, 1, NaturalDenFinder.MaxSearchRadius);
         MaxRoofHeight = Math.Max(3, maxRoofHeight);
         MinEnclosedSides = Math.Clamp(minEnclosedSides, 0, 4);
@@ -33,7 +36,8 @@ public readonly struct NaturalDenSettings
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchRadius)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMaxRoofHeight)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMinEnclosedSides)),
-            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchMaxCells)));
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchMaxCells)),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenStartRetryTicks)));
     }
 }
 
@@ -58,6 +62,12 @@ public sealed class NaturalDenFinder
 
     /// <summary>The number of standable cells that the last search visited.</summary>
     public int LastVisitedCells { get; private set; }
+
+    /// <summary>
+    /// False when the last search could not start: no standable cell under the creature (it was in the air, for
+    /// example in a jump or a fall). Then the caller must search again on a later tick, not give up for the hazard.
+    /// </summary>
+    public bool LastSearchStarted { get; private set; }
 
     /// <summary>
     /// Searches the den nearest to <paramref name="creaturePosition"/> by walking steps. On success
@@ -97,7 +107,8 @@ public sealed class NaturalDenFinder
         int r = settings.SearchRadius;
         int head = 0, tail = 0;
         LastVisitedCells = 0;
-        if (!VoxelPathfinder.IsValidStandPosition(volume, sx, sy, sz)) return false;
+        LastSearchStarted = VoxelPathfinder.IsValidStandPosition(volume, sx, sy, sz); // ResolveFootBlock looks 24 cells down
+        if (!LastSearchStarted) return false;
         Visit(sx, sy, sz, sx, sy, sz);
         _queueX[tail] = sx; _queueY[tail] = sy; _queueZ[tail] = sz; tail++;
 

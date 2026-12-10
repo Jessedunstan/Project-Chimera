@@ -222,6 +222,21 @@ public sealed class NaturalDenFinderTests
     }
 
     [Fact]
+    public void ASearchFromTheAir_DoesNotStart_AndSaysSo_SoTheCallerCanTryAgain()
+    {
+        // The creature is in the air 30 cells above the floor (a jump or a fall): no standable cell under it in reach.
+        var world = CaveWorld();
+        var finder = new NaturalDenFinder();
+        Assert.False(finder.TryFindDen(world, new Vector3(0.5f, 31.0f, 0.5f), in Settings, out _));
+        Assert.False(finder.LastSearchStarted, "A search from the air must say that it did not start.");
+
+        // On a later tick the creature stands on the floor: the search starts and finds the den.
+        Assert.True(finder.TryFindDen(world, new Vector3(0.5f, 1.0f, 0.5f), in Settings, out Vector3 den));
+        Assert.True(finder.LastSearchStarted);
+        Assert.Equal(new Vector3(8.5f, 1.0f, 0.5f), den);
+    }
+
+    [Fact]
     public void TryFindDen_DoesNotAllocate_AfterTheFirstSearch()
     {
         var world = CaveWorld();

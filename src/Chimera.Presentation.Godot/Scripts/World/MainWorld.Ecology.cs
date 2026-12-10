@@ -43,6 +43,7 @@ public partial class MainWorld
     private readonly bool[] _lizardDenSearched = new bool[3];
     private readonly SVector3[] _claimedLizardDens = new SVector3[3]; // the dens of the other lizards in this hazard
     private ulong _lastLizardDenSearchTick = ulong.MaxValue;
+    private readonly int[] _lizardDenSearchRetries = new int[3];
     private StormWaterSettings _stormSettings = StormWaterSettings.FromBank(new ContinuousParameterBank());
     private float _lastHazardCloudWater;
     private int _hazardEndedByCommand;
@@ -85,6 +86,11 @@ public partial class MainWorld
         long searchStart = System.Diagnostics.Stopwatch.GetTimestamp();
         bool foundNatural = _naturalDenFinder.TryFindDen(_voxelWorld, position, in _naturalDenSettings, _claimedLizardDens.AsSpan(0, claimed), out SVector3 den);
         double searchMs = System.Diagnostics.Stopwatch.GetElapsedTime(searchStart).TotalMilliseconds;
+        if (!foundNatural && !_naturalDenFinder.LastSearchStarted && ++_lizardDenSearchRetries[trip] <= _naturalDenSettings.StartRetryTicks)
+        {
+            _lizardDenSearched[trip] = false; // the lizard is in the air: search again on a later tick (bounded by slider 806)
+            return;
+        }
         if (foundNatural)
         {
             denTrip.AssignDen(den);
@@ -145,7 +151,7 @@ public partial class MainWorld
 
         LogHazardPhaseChange();
         bool dangerous = CavernDenTrip.IsHazardDangerous(_hazardCycle);
-        if (!dangerous) _lizardDenSearched[trip] = false;
+        if (!dangerous) { _lizardDenSearched[trip] = false; _lizardDenSearchRetries[trip] = 0; }
         else if (!_lizardDenSearched[trip] && denTrip.Phase != DenTripPhase.AtDen && _lastLizardDenSearchTick != microTick)
         {
             _lastLizardDenSearchTick = microTick; // one den search in each tick: the lizards search in entity id order on the next ticks
