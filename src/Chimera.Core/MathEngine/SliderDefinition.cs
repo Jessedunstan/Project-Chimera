@@ -421,5 +421,23 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.FoveaCoarseResidualScale, SliderCategory.Material, "FoveaCoarseResidualScale", "ratio", 1.0f, 100.0f, 4.0f));
         Register(new SliderDefinition(SliderId.FoveaReselectInterval, SliderCategory.Material, "FoveaReselectInterval", "ticks", 1.0f, 120.0f, 10.0f));
         Register(new SliderDefinition(SliderId.FoveaMaxRemeshPerSelect, SliderCategory.Material, "FoveaMaxRemeshPerSelect", "chunks", 0.0f, 256.0f, 16.0f));
+        // --- Mobile Voxel Platforms (850 - 869): giant crab, ship and airship hulls ---
+        Register(new SliderDefinition(SliderId.MobilePlatformGravity, SliderCategory.Material, "MobilePlatformGravity", "m/s2", 9.81f, 40.0f, 9.81f));
+        Register(new SliderDefinition(SliderId.MobileHullWaterDrag, SliderCategory.Material, "MobileHullWaterDrag", "1/s", 0.1f, 8.0f, 1.2f));
+        Register(new SliderDefinition(SliderId.MobileBuoyancySampleCount, SliderCategory.Material, "MobileBuoyancySampleCount", "points", 16.0f, 32.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.MobileHullContactSpacing, SliderCategory.Material, "MobileHullContactSpacing", "m", 0.5f, 4.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.CrabLegCount, SliderCategory.Biology, "CrabLegCount", "legs", 4.0f, 12.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.CrabLegLengthRatio, SliderCategory.Biology, "CrabLegLengthRatio", "leg length / deck width", 0.3f, 1.5f, 0.6f));
+        Register(new SliderDefinition(SliderId.CrabStrideRatio, SliderCategory.Biology, "CrabStrideRatio", "stride / leg length", 0.2f, 1.2f, 0.7f));
+        Register(new SliderDefinition(SliderId.CrabFroudeNumber, SliderCategory.Biology, "CrabFroudeNumber", "v^2 / (g L)", 0.02f, 0.5f, 0.2f));
+        Register(new SliderDefinition(SliderId.CrabDutyFactor, SliderCategory.Biology, "CrabDutyFactor", "stance / cycle", 0.5f, 0.9f, 0.6f));
+        Register(new SliderDefinition(SliderId.CrabBodyClearanceRatio, SliderCategory.Biology, "CrabBodyClearanceRatio", "body height / leg length", 0.2f, 0.9f, 0.6f));
+        Register(new SliderDefinition(SliderId.CrabMaxDeckTilt, SliderCategory.Biology, "CrabMaxDeckTilt", "deg", 2.0f, 35.0f, 15.0f));
+        Register(new SliderDefinition(SliderId.NomadWaypointCount, SliderCategory.Ecology, "NomadWaypointCount", "waypoints", 2.0f, 16.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.NomadLegDistanceStrides, SliderCategory.Ecology, "NomadLegDistanceStrides", "strides", 2.0f, 40.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.NomadFatiguePerSecond, SliderCategory.Ecology, "NomadFatiguePerSecond", "need/s", 0.001f, 0.5f, 0.01f));
+        Register(new SliderDefinition(SliderId.NomadRecoveryPerSecond, SliderCategory.Ecology, "NomadRecoveryPerSecond", "need/s", 0.001f, 0.5f, 0.05f));
+        Register(new SliderDefinition(SliderId.NomadRestThreshold, SliderCategory.Ecology, "NomadRestThreshold", "need [0..1]", 0.3f, 1.0f, 0.8f));
+        Register(new SliderDefinition(SliderId.NomadResumeThreshold, SliderCategory.Ecology, "NomadResumeThreshold", "need [0..1]", 0.0f, 0.7f, 0.2f));
     }
 }
