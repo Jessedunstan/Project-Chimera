@@ -372,6 +372,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EvolutionDwarfHoldCount, SliderCategory.Biology, "EvolutionDwarfHoldCount", "populations", 1.0f, 16.0f, 4.0f));
         Register(new SliderDefinition(SliderId.EvolutionDwarfHoldRingRadiusM, SliderCategory.Biology, "EvolutionDwarfHoldRingRadiusM", "m", 100.0f, 5000.0f, 1500.0f));
         // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 826) ---
+        // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 829) ---
         Register(new SliderDefinition(SliderId.HistorySpanYears, SliderCategory.Social, "HistorySpanYears", "years", 250f, 4000f, 2000f));
         Register(new SliderDefinition(SliderId.HistoryDetailWindowYears, SliderCategory.Social, "HistoryDetailWindowYears", "years", 0f, 4000f, 250f));
         Register(new SliderDefinition(SliderId.HistoryGrowthRate, SliderCategory.Social, "HistoryGrowthRate", "fraction per year", 0.001f, 0.2f, 0.05f));
@@ -473,5 +474,8 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ClimbFallGripRatio, SliderCategory.Material, "ClimbFallGripRatio", "ratio", 0.1f, 0.99f, 0.6f));
         Register(new SliderDefinition(SliderId.ClimbStaminaSeconds, SliderCategory.Material, "ClimbStaminaSeconds", "s", 10.0f, 600.0f, 90.0f));
         Register(new SliderDefinition(SliderId.ClimbStaminaRecoverySeconds, SliderCategory.Material, "ClimbStaminaRecoverySeconds", "s", 5.0f, 300.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.HistoryCapitalMinSpacing, SliderCategory.Social, "HistoryCapitalMinSpacing", "m", 0f, 400f, 160f));
+        Register(new SliderDefinition(SliderId.HistoryWarChance, SliderCategory.Social, "HistoryWarChance", "chance per year", 0f, 1f, 0.17f));
+        Register(new SliderDefinition(SliderId.HistorySurvivorFraction, SliderCategory.Social, "HistorySurvivorFraction", "fraction", 0.01f, 1.0f, 0.3f));
     }
 }

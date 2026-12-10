@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using Chimera.Core.Macro.Diplomacy;
 using Chimera.Core.Macro.History;
+using Chimera.Core.MathEngine;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -58,11 +60,12 @@ public sealed class ChronicleHistoryScaleTests
     public void TwoThousandYears_FinishesInsideWorldStartBudget()
     {
         double best = double.MaxValue;
+        var generator = new ProceduralHistoricalChronicleGenerator(); // the game makes one generator; its buffers are reused
         for (int run = 0; run < 3; run++)
         {
             using var ledger = new HistoricalLedger(capacity: 2048);
             var watch = Stopwatch.StartNew();
-            Generate(TestSeed, 2000, ledger);
+            generator.GenerateWorldHistory(ledger, TestSeed, ChronicleHistorySettings.Default, 80, 64, -120);
             watch.Stop();
             best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
         }
@@ -186,21 +189,21 @@ public sealed class ChronicleHistoryScaleTests
     }
 
     [Fact]
-    public void SuccessorCapitals_UseTheSurfaceElevationSampler()
+    public void AllCapitals_UseTheSurfaceElevationSampler()
     {
         using var ledger = new HistoricalLedger(capacity: 2048);
         var generator = new ProceduralHistoricalChronicleGenerator();
-        generator.GenerateWorldHistory(ledger, TestSeed, ChronicleHistorySettings.Default, 80, 64, -120, (x, z) => 1000 + x - z);
+        generator.GenerateWorldHistory(ledger, TestSeed, ChronicleHistorySettings.Default, 80, 64, -120, new ChronicleTerrainQuery((x, z) => 1000 + x - z, seaLevelY: 0));
 
-        int checkedSuccessors = 0;
         for (int i = 0; i < 4; i++)
         {
             ref readonly var civ = ref generator.Civilizations[i];
-            if (civ.FoundedYear <= 12) continue; // a founding realm keeps its first capital
             Assert.Equal(1000 + civ.CapitalX - civ.CapitalZ, civ.CapitalY);
-            checkedSuccessors++;
         }
-        Assert.True(checkedSuccessors > 0, "The TEST SEED must have a successor realm at the last year.");
+        foreach (var era in generator.Eras)
+        {
+            if (era.LineageId != 5) Assert.Equal(1000 + era.CapitalX - era.CapitalZ, era.CapitalY); // the Sky Nomads live in the sky
+        }
     }
 
     [Fact]
@@ -245,6 +248,192 @@ public sealed class ChronicleHistoryScaleTests
         Assert.Contains("No realm named 'Nowhere Realm'", none[0]);
     }
 
+    private static ChronicleHistorySettings SettingsWith(params (SliderId Id, float Value)[] changes)
+    {
+        var bank = new ContinuousParameterBank();
+        foreach (var (id, value) in changes) bank.SetSliderValue(id, value);
+        return ChronicleHistorySettings.FromBank(bank);
+    }
+
+    [Fact]
+    public void RadarBeacons_FallenRealmIsRuinMarker_NotLivingCapital()
+    {
+        using var ledger = new HistoricalLedger(capacity: 2048);
+        var generator = Generate(TestSeed, 2000, ledger);
+        var beacons = new DiplomacyRadarBeacon[DiplomacyRadarProjector.MaxProjectedBlips];
+        int count = DiplomacyRadarProjector.BuildHistoryBeacons(generator.Civilizations, generator.Spires, generator.RuinSites, ledger, 16, beacons);
+
+        int inactive = 0;
+        for (int i = 0; i < generator.Civilizations.Length; i++)
+        {
+            ref readonly var civ = ref generator.Civilizations[i];
+            var expected = civ.IsActive != 0 ? RadarBeaconKind.CivilizationCapital : RadarBeaconKind.RuinSite;
+            Assert.Equal(expected, beacons[i].Kind);
+            Assert.Equal(civ.CapitalX, beacons[i].WorldX);
+            if (civ.IsActive == 0) inactive++;
+        }
+        Assert.True(inactive > 0, "The TEST SEED must have a lineage in ruins at year 2,000 for this check.");
+
+        int ruinBeacons = 0, capitalBeacons = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (beacons[i].Kind == RadarBeaconKind.RuinSite) ruinBeacons++;
+            if (beacons[i].Kind == RadarBeaconKind.CivilizationCapital) capitalBeacons++;
+        }
+        Assert.Equal(generator.LivingRealmCount, capitalBeacons);
+        Assert.True(ruinBeacons > inactive, "Older ruin sites must also show on the radar.");
+        Assert.Equal(generator.FallCount, generator.RuinSites.Length);
+    }
+
+    [Theory]
+    [InlineData(4000, 4000, 28.0f)]
+    [InlineData(2000, 2000, 1.0f)]
+    public void Ledger_AtSliderExtremes_KeepsReserveAndNewestYears(int span, int window, float meanReignYears)
+    {
+        using var ledger = new HistoricalLedger(capacity: 2048);
+        var settings = SettingsWith((SliderId.HistorySpanYears, span), (SliderId.HistoryDetailWindowYears, window), (SliderId.HistoryMeanReignYears, meanReignYears));
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        generator.GenerateWorldHistory(ledger, TestSeed, settings, 80, 64, -120);
+        _output.WriteLine($"span={span} window={window} reign={meanReignYears}: ledger {ledger.Count}/{ledger.Capacity}, dropped {generator.DetailEventsDropped}, oldest detail year {generator.OldestDetailYear}");
+
+        Assert.True(generator.DetailEventsDropped > 0, "These sliders must overflow the ledger for this check.");
+        Assert.True(ledger.Count <= ledger.Capacity - ProceduralHistoricalChronicleGenerator.LedgerReserveEvents);
+        int newestYear = 0;
+        foreach (var ev in ledger.AsSpan()) newestYear = Math.Max(newestYear, (int)((ulong)ev.WorldTick / ProceduralHistoricalChronicleGenerator.MicroTicksPerYear));
+        Assert.True(newestYear >= span - 5, $"The newest years must stay in the ledger; newest is {newestYear}.");
+        Assert.True(generator.OldestDetailYear > span - window, "The dropped detail must be the oldest years.");
+
+        int before = ledger.Count;
+        for (int i = 0; i < 100; i++) ledger.RecordEvent(HistoricalEventType.WarDeclared, 1, 1, 2, 0, 0, 0, "runtime event");
+        Assert.Equal(before + 100, ledger.Count);
+    }
+
+    [Fact]
+    public void PopulationSeam_RuinsCarrySurvivors_AndSuccessorFoundsFromThem()
+    {
+        using var ledger = new HistoricalLedger(capacity: 2048);
+        var generator = Generate(TestSeed, 2000, ledger);
+        var settings = ChronicleHistorySettings.Default;
+        float survivorCeiling = settings.CollapsePopulationFraction * settings.CarryingCapacity * settings.SurvivorFraction;
+        int checkedRuins = 0, checkedCenturies = 0;
+
+        for (int lineage = 1; lineage <= 4; lineage++)
+        {
+            var eras = new List<CivilizationEraSummary>();
+            foreach (var era in generator.Eras) if (era.LineageId == lineage) eras.Add(era);
+            eras.Sort((a, b) => a.StartYear.CompareTo(b.StartYear));
+            for (int k = 0; k < eras.Count; k++)
+            {
+                var ruins = eras[k];
+                if (ruins.Kind != ChronicleEraKind.Ruins) continue;
+                checkedRuins++;
+                // Survivors: a fraction of the people at the fall, so at most the slider fraction of the collapse floor; never 0.
+                Assert.InRange(ruins.FoundingPopulation, 1, (int)survivorCeiling + 1);
+                Assert.True(ruins.PeakPopulation >= ruins.FoundingPopulation);
+                if (k + 1 < eras.Count) Assert.Equal(ruins.PeakPopulation, eras[k + 1].FoundingPopulation); // the successor founds from the people of the ruins
+
+                // A century that ends inside the ruins era carries the people in the ruins, not 0 and not the old peak.
+                for (int c = 1; c <= generator.CenturiesPerLineage; c++)
+                {
+                    int centuryEnd = c * 100;
+                    if (centuryEnd < ruins.StartYear || centuryEnd > ruins.EndYear) continue;
+                    var sample = generator.CenturyPopulations[((lineage - 1) * generator.CenturiesPerLineage) + c - 1];
+                    Assert.Equal(0, sample.LivingPolityId);
+                    Assert.InRange(sample.EndPopulation, ruins.FoundingPopulation, ruins.PeakPopulation);
+                    checkedCenturies++;
+                }
+
+                // The century of the fall shows the bottleneck as its minimum.
+                int fallCentury = ((ruins.StartYear - 2) / 100) + 1;
+                var fallSample = generator.CenturyPopulations[((lineage - 1) * generator.CenturiesPerLineage) + fallCentury - 1];
+                Assert.InRange(fallSample.MinPopulation, 1, ruins.FoundingPopulation);
+            }
+        }
+        Assert.True(checkedRuins > 0 && checkedCenturies > 0, $"Checked {checkedRuins} ruins eras and {checkedCenturies} ruins centuries.");
+    }
+
+    [Fact]
+    public void WarChanceSlider_Zero_GivesNoBattles()
+    {
+        using var ledger = new HistoricalLedger(capacity: 4096);
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        generator.GenerateWorldHistory(ledger, TestSeed, SettingsWith((SliderId.HistoryWarChance, 0.0f)).WithDetailWindow(2000), 80, 64, -120);
+        foreach (var era in generator.Eras) Assert.Equal(0, era.WarCount);
+        foreach (var ev in ledger.AsSpan()) Assert.NotEqual(HistoricalEventType.FieldBattle, ev.EventType);
+    }
+
+    [Fact]
+    public void FoundingCapitals_OnLand_SpacedApart_InBounds_ElvesNearestTheGrove()
+    {
+        // Land only east of x = -50 (sea level 56); the grove is at (300, -300).
+        int Surface(int x, int z) => x > -50 ? 60 + ((x + 500) / 20) + (Math.Abs(z) % 7) : 40;
+        var terrain = new ChronicleTerrainQuery(Surface, seaLevelY: 56, hasElvenGrove: true, elvenGroveX: 300, elvenGroveZ: -300);
+        float spacing = ChronicleHistorySettings.Default.CapitalMinSpacing;
+
+        foreach (var (seed, _) in new[] { (TestSeed, 0), (42UL, 0), (777UL, 0) })
+        {
+            using var ledger = new HistoricalLedger(capacity: 2048);
+            var generator = new ProceduralHistoricalChronicleGenerator();
+            generator.BeginHistory(ledger, seed, ChronicleHistorySettings.Default, 80, 64, -120, terrain); // year 1 only: the founding capitals
+            var civs = generator.Civilizations.ToArray();
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.True(civs[i].CapitalX > -50, $"Capital {i} of seed {seed} is in the sea.");
+                Assert.Equal(Surface(civs[i].CapitalX, civs[i].CapitalZ), civs[i].CapitalY);
+                Assert.InRange(civs[i].CapitalX, -500, 500);
+                Assert.InRange(civs[i].CapitalZ, -500, 500);
+                for (int j = 0; j < i; j++)
+                {
+                    float dx = civs[i].CapitalX - civs[j].CapitalX, dz = civs[i].CapitalZ - civs[j].CapitalZ;
+                    Assert.True(MathF.Sqrt((dx * dx) + (dz * dz)) >= spacing, $"Capitals {j} and {i} are closer than {spacing} m.");
+                }
+            }
+            float GroveDist(int i) => MathF.Sqrt(MathF.Pow(civs[i].CapitalX - 300, 2) + MathF.Pow(civs[i].CapitalZ + 300, 2));
+            Assert.True(GroveDist(1) <= GroveDist(0) && GroveDist(1) <= GroveDist(2) && GroveDist(1) <= GroveDist(3), "The elves must be the realm nearest the grove.");
+        }
+    }
+
+    [Fact]
+    public void SuccessorCapitals_AreNeverInTheSea()
+    {
+        // A checkerboard of land and sea: half of all drift points are sea.
+        var terrain = new ChronicleTerrainQuery((x, z) => ((x + z) & 1) == 0 ? 70 : 30, seaLevelY: 56);
+        using var ledger = new HistoricalLedger(capacity: 2048);
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        generator.GenerateWorldHistory(ledger, TestSeed, ChronicleHistorySettings.Default, 80, 64, -120, terrain);
+        Assert.True(generator.RiseCount > 10);
+        foreach (var era in generator.Eras)
+        {
+            if (era.LineageId != 5) Assert.Equal(70, era.CapitalY);
+        }
+    }
+
+    [Fact]
+    public void HistoryText_NearestRuins_ThreeNearestWithCompassAndDistance()
+    {
+        using var ledger = new HistoricalLedger(capacity: 2048);
+        var generator = Generate(TestSeed, 2000, ledger);
+        var lines = ChronicleHistoryText.BuildNearestRuins(generator, 0.0f, 0.0f);
+        foreach (string line in lines) _output.WriteLine(line);
+        Assert.Equal(4, lines.Count);
+        int last = -1;
+        for (int i = 1; i < 4; i++)
+        {
+            int meters = int.Parse(lines[i].Substring(0, lines[i].IndexOf(' ')));
+            Assert.True(meters >= last, "Ruins must be listed nearest first.");
+            last = meters;
+            Assert.Contains("the ruins of ", lines[i]);
+            Assert.Contains(" fell to ", lines[i]);
+        }
+
+        Assert.Equal("north", ChronicleHistoryText.CompassWord(0, -10));
+        Assert.Equal("east", ChronicleHistoryText.CompassWord(10, 0));
+        Assert.Equal("south", ChronicleHistoryText.CompassWord(0, 10));
+        Assert.Equal("west", ChronicleHistoryText.CompassWord(-10, 0));
+        Assert.Equal("northeast", ChronicleHistoryText.CompassWord(10, -10));
+        Assert.Equal("southwest", ChronicleHistoryText.CompassWord(-10, 10));
+    }
+
     private static ulong HistoryHash(ProceduralHistoricalChronicleGenerator g, HistoricalLedger ledger)
     {
         ulong h = 14695981039346656037UL; // FNV-1a 64-bit offset basis
@@ -261,7 +450,7 @@ public sealed class ChronicleHistoryScaleTests
         foreach (var e in g.Eras)
         {
             Mix(e.LineageId); Mix(e.PolityId); Mix((long)e.Kind); Mix((long)e.FallCause); Mix(e.StartYear); Mix(e.EndYear);
-            Mix(e.RulerCount); Mix(e.WarCount); Mix(e.PeakPopulation); MixText(e.Name); Mix(e.CapitalX); Mix(e.CapitalY); Mix(e.CapitalZ);
+            Mix(e.RulerCount); Mix(e.WarCount); Mix(e.PeakPopulation); Mix(e.FoundingPopulation); MixText(e.Name); Mix(e.CapitalX); Mix(e.CapitalY); Mix(e.CapitalZ);
         }
         foreach (var c in g.Civilizations)
         {
@@ -269,7 +458,7 @@ public sealed class ChronicleHistoryScaleTests
         }
         foreach (var s in g.CenturyPopulations)
         {
-            Mix(s.PeakPopulation); Mix(s.EndPopulation); Mix(s.LivingPolityId);
+            Mix(s.PeakPopulation); Mix(s.MinPopulation); Mix(s.EndPopulation); Mix(s.LivingPolityId);
         }
         foreach (var ev in ledger.AsSpan())
         {

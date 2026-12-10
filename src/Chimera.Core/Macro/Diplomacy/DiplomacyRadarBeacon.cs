@@ -9,7 +9,9 @@ public enum RadarBeaconKind : byte
     CivilizationCapital = 0,
     FrontierBattlefield = 1,
     NecromancerSpire = 2,
-    RaidWarpathWaypoint = 3
+    RaidWarpathWaypoint = 3,
+    /// <summary>The capital of a realm that fell before play (from the history era summaries).</summary>
+    RuinSite = 4
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 4)]

@@ -108,11 +108,12 @@ public partial class MainWorld
                 }
                 else
                 {
-                    string era = ProceduralHistoricalChronicleGenerator.GetEraName(2000);
-                    _commandChat?.AddLogMessage($"[color=#00e676]📜 World History (Year 2000 — {era}):[/color]");
+                    int span = _chronicleGenerator.SpanYears;
+                    string era = ProceduralHistoricalChronicleGenerator.GetEraName(span);
+                    _commandChat?.AddLogMessage($"[color=#00e676]📜 World History (Year {span} — {era}):[/color]");
                     _commandChat?.AddLogMessage($"Events Recorded: {_historicalLedger.Count} | Civilizations: {_chronicleGenerator.Civilizations.Length} | Relics: {_chronicleGenerator.Artifacts.Length} | Spires: {_chronicleGenerator.Spires.Length} | Outsiders w/ Sky Tech: {_chronicleGenerator.OutsidersWithSkyTechCount}/4");
                     _commandChat?.AddLogMessage("[color=#80d8ff]Subcommands:[/color] /chronicle wars | /chronicle artifacts | /chronicle necromancer");
-                    PlaySpeechAudioForBubble($"The world stands in {era}, two thousand years after the founding of civilizations.", "DogmaAligned");
+                    PlaySpeechAudioForBubble($"The world stands in {era}, {span} years after the founding of civilizations.", "DogmaAligned");
                 }
                 break;
 
