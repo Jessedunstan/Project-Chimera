@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Numerics;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Navigation;
@@ -72,6 +73,35 @@ public sealed class ShelterDoorWalkableTests
                 Assert.False(NextToWater(world, c.X, c.Y, c.Z), $"seed {seedText}: the dug cell {c} is next to water: the cut could drain the canal or the dam");
             }
         }
+    }
+
+    [Fact]
+    public void TheBreweryWingFloorCentre_IsReachableOnFoot_ThroughTheInsideDoorway_ForTheTestSeedAnd10OtherSeeds()
+    {
+        // Before the inside doorway: the south brewery doorway was CLOSED on 4 of 11 seeds (the dam footprint, a drop), and even
+        // where it was open, the wall above it stopped the step up onto the bed inside: no seed reached the wing floor.
+        var failures = new List<string>();
+        foreach (string seedText in ShelterWaterworksBehaviourTests.Seeds)
+        {
+            var (world, ox, oy, oz, doors) = BuildOnRealTerrain(seedText);
+            var pathfinder = new VoxelPathfinder();
+            Vector3 wing = ZeroAllocPathfinderSteering.ResolveFootBlock(world, new Vector3(ox - 2, oy + 1, oz + 2));
+            Vector3 room = ZeroAllocPathfinderSteering.ResolveFootBlock(world, new Vector3(ox + 2, oy + 1, oz + 2));
+            if (!pathfinder.FindPath(world, room, wing).Success)
+            {
+                failures.Add($"seed {seedText}: no path from the main room floor centre {room} to the brewery wing floor centre {wing}");
+            }
+            if (doors.Main.Open)
+            {
+                var outside = doors.Main.OutsideFoot;
+                Vector3 from = ZeroAllocPathfinderSteering.ResolveFootBlock(world, new Vector3(outside.X, outside.Y + 1, outside.Z));
+                if (!pathfinder.FindPath(world, from, wing).Success)
+                {
+                    failures.Add($"seed {seedText}: no path from outside the main door {from} to the brewery wing floor centre {wing}");
+                }
+            }
+        }
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
     [Fact]

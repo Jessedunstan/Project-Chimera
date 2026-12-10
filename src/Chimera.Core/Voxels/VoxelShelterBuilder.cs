@@ -15,6 +15,9 @@ public static class VoxelShelterBuilder
     public const int ShelterLength = 5;
     public const int ShelterHeight = 4;
 
+    /// <summary>The Z row (from the origin) of the inside doorway between the main room and the brewery wing: the row inside the south wall.</summary>
+    public const int InsideDoorwayRow = ShelterLength - 2;
+
     /// <summary>
     /// Auto-grounds an architectural floor/pier column straight down to natural solid terrain (up to maxDepth meters)
     /// so buildings, trade depots, and railway platforms never hover over sloped hillsides (Hook Request #1).
@@ -161,6 +164,14 @@ public static class VoxelShelterBuilder
                     }
                 }
             }
+        }
+
+        // Inside doorway from the main room into the wing, through the shared wall (originX), in the row next to the main doorway. The dam
+        // reservoir fills the wing's south wall row, so the south doorway often cannot be reached from outside. The doorway is
+        // the full wall height: a walker steps up onto the 1-block beds on each side, and a step up needs a third free cell above.
+        for (int dy = 1; dy <= 3; dy++)
+        {
+            world.SetVoxel(originX, originY + dy, originZ + InsideDoorwayRow, Voxel.Air);
         }
 
         // Roof at originY + 4 (Oak Wood beams)
