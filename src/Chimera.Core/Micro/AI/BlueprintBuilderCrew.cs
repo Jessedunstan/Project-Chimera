@@ -112,6 +112,7 @@ public sealed partial class BlueprintBuilderCrew
         public int QuarryStrikes;
         public MaterialId ReturnMaterial;
         public int ReturnUnits;
+        public bool ReturnIsScaffold;
         public PawnHealthSet Health = PawnHealthSet.CreateFresh();
         public readonly UnifiedHumanoidLocomotionEngine Locomotion = new();
     }
@@ -294,10 +295,11 @@ public sealed partial class BlueprintBuilderCrew
                 if (b.ReturnUnits > 0)
                 {
                     // A quarried block or removed scaffold units go into the stock at the stockpile.
-                    if (b.ReturnMaterial == ScaffoldMaterial) ScaffoldUnitsReturned += b.ReturnUnits;
+                    if (b.ReturnIsScaffold) ScaffoldUnitsReturned += b.ReturnUnits;
                     stockpile.Deposit(b.ReturnMaterial, b.ReturnUnits);
                     b.ReturnUnits = 0;
                     b.ReturnMaterial = MaterialId.None;
+                    b.ReturnIsScaffold = false;
                 }
                 if (tick >= b.NextClaimTick && (tick + (ulong)b.Index) % (ulong)WorkCycleTicks == 0)
                 {
@@ -428,6 +430,8 @@ public sealed partial class BlueprintBuilderCrew
         {
             b.CarriedUnits = Math.Max(0, b.CarriedUnits - 1);
             UnitsPlaced++;
+            int feetCell = (int)MathF.Floor(b.Position.Y + 0.01f);
+            if (FindScaffoldCell((int)MathF.Floor(b.Position.X), feetCell - 1, (int)MathF.Floor(b.Position.Z)) >= 0) UnitsPlacedFromScaffold++;
         }
 
         b.NextClaim++;
@@ -515,7 +519,7 @@ public sealed partial class BlueprintBuilderCrew
                 {
                     NoteReason(BuildWaitReason.ScaffoldsOff, MaterialId.None);
                 }
-                else if (!TryPlanScaffold(world, site, lowestOutOfReachY - Settings.ReachAboveFeetVoxels))
+                else if (!TryPlanScaffold(world, ledger, stockpile, site, lowestOutOfReachY - Settings.ReachAboveFeetVoxels, tick))
                 {
                     NoteReason(BuildWaitReason.NoRoomForScaffold, MaterialId.None);
                 }
@@ -871,7 +875,7 @@ public sealed partial class BlueprintBuilderCrew
             }
             if (b.Kind == CrewTripKind.ScaffoldBuild && b.CarriedUnits > 0)
             {
-                material = ScaffoldMaterial;
+                material = CellMaterial(b.Claims[b.NextClaim]);
             }
             else if (b.Site != null && b.CarriedUnits > 0)
             {

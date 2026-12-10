@@ -300,6 +300,70 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void Wall6High_WithNoPineButOakInStock_UsesOakForTheScaffold_AndGetsItAllBack()
+    {
+        var s = CreateWallScenario();
+        Assert.Equal(ScaffoldStock, s.Stockpile.Withdraw(BlueprintBuilderCrew.ScaffoldMaterial, ScaffoldStock));
+        s.Stockpile.Deposit(MaterialId.WoodOak, 10);
+        for (int tick = 0; tick < 80_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+
+        Assert.True(s.Site.IsComplete);
+        Assert.True(s.Crew.ScaffoldUnitsPlaced > 0);
+        Assert.True(s.Crew.UnitsPlacedFromScaffold > 0);
+        Assert.Equal(10, s.Stockpile.GetUnits(MaterialId.WoodOak));
+        Assert.Equal(0, CountMaterial(s.World, MaterialId.WoodOak, 10, 40, FloorY - 8, FloorY + 12, 10, 40));
+    }
+
+    [Fact]
+    public void Quarry_StrikeRemovals_AreQueuedInOrder_ForTheStrikeConsequences()
+    {
+        var s = CreateQuarryScenario();
+        var drained = new StrikeRemovalEvent[BlueprintBuilderCrew.MaxStrikeRemovals];
+        var all = new List<StrikeRemovalEvent>();
+        for (int tick = 0; tick < 80_000 && !s.Site.IsComplete; tick++)
+        {
+            Step(s);
+            int n = s.Crew.DrainStrikeRemovals(drained);
+            for (int i = 0; i < n; i++) all.Add(drained[i]);
+        }
+
+        Assert.True(s.Site.IsComplete);
+        Assert.Equal(20, all.Count);
+        for (int i = 0; i < all.Count; i++)
+        {
+            Assert.Equal(MaterialId.RockGranite, all[i].Material);
+            Assert.Equal(SlabX, all[i].X);
+            Assert.True(s.World.GetVoxel(all[i].X, all[i].Y, all[i].Z).IsAir);
+            if (i > 0) Assert.True(all[i].Tick >= all[i - 1].Tick, "The queue is not in strike order.");
+        }
+        Assert.Equal(0, s.Crew.StrikeRemovalsDropped);
+        Assert.Equal(0, s.Crew.DrainStrikeRemovals(drained));
+    }
+
+    [Fact]
+    public void Quarry_StrikeRemovalQueue_IsBounded_KeepsTheNewest_AndDrainsWithNoAllocation()
+    {
+        // 20 removals with no drain, in a queue of 64: none is dropped. Then a small drain buffer gets them oldest first.
+        var s = CreateQuarryScenario();
+        for (int tick = 0; tick < 80_000 && !s.Site.IsComplete; tick++) Step(s);
+        Assert.Equal(0, s.Crew.StrikeRemovalsDropped);
+
+        var small = new StrikeRemovalEvent[8];
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int first = s.Crew.DrainStrikeRemovals(small);
+        ulong lastTick = small[first - 1].Tick;
+        int second = s.Crew.DrainStrikeRemovals(small);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(8, first);
+        Assert.Equal(8, second);
+        Assert.True(small[0].Tick >= lastTick);
+        Assert.Equal(4, s.Crew.DrainStrikeRemovals(small));
+        Assert.Equal(0, allocated);
+        Assert.True(BlueprintBuilderCrew.MaxStrikeRemovals >= 20);
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);

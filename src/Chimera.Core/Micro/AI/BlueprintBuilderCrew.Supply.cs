@@ -40,6 +40,9 @@ public readonly record struct BuildSiteStatus(
     MaterialId ReasonMaterial,
     int DisabledBuilders);
 
+/// <summary>A voxel that a quarrier removed with pick strikes (for the strike consequences on the Godot side).</summary>
+public readonly record struct StrikeRemovalEvent(int X, int Y, int Z, MaterialId Material, ulong Tick);
+
 internal enum CrewTripKind : byte
 {
     Blueprint = 0,
@@ -67,8 +70,24 @@ public sealed partial class BlueprintBuilderCrew
     /// <summary>Buffer capacity of the scaffold registry (cells of all scaffolds together).</summary>
     public const int MaxScaffoldCells = 128;
 
-    /// <summary>The scaffold material: a wood of the material registry, distinct from the oak beams of the catalog roofs.</summary>
+    /// <summary>
+    /// The preferred scaffold material: a wood of the material registry, distinct from the oak beams of the catalog roofs.
+    /// A new stair uses it if the stock holds enough; else the first wood that the stock holds, else the first wood that a
+    /// quarrier can find in range (<see cref="MaterialRegistry.IsWood"/>).
+    /// </summary>
     public const MaterialId ScaffoldMaterial = MaterialId.WoodPine;
+
+    // The wood materials of the registry, in id order (computed once).
+    private static readonly MaterialId[] WoodMaterials = Array.FindAll(Enum.GetValues<MaterialId>(), MaterialRegistry.IsWood);
+
+    /// <summary>Buffer capacity of the strike removal queue that the Godot side drains each tick.</summary>
+    public const int MaxStrikeRemovals = 64;
+    private readonly StrikeRemovalEvent[] _strikeRemovals = new StrikeRemovalEvent[MaxStrikeRemovals];
+    private int _strikeRemovalHead;
+    private int _strikeRemovalCount;
+
+    /// <summary>Strike removals that were lost because the queue was full (the oldest record goes).</summary>
+    public int StrikeRemovalsDropped { get; private set; }
 
     // A quarrier gives up a target after this number of strikes with no fracture (a tool that only deflects).
     private const int MaxStrikesPerQuarryTarget = 64; // buffer bound, not a tuning value
@@ -89,6 +108,73 @@ public sealed partial class BlueprintBuilderCrew
     private readonly BlueprintConstructionSite?[] _planSite = new BlueprintConstructionSite?[ColonyConstructionLedger.MaxActiveSites];
     private readonly int[] _planStart = new int[ColonyConstructionLedger.MaxActiveSites];
     private readonly int[] _planSteps = new int[ColonyConstructionLedger.MaxActiveSites];
+    private readonly MaterialId[] _planMaterial = new MaterialId[ColonyConstructionLedger.MaxActiveSites];
+
+    private MaterialId CellMaterial(int cell) => _planMaterial[_scaffoldPlan[cell]];
+
+    /// <summary>The scaffold material of the stair of <paramref name="site"/>, or <see cref="MaterialId.None"/> if it has no stair.</summary>
+    public MaterialId GetScaffoldMaterial(BlueprintConstructionSite site)
+    {
+        for (int p = 0; p < _planSite.Length; p++)
+        {
+            if (_planSite[p] == site) return _planMaterial[p];
+        }
+        return MaterialId.None;
+    }
+
+    /// <summary>Scaffold cells planned (not yet placed) now.</summary>
+    public int ScaffoldCellsPlanned => CountScaffoldCells(ScaffoldPlanned) + CountScaffoldCells(ScaffoldBuildClaimed);
+
+    /// <summary>Blueprint voxels placed by a builder that stood on a scaffold voxel, since creation.</summary>
+    public int UnitsPlacedFromScaffold { get; private set; }
+
+    /// <summary>
+    /// Copies the voxels that quarriers removed by pick strikes (oldest first) into <paramref name="destination"/> and
+    /// removes them from the queue. The Godot side runs the same consequences as for a Hero strike (breach, cave-in, debris).
+    /// </summary>
+    public int DrainStrikeRemovals(Span<StrikeRemovalEvent> destination)
+    {
+        int n = Math.Min(destination.Length, _strikeRemovalCount);
+        for (int i = 0; i < n; i++)
+        {
+            destination[i] = _strikeRemovals[_strikeRemovalHead];
+            _strikeRemovalHead = (_strikeRemovalHead + 1) % MaxStrikeRemovals;
+        }
+        _strikeRemovalCount -= n;
+        return n;
+    }
+
+    private void EnqueueStrikeRemoval(in StrikeRemovalEvent record)
+    {
+        if (_strikeRemovalCount == MaxStrikeRemovals)
+        {
+            _strikeRemovalHead = (_strikeRemovalHead + 1) % MaxStrikeRemovals;
+            _strikeRemovalCount--;
+            StrikeRemovalsDropped++;
+        }
+        _strikeRemovals[(_strikeRemovalHead + _strikeRemovalCount) % MaxStrikeRemovals] = record;
+        _strikeRemovalCount++;
+    }
+
+    /// <summary>The material for a new stair of <paramref name="cells"/> voxels (see <see cref="ScaffoldMaterial"/>).</summary>
+    private MaterialId ChooseScaffoldMaterial(VoxelWorld world, ColonyConstructionLedger ledger, ConstructionMaterialStockpile stockpile, int cells, ulong tick)
+    {
+        if (stockpile.IsUnlimited || stockpile.GetUnits(ScaffoldMaterial) >= cells) return ScaffoldMaterial;
+        for (int i = 0; i < WoodMaterials.Length; i++)
+        {
+            if (stockpile.GetUnits(WoodMaterials[i]) >= cells) return WoodMaterials[i];
+        }
+        for (int i = 0; i < WoodMaterials.Length; i++)
+        {
+            if (stockpile.GetUnits(WoodMaterials[i]) > 0) return WoodMaterials[i];
+        }
+        for (int i = 0; i < WoodMaterials.Length; i++)
+        {
+            QuarrySearches++;
+            if (TryFindQuarrySource(world, ledger, stockpile.Position, WoodMaterials[i], tick, out _, out _, out _, out _)) return WoodMaterials[i];
+        }
+        return ScaffoldMaterial;
+    }
 
     private BuildWaitReason _reasonThisRound;
     private MaterialId _reasonMaterialThisRound;
@@ -172,7 +258,7 @@ public sealed partial class BlueprintBuilderCrew
                     missingUnits++;
                 }
             }
-            if (missing == ScaffoldMaterial) missingUnits += CountScaffoldCells(ScaffoldPlanned);
+            missingUnits += CountPlannedScaffoldCells(missing);
             missingUnits = Math.Max(0, missingUnits - stockpile.GetUnits(missing));
         }
 
@@ -217,10 +303,11 @@ public sealed partial class BlueprintBuilderCrew
                 b.Activity = BuilderActivity.ReturningToStockpile;
                 return;
             }
-            if (b.ReturnMaterial == ScaffoldMaterial) ScaffoldUnitsReturned += b.ReturnUnits;
+            if (b.ReturnIsScaffold) ScaffoldUnitsReturned += b.ReturnUnits;
             stockpile.Deposit(b.ReturnMaterial, b.ReturnUnits);
             b.ReturnUnits = 0;
             b.ReturnMaterial = MaterialId.None;
+            b.ReturnIsScaffold = false;
         }
 
         b.Locomotion.CancelPath();
@@ -309,6 +396,16 @@ public sealed partial class BlueprintBuilderCrew
         return count;
     }
 
+    private int CountPlannedScaffoldCells(MaterialId material)
+    {
+        int count = 0;
+        for (int i = 0; i < MaxScaffoldCells; i++)
+        {
+            if (_scaffoldState[i] == ScaffoldPlanned && CellMaterial(i) == material) count++;
+        }
+        return count;
+    }
+
     private bool IsColumnUnderScaffoldWork(int x, int z)
     {
         for (int i = 0; i < MaxScaffoldCells; i++)
@@ -323,7 +420,7 @@ public sealed partial class BlueprintBuilderCrew
     /// Makes sure that the stair of the site has the steps for a builder with feet at <paramref name="neededFeetY"/>.
     /// Returns false if no stair fits (a non-air cell in the way, a fluid below, or a full registry).
     /// </summary>
-    private bool TryPlanScaffold(VoxelWorld world, BlueprintConstructionSite site, int neededFeetY)
+    private bool TryPlanScaffold(VoxelWorld world, ColonyConstructionLedger ledger, ConstructionMaterialStockpile stockpile, BlueprintConstructionSite site, int neededFeetY, ulong tick)
     {
         int neededSteps = neededFeetY - site.OriginY;
         if (neededSteps <= 0) return true;
@@ -353,6 +450,7 @@ public sealed partial class BlueprintBuilderCrew
             _planSite[freePlan] = site;
             _planStart[freePlan] = start;
             _planSteps[freePlan] = 0;
+            _planMaterial[freePlan] = ChooseScaffoldMaterial(world, ledger, stockpile, cells, tick);
             AddStairCells(world, site, freePlan, 1, neededSteps);
             return true;
         }
@@ -422,9 +520,9 @@ public sealed partial class BlueprintBuilderCrew
     /// </summary>
     private bool TryClaimScaffoldWork(Builder b, ConstructionMaterialStockpile stockpile)
     {
-        float unitKg = ConstructionMaterialStockpile.GetUnitMassKg(ScaffoldMaterial);
         int claims = 0;
         float loadKg = 0f;
+        float unitKg = 0f;
 
         // Removal: the highest placed cells of a complete site first.
         while (claims < MaxClaimsPerTrip && (claims == 0 || loadKg + unitKg <= _carryCapacityKg))
@@ -436,6 +534,8 @@ public sealed partial class BlueprintBuilderCrew
                 if (best < 0 || _scaffoldY[i] > _scaffoldY[best]) best = i;
             }
             if (best < 0) break;
+            unitKg = ConstructionMaterialStockpile.GetUnitMassKg(CellMaterial(best));
+            if (claims > 0 && loadKg + unitKg > _carryCapacityKg) break;
             _scaffoldState[best] = ScaffoldStripClaimed;
             b.Claims[claims++] = best;
             loadKg += unitKg;
@@ -457,10 +557,13 @@ public sealed partial class BlueprintBuilderCrew
                 if (best < 0 || _scaffoldY[i] < _scaffoldY[best]) best = i;
             }
             if (best < 0) break;
-            if (stockpile.Withdraw(ScaffoldMaterial, 1) == 0)
+            MaterialId wood = CellMaterial(best);
+            unitKg = ConstructionMaterialStockpile.GetUnitMassKg(wood);
+            if (claims > 0 && loadKg + unitKg > _carryCapacityKg) break;
+            if (stockpile.Withdraw(wood, 1) == 0)
             {
-                _missingMaterialThisRound = ScaffoldMaterial;
-                NoteReason(BuildWaitReason.MissingMaterial, ScaffoldMaterial);
+                _missingMaterialThisRound = wood;
+                NoteReason(BuildWaitReason.MissingMaterial, wood);
                 break;
             }
             _scaffoldState[best] = ScaffoldBuildClaimed;
@@ -528,30 +631,32 @@ public sealed partial class BlueprintBuilderCrew
         if (tick - b.ActivityTick < (ulong)WorkCycleTicks) return;
 
         Voxel current = world.GetVoxel(x, y, z);
+        MaterialId wood = CellMaterial(cell);
         if (!strip)
         {
-            if (current.IsAir && world.SetVoxel(x, y, z, Voxel.CreateSolid(ScaffoldMaterial)))
+            if (current.IsAir && world.SetVoxel(x, y, z, Voxel.CreateSolid(wood)))
             {
                 _scaffoldState[cell] = ScaffoldPlaced;
                 ScaffoldUnitsPlaced++;
-                if (modifiedCount < modified.Length) modified[modifiedCount] = new BlueprintBuildStep(x, y, z, ScaffoldMaterial, BlueprintBuildAction.PlaceSolid);
+                if (modifiedCount < modified.Length) modified[modifiedCount] = new BlueprintBuildStep(x, y, z, wood, BlueprintBuildAction.PlaceSolid);
                 modifiedCount++;
             }
             else
             {
                 // A scaffold never replaces a non-air voxel: the cell leaves the plan and the unit goes back.
                 _scaffoldState[cell] = ScaffoldFree;
-                stockpile.Deposit(ScaffoldMaterial, 1);
+                stockpile.Deposit(wood, 1);
             }
             b.CarriedUnits = Math.Max(0, b.CarriedUnits - 1);
         }
         else
         {
-            if (current.IsSolid && current.Material == ScaffoldMaterial && !current.IsArchitectural && world.SetVoxel(x, y, z, Voxel.Air))
+            if (current.IsSolid && current.Material == wood && !current.IsArchitectural && (b.ReturnUnits == 0 || b.ReturnMaterial == wood) && world.SetVoxel(x, y, z, Voxel.Air))
             {
-                b.ReturnMaterial = ScaffoldMaterial;
+                b.ReturnMaterial = wood;
+                b.ReturnIsScaffold = true;
                 b.ReturnUnits++;
-                if (modifiedCount < modified.Length) modified[modifiedCount] = new BlueprintBuildStep(x, y, z, ScaffoldMaterial, BlueprintBuildAction.ClearToAir);
+                if (modifiedCount < modified.Length) modified[modifiedCount] = new BlueprintBuildStep(x, y, z, wood, BlueprintBuildAction.ClearToAir);
                 modifiedCount++;
             }
             _scaffoldState[cell] = ScaffoldFree;
@@ -573,7 +678,7 @@ public sealed partial class BlueprintBuilderCrew
             int cell = b.Claims[c];
             if (_scaffoldState[cell] == ScaffoldBuildClaimed)
             {
-                stockpile.Deposit(ScaffoldMaterial, 1);
+                stockpile.Deposit(CellMaterial(cell), 1);
                 _scaffoldState[cell] = ScaffoldPlanned;
             }
             else if (_scaffoldState[cell] == ScaffoldStripClaimed)
@@ -659,7 +764,7 @@ public sealed partial class BlueprintBuilderCrew
                 }
             }
         }
-        if (material == ScaffoldMaterial) pending += CountScaffoldCells(ScaffoldPlanned);
+        pending += CountPlannedScaffoldCells(material);
 
         int onTheWay = 0;
         for (int i = 0; i < _builders.Length; i++)
@@ -789,6 +894,7 @@ public sealed partial class BlueprintBuilderCrew
             if (modifiedCount < modified.Length) modified[modifiedCount] = new BlueprintBuildStep(b.QuarryX, b.QuarryY, b.QuarryZ, mined, BlueprintBuildAction.ClearToAir);
             modifiedCount++;
             UnitsQuarried++;
+            EnqueueStrikeRemoval(new StrikeRemovalEvent(b.QuarryX, b.QuarryY, b.QuarryZ, mined, tick));
             ClearTrip(b, tick);
             b.ReturnMaterial = mined;
             b.ReturnUnits = 1;
