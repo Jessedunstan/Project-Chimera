@@ -184,7 +184,7 @@ public class AnatomicalCombatResolverTests
     }
 
     private readonly record struct BeastFightStats(double Mean, int P10, int Median, int P90, int Max, int[] Histogram,
-        int TotalStrikes, int SeveringStrikes, int LimbStrikes, int LimbSevers, int FirstStrikesOnALimb, int FirstStrikeLimbSevers, int FirstStrikeDeaths)
+        int TotalStrikes, int SeveringStrikes, int LimbStrikes, int LimbSevers, int FirstStrikesOnALimb, int FirstStrikeLimbSevers, int FirstStrikeDeaths, int OrganHits)
     {
         public double LimbSeverShare => LimbStrikes == 0 ? 0.0 : LimbSevers / (double)LimbStrikes;
     }
@@ -205,7 +205,7 @@ public class AnatomicalCombatResolverTests
         const int ticksBetweenStrikes = 132; // the 2.2 s attack cooldown of DfBeastSimulationEngine
         var strikesToKill = new int[BeastFights];
         var histogram = new int[BeastFightMaxStrikes + 1];
-        int totalStrikes = 0, severingStrikes = 0, limbStrikes = 0, limbSevers = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0;
+        int totalStrikes = 0, severingStrikes = 0, limbStrikes = 0, limbSevers = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0, organHits = 0;
 
         for (int fight = 0; fight < BeastFights; fight++)
         {
@@ -217,6 +217,7 @@ public class AnatomicalCombatResolverTests
                 var report = AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in settings, anatomy, ref health);
                 totalStrikes++;
                 if (report.Severed) severingStrikes++;
+                if (report.OrganHit != PawnBodyPartIndex.Count) organHits++;
                 if (IsLimb(report.Part))
                 {
                     limbStrikes++;
@@ -242,7 +243,7 @@ public class AnatomicalCombatResolverTests
         Array.Sort(strikesToKill);
         double mean = 0; foreach (int n in strikesToKill) mean += n; mean /= BeastFights;
         return new BeastFightStats(mean, strikesToKill[BeastFights / 10], strikesToKill[BeastFights / 2], strikesToKill[BeastFights * 9 / 10],
-            strikesToKill[BeastFights - 1], histogram, totalStrikes, severingStrikes, limbStrikes, limbSevers, firstStrikesOnALimb, firstStrikeLimbSevers, histogram[1]);
+            strikesToKill[BeastFights - 1], histogram, totalStrikes, severingStrikes, limbStrikes, limbSevers, firstStrikesOnALimb, firstStrikeLimbSevers, histogram[1], organHits);
     }
 
     private static AnatomicalCombatSettings SettingsWithCoupling(float coupling)
@@ -254,7 +255,7 @@ public class AnatomicalCombatResolverTests
 
     private void Print(string label, in BeastFightStats r)
     {
-        _output.WriteLine($"{label}: mean {r.Mean:F1}, p10 {r.P10}, median {r.Median}, p90 {r.P90}, max {r.Max}; limb strikes that sever {r.LimbSevers} of {r.LimbStrikes} ({r.LimbSeverShare:P1}); all severing strikes {r.SeveringStrikes} of {r.TotalStrikes}; first strikes on a limb {r.FirstStrikesOnALimb}, severed {r.FirstStrikeLimbSevers}; first-strike deaths {r.FirstStrikeDeaths} of {BeastFights}");
+        _output.WriteLine($"{label}: mean {r.Mean:F1}, p10 {r.P10}, median {r.Median}, p90 {r.P90}, max {r.Max}; limb strikes that sever {r.LimbSevers} of {r.LimbStrikes} ({r.LimbSeverShare:P1}); all severing strikes {r.SeveringStrikes} of {r.TotalStrikes}; first strikes on a limb {r.FirstStrikesOnALimb}, severed {r.FirstStrikeLimbSevers}; first-strike deaths {r.FirstStrikeDeaths} of {BeastFights}; organ hits {r.OrganHits}");
     }
 
     /// <summary>
@@ -295,6 +296,64 @@ public class AnatomicalCombatResolverTests
             Assert.True(r.Mean < lastMean, "A faster heart must end the fight sooner.");
             lastMean = r.Mean;
         }
+    }
+
+    [Fact]
+    public void Organs_AStrikeThroughTheWallHitsTheOrganOnItsPath_WithItsPhysiology()
+    {
+        // The path: every organ found is inside the struck part, and some paths miss all organs.
+        var fresh = PawnHealthSet.CreateFresh();
+        int torsoMisses = 0;
+        for (ulong seed = 0; seed < 400; seed++)
+        {
+            var organ = AnatomicalCombatResolver.OrganOnStrikePath(PawnBodyPartIndex.Torso, seed, in fresh);
+            if (organ == PawnBodyPartIndex.Count) { torsoMisses++; continue; }
+            Assert.True(organ is PawnBodyPartIndex.Heart or PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung or PawnBodyPartIndex.Stomach, $"{organ} is not a torso organ");
+        }
+        for (ulong seed = 0; seed < 400; seed++)
+        {
+            var organ = AnatomicalCombatResolver.OrganOnStrikePath(PawnBodyPartIndex.Head, seed, in fresh);
+            Assert.True(organ is PawnBodyPartIndex.Brain or PawnBodyPartIndex.Count, $"{organ} is not in the head");
+        }
+        Assert.InRange(torsoMisses, 1, 399);
+
+        // The beast claw on a free and on a pinned Hero goes through the wall: collect the organ hits and their effects.
+        // (A pinned head is cut off: the brain is hit through the skull of a free head.)
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        bool heart = false, lung = false, brain = false, gut = false;
+        for (ulong seed = 0; seed < 4000 && !(heart && lung && brain && gut); seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var anatomy = new HumanoidCombatAnatomy();
+            var report = AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, anatomy, ref health, victimPinned: seed % 2 == 0);
+            if (report.OrganHit == PawnBodyPartIndex.Count) continue;
+            Assert.True(report.OrganDamageApplied > 0.0f);
+            Assert.True(health.GetPartEfficiency(report.OrganHit) < 1.0f);
+            health.CalculateCapacities(out float consciousness, out _, out _, out _, out _, out _, out float breathing, out _);
+            switch (report.OrganHit)
+            {
+                case PawnBodyPartIndex.Heart:
+                    heart = true; // a cut heart bleeds at the full heart output
+                    Assert.True(anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick * 60.0f >= AnatomicalCombatResolver.HeartOutputMlPerSecond(anatomy, in Settings) - 0.01f);
+                    break;
+                case PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung:
+                    lung = true; // less oxygen: lower breathing and lower consciousness
+                    Assert.True(health.IsDead || (breathing < 1.0f && consciousness < 1.0f));
+                    break;
+                case PawnBodyPartIndex.Brain:
+                    brain = true; // unconscious or dead, by the energy of the strike
+                    Assert.True(health.IsDead || consciousness < 1.0f);
+                    break;
+                case PawnBodyPartIndex.Stomach:
+                    gut = true; // a gut wound bleeds and hurts
+                    Assert.True(anatomy.GetPart(PawnBodyPartIndex.Stomach).CurrentBleedRateMlPerTick > 0.0f && health.Pain > 0.0f);
+                    break;
+            }
+        }
+        _output.WriteLine($"organ hits found: heart {heart}, lung {lung}, brain {brain}, gut {gut}");
+        Assert.True(heart && lung && gut, "Torso strikes through the wall must reach the heart, a lung and the gut.");
+        Assert.True(brain, "A head strike through the skull must reach the brain.");
     }
 
     [Fact]

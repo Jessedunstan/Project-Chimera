@@ -16,7 +16,9 @@ public readonly record struct AnatomicalStrikeReport(
     bool PartDestroyed,
     float DamageApplied,
     float BleedRateAddedMlPerTick,
-    bool VictimDied);
+    bool VictimDied,
+    PawnBodyPartIndex OrganHit = PawnBodyPartIndex.Count, // Count = no organ
+    float OrganDamageApplied = 0.0f);
 
 /// <summary>Combat parameters from the slider bank (no fixed values in the resolver).</summary>
 public readonly struct AnatomicalCombatSettings
@@ -503,7 +505,89 @@ public static class AnatomicalCombatResolver
             destroyed = health.InflictDamage(zone, damage);
         }
 
-        return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, severed, destroyed, damage, wound.BleedRateAddedMlPerTick, health.IsDead);
+        // Organs: when the contact patch went through the bone layer of the wall (momentum is left), the rest of the
+        // strike goes on along its path into the part and hits the first organ whose box the path crosses.
+        PawnBodyPartIndex organ = PawnBodyPartIndex.Count;
+        float organDamage = 0.0f;
+        if (!severed && !health.IsDead && wound.PenetratedLayerIndex >= tissue.LayerCount - 1 && wound.RemainingMomentum > 0.0f && onPart.MassKg > 0.0f)
+        {
+            organ = OrganOnStrikePath(zone, strikeSeed, in health);
+            if (organ != PawnBodyPartIndex.Count)
+            {
+                organDamage = StrikeOrgan(organ, in onPart, wound.RemainingMomentum / onPart.MassKg, anatomy, in settings, ref health);
+            }
+        }
+
+        return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, severed, destroyed, damage, wound.BleedRateAddedMlPerTick, health.IsDead, organ, organDamage);
+    }
+
+    /// <summary>True for an organ that a strike can reach through the wall: brain, heart, lungs and gut (stomach).</summary>
+    public static bool IsOrgan(PawnBodyPartIndex part) => part is PawnBodyPartIndex.Brain or PawnBodyPartIndex.Heart
+        or PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung or PawnBodyPartIndex.Stomach;
+
+    private static bool IsInside(PawnBodyPartIndex organ, PawnBodyPartIndex zone)
+    {
+        for (int p = PawnBodyPartRegistry.GetPart(organ).ParentIndex; p >= 0; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
+        {
+            if (p == (int)zone) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The organ on the path of a strike that went through the wall of a part. The path enters the front face of the
+    /// part box at a point from the strike seed (SplitMix64 values 4 and 5: across and up) and goes straight in. The
+    /// first organ (nearest to the front) whose box holds that point in its front view is hit. Count = no organ.
+    /// </summary>
+    public static PawnBodyPartIndex OrganOnStrikePath(PawnBodyPartIndex zone, ulong strikeSeed, in PawnHealthSet health)
+    {
+        ref readonly BodyPartInfo part = ref PawnBodyPartRegistry.GetPart(zone);
+        float x = part.LocalBoxCenter.X + (part.LocalBoxSize.X * (SeedUnit(strikeSeed, 4) - 0.5f));
+        float y = part.LocalBoxCenter.Y + (part.LocalBoxSize.Y * (SeedUnit(strikeSeed, 5) - 0.5f));
+        var hit = PawnBodyPartIndex.Count;
+        float hitFront = float.MinValue;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            var organ = (PawnBodyPartIndex)i;
+            if (!IsOrgan(organ) || !IsInside(organ, zone) || health.GetPartEfficiency(organ) <= 0.0f) continue;
+            ref readonly BodyPartInfo box = ref PawnBodyPartRegistry.GetPart(organ);
+            if (MathF.Abs(x - box.LocalBoxCenter.X) > box.LocalBoxSize.X * 0.5f || MathF.Abs(y - box.LocalBoxCenter.Y) > box.LocalBoxSize.Y * 0.5f) continue;
+            float front = box.LocalBoxCenter.Z + (box.LocalBoxSize.Z * 0.5f); // the body faces +Z (the eyes are at +Z)
+            if (front > hitFront)
+            {
+                hit = organ;
+                hitFront = front;
+            }
+        }
+        return hit;
+    }
+
+    /// <summary>
+    /// The rest of a strike in an organ: the same tissue physics and damage rule as a part (cut depth over the organ
+    /// radius). Physiology comes from the health set: the brain sets consciousness (destroyed = dead), the lungs set
+    /// breathing (less oxygen to the brain), and pain rises with the damage. A cut heart bleeds at the full heart output.
+    /// </summary>
+    private static float StrikeOrgan(PawnBodyPartIndex organ, in StrikerGeometry striker, float residualSpeedMs, HumanoidCombatAnatomy anatomy,
+        in AnatomicalCombatSettings settings, ref PawnHealthSet health)
+    {
+        ref DfBodyPartAnatomy organTissue = ref anatomy.GetPart(organ);
+        var rest = new StrikerGeometry(striker.MassKg, residualSpeedMs, striker.ContactAreaMm2, striker.SharpnessRatio, striker.StrikerMaterial);
+        DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref organTissue, in rest);
+        organTissue.IsAmputated = false; // an organ stays in the body
+        if (wound.PenetratedLayerIndex < 0) return 0.0f;
+
+        float cutDepthMm = 0.0f;
+        for (int layer = 0; layer <= wound.PenetratedLayerIndex && layer < organTissue.LayerCount; layer++)
+        {
+            cutDepthMm += organTissue.GetLayer(layer).ThicknessMm;
+        }
+        float damage = PawnBodyPartRegistry.GetPart(organ).MaxHp * Math.Clamp(cutDepthMm / MathF.Max(PartRadiusMm[(int)organ], float.Epsilon), 0.0f, 1.0f);
+        if (organ == PawnBodyPartIndex.Heart)
+        {
+            organTissue.CurrentBleedRateMlPerTick = MathF.Max(organTissue.CurrentBleedRateMlPerTick, HeartOutputMlPerSecond(anatomy, in settings) / TicksPerSecond);
+        }
+        health.InflictDamage(organ, damage);
+        return damage;
     }
 
     /// <summary>
