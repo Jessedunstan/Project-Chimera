@@ -107,7 +107,9 @@ public partial class MainWorld
     {
         while (_pendingHeroFoodRequests.TryDequeue(out var food))
         {
-            if (TryTakeFromHeroBackpack(food.Item)) _pendingHeroFoodEaten.Enqueue(food);
+            bool taken = TryTakeFromHeroBackpack(food.Item);
+            GD.Print($"[MainWorld] Eat {food.Item}: {(taken ? "one item taken from the backpack" : "refused, the backpack holds none")} (items now {_heroBackpack?.ItemCount ?? -1}).");
+            if (taken) _pendingHeroFoodEaten.Enqueue(food);
             else _commandChat?.AddLogMessage($"[color=#ffcc80]🍄 Eat:[/color] Your backpack holds no {food.Item}. Nothing to eat.");
         }
     }

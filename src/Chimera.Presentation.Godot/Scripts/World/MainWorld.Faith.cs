@@ -226,6 +226,7 @@ public partial class MainWorld
         {
             if (!TryTakeFromHeroBackpack(offering.Item))
             {
+                GD.Print($"[MainWorld] Faith: sacrifice of {offering.Item} refused on the worker: the backpack holds none.");
                 _commandChat?.AddLogMessage($"[color=#ffcc80]🔥 Sacrifice:[/color] Your backpack holds no {offering.Item}. Hold an item that is in your backpack.");
                 continue;
             }
@@ -233,7 +234,7 @@ public partial class MainWorld
             ref var reservoir = ref _faithReservoirs[(int)_heroFaith.Meme];
             double before = reservoir.Power;
             double gain = FaithPowerEngine.OfferSacrifice(ref reservoir, in _faithSettings, value, massKg);
-            string line = $"Faith: sacrifice of {offering.Item} ({value:F0} coins, {massKg:F1} kg) adds {gain:F1} power. {reservoir.Meme} power {before:F1} -> {reservoir.Power:F1}.";
+            string line = $"Faith: sacrifice of {offering.Item} ({value:F0} coins, {massKg:F1} kg) taken on the worker (thread {System.Environment.CurrentManagedThreadId}, backpack items now {_heroBackpack?.ItemCount ?? -1}) adds {gain:F1} power. {reservoir.Meme} power {before:F1} -> {reservoir.Power:F1}.";
             GD.Print($"[MainWorld] {line}");
             _commandChat?.AddLogMessage($"[color=#ffab40]🔥 You lay {offering.Item} on the altar[/color] ({value:F0}☼, {massKg:F1} kg). It is gone from your backpack. +{gain:F1} power ({reservoir.Meme}: {reservoir.Power:F1}).");
         }

@@ -168,7 +168,17 @@ public partial class MainWorld
                 break;
             }
         }
-        GD.Print($"[MainWorld] Faith proof: /sacrifice with {GetActiveHeldSimItemArchetype()}. Power before {PublishedColonyFaith.Power:F2}.");
+        // A right click on the altar from the Hero eye (the player handler) must pray and keep the held torch.
+        var eye = _heroKinematicBody.Position + new System.Numerics.Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f);
+        var altarTop = new System.Numerics.Vector3(_faithAltarX + 0.5f, _faithAltarMaxY + 0.5f, _faithAltarZ + 0.5f);
+        var toAltar = altarTop - eye;
+        int itemsBefore = _heroBackpack?.ItemCount ?? -1;
+        bool clicked = Chimera.Core.Voxels.VoxelRaycast.Cast(_voxelWorld, eye, System.Numerics.Vector3.Normalize(toAltar), toAltar.Length() + 1.0f, out var hit) && TryHandleFaithAltarInput(hit);
+        GD.Print($"[MainWorld] Faith proof: right click on the altar (hit {clicked}) with {GetActiveHeldSimItemArchetype()}: Hero praying {IsHeroPraying}, backpack items {itemsBefore} -> {_heroBackpack?.ItemCount ?? -1}.");
+        System.Threading.Interlocked.Exchange(ref _heroPrayerTicksLeft, 0); // end this prayer: the ritual step below must start from its own prayer
+        // Eating in open air: the worker refuses when the backpack holds no Plump Helmet (the same request as the right click).
+        _pendingHeroFoodRequests.Enqueue(new HeroFoodRequest(Chimera.Core.Macro.Items.SimItemArchetypeId.PlumpHelmetMushroom, 20.0f, "proof"));
+        GD.Print($"[MainWorld] Faith proof: /sacrifice with {GetActiveHeldSimItemArchetype()}. Power before {PublishedColonyFaith.Power:F2}, backpack items {_heroBackpack?.ItemCount ?? -1}.");
         HandleChatCommand("/sacrifice");
     }
 
