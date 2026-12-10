@@ -1,5 +1,7 @@
 using System;
 using System.Numerics;
+using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
@@ -315,5 +317,74 @@ public class ArchitectDesignationJobTests
         int finalCellX = (int)MathF.Floor(pawnPos.X);
         int finalCellZ = (int)MathF.Floor(pawnPos.Z);
         Assert.False(finalCellX == 4 && finalCellZ == 4, "Colonist must step out of the constructed cell before placing the solid block");
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_HarvestCropDesignation_HarvestsTheMatureCropAndEndsTheJob()
+    {
+        var world = CreateFlatFloorWorld();
+        // Plump Helmets need silt on the floor cell below the crop.
+        world.SetVoxel(6, 4, 3, world.GetVoxel(6, 4, 3).WithMudSilt(MudSiltDepth.ArableSporeSoil));
+        var flora = new CavernFloraSimEngine();
+        Assert.True(flora.PlantCrop(6, 5, 3, world, initialProgress: 1.0f));
+        Assert.Equal(1, flora.ActiveCropCount);
+        Assert.Equal(MaterialId.FloraPlumpHelmet, world.GetVoxel(6, 5, 3).Material);
+
+        var driver = new PawnJobDriver3D { FloraEngine = flora };
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHarvestCrop(6, 5, 3)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 3.5f);
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+        Assert.Equal(PawnJobKind.HarvestCrop, driver.CurrentJob);
+
+        // The HUD message and the designation removal in MainWorld need the world-modified flag on the completion tick.
+        bool modifiedOnCompletion = false;
+        for (ulong tick = 1; tick <= 300 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out bool modified);
+            modifiedOnCompletion = modified;
+        }
+
+        Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
+        Assert.True(modifiedOnCompletion);
+        Assert.True(world.GetVoxel(6, 5, 3).IsAir, "The colonist must harvest the crop voxel.");
+        Assert.Equal(0, flora.ActiveCropCount); // The crop record goes too: the flora engine must not grow it again.
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_HaulToStockpileDesignation_CarriesTheBlockIntoTheStockpileAndEndsTheJob()
+    {
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(6, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(2.5f, 5.0f, 9.5f) };
+
+        var driver = new PawnJobDriver3D { Stockpile = stockpile };
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(6, 5, 2, MaterialId.RockLimestone)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        bool carried = false;
+        for (ulong tick = 1; tick <= 900 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            carried |= driver.CarriedMaterial == MaterialId.RockLimestone;
+        }
+
+        Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
+        Assert.True(carried, "The colonist must carry the block between the item cell and the stockpile.");
+        Assert.True(world.GetVoxel(6, 5, 2).IsAir, "The colonist must pick the block up.");
+        Assert.Equal(1, stockpile.GetUnits(MaterialId.RockLimestone));
+        Assert.Equal(1, driver.TotalUnitsHauled);
+        Assert.Equal(MaterialId.None, driver.CarriedMaterial);
+        Assert.True(Vector3.Distance(pawnPos, stockpile.Position) <= 1.25f, $"The colonist must walk to the stockpile (at {pawnPos}).");
     }
 }

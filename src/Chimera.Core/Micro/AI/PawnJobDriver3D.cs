@@ -1,6 +1,8 @@
 using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Navigation;
 using Chimera.Core.Micro.Anatomy;
@@ -57,6 +59,27 @@ public sealed class PawnJobDriver3D
     public int QueuedDesignationCount => _orderCount;
 
     public readonly UnifiedHumanoidLocomotionEngine Locomotion = new();
+
+    /// <summary>
+    /// Crop records for <see cref="PawnJobKind.HarvestCrop"/>. The engine removes the crop record and the crop voxel together.
+    /// When null, a HarvestCrop job ends without a harvest.
+    /// </summary>
+    public CavernFloraSimEngine? FloraEngine { get; set; }
+
+    /// <summary>
+    /// Colony stockpile for <see cref="PawnJobKind.HaulToStockpile"/>. The pawn walks to its <see cref="ConstructionMaterialStockpile.Position"/>.
+    /// When null, a HaulToStockpile job ends without a pick-up.
+    /// </summary>
+    public ConstructionMaterialStockpile? Stockpile { get; set; }
+
+    /// <summary>Material of the block that the pawn carries to the stockpile, or <see cref="MaterialId.None"/>.</summary>
+    public MaterialId CarriedMaterial { get; private set; } = MaterialId.None;
+
+    /// <summary>Number of block units that this pawn put into the stockpile.</summary>
+    public int TotalUnitsHauled { get; private set; }
+
+    // Pathfinder of the active job: the haul job needs it for the second path (item cell to stockpile).
+    private VoxelPathfinder? _jobPathfinder;
 
     // Pre-allocated fixed-capacity ring buffer for Architect designations (zero heap allocation)
     private readonly ArchitectDesignationOrder[] _orderBuffer = new ArchitectDesignationOrder[MaxQueuedOrders];
@@ -429,6 +452,8 @@ public sealed class PawnJobDriver3D
         CurrentJob = order.JobKind;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
+        CarriedMaterial = MaterialId.None;
+        _jobPathfinder = pathfinder;
 
         if (!TryResolveAdjacentStandPosition(volume, order.TargetX, order.TargetY, order.TargetZ, currentPosition, out Vector3 standPos))
         {
@@ -464,8 +489,16 @@ public sealed class PawnJobDriver3D
         return px == order.TargetX && pz == order.TargetZ && (order.TargetY == py || order.TargetY == py + 1);
     }
 
+    private bool IsDeliveringHaul => CurrentJob == PawnJobKind.HaulToStockpile && CarriedMaterial != MaterialId.None;
+
     private bool HasReachedArchitectWorkRange(Vector3 currentPosition, float interactionDistance)
     {
+        if (IsDeliveringHaul)
+        {
+            // Delivery leg: the goal is the stockpile, not the item cell.
+            return Vector3.Distance(currentPosition, CurrentGoalPosition) <= interactionDistance;
+        }
+
         ArchitectDesignationOrder activeOrder = ActiveOrder;
         if (CurrentJob == PawnJobKind.ConstructStructure && IsPawnOverlappingTargetCell(currentPosition, in activeOrder))
         {
@@ -517,6 +550,8 @@ public sealed class PawnJobDriver3D
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
         ActiveJobAccumulatedDamage = 0.0f;
+        CarriedMaterial = MaterialId.None;
+        _jobPathfinder = pathfinder;
 
         if (IsArchitectJobKind(job) && ActiveOrder.JobKind != job)
         {
@@ -567,7 +602,7 @@ public sealed class PawnJobDriver3D
             {
                 // Procedural work arm swing cadence
                 armSwingAngleRad = MathF.Sin(microTickIndex * 0.35f) * 0.85f;
-                ExecuteArchitectGoalInteraction(microTickIndex, voxelWorld, in health, needTracker, out _);
+                ExecuteArchitectGoalInteraction(microTickIndex, voxelWorld, currentPosition, in health, needTracker, out _);
             }
             else
             {
@@ -578,6 +613,13 @@ public sealed class PawnJobDriver3D
 
         if (!Locomotion.HasActivePath)
         {
+            // The path to the stockpile can stop early (for example after a fall): request it again.
+            if (IsDeliveringHaul && _jobPathfinder != null &&
+                Locomotion.RequestPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, microTickIndex))
+            {
+                return;
+            }
+
             ArchitectDesignationOrder activeOrder = ActiveOrder;
             if (CurrentJob == PawnJobKind.ConstructStructure &&
                 IsPawnOverlappingTargetCell(currentPosition, in activeOrder) &&
@@ -638,7 +680,7 @@ public sealed class PawnJobDriver3D
             if (IsArchitectWorkJob)
             {
                 armSwingAngleRad = MathF.Sin(microTickIndex * 0.35f) * 0.85f;
-                ExecuteArchitectGoalInteraction(microTickIndex, voxelWorld, in health, needTracker, out worldModified);
+                ExecuteArchitectGoalInteraction(microTickIndex, voxelWorld, currentPosition, in health, needTracker, out worldModified);
             }
             else
             {
@@ -649,6 +691,13 @@ public sealed class PawnJobDriver3D
 
         if (!Locomotion.HasActivePath)
         {
+            // The path to the stockpile can stop early (for example after a fall): request it again.
+            if (IsDeliveringHaul && _jobPathfinder != null &&
+                Locomotion.RequestPath(_jobPathfinder, voxelWorld, currentPosition, CurrentGoalPosition, microTickIndex))
+            {
+                return;
+            }
+
             ArchitectDesignationOrder activeOrder = ActiveOrder;
             if (CurrentJob == PawnJobKind.ConstructStructure &&
                 IsPawnOverlappingTargetCell(currentPosition, in activeOrder) &&
@@ -678,6 +727,7 @@ public sealed class PawnJobDriver3D
     private void ExecuteArchitectGoalInteraction(
         ulong microTickIndex,
         VoxelWorld voxelWorld,
+        Vector3 currentPosition,
         in PawnHealthSet health,
         PawnNeedTracker needTracker,
         out bool worldModified)
@@ -802,12 +852,54 @@ public sealed class PawnJobDriver3D
                 CompleteCurrentJob(needTracker);
                 break;
             }
+
+            case PawnJobKind.HarvestCrop:
+            {
+                // The flora engine removes the crop voxel and its crop record. An immature crop stays: the job ends.
+                if (FloraEngine != null && FloraEngine.HarvestCrop(tx, ty, tz, voxelWorld, out _))
+                {
+                    worldModified = true;
+                }
+                CompleteCurrentJob(needTracker);
+                break;
+            }
+
+            case PawnJobKind.HaulToStockpile:
+            {
+                if (CarriedMaterial != MaterialId.None)
+                {
+                    // Delivery leg: the pawn stands at the stockpile and puts the carried block unit into it.
+                    Stockpile!.Deposit(CarriedMaterial, 1);
+                    TotalUnitsHauled++;
+                    CompleteCurrentJob(needTracker);
+                    break;
+                }
+
+                // Pick-up leg: the item is the solid block at the order cell (of the order material, if the order names one).
+                Voxel item = voxelWorld.GetVoxel(tx, ty, tz);
+                bool isItem = item.IsSolid && (ActiveOrder.BuildMaterial == MaterialId.None || item.Material == ActiveOrder.BuildMaterial);
+                if (!isItem || Stockpile == null || _jobPathfinder == null ||
+                    !Locomotion.RequestPath(_jobPathfinder, voxelWorld, currentPosition, Stockpile.Position, microTickIndex))
+                {
+                    // No item, no stockpile or no path to the stockpile: leave the item in place.
+                    CompleteCurrentJob(needTracker);
+                    break;
+                }
+
+                voxelWorld.SetVoxel(tx, ty, tz, Voxel.Air);
+                worldModified = true;
+                CarriedMaterial = item.Material;
+                CurrentGoalPosition = Stockpile.Position;
+                IsInteractingAtGoal = false;
+                break;
+            }
         }
     }
 
     private void CompleteCurrentJob(PawnNeedTracker needTracker)
     {
         needTracker.PhysicalExertion = 0.0f;
+        CarriedMaterial = MaterialId.None;
         CurrentJob = PawnJobKind.Idle;
         IsInteractingAtGoal = false;
         ActiveOrder = default;

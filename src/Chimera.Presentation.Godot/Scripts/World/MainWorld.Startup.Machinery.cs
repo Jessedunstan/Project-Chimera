@@ -34,6 +34,9 @@ public partial class MainWorld
         _colonistHealth = PawnHealthSet.CreateFresh();
         _colonistMental = new AdvancedMentalBreakSystem();
         _colonistJobDriver = new PawnJobDriver3D();
+        // The simulation worker steps the job driver, the flora engine and the stockpile: one owner thread.
+        _colonistJobDriver.FloraEngine = _cavernFloraEngine;
+        _colonistJobDriver.Stockpile = _constructionStockpile;
         _colonistVisualThought = ColonistVisualThoughtEngine.CreateDefault(201, new SVector3(shelterX + 2, shelterY + 2.2f, shelterZ + 2));
         _timberCrossBeam = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 3, shelterZ - 2), FramingJointKind.HorizontalCrossBeam, MaterialId.WoodOak, isGrounded: false, spanMeters: 3.0f);
         _kneeBraceJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 2, shelterZ - 2), FramingJointKind.DiagonalKneeBrace, MaterialId.WoodOak, isGrounded: true, spanMeters: 1.4f);
