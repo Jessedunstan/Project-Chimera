@@ -17,8 +17,9 @@ public partial class MainWorld
 {
     private const int ElvenProofStableFrames = 240;   // frames with a constant chunk count before the first shot
     private const int ElvenProofSettleFrames = 150;   // frames for mesh upload after a camera move
-    private const ulong ElvenProofTimeoutMs = 30UL * 60_000UL; // wall-clock bound of the capture run
+    private const ulong ElvenProofTimeoutMs = 45UL * 60_000UL; // wall-clock bound of the capture run
     private const ulong ElvenProofLogIntervalMs = 30_000UL;
+    private const ulong ElvenProofQuietWaitCapMs = 3UL * 60_000UL; // wall-clock bound of the wait for a quiet world
 
     private bool _autoCaptureElvenCanopyProof;
     private int _elvenProofStep = -1;
@@ -85,7 +86,11 @@ public partial class MainWorld
         // Steps 0 and 2 wait for the world; steps 1 and 3 only wait for the camera move to settle.
         if (_elvenProofStep == 0)
         {
-            if (_pendingChunkLoadCount > 0 || _needsRemesh || !_elvenGroveAwake || _loadedChunkCount != _elvenProofLastLoadedChunks)
+            // The world streamer and the growth of the elves can keep the world busy for a long time. After the cap,
+            // the first picture waits only for the awake grove.
+            bool busy = elapsedMs < ElvenProofQuietWaitCapMs &&
+                        (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _elvenProofLastLoadedChunks);
+            if (busy || !_elvenGroveAwake)
             {
                 _elvenProofLastLoadedChunks = _loadedChunkCount;
                 _elvenProofStableFrames = 0;
