@@ -15,13 +15,14 @@ public class FaithInputContractTests
         return File.ReadAllText(Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", file));
     }
 
-    /// <summary>The text from the signature to the next line that starts a member at class level ("    private " or "    /// ").</summary>
+    /// <summary>The text of one method: from the signature to its closing brace at class level ("\n    }\n").</summary>
     private static string Method(string code, string signature)
     {
         int start = code.IndexOf(signature, System.StringComparison.Ordinal);
         Assert.True(start >= 0, $"'{signature}' is not in the source.");
-        int end = code.IndexOf("\n    /// ", start + signature.Length, System.StringComparison.Ordinal);
-        return end < 0 ? code[start..] : code[start..end];
+        int end = code.IndexOf("\n    }\n", start + signature.Length, System.StringComparison.Ordinal);
+        Assert.True(end > 0, $"The method '{signature}' has no closing brace.");
+        return code[start..end];
     }
 
     [Fact]
