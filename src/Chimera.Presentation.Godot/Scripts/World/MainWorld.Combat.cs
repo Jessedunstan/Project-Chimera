@@ -40,6 +40,7 @@ public partial class MainWorld
     private const long NoCommandedSeed = -1;
     private int _pendingCommandedBeastStrikes; // Command Chat (main thread) -> simulation worker
     private long _commandedStrikeSeed = NoCommandedSeed; // optional seed of /beast strike, for a repeatable strike
+    private volatile bool _commandedStrikePinned;           // /beast strike ... pinned: the Hero is held against a wall (test)
 
     /// <summary>The seed of a strike in normal play: one value for each beast and tick.</summary>
     private static ulong BeastStrikeSeed(in DfBeastInstance beast, ulong microTick) => ((ulong)beast.EntityId << 32) ^ microTick;
@@ -61,6 +62,7 @@ public partial class MainWorld
         {
             System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, seed);
         }
+        _commandedStrikePinned = parts.Length >= 5 && parts[4].Equals("pinned", System.StringComparison.OrdinalIgnoreCase);
         System.Threading.Interlocked.Add(ref _pendingCommandedBeastStrikes, count);
         _commandChat?.AddLogMessage($"[color=#ff8a65]👹 /beast strike {count}:[/color] Forgotten Beast #{_forgottenBeasts[0].EntityId} strikes the Hero. Each strike hits one body part.");
     }
@@ -69,12 +71,15 @@ public partial class MainWorld
     private void ServiceCommandedBeastStrikes(in DfBeastInstance beast, in System.Numerics.Vector3 heroPosition, ulong microTick)
     {
         int count = System.Threading.Interlocked.Exchange(ref _pendingCommandedBeastStrikes, 0);
+        if (count == 0) return;
+        bool pinned = _commandedStrikePinned;
+        _commandedStrikePinned = false;
         long fixedSeed = System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, NoCommandedSeed);
         var contact = new BeastAttackOutcome { Triggered = 1, AttackVector = DfBeastAttackVector.None };
         for (int i = 0; i < count && !_heroHealth.IsDead; i++)
         {
             ulong seed = fixedSeed >= 0 ? (ulong)fixedSeed + (ulong)i : BeastStrikeSeed(in beast, microTick + (ulong)i);
-            TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, seed);
+            TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, seed, pinned);
             _commandChat?.AddLogMessage($"[color=#ffab91]{_lastMiningFeedback}[/color]");
         }
     }
@@ -132,11 +137,221 @@ public partial class MainWorld
         _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
     }
 
-    /// <summary>Simulation worker, each tick: the open wounds of the Hero bleed and clot.</summary>
-    private void StepHeroBleeding() => AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+    private volatile bool _pendingHeroBandage;  // Command Chat (main thread) -> simulation worker
+    private volatile bool _pendingHeroFullHeal; // Command Chat (main thread) -> simulation worker
+
+    /// <summary>
+    /// Simulation worker, each tick: a bandage or a full heal from the Command Chat, then the open wounds of the Hero
+    /// bleed and clot, and the closed wounds heal.
+    /// </summary>
+    private void StepHeroBleeding()
+    {
+        if (_pendingHeroBandage)
+        {
+            _pendingHeroBandage = false;
+            float stoppedMlPerTick = AnatomicalCombatResolver.ApplyBandage(_heroCombatAnatomy);
+            string notice = stoppedMlPerTick > 0.0f
+                ? $"🩹 Bandage: the bleeding stops ({stoppedMlPerTick * 60f:F0} ml/s -> {_heroCombatAnatomy.ActiveBleedMlPerTick * 60f:F0} ml/s). Closed wounds heal with time."
+                : "🩹 Bandage: no wound bleeds.";
+            _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
+            GD.Print($"[MainWorld] {notice}");
+        }
+        if (_pendingHeroFullHeal)
+        {
+            _pendingHeroFullHeal = false;
+            AnatomicalCombatResolver.HealFully(_heroCombatAnatomy, ref _heroHealth);
+            _heroTicksDead = 0;
+            _activeHeroSyndromeCount = 0;
+            _commandChat?.AddLogMessage("[color=#a5d6a7]✚ /heal: all wounds are healed (debug).[/color]");
+        }
+
+        AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+        AnatomicalCombatResolver.StepHealing(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+    }
+
+    /// <summary>Command Chat: /wounds (wound list), /bandage (stop the bleeding), /heal (debug: full heal).</summary>
+    private bool TryHandleCombatCommand(string verb, string[] parts)
+    {
+        switch (verb)
+        {
+            case "/wounds":
+            case "wounds":
+                _commandChat?.AddLogMessage(BuildHeroWoundReport());
+                return true;
+            case "/bandage":
+            case "bandage":
+                if (_heroHealth.IsDead)
+                {
+                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You are dead.");
+                    return true;
+                }
+                if (_heroCombatAnatomy.ActiveBleedMlPerTick <= 0.0f)
+                {
+                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] No wound bleeds. The cloth stays in your backpack.");
+                    return true;
+                }
+                if (_heroBackpack == null || !AnatomicalCombatResolver.TryTakeBandageItem(_heroBackpack))
+                {
+                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You have no woven cloth roll in your backpack. You cannot bandage your wounds.");
+                    return true;
+                }
+                _commandChat?.AddLogMessage($"[color=#a5d6a7]🩹 /bandage:[/color] You use one woven cloth roll ({AnatomicalCombatResolver.CountBandageItems(_heroBackpack)} left).");
+                _pendingHeroBandage = true;
+                return true;
+            case "/heal":
+            case "heal":
+                _pendingHeroFullHeal = true;
+                _pendingHeroLimbLoss.Clear();
+                if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.RestoreSeveredLimbs();
+                _heroRigLimbsLost = 0;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Body regions for the HUD: the first part of each region is the part that names it.
+    private static readonly (string Name, PawnBodyPartIndex[] Parts)[] HeroBodyRegions =
+    {
+        ("Head", new[] { PawnBodyPartIndex.Head, PawnBodyPartIndex.Skull, PawnBodyPartIndex.Brain, PawnBodyPartIndex.LeftEye, PawnBodyPartIndex.RightEye, PawnBodyPartIndex.LeftEar, PawnBodyPartIndex.RightEar, PawnBodyPartIndex.Nose, PawnBodyPartIndex.Jaw }),
+        ("Neck", new[] { PawnBodyPartIndex.Neck }),
+        ("Torso", new[] { PawnBodyPartIndex.Torso, PawnBodyPartIndex.Spine, PawnBodyPartIndex.Ribcage, PawnBodyPartIndex.Heart, PawnBodyPartIndex.LeftLung, PawnBodyPartIndex.RightLung, PawnBodyPartIndex.Liver, PawnBodyPartIndex.Stomach, PawnBodyPartIndex.LeftKidney, PawnBodyPartIndex.RightKidney, PawnBodyPartIndex.Pelvis }),
+        ("Left arm", new[] { PawnBodyPartIndex.LeftClavicle, PawnBodyPartIndex.LeftArm, PawnBodyPartIndex.LeftHand }),
+        ("Right arm", new[] { PawnBodyPartIndex.RightClavicle, PawnBodyPartIndex.RightArm, PawnBodyPartIndex.RightHand }),
+        ("Left leg", new[] { PawnBodyPartIndex.LeftLeg, PawnBodyPartIndex.LeftFoot }),
+        ("Right leg", new[] { PawnBodyPartIndex.RightLeg, PawnBodyPartIndex.RightFoot }),
+    };
+
+    private static string PartConditionText(HumanoidPartCondition condition) => condition switch
+    {
+        HumanoidPartCondition.Severed => "SEVERED",
+        HumanoidPartCondition.Destroyed => "DESTROYED",
+        HumanoidPartCondition.Bleeding => "Bleeding",
+        HumanoidPartCondition.Healing => "Healing",
+        _ => "Intact"
+    };
+
+    /// <summary>The blood that the Hero loses now, ml/s: the open wounds, but not more than the heart flow.</summary>
+    private float HeroBloodLossRateMlPerSecond() =>
+        System.MathF.Min(_heroCombatAnatomy.ActiveBleedMlPerTick * 60f, AnatomicalCombatResolver.HeartOutputMlPerSecond(_heroCombatAnatomy, in _combatSettings));
+
+    /// <summary>Main thread: the state of each body region of the Hero for the HUD (from the Hero health set).</summary>
+    private string BuildHeroBodyStatusText()
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var (name, regionParts) in HeroBodyRegions)
+        {
+            var worst = HumanoidPartCondition.Intact;
+            float lowest = 1.0f;
+            float bleedMlPerTick = 0.0f;
+            var wounded = new System.Text.StringBuilder();
+            foreach (PawnBodyPartIndex part in regionParts)
+            {
+                var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in _heroHealth, part);
+                if (condition == HumanoidPartCondition.Intact) continue;
+                if (condition > worst) worst = condition;
+                lowest = System.MathF.Min(lowest, _heroHealth.GetPartEfficiency(part));
+                bleedMlPerTick += _heroCombatAnatomy.GetPart(part).CurrentBleedRateMlPerTick;
+                wounded.Append(wounded.Length > 0 ? ", " : string.Empty).Append(part);
+            }
+            text.Append($"• {name}: {PartConditionText(worst)}");
+            if (worst is HumanoidPartCondition.Bleeding or HumanoidPartCondition.Healing) text.Append($" {lowest * 100f:F0}%");
+            if (bleedMlPerTick > 0.0f) text.Append($" ({bleedMlPerTick * 60f:F0} ml/s)");
+            if (wounded.Length > 0) text.Append($" [{wounded}]");
+            text.Append('\n');
+        }
+        text.Append($"Bleeding: {HeroBloodLossRateMlPerSecond():F0} ml/s");
+        return text.ToString();
+    }
+
+    /// <summary>Main thread: the /wounds list. Each wounded part, its state, its bleed rate, and the blood volume.</summary>
+    private string BuildHeroWoundReport()
+    {
+        float volumeMl = _combatSettings.HumanoidBloodVolumeMl;
+        var text = new System.Text.StringBuilder();
+        text.Append($"[color=#ff8a65]🩸 Wounds:[/color] blood {(1.0f - _heroHealth.BloodLoss) * volumeMl:F0} of {volumeMl:F0} ml ({1.0f - _heroHealth.BloodLoss:P0}), bleeding {HeroBloodLossRateMlPerSecond():F0} ml/s, pain {_heroHealth.Pain:P0}{(_heroHealth.IsDead ? ", DEAD" : string.Empty)}");
+        int listed = 0;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            var part = (PawnBodyPartIndex)i;
+            var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in _heroHealth, part);
+            if (condition == HumanoidPartCondition.Intact) continue;
+            sbyte parent = PawnBodyPartRegistry.GetPart(part).ParentIndex;
+            if (parent >= 0 && _heroHealth.GetPartEfficiency((PawnBodyPartIndex)parent) <= 0.0f) continue; // lost with its parent part
+
+            float bleedMlPerSecond = _heroCombatAnatomy.GetPart(part).CurrentBleedRateMlPerTick * 60f;
+            text.Append($"\n  • {part}: {PartConditionText(condition)}, health {_heroHealth.GetPartEfficiency(part):P0}");
+            if (bleedMlPerSecond > 0.0f) text.Append($", bleeds {bleedMlPerSecond:F0} ml/s");
+            listed++;
+        }
+        if (listed == 0) text.Append("\n  No wounds.");
+        else if (_heroCombatAnatomy.ActiveBleedMlPerTick > 0.0f && !_heroHealth.IsDead) text.Append("\n  Use /bandage to stop the bleeding.");
+        return text.ToString();
+    }
+
+    /// <summary>Main thread, each frame: a dead Hero rig lies on the ground, and the first-person view lies with it, until the respawn.</summary>
+    private void ApplyHeroDeathPose()
+    {
+        if (_cameraController == null) return;
+        _cameraController.IsHeroDeadView = _heroHealth.IsDead;
+        if (_cameraController.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = _heroHealth.IsDead;
+    }
+
+    private const int GroundSearchDepthVoxels = 64; // search bound for the ground below a falling body part
+
+    private const float PinnedContactDistanceM = 0.5f; // a wall this close behind the body stops it (about the half body depth plus a gap)
+
+    /// <summary>
+    /// Simulation worker: true when a solid voxel is right behind the Hero at chest height, in the direction of the
+    /// strike. Then the body cannot move away and the strike delivers its full energy.
+    /// </summary>
+    private bool IsHeroPinnedAgainstVoxels(in System.Numerics.Vector3 heroPosition, in System.Numerics.Vector3 beastPosition)
+    {
+        if (_voxelWorld == null) return false;
+        var away = heroPosition - beastPosition;
+        away.Y = 0.0f;
+        if (away.LengthSquared() <= float.Epsilon) return false;
+        away = System.Numerics.Vector3.Normalize(away);
+        float chestHeight = PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso).LocalBoxCenter.Y;
+        var behind = heroPosition + (away * PinnedContactDistanceM) + new System.Numerics.Vector3(0.0f, chestHeight, 0.0f);
+        return !_voxelWorld.GetVoxel(Mathf.FloorToInt(behind.X), Mathf.FloorToInt(behind.Y), Mathf.FloorToInt(behind.Z)).IsAir;
+    }
+
+    /// <summary>Main thread: the top of the first solid voxel below a point (world Y), for a severed part that falls.</summary>
+    private float GroundHeightBelow(Vector3 point)
+    {
+        if (_voxelWorld == null) return point.Y - GroundSearchDepthVoxels;
+        int x = Mathf.FloorToInt(point.X), z = Mathf.FloorToInt(point.Z), top = Mathf.FloorToInt(point.Y);
+        for (int y = top; y > top - GroundSearchDepthVoxels; y--)
+        {
+            if (!_voxelWorld.GetVoxel(x, y, z).IsAir) return y + 1.0f;
+        }
+        return point.Y - GroundSearchDepthVoxels;
+    }
+
+    /// <summary>
+    /// Simulation worker: a strike of a necromantic thrall on the Hero. It is a physical strike on one body part,
+    /// as a beast strike. A thrall is small, so a strike that severs a body part of the Hero is rare.
+    /// </summary>
+    private void ResolveThrallStrikeOnHero(in Chimera.Core.Macro.History.DfReanimatedThrall thrall, ulong strikeSeed)
+    {
+        if (!thrall.IsActive || thrall.IsDestroyed) return;
+        var striker = AnatomicalCombatResolver.CreateThrallStriker(in thrall, in _combatSettings);
+        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
+        string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
+        string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
+        _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+
+        byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
+        if (rigLimb != 0) _pendingHeroLimbLoss.Enqueue((rigLimb, Vector3.Zero, Vector3.Zero));
+        if (report.Severed || report.PartDestroyed)
+        {
+            TriggerAlertBanner($"☠ {report.Part} {(report.Severed ? "SEVERED" : "DESTROYED")} by Thrall #{thrall.ThrallId}!", WoundBannerSeconds, new Color(0.95f, 0.25f, 0.2f));
+        }
+    }
 
     /// <summary>Returns true when the attack was a physical strike and this method applied it.</summary>
-    private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed)
+    private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed, bool forcePinned = false)
     {
         if (attack.AttackVector is DfBeastAttackVector.FireBreath or DfBeastAttackVector.FrostBreath or DfBeastAttackVector.ParalyzingBreath)
         {
@@ -144,12 +359,13 @@ public partial class MainWorld
         }
 
         var striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast.Descriptor, in _combatSettings);
-        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
+        bool pinned = forcePinned || IsHeroPinnedAgainstVoxels(in heroPosition, in beast.Position);
+        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth, pinned);
 
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
         string vector = attack.AttackVector == DfBeastAttackVector.None ? "strike" : attack.AttackVector.ToString();
-        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? " (Hero pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
 
         byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
         if (rigLimb != 0)

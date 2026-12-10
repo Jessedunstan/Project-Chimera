@@ -41,6 +41,7 @@ public partial class MainWorld
         }
         ApplyPendingHeroLimbLoss();
         ApplyPendingHeroRespawn();
+        ApplyHeroDeathPose();
         UpdateBuildingMode();
 
         _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);

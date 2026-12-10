@@ -81,6 +81,11 @@ public partial class MainWorld
         _heroBackpack.TryInsertItem(ref initialTorch, out _);
         var initialSpade = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ExcavationSpade, quality: SimItemQuality.Standard);
         _heroBackpack.TryInsertItem(ref initialSpade, out _);
+        for (int i = 0; i < _combatSettings.HeroStartBandages; i++)
+        {
+            var cloth = SimItemOwnershipEngine.CreateInstance(Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.BandageItem, quality: SimItemQuality.Standard);
+            _heroBackpack.TryInsertItem(ref cloth, out _);
+        }
     }
 
     /// <summary>Makes the forge, brewing, trade, crossbow, sluice, flume and waterwheel stations near the shelter.</summary>

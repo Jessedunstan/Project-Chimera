@@ -252,4 +252,19 @@ public enum SliderId : ushort
     StreamingOffBandVerticalWeight = 704,
     TeleportPrewarmRadiusChunks = 705,
     TeleportPrewarmMaxFrameWaitMs = 706,
+
+    // --- Combat 2: Tissue Thickness, Wound Healing (646 - 659) ---
+    CombatSkinThicknessFraction = 646,
+    CombatFatThicknessFraction = 647,
+    CombatMuscleThicknessFraction = 648,
+    CombatBoneThicknessFraction = 649,
+    CombatWoundHealTime = 650,
+    CombatBloodRecoveryTime = 651,
+    CombatCardiacOutput = 652,
+    CombatJointMassCoupling = 653,
+    CombatHeroStartBandages = 654,
+    CombatStrikeSpeedSpread = 655,
+    CombatMaxGlancingAngle = 656,
+    CombatExertionCardiacFactor = 657,
+    CombatExertionSeconds = 658,
 }

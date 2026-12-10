@@ -290,5 +290,19 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.StreamingOffBandVerticalWeight, SliderCategory.Material, "StreamingOffBandVerticalWeight", "priority per squared chunk", 1.0f, 256.0f, 64.0f));
         Register(new SliderDefinition(SliderId.TeleportPrewarmRadiusChunks, SliderCategory.Material, "TeleportPrewarmRadiusChunks", "chunks", 0.0f, 2.0f, 1.0f));
         Register(new SliderDefinition(SliderId.TeleportPrewarmMaxFrameWaitMs, SliderCategory.Material, "TeleportPrewarmMaxFrameWaitMs", "ms", 0.0f, 16.0f, 8.0f));
+        // --- Combat 2: tissue thickness as a fraction of the body part radius, wound healing (646 - 659) ---
+        Register(new SliderDefinition(SliderId.CombatSkinThicknessFraction, SliderCategory.Biology, "CombatSkinThicknessFraction", "fraction of part radius", 0.005f, 0.1f, 0.02f));
+        Register(new SliderDefinition(SliderId.CombatFatThicknessFraction, SliderCategory.Biology, "CombatFatThicknessFraction", "fraction of part radius", 0.005f, 0.3f, 0.04f));
+        Register(new SliderDefinition(SliderId.CombatMuscleThicknessFraction, SliderCategory.Biology, "CombatMuscleThicknessFraction", "fraction of part radius", 0.02f, 0.5f, 0.12f));
+        Register(new SliderDefinition(SliderId.CombatBoneThicknessFraction, SliderCategory.Biology, "CombatBoneThicknessFraction", "fraction of part radius", 0.02f, 0.4f, 0.15f));
+        Register(new SliderDefinition(SliderId.CombatWoundHealTime, SliderCategory.Biology, "CombatWoundHealTime", "s", 10.0f, 3600.0f, 240.0f));
+        Register(new SliderDefinition(SliderId.CombatBloodRecoveryTime, SliderCategory.Biology, "CombatBloodRecoveryTime", "s", 10.0f, 7200.0f, 600.0f));
+        Register(new SliderDefinition(SliderId.CombatCardiacOutput, SliderCategory.Biology, "CombatCardiacOutput", "ml/s", 40.0f, 500.0f, 100.0f));
+        Register(new SliderDefinition(SliderId.CombatJointMassCoupling, SliderCategory.Biology, "CombatJointMassCoupling", "fraction for each joint", 0.0f, 1.0f, 0.85f));
+        Register(new SliderDefinition(SliderId.CombatHeroStartBandages, SliderCategory.Biology, "CombatHeroStartBandages", "cloth rolls", 0.0f, 10.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.CombatStrikeSpeedSpread, SliderCategory.Biology, "CombatStrikeSpeedSpread", "fraction", 0.0f, 0.5f, 0.3f));
+        Register(new SliderDefinition(SliderId.CombatMaxGlancingAngle, SliderCategory.Biology, "CombatMaxGlancingAngle", "deg", 0.0f, 80.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.CombatExertionCardiacFactor, SliderCategory.Biology, "CombatExertionCardiacFactor", "x resting output", 1.0f, 4.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.CombatExertionSeconds, SliderCategory.Biology, "CombatExertionSeconds", "s", 1.0f, 120.0f, 10.0f));
     }
 }
