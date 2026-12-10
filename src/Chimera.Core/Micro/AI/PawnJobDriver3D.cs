@@ -120,6 +120,16 @@ public sealed class PawnJobDriver3D
     private int _replansInOnePlace;
     private const int MaxReplansInOnePlace = 8; // capacity: retries in one place before the job ends (no endless requests)
 
+    // Need and stroll jobs (not orders): no new path request of the same job before this tick (rest or back-off).
+    private ulong _jobRequestPauseUntilTick;
+    private PawnJobKind _pausedJob = PawnJobKind.Idle;
+
+    /// <summary>
+    /// Ticks that a pawn rests after it reaches a stroll or need goal, and waits after a failed path request of a
+    /// stroll or need job, before it asks for a path for the same job again (slider ColonistIdleRestSeconds).
+    /// </summary>
+    public ulong IdleRestTicks { get; set; }
+
     // Job and path trace for the log: fixed ring buffer (zero allocation). The reader keeps its own count.
     private const int TraceCapacity = 32; // capacity: entries kept between two reads (one read each tick)
     private readonly JobTraceEntry[] _trace = new JobTraceEntry[TraceCapacity];
@@ -651,6 +661,11 @@ public sealed class PawnJobDriver3D
         Vector3 currentPosition,
         ulong currentTick)
     {
+        if (job == _pausedJob && currentTick < _jobRequestPauseUntilTick)
+        {
+            return false; // the pawn rests (goal reached) or backs off (failed path): no path request
+        }
+
         CurrentJob = job;
         CurrentGoalPosition = goalPosition;
         IsInteractingAtGoal = false;
@@ -679,7 +694,12 @@ public sealed class PawnJobDriver3D
 
         // Pathfind to goal
         Trace(JobTraceKind.JobStarted, currentPosition, CurrentGoalPosition, PathFailReason.None, currentTick);
-        return RequestJobPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        bool found = RequestJobPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        if (!found && !IsArchitectJobKind(job))
+        {
+            PauseJobRequests(job, currentTick); // back off: the same request fails again on the next tick
+        }
+        return found;
     }
 
     /// <summary>
@@ -725,7 +745,9 @@ public sealed class PawnJobDriver3D
             }
             else
             {
+                PawnJobKind finishedJob = CurrentJob;
                 ExecuteGoalInteraction(needTracker);
+                PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
             }
             return;
         }
@@ -807,7 +829,9 @@ public sealed class PawnJobDriver3D
             }
             else
             {
+                PawnJobKind finishedJob = CurrentJob;
                 ExecuteGoalInteraction(needTracker);
+                PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
             }
             return;
         }
@@ -1148,6 +1172,12 @@ public sealed class PawnJobDriver3D
         IsInteractingAtGoal = false;
         ActiveOrder = default;
         ActiveJobAccumulatedDamage = 0.0f;
+    }
+
+    private void PauseJobRequests(PawnJobKind job, ulong tick)
+    {
+        _pausedJob = job;
+        _jobRequestPauseUntilTick = tick + IdleRestTicks;
     }
 
     private void ExecuteGoalInteraction(PawnNeedTracker needTracker)

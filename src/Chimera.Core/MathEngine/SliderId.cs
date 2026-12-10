@@ -212,5 +212,8 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- Colonist Jobs: Idle Rest (760 - 769) ---
+    ColonistIdleRestSeconds = 760
 }
