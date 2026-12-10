@@ -216,9 +216,9 @@ public enum SliderId : ushort
 
     // --- Elves part 2: Stair, Births and Deaths, Speech (660 - 679) ---
     ElvenStairTreadLength = 660,
-    ElvenLifespanHours = 661,
+    ElvenYearsPerHour = 661,
     ElvenStarvationDeathHours = 662,
-    ElvenBirthIntervalHours = 663,
+    ElvenBirthIntervalYears = 663,
     ElvenBirthMinSatiety = 664,
     ElvenSpeechRange = 665
 }

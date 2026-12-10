@@ -609,7 +609,9 @@ public sealed class ElvenSettlementEngineTests
                 total += count;
                 sawActivity[a] |= count > 0;
             }
-            Assert.Equal(population, total);
+            // Births can add elves (appended after the founders). The activity counts always cover every elf.
+            Assert.Equal(sim.Engine.Population, total);
+            Assert.True(sim.Engine.Population >= population, "No founder dies in 20 minutes: the youngest-lifespan founder has 150 elf years left.");
 
             for (int e = 0; e < population; e++)
             {

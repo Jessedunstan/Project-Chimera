@@ -254,9 +254,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
         Register(new SliderDefinition(SliderId.ElvenStairTreadLength, SliderCategory.Ecology, "ElvenStairTreadLength", "m per step", 1.0f, 4.0f, 2.0f));
-        Register(new SliderDefinition(SliderId.ElvenLifespanHours, SliderCategory.Biology, "ElvenLifespanHours", "h", 0.05f, 1000.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.ElvenYearsPerHour, SliderCategory.Biology, "ElvenYearsPerHour", "elf years per game hour", 1.0f, 100000.0f, 100.0f));
         Register(new SliderDefinition(SliderId.ElvenStarvationDeathHours, SliderCategory.Biology, "ElvenStarvationDeathHours", "h", 0.01f, 24.0f, 0.5f));
-        Register(new SliderDefinition(SliderId.ElvenBirthIntervalHours, SliderCategory.Social, "ElvenBirthIntervalHours", "h per pair", 0.01f, 100.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.ElvenBirthIntervalYears, SliderCategory.Social, "ElvenBirthIntervalYears", "years per pair", 1.0f, 3000.0f, 150.0f));
         Register(new SliderDefinition(SliderId.ElvenBirthMinSatiety, SliderCategory.Biology, "ElvenBirthMinSatiety", "normalized [0..1]", 0.0f, 1.0f, 0.5f));
         Register(new SliderDefinition(SliderId.ElvenSpeechRange, SliderCategory.Social, "ElvenSpeechRange", "m", 2.0f, 30.0f, 8.0f));
     }
