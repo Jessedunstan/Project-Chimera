@@ -40,7 +40,7 @@ public partial class MainWorld
         ApplyHeroDeathPose();
         UpdateBuildingMode();
 
-        _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
         var (activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass) = GetActiveStriker(workSpeed);
 

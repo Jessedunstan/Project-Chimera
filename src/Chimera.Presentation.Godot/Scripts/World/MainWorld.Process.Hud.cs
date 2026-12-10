@@ -32,9 +32,9 @@ public partial class MainWorld
         {
             string toolTel = $"Active Tool: [{_activeHotbarSlot}] {activeName} ({activeStriker.MassKg:F2}kg, {massPct:F1}%)\nEdge: {condPct:F1}% (S={activeStriker.SharpnessRatio:F2}/{pristineSharpness:F2}) | Tip: {activeStriker.ContactAreaMm2:F1}mm²\nMom: {activeStriker.MassKg * activeStriker.VelocityMs:F1} N·s | E_k: {0.5f * activeStriker.MassKg * activeStriker.VelocityMs * activeStriker.VelocityMs:F1} J";
 
-            var healthCopy = _heroHealth; // CalculateCapacities writes to the set: use a copy for the display
+            var healthCopy = HeroHealthView(); // the copy that the simulation worker published
             healthCopy.CalculateCapacities(out _, out float moving, out _, out _, out _, out _, out _, out _);
-            string healthTel = $"{BuildHeroBodyStatusText()}\nHolding: {activeName}\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        {moving * 100:F0}%\n  Pain:          {_heroHealth.Pain * 100:F0}% | Blood: {(1.0f - _heroHealth.BloodLoss) * 100:F0}%";
+            string healthTel = $"{BuildHeroBodyStatusText()}\nHolding: {activeName}\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        {moving * 100:F0}%\n  Pain:          {healthCopy.Pain * 100:F0}% | Blood: {(1.0f - healthCopy.BloodLoss) * 100:F0}%";
 
             float hunger = _colonistNeeds?.FoodSaturation ?? 0.8f;
             float rest = _colonistNeeds?.RestEnergy ?? 0.9f;

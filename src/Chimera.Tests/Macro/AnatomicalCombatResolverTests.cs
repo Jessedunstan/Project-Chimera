@@ -999,6 +999,39 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void Architecture_HeroHealth_IsOwnedByTheWorker_TheMainThreadReadsAPublishedCopy()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+        string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        string Read(string file) => System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, file));
+        string combat = Read("MainWorld.Combat.cs");
+
+        // Death by blood loss is decided on the worker tick, right after the bleeding step.
+        Assert.Contains("AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);\n        _heroHealth.CalculateCapacities(", combat);
+        // The only CalculateCapacities call on the shared set in all MainWorld files is that worker call.
+        string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(world, System.Text.RegularExpressions.Regex.Escape("_heroHealth.CalculateCapacities(")).Count);
+        // The worker publishes a copy under a lock; the respawn flag comes after the publish.
+        Assert.Contains("lock (_heroHealthViewLock) _heroHealthView = _heroHealth;", combat);
+        Assert.Contains("PublishHeroHealthView(); // before the respawn flag", combat);
+        // Main-thread files read only the published copy.
+        foreach (string file in new[] { "MainWorld.Process.cs", "MainWorld.Process.Hud.cs", "MainWorld.HeroPhysics.cs", "MainWorld.CombatProof.cs", "MainWorld.Process.DebugOverlay.cs" })
+        {
+            Assert.DoesNotContain("_heroHealth.", Read(file));
+            Assert.DoesNotContain("_heroHealth;", Read(file));
+        }
+        // /bandage: the Command Chat only sends the request; the worker takes the cloth roll from the backpack.
+        int command = combat.IndexOf("private bool TryHandleCombatCommand", StringComparison.Ordinal);
+        int commandEnd = combat.IndexOf("\n    }\n", command, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryTakeBandageItem", combat[command..commandEnd]);
+        int service = combat.IndexOf("private void ServiceHeroBandageOnWorker", StringComparison.Ordinal);
+        Assert.True(service > 0 && combat.IndexOf("TryTakeBandageItem(_heroBackpack)", service, StringComparison.Ordinal) > service);
+    }
+
+    [Fact]
     public void Architecture_WoundCare_IsWiredInTheGame()
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1013,7 +1046,7 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("case \"/wounds\":", combat);
         Assert.Contains("case \"/bandage\":", combat);
         Assert.Contains("case \"/heal\":", combat);
-        Assert.Contains("rig.IsLyingDead = _heroHealth.IsDead;", combat); // the death pose
+        Assert.Contains("rig.IsLyingDead = dead;", combat); // the death pose
 
         string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         Assert.Contains("if (TryHandleCombatCommand(verb, parts)) return;", world);
