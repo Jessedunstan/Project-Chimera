@@ -68,10 +68,12 @@ public partial class MainWorld
                         if (maxBandY < minBandY) maxBandY = minBandY;
                     }
 
+                    var previousCenter = _streamer.CurrentCenter;
                     _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: minBandY, maxChunkY: maxBandY);
+                    if (_voxelWorld.DeferredDirtyCount > 0 && !_streamer.CurrentCenter.Equals(previousCenter)) _needsRemesh = true; // a moved center can free deferred chunks
 
                     int unloadsThisTick = 0;
-                    int maxUnloads = _config.MaxMeshUploadsPerTick * 4;
+                    int maxUnloads = _streamingSettings.ChunkUnloadsPerTick;
                     while (unloadsThisTick < maxUnloads && _streamer.TryGetNextChunkToUnload(out var unloadCoord))
                     {
                         _voxelWorld.UnloadChunk(unloadCoord);
@@ -84,7 +86,7 @@ public partial class MainWorld
                     }
 
                     int loadsThisTick = 0;
-                    int maxLoads = _config.MaxMeshUploadsPerTick * 4;
+                    int maxLoads = _streamingSettings.ChunkLoadsPerTick;
                     while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
                     {
                         _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
@@ -541,7 +543,7 @@ public partial class MainWorld
                 {
                     _needsRemesh = false;
                     dirtyMeshes = new List<ChunkMeshData>();
-                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar);
+                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer);
                     if (count > 0)
                     {
                         foreach (var m in dirtyMeshes)

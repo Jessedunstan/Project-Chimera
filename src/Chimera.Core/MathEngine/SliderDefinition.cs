@@ -256,5 +256,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
 
         // --- World Generation & Chunk Streaming (700 - 719) ---
         Register(new SliderDefinition(SliderId.SoilBareRockBelowFreezing, SliderCategory.Thermodynamics, "SoilBareRockBelowFreezing", "K", 0.0f, 30.0f, 7.8f));
+        Register(new SliderDefinition(SliderId.StreamingChunkLoadsPerTick, SliderCategory.Material, "StreamingChunkLoadsPerTick", "chunks per streaming tick", 1.0f, 128.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.StreamingChunkUnloadsPerTick, SliderCategory.Material, "StreamingChunkUnloadsPerTick", "chunks per streaming tick", 1.0f, 512.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.StreamingSurfaceBandMargin, SliderCategory.Material, "StreamingSurfaceBandMargin", "chunks", 0.0f, 4.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.StreamingOffBandVerticalWeight, SliderCategory.Material, "StreamingOffBandVerticalWeight", "priority per squared chunk", 1.0f, 256.0f, 64.0f));
     }
 }

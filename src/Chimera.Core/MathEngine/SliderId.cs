@@ -215,5 +215,9 @@ public enum SliderId : ushort
     CombatHeroRespawnDelay = 645,
 
     // --- World Generation & Chunk Streaming (700 - 719) ---
-    SoilBareRockBelowFreezing = 700
+    SoilBareRockBelowFreezing = 700,
+    StreamingChunkLoadsPerTick = 701,
+    StreamingChunkUnloadsPerTick = 702,
+    StreamingSurfaceBandMargin = 703,
+    StreamingOffBandVerticalWeight = 704
 }

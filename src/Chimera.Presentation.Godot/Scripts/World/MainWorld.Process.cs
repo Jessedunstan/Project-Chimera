@@ -16,6 +16,7 @@ public partial class MainWorld
         UpdateSimBotRigs();
         UpdateSporeLight();
         ProcessChunkMeshHandoff();
+        UpdateTeleportStreamingWatch();
         UpdatePawnRendersAndSpeechBubbles();
         ProcessHeroInputIntent();
         ProcessMinecartRiding(delta);

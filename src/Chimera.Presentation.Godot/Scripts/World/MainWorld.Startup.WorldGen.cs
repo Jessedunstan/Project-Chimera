@@ -69,6 +69,7 @@ public partial class MainWorld
         _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
         _fluvialDrainageGraph = _macroGeometryGen.CreateAndSolveDrainageGraph(-256, -256, 512, 512);
         _streamer = new VoxelChunkStreamer(_config);
+        ConfigureChunkStreamingPriority();
 
         _horizonSkirtRenderer = new HorizonTerrainSkirtRenderer();
         _horizonSkirtRenderer.Configure(_stratigraphy, _config.RenderDistanceChunks, _config.WaterSeaLevelY);

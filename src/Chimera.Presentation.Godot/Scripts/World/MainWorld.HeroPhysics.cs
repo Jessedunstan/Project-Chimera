@@ -282,6 +282,7 @@ public partial class MainWorld
 
     private void TeleportHero(Vector3 targetPos)
     {
+        BeginTeleportStreamingWatch(targetPos);
         lock (_heroInputLock)
         {
             _heroKinematicBody.Position = new System.Numerics.Vector3(targetPos.X, targetPos.Y, targetPos.Z);
