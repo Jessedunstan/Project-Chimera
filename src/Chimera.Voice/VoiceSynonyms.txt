@@ -37,6 +37,7 @@ verb | Equip | equip, hold, wield, grab, use, draw, ready, switch, select, pick 
 verb | Give | give, spawn, add, stock, deposit, supply, fetch, provide, put
 verb | Dig | dig, mine, excavate, tunnel, quarry, chip, carve
 verb | Build | build, construct, place, make, erect, raise, plan, blueprint, design
+verb | Pledge | pledge, swear, swear an oath, oath, follow me, join me, serve me
 
 # --- Word normalisation: a phrase becomes the registry word ---
 word | rock | stone, stones, boulder, pebble

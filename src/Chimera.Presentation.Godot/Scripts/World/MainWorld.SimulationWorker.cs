@@ -395,6 +395,7 @@ public partial class MainWorld
 
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);
+                StepCompanions(microTick);
                 StepElvenSettlement(microTick);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
