@@ -37,6 +37,8 @@ public readonly struct GrappleSettings
     public float MaxHandSpeedMs { get; init; }
     /// <summary>Drag coefficient times the frontal area of the hook, m^2.</summary>
     public float HookDragAreaM2 { get; init; }
+    /// <summary>Strain of the rope at its breaking load (stretch / length). Sets the rope stiffness.</summary>
+    public float RopeStretchAtBreak { get; init; }
 
     public static GrappleSettings Default { get; } = FromBank(new ContinuousParameterBank());
 
@@ -58,6 +60,7 @@ public readonly struct GrappleSettings
             ArmPowerW = bank.GetSliderValue(SliderId.GrappleArmPower),
             MaxHandSpeedMs = bank.GetSliderValue(SliderId.GrappleMaxHandSpeed),
             HookDragAreaM2 = bank.GetSliderValue(SliderId.GrappleHookDragArea),
+            RopeStretchAtBreak = bank.GetSliderValue(SliderId.GrappleRopeStretchAtBreak),
         };
     }
 }
@@ -300,7 +303,8 @@ public static class GrappleHookEngine
     /// <summary>
     /// Applies the rope to the body before <see cref="AabbVoxelCollider.Step"/>. Call once per tick.
     /// When the rope is taut it is inelastic: the body goes back onto the rope sphere (if that place is free)
-    /// and the velocity part that lengthens the rope is removed. The tension is m * (v_r / dt + v_t^2 / L).
+    /// and the velocity part that lengthens the rope is removed. The tension is the weight along the rope,
+    /// plus m v_t^2 / L, plus v_r * sqrt(k m) on the catch (k from the rope stretch at break).
     /// When the body is in the air on an anchored rope, the returned input carries the body's own horizontal
     /// velocity, so that the collider keeps the swing (the collider sets horizontal velocity from the input).
     /// </summary>
@@ -363,7 +367,15 @@ public static class GrappleHookEngine
             bool tautEvent = !state.RopeTaut;
             float vr = Vector3.Dot(body.Velocity, u);
             float vt2 = (body.Velocity - vr * u).LengthSquared();
-            tension = bodyMassKg * (MathF.Max(0f, vr) / TickSeconds + vt2 / length);
+            // Static part (weight along the rope) and centripetal part of the swing.
+            tension = bodyMassKg * (MathF.Max(0f, -input.Gravity * u.Y) + vt2 / length);
+            if (tautEvent && vr > 0f)
+            {
+                // Catch: the rope stretches like a spring of stiffness k = F_break / (strain * L) and takes the
+                // radial kinetic energy: 0.5 m vr^2 = 0.5 k x^2, so the peak force is vr * sqrt(k m). No tick length.
+                float stiffness = state.Rope.MaxTensionBreakForce / (settings.RopeStretchAtBreak * state.Rope.RestDistanceMeters);
+                tension += vr * MathF.Sqrt(stiffness * bodyMassKg);
+            }
 
             // The tear-out and break checks come before any change: a broken rope does not touch the body.
             state.LastTensionN = tension;

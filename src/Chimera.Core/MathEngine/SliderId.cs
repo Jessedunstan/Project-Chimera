@@ -341,4 +341,5 @@ public enum SliderId : ushort
     ClimbFallGripRatio = 965,
     ClimbStaminaSeconds = 966,
     ClimbStaminaRecoverySeconds = 967,
+    GrappleRopeStretchAtBreak = 968,
 }

@@ -321,6 +321,33 @@ public class GrappleHookEngineTests
     }
 
     [Fact]
+    public void SlackFall_BreaksTheDefaultRope_AtTheHeightFromTheRopeStiffness()
+    {
+        const float length = 10f, g = 9.81f;
+        float k = Settings.RopeBreakingStrengthN / (Settings.RopeStretchAtBreak * length);
+        float vrBreak = (Settings.RopeBreakingStrengthN - HeroMassKg * g) / MathF.Sqrt(k * HeroMassKg);
+        float hBreak = vrBreak * vrBreak / (2f * g); // no tick length in the formula
+
+        GrappleEvent Drop(float slackHeight)
+        {
+            var anchor = new Vector3(0.5f, 200f, 0.5f);
+            var state = AnchoredAt(anchor, length, 1e9f, -Vector3.UnitY);
+            var body = BodyWithCenterAt(anchor - new Vector3(0f, length - slackHeight, 0f));
+            for (int i = 0; i < 600; i++)
+            {
+                var evt = GrappleHookEngine.StepRopedBody(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, Gravity(g));
+                if (evt == GrappleEvent.RopeBroke) return evt;
+            }
+            return GrappleEvent.None;
+        }
+
+        Assert.True(hBreak > 1f, $"break height {hBreak} m");
+        Assert.Equal(GrappleEvent.None, Drop(0.5f));
+        Assert.Equal(GrappleEvent.None, Drop(0.9f * hBreak));
+        Assert.Equal(GrappleEvent.RopeBroke, Drop(1.1f * hBreak));
+    }
+
+    [Fact]
     public void HookFlight_AndRopeStep_DoNotAllocate()
     {
         var world = new TraversalTestVolume((x, y, z) => x == 40 ? Voxel.CreateSolid(MaterialId.WoodOak) : Voxel.Air);

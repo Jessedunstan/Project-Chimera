@@ -367,5 +367,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ClimbFallGripRatio, SliderCategory.Material, "ClimbFallGripRatio", "ratio", 0.1f, 0.99f, 0.6f));
         Register(new SliderDefinition(SliderId.ClimbStaminaSeconds, SliderCategory.Material, "ClimbStaminaSeconds", "s", 10.0f, 600.0f, 90.0f));
         Register(new SliderDefinition(SliderId.ClimbStaminaRecoverySeconds, SliderCategory.Material, "ClimbStaminaRecoverySeconds", "s", 5.0f, 300.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.GrappleRopeStretchAtBreak, SliderCategory.Material, "GrappleRopeStretchAtBreak", "strain", 0.01f, 0.5f, 0.1f));
     }
 }
