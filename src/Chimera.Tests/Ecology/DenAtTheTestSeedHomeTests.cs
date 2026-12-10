@@ -102,8 +102,9 @@ public sealed class DenAtTheTestSeedHomeTests
         // not cut by the cell limit), the area is open ground, and the shelter's south doorway opens into natural rock.
         Assert.True(finder.LastSearchStarted);
         Assert.False(terrainOnly, "If a natural den is found here now, the proof can pass: update this test.");
-        Assert.True(world.GetVoxel(doorX, sy + 1, doorZ).IsSolid && !world.GetVoxel(doorX, sy + 1, doorZ).IsArchitectural,
-            "The cell outside the shelter doorway is natural rock: the shelter cannot be entered on foot.");
-        Assert.False(path.Success);
+        // Fixed (telemetry, VoxelShelterBuilder.DigDoorApproach): a stair cut outside the south doorway. The cell outside
+        // the doorway is now free and the lizard home reaches the shelter den foot on foot.
+        Assert.False(world.GetVoxel(doorX, sy + 1, doorZ).IsSolid, "The cell outside the shelter doorway must be free after the approach cut.");
+        Assert.True(path.Success, "The shelter den foot must be reachable on foot from the lizard home.");
     }
 }

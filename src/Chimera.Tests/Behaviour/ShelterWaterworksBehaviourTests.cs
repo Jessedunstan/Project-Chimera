@@ -156,7 +156,7 @@ public sealed class ShelterWaterworksBehaviourTests
         AssertMaterial(world, wx, Oy + 2, wz - 5, MaterialId.RockGranite, "millstone runner");
     }
 
-    private static readonly string[] Seeds =
+    internal static readonly string[] Seeds =
     {
         "3249654f4f44954", "1", "2", "DwarfFortress40d", "RainWorldRefuge", "Chimera", "777", "deep-caverns", "alpine", "sunken-sea", "42",
     };
