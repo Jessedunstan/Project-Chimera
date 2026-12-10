@@ -153,8 +153,10 @@ public sealed class NaturalDenFinderTests
         Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings));
     }
 
-    [Fact(Skip = "Open: blocks that the player places are Voxel.CreateSolid with no architectural or placed mark, so a roof of placed blocks counts as natural rock. The fix needs a placed mark on the voxel.")]
-    public void RejectsARoofOfBlocksThatThePlayerPlaced()
+    [Theory]
+    [InlineData(true)]  // a player-built voxel (a quench result in MainWorld.Input.Placement)
+    [InlineData(false)] // an architectural voxel (Hero placement through VoxelWorld.PlaceOrSealVoxel)
+    public void RejectsARoofOfBlocksThatThePlayerPlaced(bool playerBuilt)
     {
         var world = CaveWorld();
         for (int y = 1; y <= 2; y++)
@@ -162,7 +164,29 @@ public sealed class NaturalDenFinderTests
             Solid(world, -4, y, 4);
             Solid(world, -2, y, 4);
         }
-        world.SetVoxel(-3, 3, 4, Voxel.CreateSolid(MaterialId.RockGranite, 293)); // the same voxel that placement makes
+        var placed = playerBuilt ? Voxel.CreateSolid(MaterialId.RockGranite, 293).WithPlayerBuilt() : Voxel.CreateArchitectural(MaterialId.RockGranite);
+        world.SetVoxel(-3, 3, 4, Voxel.CreateSolid(MaterialId.RockGranite, 293));
+        Assert.True(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings), "Control: with a natural roof the cell is a den.");
+        world.SetVoxel(-3, 3, 4, placed);
+        Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RejectsADen_WhoseEnclosingSidesThePlayerPlaced(bool playerBuilt)
+    {
+        var world = CaveWorld();
+        world.SetVoxel(-3, 3, 4, Voxel.CreateSolid(MaterialId.RockGranite, 293)); // a natural roof
+        for (int y = 1; y <= 2; y++)
+        {
+            Solid(world, -4, y, 4);
+            Solid(world, -2, y, 4);
+        }
+        Assert.True(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings), "Control: with natural sides the cell is a den.");
+        var placed = playerBuilt ? Voxel.CreateSolid(MaterialId.RockGranite, 293).WithPlayerBuilt() : Voxel.CreateArchitectural(MaterialId.RockGranite);
+        world.SetVoxel(-4, 1, 4, placed);
+        world.SetVoxel(-2, 1, 4, placed);
         Assert.False(NaturalDenFinder.IsDenCell(world, -3, 0, 4, in Settings));
     }
 
