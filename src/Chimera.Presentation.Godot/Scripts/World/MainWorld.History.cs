@@ -26,18 +26,18 @@ public partial class MainWorld
         var civs = _chronicleGenerator.Civilizations;
 
         // Keep-out zones: the shelter, the Hero spawn, the elven grove settlement and every living capital (radius + the margin slider).
-        Span<RuinKeepOutZone> zones = stackalloc RuinKeepOutZone[8]; // buffer capacity: 3 fixed zones + 5 lineages
+        Span<RuinKeepOutZone> zones = stackalloc RuinKeepOutZone[3 + civs.Length]; // buffer capacity: 3 fixed zones + one for each realm
         int zoneCount = 0;
         zones[zoneCount++] = new RuinKeepOutZone(shelterX, shelterZ, 0);
         zones[zoneCount++] = new RuinKeepOutZone((int)spawnPos.X, (int)spawnPos.Z, 0);
         if (_elvenSettlement != null) zones[zoneCount++] = new RuinKeepOutZone((int)_elvenHeartTalanPos.X, (int)_elvenHeartTalanPos.Z, GiantRedwoodLocator.CandidateCellSpacingVoxels);
-        for (int i = 0; i < civs.Length && zoneCount < zones.Length; i++)
+        for (int i = 0; i < civs.Length; i++)
         {
             if (civs[i].IsActive != 0) zones[zoneCount++] = new RuinKeepOutZone(civs[i].CapitalX, civs[i].CapitalZ, 0);
         }
 
         _historicalRuins = new HistoricalRuinRegistry(Math.Min(settings.RuinsPerWorldCap, sites.Length), settings.MaxVoxels);
-        int water = 0, bounds = 0, keepOut = 0, capped = 0;
+        int water = 0, bounds = 0, keepOut = 0, capped = 0, overlap = 0;
         for (int r = sites.Length - 1; r >= 0; r--) // the newest ruins first: they have the most to see
         {
             ref readonly var site = ref sites[r];
@@ -55,13 +55,16 @@ public partial class MainWorld
             // A war ruin is breached on the side toward the nearest other capital (the enemy).
             int bx = 0, bz = 0;
             long best = long.MaxValue;
-            for (int i = 0; i < civs.Length - 1; i++)
+            for (int i = 0; i < civs.Length - 1; i++) // the last realm is the Sky Nomads: their capital is in the sky and they fight no ground wars
             {
                 if (civs[i].CivilizationId == site.LineageId) continue;
                 long dx = civs[i].CapitalX - site.X, dz = civs[i].CapitalZ - site.Z;
                 if ((dx * dx) + (dz * dz) < best) { best = (dx * dx) + (dz * dz); bx = (int)dx; bz = (int)dz; }
             }
             plan!.Build(site, _chronicleGenerator.SpanYears, _config.Seed, terrain, settings, bx, bz);
+            // Not committed: the slot is built again for the next site.
+            if (plan.WetColumns > 0) { water++; continue; } // a shore ruin: its walls and rubble would not go into the water
+            if (_historicalRuins.OverlapsPlacedRuin(plan)) { overlap++; continue; } // its foundation would replace the other ruin's walls
             _historicalRuins.CommitPlan();
         }
 
@@ -72,7 +75,7 @@ public partial class MainWorld
         {
             RunRuinProofCaptureAsync(shelterX, shelterZ);
         }
-        GD.Print($"[Chimera.History] Placed {_historicalRuins.Count} voxel ruins of {sites.Length} ruin sites in {watch.Elapsed.TotalMilliseconds:F1} ms. Skipped: {water} under water, {bounds} outside the world bounds, {keepOut} near the shelter, spawn, grove or a living capital, {capped} over the cap.");
+        GD.Print($"[Chimera.History] Placed {_historicalRuins.Count} voxel ruins of {sites.Length} ruin sites in {watch.Elapsed.TotalMilliseconds:F1} ms. Skipped: {water} under water, {bounds} outside the world bounds, {keepOut} near the shelter, spawn, grove or a living capital, {overlap} on a ruin already placed, {capped} over the cap.");
     }
 
     /// <summary>

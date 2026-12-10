@@ -146,6 +146,32 @@ public sealed class HistoricalRuinPlanTests
     }
 
     [Fact]
+    public void ShoreSite_WithDryCentre_HasWetColumns()
+    {
+        var shore = new ChronicleTerrainQuery((x, z) => x < 104 ? 60 : 40, seaLevelY: 56); // sea east of x = 104
+        var site = Site(1, 8000, 1990);
+        Assert.Equal(RuinSkipReason.None, HistoricalRuinPlan.CheckSite(site, shore, default, Settings, 500));
+        Assert.True(Build(site, terrain: shore).WetColumns > 0);
+        Assert.Equal(0, Build(site).WetColumns);
+    }
+
+    [Fact]
+    public void Registry_DetectsOverlap_AndGivesFootprints()
+    {
+        var registry = new HistoricalRuinRegistry(2, 4096);
+        var a = registry.NextFreePlan()!;
+        a.Build(Site(1, 8000, 1990, x: 100, z: -40), 2000, Seed, Flat, Settings);
+        registry.CommitPlan();
+        Assert.Equal(new RuinKeepOutZone(100, -40, a.HalfSize + 1), registry.GetPlacedRuinFootprint(0));
+
+        var b = registry.NextFreePlan()!;
+        b.Build(Site(1, 8000, 1990, x: 110, z: -40), 2000, Seed, Flat, Settings);
+        Assert.True(registry.OverlapsPlacedRuin(b));
+        b.Build(Site(1, 8000, 1990, x: 200, z: -40), 2000, Seed, Flat, Settings);
+        Assert.False(registry.OverlapsPlacedRuin(b));
+    }
+
+    [Fact]
     public void Apply_ReplacesTerrainOnlyForTheFoundation_AndSurvivesChunkGeneration()
     {
         var strat = new GeologicalStratigraphyGenerator(Seed);
