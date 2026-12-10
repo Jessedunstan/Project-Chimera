@@ -537,6 +537,44 @@ public sealed class VoxelWorld : IVoxelVolume
         }
     }
 
+    // Structure voxels of a chunk that existed before its generation (one buffer for each generating thread).
+    [ThreadStatic] private static Voxel[]? s_keptStructureVoxels;
+
+    /// <summary>
+    /// A structure (a giant redwood from the surface chunk) can write voxels into a chunk above it before that chunk is
+    /// generated; the write creates the chunk. Generation then fills the chunk again. This keeps the voxels that are
+    /// not air, so that the tree crown does not depend on the load order. Returns true when the chunk existed.
+    /// </summary>
+    private bool TryKeepStructureVoxels(ChunkCoord coord)
+    {
+        VoxelChunk? existing;
+        lock (_chunkSyncLock)
+        {
+            if (!_chunks.TryGetValue(coord, out existing)) return false;
+        }
+        var kept = s_keptStructureVoxels ??= new Voxel[VoxelChunk.TotalVoxels];
+        int i = 0;
+        for (int y = 0; y < VoxelChunk.SizeY; y++)
+            for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                for (int x = 0; x < VoxelChunk.SizeX; x++)
+                    kept[i++] = existing.GetVoxel(x, y, z);
+        return true;
+    }
+
+    /// <summary>Writes the kept structure voxels back where the generated chunk is air (as a structure write does).</summary>
+    private static void RestoreStructureVoxels(VoxelChunk chunk)
+    {
+        var kept = s_keptStructureVoxels!;
+        int i = 0;
+        for (int y = 0; y < VoxelChunk.SizeY; y++)
+            for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                for (int x = 0; x < VoxelChunk.SizeX; x++)
+                {
+                    Voxel v = kept[i++];
+                    if (!v.IsAir && chunk.GetVoxel(x, y, z).IsAir) chunk.SetVoxel(x, y, z, v);
+                }
+    }
+
     /// <summary>
     /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
     /// </summary>
@@ -545,6 +583,7 @@ public sealed class VoxelWorld : IVoxelVolume
         ArgumentNullException.ThrowIfNull(stratigraphy);
         ArgumentNullException.ThrowIfNull(cavernGen);
 
+        bool keptStructure = TryKeepStructureVoxels(coord);
         var chunk = GetOrCreateChunk(coord);
         chunk.PopulateFromStratigraphy(stratigraphy);
         SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
@@ -556,6 +595,8 @@ public sealed class VoxelWorld : IVoxelVolume
                 CavernRegionCarver.DefaultCavernDepthOffset,
                 CavernRegionCarver.DefaultDeepCrustMaxWorldY);
         }
+
+        if (keptStructure) RestoreStructureVoxels(chunk);
 
         // Procedural structure placement check on surface slice
         if (coord.Y == 0)
@@ -585,6 +626,7 @@ public sealed class VoxelWorld : IVoxelVolume
         ArgumentNullException.ThrowIfNull(stratigraphy);
         ArgumentNullException.ThrowIfNull(cavernGen);
 
+        bool keptStructure = TryKeepStructureVoxels(coord);
         var chunk = GetOrCreateChunk(coord);
         chunk.PopulateFromStratigraphy(stratigraphy);
         SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
@@ -602,6 +644,8 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             CarveRiverGorgeChunk(chunk, macroGen, drainageGraph, graphOriginX, graphOriginZ);
         }
+
+        if (keptStructure) RestoreStructureVoxels(chunk);
 
         // Procedural structure placement check on surface slice
         if (coord.Y == 0)
