@@ -15,14 +15,18 @@ public partial class MainWorld
     private const int VisualParityScanRadiusMeters = 480;    // inside the +-500 m procedural spawn range (Law IV)
     private const int VisualParityStableFrames = 240;        // frames with a constant chunk count before a shot
     private const int VisualParitySettleFrames = 150;        // frames for mesh upload and cloud accumulation
+    private const ulong VisualParityMaxStreamWaitMs = 120_000; // under heavy load other systems set _needsRemesh again and again
 
     private bool _autoCaptureVisualParityProof;
+    private string _visualParityProofFolder = "46_visual_parity_p1i"; // pass 2 (--capture-visual-parity-pass2-proof) writes to 49_visual_parity_pass2
     private CanvasLayer? _hudCanvas;
     private int _visualParityView = -1;
     private int _visualParityStableFrames;
     private int _visualParitySettleFrames;
     private int _visualParityLastLoadedChunks = -1;
     private ulong _visualParityStartMs;
+    private ulong _visualParityViewStartMs;
+    private bool _visualParityWaitBounded;
     private Vector3 _visualParitySummit;
     private Vector3 _visualParityLake;
     private bool _visualParityHasLake;
@@ -55,7 +59,15 @@ public partial class MainWorld
 
         // A camera move starts chunk streaming. Wait until the streaming queue is empty, the meshes are current,
         // and the loaded chunk count is stable.
-        if (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _visualParityLastLoadedChunks)
+        // The wait is bounded: after VisualParityMaxStreamWaitMs the capture continues and says why.
+        if (_visualParityViewStartMs == 0) _visualParityViewStartMs = Time.GetTicksMsec();
+        bool streaming = _pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _visualParityLastLoadedChunks;
+        if (streaming && !_visualParityWaitBounded && Time.GetTicksMsec() - _visualParityViewStartMs > VisualParityMaxStreamWaitMs)
+        {
+            _visualParityWaitBounded = true;
+            GD.Print($"[MainWorld] Visual parity view {_visualParityView + 1}: terrain not stable after {VisualParityMaxStreamWaitMs / 1000UL} s (pending loads {_pendingChunkLoadCount}, remesh {_needsRemesh}, {_loadedChunkCount} chunks); capture continues.");
+        }
+        if (streaming && !_visualParityWaitBounded)
         {
             _visualParityLastLoadedChunks = _loadedChunkCount;
             _visualParityStableFrames = 0;
@@ -83,6 +95,8 @@ public partial class MainWorld
         _visualParityStableFrames = 0;
         _visualParitySettleFrames = 0;
         _visualParityLastLoadedChunks = -1;
+        _visualParityViewStartMs = 0;
+        _visualParityWaitBounded = false;
         AimVisualParityView(_visualParityView);
     }
 
@@ -143,6 +157,31 @@ public partial class MainWorld
         }
 
         GD.Print($"[MainWorld] Visual parity landmarks: summit {_visualParitySummit}, lake {(_visualParityHasLake ? _visualParityLake.ToString() : "none")} meadow {_visualParityMeadow} (scan radius {radius} m).");
+    }
+
+    /// <summary>
+    /// Proof runs only: <c>--visual-parity-spawn=x,y,z</c> replaces the saved session spawn. All game runs on this machine
+    /// share one session file, so without it the shelter (the anchor of the three views) moves between runs.
+    /// </summary>
+    private static bool TryGetVisualParitySpawnOverride(out Vector3 spawn)
+    {
+        spawn = default;
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (!arg.StartsWith("--visual-parity-spawn=", StringComparison.Ordinal)) continue;
+            string[] parts = arg["--visual-parity-spawn=".Length..].Split(',');
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (parts.Length == 3 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out float x)
+                && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out float y)
+                && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out float z))
+            {
+                spawn = new Vector3(x, y, z);
+                GD.Print($"[MainWorld] Visual parity spawn override: {spawn} (saved session ignored).");
+                return true;
+            }
+            GD.PrintErr($"[MainWorld] Ignored '{arg}': write --visual-parity-spawn=x,y,z with three numbers.");
+        }
+        return false;
     }
 
     private float VisualParityGroundY(float x, float z) => MathF.Max(_stratigraphy.GetContinuousSurfaceElevation(x, z), _config.WaterSeaLevelY);
@@ -206,7 +245,7 @@ public partial class MainWorld
             var img = GetViewport()?.GetTexture()?.GetImage();
             if (img == null || img.IsEmpty()) return;
 
-            string targetDir = ResolveProofOutputDirectory("46_visual_parity_p1i");
+            string targetDir = ResolveProofOutputDirectory(_visualParityProofFolder);
             if (!System.IO.Directory.Exists(targetDir))
             {
                 System.IO.Directory.CreateDirectory(targetDir);

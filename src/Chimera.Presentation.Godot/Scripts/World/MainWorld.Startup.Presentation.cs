@@ -59,6 +59,12 @@ public partial class MainWorld
         var surfaceClimate = AlpineClimateSettings.Default;
         _voxelPresentation.SetSurfaceClimate(in surfaceClimate);
         _horizonSkirtRenderer?.SetSurfaceClimate(in surfaceClimate);
+        // Rock, exposed ore, grass detail and water reflection (sliders 680 - 694); the water reflects the environment sky.
+        var surfaceLook = SurfaceLookSettings.Default;
+        var skyMaterial = _worldEnvironment?.Environment?.Sky?.SkyMaterial as ProceduralSkyMaterial;
+        _voxelPresentation.SetSurfaceLook(in surfaceLook,
+            skyMaterial?.SkyTopColor ?? new Color(0.20f, 0.42f, 0.80f),
+            skyMaterial?.SkyHorizonColor ?? new Color(0.58f, 0.73f, 0.92f));
         AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });
 
         // Pre-apply initial chunk meshes so all terrain quads are attached and visible on frame 0

@@ -36,6 +36,18 @@ uniform float u_cloud_altitude = 108.0;
 uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
 
+// Surface look (Core SurfaceLookSettings, sliders 680 - 691): bare rock, exposed ore and near-field grass.
+uniform vec3 u_rock_patina_color = vec3(0.30, 0.24, 0.18);          // linear albedo of the weathered oxide/lichen patina
+uniform float u_rock_patina_coverage : hint_range(0.0, 1.0) = 0.50; // part of the rock albedo that the patina replaces
+uniform float u_rock_brightness : hint_range(0.3, 2.0) = 1.0;
+uniform float u_rock_strata_contrast : hint_range(0.0, 1.0) = 0.10;
+uniform float u_rock_crevice_shade : hint_range(0.0, 1.0) = 0.15;
+uniform float u_rock_relief_strength : hint_range(0.0, 1.0) = 0.24;
+uniform float u_ore_surface_weathering : hint_range(0.0, 1.0) = 0.80;
+uniform float u_grass_detail_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float u_grass_detail_range = 32.0;                          // m: the blade and tuft detail is gone at this distance
+uniform float u_grass_blade_frequency = 24.0;                       // blades for each metre
+
 varying vec3 v_world_position;
 varying vec4 v_vertex_color;
 varying vec3 v_normal;
@@ -57,10 +69,14 @@ float bayer4x4(vec2 screen_pos) {
 }
 
 // Continuous 2D Smooth Value Noise & Multi-Octave FBM (Zero 1m Block Checkerboard Artifacts)
+// Lattice hash "hash12" (Dave Hoskins, "Hash without Sine"). The old hash, fract(p.x * p.y * (p.x + p.y)), lost all
+// float precision for lattice coordinates above about 300: every high-frequency noise (grass tussocks, grit,
+// micro-normals) became one constant value, so the near terrain was a flat colour. 0.1031 and 33.33 are the
+// published constants of hash12; fract() keeps the values small, so the precision holds at any world position.
 float hash2D_smooth(vec2 p) {
-    vec2 k = vec2(0.3183099, 0.3678794);
-    p = p * k + k.yx;
-    return fract(16.0 * k.x * fract(p.x * p.y * (p.x + p.y)));
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 float smooth_noise2D(vec2 p) {
@@ -107,7 +123,8 @@ float rock_relief_height(vec3 p, vec3 tri_w) {
     float grain = grain_x * tri_w.x + grain_y * tri_w.y + grain_z * tri_w.z;
     // Sharp angular rock fracture fold
     float fracture = abs(grain - 0.5) * 2.0;
-    return strata * 0.36 + grain * 0.42 - fracture * 0.28;
+    // Bedding relief follows the strata contrast slider (0.8: the pass-1 relief of 0.36 at a contrast of 0.46).
+    return strata * (0.8 * u_rock_strata_contrast) + grain * 0.42 - fracture * 0.28;
 }
 
 // --- Cloud field copy (must stay equal to volumetric_clouds.gdshader: hash3D / noise3D / fbm3D / threshold) ---
@@ -248,7 +265,7 @@ void fragment() {
 
     // Continuous Physical Sliders decoded from UV2:
     float moisture = clamp(v_uv2.x, 0.0, 1.0);
-    float frost = is_dual_contour ? clamp(-v_uv2.x, 0.0, 1.0) : 0.0;
+    float frost = is_architectural ? 0.0 : clamp(-v_uv2.x, 0.0, 1.0); // both meshers write the frost index as a negative UV2.x
     float flora_growth_raw = is_dual_contour ? core_turf_w : (floor(v_uv2.y) / 255.0);
     float gravel = is_dual_contour ? 0.0 : clamp(fract(v_uv2.y), 0.0, 1.0);
     float flora_growth = (has_grass_turf && !is_architectural) ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
@@ -331,7 +348,9 @@ void fragment() {
         // Steppe: dry golden-ochre and olive-sage grass. Dryness comes from the Core climate: the regional aridity
         // and the frost index below the freezing point (alpine grass cures to straw before the snow line).
         float cold_cure = smoothstep(0.0, max(u_frost_freeze_index, 0.01), frost);
-        float dryness = clamp(max(u_steppe_aridity, cold_cure * 0.92) + (macro_meadow - 0.5) * 0.55 + (mid_tuft - 0.5) * 0.30, 0.0, 1.0);
+        // Steep, well-drained slopes carry drier, thinner grass than the flat meadow (0.25: dryness added at the steepest turf).
+        float slope_dry = 1.0 - smoothstep(0.80, 0.97, world_n.y);
+        float dryness = clamp(max(u_steppe_aridity, cold_cure * 0.92) + (macro_meadow - 0.5) * 0.55 + (mid_tuft - 0.5) * 0.30 + slope_dry * 0.25, 0.0, 1.0);
         vec3 steppe_sage  = vec3(0.27, 0.30, 0.13);  // olive-sage feather grass
         vec3 steppe_ochre = vec3(0.45, 0.34, 0.11);  // cured golden-ochre steppe
         vec3 steppe_straw = vec3(0.53, 0.42, 0.18);  // sun-bleached straw
@@ -346,6 +365,31 @@ void fragment() {
         lush_grass *= (1.0 + grass_structure * mix(0.35, 1.0, micro_detail_fade));
         // Subtle clover/wild-ochre micro-dapple up close
         lush_grass *= (0.89 + fine_grain * 0.15 + (micro_grit - 0.5) * 0.08 * micro_detail_fade);
+
+        // Near-field grass blades and tufts (no meshes). The blade pattern is stretched along a wind-combed lean
+        // direction. Each scale fades when a pixel covers more than about one period (no aliasing) and with distance.
+        {
+            vec2 gp = v_world_position.xz;
+            float px_m = length(fwidth(gp)); // world metres for each pixel on the ground
+            float blade_f = u_grass_blade_frequency;
+            float tuft_f = blade_f * 0.12;   // tuft clumps: about 8 blades across
+            float blade_fade = 1.0 - smoothstep(0.45, 1.1, px_m * blade_f);
+            float tuft_fade = 1.0 - smoothstep(0.45, 1.1, px_m * tuft_f);
+            float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.35, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
+            float lean = smooth_noise2D(gp * 0.35 + vec2(7.7, 1.3)) * 6.28318; // patches of blades lean together
+            vec2 along = vec2(cos(lean), sin(lean));
+            vec2 across = vec2(-along.y, along.x);
+            float blades_a = smooth_noise2D(vec2(dot(gp, across) * blade_f, dot(gp, along) * blade_f * 0.18));
+            float blades_b = smooth_noise2D(vec2(dot(gp, along) * blade_f * 1.3 + 17.0, dot(gp, across) * blade_f * 0.22));
+            float blade = max(blades_a, blades_b * 0.9);
+            float tuft = smoothstep(0.32, 0.72, smooth_noise2D(gp * tuft_f + vec2(4.1, 9.3)));
+            // Sunlit blade tips against shaded stems, dark soil gaps between the tufts, green and straw tufts.
+            float blade_light = mix(1.0, mix(0.74, 1.22, smoothstep(0.25, 0.85, blade)), blade_fade);
+            float gap_shade = mix(1.0, mix(0.74, 1.08, tuft), tuft_fade);
+            vec3 tuft_tint = mix(vec3(1.0), mix(vec3(0.90, 1.03, 0.86), vec3(1.12, 1.00, 0.80), smoothstep(0.30, 0.70, smooth_noise2D(gp * 1.7 + vec2(3.3, 0.6)))), tuft_fade);
+            vec3 grass_detailed = lush_grass * blade_light * gap_shade * tuft_tint;
+            lush_grass = mix(lush_grass, grass_detailed, clamp(near_fade, 0.0, 2.0));
+        }
 
         vec3 soil_base_tint = clamp(base_color, vec3(0.15, 0.11, 0.07), vec3(0.62, 0.44, 0.28));
         vec3 earth_loam = mix(soil_base_tint * 0.66, soil_base_tint * 1.14, dirt_clod);
@@ -364,13 +408,12 @@ void fragment() {
         vec3 soil_final = mix(slope_earth_moss, lush_grass, turf_w);
         soil_final *= (1.0 - (0.38 * moisture));
 
-        // 3. CORE BEDROCK: Physical Linear PBR Stone + Cavity AO + Sun-Bleached Ridge Edge Wear
-        vec3 phys_rock_albedo = pow(clamp(base_color, vec3(0.08), vec3(0.86)), vec3(1.90)) * 0.72;
-        phys_rock_albedo = mix(phys_rock_albedo, vec3(0.23, 0.22, 0.20), 0.20);
-        // Weathered crags carry warm iron-oxide and lichen tones (rust-brown outcrops of the alpine steppe reference)
-        phys_rock_albedo = mix(phys_rock_albedo, vec3(0.33, 0.26, 0.21), 0.38) * 1.18;
+        // 3. CORE BEDROCK: the material colour (sRGB vertex colour to linear albedo) under a weathered oxide and lichen
+        // patina. Form comes from the sun on the faceted rock normals, not from dark colour bands.
+        vec3 rock_material = pow(clamp(base_color, vec3(0.04), vec3(0.95)), vec3(2.2)); // 2.2: sRGB to linear transfer
+        vec3 phys_rock_albedo = mix(rock_material, u_rock_patina_color, u_rock_patina_coverage) * u_rock_brightness;
         // Regional mineral warmth/coolness variation across huge cliff faces (iron ochre vs cool alpine slate)
-        vec3 mineral_var = mix(vec3(0.88, 0.92, 0.98), vec3(1.08, 0.98, 0.88), smoothstep(0.25, 0.78, macro_biome));
+        vec3 mineral_var = mix(vec3(0.94, 0.96, 0.98), vec3(1.06, 0.99, 0.92), smoothstep(0.25, 0.78, macro_biome));
         phys_rock_albedo *= mineral_var;
 
         float strata_warp = terrain_fbm2D(v_world_position.xz * 0.08) * 3.6;
@@ -378,17 +421,14 @@ void fragment() {
         float strata_fine = sin(v_world_position.y * 5.8 + strata_warp * 1.4);
         float strata_band = smoothstep(-0.30, 0.38, strata_wave);
 
-        vec3 rock_dark = phys_rock_albedo * 0.44;
-        vec3 rock_mid  = phys_rock_albedo * 0.88;
-        vec3 rock_lite = min(phys_rock_albedo * 1.26 + vec3(0.03, 0.025, 0.02), vec3(0.46, 0.44, 0.40));
-        vec3 rock_col = mix(rock_dark, rock_mid, smoothstep(0.16, 0.78, tri_mid));
-        rock_col = mix(rock_col, rock_lite, strata_band * 0.46);
-        rock_col *= (0.90 + strata_fine * 0.10);
+        // Broad tonal mottling from the triplanar noise (no stripes); thin bedding bands at the strata contrast slider.
+        vec3 rock_col = phys_rock_albedo * mix(0.80, 1.10, smoothstep(0.16, 0.78, tri_mid)) * mix(0.92, 1.06, tri_macro);
+        rock_col *= 1.0 + ((strata_band - 0.5) + strata_fine * 0.3) * u_rock_strata_contrast;
 
         // Cavity AO in deep tectonic fractures + weathered sun-bleached highlight along convex rock edges
         float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.48) - 0.5) * 2.0;
         float crevice = 1.0 - smoothstep(0.0, 0.16, joint_a);
-        float cavity_ao = mix(1.0, 0.46, crevice) * mix(0.84, 1.06, smoothstep(0.18, 0.82, h_rock));
+        float cavity_ao = mix(1.0, 1.0 - u_rock_crevice_shade, crevice) * mix(0.90, 1.04, smoothstep(0.18, 0.82, h_rock));
         float edge_wear = smoothstep(0.68, 0.92, h_rock) * 0.14;
         rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.28);
         rock_col *= (0.94 + (micro_grit - 0.5) * 0.12 * micro_detail_fade);
@@ -409,7 +449,12 @@ void fragment() {
 
         // Preserve authentic Core VoxelColorPalette albedo for ALL registered Ore & Gem voxels (never overwritten by generic rock!)
         if (core_ore_w > 0.5) {
-            rock_col = mix(base_color * (0.78 + fine_grain * 0.26), rock_col, 0.22);
+            vec3 ore_fresh = mix(base_color * (0.78 + fine_grain * 0.26), rock_col, 0.22);
+            // Exposed surface ore weathers: the host rock patina with a faint oxide hue of the ore (no bright flecks).
+            vec3 ore_lin = pow(clamp(base_color, vec3(0.04), vec3(0.95)), vec3(2.2)); // 2.2: sRGB to linear transfer
+            vec3 ore_hue = ore_lin / max(dot(ore_lin, vec3(0.3333)), 0.02);
+            vec3 ore_weathered = rock_col * mix(vec3(1.0), clamp(ore_hue, vec3(0.6), vec3(1.5)), 0.20); // 0.20: a faint stain, not a colour patch
+            rock_col = mix(ore_fresh, ore_weathered, u_ore_surface_weathering);
         }
 
         // 4. CORE NON-ROCK/NON-EARTH MATERIALS (Sand, Snow, Ice, Flora): Preserve & modulate Core base_color (zero RGB guessing!)
@@ -446,7 +491,7 @@ void fragment() {
         base_color = mix(base_color, horizon_sky, clamp(aerial_haze, 0.0, 0.30));
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class
-        bump_strength = (w_rock * 0.38) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);
+        bump_strength = (w_rock * u_rock_relief_strength) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);
         bump_strength *= (1.0 - snow_w * 0.72);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
@@ -466,6 +511,11 @@ void fragment() {
             base_color = mix(base_color * 0.72, base_color * 1.05, rock_fbm);
             mat_roughness = 0.93;
         }
+        // Slope- and temperature-coupled snow from the Core frost index (same rule as the smooth terrain above).
+        float snow_thermal_g = clamp((frost - u_frost_freeze_index) / max(1.0 - u_frost_freeze_index, 0.001), 0.0, 1.0);
+        float snow_w_g = smoothstep(0.25, 0.55, snow_thermal_g * smoothstep(u_snow_shed_cos, u_snow_hold_cos, ny) + (macro_meadow - 0.5) * 0.3);
+        base_color = mix(base_color, mix(vec3(0.72, 0.80, 0.93), vec3(0.90, 0.93, 0.97), mid_tuft), snow_w_g);
+        mat_roughness = mix(mat_roughness, 0.58, snow_w_g);
     }
     else if (!is_architectural && abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent) {
         // Subterranean rock cliff strata banding without surface grass fringe
@@ -476,7 +526,9 @@ void fragment() {
     }
 
     // 2b. Embedded Crystalline Mineral & Ore Vein Flecks (Scenario 10 Ingestion)
-    if (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond || is_opal || is_obsidian || is_lapis_lazuli) {
+    // Exposed surface ore of the smooth terrain is weathered above (no fresh crystal flecks); caves keep the flecks.
+    bool ore_weathered_surface = is_dual_contour && !is_subterranean && u_ore_surface_weathering > 0.0;
+    if (!ore_weathered_surface && (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond || is_opal || is_obsidian || is_lapis_lazuli)) {
         float ore_cell = fract(sin(dot(floor(block_uv * 12.0), vec2(127.1, 311.7))) * 43758.5453);
         if (is_gold_ore && ore_cell > 0.62) {
             base_color = mix(vec3(0.95, 0.82, 0.20), vec3(1.0, 0.96, 0.55), ore_cell);

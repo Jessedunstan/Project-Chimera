@@ -447,9 +447,10 @@ public partial class MainWorld
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
-            if (arg == "--capture-visual-parity-proof")
+            if (arg == "--capture-visual-parity-proof" || arg == "--capture-visual-parity-pass2-proof")
             {
                 _autoCaptureVisualParityProof = true;
+                if (arg == "--capture-visual-parity-pass2-proof") _visualParityProofFolder = "49_visual_parity_pass2";
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
