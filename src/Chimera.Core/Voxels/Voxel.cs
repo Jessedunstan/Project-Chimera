@@ -180,9 +180,10 @@ public readonly struct Voxel : IEquatable<Voxel>
         }
 
         byte clampedDepth = (byte)Math.Clamp((int)fluidDepth, 1, 7);
+        // Floor, not round: FluidDepth1To7 takes the ceiling, so a rounded-up volume reads back one depth too deep.
         byte vol = fluidVolume > 0
             ? fluidVolume
-            : (byte)Math.Clamp((int)MathF.Round((clampedDepth / 7.0f) * 255.0f), 1, 255);
+            : (byte)Math.Clamp((int)MathF.Floor((clampedDepth / 7.0f) * 255.0f), 1, 255);
 
         return new Voxel(
             material,
