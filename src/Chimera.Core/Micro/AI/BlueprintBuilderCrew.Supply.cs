@@ -134,6 +134,7 @@ public sealed partial class BlueprintBuilderCrew
     private readonly int[] _planStart = new int[ColonyConstructionLedger.MaxActiveSites];
     private readonly int[] _planSteps = new int[ColonyConstructionLedger.MaxActiveSites];
     private readonly MaterialId[] _planMaterial = new MaterialId[ColonyConstructionLedger.MaxActiveSites];
+    private readonly int[] _planBaseY = new int[ColonyConstructionLedger.MaxActiveSites];
 
     private MaterialId CellMaterial(int cell) => _planMaterial[_scaffoldPlan[cell]];
 
@@ -511,10 +512,6 @@ public sealed partial class BlueprintBuilderCrew
     /// </summary>
     private bool TryPlanScaffold(VoxelWorld world, ColonyConstructionLedger ledger, ConstructionMaterialStockpile stockpile, BlueprintConstructionSite site, int neededFeetY, ulong tick)
     {
-        int neededSteps = neededFeetY - site.OriginY;
-        if (neededSteps <= 0) return true;
-        if (neededSteps + 1 > RingLength(site)) return false;
-
         int plan = -1;
         int freePlan = -1;
         for (int p = 0; p < _planSite.Length; p++)
@@ -523,43 +520,51 @@ public sealed partial class BlueprintBuilderCrew
             if (_planSite[p] == null && freePlan < 0) freePlan = p;
         }
 
+        int ring = RingLength(site);
         if (plan >= 0)
         {
+            int neededSteps = neededFeetY - _planBaseY[plan];
             if (_planSteps[plan] >= neededSteps) return true;
-            if (!ValidateStair(world, site, _planStart[plan], _planSteps[plan] + 1, neededSteps, out int cells) || cells > CountScaffoldCells(ScaffoldFree)) return false;
+            if (neededSteps + 1 > ring) return false;
+            if (!ValidateStair(world, site, _planStart[plan], _planBaseY[plan], _planSteps[plan] + 1, neededSteps, out int cells) || cells > CountScaffoldCells(ScaffoldFree)) return false;
             AddStairCells(world, site, plan, _planSteps[plan] + 1, neededSteps);
             return true;
         }
 
         if (freePlan < 0) return false;
-        int ring = RingLength(site);
+
+        // The smallest stair: each ring cell is a possible base, at the real ground level of its column. On a slope the
+        // uphill side needs fewer steps; a column on the downhill side gets a post of scaffold voxels down to the ground.
+        int bestStart = -1, bestBase = 0, bestSteps = 0, bestCells = int.MaxValue;
+        int freeCells = CountScaffoldCells(ScaffoldFree);
         for (int start = 0; start < ring; start++)
         {
-            if (!ValidateStair(world, site, start, 1, neededSteps, out int cells) || cells > CountScaffoldCells(ScaffoldFree)) continue;
-            _planSite[freePlan] = site;
-            _planStart[freePlan] = start;
-            _planSteps[freePlan] = 0;
-            _planMaterial[freePlan] = ChooseScaffoldMaterial(world, ledger, stockpile, cells, tick);
-            AddStairCells(world, site, freePlan, 1, neededSteps);
-            return true;
+            RingCell(site, start, out int bx, out int bz);
+            if (!TryResolveStandCell(world, bx, site.OriginY, bz, site.Layout.DimY, out var baseStand) || IsBlockedStand(baseStand, tick)) continue;
+            int baseY = (int)MathF.Floor(baseStand.Y);
+            int steps = neededFeetY - baseY;
+            if (steps <= 0 || steps + 1 > ring) continue;
+            if (!ValidateStair(world, site, start, baseY, 1, steps, out int cells) || cells > freeCells || cells >= bestCells) continue;
+            bestStart = start; bestBase = baseY; bestSteps = steps; bestCells = cells;
         }
-        return false;
+        if (bestStart < 0) return false;
+
+        _planSite[freePlan] = site;
+        _planStart[freePlan] = bestStart;
+        _planBaseY[freePlan] = bestBase;
+        _planSteps[freePlan] = 0;
+        _planMaterial[freePlan] = ChooseScaffoldMaterial(world, ledger, stockpile, bestCells, tick);
+        AddStairCells(world, site, freePlan, 1, bestSteps);
+        return true;
     }
 
     /// <summary>
     /// Checks the stair steps <paramref name="fromStep"/> to <paramref name="toStep"/>: each column top is free to stand on
     /// (2 air cells above it) and the air cells below the top rest on solid ground. A scaffold never replaces a non-air voxel.
     /// </summary>
-    private static bool ValidateStair(VoxelWorld world, BlueprintConstructionSite site, int start, int fromStep, int toStep, out int newCells)
+    private static bool ValidateStair(VoxelWorld world, BlueprintConstructionSite site, int start, int groundFeetY, int fromStep, int toStep, out int newCells)
     {
         newCells = 0;
-        int groundFeetY = site.OriginY;
-        if (fromStep == 1)
-        {
-            RingCell(site, start, out int bx, out int bz);
-            if (!VoxelPathfinder.IsValidStandPosition(world, bx, groundFeetY - 1, bz) || !world.GetVoxel(bx, groundFeetY - 1, bz).IsSolid) return false;
-        }
-
         int lowestY = groundFeetY - site.Layout.DimY - 1;
         for (int k = fromStep; k <= toStep; k++)
         {
@@ -580,7 +585,7 @@ public sealed partial class BlueprintBuilderCrew
 
     private void AddStairCells(VoxelWorld world, BlueprintConstructionSite site, int plan, int fromStep, int toStep)
     {
-        int groundFeetY = site.OriginY;
+        int groundFeetY = _planBaseY[plan];
         int slot = 0;
         for (int k = fromStep; k <= toStep; k++)
         {

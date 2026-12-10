@@ -390,6 +390,45 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void Wall6High_OnASlope_GetsAScaffoldFromTheRealGround_AndCompletes()
+    {
+        // Generated slope: the ground rises 1 block for each block of z (from 8 below the floor to 8 above it).
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 48; x++)
+            for (int z = -4; z <= 48; z++)
+            {
+                int top = FloorY + Math.Clamp(z - 22, -8, 8);
+                for (int y = FloorY - 10; y <= top; y++) world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+
+        var layout = BlueprintLayout.Resolve(Box("test_wall_on_slope", 8, 6, 1));
+        Assert.True(BlueprintConstructionSite.EvaluatePlacement(world, layout, 22, FloorY + 1, 22).IsValid);
+        var site = BlueprintConstructionSite.Create(world, layout, 22, FloorY + 1, 22);
+        var ledger = new ColonyConstructionLedger();
+        ledger.TryAddSite(site);
+        var stockFeet = new Vector3(6.5f, FloorY - 8 + 1, 6.5f);
+        var stockpile = new ConstructionMaterialStockpile { Position = stockFeet };
+        stockpile.DepositBillOfMaterials(layout);
+        stockpile.Deposit(BlueprintBuilderCrew.ScaffoldMaterial, ScaffoldStock);
+        var crew = new BlueprintBuilderCrew(BlueprintBuilderCrew.MaxBuilders, FirstBuilderId, BackpackCarryKg, Tunic);
+        crew.Muster(world, stockFeet);
+        var s = new Scenario { World = world, Site = site, Ledger = ledger, Stockpile = stockpile, Crew = crew };
+
+        bool sawNoRoom = false;
+        for (int tick = 0; tick < 120_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++)
+        {
+            Step(s);
+            if (s.Crew.WaitingReason == BuildWaitReason.NoRoomForScaffold) sawNoRoom = true;
+        }
+
+        Assert.False(sawNoRoom, "The stair planner found no room on the slope.");
+        Assert.True(s.Site.IsComplete, $"Wall on slope not complete: {s.Site.CompletedSteps}/{s.Site.TotalSteps}, reason {s.Crew.WaitingReason}.");
+        Assert.True(s.Crew.ScaffoldUnitsPlaced > 0);
+        Assert.Equal(s.Crew.ScaffoldUnitsPlaced, s.Crew.ScaffoldUnitsReturned);
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(BlueprintBuilderCrew.ScaffoldMaterial));
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);
