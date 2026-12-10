@@ -2313,6 +2313,49 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_SurfaceClimate_SnowMustComeFromCoreTemperature_NotFromAFixedAltitude()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string godotDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot");
+
+        // 1. The smooth mesher and the far-terrain renderer take the frost index from the Core climate model.
+        string mesherText = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "src", "Chimera.Core", "Voxels", "DualContouring", "DualContourMesher.cs"));
+        Assert.Contains("AlpineSurfaceClimate.FrostIndex01", mesherText);
+        string skirtText = System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Scripts", "Voxel", "HorizonTerrainSkirtRenderer.cs"));
+        Assert.Contains("AlpineSurfaceClimate.FrostIndex01", skirtText);
+        Assert.DoesNotContain("y > 128.0f", skirtText); // the old fixed snow altitude (Law V)
+        Assert.DoesNotContain("y > 105.0f", skirtText); // the old fixed bare-rock altitude (Law V)
+
+        // 2. Near and far terrain shaders use the same climate and cloud-shadow uniforms.
+        foreach (string shader in new[] { "voxel_terrain.gdshader", "horizon_terrain_skirt.gdshader" })
+        {
+            string shaderText = System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", shader));
+            Assert.Contains("u_frost_freeze_index", shaderText);
+            Assert.Contains("u_snow_hold_cos", shaderText);
+            Assert.Contains("u_snow_shed_cos", shaderText);
+            Assert.Contains("u_steppe_aridity", shaderText);
+            Assert.Contains("cloud_shadow_at(", shaderText);
+        }
+
+        // 3. The cloud field copy in the terrain shaders must use the coverage threshold of the cloud shader.
+        const string threshold = "mix(0.56, 0.30, cov)";
+        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "volumetric_clouds.gdshader")));
+        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "voxel_terrain.gdshader")));
+        Assert.Contains(threshold, System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Shaders", "horizon_terrain_skirt.gdshader")));
+
+        // 4. Player-facing proof capture and living wiki coverage.
+        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(godotDir, "Scripts", "World", "MainWorld.cs"));
+        Assert.Contains("--capture-visual-parity-proof", mainWorldText);
+        Assert.Contains("SetSurfaceClimate(in surfaceClimate)", mainWorldText);
+        string matrixContent = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("AlpineSurfaceClimate.cs", matrixContent);
+    }
+
+    [Fact]
     public void Architecture_BuilderCrew_MustHaulMaterialsOnTheSimulationWorker_WithGodotAndWikiCoverage()
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;

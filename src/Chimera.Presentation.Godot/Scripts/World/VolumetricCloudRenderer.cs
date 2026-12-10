@@ -25,6 +25,17 @@ public partial class VolumetricCloudRenderer : Node3D
     public float CloudAltitude => _cloudAltitude;
     public float CloudThickness => _cloudThickness;
 
+    /// <summary>Accumulated wind advection of the cloud field (terrain shaders use it for cloud shadows).</summary>
+    public Vector3 WindOffset => _windOffset;
+
+    /// <summary>Cloud coverage [0..1] sent to the cloud shader in the last update.</summary>
+    public float Coverage { get; private set; } = FairWeatherCoverage;
+
+    // Coverage of the cloud shader for a simulation CloudDensity of 0 (fair-weather cumulus) and of 1 (heavy cumulus
+    // with sun gaps). The deck never becomes a solid white wall: storm darkness comes from the fog and the sun energy.
+    private const float FairWeatherCoverage = 0.30f;
+    private const float OvercastCoverage = 0.62f;
+
     public override void _Ready()
     {
         Name = "VolumetricCloudRenderer";
@@ -37,7 +48,7 @@ public partial class VolumetricCloudRenderer : Node3D
 
         _material.SetShaderParameter("u_cloud_altitude", _cloudAltitude);
         _material.SetShaderParameter("u_cloud_thickness", _cloudThickness);
-        _material.SetShaderParameter("u_cloud_coverage", 0.52f);
+        _material.SetShaderParameter("u_cloud_coverage", FairWeatherCoverage);
         _material.SetShaderParameter("u_cloud_density", 1.15f);
         _material.SetShaderParameter("u_wind_offset", Vector3.Zero);
 
@@ -101,7 +112,8 @@ public partial class VolumetricCloudRenderer : Node3D
 
         // 3. Map simulation CloudDensity [0..1] into distinct sculpted cumulus coverage [0.28..0.72]
         // Prevents solid white overcast wall while clearly reflecting fair vs storm fronts
-        float mappedCoverage = Mathf.Lerp(0.48f, 0.86f, Mathf.Clamp(cell.CloudDensity, 0.0f, 1.0f));
+        float mappedCoverage = Mathf.Lerp(FairWeatherCoverage, OvercastCoverage, Mathf.Clamp(cell.CloudDensity, 0.0f, 1.0f));
+        Coverage = mappedCoverage;
         _material.SetShaderParameter("u_cloud_coverage", mappedCoverage);
         _material.SetShaderParameter("u_wind_offset", _windOffset);
         _material.SetShaderParameter("u_sun_direction", sunDirection);

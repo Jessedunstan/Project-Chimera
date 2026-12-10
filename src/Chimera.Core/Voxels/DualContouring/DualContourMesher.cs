@@ -1,3 +1,4 @@
+using Chimera.Core.Macro.Atmosphere;
 using System;
 using System.Buffers;
 using System.Numerics;
@@ -52,9 +53,12 @@ public sealed class DualContourMesher : IVoxelMesher
     /// <summary>Number of redundant triangles eliminated by QEF octree vertex unification during the most recent call.</summary>
     public int LastEliminatedTriangles { get; private set; }
 
-    public DualContourMesher(GeologicalStratigraphyGenerator? stratigraphy = null)
+    private readonly AlpineClimateSettings _climate;
+
+    public DualContourMesher(GeologicalStratigraphyGenerator? stratigraphy = null, AlpineClimateSettings? climate = null)
     {
         _stratigraphy = stratigraphy;
+        _climate = climate ?? AlpineClimateSettings.Default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -698,14 +702,30 @@ public sealed class DualContourMesher : IVoxelMesher
                 ? 2.0f
                 : (IsRockCategory(matCat) ? 1.0f : 0.0f);
             float moisture = v.Moisture01;
+            float frost = 0.0f;
             if (useContinuousSdf)
             {
                 float worldVertY = chunkWorldY + v.Position.Y;
                 float shoreWet = 1.0f - SmoothStep(_stratigraphy!.SeaLevelY - 0.5f, _stratigraphy.SeaLevelY + 2.2f, worldVertY);
                 moisture = MathF.Max(moisture, shoreWet * 0.82f);
+
+                // Core-authoritative frost index (air temperature from climate and altitude) on open-sky terrain only:
+                // caves and tunnels below the natural surface keep no frost. The shader derives dry alpine grass and
+                // slope-coupled snow from it (zero flat altitude cutoffs).
+                int colX = Math.Clamp((int)v.Position.X, 0, sizeX + 1);
+                int colZ = Math.Clamp((int)v.Position.Z, 0, sizeZ + 1);
+                float surfY = _columnSurfaceY[colX + (CornerStride * colZ)];
+                float openSky = SmoothStep(surfY - 4.5f, surfY - 2.5f, worldVertY);
+                if (openSky > 0.0f)
+                {
+                    float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(
+                        _stratigraphy.WorldSeed, chunkWorldX + v.Position.X, worldVertY, chunkWorldZ + v.Position.Z, _stratigraphy.SeaLevelY, in _climate);
+                    frost = AlpineSurfaceClimate.FrostIndex01(tempK, in _climate) * openSky * (1.0f - shoreWet);
+                }
             }
 
-            Vector2 uv2 = new(moisture, coreRockOreW);
+            // UV2.X: moisture [0..1], or the frost index as a negative value [-1..0) on frosted ground.
+            Vector2 uv2 = new(frost > 0.0f ? -frost : moisture, coreRockOreW);
 
             outputMesh.AddVertex(v.Position, v.Normal, color, v.UV, uv2);
         }

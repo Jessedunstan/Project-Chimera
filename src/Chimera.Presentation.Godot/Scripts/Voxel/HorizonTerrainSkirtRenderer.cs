@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
 
@@ -25,7 +26,23 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private int _snapZ = int.MinValue;
     private int _waterLevel = 56;
 
+    private AlpineClimateSettings _climate = AlpineClimateSettings.Default;
+
     public int RebuildCount { get; private set; }
+
+    /// <summary>Core surface climate thresholds for snow (same values as the voxel terrain material).</summary>
+    public void SetSurfaceClimate(in AlpineClimateSettings settings)
+    {
+        _climate = settings;
+        if (_material != null) SurfaceClimateShaderUniforms.ApplyClimate(_material, in settings);
+        _snapX = int.MinValue; // the frost index is baked into the vertex colours: rebuild
+    }
+
+    /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
+    public void SetSurfaceAtmosphere(float steppeAridity01, Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, Vector3 sunDirection)
+    {
+        if (_material != null) SurfaceClimateShaderUniforms.ApplyAtmosphere(_material, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
+    }
 
     public void Configure(GeologicalStratigraphyGenerator strat, int renderDistanceChunks, int seaLevelY)
     {
@@ -43,6 +60,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         Name = "HorizonTerrainSkirtRenderer";
         _material = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/horizon_terrain_skirt.gdshader") };
         _material.SetShaderParameter("sea_level_y", (float)_waterLevel);
+        SurfaceClimateShaderUniforms.ApplyClimate(_material, in _climate);
         _meshInstance = new MeshInstance3D
         {
             Name = "SkirtMesh",
@@ -79,6 +97,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         var heights = new float[n * n];
         var smoothNormals = new Vector3[n * n];
         var vertexColors = new Color[n * n];
+        var turfWeights = new float[n * n];
         ulong seed = _strat!.WorldSeed;
 
         for (int iz = 0; iz < n; iz++)
@@ -113,14 +132,22 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
                 float worldY = heights[iz * n + ix] + SinkMeters;
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
-                float rocky = ContinuousBiomeBlender.SampleRockyOutcropIntensity(seed, wx, wz);
-                vertexColors[iz * n + ix] = ColorForTerrain(worldY, slope, rocky);
+                // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
+                bool bedrock = _strat.GetSoilThickness(wx, wz, _strat.GetSurfaceElevation(wx, wz)) <= 0;
+                Color ground = ColorForTerrain(worldY, slope, bedrock);
+                // Core frost index (air temperature from climate and altitude) in the alpha channel: the shader
+                // derives cured alpine grass and slope-coupled snow from it. No fixed snow altitude.
+                float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, _waterLevel, in _climate);
+                ground.A = worldY <= _waterLevel + 0.45f ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in _climate);
+                vertexColors[iz * n + ix] = ground;
+                turfWeights[iz * n + ix] = bedrock ? 0.0f : 1.0f;
             }
         }
 
         var verts = new System.Collections.Generic.List<Vector3>(n * n * 4);
         var colors = new System.Collections.Generic.List<Color>(n * n * 4);
         var normals = new System.Collections.Generic.List<Vector3>(n * n * 4);
+        var uvs = new System.Collections.Generic.List<Vector2>(n * n * 4);
 
         for (int iz = 0; iz < n - 1; iz++)
         {
@@ -149,7 +176,9 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 var d = new Vector3(x1, heights[i11], z1);
 
                 AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
+                uvs.Add(new Vector2(turfWeights[i00], 0f)); uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));
                 AddSmoothTri(verts, colors, normals, b, d, c, smoothNormals[i10], smoothNormals[i11], smoothNormals[i01], vertexColors[i10], vertexColors[i11], vertexColors[i01]);
+                uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i11], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));
             }
         }
 
@@ -163,6 +192,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = uvs.ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _meshInstance!.Mesh = mesh;
@@ -182,24 +212,20 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         verts.Add(p2); normals.Add(n2); colors.Add(c2);
     }
 
-    private Color ColorForTerrain(float y, float slope, float rockyOutcrop)
+    private Color ColorForTerrain(float y, float slope, bool bedrock)
     {
         if (y <= _waterLevel + 0.45f)
         {
-            return new Color(0.11f, 0.30f, 0.52f);          // authentic ocean water
+            return new Color(0.07f, 0.25f, 0.38f);          // lake and ocean water
         }
         if (y <= _waterLevel + 2.6f && slope < 0.25f)
         {
             return new Color(0.66f, 0.62f, 0.50f);          // coastal sandy shore matching SoilSand
         }
-        if (y > 128.0f && slope < 0.32f)
-        {
-            return new Color(0.84f, 0.88f, 0.92f);          // alpine snow peaks
-        }
-        if (slope > 0.22f || rockyOutcrop > 0.50f || y > 105.0f)
+        if (bedrock)
         {
             return new Color(0.32f, 0.33f, 0.35f);          // craggy dark slate/granite cliffs
         }
-        return new Color(0.24f, 0.46f, 0.19f);              // smooth meadow emerald matching DualContour shader
+        return new Color(0.24f, 0.46f, 0.19f);              // meadow (the shader blends the steppe palette)
     }
 }

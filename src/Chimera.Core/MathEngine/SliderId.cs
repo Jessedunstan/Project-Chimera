@@ -167,5 +167,14 @@ public enum SliderId : ushort
     LocomotionStrideFrequency = 553,
     LocomotionGroundContactYield = 554,
     LocomotionLatentPhase = 555,
-    LocomotionInertialDamping = 556
+    LocomotionInertialDamping = 556,
+
+    // --- Surface Climate: Frost, Snow Line & Alpine Grass (630 - 636) ---
+    ClimateSeaLevelMeanTemperature = 630,
+    ClimateTemperatureAmplitude = 631,
+    ClimateAltitudeExaggeration = 632,
+    ClimateFrostOnsetAboveFreezing = 633,
+    ClimateDeepFrostBelowFreezing = 634,
+    ClimateSnowHoldSlope = 635,
+    ClimateSnowShedSlope = 636
 }

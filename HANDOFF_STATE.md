@@ -2,7 +2,7 @@
 
 **Current Date / Session:** 2026-12-10 — Test-suite repair + `P1-J` complete on macOS (`1,642 / 1,642` tests green across all 35 test assemblies; `1,233 / 1,233` in `Chimera.Tests`)  
 **Engine Baseline:** Godot 4.7.2 Mono (.NET C#) + Pure C# Core (.NET 8.0)  
-**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 (PRs, branches `feat/building-mode-1`, `feat/building-mode-2`) — Next: `P1-I` (Visual Parity), Elven canopy race (Core done on `feat/elves-core`)  
+**Current Phase:** Priority 1 Graduation Complete (`P1-A`..`P1-H`, `P1-J`) + Commander Building Mode parts 1-2 + `P1-I` visual pass 1 (stacked PRs, branches `feat/building-mode-1`, `feat/building-mode-2`, `feat/visual-parity-p1i`) — Next: Elven canopy race wiring (Core done on `feat/elves-core`)  
 **Wiki Status:** Fully initialized living wiki in `wiki/` (65 pages, 179 links verified; 42 Hypergraph nodes, 25 hyperedges, 0 drift).
 
 ---
@@ -14,6 +14,13 @@
 ---
 
 ## 1. Completed & Archived Sprints (Ingested by Commander)
+- **`P1-I` Visual Parity pass 1 (2026-12-10, branch `feat/visual-parity-p1i` on top of Building Mode part 2, PR open, not merged):** first pass against `docs/references/alpine_lake_steppe_target.jpg`. Not full parity: see "Open" below.
+  - **Core:** new `src/Chimera.Core/Macro/Atmosphere/AlpineSurfaceClimate.cs` (air temperature = climate + altitude lapse; frost index; slope retention; snow line). Sliders 630-636 (`Climate*`). `ContinuousBiomeBlender.SampleTemperature`. `DualContourMesher` writes the frost index into UV2.x as a negative value (moisture stays positive).
+  - **Godot:** `voxel_terrain.gdshader` + `horizon_terrain_skirt.gdshader`: slope- and temperature-coupled snow, cured steppe grass (regional aridity + frost), cloud shadows projected from the real cloud deck, blue aerial haze. Far terrain no longer uses fixed snow (`y > 128`) and rock (`y > 105`) altitudes. `voxel_fluid.gdshader`: deeper lake colours, capillary ripples, Fresnel sky tint. `VolumetricCloudRenderer`: broken cumulus in place of a white overcast sheet. `MainWorld.cs`: sun direction sent to the cloud shader was inverted (fixed), hero fog 0.0016 -> 0.00035, colour adjustment (contrast 1.12, saturation 1.12).
+  - **Thread fix:** `MainWorld.TeleportHero` meshed terrain on the main thread with the mesher that the simulation worker uses (data race: missing or corrupt terrain near the Hero after a teleport). The worker now does the prewarm (`ServiceTeleportPrewarmOnWorker`); the main thread waits for it.
+  - **Proof:** `--capture-visual-parity-proof` -> `TESTS/proofs/46_visual_parity_p1i/` (3 seed-derived views; `before_*` = same views on the parent commit). The capture waits for the full chunk queue (about 150 s for each view).
+  - **Found, not fixed:** (1) after a teleport, terrain between about 60 m and 96 m is empty for up to 150 s (chunk queue budget) and the sky shows through; (2) the shelter and all scenario structures are built at the saved Hero position (`PlayerSessionPersistence`), so the test world moves when the saved position moves; (3) `GeologicalStratigraphyGenerator.ComputeSoilThicknessInternal` has a fixed `surfaceElevation > 114` rule; (4) many lapis ore voxels show as blue dots on cliffs.
+  - **Open (pass 2):** rock crags are still dark and striped; no grass blades or stones in the foreground; clouds smear at low view angles; water has no real reflection; `GreedyVoxelMesher` mode gets no frost index.
 - **Commander Building Mode part 2 (2026-12-10, branch `feat/building-mode-2` on top of part 1, PR open, not merged):** builders carry the materials and place the voxels.
   - **Core:** new `src/Chimera.Core/Micro/AI/BlueprintBuilderCrew.cs` (7 builders: claim steps -> load at the stockpile -> walk (A* + `AgentGravityGrounding`) -> place; 0-byte tick) and `src/Chimera.Core/Macro/Architecture/ConstructionMaterialStockpile.cs` (block-unit stock, unit mass from the item registry). `BlueprintConstructionSite` got step claims, out-of-order `ExecuteStep`, and the rule "work in the lowest incomplete layer only".
   - **Godot:** `MainWorld.BuildingMode.cs` steps the crew on the simulation worker (Survival) or the self-assembly (Creative). Builder pawns use the last 7 slots of the pawn snapshot (humanoid rigs). New `BuilderCrewPresenter.cs` draws the carried blocks. Chat: `/stockpile`, `/stockpile add`, `/stockpile kit`.

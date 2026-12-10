@@ -208,5 +208,14 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyHypothermiaExposure, SliderCategory.Ecology, "HypothermiaExposure", "normalized [0..1]", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.EcologyTrophicBiomassDensity, SliderCategory.Ecology, "TrophicBiomassDensity", "biomass units", 0.0f, 10000.0f, 100.0f));
         Register(new SliderDefinition(SliderId.EcologyLineageTier, SliderCategory.Ecology, "LineageTier", "tier index [0..5]", 0.0f, 5.0f, 0.0f));
+
+        // Surface Climate Sliders (frost index, snow line, alpine grass)
+        Register(new SliderDefinition(SliderId.ClimateSeaLevelMeanTemperature, SliderCategory.Thermodynamics, "ClimateSeaLevelMeanTemperature", "K", 233.15f, 323.15f, 288.15f));
+        Register(new SliderDefinition(SliderId.ClimateTemperatureAmplitude, SliderCategory.Thermodynamics, "ClimateTemperatureAmplitude", "K per climate unit", 0.0f, 40.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.ClimateAltitudeExaggeration, SliderCategory.Thermodynamics, "ClimateAltitudeExaggeration", "climate m per world m", 1.0f, 200.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.ClimateFrostOnsetAboveFreezing, SliderCategory.Thermodynamics, "ClimateFrostOnsetAboveFreezing", "K", 0.0f, 30.0f, 9.0f));
+        Register(new SliderDefinition(SliderId.ClimateDeepFrostBelowFreezing, SliderCategory.Thermodynamics, "ClimateDeepFrostBelowFreezing", "K", 0.0f, 30.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.ClimateSnowHoldSlope, SliderCategory.Thermodynamics, "ClimateSnowHoldSlope", "deg", 0.0f, 90.0f, 32.0f));
+        Register(new SliderDefinition(SliderId.ClimateSnowShedSlope, SliderCategory.Thermodynamics, "ClimateSnowShedSlope", "deg", 0.0f, 90.0f, 52.0f));
     }
 }
