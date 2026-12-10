@@ -3,7 +3,7 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Voxels;
 
 /// <summary>
-/// Slider values for chunk streaming (sliders 701 to 704). Read once from a <see cref="ContinuousParameterBank"/>.
+/// Slider values for chunk streaming and the teleport prewarm (sliders 701 to 706). Read once from a <see cref="ContinuousParameterBank"/>.
 /// </summary>
 public readonly struct ChunkStreamingSettings
 {
@@ -19,19 +19,30 @@ public readonly struct ChunkStreamingSettings
     /// <summary>Load priority cost for each squared chunk of vertical distance outside the surface band.</summary>
     public readonly int OffBandVerticalWeight;
 
-    public ChunkStreamingSettings(int chunkLoadsPerTick, int chunkUnloadsPerTick, int surfaceBandMarginChunks, int offBandVerticalWeight)
+    /// <summary>Chunk radius around the teleport destination that loads before the Hero moves (the collision chunks).</summary>
+    public readonly int TeleportPrewarmRadiusChunks;
+
+    /// <summary>Longest time that the main thread waits for the teleport prewarm in one frame. After it, the Hero waits in place.</summary>
+    public readonly int TeleportPrewarmMaxFrameWaitMs;
+
+    public ChunkStreamingSettings(int chunkLoadsPerTick, int chunkUnloadsPerTick, int surfaceBandMarginChunks, int offBandVerticalWeight,
+        int teleportPrewarmRadiusChunks, int teleportPrewarmMaxFrameWaitMs)
     {
         ChunkLoadsPerTick = chunkLoadsPerTick;
         ChunkUnloadsPerTick = chunkUnloadsPerTick;
         SurfaceBandMarginChunks = surfaceBandMarginChunks;
         OffBandVerticalWeight = offBandVerticalWeight;
+        TeleportPrewarmRadiusChunks = teleportPrewarmRadiusChunks;
+        TeleportPrewarmMaxFrameWaitMs = teleportPrewarmMaxFrameWaitMs;
     }
 
     public static ChunkStreamingSettings FromBank(ContinuousParameterBank bank) => new(
         (int)bank.GetSliderValue(SliderId.StreamingChunkLoadsPerTick),
         (int)bank.GetSliderValue(SliderId.StreamingChunkUnloadsPerTick),
         (int)bank.GetSliderValue(SliderId.StreamingSurfaceBandMargin),
-        (int)bank.GetSliderValue(SliderId.StreamingOffBandVerticalWeight));
+        (int)bank.GetSliderValue(SliderId.StreamingOffBandVerticalWeight),
+        (int)bank.GetSliderValue(SliderId.TeleportPrewarmRadiusChunks),
+        (int)bank.GetSliderValue(SliderId.TeleportPrewarmMaxFrameWaitMs));
 
     /// <summary>The settings from the registered slider defaults.</summary>
     public static ChunkStreamingSettings Default { get; } = FromBank(new ContinuousParameterBank());

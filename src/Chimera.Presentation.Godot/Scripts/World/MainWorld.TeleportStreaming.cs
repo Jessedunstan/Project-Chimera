@@ -36,10 +36,20 @@ public partial class MainWorld
     private long _teleportWatchStartTimestamp;
     private double _teleportWatchLastLogSeconds;
     private double _teleportWatchQueueEmptySeconds = -1.0;
+    private bool _teleportWatchQueueSeen;            // the load queue for the new destination was seen non-empty
+    private bool _teleportWatchPrewarmLogged;
+    private volatile int _teleportPrewarmWorkerMs;   // worker time of the last teleport prewarm (the Hero waits in place)
     private readonly double[] _teleportWatchRingSeconds = new double[4];
     private readonly int[] _teleportWatchRingMissing = new int[4];
     private readonly int[] _teleportWatchRingTotal = new int[4];
     private int _teleportWatchFrame;
+
+    // Frame times after a teleport: the teleport frame (it holds the prewarm wait), the worst frame in the first second.
+    private const double TeleportFrameFirstWindowSeconds = 1.0;
+    private long _frameTimeLastTimestamp;
+    private bool _teleportFrameFirstWindowOpen;
+    private double _teleportFrameTeleportMs;
+    private double _teleportFrameFirstWindowWorstMs;
 
     private readonly ChunkStreamingSettings _streamingSettings = ChunkStreamingSettings.Default;
 
@@ -79,6 +89,10 @@ public partial class MainWorld
     /// <summary>Main thread, each frame: checks the rings and logs the times.</summary>
     private void UpdateTeleportStreamingWatch()
     {
+        long now = Stopwatch.GetTimestamp();
+        double frameMs = _frameTimeLastTimestamp == 0 ? 0.0 : (now - _frameTimeLastTimestamp) * 1000.0 / Stopwatch.Frequency;
+        _frameTimeLastTimestamp = now;
+
         if (_teleportWatchRestart)
         {
             _teleportWatchRestart = false;
@@ -87,15 +101,28 @@ public partial class MainWorld
             _teleportWatchActive = true;
             _teleportWatchLastLogSeconds = 0.0;
             _teleportWatchQueueEmptySeconds = -1.0;
+            _teleportWatchQueueSeen = false;
+            _teleportWatchPrewarmLogged = false;
             for (int i = 0; i < _teleportWatchRingSeconds.Length; i++) _teleportWatchRingSeconds[i] = -1.0;
             GD.Print($"[MainWorld] Teleport streaming watch: start at {_teleportWatchCenter}, render distance {_config.RenderDistanceChunks * VoxelChunk.SizeX} m, prewarm and first frame {TeleportWatchElapsedSeconds():F1} s.");
+            _teleportFrameFirstWindowOpen = true;
+            _teleportFrameTeleportMs = frameMs;
+            _teleportFrameFirstWindowWorstMs = frameMs;
         }
+        UpdateTeleportFrameTimes(frameMs);
 
         if (!_teleportWatchActive || _voxelPresentation == null || _stratigraphy == null) return;
         if (++_teleportWatchFrame % TeleportWatchCheckIntervalFrames != 0) return;
 
         double t = TeleportWatchElapsedSeconds();
-        if (_teleportWatchQueueEmptySeconds < 0.0 && _pendingChunkLoadCount == 0 && t > 0.5)
+        if (!_teleportWatchPrewarmLogged && _teleportPrewarmDone.IsSet)
+        {
+            _teleportWatchPrewarmLogged = true;
+            GD.Print($"[MainWorld] Teleport prewarm: collision chunks ready after {_teleportPrewarmWorkerMs} ms of worker time (the Hero waits in place until then).");
+        }
+        // The queue count belongs to the old place until the worker has done the prewarm and moved the streaming center.
+        if (_teleportPrewarmDone.IsSet && _pendingChunkLoadCount > 0) _teleportWatchQueueSeen = true;
+        if (_teleportWatchQueueEmptySeconds < 0.0 && _pendingChunkLoadCount == 0 && _teleportPrewarmDone.IsSet && (_teleportWatchQueueSeen || t > 5.0))
         {
             _teleportWatchQueueEmptySeconds = t;
             GD.Print($"[MainWorld] Teleport streaming: load queue empty after {t:F1} s ({_loadedChunkCount} chunks loaded).");
@@ -135,6 +162,19 @@ public partial class MainWorld
             _teleportWatchActive = false;
             GD.Print($"[MainWorld] Teleport streaming result: rings 0-30 m {FormatWatchSeconds(0)}, 30-60 m {FormatWatchSeconds(1)}, 60-96 m {FormatWatchSeconds(2)}, " +
                      $"96-{renderM:F0} m {FormatWatchSeconds(3)}, load queue empty {(_teleportWatchQueueEmptySeconds >= 0.0 ? $"{_teleportWatchQueueEmptySeconds:F1} s" : "not reached")}.");
+        }
+    }
+
+    /// <summary>Main thread, each frame: collects the frame times after a teleport and logs them.</summary>
+    private void UpdateTeleportFrameTimes(double frameMs)
+    {
+        if (!_teleportFrameFirstWindowOpen) return;
+        double t = TeleportWatchElapsedSeconds();
+        _teleportFrameFirstWindowWorstMs = Math.Max(_teleportFrameFirstWindowWorstMs, frameMs);
+        if (t >= TeleportFrameFirstWindowSeconds)
+        {
+            _teleportFrameFirstWindowOpen = false;
+            GD.Print($"[MainWorld] Teleport frame times: teleport frame {_teleportFrameTeleportMs:F1} ms, longest frame in the first {TeleportFrameFirstWindowSeconds:F0} s {_teleportFrameFirstWindowWorstMs:F1} ms.");
         }
     }
 

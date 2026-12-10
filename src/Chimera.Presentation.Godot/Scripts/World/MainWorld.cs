@@ -616,7 +616,6 @@ public partial class MainWorld : Node3D
 
     private bool _ttsAudioEnabled = true;
 
-    private const int TeleportPrewarmWaitMs = 30_000; // UI wait bound for one worker tick plus the prewarm
     private readonly ManualResetEventSlim _teleportPrewarmDone = new(true);
     private volatile bool _teleportPrewarmRequested;
     private volatile int _simWorkerThreadId;
