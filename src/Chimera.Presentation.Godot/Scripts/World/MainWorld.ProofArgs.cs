@@ -17,6 +17,7 @@ public partial class MainWorld
         foreach (string arg in args)
         {
             if (arg.StartsWith("--capture-", StringComparison.Ordinal)) return true;
+            if (arg == "--self-test") return true;
         }
         return false;
     }
@@ -532,6 +533,13 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Continuous Magic Sliders & Spellcrafting proof capture active!");
+                break;
+            }
+            if (arg == "--self-test")
+            {
+                _autoSelfTest = true;
+                _ttsAudioEnabled = false;
+                GD.Print("[SelfTest] In-game self-test active: runtime checks on live objects, then quit with exit code 0 (all pass) or 1.");
                 break;
             }
         }

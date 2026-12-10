@@ -264,6 +264,11 @@ public partial class MainWorld
         {
             ProcessMainWorldMagicSlidersProofCapture();
         }
+
+        if (_autoSelfTest)
+        {
+            ProcessMainWorldSelfTest();
+        }
     }
 
     /// <summary>Counts down the headless auto-quit frames and quits at zero.</summary>

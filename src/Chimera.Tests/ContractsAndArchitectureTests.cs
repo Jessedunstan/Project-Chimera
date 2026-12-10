@@ -321,7 +321,9 @@ public class ContractsAndArchitectureTests
 
         Assert.DoesNotContain("SetupShelterVisual", mainWorldCode);
         Assert.DoesNotContain("ShelterDoor", mainWorldCode);
+        // Also covered at runtime by --self-test shelter_waterworks_voxels (MainWorld.SelfTest.cs).
         Assert.Contains("VoxelShelterBuilder.ConstructShelter", mainWorldCode);
+        // Also covered at runtime by --self-test hero_ground_headroom (MainWorld.SelfTest.cs).
         Assert.Contains("SpawnPointResolver.FindSafeSurfaceSpawn", mainWorldCode);
         Assert.Contains("PlayerSessionPersistence.TryLoadSession", mainWorldCode);
     }
@@ -541,10 +543,12 @@ public class ContractsAndArchitectureTests
 
         // 1. Simulation worker loop must halt microTick progression when _isPaused is true
         Assert.Contains("private volatile bool _isPaused;", mainWorldCode);
+        // Also covered at runtime by --self-test pause_stops_ticks and resume_restarts_ticks (MainWorld.SelfTest.cs).
         Assert.Contains("if (_isPaused)", mainWorldCode);
 
         // 2. MainWorld must integrate SubterraneanFogOfWarEngine into RemeshDirty and VoxelWorldPresentation
         Assert.Contains("SubterraneanFogOfWarEngine", mainWorldCode);
+        // The remesh wiring is also covered at runtime by --self-test chunk_meshes_around_hero (not the fog of war part).
         Assert.Contains("_voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer)", mainWorldCode);
         Assert.Contains("_voxelPresentation.FogOfWarEngine = _fogOfWar", mainWorldCode);
 
@@ -2357,6 +2361,7 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         // 2. Godot consumer: builder pawns go through the pawn snapshot; carried blocks have a presenter.
         string mainWorldText = MainWorldSource.ReadAll(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
         Assert.Contains("ProjectBuilderCrewPawns(_publishedPawnsScratch)", mainWorldText);
+        // Also covered at runtime by --self-test "chat_command /stockpile" (MainWorld.SelfTest.cs).
         Assert.Contains("\"/stockpile\"", mainWorldText);
         Assert.Contains("--capture-builder-crew-proof", mainWorldText);
         string presenterText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "Voxel", "BuilderCrewPresenter.cs"));

@@ -37,9 +37,11 @@ internal sealed record HonestModuleReport(
 /// (b) a Godot consumer: a file under src/Chimera.Presentation.Godot/Scripts/ that uses a key type in code
 ///     (not in a comment, not in a string, not its own declaration);
 /// (c) a runtime test: a non-skipped [Fact] or [Theory] file in src/Chimera.Tests, or a compiled test file of the
-///     module's own test project, that constructs a key type ("new T"), calls or reads a member of it ("T."),
-///     or declares a variable of it ("T x =", "out T x"). A name in a string (a source-text scan) does not count.
-/// Status: LIVE = a + b + c. CORE-ONLY = a + c. UNTESTED = a without c. MISSING = no key type.
+///     module's own test project, whose body (or a helper that the body calls, one level) constructs a key type
+///     ("new T(...)"), invokes a static member ("T.M(...)"), or declares a variable of it and invokes a member of
+///     that variable. A skipped test, a field initialiser, a constant read or a name in a string does not count.
+/// Status: LIVE = a + b + c for the same key type. CORE-ONLY = a + c. UNTESTED = a without c. MISSING = no key type.
+/// A type-forward alias counts as a key type only when no other module declares, forwards or uses the target.
 /// </summary>
 internal static class FeatureGapHonestAudit
 {
@@ -88,11 +90,31 @@ internal static class FeatureGapHonestAudit
             foreach ((string keyword, string name) in Declarations(f.Tokens)) coreKinds.TryAdd(name, keyword);
         }
 
+        // The identifiers of each module's own non-test, non-scene code: an alias target that another module also
+        // declares, forwards or uses is a shared type (for example Chimera.Core.Voxels.Voxel), not a key type of one module.
+        var modules = ReadManifestModuleNames(repoRoot);
+        var moduleIdentifiers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (string module in modules)
+        {
+            string dir = Path.Combine(repoRoot, "src", "Staging", module);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (Directory.Exists(dir))
+            {
+                foreach (SourceFile f in LoadFiles(dir).Where(f => !IsTestOrSceneFile(f))) ids.UnionWith(f.Identifiers);
+            }
+            moduleIdentifiers[module] = ids;
+        }
+
         var reports = new List<HonestModuleReport>();
-        foreach (string module in ReadManifestModuleNames(repoRoot))
+        foreach (string module in modules)
         {
             string moduleDir = Path.Combine(repoRoot, "src", "Staging", module);
-            reports.Add(AuditModule(repoRoot, module, moduleDir, godotFiles, coreTestFiles, coreKinds));
+            var otherModulesUse = new HashSet<string>(StringComparer.Ordinal);
+            foreach ((string other, HashSet<string> ids) in moduleIdentifiers)
+            {
+                if (other != module) otherModulesUse.UnionWith(ids);
+            }
+            reports.Add(AuditModule(repoRoot, module, moduleDir, godotFiles, coreTestFiles, coreKinds, otherModulesUse));
         }
         return reports;
     }
@@ -103,7 +125,8 @@ internal static class FeatureGapHonestAudit
         string moduleDir,
         List<SourceFile> godotFiles,
         List<SourceFile> coreTestFiles,
-        Dictionary<string, string> coreKinds)
+        Dictionary<string, string> coreKinds,
+        HashSet<string> otherModulesUse)
     {
         var moduleFiles = Directory.Exists(moduleDir) ? LoadFiles(moduleDir) : new List<SourceFile>();
 
@@ -126,7 +149,7 @@ internal static class FeatureGapHonestAudit
             .Select(g => g.Key).FirstOrDefault();
         foreach ((string ns, string target) in aliasTargets)
         {
-            if (ns == home && coreKinds.TryGetValue(target, out string? kind) && kind is "class" or "struct" or "record") keyTypes.Add(target);
+            if (ns == home && !otherModulesUse.Contains(target) && coreKinds.TryGetValue(target, out string? kind) && kind is "class" or "struct" or "record") keyTypes.Add(target);
         }
 
         if (keyTypes.Count == 0)
@@ -162,14 +185,13 @@ internal static class FeatureGapHonestAudit
             foreach (string type in keyTypes)
             {
                 if (testOf.ContainsKey(type) || !f.Identifiers.Contains(type) || f.Declared.Contains(type)) continue;
-                int hit = FindRuntimeUse(f.Tokens, type);
-                if (hit < 0) continue;
-                string method = EnclosingTestMethod(f.Tokens, hit) ?? "(a helper method of the file)";
+                string? method = FindRuntimeUseInTests(f.Tokens, type);
+                if (method == null) continue;
                 testOf[type] = $"{Relative(repoRoot, f.Path)}::{method}";
             }
         }
 
-        // Evidence: prefer a key type that is both used by Godot and tested at runtime.
+        // Evidence: LIVE needs one key type that is both used by Godot and tested at runtime (not two different types).
         var wiredAndTested = consumerOf.Keys.Where(testOf.ContainsKey).ToList();
         string? consumerType = wiredAndTested.FirstOrDefault() ?? consumerOf.Keys.FirstOrDefault();
         string? testType = wiredAndTested.FirstOrDefault() ?? testOf.Keys.FirstOrDefault();
@@ -189,6 +211,11 @@ internal static class FeatureGapHonestAudit
         {
             status = HonestStatus.CoreOnly;
             missing = "no code reference to any key type in src/Chimera.Presentation.Godot/Scripts/";
+        }
+        else if (wiredAndTested.Count == 0)
+        {
+            status = HonestStatus.CoreOnly;
+            missing = "Godot uses one key type and a test runs another: no key type is both used by Godot and tested";
         }
         else
         {
@@ -216,13 +243,47 @@ internal static class FeatureGapHonestAudit
     }
 
     /// <summary>
-    /// Returns the token index of a runtime use of the type, or -1.
-    /// Runtime use: "new T", "T." (static call or member read), "T x =", "T x;", "out T x" or "T[] x =".
-    /// typeof(T), nameof(T) and generic arguments only (for example Marshal.SizeOf&lt;T&gt;()) are not runtime use.
+    /// Returns where a non-skipped test uses the type at runtime: the test name, or "Helper (helper called by Test)", or null.
+    /// Only the body of a non-skipped [Fact]/[Theory] counts, and the body of a method of the same file that such a
+    /// test calls by name (one level: a helper of a helper does not count). Field initialisers and unused helpers do not count.
     /// </summary>
-    public static int FindRuntimeUse(List<Token> tokens, string type)
+    public static string? FindRuntimeUseInTests(List<Token> tokens, string type)
     {
-        for (int i = 0; i < tokens.Count; i++)
+        var tests = TestMethods(tokens).ToList();
+        foreach ((string name, int start, int end) in tests)
+        {
+            if (FindRuntimeUse(tokens, type, start, end) >= 0) return name;
+        }
+        var helpers = MethodBodies(tokens);
+        foreach ((string name, int start, int end) in tests)
+        {
+            for (int k = start; k < end; k++)
+            {
+                if (!tokens[k].IsIdentifier || tokens[k + 1].Text != "(" || (k > 0 && tokens[k - 1].Text == ".")) continue;
+                if (!helpers.TryGetValue(tokens[k].Text, out var spans)) continue;
+                foreach ((int hs, int he) in spans)
+                {
+                    if (FindRuntimeUse(tokens, type, hs, he) >= 0) return $"{tokens[k].Text} (helper called by {name})";
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Returns the token index of a runtime use of the type in the whole token list, or -1. See the range overload.</summary>
+    public static int FindRuntimeUse(List<Token> tokens, string type) => FindRuntimeUse(tokens, type, 0, tokens.Count - 1);
+
+    /// <summary>
+    /// Returns the token index of a runtime use of the type between start and end (inclusive), or -1.
+    /// Runtime use is a call: "new T(...)" or "new T { ... }", a static member invocation "T.M(...)", or a variable
+    /// declared as T ("T x =", "T x;", "out T x") that the same range then invokes a member of ("x.M(...)").
+    /// A bare declaration, a constant or field read ("T.Max"), an array "new T[n]", typeof(T), nameof(T) and
+    /// generic arguments only (for example Marshal.SizeOf&lt;T&gt;()) are not runtime use.
+    /// </summary>
+    public static int FindRuntimeUse(List<Token> tokens, string type, int start, int end)
+    {
+        end = Math.Min(end, tokens.Count - 1);
+        for (int i = Math.Max(start, 0); i <= end; i++)
         {
             if (!tokens[i].IsIdentifier || tokens[i].Text != type) continue;
             // Step back over a namespace qualifier ("new Chimera.Core.Foo.T(") to the token before the full name.
@@ -232,29 +293,88 @@ internal static class FeatureGapHonestAudit
             if (Array.IndexOf(DeclarationKeywords, prev) >= 0) continue;
             if (prev == "(" && q > 1 && (tokens[q - 2].Text == "typeof" || tokens[q - 2].Text == "nameof")) continue;
 
-            if (prev == "new") return i;
-            string next = i + 1 < tokens.Count ? tokens[i + 1].Text : "";
-            if (next == ".") return i;
+            string next = i + 1 <= end ? tokens[i + 1].Text : "";
+            if (prev == "new" && next is "(" or "{") return i;
+            if (next == "." && IsInvocationAt(tokens, i + 2, end)) return i;
 
             int j = i + 1;
-            if (next == "[" && j + 1 < tokens.Count && tokens[j + 1].Text == "]") j += 2; // T[] x
-            if (j < tokens.Count && tokens[j].IsIdentifier && j + 1 < tokens.Count)
+            if (next == "[" && j + 1 <= end && tokens[j + 1].Text == "]") j += 2; // T[] x
+            if (j + 1 <= end && tokens[j].IsIdentifier)
             {
                 string after = tokens[j + 1].Text;
-                if (after is "=" or ";" || (prev == "out" && after is ")" or ",")) return i;
+                if (after is "=" or ";" || (prev == "out" && after is ")" or ","))
+                {
+                    string variable = tokens[j].Text;
+                    for (int m = j + 2; m + 1 <= end; m++)
+                    {
+                        if (tokens[m].Text == variable && tokens[m - 1].Text != "." && tokens[m + 1].Text == "." && IsInvocationAt(tokens, m + 2, end)) return i;
+                    }
+                }
             }
         }
         return -1;
     }
 
-    /// <summary>Returns the name of the [Fact]/[Theory] method whose body holds the token, or null.</summary>
-    private static string? EnclosingTestMethod(List<Token> tokens, int index)
+    /// <summary>True when tokens[k] is a member name followed by an argument list: "M(" or "M&lt;A, B&gt;(".</summary>
+    private static bool IsInvocationAt(List<Token> tokens, int k, int end)
     {
-        foreach ((string name, int start, int end) in TestMethods(tokens))
+        if (k > end || !tokens[k].IsIdentifier) return false;
+        k++;
+        if (k <= end && tokens[k].Text == "<")
         {
-            if (index >= start && index <= end) return name;
+            int depth = 0;
+            for (; k <= end; k++)
+            {
+                if (tokens[k].Text == "<") depth++;
+                else if (tokens[k].Text == ">" && --depth == 0) break;
+                else if (tokens[k].Text is ";" or "{" or "}") return false;
+            }
+            k++;
         }
-        return null;
+        return k <= end && tokens[k].Text == "(";
+    }
+
+    private static readonly HashSet<string> NotAReturnType = new(StringComparer.Ordinal)
+    {
+        "new", "return", "await", "throw", "yield", "in", "is", "as", "case", "when", "else", "using", "lock", "fixed", "sizeof",
+    };
+
+    /// <summary>The method bodies of a file by method name: "Type Name(...) { ... }" or "Type Name(...) => ...;".</summary>
+    private static Dictionary<string, List<(int Start, int End)>> MethodBodies(List<Token> tokens)
+    {
+        var bodies = new Dictionary<string, List<(int Start, int End)>>(StringComparer.Ordinal);
+        for (int i = 1; i + 1 < tokens.Count; i++)
+        {
+            if (!tokens[i].IsIdentifier || tokens[i + 1].Text != "(") continue;
+            Token before = tokens[i - 1];
+            if (!(before.IsIdentifier || before.Text is ">" or "]" or "?") || NotAReturnType.Contains(before.Text)) continue;
+            int p = i + 1, paren = 0;
+            for (; p < tokens.Count; p++)
+            {
+                if (tokens[p].Text == "(") paren++;
+                else if (tokens[p].Text == ")" && --paren == 0) break;
+            }
+            int b = p + 1;
+            if (b >= tokens.Count) break;
+            int e = b;
+            if (tokens[b].Text == "{")
+            {
+                int braces = 0;
+                for (; e < tokens.Count; e++)
+                {
+                    if (tokens[e].Text == "{") braces++;
+                    else if (tokens[e].Text == "}" && --braces == 0) break;
+                }
+            }
+            else if (tokens[b].Text == "=>")
+            {
+                while (e < tokens.Count && tokens[e].Text != ";") e++;
+            }
+            else continue;
+            if (!bodies.TryGetValue(tokens[i].Text, out var list)) bodies[tokens[i].Text] = list = new List<(int Start, int End)>();
+            list.Add((b, Math.Min(e, tokens.Count - 1)));
+        }
+        return bodies;
     }
 
     /// <summary>Lists the non-skipped [Fact]/[Theory] methods: name and the token range of the body.</summary>
