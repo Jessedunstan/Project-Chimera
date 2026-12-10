@@ -244,7 +244,7 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                _heroHealth.CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
+                HeroHealthView().CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
                 float hWork = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(hManip, hCons);
                 var (_, bStriker, _, _, _, _) = GetActiveStriker(hWork);
                 float bForce = MathF.Max(4200.0f, bStriker.MassKg * MathF.Max(12.0f, bStriker.VelocityMs) * 280.0f);
@@ -296,7 +296,7 @@ public partial class MainWorld
             _cameraController.TriggerHeroActionSwing();
             _heroArm?.TriggerSwing(0.18f);
 
-            _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+            HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
             var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
             float strikeForceN = MathF.Max(3400.0f, toolStriker.MassKg * MathF.Max(10.0f, toolStriker.VelocityMs) * 240.0f);
@@ -385,7 +385,7 @@ public partial class MainWorld
             }
             else
             {
-                _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+                HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
         float workSpeed = GetHeroWorkSpeedMultiplier();
                 var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);

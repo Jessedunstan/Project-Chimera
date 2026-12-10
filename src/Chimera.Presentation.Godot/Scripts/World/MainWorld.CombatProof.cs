@@ -69,7 +69,7 @@ public partial class MainWorld
                 AimCombatProofView(); // the terrain is loaded now: find the open side again
             }
         }
-        if (_combatProofStep == 10 && _heroHealth.IsDead)
+        if (_combatProofStep == 10 && HeroHealthView().IsDead)
         {
             // Each frame: the shot of the dead Hero must be before the respawn, also at a low frame rate.
             AimCombatProofSideView();
@@ -89,7 +89,7 @@ public partial class MainWorld
                 break;
             case 1:
                 if (_combatProofStrikes > 0) GD.Print($"[MainWorld] Combat proof strike {_combatProofStrikes}: {_lastMiningFeedback}");
-                if (_heroRigLimbsLost > 0 || _heroHealth.IsDead || _activeBeastCount == 0 || _combatProofStrikes >= MaxCommandedStrikes)
+                if (_heroRigLimbsLost > 0 || HeroHealthView().IsDead || _activeBeastCount == 0 || _combatProofStrikes >= MaxCommandedStrikes)
                 {
                     _combatProofStep = 2;
                     break;
@@ -99,7 +99,7 @@ public partial class MainWorld
                 break;
             case 2:
                 // One strike on the torso: the trunk cannot be severed, so this wound can heal.
-                if (!_heroHealth.IsDead && _activeBeastCount > 0)
+                if (!HeroHealthView().IsDead && _activeBeastCount > 0)
                 {
                     _combatProofStrikes++;
                     HandleBeastStrikeCommand(new[] { "/beast", "strike", "1", FindSeedOfAStrikeOn(Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.Torso).ToString() });
@@ -109,7 +109,7 @@ public partial class MainWorld
             case 3:
                 if (_combatProofStrikes > 0) GD.Print($"[MainWorld] Combat proof strike {_combatProofStrikes}: {_lastMiningFeedback}");
                 SaveCombatProofScreenshot("2_hero_after_the_strike.png");
-                GD.Print($"[MainWorld] Combat proof: {_combatProofStrikes} strikes, rig limbs lost {_heroRigLimbsLost}, Hero dead {_heroHealth.IsDead}, health {_heroHealth.GetOverallHealthFraction():P0}.");
+                GD.Print($"[MainWorld] Combat proof: {_combatProofStrikes} strikes, rig limbs lost {_heroRigLimbsLost}, Hero dead {HeroHealthView().IsDead}, health {HeroHealthView().GetOverallHealthFraction():P0}.");
                 _combatProofStep = 4;
                 break;
             case 4:
@@ -123,8 +123,8 @@ public partial class MainWorld
                 break;
             case 6:
                 ShowCombatProofWoundList("after the bandage");
-                _combatProofTorsoHealthAtBandage = _heroHealth.GetPartEfficiency(Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.Torso);
-                _combatProofBloodAtBandage = 1.0f - _heroHealth.BloodLoss;
+                _combatProofTorsoHealthAtBandage = HeroHealthView().GetPartEfficiency(Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.Torso);
+                _combatProofBloodAtBandage = 1.0f - HeroHealthView().BloodLoss;
                 _combatProofHealingStartMsec = Time.GetTicksMsec();
                 _combatProofStep = 7;
                 break;
@@ -133,9 +133,9 @@ public partial class MainWorld
                 _combatProofStep = 8;
                 break;
             case 8:
-                if (!_heroHealth.IsDead && Time.GetTicksMsec() - _combatProofHealingStartMsec < CombatProofHealingWaitMsec) break;
+                if (!HeroHealthView().IsDead && Time.GetTicksMsec() - _combatProofHealingStartMsec < CombatProofHealingWaitMsec) break;
                 ShowCombatProofWoundList("after healing");
-                GD.Print($"[MainWorld] Combat proof healing over {(Time.GetTicksMsec() - _combatProofHealingStartMsec) / 1000.0f:F1} s: torso health {_combatProofTorsoHealthAtBandage:P1} -> {_heroHealth.GetPartEfficiency(Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.Torso):P1}, blood {_combatProofBloodAtBandage:P1} -> {1.0f - _heroHealth.BloodLoss:P1}, bleed rate {_heroCombatAnatomy.ActiveBleedMlPerTick * 60f:F1} ml/s.");
+                GD.Print($"[MainWorld] Combat proof healing over {(Time.GetTicksMsec() - _combatProofHealingStartMsec) / 1000.0f:F1} s: torso health {_combatProofTorsoHealthAtBandage:P1} -> {HeroHealthView().GetPartEfficiency(Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.Torso):P1}, blood {_combatProofBloodAtBandage:P1} -> {1.0f - HeroHealthView().BloodLoss:P1}, bleed rate {_heroCombatAnatomy.ActiveBleedMlPerTick * 60f:F1} ml/s.");
                 _combatProofStep = 9;
                 break;
             case 9:
@@ -156,11 +156,11 @@ public partial class MainWorld
                 break;
             case 11:
                 SaveCombatProofScreenshot("3_hero_dead.png");
-                GD.Print($"[MainWorld] Combat proof: Hero dead {_heroHealth.IsDead} at {_cameraController.HeroPosition}, rig limbs lost {_heroRigLimbsLost}, rig lying {_cameraController.HeroRig.IsLyingDead} (rig pitch {Mathf.RadToDeg(_cameraController.HeroRig.Rotation.X):F0} deg), respawn delay {_combatSettings.RespawnDelaySeconds:F0} s, {Engine.GetFramesPerSecond():F0} frames/s.");
+                GD.Print($"[MainWorld] Combat proof: Hero dead {HeroHealthView().IsDead} at {_cameraController.HeroPosition}, rig limbs lost {_heroRigLimbsLost}, rig lying {_cameraController.HeroRig.IsLyingDead} (rig pitch {Mathf.RadToDeg(_cameraController.HeroRig.Rotation.X):F0} deg), respawn delay {_combatSettings.RespawnDelaySeconds:F0} s, {Engine.GetFramesPerSecond():F0} frames/s.");
                 _combatProofStep = 12;
                 break;
             case 12:
-                if (_heroHealth.IsDead || _heroRespawnPending)
+                if (HeroHealthView().IsDead || _heroRespawnPending)
                 {
                     if (++_combatProofRespawnWaitSteps > MaxCommandedStrikes)
                     {
@@ -175,7 +175,7 @@ public partial class MainWorld
                 break;
             case 13:
                 SaveCombatProofScreenshot("4_hero_respawned_at_the_shelter.png");
-                GD.Print($"[MainWorld] Combat proof respawn: Hero at {_cameraController.HeroPosition}, {_cameraController.HeroPosition.DistanceTo(_shelterCenterPos):F1} m from the shelter centre, health {_heroHealth.GetOverallHealthFraction():P0}, rig limbs lost {_heroRigLimbsLost}, dead {_heroHealth.IsDead}, rig lying {_cameraController.HeroRig.IsLyingDead} (rig pitch {Mathf.RadToDeg(_cameraController.HeroRig.Rotation.X):F0} deg).");
+                GD.Print($"[MainWorld] Combat proof respawn: Hero at {_cameraController.HeroPosition}, {_cameraController.HeroPosition.DistanceTo(_shelterCenterPos):F1} m from the shelter centre, health {HeroHealthView().GetOverallHealthFraction():P0}, rig limbs lost {_heroRigLimbsLost}, dead {HeroHealthView().IsDead}, rig lying {_cameraController.HeroRig.IsLyingDead} (rig pitch {Mathf.RadToDeg(_cameraController.HeroRig.Rotation.X):F0} deg).");
                 _combatProofStep = done;
                 SafeQuitAutomatedCapture("[MainWorld] Automated combat proof capture complete. Quitting.");
                 break;
@@ -187,7 +187,7 @@ public partial class MainWorld
     {
         for (long seed = 0; seed < MaxCommandedStrikes * MaxCommandedStrikes; seed++)
         {
-            var zone = Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.SelectStrikeZone((ulong)seed, in _heroHealth);
+            var zone = Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.SelectStrikeZone((ulong)seed, HeroHealthView());
             if (zone is Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.LeftArm or Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.RightArm) return seed;
         }
         return 0;
@@ -227,7 +227,7 @@ public partial class MainWorld
     {
         for (long seed = 0; seed < MaxCommandedStrikes * MaxCommandedStrikes; seed++)
         {
-            if (Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.SelectStrikeZone((ulong)seed, in _heroHealth) == part) return seed;
+            if (Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.SelectStrikeZone((ulong)seed, HeroHealthView()) == part) return seed;
         }
         return 0;
     }

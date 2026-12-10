@@ -417,4 +417,6 @@ public enum SliderId : ushort
     NomadRecoveryPerSecond = 864,
     NomadRestThreshold = 865,
     NomadResumeThreshold = 866,
+
+    CombatPinnedWallGap = 659,
 }

@@ -102,6 +102,24 @@ public partial class MainWorld
     private int _heroTicksDead;                // simulation worker
     private volatile bool _heroRespawnPending; // simulation worker -> main thread
 
+    // Simulation worker -> main thread: a copy of the Hero health set after each tick. The worker owns _heroHealth
+    // (strikes, bleeding, death, respawn); the main thread reads only this copy, under the lock (the struct has a
+    // fixed buffer, so a copy is not atomic). The same lock-and-copy pattern as _heroInputLock for the Hero body.
+    private readonly object _heroHealthViewLock = new();
+    private PawnHealthSet _heroHealthView = PawnHealthSet.CreateFresh();
+
+    /// <summary>Main thread: the Hero health set as the simulation worker published it at the end of its last tick.</summary>
+    private PawnHealthSet HeroHealthView()
+    {
+        lock (_heroHealthViewLock) return _heroHealthView;
+    }
+
+    /// <summary>Simulation worker: publishes the Hero health set for the main thread.</summary>
+    private void PublishHeroHealthView()
+    {
+        lock (_heroHealthViewLock) _heroHealthView = _heroHealth;
+    }
+
     /// <summary>
     /// Simulation worker, each tick: a dead Hero waits for the respawn delay (slider CombatHeroRespawnDelay).
     /// Then the Hero has full health and no wounds, and the main thread moves the Hero to the shelter.
@@ -114,11 +132,10 @@ public partial class MainWorld
             TriggerAlertBanner(notice, _combatSettings.RespawnDelaySeconds, new Color(0.95f, 0.25f, 0.2f));
             _commandChat?.AddLogMessage($"[color=#ff5252]{notice}[/color]");
         }
-        if (AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead))
-        {
-            _activeHeroSyndromeCount = 0;
-            _heroRespawnPending = true;
-        }
+        bool respawned = AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead);
+        if (respawned) _activeHeroSyndromeCount = 0;
+        PublishHeroHealthView(); // before the respawn flag: the main thread then sees the healed Hero
+        if (respawned) _heroRespawnPending = true;
     }
 
     /// <summary>Main thread: puts the limbs back on the Hero rig and moves the Hero to the shelter. The Hero keeps all items.</summary>
@@ -142,19 +159,14 @@ public partial class MainWorld
 
     /// <summary>
     /// Simulation worker, each tick: a bandage or a full heal from the Command Chat, then the open wounds of the Hero
-    /// bleed and clot, and the closed wounds heal.
+    /// bleed and clot, and the closed wounds heal. Death by blood loss is decided here, on the 60 Hz tick.
     /// </summary>
     private void StepHeroBleeding()
     {
         if (_pendingHeroBandage)
         {
             _pendingHeroBandage = false;
-            float stoppedMlPerTick = AnatomicalCombatResolver.ApplyBandage(_heroCombatAnatomy);
-            string notice = stoppedMlPerTick > 0.0f
-                ? $"🩹 Bandage: the bleeding stops ({stoppedMlPerTick * 60f:F0} ml/s -> {_heroCombatAnatomy.ActiveBleedMlPerTick * 60f:F0} ml/s). Closed wounds heal with time."
-                : "🩹 Bandage: no wound bleeds.";
-            _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
-            GD.Print($"[MainWorld] {notice}");
+            ServiceHeroBandageOnWorker();
         }
         if (_pendingHeroFullHeal)
         {
@@ -166,7 +178,38 @@ public partial class MainWorld
         }
 
         AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+        _heroHealth.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _); // blood loss can kill: IsDead
         AnatomicalCombatResolver.StepHealing(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);
+    }
+
+    /// <summary>
+    /// Simulation worker: /bandage. The worker also puts mined drops into the backpack, so it takes the cloth
+    /// roll here. No cloth is used when no outside wound bleeds (a bandage cannot close an organ wound).
+    /// </summary>
+    private void ServiceHeroBandageOnWorker()
+    {
+        string notice;
+        if (_heroHealth.IsDead)
+        {
+            notice = "🩹 /bandage: You are dead.";
+        }
+        else if (AnatomicalCombatResolver.BandageableBleedMlPerTick(_heroCombatAnatomy) <= 0.0f)
+        {
+            notice = _heroCombatAnatomy.ActiveBleedMlPerTick > 0.0f
+                ? "🩹 /bandage: Only an organ bleeds, inside the body. A cloth roll cannot reach it. The cloth stays in your backpack."
+                : "🩹 /bandage: No wound bleeds. The cloth stays in your backpack.";
+        }
+        else if (_heroBackpack == null || !AnatomicalCombatResolver.TryTakeBandageItem(_heroBackpack))
+        {
+            notice = "🩹 /bandage: You have no woven cloth roll in your backpack. You cannot bandage your wounds.";
+        }
+        else
+        {
+            float stoppedMlPerTick = AnatomicalCombatResolver.ApplyBandage(_heroCombatAnatomy);
+            notice = $"🩹 Bandage: one woven cloth roll used ({AnatomicalCombatResolver.CountBandageItems(_heroBackpack)} left). The bleeding stops ({stoppedMlPerTick * 60f:F0} ml/s -> {_heroCombatAnatomy.ActiveBleedMlPerTick * 60f:F0} ml/s). Closed wounds heal with time.";
+        }
+        _commandChat?.AddLogMessage($"[color=#a5d6a7]{notice}[/color]");
+        GD.Print($"[MainWorld] {notice}");
     }
 
     /// <summary>Command Chat: /wounds (wound list), /bandage (stop the bleeding), /heal (debug: full heal).</summary>
@@ -180,23 +223,7 @@ public partial class MainWorld
                 return true;
             case "/bandage":
             case "bandage":
-                if (_heroHealth.IsDead)
-                {
-                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You are dead.");
-                    return true;
-                }
-                if (_heroCombatAnatomy.ActiveBleedMlPerTick <= 0.0f)
-                {
-                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] No wound bleeds. The cloth stays in your backpack.");
-                    return true;
-                }
-                if (_heroBackpack == null || !AnatomicalCombatResolver.TryTakeBandageItem(_heroBackpack))
-                {
-                    _commandChat?.AddLogMessage("[color=#ff8a65]🩹 /bandage:[/color] You have no woven cloth roll in your backpack. You cannot bandage your wounds.");
-                    return true;
-                }
-                _commandChat?.AddLogMessage($"[color=#a5d6a7]🩹 /bandage:[/color] You use one woven cloth roll ({AnatomicalCombatResolver.CountBandageItems(_heroBackpack)} left).");
-                _pendingHeroBandage = true;
+                _pendingHeroBandage = true; // the simulation worker checks the wounds and takes the cloth roll
                 return true;
             case "/heal":
             case "heal":
@@ -238,6 +265,7 @@ public partial class MainWorld
     /// <summary>Main thread: the state of each body region of the Hero for the HUD (from the Hero health set).</summary>
     private string BuildHeroBodyStatusText()
     {
+        PawnHealthSet health = HeroHealthView();
         var text = new System.Text.StringBuilder();
         foreach (var (name, regionParts) in HeroBodyRegions)
         {
@@ -247,10 +275,10 @@ public partial class MainWorld
             var wounded = new System.Text.StringBuilder();
             foreach (PawnBodyPartIndex part in regionParts)
             {
-                var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in _heroHealth, part);
+                var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in health, part);
                 if (condition == HumanoidPartCondition.Intact) continue;
                 if (condition > worst) worst = condition;
-                lowest = System.MathF.Min(lowest, _heroHealth.GetPartEfficiency(part));
+                lowest = System.MathF.Min(lowest, health.GetPartEfficiency(part));
                 bleedMlPerTick += _heroCombatAnatomy.GetPart(part).CurrentBleedRateMlPerTick;
                 wounded.Append(wounded.Length > 0 ? ", " : string.Empty).Append(part);
             }
@@ -267,25 +295,26 @@ public partial class MainWorld
     /// <summary>Main thread: the /wounds list. Each wounded part, its state, its bleed rate, and the blood volume.</summary>
     private string BuildHeroWoundReport()
     {
+        PawnHealthSet health = HeroHealthView();
         float volumeMl = _combatSettings.HumanoidBloodVolumeMl;
         var text = new System.Text.StringBuilder();
-        text.Append($"[color=#ff8a65]🩸 Wounds:[/color] blood {(1.0f - _heroHealth.BloodLoss) * volumeMl:F0} of {volumeMl:F0} ml ({1.0f - _heroHealth.BloodLoss:P0}), bleeding {HeroBloodLossRateMlPerSecond():F0} ml/s, pain {_heroHealth.Pain:P0}{(_heroHealth.IsDead ? ", DEAD" : string.Empty)}");
+        text.Append($"[color=#ff8a65]🩸 Wounds:[/color] blood {(1.0f - health.BloodLoss) * volumeMl:F0} of {volumeMl:F0} ml ({1.0f - health.BloodLoss:P0}), bleeding {HeroBloodLossRateMlPerSecond():F0} ml/s, pain {health.Pain:P0}{(health.IsDead ? ", DEAD" : string.Empty)}");
         int listed = 0;
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
         {
             var part = (PawnBodyPartIndex)i;
-            var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in _heroHealth, part);
+            var condition = AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in health, part);
             if (condition == HumanoidPartCondition.Intact) continue;
             sbyte parent = PawnBodyPartRegistry.GetPart(part).ParentIndex;
-            if (parent >= 0 && _heroHealth.GetPartEfficiency((PawnBodyPartIndex)parent) <= 0.0f) continue; // lost with its parent part
+            if (parent >= 0 && health.GetPartEfficiency((PawnBodyPartIndex)parent) <= 0.0f) continue; // lost with its parent part
 
             float bleedMlPerSecond = _heroCombatAnatomy.GetPart(part).CurrentBleedRateMlPerTick * 60f;
-            text.Append($"\n  • {part}{(AnatomicalCombatResolver.IsOrgan(part) ? " (organ)" : string.Empty)}: {PartConditionText(condition)}, health {_heroHealth.GetPartEfficiency(part):P0}");
+            text.Append($"\n  • {part}{(AnatomicalCombatResolver.IsOrgan(part) ? " (organ)" : string.Empty)}: {PartConditionText(condition)}, health {health.GetPartEfficiency(part):P0}");
             if (bleedMlPerSecond > 0.0f) text.Append($", bleeds {bleedMlPerSecond:F0} ml/s");
             listed++;
         }
         if (listed == 0) text.Append("\n  No wounds.");
-        else if (_heroCombatAnatomy.ActiveBleedMlPerTick > 0.0f && !_heroHealth.IsDead) text.Append("\n  Use /bandage to stop the bleeding.");
+        else if (AnatomicalCombatResolver.BandageableBleedMlPerTick(_heroCombatAnatomy) > 0.0f && !health.IsDead) text.Append("\n  Use /bandage to stop the bleeding.");
         return text.ToString();
     }
 
@@ -293,29 +322,16 @@ public partial class MainWorld
     private void ApplyHeroDeathPose()
     {
         if (_cameraController == null) return;
-        _cameraController.IsHeroDeadView = _heroHealth.IsDead;
-        if (_cameraController.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = _heroHealth.IsDead;
+        bool dead = HeroHealthView().IsDead;
+        _cameraController.IsHeroDeadView = dead;
+        if (_cameraController.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = dead;
     }
 
     private const int GroundSearchDepthVoxels = 64; // search bound for the ground below a falling body part
 
-    private const float PinnedContactDistanceM = 0.5f; // a wall this close behind the body stops it (about the half body depth plus a gap)
-
-    /// <summary>
-    /// Simulation worker: true when a solid voxel is right behind the Hero at chest height, in the direction of the
-    /// strike. Then the body cannot move away and the strike delivers its full energy.
-    /// </summary>
-    private bool IsHeroPinnedAgainstVoxels(in System.Numerics.Vector3 heroPosition, in System.Numerics.Vector3 beastPosition)
-    {
-        if (_voxelWorld == null) return false;
-        var away = heroPosition - beastPosition;
-        away.Y = 0.0f;
-        if (away.LengthSquared() <= float.Epsilon) return false;
-        away = System.Numerics.Vector3.Normalize(away);
-        float chestHeight = PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso).LocalBoxCenter.Y;
-        var behind = heroPosition + (away * PinnedContactDistanceM) + new System.Numerics.Vector3(0.0f, chestHeight, 0.0f);
-        return !_voxelWorld.GetVoxel(Mathf.FloorToInt(behind.X), Mathf.FloorToInt(behind.Y), Mathf.FloorToInt(behind.Z)).IsAir;
-    }
+    /// <summary>Simulation worker: true when a solid voxel behind the Hero stops the body (Core rule, slider CombatPinnedWallGap).</summary>
+    private bool IsHeroPinnedAgainstVoxels(in System.Numerics.Vector3 heroPosition, in System.Numerics.Vector3 beastPosition) =>
+        _voxelWorld != null && AnatomicalCombatResolver.IsPinnedAgainstVoxels(_voxelWorld, heroPosition, beastPosition, in _combatSettings);
 
     /// <summary>Main thread: the top of the first solid voxel below a point (world Y), for a severed part that falls.</summary>
     private float GroundHeightBelow(Vector3 point)

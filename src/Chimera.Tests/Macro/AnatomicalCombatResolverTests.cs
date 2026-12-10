@@ -270,7 +270,7 @@ public class AnatomicalCombatResolverTests
         {
             var settings = SettingsWithCoupling(coupling);
             BeastFightStats r = RunDefaultBeastFights(in settings);
-            Print($"coupling {coupling:F2} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings):F1} kg)", in r);
+            Print($"coupling {coupling:F2} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings, PawnHealthSet.CreateFresh()):F1} kg)", in r);
             Assert.True(r.LimbSeverShare >= lastSeverShare, "More coupled mass must not sever less.");
             Assert.True(r.Mean <= lastMean + 0.5, "More coupled mass must not make the fight much longer.");
             lastSeverShare = r.LimbSeverShare;
@@ -334,8 +334,9 @@ public class AnatomicalCombatResolverTests
             switch (report.OrganHit)
             {
                 case PawnBodyPartIndex.Heart:
-                    heart = true; // a cut heart bleeds at the full heart output
-                    Assert.True(anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick * 60.0f >= AnatomicalCombatResolver.HeartOutputMlPerSecond(anatomy, in Settings) - 0.01f);
+                    heart = true; // a cut heart bleeds, at most at the full heart output (a deeper cut bleeds more)
+                    float heartBleed = anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick * 60.0f;
+                    Assert.InRange(heartBleed, 0.001f, AnatomicalCombatResolver.HeartOutputMlPerSecond(anatomy, in Settings) + 0.01f);
                     break;
                 case PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung:
                     lung = true; // less oxygen: lower breathing and lower consciousness
@@ -424,45 +425,117 @@ public class AnatomicalCombatResolverTests
         _output.WriteLine($"Histogram (strikes:fights): {text}");
 
         // Measured tables (400 fights each, free Hero, default beast; speed spread 0.3, glancing angle up to 60 deg;
-        // part masses from human segment data; organs in the torso and the head).
+        // part masses from human segment data; organs in the torso and the head; effective mass from the attached
+        // outside parts only, each counted once; heart bleed from the cut depth; no bleed from lost child parts).
         // JointMassCoupling_Sweep (exertion factor 3, 300 ml/s in the fight):
-        //   coupling 0.50: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 113
-        //   coupling 0.60: mean 7.8, p90 8, limb strikes that sever 0.0%,  first-strike deaths 0, organ hits 119
-        //   coupling 0.70: mean 7.7, p90 8, limb strikes that sever 2.1%,  first-strike deaths 0, organ hits 127
-        //   coupling 0.80: mean 7.6, p90 8, limb strikes that sever 9.5%,  first-strike deaths 1, organ hits 146
-        //   coupling 0.85: mean 7.5, p90 8, limb strikes that sever 15.6%, first-strike deaths 1, organ hits 152  <- default
-        //   coupling 0.90: mean 7.3, p90 8, limb strikes that sever 23.4%, first-strike deaths 2, organ hits 158
-        //   coupling 1.00: mean 7.2, p90 8, limb strikes that sever 37.1%, first-strike deaths 2, organ hits 181
-        // ExertionFactor_Sweep (coupling 0.85): factor 1: mean 13.2, p90 19; 2: mean 9.3, p90 10; 3: mean 7.5, p90 8;
-        //   4: mean 6.4, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
-        // The ranges below did not move with the segment masses and the organs: all measured values stay inside them.
+        //   coupling 0.50 (arm 28.5 kg): mean 7.8, p90 8, limb strikes that sever 0.1%,  first-strike deaths 0, organ hits 112
+        //   coupling 0.60 (arm 35.5 kg): mean 7.7, p90 8, limb strikes that sever 1.0%,  first-strike deaths 0, organ hits 117
+        //   coupling 0.70 (arm 43.2 kg): mean 7.7, p90 8, limb strikes that sever 4.0%,  first-strike deaths 0, organ hits 123
+        //   coupling 0.80 (arm 51.5 kg): mean 7.6, p90 8, limb strikes that sever 11.6%, first-strike deaths 1, organ hits 141
+        //   coupling 0.85 (arm 55.9 kg): mean 7.5, p90 8, limb strikes that sever 15.9%, first-strike deaths 1, organ hits 144  <- default
+        //   coupling 0.90 (arm 60.4 kg): mean 7.4, p90 8, limb strikes that sever 18.4%, first-strike deaths 2, organ hits 152
+        //   coupling 1.00 (arm 70.0 kg): mean 7.3, p90 8, limb strikes that sever 25.9%, first-strike deaths 2, organ hits 167
+        // ExertionFactor_Sweep (coupling 0.85): factor 1: mean 13.3, p90 19; 2: mean 9.3, p90 10; 3: mean 7.5, p90 8;
+        //   4: mean 6.3, p90 7. Default 3 (300 ml/s, 18 L/min: the heart output of a person in a hard effort).
+        // Before the attached-mass fix (the chain counted twice, lost parts still counted) the default gave 15.6%, and
+        // coupling 1.0 gave an arm 73 kg of effective mass (more than the 70 kg body) and 37.1% severing strikes.
         // Organ hits do not shorten the fight much, because the heart output cap already limits the total blood loss.
-        // Before the spread, severing was a step (0% up to coupling 0.8, 100% at 1.0); with the resting heart output
-        // the mean stayed near 14 strikes, because a Hero who bleeds at the cap needs about 42 s to die.
         // History: before the tissue model, mean 2.1 and 159 first-strike deaths; with the full beast energy, mean 5.0
         // and each limb hit severed.
         Assert.True(r.Max < BeastFightMaxStrikes, "The beast must kill the Hero in each fight.");
         Assert.InRange(r.Mean, 6.0, 10.0);
         Assert.InRange(r.P90, 6, 12);   // a beast stays deadly: under half a minute of fight in nine of ten fights
-        Assert.InRange(r.LimbSeverShare, 0.10, 0.25);
         Assert.True(r.FirstStrikeDeaths <= BeastFights / 20, $"{r.FirstStrikeDeaths} of {BeastFights} fights end at the first strike.");
         Assert.True(r.FirstStrikesOnALimb > 0 && r.FirstStrikeLimbSevers < r.FirstStrikesOnALimb, "A first strike on a free limb must not always sever it.");
+    }
+
+    // Design target (not physics): with the default CombatJointMassCoupling, a Forgotten Beast claw severs between one
+    // limb strike in ten and one in four. The physics (masses, tissue, reduced mass) gives the share for each coupling;
+    // the slider default is the tuning choice inside this band (see the comment at the slider in SliderDefinition.cs).
+    // If a physics fix moves the default outside the band, re-run JointMassCoupling_Sweep and re-tune the default.
+    private const double SeverShareTargetMin = 0.10;
+    private const double SeverShareTargetMax = 0.25;
+
+    [Fact]
+    public void TuningTarget_DefaultJointMassCoupling_SeversOneLimbStrikeInTenToOneInFour()
+    {
+        Assert.Equal(0.85f, Settings.JointMassCoupling); // the default that the band below was tuned for
+        BeastFightStats r = RunDefaultBeastFights(in Settings);
+        Print("tuning target (coupling 0.85)", in r);
+        Assert.InRange(r.LimbSeverShare, SeverShareTargetMin, SeverShareTargetMax);
+    }
+
+    [Fact]
+    public void EffectiveMass_IsNeverMoreThanTheAttachedBodyMass_AndFallsWhenPartsAreLost()
+    {
+        // Law X: the mass that a strike meets is the mass that is on the body. With full coupling (1.0) a strike on any
+        // part meets exactly the attached body mass, never more; a lower coupling meets less.
+        var full = SettingsWithCoupling(1.0f);
+        var fresh = PawnHealthSet.CreateFresh();
+        float body = full.HumanoidBodyMassKg;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            var part = (PawnBodyPartIndex)i;
+            if (!AnatomicalCombatResolver.IsExternalPart(part)) continue;
+            Assert.InRange(AnatomicalCombatResolver.EffectivePartMassKg(part, in full, in fresh), 0.0f, body + 0.001f);
+            Assert.True(AnatomicalCombatResolver.EffectivePartMassKg(part, in Settings, in fresh) <= body);
+        }
+        Assert.Equal(body, AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in full, in fresh), 2);
+
+        // Without both legs, every strike meets less mass: the legs are not on the body any more.
+        var noLegs = PawnHealthSet.CreateFresh();
+        noLegs.AmputatePart(PawnBodyPartIndex.LeftLeg);
+        noLegs.AmputatePart(PawnBodyPartIndex.RightLeg);
+        // The leg box holds the foot (Dempster thigh + leg + foot = 16.1% of the body for each leg).
+        float legs = AnatomicalCombatResolver.PartMassKg(PawnBodyPartIndex.LeftLeg, in full) + AnatomicalCombatResolver.PartMassKg(PawnBodyPartIndex.RightLeg, in full);
+        Assert.Equal(body - legs, AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in full, in noLegs), 2);
+        Assert.True(AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings, in noLegs) < AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings, in fresh));
+        Assert.True(AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings, in noLegs) < AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings, in fresh));
+    }
+
+    [Fact]
+    public void PinnedProbe_ASolidWallPinsTheVictim_WaterAndAirDoNot_TheGapIsASlider()
+    {
+        // The victim stands at x = 10.5 with its feet at y = 5; the beast strikes from the west (-x), so "behind" is +x.
+        var feet = new System.Numerics.Vector3(10.5f, 5.0f, 10.5f);
+        var beast = new System.Numerics.Vector3(8.0f, 5.0f, 10.5f);
+        ref readonly BodyPartInfo torso = ref PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso);
+        float reach = (torso.LocalBoxSize.Z * 0.5f) + Settings.PinnedWallGapM;
+        int wallX = (int)MathF.Floor(feet.X + reach);
+        int chestY = (int)MathF.Floor(feet.Y + torso.LocalBoxCenter.Y);
+
+        var world = new Chimera.Core.Voxels.VoxelWorld();
+        Assert.False(AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in Settings)); // open air
+
+        world.SetVoxel(wallX, chestY, 10, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater));
+        Assert.False(AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in Settings)); // water at chest height
+
+        world.SetVoxel(wallX, chestY, 10, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockGranite));
+        Assert.True(AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in Settings)); // a rock wall
+
+        // A smaller gap slider: the same wall is now too far behind the body to pin it.
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.CombatPinnedWallGap, 0.0f);
+        var tight = AnatomicalCombatSettings.FromBank(bank);
+        Assert.Equal(0.0f, tight.PinnedWallGapM);
+        Assert.Equal(wallX > (int)MathF.Floor(feet.X + (torso.LocalBoxSize.Z * 0.5f)), !AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in tight));
     }
 
     [Fact]
     public void ReducedMass_TorsoMeetsMoreMassThanAHand_AndAPinnedVictimTakesTheFullStrike()
     {
-        float hand = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftHand, in Settings);
-        float arm = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings);
-        float torso = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings);
+        var fresh = PawnHealthSet.CreateFresh();
+        float hand = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftHand, in Settings, in fresh);
+        float arm = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in Settings, in fresh);
+        float torso = AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.Torso, in Settings, in fresh);
         _output.WriteLine($"effective mass: hand {hand:F1} kg, arm {arm:F1} kg, torso {torso:F1} kg (body {Settings.HumanoidBodyMassKg:F0} kg)");
         Assert.True(hand < arm && arm < torso && torso <= Settings.HumanoidBodyMassKg);
 
         DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
         StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
-        StrikerGeometry onTorso = AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, victimPinned: false);
+        StrikerGeometry onTorso = AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, in fresh, victimPinned: false);
         Assert.Equal(claw.MassKg * torso / (claw.MassKg + torso), onTorso.MassKg, 2);
-        Assert.Equal(claw.MassKg, AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, victimPinned: true).MassKg);
+        Assert.Equal(claw.MassKg, AnatomicalCombatResolver.EffectiveStrikerOnPart(in claw, PawnBodyPartIndex.Torso, in Settings, in fresh, victimPinned: true).MassKg);
 
         // A victim pinned against a wall gets the full energy: then the claw severs limbs.
         int pinnedSevers = 0;
@@ -636,6 +709,81 @@ public class AnatomicalCombatResolverTests
         for (int t = 0; t < 600; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
         Assert.Equal(loss, health.BloodLoss); // no more blood goes out
         Assert.Equal(HumanoidPartCondition.Healing, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, report.Part));
+    }
+
+    [Fact]
+    public void Bandage_DoesNotCloseAnOrganWound_AndAHeartBleedGrowsWithTheCutDepth()
+    {
+        // Find claw strikes that reach the heart. Each one must leave the heart wound open after the bandage.
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        int heartHits = 0;
+        float minHeartBleed = float.MaxValue, maxHeartBleed = 0.0f;
+        for (ulong seed = 0; seed < 4000; seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var anatomy = new HumanoidCombatAnatomy();
+            var report = AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, anatomy, ref health, victimPinned: seed % 2 == 0);
+            if (report.OrganHit != PawnBodyPartIndex.Heart) continue;
+            heartHits++;
+            float heartBleed = anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick;
+            minHeartBleed = MathF.Min(minHeartBleed, heartBleed);
+            maxHeartBleed = MathF.Max(maxHeartBleed, heartBleed);
+
+            float outside = AnatomicalCombatResolver.BandageableBleedMlPerTick(anatomy);
+            float stopped = AnatomicalCombatResolver.ApplyBandage(anatomy);
+            Assert.Equal(outside, stopped, 5);
+            Assert.Equal(heartBleed, anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick); // internal bleeding stays
+            Assert.Equal(0.0f, AnatomicalCombatResolver.BandageableBleedMlPerTick(anatomy));
+            Assert.True(anatomy.ActiveBleedMlPerTick > 0.0f, "A cut heart still bleeds after the bandage.");
+        }
+        _output.WriteLine($"heart hits {heartHits}; heart bleed {minHeartBleed * 60f:F1} to {maxHeartBleed * 60f:F1} ml/s");
+        Assert.True(heartHits > 0, "Some claw strikes must reach the heart.");
+        Assert.True(maxHeartBleed * 60f <= AnatomicalCombatResolver.HeartOutputMlPerSecond(new HumanoidCombatAnatomy(), in Settings) * Settings.ExertionCardiacFactor + 0.01f);
+    }
+
+    [Fact]
+    public void SeveredPart_TheWoundsOfItsChildPartsStopBleeding_TheStumpCarriesTheBleed()
+    {
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+
+        // 1. A light cut on the left hand: it bleeds.
+        var knife = new StrikerGeometry(massKg: 3.0f, velocityMs: 9.0f, contactAreaMm2: 40.0f, sharpnessRatio: 0.8f);
+        bool handBleeds = false;
+        ulong handSeed = 0;
+        for (ulong seed = 0; seed < 5000 && !handBleeds; seed++)
+        {
+            if (AnatomicalCombatResolver.SelectStrikeZone(seed, in health) != PawnBodyPartIndex.LeftHand) continue;
+            var trial = new HumanoidCombatAnatomy();
+            var trialHealth = PawnHealthSet.CreateFresh();
+            var r = AnatomicalCombatResolver.ResolveStrike(in knife, seed, in Settings, trial, ref trialHealth);
+            if (r.Severed || r.PartDestroyed || trial.GetPart(PawnBodyPartIndex.LeftHand).CurrentBleedRateMlPerTick <= 0.0f) continue;
+            AnatomicalCombatResolver.ResolveStrike(in knife, seed, in Settings, anatomy, ref health);
+            handSeed = seed;
+            handBleeds = true;
+        }
+        Assert.True(handBleeds, "No seed gives a bleeding left hand without losing it.");
+
+        // 2. A pinned claw strike cuts off the left arm.
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        bool armSevered = false;
+        for (ulong seed = 0; seed < 20000 && !armSevered; seed++)
+        {
+            if (AnatomicalCombatResolver.SelectStrikeZone(seed, in health) != PawnBodyPartIndex.LeftArm) continue;
+            var trial = new HumanoidCombatAnatomy(); // the same hand cut, then this claw strike
+            var trialHealth = PawnHealthSet.CreateFresh();
+            AnatomicalCombatResolver.ResolveStrike(in knife, handSeed, in Settings, trial, ref trialHealth);
+            if (!AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, trial, ref trialHealth, victimPinned: true).Severed) continue;
+            AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, anatomy, ref health, victimPinned: true);
+            armSevered = true;
+        }
+        Assert.True(armSevered, "No seed gives a severed left arm.");
+
+        Assert.Equal(0.0f, anatomy.GetPart(PawnBodyPartIndex.LeftHand).CurrentBleedRateMlPerTick); // the lost hand does not bleed
+        Assert.True(anatomy.GetPart(PawnBodyPartIndex.LeftArm).CurrentBleedRateMlPerTick > 0.0f, "The stump bleeds.");
+        Assert.Equal(AnatomicalCombatResolver.GetPartCondition(anatomy, in health, PawnBodyPartIndex.LeftHand), HumanoidPartCondition.Severed);
     }
 
     [Fact]
@@ -851,6 +999,39 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void Architecture_HeroHealth_IsOwnedByTheWorker_TheMainThreadReadsAPublishedCopy()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+        string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        string Read(string file) => System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, file));
+        string combat = Read("MainWorld.Combat.cs");
+
+        // Death by blood loss is decided on the worker tick, right after the bleeding step.
+        Assert.Contains("AnatomicalCombatResolver.StepBleeding(_heroCombatAnatomy, in _combatSettings, ref _heroHealth);\n        _heroHealth.CalculateCapacities(", combat);
+        // The only CalculateCapacities call on the shared set in all MainWorld files is that worker call.
+        string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(world, System.Text.RegularExpressions.Regex.Escape("_heroHealth.CalculateCapacities(")).Count);
+        // The worker publishes a copy under a lock; the respawn flag comes after the publish.
+        Assert.Contains("lock (_heroHealthViewLock) _heroHealthView = _heroHealth;", combat);
+        Assert.Contains("PublishHeroHealthView(); // before the respawn flag", combat);
+        // Main-thread files read only the published copy.
+        foreach (string file in new[] { "MainWorld.Process.cs", "MainWorld.Process.Hud.cs", "MainWorld.HeroPhysics.cs", "MainWorld.CombatProof.cs", "MainWorld.Process.DebugOverlay.cs" })
+        {
+            Assert.DoesNotContain("_heroHealth.", Read(file));
+            Assert.DoesNotContain("_heroHealth;", Read(file));
+        }
+        // /bandage: the Command Chat only sends the request; the worker takes the cloth roll from the backpack.
+        int command = combat.IndexOf("private bool TryHandleCombatCommand", StringComparison.Ordinal);
+        int commandEnd = combat.IndexOf("\n    }\n", command, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryTakeBandageItem", combat[command..commandEnd]);
+        int service = combat.IndexOf("private void ServiceHeroBandageOnWorker", StringComparison.Ordinal);
+        Assert.True(service > 0 && combat.IndexOf("TryTakeBandageItem(_heroBackpack)", service, StringComparison.Ordinal) > service);
+    }
+
+    [Fact]
     public void Architecture_WoundCare_IsWiredInTheGame()
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -865,7 +1046,7 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("case \"/wounds\":", combat);
         Assert.Contains("case \"/bandage\":", combat);
         Assert.Contains("case \"/heal\":", combat);
-        Assert.Contains("rig.IsLyingDead = _heroHealth.IsDead;", combat); // the death pose
+        Assert.Contains("rig.IsLyingDead = dead;", combat); // the death pose
 
         string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         Assert.Contains("if (TryHandleCombatCommand(verb, parts)) return;", world);

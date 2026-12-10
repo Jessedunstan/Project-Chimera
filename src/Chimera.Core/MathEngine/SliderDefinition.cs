@@ -298,6 +298,8 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatWoundHealTime, SliderCategory.Biology, "CombatWoundHealTime", "s", 10.0f, 3600.0f, 240.0f));
         Register(new SliderDefinition(SliderId.CombatBloodRecoveryTime, SliderCategory.Biology, "CombatBloodRecoveryTime", "s", 10.0f, 7200.0f, 600.0f));
         Register(new SliderDefinition(SliderId.CombatCardiacOutput, SliderCategory.Biology, "CombatCardiacOutput", "ml/s", 40.0f, 500.0f, 100.0f));
+        // Default 0.85: a tuning choice, not a measured value. It puts the share of Forgotten Beast limb strikes that
+        // sever in the design band of 10% to 25% (test TuningTarget_DefaultJointMassCoupling_...; 15.9% measured).
         Register(new SliderDefinition(SliderId.CombatJointMassCoupling, SliderCategory.Biology, "CombatJointMassCoupling", "fraction for each joint", 0.0f, 1.0f, 0.85f));
         Register(new SliderDefinition(SliderId.CombatHeroStartBandages, SliderCategory.Biology, "CombatHeroStartBandages", "cloth rolls", 0.0f, 10.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CombatStrikeSpeedSpread, SliderCategory.Biology, "CombatStrikeSpeedSpread", "fraction", 0.0f, 0.5f, 0.3f));
@@ -439,5 +441,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.NomadRecoveryPerSecond, SliderCategory.Ecology, "NomadRecoveryPerSecond", "need/s", 0.001f, 0.5f, 0.05f));
         Register(new SliderDefinition(SliderId.NomadRestThreshold, SliderCategory.Ecology, "NomadRestThreshold", "need [0..1]", 0.3f, 1.0f, 0.8f));
         Register(new SliderDefinition(SliderId.NomadResumeThreshold, SliderCategory.Ecology, "NomadResumeThreshold", "need [0..1]", 0.0f, 0.7f, 0.2f));
+        Register(new SliderDefinition(SliderId.CombatPinnedWallGap, SliderCategory.Biology, "CombatPinnedWallGap", "m", 0.0f, 1.0f, 0.375f));
     }
 }

@@ -1,9 +1,11 @@
 using System;
+using System.Numerics;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Anatomy;
 
@@ -58,14 +60,17 @@ public readonly struct AnatomicalCombatSettings
     public float ExertionCardiacFactor { get; }
     /// <summary>Time after the last strike for which the victim is still in the fight (raised heart output), s.</summary>
     public float ExertionSeconds { get; }
+    /// <summary>Gap between the back of the body and a wall that still pins the body (it cannot move away), m.</summary>
+    public float PinnedWallGapM { get; }
 
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
         float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
         float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
         float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages,
-        float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds)
+        float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds, float pinnedWallGapM)
     {
+        PinnedWallGapM = pinnedWallGapM;
         StrikeSpeedSpread = strikeSpeedSpread;
         MaxGlancingAngleDeg = maxGlancingAngleDeg;
         ExertionCardiacFactor = exertionCardiacFactor;
@@ -112,7 +117,8 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatStrikeSpeedSpread),
             bank.GetSliderValue(SliderId.CombatMaxGlancingAngle),
             bank.GetSliderValue(SliderId.CombatExertionCardiacFactor),
-            bank.GetSliderValue(SliderId.CombatExertionSeconds));
+            bank.GetSliderValue(SliderId.CombatExertionSeconds),
+            bank.GetSliderValue(SliderId.CombatPinnedWallGap));
     }
 }
 
@@ -295,22 +301,37 @@ public static class AnatomicalCombatResolver
     /// <summary>
     /// Effective mass (kg) of a body part in an impact: the mass of the part plus a share of the mass behind it. Each
     /// joint on the way to the torso passes the slider fraction CombatJointMassCoupling of the mass behind it. For the
-    /// torso, the mass behind it is the rest of the body. Thus a torso hit meets much more mass than a hand hit.
+    /// torso, the mass behind it is the rest of the attached body: the parts that are still on the body (health above
+    /// 0), without the parts of the struck chain (they are counted once, on the way down). Thus a torso hit meets much
+    /// more mass than a hand hit, and with a coupling of 1 the effective mass is the attached body mass, never more.
     /// </summary>
-    public static float EffectivePartMassKg(PawnBodyPartIndex part, in AnatomicalCombatSettings settings)
+    public static float EffectivePartMassKg(PawnBodyPartIndex part, in AnatomicalCombatSettings settings, in PawnHealthSet health)
     {
         float coupling = Math.Clamp(settings.JointMassCoupling, 0.0f, 1.0f);
         float bodyMass = settings.HumanoidBodyMassKg;
-        float torsoMass = PartMassFraction[(int)PawnBodyPartIndex.Torso] * bodyMass;
-        float behind = torsoMass + (coupling * MathF.Max(0.0f, bodyMass - torsoMass)); // effective mass at the torso
 
-        // Walk from the torso down to the part. The chain has at most a few joints (body hierarchy depth).
+        // The chain of outside parts from the struck part up to the torso (not the torso). It has at most a few joints.
+        // An inner part (inside the box of its parent) is part of its parent's mass, so it is not a link of the chain.
         Span<int> chain = stackalloc int[PawnBodyPartRegistry.TotalParts];
         int depth = 0;
+        float chainMass = 0.0f;
         for (int p = (int)part; p > 0 && depth < chain.Length; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
         {
+            if (!IsOutsidePart(p)) continue;
             chain[depth++] = p;
+            chainMass += PartMassFraction[p] * bodyMass;
         }
+
+        // The outside parts hold all the body mass (their shares sum to 1); a lost part (health 0) is not on the body.
+        float attachedMass = 0.0f;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            if (IsOutsidePart(i) && health.GetPartEfficiency((PawnBodyPartIndex)i) > 0.0f) attachedMass += PartMassFraction[i] * bodyMass;
+        }
+
+        float torsoMass = PartMassFraction[(int)PawnBodyPartIndex.Torso] * bodyMass;
+        float rest = MathF.Max(0.0f, attachedMass - torsoMass - chainMass);
+        float behind = torsoMass + (coupling * rest); // effective mass at the torso
         for (int i = depth - 1; i >= 0; i--)
         {
             behind = (PartMassFraction[chain[i]] * bodyMass) + (coupling * behind);
@@ -324,10 +345,10 @@ public static class AnatomicalCombatResolver
     /// mu = m_striker m_part / (m_striker + m_part). A victim that is pinned (against a wall) cannot move: then the
     /// full striker mass acts. The velocity, contact area and sharpness do not change.
     /// </summary>
-    public static StrikerGeometry EffectiveStrikerOnPart(in StrikerGeometry striker, PawnBodyPartIndex part, in AnatomicalCombatSettings settings, bool victimPinned)
+    public static StrikerGeometry EffectiveStrikerOnPart(in StrikerGeometry striker, PawnBodyPartIndex part, in AnatomicalCombatSettings settings, in PawnHealthSet health, bool victimPinned)
     {
         if (victimPinned) return striker;
-        float partMass = EffectivePartMassKg(part, in settings);
+        float partMass = EffectivePartMassKg(part, in settings, in health);
         float reducedMass = striker.MassKg * partMass / MathF.Max(striker.MassKg + partMass, float.Epsilon);
         return new StrikerGeometry(reducedMass, striker.VelocityMs, striker.ContactAreaMm2, striker.SharpnessRatio, striker.StrikerMaterial);
     }
@@ -463,6 +484,24 @@ public static class AnatomicalCombatResolver
     /// Resolves one strike: selects the body part, runs the tissue layer physics, and applies the wound to the
     /// health set (part damage, amputation). The wound adds its bleed rate to the open wounds of the victim.
     /// </summary>
+    /// <summary>
+    /// True when a solid voxel is right behind the victim at chest height, in the direction of the strike. Then the
+    /// body cannot move away and the strike delivers its full energy. The probe is half the torso depth plus the slider
+    /// gap CombatPinnedWallGap behind the body centre. Water, air and other fluids do not pin a body.
+    /// </summary>
+    public static bool IsPinnedAgainstVoxels(IVoxelVolume world, Vector3 victimFeet, Vector3 strikerPosition, in AnatomicalCombatSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        Vector3 away = victimFeet - strikerPosition;
+        away.Y = 0.0f;
+        if (away.LengthSquared() <= float.Epsilon) return false;
+        away = Vector3.Normalize(away);
+        ref readonly BodyPartInfo torso = ref PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso);
+        float distance = (torso.LocalBoxSize.Z * 0.5f) + MathF.Max(0.0f, settings.PinnedWallGapM);
+        Vector3 behind = victimFeet + (away * distance) + new Vector3(0.0f, torso.LocalBoxCenter.Y, 0.0f);
+        return world.GetVoxel((int)MathF.Floor(behind.X), (int)MathF.Floor(behind.Y), (int)MathF.Floor(behind.Z)).IsSolid;
+    }
+
     public static AnatomicalStrikeReport ResolveStrike(
         in StrikerGeometry striker,
         ulong strikeSeed,
@@ -475,7 +514,7 @@ public static class AnatomicalCombatResolver
         PawnBodyPartIndex zone = SelectStrikeZone(strikeSeed, in health);
         ref DfBodyPartAnatomy tissue = ref anatomy.GetPart(zone);
         StrikerGeometry spread = StrikerWithSpread(in striker, strikeSeed, in settings);
-        StrikerGeometry onPart = EffectiveStrikerOnPart(in spread, zone, in settings, victimPinned);
+        StrikerGeometry onPart = EffectiveStrikerOnPart(in spread, zone, in settings, in health, victimPinned);
         anatomy.TicksSinceLastStrike = 0; // the victim is in the fight: its heart output rises
         DfWoundOutcome wound = DfAnatomicalDamageEvaluator.EvaluateStrike(ref tissue, in onPart);
 
@@ -504,6 +543,7 @@ public static class AnatomicalCombatResolver
         {
             destroyed = health.InflictDamage(zone, damage);
         }
+        if (destroyed) CloseWoundsBelow(anatomy, zone); // the stump wound carries the bleed of the lost parts
 
         // Organs: when the contact patch went through the bone layer of the wall (momentum is left), the rest of the
         // strike goes on along its path into the part and hits the first organ whose box the path crosses.
@@ -519,6 +559,25 @@ public static class AnatomicalCombatResolver
         }
 
         return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, severed, destroyed, damage, wound.BleedRateAddedMlPerTick, health.IsDead, organ, organDamage);
+    }
+
+    /// <summary>
+    /// A severed or destroyed part takes its child parts with it. Their open wounds have no blood supply any more:
+    /// their bleed rate goes to 0. The wound of the part itself (the stump) carries the bleed.
+    /// </summary>
+    private static void CloseWoundsBelow(HumanoidCombatAnatomy anatomy, PawnBodyPartIndex lost)
+    {
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            for (int p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i).ParentIndex; p >= 0; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
+            {
+                if (p == (int)lost)
+                {
+                    anatomy.GetPart((PawnBodyPartIndex)i).CurrentBleedRateMlPerTick = 0.0f;
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>True for an organ that a strike can reach through the wall: brain, heart, lungs and gut (stomach).</summary>
@@ -584,7 +643,10 @@ public static class AnatomicalCombatResolver
         float damage = PawnBodyPartRegistry.GetPart(organ).MaxHp * Math.Clamp(cutDepthMm / MathF.Max(PartRadiusMm[(int)organ], float.Epsilon), 0.0f, 1.0f);
         if (organ == PawnBodyPartIndex.Heart)
         {
-            organTissue.CurrentBleedRateMlPerTick = MathF.Max(organTissue.CurrentBleedRateMlPerTick, HeartOutputMlPerSecond(anatomy, in settings) / TicksPerSecond);
+            // The heart pumps its blood out through the cut: the bleed is the share of the heart output that the depth
+            // of the cut opens (a nick in the wall leaks, a cut through the wall lets the full output out).
+            float depthFraction = Math.Clamp(cutDepthMm / MathF.Max(PartRadiusMm[(int)organ], float.Epsilon), 0.0f, 1.0f);
+            organTissue.CurrentBleedRateMlPerTick = depthFraction * HeartOutputMlPerSecond(anatomy, in settings) / TicksPerSecond;
         }
         health.InflictDamage(organ, damage);
         return damage;
@@ -661,7 +723,23 @@ public static class AnatomicalCombatResolver
     }
 
     /// <summary>
-    /// A bandage on all open wounds: the bleeding stops at once. Returns the bleed rate that stopped, ml for each tick.
+    /// The bleed rate of the wounds that a bandage can close, ml for each tick: all open wounds except the organ
+    /// wounds. An organ bleeds inside the body, and a cloth roll cannot reach it.
+    /// </summary>
+    public static float BandageableBleedMlPerTick(HumanoidCombatAnatomy anatomy)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        float rate = 0.0f;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            if (!IsOrgan((PawnBodyPartIndex)i)) rate += anatomy.GetPart((PawnBodyPartIndex)i).CurrentBleedRateMlPerTick;
+        }
+        return rate;
+    }
+
+    /// <summary>
+    /// A bandage on all open outside wounds: their bleeding stops at once. An organ wound (internal bleeding) stays
+    /// open. Returns the bleed rate that stopped, ml for each tick.
     /// </summary>
     public static float ApplyBandage(HumanoidCombatAnatomy anatomy)
     {
@@ -669,6 +747,7 @@ public static class AnatomicalCombatResolver
         float stopped = 0.0f;
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
         {
+            if (IsOrgan((PawnBodyPartIndex)i)) continue;
             ref DfBodyPartAnatomy part = ref anatomy.GetPart((PawnBodyPartIndex)i);
             stopped += part.CurrentBleedRateMlPerTick;
             part.CurrentBleedRateMlPerTick = 0.0f;

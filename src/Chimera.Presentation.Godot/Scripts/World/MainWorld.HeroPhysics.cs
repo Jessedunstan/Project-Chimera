@@ -44,7 +44,7 @@ public partial class MainWorld
                 else
                 {
                     float carriedMalachorKg = ComputeCarriedMalachorMassKg();
-                    if (_heroHealth.IsDead) intent = default; // a dead Hero does not move; gravity still acts
+                    if (HeroHealthView().IsDead) intent = default; // a dead Hero does not move; gravity still acts
                     AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
                 }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
