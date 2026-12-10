@@ -146,6 +146,50 @@ public sealed class ElvenNeedBudgetTests
     }
 
     /// <summary>
+    /// Review B2: births do not outrun the food. A birth needs <see cref="SliderId.ElvenBirthFoodMealsPerElf"/> stored meals
+    /// for every elf and the newborn. Fast births and slow regrowth: no birth comes while the stores are short.
+    /// </summary>
+    [Fact]
+    public void Birth_WaitsForStoredFood_ForEveryElfAndTheNewborn()
+    {
+        var defaults = new ContinuousParameterBank();
+        float perTree = defaults.GetSliderValue(SliderId.ElvenCanopyFoodPerTree);
+        float groundCapacity = perTree * defaults.GetSliderValue(SliderId.ElvenGroundFoodRatio);
+        float mealsPerElf = defaults.GetSliderValue(SliderId.ElvenBirthFoodMealsPerElf);
+        (VoxelWorld world, ElvenSettlementEngine engine) = CreateGrownSim(b =>
+        {
+            b.SetSliderValue(SliderId.ElvenBirthIntervalYears, 1.0f);
+            b.SetSliderValue(SliderId.ElvenCanopyFoodRegrowHours, 24.0f);
+            b.SetSliderValue(SliderId.ElvenGroundFoodRegrowHours, 48.0f);
+        });
+        int births = 0;
+        int shortBirths = 0;
+        int population = engine.Population;
+        float stored = 0.0f;
+        ulong total = (ulong)(30 * TicksPerMinute);
+        for (ulong tick = 0; tick < total; tick++)
+        {
+            engine.StepMicroTick(tick, world);
+            if (engine.Population > population)
+            {
+                births++;
+                shortBirths += stored < mealsPerElf * engine.Population ? 1 : 0; // the stores before this tick's meals
+            }
+
+            population = engine.Population;
+            stored = engine.GroundFood01 * groundCapacity;
+            for (int t = 0; t < engine.Settlement.TreeCount; t++)
+            {
+                stored += engine.GetCanopyFood01(t) * perTree;
+            }
+        }
+
+        _output.WriteLine($"Births {births}, born while the stores were short {shortBirths}; stored meals at the end {stored:F1} for {engine.Population} elves.");
+        Assert.True(births > 0, "Elves are born while the stores are full.");
+        Assert.Equal(0, shortBirths);
+    }
+
+    /// <summary>
     /// Review B1: a hungry elf goes to a tree that has food, not to the nearest tree when that one is empty. No food
     /// regrows and the floor has none, so the trees empty one by one; no elf waits at an empty tree while another has food.
     /// </summary>
@@ -199,7 +243,7 @@ public sealed class ElvenNeedBudgetTests
     /// Steady state: three hours with day and night (the sun height as in the game: daylight 0.5 + 0.5 sin), the
     /// population free to grow. Every need of every elf stays above the floor, nobody dies of neglect, zero allocation.
     /// </summary>
-    [Theory(Skip = "Known open: with nights and a population of 22 the needs still reach 0 (round 4 report). Run it by hand to measure.")]
+    [Theory(Skip = "Known open: needs of single elves still touch 0 with nights (round 5 report). Run it by hand to measure.")]
     [InlineData(300.0f)] // default need cycle
     [InlineData(60.0f)]  // fast need decay that a player can set
     public void SteadyState_ThreeHours_WithNights_EveryNeedStaysAboveTheFloor(float needCycleSeconds)
@@ -215,6 +259,7 @@ public sealed class ElvenNeedBudgetTests
         int popMax = 0;
         Vector3 windowLow = Vector3.One;
         long emptyRest = 0, emptyFood = 0, emptySong = 0, elfTicks = 0;
+        var byId = new long[256, 5];
         ulong total = (ulong)(hours * 60 * TicksPerMinute);
         ulong warmUp = (ulong)(10 * TicksPerMinute);
         for (ulong tick = 0; tick < total; tick++)
@@ -240,6 +285,15 @@ public sealed class ElvenNeedBudgetTests
                 {
                     Vector3 n = engine.GetElfNeeds(e);
                     windowLow = Vector3.Min(windowLow, n);
+                    int id = engine.GetElfId(e);
+                    if (id < byId.GetLength(0))
+                    {
+                        byId[id, 0]++;
+                        byId[id, 1] += n.X <= floor ? 1 : 0;
+                        byId[id, 2] += n.Y <= floor ? 1 : 0;
+                        byId[id, 3] += n.Z <= floor ? 1 : 0;
+                        byId[id, 4] += engine.GetElfEdge(e) >= 0 ? 1 : 0;
+                    }
                     emptyRest += n.X <= floor ? 1 : 0;
                     emptyFood += n.Y <= floor ? 1 : 0;
                     emptySong += n.Z <= floor ? 1 : 0;
@@ -254,6 +308,17 @@ public sealed class ElvenNeedBudgetTests
                                   $"heart food {engine.GetCanopyFood01(engine.Settlement.HeartTreeIndex):F2} floor food {engine.GroundFood01:F2}");
                 windowLow = Vector3.One;
                 emptyRest = emptyFood = emptySong = elfTicks = 0;
+            }
+        }
+
+        for (int id = 0; id < byId.GetLength(0); id++)
+        {
+            if (byId[id, 0] > 0 && (byId[id, 1] + byId[id, 2] + byId[id, 3]) > 0)
+            {
+                int index = -1;
+                for (int e = 0; e < engine.Population; e++) { if (engine.GetElfId(e) == id) index = e; }
+                string where = index >= 0 ? $"home {engine.GetElfHomeNode(index)} child {engine.IsElfChild(index)} comfort {engine.GetElfComfort01(index):F2} tree {engine.Settlement.Nodes[engine.GetElfHomeNode(index)].Tree}" : "gone";
+                _output.WriteLine($"  elf {id}: below floor rest/food/song {100.0 * byId[id, 1] / byId[id, 0]:F1}/{100.0 * byId[id, 2] / byId[id, 0]:F1}/{100.0 * byId[id, 3] / byId[id, 0]:F1}% walk {100.0 * byId[id, 4] / byId[id, 0]:F0}% {where}");
             }
         }
 

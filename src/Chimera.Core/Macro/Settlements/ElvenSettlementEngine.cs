@@ -587,7 +587,7 @@ public sealed class ElvenSettlementEngine
             case ElvenActivity.Forage:
                 // The canopy near the elf, or the forest floor down the stair: the elf goes where it is fed soonest.
                 targetNode = PickForageNode(pick, in elf);
-                if (IsForestFloorFaster(in elf, targetNode))
+                if (IsForestFloorFaster(in elf, targetNode, out _))
                 {
                     targetNode = _settlement.StairGroundNode;
                 }
@@ -1048,14 +1048,26 @@ public sealed class ElvenSettlementEngine
     private float ForageYield(int tree) => tree < 0 ? _groundForageYield * _meanFoliage01 : _warden.GetFoliage01(tree);
 
     /// <summary>Food left in the store of a tree, or (tree -1) of the forest floor, in full meals.</summary>
+    /// <summary>All stored food of the grove in meals: the leaf stores of the trees and the forest floor.</summary>
+    private float StoredMeals()
+    {
+        float meals = _groundFood;
+        for (int t = 0; t < _canopyFood.Length; t++)
+        {
+            meals += _canopyFood[t];
+        }
+        return meals;
+    }
+
     private float FoodLeft(int tree) => tree < 0 ? _groundFood : _canopyFood[tree];
 
     /// <summary>
     /// True when the forest floor feeds the elf sooner than the canopy node: the walk down the stair and back up plus
     /// the time to eat its fill there, against the walk to the canopy node plus the time to eat its fill there.
     /// </summary>
-    private bool IsForestFloorFaster(in ElfState elf, int canopyNode)
+    private bool IsForestFloorFaster(in ElfState elf, int canopyNode, out float floorTripTicks)
     {
+        floorTripTicks = 0.0f;
         int ground = _settlement.StairGroundNode;
         if (ground < 0 || !_settlement.Nodes[ground].IsOpen || !IsStairWhole() || elf.Node == ground)
         {
@@ -1074,6 +1086,7 @@ public sealed class ElvenSettlementEngine
         ref readonly ElvenNavEdge stair = ref _settlement.Edges[_settlement.StairEdge];
         float toStair = Vector3.Distance(elf.Position, _settlement.Nodes[stair.NodeB].Position);
         float groundTicks = ((toStair + (2.0f * stair.Length)) / metresPerTick) + (need / groundRate);
+        floorTripTicks = groundTicks;
         if (canopyNode < 0)
         {
             return true;
@@ -1194,10 +1207,12 @@ public sealed class ElvenSettlementEngine
             satietySum += elf.Satiety01;
         }
 
-        // A child needs two parents, a free resting place and fed parents.
+        // A child needs two parents, a free resting place, fed parents and stored food for one more mouth: the stores
+        // must carry every elf through a night, when the leaves do not grow food.
         bool canBear = _population >= 2 &&
                        _population < Math.Min(_housingCapacity, MaxElves) &&
-                       satietySum >= _birthMinSatiety01 * _population;
+                       satietySum >= _birthMinSatiety01 * _population &&
+                       StoredMeals() >= _birthFoodMealsPerElf * (_population + 1);
         if (!canBear)
         {
             return;
