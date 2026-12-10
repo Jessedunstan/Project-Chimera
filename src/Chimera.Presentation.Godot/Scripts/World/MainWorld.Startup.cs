@@ -170,6 +170,8 @@ public partial class MainWorld
         InitializeSunkenSeaAndApexEcology(playerBaseX, playerBaseZ);
         InitializeCavernEcologyDens();
 
+        PlaceHistoricalRuins(shelterX, shelterZ, spawnPos);
+
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();
 

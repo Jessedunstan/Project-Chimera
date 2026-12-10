@@ -71,7 +71,7 @@ public static class ChronicleHistoryText
     }
 
     /// <summary>The <paramref name="count"/> ruin sites nearest to (x, z), nearest first, with compass direction and distance.</summary>
-    public static List<string> BuildNearestRuins(ProceduralHistoricalChronicleGenerator generator, float x, float z, int count = 3)
+    public static List<string> BuildNearestRuins(ProceduralHistoricalChronicleGenerator generator, float x, float z, int count = 3, Func<int, bool>? isStanding = null)
     {
         ArgumentNullException.ThrowIfNull(generator);
         var sites = new List<HistoricalRuinSite>(generator.RuinSites.ToArray());
@@ -89,10 +89,13 @@ public static class ChronicleHistoryText
             var r = sites[i];
             float dx = r.X - x, dz = r.Z - z;
             int meters = (int)MathF.Round(MathF.Sqrt((dx * dx) + (dz * dz)));
-            lines.Add($"{meters} m {CompassWord(dx, dz)}: the ruins of {r.RealmName} ({SpeciesWord(r.SpeciesId)}), fell to {ProceduralHistoricalChronicleGenerator.CauseWord(r.FallCause)} in year {r.FallYear}, peak {r.PeakPopulation:N0} people.");
+            lines.Add($"{meters} m {CompassWord(dx, dz)}: the ruins of {r.RealmName} ({SpeciesWord(r.SpeciesId)}), fell to {ProceduralHistoricalChronicleGenerator.CauseWord(r.FallCause)} in year {r.FallYear}, peak {r.PeakPopulation:N0} people.{StandingNote(isStanding, r.PolityId)}");
         }
         return lines;
     }
+
+    private static string StandingNote(Func<int, bool>? isStanding, int polityId) =>
+        isStanding == null ? string.Empty : isStanding(polityId) ? " A ruin stands there." : " Nothing remains.";
 
     /// <summary>8-point compass word for a world offset. North is -Z and east is +X, as on the minimap radar.</summary>
     public static string CompassWord(float dx, float dz)

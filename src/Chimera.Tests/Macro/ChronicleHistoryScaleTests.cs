@@ -426,6 +426,9 @@ public sealed class ChronicleHistoryScaleTests
             Assert.Contains(" fell to ", lines[i]);
         }
 
+        var marked = ChronicleHistoryText.BuildNearestRuins(generator, 0.0f, 0.0f, isStanding: id => id % 2 == 0);
+        for (int i = 1; i < 4; i++) Assert.True(marked[i].EndsWith(" A ruin stands there.") || marked[i].EndsWith(" Nothing remains."));
+
         Assert.Equal("north", ChronicleHistoryText.CompassWord(0, -10));
         Assert.Equal("east", ChronicleHistoryText.CompassWord(10, 0));
         Assert.Equal("south", ChronicleHistoryText.CompassWord(0, 10));
