@@ -118,6 +118,9 @@ public sealed partial class BlueprintBuilderCrew
     /// <summary>Number of "no source in range" reports. The crew reports a material once, not on each search.</summary>
     public int NoSourceReports { get; private set; }
 
+    /// <summary>The material of the last "no source in range" report, or <see cref="MaterialId.None"/> after a source was found.</summary>
+    public MaterialId NoSourceMaterial => _noSourceMaterial;
+
     /// <summary>Scaffold voxels that are in the world now.</summary>
     public int ScaffoldVoxelsUp
     {
