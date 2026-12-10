@@ -388,29 +388,76 @@ public partial class MainWorld
         }
     }
 
-    private void TriggerTradeDepotInteraction()
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SimItemArchetypeId> _pendingTradeOffers = new();      // main thread -> worker: take one from the backpack
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SimItemInstanceRecord> _pendingTradeOffersTaken = new(); // worker -> main thread: the item left the backpack
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SimItemInstanceRecord> _pendingBackpackReturns = new();  // main thread -> worker: a refused offer goes back
+
+    /// <summary>
+    /// Main thread: right click on the depot (<paramref name="offeredOnPurpose"/> false) or /trade offer (true).
+    /// A taboo item is offered only on purpose. The worker takes the item from the backpack; then the trade runs here.
+    /// </summary>
+    private void TriggerTradeDepotInteraction(bool offeredOnPurpose = false)
     {
         var held = GetActiveHeldSimItemArchetype();
         if (held != SimItemArchetypeId.None)
         {
+            DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out _, out _, out bool isWood);
+            if (DfTradeAndDiplomacyEngine.ShouldWarnInsteadOfOffering(_activeMerchantEthics, isWood, offeredOnPurpose))
+            {
+                _commandChat?.AddLogMessage($"[color=#ffb74d]⚠ Taboo:[/color] This caravan holds nature sacred, and [b]{held}[/b] is wood. Offering it offends them. To offer it on purpose, type [b]/trade offer[/b].");
+                _lastMiningFeedback = $"[TRADE] {held} is taboo for this caravan. /trade offer to offer it anyway.";
+                return;
+            }
+            _pendingTradeOffers.Enqueue(held);
+        }
+        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}) | Depot: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Elven Friction: [b]{_elvenDiplomaticFriction:F1}/100[/b].");
+        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Friction: {_elvenDiplomaticFriction:F1}";
+    }
+
+    /// <summary>Simulation worker: takes each offered item from the backpack (none: the offer is refused) and puts refused offers back.</summary>
+    private void StepHeroTradeRequests()
+    {
+        while (_pendingTradeOffers.TryDequeue(out var offered))
+        {
+            if (_heroBackpack != null && _heroBackpack.TryExtractFirstOf(offered, out var taken)) _pendingTradeOffersTaken.Enqueue(taken);
+            else _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Trade:[/color] Your backpack holds no {offered}. Nothing to trade.");
+        }
+        while (_pendingBackpackReturns.TryDequeue(out var returned))
+        {
+            if (_heroBackpack == null || !_heroBackpack.TryInsertItem(ref returned, out _))
+            {
+                _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Trade:[/color] The caravan gives {returned.Archetype} back, but your backpack is full. It stays at the depot.");
+            }
+        }
+    }
+
+    /// <summary>Main thread, each frame: the trade of each item that the worker took from the backpack.</summary>
+    private void ApplyTakenTradeOffers()
+    {
+        while (_pendingTradeOffersTaken.TryDequeue(out var item))
+        {
+            var held = item.Archetype;
             var kind = DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out float baseVal, out float weightKg, out bool isWood);
             bool ok = DfTradeAndDiplomacyEngine.TryExecuteTrade(ref _activeCaravan, ref _activeTradeAgreement, _activeMerchantEthics, baseVal, weightKg, 1, isWood);
-            if (!ok && _activeCaravan.IsOffended)
+            if (ok)
+            {
+                DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)kind, 1, baseVal, weightKg);
+                _commandChat?.AddLogMessage($"[color=#81c784]⚖ Traded {held}:[/color] +{baseVal:F0}☼ ({kind}) | Agreement: {_activeTradeAgreement.DeliveredUnits}/{_activeTradeAgreement.QuotaTargetUnits}. It left your backpack.");
+                continue;
+            }
+            _pendingBackpackReturns.Enqueue(item); // the caravan does not take it
+            if (_activeCaravan.IsOffended && isWood)
             {
                 _elvenDiplomaticFriction += 45.0f;
                 DwarvenTradeDepotStation.SyncWithDiplomacy(ref _tradeDepotState, in _activeCaravan, in _activeTradeAgreement, _elvenDiplomaticFriction);
                 _commandChat?.AddLogMessage($"[color=#ff5252]⚠ TABOO VIOLATION![/color] Offered wooden item [b]{held}[/b] to Nature-Sacred caravan! Friction: [b]{_elvenDiplomaticFriction:F0}[/b].");
                 _lastMiningFeedback = $"[TRADE TABOO] Caravan offended by wooden {held}! Friction: {_elvenDiplomaticFriction:F0}";
-                return;
             }
-            if (ok)
+            else
             {
-                DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)kind, 1, baseVal, weightKg);
-                _commandChat?.AddLogMessage($"[color=#81c784]⚖ Traded {held}:[/color] +{baseVal:F0}☼ ({kind}) | Agreement: {_activeTradeAgreement.DeliveredUnits}/{_activeTradeAgreement.QuotaTargetUnits}.");
+                _commandChat?.AddLogMessage($"[color=#ffcc80]⚖ Trade:[/color] The caravan does not take {held} now (no caravan, offended, or the wagon is full). It goes back to your backpack.");
             }
         }
-        _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Dwarven Trade Depot:[/color] Caravan: [b]{_tradeDepotState.CaravanStatus}[/b] ({_tradeDepotState.ActiveSeason}) | Depot: [b]{_tradeDepotState.TotalDepotValue:F0}☼[/b] | Elven Friction: [b]{_elvenDiplomaticFriction:F1}/100[/b].");
-        _lastMiningFeedback = $"[TRADE DEPOT] Caravan: {_tradeDepotState.CaravanStatus} | Depot: {_tradeDepotState.TotalDepotValue:F0}☼ | Friction: {_elvenDiplomaticFriction:F1}";
     }
 
     private void TriggerSluiceGateInteraction()

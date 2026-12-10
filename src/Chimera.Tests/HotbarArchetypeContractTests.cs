@@ -76,11 +76,19 @@ public class HotbarArchetypeContractTests
         }
     }
 
+    /// <summary>
+    /// Wiring check (source text): the held item is the resolver result itself. A slot with no item kind gives None,
+    /// not a fallback item, so the silt slot does not trade, barter or sacrifice an Iron Pickaxe.
+    /// </summary>
     [Fact]
-    public void GetActiveHeldSimItemArchetype_UsesTheHotbarResolver()
+    public void WiringCheck_GetActiveHeldSimItemArchetype_ReturnsTheResolverResult_WithNoFallbackItem()
     {
-        string mainWorld = MainWorldSource.ReadAll(ScriptPath("World", "MainWorld.cs"));
-        string body = Body(mainWorld, "private SimItemArchetypeId GetActiveHeldSimItemArchetype()");
-        Assert.Contains("MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key)", body);
+        string colonists = File.ReadAllText(ScriptPath("World", "MainWorld.Colonists.cs"));
+        string signature = "private SimItemArchetypeId GetActiveHeldSimItemArchetype()";
+        int start = colonists.IndexOf(signature, System.StringComparison.Ordinal);
+        Assert.True(start >= 0, $"'{signature}' is not in MainWorld.Colonists.cs.");
+        string method = colonists[start..colonists.IndexOf("\n    }\n", start, System.StringComparison.Ordinal)];
+        Assert.Contains("return MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);", method);
+        Assert.DoesNotContain("IronPickaxe", method);
     }
 }

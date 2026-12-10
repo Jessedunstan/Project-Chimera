@@ -128,6 +128,18 @@ public sealed class SimItemContainer
         return true;
     }
 
+    /// <summary>Takes one item of the given kind (the first slot that holds one). False when the container holds none.</summary>
+    public bool TryExtractFirstOf(SimItemArchetypeId archetype, out SimItemInstanceRecord extractedItem)
+    {
+        extractedItem = default;
+        if (archetype == SimItemArchetypeId.None) return false;
+        for (int i = 0; i < Capacity; i++)
+        {
+            if (_slotOccupied[i] && _slots[i].Archetype == archetype) return TryExtractItem(i, out extractedItem);
+        }
+        return false;
+    }
+
     /// <summary>
     /// Extracts an item from an explicit slot index, resetting its container metadata.
     /// </summary>

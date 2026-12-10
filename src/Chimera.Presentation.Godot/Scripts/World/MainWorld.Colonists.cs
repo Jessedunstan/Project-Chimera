@@ -642,19 +642,21 @@ public partial class MainWorld
         }
     }
 
+    /// <summary>The item kind of the active hotbar slot, or None when the slot has no item kind (for example the silt block).</summary>
     private SimItemArchetypeId GetActiveHeldSimItemArchetype()
     {
-        if (_tactileHotbarHud != null)
-        {
-            var resolved = MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);
-            if (resolved != SimItemArchetypeId.None) return resolved;
-        }
-        return SimItemArchetypeId.IronPickaxe;
+        if (_tactileHotbarHud == null) return SimItemArchetypeId.None;
+        return MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);
     }
 
     private void TriggerTroglodyteBarter(ulong trogEntityId)
     {
         var offered = GetActiveHeldSimItemArchetype();
+        if (offered == SimItemArchetypeId.None)
+        {
+            _lastMiningFeedback = "[BARTER] You hold nothing that the tribe can take. Hold an item to offer it.";
+            return;
+        }
         var requested = SimItemArchetypeId.BioluminescentSporePod;
 
         var result = SubterraneanBarterEngine.EvaluateBarter(

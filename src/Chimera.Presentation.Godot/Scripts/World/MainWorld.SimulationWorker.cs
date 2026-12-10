@@ -399,6 +399,7 @@ public partial class MainWorld
                 StepTroglodyteMicroTick(microTick);
                 StepFaith();
                 StepHeroFoodRequests();
+                StepHeroTradeRequests();
 
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
                 ServiceHeroFloraRequestsOnWorker();

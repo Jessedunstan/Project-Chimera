@@ -178,6 +178,17 @@ public sealed class ThoughtMemoryPool
         return true;
     }
 
+    /// <summary>The mood offset of the active memories of one kind at the given tick. Zero allocations.</summary>
+    public float GetMoodOffsetOf(ThoughtMemoryDefId defId, long currentTick)
+    {
+        float total = 0.0f;
+        for (int i = 0; i < MaxMemories; i++)
+        {
+            if (_records[i].IsActive && _records[i].DefId == defId) total += _records[i].GetCurrentMoodOffset(currentTick);
+        }
+        return total;
+    }
+
     /// <summary>
     /// Computes the aggregate mood offset of all active memories at the given tick.
     /// </summary>

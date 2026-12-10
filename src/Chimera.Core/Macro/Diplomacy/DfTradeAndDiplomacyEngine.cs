@@ -26,6 +26,17 @@ public static class DfTradeAndDiplomacyEngine
     /// Processes a trade transaction with an active caravan.
     /// Rejects trade if weight exceeds remaining wagon capacity or if merchant is gravely offended.
     /// </summary>
+    /// <summary>True when the offer breaks the taboo of the merchant: a wooden good to a people that holds nature sacred.</summary>
+    public static bool IsTabooOffer(DfEntityEthicProfile merchantEthics, bool isWoodenGood)
+        => isWoodenGood && merchantEthics.NatureSanctity > 0.50f;
+
+    /// <summary>
+    /// A taboo offer goes to the caravan only when the player offers it on purpose (the /trade offer command).
+    /// A plain right-click on the depot with a taboo item only warns.
+    /// </summary>
+    public static bool ShouldWarnInsteadOfOffering(DfEntityEthicProfile merchantEthics, bool isWoodenGood, bool offeredOnPurpose)
+        => IsTabooOffer(merchantEthics, isWoodenGood) && !offeredOnPurpose;
+
     public static bool TryExecuteTrade(
         ref DfCaravanRecord caravan,
         ref DfTradeAgreement agreement,
@@ -39,7 +50,7 @@ public static class DfTradeAndDiplomacyEngine
             return false;
 
         // Check Elven / Nature taboo: offering clear-cut wooden items to high Nature Sanctity entities
-        if (isWoodenGood && merchantEthics.NatureSanctity > 0.50f)
+        if (IsTabooOffer(merchantEthics, isWoodenGood))
         {
             caravan.Flags |= 0x2; // Offended!
             caravan.DiplomaticFriction += 45.0f; // Massive friction spike

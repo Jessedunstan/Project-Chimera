@@ -298,4 +298,82 @@ public class FaithPowerReservoirTests
     {
         Assert.Equal(endsPrayer, FaithPowerEngine.JobEndsPrayer(job));
     }
+
+    [Fact]
+    public void SerenityUrgencyFromTarget_AGrantedBlessingLowersTheUrgencyAtOnce()
+    {
+        float before = FaithPowerEngine.SerenityUrgencyFromTarget(in Settings, 0.20f, 0.0f);
+        float after = FaithPowerEngine.SerenityUrgencyFromTarget(in Settings, 0.20f, 10.0f); // the blessing memory adds 10 points
+        Assert.Equal(FaithPowerEngine.SerenityUrgency(in Settings, 0.20f), before);
+        Assert.Equal(FaithPowerEngine.SerenityUrgency(in Settings, 0.30f), after, 5);
+        Assert.True(after < before);
+    }
+
+    [Fact]
+    public void Ritual_SixtySecondPrayer_AtMood020AndPower100_GivesExactlyOneSerenityBlessing()
+    {
+        // Before the fix: 3 blessings in 3 s (power 100 -> 12.5) because the mood itself rises slowly.
+        var reservoir = ReservoirWith(100.0);
+        var session = new FaithRitualSession();
+        session.Begin();
+        float blessingMoodPoints = 0.0f;
+        int serenityBlessings = 0;
+        for (int second = 0; second < 60; second++)
+        {
+            float serenity = FaithPowerEngine.SerenityUrgencyFromTarget(in Settings, 0.20f, blessingMoodPoints);
+            var kind = FaithPowerEngine.ChooseRitualBlessing(in reservoir, in Settings, ref session, 0.0f, serenity, out _, out _);
+            if (kind != FaithBlessingKind.Serenity) continue;
+            Assert.True(FaithPowerEngine.TryInvokeBlessing(ref reservoir, in Settings, out _, out float strength));
+            blessingMoodPoints += FaithPowerEngine.SerenityMoodPoints(in Settings, strength);
+            serenityBlessings++;
+        }
+        Assert.Equal(1, serenityBlessings);
+        Assert.True(reservoir.Power > 40.0, $"One blessing must not drain the reservoir; power is {reservoir.Power:F1}.");
+
+        // A new prayer session may ask again.
+        session.Begin();
+        float urgency = FaithPowerEngine.SerenityUrgencyFromTarget(in Settings, 0.05f, 0.0f);
+        Assert.Equal(FaithBlessingKind.Serenity, FaithPowerEngine.ChooseRitualBlessing(in reservoir, in Settings, ref session, 0.0f, urgency, out _, out _));
+    }
+
+    [Fact]
+    public void HeroPrayer_StopsWhenTheHeroLeaves_WithNoPrayerInflowAndNoRitualAfterIt()
+    {
+        var reservoir = ReservoirWith(10.0);
+        int ticks = 600;
+        ulong tick = 59;
+        double prayerInflowAtStop = 0.0;
+        for (int i = 0; i < 400; i++, tick++)
+        {
+            bool inReach = i < 200; // the Hero walks away after 200 ticks
+            var step = FaithPowerEngine.StepHeroPrayer(ticks, alive: true, inReach, out ticks);
+            bool prays = FaithPowerEngine.PraysThisTick(step);
+            if (i == 200)
+            {
+                Assert.Equal(HeroPrayerTick.Stopped, step);
+                Assert.Equal(0, ticks);
+                prayerInflowAtStop = reservoir.TotalPrayerInflow;
+            }
+            if (i >= 200)
+            {
+                Assert.False(prays, $"The Hero must not pray at tick {i}.");
+                Assert.False(FaithPowerEngine.IsRitualTick(prays, tick), "No ritual may run after the stop.");
+            }
+            FaithPowerEngine.Step(ref reservoir, in Settings, Congregation(1, prays ? 1 : 0), 1);
+        }
+        Assert.Equal(prayerInflowAtStop, reservoir.TotalPrayerInflow);
+        Assert.True(reservoir.TotalPrayerInflow > 0.0, "The Hero prayed for 200 ticks before leaving.");
+    }
+
+    [Fact]
+    public void HeroPrayer_LastTickPrays_ThenTheSessionEnds()
+    {
+        Assert.Equal(HeroPrayerTick.Prays, FaithPowerEngine.StepHeroPrayer(2, true, true, out int next));
+        Assert.Equal(1, next);
+        Assert.Equal(HeroPrayerTick.Ended, FaithPowerEngine.StepHeroPrayer(next, true, true, out next));
+        Assert.True(FaithPowerEngine.PraysThisTick(HeroPrayerTick.Ended));
+        Assert.Equal(HeroPrayerTick.NotPraying, FaithPowerEngine.StepHeroPrayer(next, true, true, out next));
+        Assert.Equal(HeroPrayerTick.Stopped, FaithPowerEngine.StepHeroPrayer(50, alive: false, inReach: true, out next));
+        Assert.Equal(0, next);
+    }
 }

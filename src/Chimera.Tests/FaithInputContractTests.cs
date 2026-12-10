@@ -25,14 +25,14 @@ public class FaithInputContractTests
         return code[start..end];
     }
 
+    /// <summary>Wiring check (source text): the behaviour is tested in FaithPowerReservoirTests.HeroPrayer_*.</summary>
     [Fact]
-    public void HeroPrayerStop_ClearsTheLocalTickCount_SoNoBlessingFollows()
+    public void WiringCheck_StepFaith_UsesTheCoreHeroPrayerRule()
     {
         string step = Method(WorldScript("MainWorld.Faith.cs"), "private void StepFaith()");
-        int stop = step.IndexOf("Your prayer stops", System.StringComparison.Ordinal);
-        Assert.True(stop > 0);
-        string stopBranch = step[step.LastIndexOf("Interlocked.Exchange(ref _heroPrayerTicksLeft, 0)", stop, System.StringComparison.Ordinal)..stop];
-        Assert.Contains("heroTicks = 0;", stopBranch);
+        Assert.Contains("FaithPowerEngine.StepHeroPrayer(", step);
+        Assert.Contains("congregation.AddBeliever(in _heroFaith, faith, heroPrays)", step);
+        Assert.Contains("FaithPowerEngine.IsRitualTick(", step);
     }
 
     [Fact]
@@ -78,5 +78,19 @@ public class FaithInputContractTests
         // Each handled item returns inside its own branch; the case itself ends with break, not with return true.
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(healCase, @"\{ Trigger\w+\(\); return true; \}").Count);
         Assert.Contains("break;", healCase);
+    }
+
+    /// <summary>Wiring check (source text): the depot trade asks the worker to take the item; the rules are tested in TradeOfferRulesTests.</summary>
+    [Fact]
+    public void WiringCheck_TradeDepot_TakesTheItemOnTheWorker_AndWarnsBeforeATabooOffer()
+    {
+        string interactions = WorldScript("MainWorld.Interactions.cs");
+        string trigger = Method(interactions, "private void TriggerTradeDepotInteraction(");
+        Assert.Contains("DfTradeAndDiplomacyEngine.ShouldWarnInsteadOfOffering(", trigger);
+        Assert.DoesNotContain("TryExecuteTrade", trigger);
+        Assert.Contains("_pendingTradeOffers.Enqueue(held)", trigger);
+        Assert.Contains("TryExtractFirstOf(offered", Method(interactions, "private void StepHeroTradeRequests()"));
+        Assert.Contains("StepHeroTradeRequests();", WorldScript("MainWorld.SimulationWorker.cs"));
+        Assert.Contains("ApplyTakenTradeOffers();", WorldScript("MainWorld.HeroPhysics.cs"));
     }
 }
