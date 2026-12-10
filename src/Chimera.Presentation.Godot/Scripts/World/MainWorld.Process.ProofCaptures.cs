@@ -127,6 +127,11 @@ public partial class MainWorld
         {
             ProcessMainWorldTradeDepotProofCapture();
         }
+
+        if (_autoCaptureCrabProof)
+        {
+            ProcessMainWorldCrabProofCapture();
+        }
     }
 
     /// <summary>Runs the second group of automated proof captures (Thermocouple to Magic Sliders).</summary>

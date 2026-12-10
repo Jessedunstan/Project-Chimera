@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Concurrent;
+using Godot;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.Mobile;
+using Chimera.Narrative;
+using Chimera.Presentation.Godot.Voxel;
+using SVector3 = System.Numerics.Vector3;
+using CoreVoxel = Chimera.Core.Voxels.Voxel;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Giant crab: a <see cref="GiantCrabWalker"/> with a real voxel deck (<see cref="MobileVoxelPlatform"/>), driven by a
+/// <see cref="NomadRouteFollower"/>. Simulation worker: spawn, deck edits, step, publish a <see cref="GiantCrabPose"/>.
+/// Main thread: a replica of the deck grid gets the published pose; the Hero rides on the replica
+/// (<see cref="MobilePlatformRider"/>) and the presenter draws it. Commands: <c>/crab</c>, <c>/crab go</c>,
+/// <c>/crab status</c>, <c>/crab build</c>.
+/// </summary>
+public partial class MainWorld
+{
+    private readonly ContinuousParameterBank _crabParameterBank = new();
+    private readonly PublishedValue<GiantCrabPose> _publishedCrabPose = new();
+    private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingCrabDeckBlocks = new();
+
+    // Spawn request, main thread -> simulation worker. The volatile flag is written last.
+    private SVector3 _crabSpawnHip;
+    private float _crabSpawnHeading;
+    private ulong _crabSpawnSeed;
+    private int _crabSpawnWidth, _crabSpawnLength;
+    private volatile bool _crabSpawnRequested;
+    private int _crabSpawnCount;
+
+    private NomadRouteFollower? _crabNomad;              // simulation worker only
+    private MobileVoxelPlatform? _crabDeckReplica;       // main thread only
+    private MobileVoxelPlatformPresenter? _crabPresenter;
+    private GiantCrabPose _crabLatestPose;               // main thread copy of the last published pose
+    private ulong _crabPhysicsSyncFrame;
+    private bool _heroOnCrabDeck;
+
+    /// <summary>Main thread, at world start: spawns a crab only when the slider <c>CrabSpawnAtStart</c> is on.</summary>
+    private void SetupCrab()
+    {
+        if (_crabParameterBank.GetSliderValue(SliderId.CrabSpawnAtStart) >= 0.5f) SpawnCrabNearHero();
+    }
+
+    /// <summary>Main thread: asks the worker for a new crab near the Hero and builds the main-thread deck replica.</summary>
+    private void SpawnCrabNearHero()
+    {
+        var platformSettings = MobilePlatformSettings.FromBank(_crabParameterBank);
+        var crabSettings = GiantCrabSettings.FromBank(_crabParameterBank);
+        int width = (int)MathF.Round(_crabParameterBank.GetSliderValue(SliderId.CrabDeckWidth));
+        int length = (int)MathF.Round(_crabParameterBank.GetSliderValue(SliderId.CrabDeckLength));
+        float legLength = crabSettings.LegLengthRatio * width;
+
+        // The spawn point is a seeded direction from the Hero, two deck widths plus a leg length away.
+        _crabSpawnCount++;
+        ulong seed = _config.Seed ^ (0x9E3779B97F4A7C15UL * (ulong)_crabSpawnCount);
+        float angle = new DeterministicPrng(seed).NextFloat01() * MathF.Tau;
+        SVector3 hero;
+        lock (_heroInputLock) hero = _heroKinematicBody.Position;
+        float distance = (2f * width) + legLength;
+        int x = (int)MathF.Floor(hero.X + (MathF.Sin(angle) * distance));
+        int z = (int)MathF.Floor(hero.Z + (MathF.Cos(angle) * distance));
+        float surface = _stratigraphy.GetSurfaceElevation(x, z);
+
+        _crabDeckReplica = GiantCrabWalker.BuildDeck(width, length, in platformSettings);
+        _crabPresenter?.QueueFree();
+        _crabPresenter = new MobileVoxelPlatformPresenter { Name = "GiantCrabPresenter" };
+        AddChild(_crabPresenter);
+        _crabPresenter.Initialize(_crabDeckReplica, _voxelPresentation.TerrainMaterial, crabSettings.LegCount, legLength);
+        _crabLatestPose = default;
+        _heroOnCrabDeck = false;
+
+        _crabSpawnHip = new SVector3(x + 0.5f, surface + legLength, z + 0.5f);
+        _crabSpawnHeading = angle + MathF.PI; // it first faces the Hero
+        _crabSpawnSeed = seed;
+        _crabSpawnWidth = width;
+        _crabSpawnLength = length;
+        _crabSpawnRequested = true;
+        GD.Print($"[MainWorld] Crab spawn requested at ({x}, {surface}, {z}), {distance:F0} m from the Hero, deck {width}x{length}, leg {legLength:F1} m, seed {seed:X}.");
+    }
+
+    /// <summary>Simulation worker, each tick.</summary>
+    private void StepCrab(ulong microTick)
+    {
+        if (_crabSpawnRequested)
+        {
+            var platformSettings = MobilePlatformSettings.FromBank(_crabParameterBank);
+            var crabSettings = GiantCrabSettings.FromBank(_crabParameterBank);
+            MobileVoxelPlatform deck = GiantCrabWalker.BuildDeck(_crabSpawnWidth, _crabSpawnLength, in platformSettings);
+            var crab = new GiantCrabWalker(deck, in crabSettings, _voxelWorld, _crabSpawnHip, _crabSpawnHeading);
+            _crabNomad = new NomadRouteFollower(crab, _voxelWorld, _crabSpawnSeed, NomadRouteSettings.FromBank(_crabParameterBank));
+            _crabSpawnRequested = false;
+            GD.Print($"[MainWorld] Crab spawned: body {crab.BodyCenter}, mass {deck.MassKg:F0} kg, speed {crab.Speed:F2} m/s, stride {crab.StrideLength:F2} m, {_crabNomad.WaypointCount} waypoints, first {_crabNomad.Waypoints[0]}.");
+        }
+
+        var nomad = _crabNomad;
+        if (nomad == null) return;
+        while (_pendingCrabDeckBlocks.TryDequeue(out var b))
+        {
+            nomad.Crab.Deck.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
+        }
+        nomad.Step(_voxelWorld);
+        _publishedCrabPose.Publish(GiantCrabPose.Capture(nomad, microTick + 1)); // tick 0 means "no pose yet"
+    }
+
+    /// <summary>Main thread: moves the deck replica to the last published pose (no motion when no new pose).</summary>
+    private void SyncCrabReplica()
+    {
+        var deck = _crabDeckReplica;
+        if (deck == null) return;
+        if (_publishedCrabPose.TryRead(out GiantCrabPose pose) && pose.Tick != _crabLatestPose.Tick)
+        {
+            _crabLatestPose = pose;
+            deck.MoveKinematic(pose.DeckPosition, pose.DeckOrientation);
+        }
+        else
+        {
+            deck.MoveKinematic(deck.Position, deck.Orientation);
+        }
+    }
+
+    /// <summary>
+    /// Main thread, in the Hero physics step (under the Hero lock). When the Hero feet are near the deck, steps the Hero
+    /// against the deck and returns true. Else returns false and the caller steps the Hero against the world.
+    /// </summary>
+    private bool TryStepHeroOnCrabDeck(in KinematicInput intent)
+    {
+        var deck = _crabDeckReplica;
+        if (deck == null) return false;
+        SyncCrabReplica();
+        _crabPhysicsSyncFrame = Engine.GetPhysicsFrames();
+        if (_crabLatestPose.Tick == 0) return false;
+
+        if (!MobilePlatformRider.IsNearPlatform(deck, _heroKinematicBody.Position, AabbVoxelCollider.StepHeight))
+        {
+            _heroOnCrabDeck = false;
+            return false;
+        }
+
+        _heroOnCrabDeck = true;
+        MobilePlatformRider.Step(deck, ref _heroKinematicBody, in intent, intent.Gravity);
+        return true;
+    }
+
+    /// <summary>Main thread, each frame.</summary>
+    private void UpdateCrabPresentation()
+    {
+        if (_crabDeckReplica == null || _crabPresenter == null) return;
+        // The physics step syncs the replica. When it does not run (pause, a mount), the frame syncs it.
+        if (Engine.GetPhysicsFrames() - _crabPhysicsSyncFrame > 1) SyncCrabReplica();
+        _crabPresenter.UpdateDeck();
+        _crabPresenter.UpdateLegs(in _crabLatestPose);
+    }
+
+    /// <summary>World point on the deck floor at the deck centre (local floor top is y = 2).</summary>
+    private SVector3 CrabDeckCenterFloorWorld()
+    {
+        var deck = _crabDeckReplica!;
+        return deck.LocalToWorld(new SVector3(0.5f * deck.SizeX, 2.05f, 0.5f * deck.SizeZ));
+    }
+
+    /// <summary>Command Chat: <c>/crab</c> (spawn), <c>/crab go</c>, <c>/crab status</c>, <c>/crab build</c>.</summary>
+    private bool TryHandleCrabCommand(string verb, string[] parts)
+    {
+        if (verb != "/crab") return false;
+        string sub = parts.Length > 1 ? parts[1].ToLowerInvariant() : "spawn";
+        if (sub != "spawn" && _crabDeckReplica == null)
+        {
+            _commandChat?.AddLogMessage("[color=#ef5350]No giant crab yet. Type /crab to spawn one.[/color]");
+            return true;
+        }
+
+        switch (sub)
+        {
+            case "spawn":
+                SpawnCrabNearHero();
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 A giant crab comes out near you. /crab go puts you on its deck; /crab status tells its state.[/color]");
+                break;
+            case "go":
+                if (_crabLatestPose.Tick == 0)
+                {
+                    _commandChat?.AddLogMessage("[color=#ef5350]The crab is not ready yet. Try again in a moment.[/color]");
+                    break;
+                }
+                SVector3 p = CrabDeckCenterFloorWorld();
+                TeleportHero(new Vector3(p.X, p.Y + 0.2f, p.Z));
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 You stand on the deck of the giant crab. It carries you.[/color]");
+                break;
+            case "build":
+            {
+                var deck = _crabDeckReplica!;
+                if (!TryFindFreeDeckCell(deck, out int bx, out int bz))
+                {
+                    _commandChat?.AddLogMessage("[color=#ef5350]The deck has no free cell.[/color]");
+                    break;
+                }
+                deck.SetVoxel(bx, 2, bz, CoreVoxel.CreateArchitectural(MaterialId.WoodOak)); // main-thread replica
+                _pendingCrabDeckBlocks.Enqueue((bx, 2, bz));                          // worker deck (mass)
+                _commandChat?.AddLogMessage($"[color=#ffab40]🦀 Oak block placed on the deck at local ({bx}, 2, {bz}).[/color]");
+                break;
+            }
+            default:
+                _commandChat?.AddLogMessage($"[color=#ffab40]🦀 {CrabStatusLine()}[/color]");
+                break;
+        }
+        return true;
+    }
+
+    private static bool TryFindFreeDeckCell(MobileVoxelPlatform deck, out int x, out int z)
+    {
+        // Search from the deck corner (inside the rail) so that a build does not land where the Hero stands (centre).
+        for (z = 1; z < deck.SizeZ - 1; z++)
+            for (x = 1; x < deck.SizeX - 1; x++)
+                if (deck.GetVoxel(x, 2, z).IsAir) return true;
+        x = z = 0;
+        return false;
+    }
+
+    private string CrabStatusLine()
+    {
+        GiantCrabPose p = _crabLatestPose;
+        int planted = 0;
+        for (int i = 0; i < p.LegCount; i++) if (p.IsPlanted(i)) planted++;
+        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached} | mass {p.MassKg:F0} kg | Hero on deck: {_heroOnCrabDeck}";
+    }
+}

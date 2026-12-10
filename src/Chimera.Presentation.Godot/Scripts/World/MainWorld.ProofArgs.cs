@@ -532,6 +532,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Continuous Magic Sliders & Spellcrafting proof capture active!");
                 break;
             }
+            if (arg == "--capture-crab-proof")
+            {
+                _autoCaptureCrabProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated giant crab proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments
