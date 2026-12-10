@@ -66,6 +66,7 @@ public partial class MainWorld
     private void AssignLizardDen(int trip, CavernDenTrip denTrip, SVector3 position)
     {
         _lizardDenSearched[trip] = true;
+        denTrip.ClearDen(); // a failed search must not send the lizard to the den of the last hazard
         if (_voxelWorld == null || _pathfinder == null) return;
         // A den that another lizard claimed in this hazard is not free. The lizards search in the order of their entity id
         // (Red, White, Cyan: the order of the worker step), and a claim ends when the hazard ends and they walk home.

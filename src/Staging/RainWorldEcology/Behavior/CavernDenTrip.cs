@@ -99,6 +99,13 @@ public sealed class CavernDenTrip
         _steering.CancelPath(); _pathRequested = false;
     }
 
+    /// <summary>Removes the den (for example before a new den search). A trip with no den does not go to a den.</summary>
+    public void ClearDen()
+    {
+        HasDen = false;
+        _steering.CancelPath(); _pathRequested = false;
+    }
+
     public Vector3 HomePosition { get; private set; }
     private int _returnTicks;
     public Vector3 DenPosition { get; private set; }

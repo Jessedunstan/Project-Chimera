@@ -199,6 +199,19 @@ public sealed class CavernDenTripTests
     }
 
     [Fact]
+    public void ClearedDen_IsNotUsed_InTheNextHazard()
+    {
+        // The den of the last hazard is cleared before a new search. When the new search finds nothing,
+        // the trip must not go to the old den.
+        var trip = new CavernDenTrip(new Vector3(0.5f, 1.0f, 0.5f), new Vector3(12.5f, 1.0f, 0.5f));
+        trip.ClearDen();
+        Assert.False(trip.HasDen);
+        var cycle = CycleAtPhase(RainHazardPhase.WaterAccumulation);
+        Assert.False(trip.Step(1, cycle, new Vector3(0.5f, 1.0f, 0.5f), in Settings));
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+    }
+
+    [Fact]
     public void DenTrip_Step_DoesNotAllocate()
     {
         var trip = new CavernDenTrip(new Vector3(0.5f, 1.0f, 0.5f), new Vector3(30.5f, 1.0f, 0.5f));
