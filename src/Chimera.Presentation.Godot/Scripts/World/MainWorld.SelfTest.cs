@@ -298,16 +298,19 @@ public partial class MainWorld
             int ruins = _historicalRuins?.Count ?? 0;
             int span = _chronicleGenerator.SpanYears;
             if (ruins == 0) return (false, $"chronicle {span} years, no ruin in the registry");
-            // The ruin nearest the Hero: its chunks are loaded, so its plan voxels must be in the voxel world.
+            // The nearest ruin whose first plan voxel is in a loaded chunk: its plan voxels must be in the voxel world.
             Vector3 hero = _cameraController.HeroPosition;
-            int best = 0;
+            int best = -1;
             float bestDist = float.MaxValue;
             for (int i = 0; i < ruins; i++)
             {
                 var r = _historicalRuins![i];
+                var v0 = r.Voxels[0];
+                if (!_voxelWorld.TryGetChunk(VoxelWorld.WorldToChunk(v0.X, v0.Y, v0.Z, out _, out _, out _), out _)) continue;
                 float d = new Vector2((r.MinX + r.MaxX) / 2 - hero.X, (r.MinZ + r.MaxZ) / 2 - hero.Z).Length();
                 if (d < bestDist) { bestDist = d; best = i; }
             }
+            if (best < 0) return (false, $"chronicle {span} years, {ruins} ruins, but no ruin has its first plan voxel in a loaded chunk");
             var plan = _historicalRuins![best];
             var first = plan.Voxels[0];
             bool firstPresent = _voxelWorld.GetVoxel(first.X, first.Y, first.Z).Material == first.Material;
@@ -315,7 +318,7 @@ public partial class MainWorld
             bool chunkLoaded = _voxelWorld.TryGetChunk(VoxelWorld.WorldToChunk(first.X, first.Y, first.Z, out _, out _, out _), out _);
             return (span == ChronicleHistorySettings.Default.SpanYears && firstPresent,
                 $"chronicle {span} years (settings {ChronicleHistorySettings.Default.SpanYears}), {ruins} ruins in the registry (start-up log prints the same field), " +
-                $"nearest ruin {best} at {bestDist:F0} m: first plan voxel ({first.X}, {first.Y}, {first.Z}) {first.Material} present {firstPresent} (chunk loaded {chunkLoaded}), {voxels} of {plan.Voxels.Length} plan voxels in the world");
+                $"nearest ruin with a loaded chunk: {best} at {bestDist:F0} m: first plan voxel ({first.X}, {first.Y}, {first.Z}) {first.Material} present {firstPresent} (chunk loaded {chunkLoaded}), {voxels} of {plan.Voxels.Length} plan voxels in the world");
         });
 
         RunGuarded(_elfRenderCount > 0 ? "elves_in_grove" : "elves_settlement_planned", () =>
