@@ -120,6 +120,9 @@ public sealed class PawnJobDriver3D
     private int _replansInOnePlace;
     private const int MaxReplansInOnePlace = 8; // capacity: retries in one place before the job ends (no endless requests)
 
+    private const float MealFoodValue = 0.85f; // food saturation of one meal (the value of the SeekFood job)
+    private bool _eatsFromStockpile; // the current SeekFood job eats a Plump Helmet unit from the stockpile
+
     // Need and stroll jobs (not orders): no new path request of the same job before this tick (rest or back-off).
     private ulong _jobRequestPauseUntilTick;
     private PawnJobKind _pausedJob = PawnJobKind.Idle;
@@ -682,6 +685,15 @@ public sealed class PawnJobDriver3D
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
         ActiveJobAccumulatedDamage = 0.0f;
+
+        // A hungry pawn eats a harvested Plump Helmet from the colony stockpile when there is one; else the meal
+        // at the given goal (the dining table) as before.
+        _eatsFromStockpile = job == PawnJobKind.SeekFood && Stockpile != null &&
+                             Stockpile.GetUnits(MaterialId.FloraPlumpHelmet) > 0 && volume is VoxelWorld;
+        if (_eatsFromStockpile)
+        {
+            CurrentGoalPosition = ResolveStockpileStandPosition((VoxelWorld)volume, Stockpile!.Position);
+        }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
         _replansInOnePlace = 0;
@@ -1204,8 +1216,11 @@ public sealed class PawnJobDriver3D
         switch (CurrentJob)
         {
             case PawnJobKind.SeekFood:
-                // Consume meal and complete job
-                needTracker.IngestFood(0.85f);
+                // Consume meal and complete job. From the stockpile: one harvested Plump Helmet (the same meal value).
+                if (!_eatsFromStockpile || Stockpile!.Withdraw(MaterialId.FloraPlumpHelmet, 1) == 1)
+                {
+                    needTracker.IngestFood(MealFoodValue);
+                }
                 CurrentJob = PawnJobKind.Idle;
                 IsInteractingAtGoal = false;
                 break;
