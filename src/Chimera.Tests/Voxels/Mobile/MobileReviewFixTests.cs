@@ -116,7 +116,7 @@ public class MobileReviewFixTests
         public Voxel GetVoxel(int x, int y, int z)
         {
             if (y < 0) return Rock;
-            if (x == 0 && y == 37 && z == 2) return Rock;
+            if (x == 0 && y == 36 && z == 2) return Rock;
             return y < 40 ? Water : Voxel.Air;
         }
     }
@@ -186,5 +186,35 @@ public class MobileRiderJumpTests
         Vector3 local = p.WorldToLocal(body.Position);
         Assert.True(MathF.Abs(local.X - 8.5f) < 0.05f, $"landed at local x {local.X}, jumped from 8.5");
         Assert.True(body.IsGrounded);
+    }
+}
+
+public class MobileHullContactTests
+{
+    private sealed class OneBlock : IVoxelVolume
+    {
+        private readonly int _x, _y, _z;
+        public OneBlock(int x, int y, int z) { _x = x; _y = y; _z = z; }
+        public Voxel GetVoxel(int x, int y, int z) => x == _x && y == _y && z == _z ? Voxel.CreateSolid(MaterialId.RockGranite) : Voxel.Air;
+    }
+
+    [Fact]
+    public void ContactPoints_AreOnRealHullFaces_NotOnEmptyGridCells()
+    {
+        // A 6 x 6 x 6 grid with only a floor at y = 0: the head room above the floor is empty.
+        var p = new MobileVoxelPlatform(6, 6, 6, MobilePlatformSettings.Default);
+        p.Fill(0, 0, 0, 5, 0, 5, Voxel.CreateArchitectural(MaterialId.WoodOak));
+
+        // A rock in the head room does not touch the hull.
+        Assert.False(MobilePlatformDynamics.HullOverlapsWorld(p, new OneBlock(3, 4, 3), Vector3.Zero, Quaternion.Identity));
+        // A 1 m rock at any cell of the floor touches the hull (no gaps between points).
+        for (int x = 0; x < 6; x++)
+            for (int z = 0; z < 6; z++)
+                Assert.True(MobilePlatformDynamics.HullOverlapsWorld(p, new OneBlock(x, 0, z), Vector3.Zero, Quaternion.Identity), $"rock at ({x}, 0, {z}) not detected");
+        // A rock on the deck top face (from above) touches it too, and an edit rebuilds the points.
+        int before = p.ContactPointCount;
+        p.SetVoxel(2, 1, 2, Voxel.CreateArchitectural(MaterialId.WoodOak));
+        Assert.NotEqual(before, p.ContactPointCount);
+        Assert.True(MobilePlatformDynamics.HullOverlapsWorld(p, new OneBlock(2, 1, 2), Vector3.Zero, Quaternion.Identity));
     }
 }

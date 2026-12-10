@@ -334,7 +334,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.MobilePlatformGravity, SliderCategory.Material, "MobilePlatformGravity", "m/s2", 9.81f, 40.0f, 9.81f));
         Register(new SliderDefinition(SliderId.MobileHullWaterDrag, SliderCategory.Material, "MobileHullWaterDrag", "1/s", 0.1f, 8.0f, 1.2f));
         Register(new SliderDefinition(SliderId.MobileBuoyancySampleCount, SliderCategory.Material, "MobileBuoyancySampleCount", "points", 16.0f, 32.0f, 16.0f));
-        Register(new SliderDefinition(SliderId.MobileHullContactSpacing, SliderCategory.Material, "MobileHullContactSpacing", "m", 0.5f, 4.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.MobileHullContactSpacing, SliderCategory.Material, "MobileHullContactSpacing", "m", 0.25f, 1.0f, 1.0f));
         Register(new SliderDefinition(SliderId.CrabLegCount, SliderCategory.Biology, "CrabLegCount", "legs", 4.0f, 12.0f, 8.0f));
         Register(new SliderDefinition(SliderId.CrabLegLengthRatio, SliderCategory.Biology, "CrabLegLengthRatio", "leg length / deck width", 0.3f, 1.5f, 0.6f));
         Register(new SliderDefinition(SliderId.CrabStrideRatio, SliderCategory.Biology, "CrabStrideRatio", "stride / leg length", 0.2f, 1.2f, 0.7f));
