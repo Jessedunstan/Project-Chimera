@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Voxels;
@@ -50,7 +51,7 @@ public static class VoxelShelterBuilder
     /// - Wooden beam roof slab (Oak)
     /// - 3x3x3 hollow interior offering rain and hazard shelter
     /// </summary>
-    public static void ConstructShelter(VoxelWorld world, int originX, int originY, int originZ)
+    public static ShelterDoorReport ConstructShelter(VoxelWorld world, int originX, int originY, int originZ)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -264,6 +265,12 @@ public static class VoxelShelterBuilder
 
         // 14. Physical Overshot Timber Waterwheel & Transverse Workshop Axle Line (Scenario 39, Law IV, VIII & IX)
         ConstructOvershotWaterwheelAndAxleLine(world, waterworks.WaterwheelX, originY, waterworks.WaterwheelZ);
+
+        // 15. Walkable approaches outside the two south doorways. shelterY is the surface height of one column, so a slope
+        // that rises to the south buries the doors: dig a stair cut up the slope (removed terrain, like the interior volume).
+        DoorApproach main = DigDoorApproach(world, originX + 2, originY, originZ + ShelterLength - 1, waterworks);
+        DoorApproach brewery = DigDoorApproach(world, originX - 2, originY, originZ + ShelterLength - 1, waterworks);
+        return new ShelterDoorReport(main, brewery);
     }
 
     /// <summary>
@@ -338,6 +345,89 @@ public static class VoxelShelterBuilder
     }
 
     /// <summary>The half size of each waterworks structure along Z (rows from its centre row to its edge row).</summary>
+    /// <summary>The longest stair cut outside a doorway, in cells (a bound on the dig, like a buffer capacity).</summary>
+    public const int DoorApproachMaxCells = 12;
+
+    /// <summary>The result of one doorway approach: open or not, why not, and the cells that the dig cleared.</summary>
+    public readonly record struct DoorApproach(bool Open, string Reason, IReadOnlyList<(int X, int Y, int Z)> DugCells, (int X, int Y, int Z) OutsideFoot);
+
+    /// <summary>The two south doorways of the shelter: the main room and the brewery wing.</summary>
+    public readonly record struct ShelterDoorReport(DoorApproach Main, DoorApproach Brewery);
+
+    /// <summary>
+    /// Digs a walkable approach outside a south doorway, outward (+Z) from the door cell (doorX, floorY, doorZ).
+    /// Each tread is a solid floor cell with 2 free cells above it; where the ground is higher, the cut rises one step per
+    /// cell (and clears the third cell above the tread before it, the head room of the step up). It stops at the first
+    /// cell with free walking space (a water surface counts: the path swims), or returns Open = false (and digs nothing) when the cut would reach water, a cell next
+    /// to water, a built voxel, a waterworks or farm footprint, or more than <see cref="DoorApproachMaxCells"/> cells.
+    /// </summary>
+    public static DoorApproach DigDoorApproach(VoxelWorld world, int doorX, int floorY, int doorZ, ShelterWaterworksLayout waterworks)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var cells = new List<(int X, int Y, int Z)>();
+        int tread = floorY;
+        for (int k = 1; k <= DoorApproachMaxCells; k++)
+        {
+            int z = doorZ + k;
+            // The doorway has a wall above its head room, so the first cell outside stays level with the floor.
+            if (k > 1 && world.GetVoxel(doorX, tread + 1, z).IsSolid && !IsPlannedAir(cells, doorX, tread + 1, z))
+            {
+                cells.Add((doorX, tread + 3, z - 1)); // head room of the step up
+                tread++;
+            }
+            if (world.GetVoxel(doorX, tread, z).IsFluid || world.GetVoxel(doorX, tread + 1, z).IsFluid)
+            {
+                return Closed($"water at the doorstep ({doorX}, {tread}, {z}): the cut does not go into water");
+            }
+            if (!world.GetVoxel(doorX, tread, z).IsSolid)
+            {
+                // Lower ground: one cell down is a step both ways; a walker cannot step back up a deeper drop.
+                if (world.GetVoxel(doorX, tread - 1, z).IsSolid) return Finish(world, cells, waterworks, (doorX, tread - 1, z), "lower ground: one step down");
+                return Closed($"a drop of more than 1 cell at ({doorX}, {z}): a walker cannot step back up");
+            }
+            bool free = !world.GetVoxel(doorX, tread + 1, z).IsSolid && !world.GetVoxel(doorX, tread + 2, z).IsSolid;
+            if (free)
+            {
+                return Finish(world, cells, waterworks, (doorX, tread, z), "open walking space");
+            }
+            cells.Add((doorX, tread + 1, z));
+            cells.Add((doorX, tread + 2, z));
+        }
+        return new DoorApproach(false, $"the cut would be longer than {DoorApproachMaxCells} cells", Array.Empty<(int, int, int)>(), default);
+    }
+
+    private static bool IsPlannedAir(List<(int X, int Y, int Z)> cells, int x, int y, int z) => cells.Contains((x, y, z));
+
+    private static DoorApproach Finish(VoxelWorld world, List<(int X, int Y, int Z)> cells, ShelterWaterworksLayout w, (int X, int Y, int Z) foot, string reason)
+    {
+        var dig = new List<(int X, int Y, int Z)>();
+        foreach (var c in cells)
+        {
+            Voxel v = world.GetVoxel(c.X, c.Y, c.Z);
+            if (v.IsFluid) return Closed($"water at ({c.X}, {c.Y}, {c.Z})");
+            if (!v.IsSolid) continue;
+            if (v.IsArchitectural) return Closed($"a built voxel at ({c.X}, {c.Y}, {c.Z})");
+            if (InWaterworks(w, c.X, c.Z)) return Closed($"the waterworks or farm footprint at ({c.X}, {c.Z})");
+            if (NextToWater(world, c.X, c.Y, c.Z)) return Closed($"water next to ({c.X}, {c.Y}, {c.Z})");
+            dig.Add(c);
+        }
+        foreach (var c in dig) world.SetVoxel(c.X, c.Y, c.Z, Voxel.Air);
+        return new DoorApproach(true, reason, dig, foot);
+    }
+
+    private static DoorApproach Closed(string reason) => new(false, reason, Array.Empty<(int, int, int)>(), default);
+
+    private static bool NextToWater(VoxelWorld world, int x, int y, int z) =>
+        world.GetVoxel(x + 1, y, z).IsFluid || world.GetVoxel(x - 1, y, z).IsFluid || world.GetVoxel(x, y + 1, z).IsFluid ||
+        world.GetVoxel(x, y - 1, z).IsFluid || world.GetVoxel(x, y, z + 1).IsFluid || world.GetVoxel(x, y, z - 1).IsFluid;
+
+    /// <summary>True inside the column footprint of the sluice gate, the dam, the farm or the waterwheel.</summary>
+    public static bool InWaterworks(ShelterWaterworksLayout w, int x, int z) =>
+        (x >= w.SluiceGateX - 2 && x <= w.SluiceGateX + 2 && z >= w.SluiceGateZ - 3 && z <= w.SluiceGateZ + 3) ||
+        (x >= w.DamX && x <= w.DamX + 4 && z >= w.DamZ - 2 && z <= w.DamZ + 2) ||
+        (x >= w.FarmX - 3 && x <= w.FarmX + 1 && z >= w.FarmZ - 2 && z <= w.FarmZ + 2) ||
+        (x >= w.WaterwheelX - 2 && x <= w.WaterwheelX + 2 && z >= w.WaterwheelZ - 6 && z <= w.WaterwheelZ + 2);
+
     public const int SluiceGateHalfDepth = 1; // sump trench and siphon hood: centre row +/- 1
     public const int DamHalfDepth = 1;        // abutment piers: centre row +/- 1
 
