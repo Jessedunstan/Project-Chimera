@@ -242,6 +242,6 @@ public partial class MainWorld
         GiantCrabPose p = _crabLatestPose;
         int planted = 0;
         for (int i = 0; i < p.LegCount; i++) if (p.IsPlanted(i)) planted++;
-        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached} | mass {p.MassKg:F0} kg | Hero on deck: {_heroOnCrabDeck}";
+        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroOnCrabDeck}";
     }
 }

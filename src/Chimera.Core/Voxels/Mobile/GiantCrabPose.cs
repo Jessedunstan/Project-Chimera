@@ -36,6 +36,9 @@ public struct GiantCrabPose
     public float Need;
     public bool IsResting;
     public bool Arrived;
+    public bool Blocked;
+    public CrabBlockReason BlockReason;
+    public int WaypointsSkipped;
     public int CurrentWaypoint;
     public int WaypointsReached;
 
@@ -64,6 +67,9 @@ public struct GiantCrabPose
             Need = nomad.Need,
             IsResting = nomad.IsResting,
             Arrived = crab.Arrived,
+            Blocked = crab.Blocked,
+            BlockReason = crab.LastBlockReason,
+            WaypointsSkipped = nomad.WaypointsSkipped,
             CurrentWaypoint = nomad.CurrentWaypoint,
             WaypointsReached = nomad.WaypointsReached,
         };

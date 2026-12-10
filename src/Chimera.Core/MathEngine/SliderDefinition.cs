@@ -341,7 +341,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CrabFroudeNumber, SliderCategory.Biology, "CrabFroudeNumber", "v^2 / (g L)", 0.02f, 0.5f, 0.2f));
         Register(new SliderDefinition(SliderId.CrabDutyFactor, SliderCategory.Biology, "CrabDutyFactor", "stance / cycle", 0.5f, 0.9f, 0.6f));
         Register(new SliderDefinition(SliderId.CrabBodyClearanceRatio, SliderCategory.Biology, "CrabBodyClearanceRatio", "body height / leg length", 0.2f, 0.9f, 0.6f));
-        Register(new SliderDefinition(SliderId.CrabMaxDeckTilt, SliderCategory.Biology, "CrabMaxDeckTilt", "deg", 2.0f, 35.0f, 15.0f));
+        Register(new SliderDefinition(SliderId.CrabMaxDeckTilt, SliderCategory.Biology, "CrabMaxDeckTilt", "deg", 2.0f, 35.0f, 30.0f));
         Register(new SliderDefinition(SliderId.NomadWaypointCount, SliderCategory.Ecology, "NomadWaypointCount", "waypoints", 2.0f, 16.0f, 6.0f));
         Register(new SliderDefinition(SliderId.NomadLegDistanceStrides, SliderCategory.Ecology, "NomadLegDistanceStrides", "strides", 2.0f, 40.0f, 8.0f));
         Register(new SliderDefinition(SliderId.NomadFatiguePerSecond, SliderCategory.Ecology, "NomadFatiguePerSecond", "need/s", 0.001f, 0.5f, 0.01f));
