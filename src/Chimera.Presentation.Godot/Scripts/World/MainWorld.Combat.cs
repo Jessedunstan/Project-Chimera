@@ -279,6 +279,27 @@ public partial class MainWorld
         if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = _heroHealth.IsDead;
     }
 
+    /// <summary>
+    /// Simulation worker: a strike of a necromantic thrall on the Hero. It is a physical strike on one body part,
+    /// as a beast strike. A thrall is small, so a strike that severs a body part of the Hero is rare.
+    /// </summary>
+    private void ResolveThrallStrikeOnHero(in Chimera.Core.Macro.History.DfReanimatedThrall thrall, ulong strikeSeed)
+    {
+        if (!thrall.IsActive || thrall.IsDestroyed) return;
+        var striker = AnatomicalCombatResolver.CreateThrallStriker(in thrall, in _combatSettings);
+        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
+        string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
+        string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
+        _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+
+        byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
+        if (rigLimb != 0) _pendingHeroLimbLoss.Enqueue((rigLimb, Vector3.Zero, Vector3.Zero));
+        if (report.Severed || report.PartDestroyed)
+        {
+            TriggerAlertBanner($"☠ {report.Part} {(report.Severed ? "SEVERED" : "DESTROYED")} by Thrall #{thrall.ThrallId}!", WoundBannerSeconds, new Color(0.95f, 0.25f, 0.2f));
+        }
+    }
+
     /// <summary>Returns true when the attack was a physical strike and this method applied it.</summary>
     private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed)
     {

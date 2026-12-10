@@ -274,6 +274,18 @@ public static class AnatomicalCombatResolver
             strikerMaterial: MaterialId.Bone);
 
     /// <summary>
+    /// A necromantic thrall (a reanimated limb or body part) as a striker: the full mass of the thrall moves at the
+    /// natural strike speed, with its own contact area and sharpness.
+    /// </summary>
+    public static StrikerGeometry CreateThrallStriker(in Chimera.Core.Macro.History.DfReanimatedThrall thrall, in AnatomicalCombatSettings settings) =>
+        new(
+            massKg: thrall.MassKg,
+            velocityMs: settings.NaturalStrikeSpeedMs,
+            contactAreaMm2: thrall.NaturalContactAreaMm2,
+            sharpnessRatio: thrall.StrikeSharpnessRatio,
+            strikerMaterial: MaterialId.Bone);
+
+    /// <summary>
     /// Resolves one strike: selects the body part, runs the tissue layer physics, and applies the wound to the
     /// health set (part damage, amputation). The wound adds its bleed rate to the open wounds of the victim.
     /// </summary>

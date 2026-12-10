@@ -183,8 +183,7 @@ public partial class MainWorld
             DfNecromancyCoreEngine.StepThrallMicroTick(ref thrall, _voxelWorld, in heroPos, microTick, out bool strike);
             if (strike)
             {
-                DfNecromancyCoreEngine.ExecuteThrallStrikeOnHealth(in thrall, ref _heroHealth);
-                _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) struck Hero! Health: {_heroHealth.GetOverallHealthFraction():P0}";
+                ResolveThrallStrikeOnHero(in thrall, ((ulong)thrall.ThrallId << 32) ^ microTick);
             }
         }
     }

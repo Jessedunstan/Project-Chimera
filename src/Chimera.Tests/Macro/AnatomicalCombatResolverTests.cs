@@ -242,6 +242,35 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void ThrallStrike_IsAnAnatomicalStrike_WeakerThanABeast()
+    {
+        var limb = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 1, parentPartId: 0);
+        var thrall = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ReanimateLimb(800u, 666u, in limb, System.Numerics.Vector3.Zero);
+        StrikerGeometry striker = AnatomicalCombatResolver.CreateThrallStriker(in thrall, in Settings);
+        Assert.Equal(thrall.MassKg, striker.MassKg, 3);
+        Assert.Equal(thrall.NaturalContactAreaMm2, striker.ContactAreaMm2, 3);
+
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry beastStriker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        float thrallDamage = 0f;
+        int thrallSevered = 0, beastSevered = 0;
+        for (ulong seed = 0; seed < 300; seed++)
+        {
+            var a = PawnHealthSet.CreateFresh();
+            var thrallReport = AnatomicalCombatResolver.ResolveStrike(in striker, seed, in Settings, new HumanoidCombatAnatomy(), ref a);
+            thrallDamage += thrallReport.DamageApplied;
+            if (thrallReport.Severed) thrallSevered++;
+            var b = PawnHealthSet.CreateFresh();
+            if (AnatomicalCombatResolver.ResolveStrike(in beastStriker, seed, in Settings, new HumanoidCombatAnatomy(), ref b).Severed) beastSevered++;
+        }
+        _output.WriteLine($"thrall {thrall.Kind} {thrall.MassKg:F1} kg ({0.5f * striker.MassKg * striker.VelocityMs * striker.VelocityMs:F0} J): damage {thrallDamage:F0}, severed {thrallSevered} | beast: severed {beastSevered} (300 strikes)");
+        Assert.True(thrallDamage > 0.0f, "A thrall strike must wound.");
+        // A thrall of 2.5 kg has about 100 J: it cuts the tissue wall, but it cannot cut through a bone (about 1.4 kJ).
+        Assert.Equal(0, thrallSevered);
+        Assert.True(beastSevered > 0, "A Forgotten Beast severs limbs.");
+    }
+
+    [Fact]
     public void OnlyAppendagesCanBeSevered_TheTrunkAndTheOrgansStayOnTheBody()
     {
         foreach (var part in new[] { PawnBodyPartIndex.LeftArm, PawnBodyPartIndex.RightArm, PawnBodyPartIndex.LeftHand, PawnBodyPartIndex.LeftLeg,
