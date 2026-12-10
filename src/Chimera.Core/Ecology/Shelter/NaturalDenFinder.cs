@@ -220,18 +220,24 @@ public sealed class NaturalDenFinder
         {
             var roof = volume.GetVoxel(x, y + k, z);
             if (!roof.IsSolid) continue;
-            roofed = !roof.IsArchitectural; // a den is in rock, not under a built roof
+            roofed = IsNaturalSolid(roof); // a den is in rock, not under a built roof
             break;
         }
         if (!roofed) return false;
 
         int body = y + 1;
-        int sides = (volume.GetVoxel(x + 1, body, z).IsSolid ? 1 : 0)
-                  + (volume.GetVoxel(x - 1, body, z).IsSolid ? 1 : 0)
-                  + (volume.GetVoxel(x, body, z + 1).IsSolid ? 1 : 0)
-                  + (volume.GetVoxel(x, body, z - 1).IsSolid ? 1 : 0);
+        int sides = (IsNaturalSolid(volume.GetVoxel(x + 1, body, z)) ? 1 : 0)
+                  + (IsNaturalSolid(volume.GetVoxel(x - 1, body, z)) ? 1 : 0)
+                  + (IsNaturalSolid(volume.GetVoxel(x, body, z + 1)) ? 1 : 0)
+                  + (IsNaturalSolid(volume.GetVoxel(x, body, z - 1)) ? 1 : 0);
         return sides >= settings.MinEnclosedSides;
     }
+
+    /// <summary>
+    /// A solid that nature made: not architectural (the shelter, blueprints, blocks that the Hero places) and not
+    /// player-built (quench results). A built shelter is the shelter den fallback, not a natural den.
+    /// </summary>
+    private static bool IsNaturalSolid(Voxel voxel) => voxel.IsSolid && !voxel.IsArchitectural && !voxel.IsPlayerBuilt;
 
 }
 
