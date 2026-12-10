@@ -22,6 +22,7 @@ public partial class MainWorld
 {
     public override void _PhysicsProcess(double delta)
     {
+        long t = BeginPhysicsSections();
         // 60 Hz Synchronous Hero Kinematics stepped on Presentation Thread (zero input latency)
         if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
         {
@@ -92,6 +93,7 @@ public partial class MainWorld
                 }
             }
         }
+        t = MarkFrameSection(FrameSection.PhysicsHero, t);
 
         if (!_isPaused)
         {
@@ -158,11 +160,17 @@ public partial class MainWorld
                 _volumetricAcoustics.SampleListener(hgx, hgy, hgz, _lastSoundSourceGridX, _lastSoundSourceGridY, _lastSoundSourceGridZ, out _heroAcousticSample);
             }
 
+            t = MarkFrameSection(FrameSection.PhysicsStations, t);
             CavernReverbImpulseEngine.ComputeReverb(in _shelterReverbSample, out _shelterReverbParams);
+            t = MarkFrameSection(FrameSection.PhysicsReverb, t);
             _geothermalGeyserEngine.StepSimulationTick(_currentSimMicroTick);
+            t = MarkFrameSection(FrameSection.PhysicsGeyser, t);
             _thermalThermodynamicsEngine.StepSimulationTick(_currentSimMicroTick);
+            t = MarkFrameSection(FrameSection.PhysicsThermal, t);
             _universalPhysicsEngine.StepTick((float)delta);
+            t = MarkFrameSection(FrameSection.PhysicsUniversal, t);
             _microSeismicEngine.StepSimulationTick(_currentSimMicroTick);
+            t = MarkFrameSection(FrameSection.PhysicsSeismic, t);
 
             // ProceduralKinematics: Spine balance & Leg IK evaluation (0-byte GC alloc)
             Span<KinematicVertebra> heroSpine = stackalloc KinematicVertebra[3];
@@ -191,6 +199,7 @@ public partial class MainWorld
                 rayCount: 32,
                 out _shelterBinauralAcoustics);
 
+            t = MarkFrameSection(FrameSection.PhysicsSpineAndAcoustics, t);
             if (_fluvialDrainageGraph != null)
             {
                 FluidSlurryErosionEngine.StepCellErosionDeposition(
@@ -236,6 +245,7 @@ public partial class MainWorld
                 _orographicWeatherEngine.StepSimulation();
             }
 
+            t = MarkFrameSection(FrameSection.PhysicsDrainageAndBiology, t);
             if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
             {
                 var mv = _cameraController?.GetHeroInputIntent().MoveDirection ?? System.Numerics.Vector2.Zero;
@@ -281,6 +291,7 @@ public partial class MainWorld
             {
                 _microBrickPool.StepFluidMicroSeepage(_voxelWorld, _currentSimMicroTick);
             }
+            MarkFrameSection(FrameSection.PhysicsCreaturesAndBots, t);
         }
     }
 
