@@ -47,6 +47,21 @@ public sealed class FeatureGapHonestAuditTests
     }
 
     [Fact]
+    public void Manifest_NamesEveryStagingModuleFolder_AndNoOther()
+    {
+        // Without this, a module deleted from the manifest and the status file together would leave the audit silently.
+        string root = FeatureGapHonestAudit.FindRepoRoot();
+        var manifest = FeatureGapHonestAudit.ReadManifestModuleNames(root);
+        var folders = Directory.GetDirectories(Path.Combine(root, "src", "Staging"))
+            .Select(Path.GetFileName).Select(n => n!).OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        Assert.True(folders.Except(manifest).ToList() is { Count: 0 },
+            $"src/Staging/ folders that docs/FEATURE_GAP_MANIFEST.json does not name: {string.Join(", ", folders.Except(manifest))}");
+        Assert.True(manifest.Except(folders).ToList() is { Count: 0 },
+            $"docs/FEATURE_GAP_MANIFEST.json names modules with no src/Staging/ folder: {string.Join(", ", manifest.Except(folders))}");
+    }
+
+    [Fact]
     public void HonestFeatureStatusFile_NeverClaimsMoreThanTheSourceTreeProves()
     {
         string root = FeatureGapHonestAudit.FindRepoRoot();
