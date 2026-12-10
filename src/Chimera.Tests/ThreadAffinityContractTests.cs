@@ -10,14 +10,19 @@ namespace Chimera.Tests;
 /// </summary>
 public class ThreadAffinityContractTests
 {
-    private static string ReadGodotScript(params string[] relative)
+    private static string GodotScriptPath(params string[] relative)
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;
         while (dir != null && !File.Exists(Path.Combine(dir, "Chimera.sln")))
             dir = Directory.GetParent(dir)?.FullName;
         Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", Path.Combine(relative)));
+        return Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", Path.Combine(relative));
     }
+
+    private static string ReadGodotScript(params string[] relative) => File.ReadAllText(GodotScriptPath(relative));
+
+    /// <summary>MainWorld is a partial class in many files: reads all of them.</summary>
+    private static string ReadMainWorld() => MainWorldSource.ReadAll(GodotScriptPath("World", "MainWorld.cs"));
 
     /// <summary>The text of one method: from its signature to its closing brace (4-space indent).</summary>
     private static string MethodBody(string text, string signature)
@@ -42,7 +47,7 @@ public class ThreadAffinityContractTests
     [Fact]
     public void AlertBanner_GoesToTheMainThread_AndTheStorytellerUsesIt()
     {
-        string world = ReadGodotScript("World", "MainWorld.cs");
+        string world = ReadMainWorld();
         string banner = MethodBody(world, "void TriggerAlertBanner(");
         Assert.Contains("CurrentManagedThreadId != _mainThreadId", banner);
         Assert.Contains("CallDeferred()", banner);
@@ -56,7 +61,7 @@ public class ThreadAffinityContractTests
     [Fact]
     public void SimulationWorker_DoesNotRedrawTheDesignationOverlay()
     {
-        string world = ReadGodotScript("World", "MainWorld.cs");
+        string world = ReadMainWorld();
         string colonistStep = MethodBody(world, "void StepColonistMicroTick(");
         Assert.DoesNotContain("_designationOverlay?.Redraw()", colonistStep);
         Assert.Contains("_designationOverlayDirty = true;", colonistStep);

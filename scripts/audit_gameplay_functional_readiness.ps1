@@ -82,7 +82,8 @@ Write-Host "`n[3/4] Auditing NPC Autonomous Job Driver & Implied Tasks..." -Fore
 $pawnJobDriver = Test-Path "src/Chimera.Core/Micro/AI/PawnJobDriver3D.cs"
 Assert-Check "NPC" "3D Autonomous Pawn Job Driver exists for NPCs" $pawnJobDriver "PawnJobDriver3D.cs handles designations"
 
-$mainWorldPresenter = (Get-Content "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs" -Raw).Contains("PawnJobDriver3D")
+# MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
+$mainWorldPresenter = ((Get-ChildItem -Path "src/Chimera.Presentation.Godot/Scripts/World" -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n").Contains("PawnJobDriver3D")
 Assert-Check "NPC" "MainWorld dispatches designations into PawnJobDriver3D" $mainWorldPresenter "Architect designations drained at 60Hz"
 
 # 4. Tactical Melee Combat & Armor Deflection Audit

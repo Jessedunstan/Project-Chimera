@@ -93,7 +93,8 @@ if (Test-Path $shaderPath) {
 }
 
 if (Test-Path $mainWorldPath) {
-    $mwTxt = Get-Content $mainWorldPath -Raw -Encoding UTF8
+    # MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
+    $mwTxt = ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
     foreach ($token in @("_placementPreviewBox", "SpawnPointResolver", "VoxelShelterBuilder", "CreativeInventoryMenu", "HeroInventoryMenu", "ArchitectMenu")) {
         if ($mwTxt -match [regex]::Escape($token)) {
             Write-Host "  [OK] MainWorld.cs integrates tactile component: $token" -ForegroundColor Green
