@@ -587,9 +587,21 @@ public sealed class ElvenSettlementEngine
             case ElvenActivity.Forage:
                 // The canopy near the elf, or the forest floor down the stair: the elf goes where it is fed soonest.
                 targetNode = PickForageNode(pick, in elf);
-                if (IsForestFloorFaster(in elf, targetNode, out _))
+                if (IsForestFloorFaster(in elf, targetNode, out float floorTripTicks))
                 {
                     targetNode = _settlement.StairGroundNode;
+
+                    // Trip guard: a floor trip is long. When rest or song is lower than food and would fall below the
+                    // urgency floor before the elf is back, the elf serves that need first (song only in light).
+                    float tripDrain = floorTripTicks * _needDecayPerTick;
+                    bool songFirst = !child && (day + twilight) > 0.0f && elf.Communion01 < elf.Rest01;
+                    float other = songFirst ? elf.Communion01 : elf.Rest01;
+                    if (other < elf.Satiety01 && other - tripDrain < _needUrgencyFloor01)
+                    {
+                        choice = songFirst ? ElvenActivity.SongShape : ElvenActivity.Rest;
+                        targetJob = songFirst ? FindNearestAvailableJob(elf.Position) : -1;
+                        targetNode = songFirst ? (targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : GatherNode(index)) : elf.HomeNode;
+                    }
                 }
                 break;
 

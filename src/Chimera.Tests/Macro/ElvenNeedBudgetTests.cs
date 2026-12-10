@@ -190,6 +190,37 @@ public sealed class ElvenNeedBudgetTests
     }
 
     /// <summary>
+    /// Trip guard: an elf does not start the long floor trip when its rest or song is lower than its food and would
+    /// fall below the urgency floor before it is back; it serves that need first. Sixty minutes with nights
+    /// (a 20-minute day): rest and song are at the floor for less than 1.5% of the elves' time.
+    /// </summary>
+    [Fact]
+    public void FloorTrip_WaitsUntilRestAndSongCanLastIt()
+    {
+        (VoxelWorld world, ElvenSettlementEngine engine) = CreateGrownSim();
+        const int dayMinutes = 20;
+        const float floor = 0.02f;
+        long elfTicks = 0;
+        long atFloor = 0;
+        ulong total = (ulong)(60 * TicksPerMinute);
+        for (ulong tick = 0; tick < total; tick++)
+        {
+            engine.Daylight01 = Math.Clamp(0.5f + (0.5f * MathF.Sin(2.0f * MathF.PI * tick / (dayMinutes * TicksPerMinute))), 0.0f, 1.0f);
+            engine.StepMicroTick(tick, world);
+            for (int e = 0; e < engine.Population; e++)
+            {
+                Vector3 needs = engine.GetElfNeeds(e);
+                elfTicks++;
+                atFloor += needs.X <= floor || needs.Z <= floor ? 1 : 0;
+            }
+        }
+
+        double share = (double)atFloor / elfTicks;
+        _output.WriteLine($"Rest or song at the floor for {100.0 * share:F2}% of elf-time; ground trips {engine.GroundTrips}.");
+        Assert.True(share < 0.015, $"Rest and song at the floor for less than 1.5% of the time: {100.0 * share:F2}%.");
+    }
+
+    /// <summary>
     /// Review B1: a hungry elf goes to a tree that has food, not to the nearest tree when that one is empty. No food
     /// regrows and the floor has none, so the trees empty one by one; no elf waits at an empty tree while another has food.
     /// </summary>
@@ -260,6 +291,8 @@ public sealed class ElvenNeedBudgetTests
         Vector3 windowLow = Vector3.One;
         long emptyRest = 0, emptyFood = 0, emptySong = 0, elfTicks = 0;
         var byId = new long[256, 5];
+        var hungryAct = new long[6, 2];
+        var lonelyAct = new long[6, 2];
         ulong total = (ulong)(hours * 60 * TicksPerMinute);
         ulong warmUp = (ulong)(10 * TicksPerMinute);
         for (ulong tick = 0; tick < total; tick++)
@@ -294,6 +327,8 @@ public sealed class ElvenNeedBudgetTests
                         byId[id, 3] += n.Z <= floor ? 1 : 0;
                         byId[id, 4] += engine.GetElfEdge(e) >= 0 ? 1 : 0;
                     }
+                    if (n.Y <= floor) { hungryAct[(int)engine.GetElfActivity(e), engine.GetElfEdge(e) >= 0 ? 0 : 1]++; }
+                    if (n.Z <= floor) { lonelyAct[(int)engine.GetElfActivity(e), engine.GetElfEdge(e) >= 0 ? 0 : 1]++; }
                     emptyRest += n.X <= floor ? 1 : 0;
                     emptyFood += n.Y <= floor ? 1 : 0;
                     emptySong += n.Z <= floor ? 1 : 0;
@@ -320,6 +355,11 @@ public sealed class ElvenNeedBudgetTests
                 string where = index >= 0 ? $"home {engine.GetElfHomeNode(index)} child {engine.IsElfChild(index)} comfort {engine.GetElfComfort01(index):F2} tree {engine.Settlement.Nodes[engine.GetElfHomeNode(index)].Tree}" : "gone";
                 _output.WriteLine($"  elf {id}: below floor rest/food/song {100.0 * byId[id, 1] / byId[id, 0]:F1}/{100.0 * byId[id, 2] / byId[id, 0]:F1}/{100.0 * byId[id, 3] / byId[id, 0]:F1}% walk {100.0 * byId[id, 4] / byId[id, 0]:F0}% {where}");
             }
+        }
+
+        for (int a = 0; a < 6; a++)
+        {
+            _output.WriteLine($"  food-empty while {(ElvenActivity)a}: walk {hungryAct[a, 0]} there {hungryAct[a, 1]}; song-empty: walk {lonelyAct[a, 0]} there {lonelyAct[a, 1]}");
         }
 
         _output.WriteLine($"cycle {needCycleSeconds} s: lowest rest, food, song {low}; mood {moodLow:F2} to {moodHigh:F2}; population now {engine.Population}, most {popMax}; " +
