@@ -49,8 +49,8 @@ vec3 weathered_rock_albedo(vec3 material_srgb, float macro_biome) {
 }
 
 // Aerial perspective toward the horizon sky colour; it grows with distance and is darker at the sea-level horizon.
-vec3 apply_aerial_haze(vec3 col, float cam_dist, float world_y, float sea_level_y) {
+vec3 apply_aerial_haze(vec3 col, float cam_dist, float world_y, float sea_y) {
     float aerial_haze = (1.0 - exp(-max(cam_dist - 96.0, 0.0) * 0.0012)) * 0.30; // 96 m clear radius, 0.30 maximum
-    vec3 haze = u_haze_sky_color.rgb * mix(0.86, 1.0, smoothstep(sea_level_y, sea_level_y + 64.0, world_y));
+    vec3 haze = u_haze_sky_color.rgb * mix(0.86, 1.0, smoothstep(sea_y, sea_y + 64.0, world_y));
     return mix(col, haze, clamp(aerial_haze, 0.0, 0.30));
 }
