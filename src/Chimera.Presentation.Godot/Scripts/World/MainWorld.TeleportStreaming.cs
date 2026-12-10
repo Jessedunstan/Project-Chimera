@@ -51,6 +51,16 @@ public partial class MainWorld
     private double _teleportFrameTeleportMs;
     private double _teleportFrameFirstWindowWorstMs;
 
+    // Frame times in the 10 s after a teleport (streaming load): mean and worst, so the next reader has a number.
+    private const double TeleportFrameStreamingWindowSeconds = 10.0;
+    private bool _teleportFrameStreamingWindowOpen;
+    private double _teleportFrameStreamingSumMs;
+    private int _teleportFrameStreamingCount;
+    private double _teleportFrameStreamingWorstMs;
+    private double _lastMeshHandoffMs;              // main thread: time of the chunk mesh handoff in this frame
+    private double _teleportHandoffStreamingSumMs;
+    private double _teleportHandoffStreamingWorstMs;
+
     private readonly ChunkStreamingSettings _streamingSettings = ChunkStreamingSettings.Default;
 
     private bool _autoCaptureTeleportStreamingProof;
@@ -108,6 +118,12 @@ public partial class MainWorld
             _teleportFrameFirstWindowOpen = true;
             _teleportFrameTeleportMs = frameMs;
             _teleportFrameFirstWindowWorstMs = frameMs;
+            _teleportFrameStreamingWindowOpen = true;
+            _teleportFrameStreamingSumMs = 0.0;
+            _teleportFrameStreamingCount = 0;
+            _teleportFrameStreamingWorstMs = 0.0;
+            _teleportHandoffStreamingSumMs = 0.0;
+            _teleportHandoffStreamingWorstMs = 0.0;
         }
         UpdateTeleportFrameTimes(frameMs);
 
@@ -168,13 +184,29 @@ public partial class MainWorld
     /// <summary>Main thread, each frame: collects the frame times after a teleport and logs them.</summary>
     private void UpdateTeleportFrameTimes(double frameMs)
     {
-        if (!_teleportFrameFirstWindowOpen) return;
         double t = TeleportWatchElapsedSeconds();
-        _teleportFrameFirstWindowWorstMs = Math.Max(_teleportFrameFirstWindowWorstMs, frameMs);
-        if (t >= TeleportFrameFirstWindowSeconds)
+        if (_teleportFrameFirstWindowOpen)
         {
-            _teleportFrameFirstWindowOpen = false;
-            GD.Print($"[MainWorld] Teleport frame times: teleport frame {_teleportFrameTeleportMs:F1} ms, longest frame in the first {TeleportFrameFirstWindowSeconds:F0} s {_teleportFrameFirstWindowWorstMs:F1} ms.");
+            _teleportFrameFirstWindowWorstMs = Math.Max(_teleportFrameFirstWindowWorstMs, frameMs);
+            if (t >= TeleportFrameFirstWindowSeconds)
+            {
+                _teleportFrameFirstWindowOpen = false;
+                GD.Print($"[MainWorld] Teleport frame times: teleport frame {_teleportFrameTeleportMs:F1} ms, longest frame in the first {TeleportFrameFirstWindowSeconds:F0} s {_teleportFrameFirstWindowWorstMs:F1} ms.");
+            }
+        }
+
+        if (!_teleportFrameStreamingWindowOpen) return;
+        _teleportFrameStreamingSumMs += frameMs;
+        _teleportFrameStreamingCount++;
+        _teleportFrameStreamingWorstMs = Math.Max(_teleportFrameStreamingWorstMs, frameMs);
+        _teleportHandoffStreamingSumMs += _lastMeshHandoffMs;
+        _teleportHandoffStreamingWorstMs = Math.Max(_teleportHandoffStreamingWorstMs, _lastMeshHandoffMs);
+        if (t >= TeleportFrameStreamingWindowSeconds)
+        {
+            _teleportFrameStreamingWindowOpen = false;
+            GD.Print($"[MainWorld] Teleport frame times in the first {TeleportFrameStreamingWindowSeconds:F0} s: mean {_teleportFrameStreamingSumMs / _teleportFrameStreamingCount:F1} ms, " +
+                     $"worst {_teleportFrameStreamingWorstMs:F1} ms ({_teleportFrameStreamingCount} frames, budget 16.7 ms); " +
+                     $"chunk mesh handoff mean {_teleportHandoffStreamingSumMs / _teleportFrameStreamingCount:F1} ms, worst {_teleportHandoffStreamingWorstMs:F1} ms.");
         }
     }
 
