@@ -339,11 +339,30 @@ public sealed class PledgedCompanionRoster
 
     /// <summary>
     /// True when the sentence asks the listener to follow or join the Hero ("follow me", "join me").
-    /// With a companion name in the sentence this is the oath question.
+    /// With a companion name in the sentence this is the oath question. A negation ("do not follow me", "don't
+    /// join me", "never follow me") is not.
     /// </summary>
     public static bool AsksToFollow(string sentence) =>
         !string.IsNullOrEmpty(sentence)
-        && (sentence.Contains("follow me", StringComparison.OrdinalIgnoreCase) || sentence.Contains("join me", StringComparison.OrdinalIgnoreCase));
+        && (sentence.Contains("follow me", StringComparison.OrdinalIgnoreCase) || sentence.Contains("join me", StringComparison.OrdinalIgnoreCase))
+        && !IsNegated(sentence);
+
+    private static bool IsNegated(string sentence)
+    {
+        foreach (string word in NegationWords)
+        {
+            int at = sentence.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+            while (at >= 0)
+            {
+                int end = at + word.Length;
+                if ((at == 0 || !char.IsLetter(sentence[at - 1])) && (end >= sentence.Length || !char.IsLetter(sentence[end]))) return true;
+                at = sentence.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        return false;
+    }
+
+    private static readonly string[] NegationWords = { "not", "don't", "dont", "never", "stop" };
 
     /// <summary>The roster index of a name (no case), or -1.</summary>
     public int FindByName(string name)
