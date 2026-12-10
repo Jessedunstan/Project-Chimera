@@ -33,6 +33,7 @@ public partial class MainWorld
             ProcessMainWorldCombatProofCapture();
         }
 
+        if (_autoCaptureCompanionsProof) ProcessMainWorldCompanionsProofCapture();
         if (_autoCaptureFaithProof)
         {
             ProcessMainWorldFaithProofCapture();
