@@ -236,6 +236,9 @@ public sealed partial class BlueprintBuilderCrew
     /// <summary>Searches for a quarry source since creation (telemetry; a failed search waits for the retry time).</summary>
     public int QuarrySearches { get; private set; }
 
+    /// <summary>Voxels that quarry searches read since creation (telemetry: the cost of the searches).</summary>
+    public long QuarryCellsRead { get; private set; }
+
     /// <summary>Path requests of all builders since creation (telemetry).</summary>
     public int PathRequests { get; private set; }
 
@@ -821,6 +824,17 @@ public sealed partial class BlueprintBuilderCrew
         NoteReason(BuildWaitReason.MissingMaterial, material);
         if (CountOpenDemand(ledger, stockpile, material) <= 0) return false;
 
+        // Flora and other organic materials are not quarried: a pick would cut a crop or a mushroom cap of the flora
+        // engine. Such a material counts as "no source in range" at once.
+        if (!IsQuarryable(material))
+        {
+            if (_noSourceMaterial != material) NoSourceReports++;
+            _noSourceMaterial = material;
+            _noSourceUntilTick = tick + (ulong)(WorkCycleTicks * Settings.NoSourceRetryWorkCycles);
+            NoteReason(BuildWaitReason.NoSourceInRange, material);
+            return false;
+        }
+
         QuarrySearches++;
         if (!TryFindQuarrySource(world, ledger, stockpile.Position, material, tick, out int qx, out int qy, out int qz, out Vector3 stand))
         {
@@ -844,6 +858,19 @@ public sealed partial class BlueprintBuilderCrew
         b.PathFailures = 0;
         SetActivity(b, BuilderActivity.HaulingToSite, tick);
         return true;
+    }
+
+    /// <summary>
+    /// Materials that a builder may take out of the world with a pick: soil, rock, ore, metal and gem, and wood (felling
+    /// a tree is intended: scaffold wood comes from it). Not flora or other organic materials, fluids or gas.
+    /// </summary>
+    public static bool IsQuarryable(MaterialId material)
+    {
+        if (MaterialRegistry.IsWood(material)) return true;
+        if (!MaterialRegistry.TryGetProperties(material, out var props)) return false;
+        return props.Category is MaterialCategory.Soil or MaterialCategory.SedimentaryRock or MaterialCategory.MetamorphicRock
+            or MaterialCategory.IgneousExtrusiveRock or MaterialCategory.IgneousIntrusiveRock or MaterialCategory.Metal
+            or MaterialCategory.Ore or MaterialCategory.Gem;
     }
 
     /// <summary>Units of the material that the active sites (and the planned scaffolds) need, less the stock and the blocks on the way.</summary>
@@ -890,26 +917,35 @@ public sealed partial class BlueprintBuilderCrew
         qx = qy = qz = 0;
         stand = default;
 
-        for (int dy = -r; dy <= r; dy++)
+        // Shells of growing Chebyshev radius around the stockpile. The search stops when the nearest cell of the next
+        // shell (distance = shell radius) is not nearer than the best source found.
+        for (int shell = 0; shell <= r; shell++)
         {
-            for (int dz = -r; dz <= r; dz++)
+            if ((long)shell * shell >= bestDistanceSq) break;
+            for (int dy = -shell; dy <= shell; dy++)
             {
-                for (int dx = -r; dx <= r; dx++)
+                for (int dz = -shell; dz <= shell; dz++)
                 {
-                    long distanceSq = ((long)dx * dx) + ((long)dy * dy) + ((long)dz * dz);
-                    if (distanceSq >= bestDistanceSq) continue;
+                    bool fullRow = dy == -shell || dy == shell || dz == -shell || dz == shell;
+                    int step = fullRow || shell == 0 ? 1 : 2 * shell; // inside the shell only the two end cells of a row
+                    for (int dx = -shell; dx <= shell; dx += step)
+                    {
+                        long distanceSq = ((long)dx * dx) + ((long)dy * dy) + ((long)dz * dz);
+                        if (distanceSq >= bestDistanceSq) continue;
 
-                    int x = cx + dx, y = cy + dy, z = cz + dz;
-                    Voxel v = world.GetVoxel(x, y, z);
-                    if (!v.IsSolid || v.Material != material || v.IsArchitectural || v.IsPlayerBuilt) continue;
-                    if (FindScaffoldCell(x, y, z) >= 0 || IsQuarryTarget(x, y, z) || IsBlueprintCell(ledger, x, y, z)) continue;
-                    if (!TryResolveQuarryStand(world, x, y, z, tick, out var candidate)) continue;
+                        int x = cx + dx, y = cy + dy, z = cz + dz;
+                        QuarryCellsRead++;
+                        Voxel v = world.GetVoxel(x, y, z);
+                        if (!v.IsSolid || v.Material != material || v.IsArchitectural || v.IsPlayerBuilt) continue;
+                        if (FindScaffoldCell(x, y, z) >= 0 || IsQuarryTarget(x, y, z) || IsBlueprintCell(ledger, x, y, z)) continue;
+                        if (!TryResolveQuarryStand(world, x, y, z, tick, out var candidate)) continue;
 
-                    bestDistanceSq = distanceSq;
-                    qx = x;
-                    qy = y;
-                    qz = z;
-                    stand = candidate;
+                        bestDistanceSq = distanceSq;
+                        qx = x;
+                        qy = y;
+                        qz = z;
+                        stand = candidate;
+                    }
                 }
             }
         }

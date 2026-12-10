@@ -146,6 +146,42 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void QuarrySearch_ReadsShellsOutward_AndStopsAtTheNearestSource()
+    {
+        var s = CreateQuarryScenario();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (s.Crew.QuarrySearches == 0 && s.Tick < 5000) Step(s);
+        watch.Stop();
+        Assert.Equal(1, s.Crew.QuarrySearches);
+
+        // The source is 15 to 16 voxels from the stockpile: the search reads the shells to radius 16, not the full cube
+        // of radius 24 (49^3 = 117,649 voxels).
+        int r = s.Crew.Settings.QuarrySearchRadiusVoxels;
+        long fullCube = (long)((2 * r) + 1) * ((2 * r) + 1) * ((2 * r) + 1);
+        Assert.True(s.Crew.QuarryCellsRead <= 33L * 33 * 33, $"{s.Crew.QuarryCellsRead} cells read (full cube {fullCube}).");
+        Console.WriteLine($"[measure] first quarry search: {s.Crew.QuarryCellsRead} cells; ticks to it {s.Tick}, wall {watch.Elapsed.TotalMilliseconds:F1} ms for all ticks");
+    }
+
+    [Fact]
+    public void Quarry_NeverCutsFlora_ACropInRangeStaysAndTheReportComes()
+    {
+        var world = CreateFloorWorld(MaterialId.SoilLoam);
+        world.SetVoxel(10, FloorY + 1, 10, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+        var voxels = new List<BlueprintVoxel> { new(0, 0, 0, MaterialId.FloraPlumpHelmet), new(1, 0, 0, MaterialId.FloraPlumpHelmet) };
+        var blueprint = new StructureBlueprint("test_helmet_bed", "t", "Test", 2, 1, 1, "t", "t", voxels);
+        var s = CreateScenario(world, blueprint, 2, 16, stock: false, BuilderCrewSettings.Default);
+        for (int tick = 0; tick < 5000; tick++) Step(s);
+
+        Assert.Equal(MaterialId.FloraPlumpHelmet, s.World.GetVoxel(10, FloorY + 1, 10).Material);
+        Assert.Equal(0, s.Crew.UnitsQuarried);
+        Assert.Equal(BuildWaitReason.NoSourceInRange, s.Crew.WaitingReason);
+        Assert.Equal(MaterialId.FloraPlumpHelmet, s.Crew.WaitingMaterial);
+        Assert.Equal(1, s.Crew.NoSourceReports);
+        Assert.True(BlueprintBuilderCrew.IsQuarryable(MaterialId.RockGranite) && BlueprintBuilderCrew.IsQuarryable(MaterialId.WoodPine));
+        Assert.False(BlueprintBuilderCrew.IsQuarryable(MaterialId.FloraPlumpHelmet));
+    }
+
+    [Fact]
     public void Quarry_RefusesPlayerBuiltVoxels()
     {
         var s = CreateQuarryScenario(() => Voxel.CreateSolid(MaterialId.RockGranite).WithPlayerBuilt(), waterBesideSlab: false);
