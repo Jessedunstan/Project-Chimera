@@ -68,6 +68,7 @@ public partial class MainWorld
         if (TryHandleCombatCommand(verb, parts)) return;
         if (TryHandleCompanionCommand(verb, parts)) return;
         if (TryHandleGrappleCommand(verb, parts)) return;
+        if (TryHandleCastleCommand(verb, parts)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 
         _commandChat?.AddLogMessage($"[color=#888888]Command '{verb}' dispatched. Type /help for directory.[/color]");

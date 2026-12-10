@@ -158,6 +158,7 @@ public partial class MainWorld
         SetupElvenSettlement();
         SetupEvolvedLineages();
         SetupCompanions();
+        SetupHumanCastle();
 
         InitializeCommandChat();
 

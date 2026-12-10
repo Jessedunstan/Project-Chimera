@@ -487,5 +487,26 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ElvenCanopyFoodRegrowHours, SliderCategory.Ecology, "ElvenCanopyFoodRegrowHours", "h (empty to full, full leaves, full light)", 0.02f, 24.0f, 0.05f));
         Register(new SliderDefinition(SliderId.ElvenGroundFoodRatio, SliderCategory.Ecology, "ElvenGroundFoodRatio", "ratio to one tree store", 0.0f, 20.0f, 4.0f));
         Register(new SliderDefinition(SliderId.ElvenGroundFoodRegrowHours, SliderCategory.Ecology, "ElvenGroundFoodRegrowHours", "h (empty to full)", 0.02f, 48.0f, 0.25f));
+        // Human Castles (930 - 949)
+        Register(new SliderDefinition(SliderId.HumanCastleEnabled, SliderCategory.Material, "HumanCastleEnabled", "flag", 0f, 1f, 1f));
+        Register(new SliderDefinition(SliderId.HumanCastlePopulation, SliderCategory.Social, "HumanCastlePopulation", "people", 2f, 64f, 12f));
+        Register(new SliderDefinition(SliderId.HumanCastleWardAreaPerPerson, SliderCategory.Material, "HumanCastleWardAreaPerPerson", "m2 per person", 10f, 200f, 40f));
+        Register(new SliderDefinition(SliderId.HumanCastleKeepAreaPerPerson, SliderCategory.Material, "HumanCastleKeepAreaPerPerson", "m2 per person", 2f, 40f, 6f));
+        Register(new SliderDefinition(SliderId.HumanCastleKeepFloors, SliderCategory.Material, "HumanCastleKeepFloors", "floors", 2f, 8f, 3f));
+        Register(new SliderDefinition(SliderId.HumanCastleKeepFloorHeight, SliderCategory.Material, "HumanCastleKeepFloorHeight", "m", 3f, 8f, 4f));
+        Register(new SliderDefinition(SliderId.HumanCastleWallHeight, SliderCategory.Material, "HumanCastleWallHeight", "m", 4f, 20f, 7f));
+        Register(new SliderDefinition(SliderId.HumanCastleWallThickness, SliderCategory.Material, "HumanCastleWallThickness", "m", 2f, 5f, 2f));
+        Register(new SliderDefinition(SliderId.HumanCastleMerlonWidth, SliderCategory.Material, "HumanCastleMerlonWidth", "m", 1f, 4f, 1f));
+        Register(new SliderDefinition(SliderId.HumanCastleCrenelGapWidth, SliderCategory.Material, "HumanCastleCrenelGapWidth", "m", 1f, 4f, 1f));
+        Register(new SliderDefinition(SliderId.HumanCastleTowerSize, SliderCategory.Material, "HumanCastleTowerSize", "m", 3f, 8f, 4f));
+        Register(new SliderDefinition(SliderId.HumanCastleTowerExtraHeight, SliderCategory.Material, "HumanCastleTowerExtraHeight", "m", 1f, 12f, 4f));
+        Register(new SliderDefinition(SliderId.HumanCastleGateWidth, SliderCategory.Material, "HumanCastleGateWidth", "m", 2f, 6f, 3f));
+        Register(new SliderDefinition(SliderId.HumanCastleGateHeight, SliderCategory.Material, "HumanCastleGateHeight", "m", 3f, 8f, 4f));
+        Register(new SliderDefinition(SliderId.HumanCastleSiteMinDistance, SliderCategory.Material, "HumanCastleSiteMinDistance", "m", 32f, 1000f, 160f));
+        Register(new SliderDefinition(SliderId.HumanCastleDefensibilityWeight, SliderCategory.Material, "HumanCastleDefensibilityWeight", "ratio", 0f, 10f, 1f));
+        Register(new SliderDefinition(SliderId.HumanCastleWaterWeight, SliderCategory.Material, "HumanCastleWaterWeight", "ratio", 0f, 10f, 0.5f));
+        Register(new SliderDefinition(SliderId.HumanCastleWalkSpeed, SliderCategory.Social, "HumanCastleWalkSpeed", "m/s", 0.3f, 5f, 1.3f));
+        Register(new SliderDefinition(SliderId.HumanCastleCarryCapacity, SliderCategory.Social, "HumanCastleCarryCapacity", "voxels per trip", 1f, 8f, 2f));
+        Register(new SliderDefinition(SliderId.HumanCastleMasonSecondsPerVoxel, SliderCategory.Social, "HumanCastleMasonSecondsPerVoxel", "s", 0.1f, 120f, 3f));
     }
 }
