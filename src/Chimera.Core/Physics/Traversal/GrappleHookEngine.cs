@@ -120,6 +120,12 @@ public struct GrappleHookState
     public float BiteDepthM;
     public float HoldStrengthN;
     public float LastTensionN;
+    /// <summary>The rope bends over one terrain edge (one wrap point only; no second wrap).</summary>
+    public bool HasWrap;
+    /// <summary>The terrain edge where the rope bends, just outside the solid voxels.</summary>
+    public Vector3 WrapPoint;
+    /// <summary>Rope length from the anchor to the wrap point, m.</summary>
+    public float WrapSegmentM;
 
     public readonly bool IsAnchored => Phase == GrapplePhase.Anchored;
 }
@@ -160,6 +166,7 @@ public static class GrappleHookEngine
     public static void Release(ref GrappleHookState state)
     {
         state.Phase = GrapplePhase.Stowed;
+        state.HasWrap = false;
         state.Rope.IsActive = 0;
         state.RopeTaut = false;
         state.LastTensionN = 0f;
@@ -307,32 +314,62 @@ public static class GrappleHookEngine
     {
         if (state.Phase != GrapplePhase.Anchored) return GrappleEvent.None;
 
-        float length = state.Rope.RestDistanceMeters;
         Vector3 center = BodyRopePoint(in body);
-        Vector3 delta = center - state.Anchor;
+        Vector3 anchorStart = state.Anchor + state.AnchorNormal * SurfaceOffsetM;
+        // Unwrap when the straight line from the anchor to the body is clear again.
+        bool straightBlocked = IsLineBlocked(world, anchorStart, center, body.HalfExtents.Y);
+        if (state.HasWrap && !straightBlocked) state.HasWrap = false;
+
+        // A solid voxel between the anchor and the body: the rope bends over that edge (one wrap point only).
+        if (!state.HasWrap && straightBlocked)
+        {
+            if (TryWrap(ref state, world, anchorStart, center, body.HalfExtents.Y))
+            {
+                // The pull at the anchor now points at the wrap point. If it points out of the surface by more
+                // than the tine wedge angle, the tines slide out of the bite.
+                Vector3 pull = Vector3.Normalize(state.WrapPoint - state.Anchor);
+                float wedgeSin = settings.TineWedgeSlope / MathF.Sqrt(1f + settings.TineWedgeSlope * settings.TineWedgeSlope);
+                if (Vector3.Dot(pull, state.AnchorNormal) > wedgeSin)
+                {
+                    Release(ref state);
+                    return GrappleEvent.AnchorTornOut;
+                }
+            }
+            else if (Vector3.Distance(state.Anchor, center) >= state.Rope.RestDistanceMeters)
+            {
+                // No single edge (or the edge is out of reach) and the rope is taut: it jerks the hook free.
+                Release(ref state);
+                return GrappleEvent.RopeSnaggedOnTerrain;
+            }
+        }
+
+        Vector3 pivot = state.HasWrap ? state.WrapPoint : state.Anchor;
+        float length = state.Rope.RestDistanceMeters - (state.HasWrap ? state.WrapSegmentM : 0f);
+        Vector3 delta = center - pivot;
         float dist = delta.Length();
         float tension = 0f;
         var evt = GrappleEvent.None;
+
+        // A second block between the wrap point and a taut body: no second wrap; the rope jerks the hook free.
+        if (state.HasWrap && dist >= length && IsLineBlocked(world, state.WrapPoint, center, body.HalfExtents.Y))
+        {
+            Release(ref state);
+            return GrappleEvent.RopeSnaggedOnTerrain;
+        }
 
         if (dist >= length && dist > 1e-4f)
         {
             Vector3 u = delta / dist;
 
-            // A solid voxel between the anchor and the body: the rope does not wrap; it jerks the hook free.
-            Vector3 start = state.Anchor + state.AnchorNormal * SurfaceOffsetM;
-            Vector3 toBody = center - start;
-            float rayLength = toBody.Length() - body.HalfExtents.Y;
-            if (rayLength > 0f && VoxelRaycast.Cast(world, start, toBody, rayLength, out _))
-            {
-                Release(ref state);
-                return GrappleEvent.RopeSnaggedOnTerrain;
-            }
-
             // Inelastic rope: back onto the rope sphere if that place is free of solid voxels.
+            // If a wall blocks the full correction, the body slides along the wall: drop the blocked axis.
             Vector3 correction = -u * (dist - length);
-            var corrected = Aabb.FromFeetCenter(body.Position + correction, body.HalfExtents);
-            bool moved = !AabbVoxelCollider.Overlaps(world, in corrected);
-            if (moved) body.Position += correction;
+            bool moved = TryCorrect(world, ref body, correction)
+                || TryCorrect(world, ref body, correction with { X = 0f })
+                || TryCorrect(world, ref body, correction with { Z = 0f })
+                || TryCorrect(world, ref body, new Vector3(0f, correction.Y, 0f));
+            if (!moved) correction = Vector3.Zero;
+            else correction = body.Position - (center - new Vector3(0f, body.HalfExtents.Y, 0f));
 
             float vr = Vector3.Dot(body.Velocity, u);
             if (vr > 0f)
@@ -396,6 +433,73 @@ public static class GrappleHookEngine
 
         return evt;
     }
+
+    private static bool TryCorrect(IVoxelVolume world, ref KinematicBodyState body, Vector3 correction)
+    {
+        var corrected = Aabb.FromFeetCenter(body.Position + correction, body.HalfExtents);
+        if (AabbVoxelCollider.Overlaps(world, in corrected)) return false;
+        body.Position += correction;
+        return true;
+    }
+
+    private static bool IsLineBlocked(IVoxelVolume world, Vector3 from, Vector3 to, float endMargin)
+    {
+        Vector3 d = to - from;
+        float rayLength = d.Length() - endMargin;
+        return rayLength > 0f && VoxelRaycast.Cast(world, from, d, rayLength, out _);
+    }
+
+    /// <summary>
+    /// Finds the terrain edge between the anchor and the body: the forward ray gives the entry face,
+    /// the reverse ray from the body gives the exit face, and the edge is where the two face planes meet.
+    /// </summary>
+    private static bool TryWrap(ref GrappleHookState state, IVoxelVolume world, Vector3 anchorStart, Vector3 center, float endMargin)
+    {
+        Vector3 d = center - anchorStart;
+        float len = d.Length();
+        if (len < 1e-4f) return false;
+        Vector3 dir = d / len;
+        if (!VoxelRaycast.Cast(world, anchorStart, dir, len, out var entry)) return false;
+        if (!VoxelRaycast.Cast(world, center, -dir, len, out var exit)) return false;
+        int a1 = DominantAxis(entry.Normal), a2 = DominantAxis(exit.Normal);
+        if (a1 == a2) return false; // a slab crossed from face to opposite face: no single edge
+
+        Vector3 p1 = anchorStart + dir * entry.Distance;
+        Vector3 p2 = center - dir * exit.Distance;
+        // The edge line: fixed on the two face axes, free on the third. The rope crosses it where the path
+        // anchor -> edge -> body is shortest: unfold the two planes, so the free coordinate splits by distance.
+        float e1 = Axis(p1, a1), e2 = Axis(p2, a2);
+        int a3 = 3 - a1 - a2;
+        float dA = MathF.Sqrt(Sq(Axis(anchorStart, a1) - e1) + Sq(Axis(anchorStart, a2) - e2));
+        float dB = MathF.Sqrt(Sq(Axis(center, a1) - e1) + Sq(Axis(center, a2) - e2));
+        float fA = Axis(anchorStart, a3), fB = Axis(center, a3);
+        float free = dA + dB > 1e-6f ? fA + (fB - fA) * dA / (dA + dB) : fA;
+        Vector3 edge = WithAxis(WithAxis(WithAxis(Vector3.Zero, a1, e1), a2, e2), a3, free);
+        Vector3 wrap = edge + (entry.Normal + exit.Normal) * SurfaceOffsetM;
+
+        float segment = Vector3.Distance(state.Anchor, wrap);
+        if (segment >= state.Rope.RestDistanceMeters) return false;
+        if (IsLineBlocked(world, wrap, center, endMargin)) return false;
+
+        state.HasWrap = true;
+        state.WrapPoint = wrap;
+        state.WrapSegmentM = segment;
+        return true;
+    }
+
+    private static float Sq(float v) => v * v;
+
+    private static int DominantAxis(Vector3 n) =>
+        MathF.Abs(n.X) >= MathF.Abs(n.Y) && MathF.Abs(n.X) >= MathF.Abs(n.Z) ? 0 : MathF.Abs(n.Y) >= MathF.Abs(n.Z) ? 1 : 2;
+
+    private static float Axis(Vector3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+
+    private static Vector3 WithAxis(Vector3 v, int axis, float value) => axis switch
+    {
+        0 => new Vector3(value, v.Y, v.Z),
+        1 => new Vector3(v.X, value, v.Z),
+        _ => new Vector3(v.X, v.Y, value),
+    };
 
     /// <summary>One full tick of a roped body: the rope step, then the one swept collision path.</summary>
     public static GrappleEvent StepRopedBody(
