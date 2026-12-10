@@ -71,25 +71,35 @@ public class LineageEvolutionEngineTests
     }
 
     [Fact]
-    public void ZeroSelection_MeanStaysInsideDriftBand()
+    public void ZeroSelection_MeanStaysInsideDriftBand_AndSelectionLeavesIt()
     {
-        var settings = DefaultSettings with { SelectionStrength = 0.0f };
-        var engine = Build(new[] { Pop("cold", LineageSpecies.Dwarf, ColdK, 0), Pop("cold elves", LineageSpecies.Elf, ColdK, FarApartM) }, settings);
-        engine.EvolveYears(2000);
+        LineagePopulationSpec[] pops = { Pop("cold", LineageSpecies.Dwarf, ColdK, 0), Pop("cold elves", LineageSpecies.Elf, ColdK, FarApartM) };
+        var neutral = Build(pops, DefaultSettings with { SelectionStrength = 0.0f });
+        var selected = Build(pops, DefaultSettings);
 
-        for (int p = 0; p < 2; p++)
+        // The band comes from the real start variance V0 of each gene. Without selection the variance stays at or
+        // below V0 (the blend-mutation balance minus drift loss), so the mean drift after G generations has a standard
+        // deviation of at most sqrt(G x V0 / N). The band is 5 standard deviations.
+        float[,] band = new float[pops.Length, LineageEvolutionEngine.MaxGenes];
+        neutral.EvolveYears(2000);
+        selected.EvolveYears(2000);
+        for (int p = 0; p < pops.Length; p++)
         {
-            LineageSpecies species = engine.GetSpec(p).Species;
-            int generations = engine.GetGenerations(p);
-            for (int g = 0; g < LineageEvolutionEngine.MaxGenes; g++)
+            var fresh = Build(pops, DefaultSettings);
+            for (int g = 0; g < LineageEvolutionEngine.GeneCount[(int)pops[p].Species]; g++)
             {
-                // The drift of the mean after G generations has a standard deviation of at most sqrt(G x V / N).
-                float ancestral = engine.GetAncestralMean(species, g);
-                float band = 5.0f * MathF.Sqrt(generations * MaxVariance(engine, species, g) / 400.0f);
-                float moved = MathF.Abs(engine.GetMean(p, g) - ancestral);
-                Assert.True(moved <= band, $"{species} gene {g} moved {moved}, drift band {band}");
+                band[p, g] = 5.0f * MathF.Sqrt(neutral.GetGenerations(p) * fresh.GetVariance(p, g) / pops[p].EffectiveSize);
+                float moved = MathF.Abs(neutral.GetMean(p, g) - neutral.GetAncestralMean(pops[p].Species, g));
+                Assert.True(moved <= band[p, g], $"{pops[p].Species} gene {g} moved {moved} without selection, drift band {band[p, g]}");
             }
         }
+
+        // With selection on, the genes that the cold pushes leave the same band.
+        float dwarfMove = MathF.Abs(selected.GetMean(0, Metabolic) - selected.GetAncestralMean(LineageSpecies.Dwarf, Metabolic));
+        float elfMove = MathF.Abs(selected.GetMean(1, ElfBuild) - selected.GetAncestralMean(LineageSpecies.Elf, ElfBuild));
+        _output.WriteLine($"MetabolicRate: moved {dwarfMove:F3}, band {band[0, Metabolic]:F3}; elf build: moved {elfMove:F3}, band {band[1, ElfBuild]:F3}");
+        Assert.True(dwarfMove > band[0, Metabolic]);
+        Assert.True(elfMove > band[1, ElfBuild]);
     }
 
     [Fact]
@@ -487,14 +497,5 @@ public class LineageEvolutionEngineTests
             pops[i] = new LineagePopulationSpec($"p{i}", species, new LineageEnvironment(250.0f + (i * 2.5f), i * 50.0f, (i % 4) / 4.0f, (i % 3) / 2.0f), i * 1000.0f, 0.0f, 100 + (i * 50));
         }
         return pops;
-    }
-
-    private static float MaxVariance(LineageEvolutionEngine engine, LineageSpecies species, int gene)
-    {
-        // The variance never rises above the blend-mutation balance of the ancestors by more than the drift noise.
-        float range = engine.GetGeneMax(species, gene) - engine.GetGeneMin(species, gene);
-        return species == LineageSpecies.Dwarf
-            ? 3.0f * MathF.Pow(0.20f * 0.25f * range, 2) // the highest legal mutation rate
-            : MathF.Pow(new ContinuousParameterBank().GetSliderValue(SliderId.ElvenTraitVariation), 2);
     }
 }
