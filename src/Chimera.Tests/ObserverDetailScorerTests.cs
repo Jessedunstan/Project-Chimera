@@ -1,0 +1,552 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Presentation.Foveation;
+using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.DualContouring;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Chimera.Tests;
+
+[Collection(PerfTestCollection.Name)]
+public sealed class ObserverDetailScorerTests
+{
+    private readonly ITestOutputHelper _output;
+
+    public ObserverDetailScorerTests(ITestOutputHelper output)
+    {
+        _output = output;
+    }
+
+    // A 1080 px high screen with a 70 degree vertical field of view.
+    private static ObserverView ForwardView() => new()
+    {
+        Position = Vector3.Zero,
+        GazeDirection = Vector3.UnitZ,
+        LinearVelocity = Vector3.Zero,
+        AngularSpeedRadPerSec = 0f,
+        ViewHalfAngleDeg = 50f,
+        PixelsPerDegree = 1080f / 70f,
+    };
+
+    private static Vector3 DirectionAtYaw(float yawDeg)
+    {
+        float r = yawDeg / ObserverDetailScorer.RadToDeg;
+        return new Vector3(MathF.Sin(r), 0f, MathF.Cos(r));
+    }
+
+    private static DetailTarget TargetAt(float yawDeg, float distance, float radius) => new()
+    {
+        Centre = DirectionAtYaw(yawDeg) * distance,
+        Radius = radius,
+        VoxelSize = 1f,
+    };
+
+    private static DetailScore ScoreOnce(in DetailTarget target, bool settled = true)
+    {
+        ObserverView view = ForwardView();
+        FoveationSettings settings = FoveationSettings.Default;
+        return ObserverDetailScorer.Score(in view, settled, in target, ObserverDetailScorer.NoLastLevel, in settings);
+    }
+
+    [Fact]
+    public void TargetOnGazeAxis_GetsLevel0_AndTheSameTargetAt30Degrees_GetsACoarserLevel()
+    {
+        DetailScore onAxis = ScoreOnce(TargetAt(0f, 64f, 2f));
+        DetailScore offAxis = ScoreOnce(TargetAt(30f, 64f, 2f));
+
+        Assert.Equal(0, onAxis.Level);
+        Assert.Equal(0f, onAxis.EccentricityDeg, 3);
+        Assert.True(offAxis.Level > onAxis.Level, $"Level at 30 degrees: {offAxis.Level}");
+        Assert.True(offAxis.Priority < onAxis.Priority);
+    }
+
+    [Fact]
+    public void NearLargeChunkThatOverlapsTheCone_CountsAsFoveal()
+    {
+        // Centre at 40 degrees, but the chunk is near and large: its angular radius covers the gaze axis.
+        DetailScore nearLarge = ScoreOnce(TargetAt(40f, 20f, 13.86f));
+        DetailScore farSmall = ScoreOnce(TargetAt(40f, 20f, 1f));
+
+        Assert.Equal(0, nearLarge.Level);
+        Assert.Equal(0f, nearLarge.EccentricityDeg, 3);
+        Assert.True(farSmall.Level > 0);
+    }
+
+    [Fact]
+    public void FarTargetInTheFovea_IsCappedByScreenSize()
+    {
+        // At 5 km one voxel covers less than one pixel: full detail cannot be seen there.
+        DetailScore far = ScoreOnce(TargetAt(0f, 5000f, 2f));
+        Assert.True(far.PixelsPerVoxel < FoveationSettings.Default.Level0MinPixelsPerVoxel);
+        Assert.True(far.Level > 0);
+    }
+
+    [Fact]
+    public void FastTurn_LowersLevels_AndTheyReturnAfterTheSettleTime()
+    {
+        FoveationSettings settings = FoveationSettings.Default;
+        ulong settleTicks = (ulong)MathF.Round(settings.SettleTimeSeconds * ObserverDetailScorer.TicksPerSecond);
+        Assert.True(settleTicks > 2);
+
+        var motion = new ObserverMotionState();
+        DetailTarget target = TargetAt(0f, 64f, 2f);
+        ObserverView view = ForwardView();
+
+        Assert.True(motion.Observe(Vector3.Zero, Vector3.UnitZ, 100, in settings));
+
+        // 5 degrees in one tick = 300 degrees per second: a saccade-like turn.
+        Vector3 turned = DirectionAtYaw(5f);
+        bool settled = motion.Observe(Vector3.Zero, turned, 101, in settings);
+        Assert.False(settled);
+        Assert.InRange(motion.AngularSpeedRadPerSec * ObserverDetailScorer.RadToDeg, 299f, 301f);
+
+        view.GazeDirection = turned;
+        DetailTarget onNewAxis = TargetAt(5f, 64f, 2f);
+        Assert.True(ObserverDetailScorer.Score(in view, settled, in onNewAxis, ObserverDetailScorer.NoLastLevel, in settings).Level > 0);
+
+        // The gaze stays steady after the turn.
+        ulong tick = 102;
+        for (; tick < 101 + settleTicks; tick++)
+        {
+            Assert.False(motion.Observe(Vector3.Zero, turned, tick, in settings), $"Settled too early at tick {tick}");
+        }
+
+        Assert.True(motion.Observe(Vector3.Zero, turned, tick, in settings));
+        Assert.Equal(0, ObserverDetailScorer.Score(in view, true, in onNewAxis, ObserverDetailScorer.NoLastLevel, in settings).Level);
+        _ = target;
+    }
+
+    [Fact]
+    public void FastTravel_LowersLevels()
+    {
+        FoveationSettings settings = FoveationSettings.Default;
+        var motion = new ObserverMotionState();
+        motion.Observe(Vector3.Zero, Vector3.UnitZ, 10, in settings);
+
+        // 1 metre in one tick = 60 m/s, above the fast travel speed.
+        Assert.False(motion.Observe(new Vector3(1f, 0f, 0f), Vector3.UnitZ, 11, in settings));
+        Assert.InRange(motion.LinearSpeedMetersPerSec, 59f, 61f);
+    }
+
+    [Fact]
+    public void AngularSpeed_ComesFromTickIndexDifferences_AndIsZeroWhenTicksDoNotAdvance()
+    {
+        Vector3 a = Vector3.UnitZ;
+        Vector3 b = DirectionAtYaw(6f);
+        Assert.InRange(ObserverDetailScorer.AngularSpeedRadPerSec(a, 10, b, 12) * ObserverDetailScorer.RadToDeg, 179f, 181f);
+        Assert.Equal(0f, ObserverDetailScorer.AngularSpeedRadPerSec(a, 12, b, 12));
+        Assert.Equal(0f, ObserverDetailScorer.AngularSpeedRadPerSec(a, 13, b, 12));
+    }
+
+    [Fact]
+    public void Hysteresis_PreventsLevelFlips_ForATargetOnAThresholdWhileTheGazeJitters()
+    {
+        FoveationSettings defaults = FoveationSettings.Default;
+        int flipsWith = CountFlips(defaults);
+
+        var noMargin = new FoveationSettings(defaults.Enabled, defaults.ConeHalfAngleDeg, defaults.AcuityHalfEccentricityDeg,
+            defaults.Level1MinAcuity, 0f, 0f, defaults.SaccadeSpeedDegPerSec, defaults.FastTravelSpeedMetersPerSec,
+            defaults.SettleTimeSeconds, defaults.Level0Budget, defaults.Level1Budget, defaults.Level0MinPixelsPerVoxel,
+            defaults.Level1MinPixelsPerVoxel, defaults.CoarseResidualScale);
+        int flipsWithout = CountFlips(noMargin);
+
+        Assert.Equal(0, flipsWith);
+        Assert.True(flipsWithout > 10, $"Without a margin the target must flip (flips: {flipsWithout}).");
+
+        static int CountFlips(FoveationSettings settings)
+        {
+            // The nearest edge of the target sits on the foveal cone edge (5 degrees).
+            float radius = 0.5f;
+            float distance = 100f;
+            float angularRadiusDeg = MathF.Asin(radius / distance) * ObserverDetailScorer.RadToDeg;
+            DetailTarget target = TargetAt(settings.ConeHalfAngleDeg + angularRadiusDeg, distance, radius);
+            ObserverView view = ForwardView();
+
+            byte last = ObserverDetailScorer.NoLastLevel;
+            int flips = 0;
+            for (int tick = 0; tick < 100; tick++)
+            {
+                // The gaze jitters by 0.3 degrees each tick.
+                view.GazeDirection = DirectionAtYaw((tick & 1) == 0 ? 0.3f : -0.3f);
+                byte level = ObserverDetailScorer.Score(in view, true, in target, last, in settings).Level;
+                if (last != ObserverDetailScorer.NoLastLevel && level != last)
+                {
+                    flips++;
+                }
+
+                last = level;
+            }
+
+            return flips;
+        }
+    }
+
+    [Fact]
+    public void SelectBatch_RespectsTheBudget_AndTheBestScoredTargetsWin()
+    {
+        FoveationSettings d = FoveationSettings.Default;
+        var settings = new FoveationSettings(true, d.ConeHalfAngleDeg, d.AcuityHalfEccentricityDeg, d.Level1MinAcuity,
+            d.HysteresisMarginDeg, d.HysteresisPixelMargin, d.SaccadeSpeedDegPerSec, d.FastTravelSpeedMetersPerSec,
+            d.SettleTimeSeconds, level0Budget: 3, level1Budget: 4, d.Level0MinPixelsPerVoxel, d.Level1MinPixelsPerVoxel,
+            d.CoarseResidualScale);
+
+        // Ten small targets inside the cone. Smaller eccentricity = better score. The indices are shuffled.
+        float[] yaws = { 3.0f, 0.5f, 4.5f, 1.0f, 2.0f, 0.0f, 4.0f, 1.5f, 3.5f, 2.5f };
+        var targets = new DetailTarget[yaws.Length];
+        for (int i = 0; i < yaws.Length; i++)
+        {
+            targets[i] = TargetAt(yaws[i], 64f, 0.25f);
+        }
+
+        var levels = new byte[targets.Length];
+        Array.Fill(levels, ObserverDetailScorer.NoLastLevel);
+        var order = new int[targets.Length];
+        var scratch = new ulong[targets.Length];
+        ObserverView view = ForwardView();
+
+        ObserverDetailScorer.SelectBatch(in view, true, in settings, targets, levels, order, scratch);
+
+        Assert.Equal(new[] { 5, 1, 3, 7, 4, 9, 0, 8, 6, 2 }, order);
+        for (int k = 0; k < order.Length; k++)
+        {
+            byte expected = k < 3 ? (byte)0 : k < 7 ? (byte)1 : (byte)2;
+            Assert.Equal(expected, levels[order[k]]);
+        }
+    }
+
+    [Fact]
+    public void SelectBatch_EqualScores_KeepIndexOrder()
+    {
+        var targets = new DetailTarget[6];
+        for (int i = 0; i < targets.Length; i++)
+        {
+            targets[i] = TargetAt(0f, 64f, 2f);
+        }
+
+        var levels = new byte[targets.Length];
+        Array.Fill(levels, ObserverDetailScorer.NoLastLevel);
+        var order = new int[targets.Length];
+        var scratch = new ulong[targets.Length];
+        ObserverView view = ForwardView();
+        FoveationSettings settings = FoveationSettings.Default;
+
+        ObserverDetailScorer.SelectBatch(in view, true, in settings, targets, levels, order, scratch);
+
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, order);
+    }
+
+    [Fact]
+    public void SelectBatch_4096Targets_DoesNotAllocate()
+    {
+        const int count = 4096;
+        var targets = new DetailTarget[count];
+        int n = 0;
+        for (int x = 0; x < 16; x++)
+        {
+            for (int y = 0; y < 16; y++)
+            {
+                for (int z = 0; z < 16; z++)
+                {
+                    targets[n++] = FoveatedDetailMesher.ChunkTarget(new ChunkCoord(x - 8, y - 8, z - 8));
+                }
+            }
+        }
+
+        var levels = new byte[count];
+        Array.Fill(levels, ObserverDetailScorer.NoLastLevel);
+        var order = new int[count];
+        var scratch = new ulong[count];
+        ObserverView view = ForwardView();
+        FoveationSettings settings = FoveationSettings.Default;
+
+        for (int i = 0; i < 5; i++)
+        {
+            ObserverDetailScorer.SelectBatch(in view, true, in settings, targets, levels, order, scratch);
+        }
+
+        const int runs = 20;
+        var watch = Stopwatch.StartNew();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < runs; i++)
+        {
+            view.GazeDirection = DirectionAtYaw(i);
+            ObserverDetailScorer.SelectBatch(in view, (i & 1) == 0, in settings, targets, levels, order, scratch);
+        }
+
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        watch.Stop();
+
+        _output.WriteLine($"SelectBatch over {count} targets: {watch.Elapsed.TotalMilliseconds / runs:F3} ms per call (machine under load).");
+        Assert.Equal(0L, after - before);
+
+        int level0 = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (levels[i] == 0) level0++;
+        }
+
+        Assert.True(level0 <= settings.Level0Budget);
+    }
+
+    [Fact]
+    public void AllSliderRanges_GiveFiniteOutputs_ForDegenerateInputs()
+    {
+        var bankMin = new ContinuousParameterBank();
+        var bankMax = new ContinuousParameterBank();
+        int found = 0;
+        foreach (SliderDefinition def in ContinuousParameterBank.AllDefinitions)
+        {
+            ushort id = (ushort)def.Id;
+            if (id < 910 || id > 929) continue;
+            found++;
+            bankMin.SetSliderValue(def.Id, def.MinValue);
+            bankMax.SetSliderValue(def.Id, def.MaxValue);
+        }
+
+        Assert.Equal(14, found);
+
+        FoveationSettings[] all = { FoveationSettings.FromBank(bankMin), FoveationSettings.FromBank(bankMax), FoveationSettings.Default };
+        ObserverView[] views =
+        {
+            ForwardView(),
+            new ObserverView { Position = Vector3.Zero, GazeDirection = Vector3.Zero, ViewHalfAngleDeg = 0f, PixelsPerDegree = 0f },
+            new ObserverView { Position = new Vector3(5f, 5f, 5f), GazeDirection = -Vector3.UnitZ, ViewHalfAngleDeg = 180f, PixelsPerDegree = 1000f },
+        };
+        DetailTarget[] targets =
+        {
+            new() { Centre = Vector3.Zero, Radius = 0f, VoxelSize = 1f },          // at the eye, zero size
+            new() { Centre = new Vector3(0f, 0f, 10f), Radius = 0f, VoxelSize = 0f }, // gaze parallel, zero size
+            new() { Centre = new Vector3(0f, 0f, -10f), Radius = 1f, VoxelSize = 1f }, // behind
+            new() { Centre = new Vector3(5f, 5f, 5f), Radius = 20f, VoxelSize = 1f }, // observer inside
+        };
+
+        foreach (FoveationSettings s in all)
+        {
+            foreach (ObserverView v in views)
+            {
+                var motion = new ObserverMotionState();
+                bool settled = motion.Observe(v.Position, v.GazeDirection, 1, in s);
+                settled = motion.Observe(v.Position, v.GazeDirection, 2, in s) && settled;
+                Assert.True(float.IsFinite(motion.AngularSpeedRadPerSec));
+                Assert.True(float.IsFinite(motion.LinearSpeedMetersPerSec));
+
+                foreach (DetailTarget t in targets)
+                {
+                    foreach (byte last in new byte[] { ObserverDetailScorer.NoLastLevel, 0, 1, 2 })
+                    {
+                        DetailScore score = ObserverDetailScorer.Score(in v, settled, in t, last, in s);
+                        Assert.True(float.IsFinite(score.EccentricityDeg));
+                        Assert.True(float.IsFinite(score.AngularRadiusDeg));
+                        Assert.True(float.IsFinite(score.PixelsPerVoxel));
+                        Assert.True(float.IsFinite(score.Priority) && score.Priority >= 0f);
+                        Assert.InRange(score.Level, (byte)0, ObserverDetailScorer.CoarsestLevel);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Integration seam: FoveatedDetailMesher around DualContourMesher ----
+
+    private static VoxelChunk FlatSoilChunk(ChunkCoord coord)
+    {
+        var chunk = new VoxelChunk(coord);
+        for (int z = 0; z < VoxelChunk.SizeZ; z++)
+            for (int x = 0; x < VoxelChunk.SizeX; x++)
+                for (int y = 0; y <= 7; y++)
+                    chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+        return chunk;
+    }
+
+    private static ulong MeshHash(ChunkMeshData mesh)
+    {
+        var hash = new HashCode();
+        hash.Add(mesh.VertexCount);
+        hash.Add(mesh.IndexCount);
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            hash.Add(mesh.Vertices[i]);
+            hash.Add(mesh.Normals[i]);
+            hash.Add(mesh.Colors[i]);
+        }
+
+        for (int i = 0; i < mesh.IndexCount; i++)
+        {
+            hash.Add(mesh.Indices[i]);
+        }
+
+        return (uint)hash.ToHashCode();
+    }
+
+    private static FoveationSettings EnabledSettings()
+    {
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.FoveaDetailEnabled, 1f);
+        return FoveationSettings.FromBank(bank);
+    }
+
+    private static ObserverView ViewLookingAt(Vector3 eye, Vector3 point) => new()
+    {
+        Position = eye,
+        GazeDirection = Vector3.Normalize(point - eye),
+        ViewHalfAngleDeg = 50f,
+        PixelsPerDegree = 1080f / 70f,
+    };
+
+    [Fact]
+    public void FoveatedMesher_Off_GivesTheMeshOfToday()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        var plain = new ChunkMeshData();
+        new DualContourMesher().GenerateMesh(chunk, plain);
+
+        var foveated = new FoveatedDetailMesher(new DualContourMesher(), FoveationSettings.Default);
+        Assert.False(FoveationSettings.Default.Enabled);
+        // Look away from the chunk: with the slider off this must not matter.
+        foveated.PublishObserver(ViewLookingAt(new Vector3(8f, 30f, -200f), new Vector3(8f, 30f, -400f)), settled: false);
+        var mesh = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, mesh);
+
+        Assert.Equal(MeshHash(plain), MeshHash(mesh));
+    }
+
+    [Fact]
+    public void FoveatedMesher_On_GivesTheFullMeshInsideTheCone_AndACoarserMeshOutsideIt()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        var plain = new ChunkMeshData();
+        new DualContourMesher().GenerateMesh(chunk, plain);
+
+        var foveated = new FoveatedDetailMesher(new DualContourMesher(), EnabledSettings());
+        Vector3 chunkCentre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        Vector3 eye = chunkCentre + new Vector3(0f, 20f, -40f);
+
+        foveated.PublishObserver(ViewLookingAt(eye, chunkCentre), settled: true);
+        var inside = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, inside);
+        Assert.Equal(0, foveated.LastLevel);
+        Assert.Equal(MeshHash(plain), MeshHash(inside));
+
+        // Look the other way: the chunk is outside the view.
+        foveated.PublishObserver(ViewLookingAt(eye, eye + new Vector3(0f, 0f, -1f)), settled: true);
+        var outside = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, outside);
+        Assert.Equal(ObserverDetailScorer.CoarsestLevel, foveated.LastLevel);
+        Assert.True(outside.IndexCount < plain.IndexCount,
+            $"Outside the cone the mesh must be coarser ({outside.IndexCount / 3} triangles, full {plain.IndexCount / 3}).");
+
+        // The inner mesher keeps its own settings after a coarse mesh.
+        Assert.True(foveated.Inner.EnableAdaptiveOctreeCollapse);
+        Assert.False(foveated.Inner.EnableDistantLevel2OctreeCollapse);
+        var again = new ChunkMeshData();
+        foveated.Inner.GenerateMesh(chunk, again);
+        Assert.Equal(MeshHash(plain), MeshHash(again));
+    }
+
+    [Fact]
+    public void SimulationVoxels_AreTheSame_WithAndWithoutTheSelection()
+    {
+        const int ticks = 30;
+        ulong hashWithout = RunWorld(useFoveation: false, out int trianglesWithout, out _);
+        ulong hashWith = RunWorld(useFoveation: true, out int trianglesWith, out int coarseChunks);
+
+        Assert.Equal(hashWithout, hashWith);
+        Assert.True(coarseChunks > 0, "The selection must be active in the run with foveation.");
+        Assert.True(trianglesWith < trianglesWithout, $"Meshes with foveation: {trianglesWith}, without: {trianglesWithout}.");
+
+        static ulong RunWorld(bool useFoveation, out int triangles, out int coarseChunks)
+        {
+            var world = new VoxelWorld();
+            for (int cx = -2; cx <= 2; cx++)
+            {
+                for (int cz = -2; cz <= 2; cz++)
+                {
+                    VoxelChunk chunk = world.GetOrCreateChunk(new ChunkCoord(cx, 0, cz));
+                    for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                        for (int x = 0; x < VoxelChunk.SizeX; x++)
+                            for (int y = 0; y <= 7; y++)
+                                chunk.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+                }
+            }
+
+            var inner = new DualContourMesher();
+            var foveated = new FoveatedDetailMesher(inner, EnabledSettings());
+            IVoxelMesher mesher = useFoveation ? foveated : inner;
+            FoveationSettings settings = EnabledSettings();
+
+            var coords = new List<ChunkCoord>(world.Chunks.Keys);
+            coords.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Z.CompareTo(b.Z));
+            var targets = new DetailTarget[coords.Count];
+            for (int i = 0; i < coords.Count; i++)
+            {
+                targets[i] = FoveatedDetailMesher.ChunkTarget(coords[i]);
+            }
+
+            var levels = new byte[targets.Length];
+            Array.Fill(levels, ObserverDetailScorer.NoLastLevel);
+            var order = new int[targets.Length];
+            var scratch = new ulong[targets.Length];
+            var motion = new ObserverMotionState();
+            var meshes = new List<ChunkMeshData>();
+            triangles = 0;
+
+            for (ulong tick = 1; tick <= ticks; tick++)
+            {
+                // The simulation edits: dig one voxel each tick at a place from the tick index.
+                int wx = (int)(tick * 7 % 80) - 40;
+                int wz = (int)(tick * 13 % 80) - 40;
+                world.SetVoxel(wx, 7, wz, Voxel.Air);
+
+                if (useFoveation)
+                {
+                    Vector3 eye = new(0f, 30f, -60f);
+                    Vector3 gaze = DirectionAtYaw(tick * 2f) + new Vector3(0f, -0.4f, 0f);
+                    bool settled = motion.Observe(eye, gaze, tick, in settings);
+                    var view = new ObserverView
+                    {
+                        Position = eye,
+                        GazeDirection = gaze,
+                        AngularSpeedRadPerSec = motion.AngularSpeedRadPerSec,
+                        ViewHalfAngleDeg = 50f,
+                        PixelsPerDegree = 1080f / 70f,
+                    };
+                    ObserverDetailScorer.SelectBatch(in view, settled, in settings, targets, levels, order, scratch);
+                    foveated.PublishObserver(in view, settled);
+                }
+
+                meshes.Clear();
+                world.RemeshDirty(mesher, meshes);
+                foreach (ChunkMeshData m in meshes)
+                {
+                    triangles += m.TriangleCount;
+                }
+            }
+
+            coarseChunks = foveated.LevelCounts[1] + foveated.LevelCounts[2];
+
+            ulong hash = 14695981039346656037UL; // FNV-1a offset basis
+            foreach (ChunkCoord coord in coords)
+            {
+                world.TryGetChunk(coord, out VoxelChunk? chunk);
+                for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                    for (int y = 0; y < VoxelChunk.SizeY; y++)
+                        for (int x = 0; x < VoxelChunk.SizeX; x++)
+                        {
+                            Voxel v = chunk!.GetVoxel(x, y, z);
+                            foreach (byte b in MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref v, 1)))
+                            {
+                                hash = (hash ^ b) * 1099511628211UL; // FNV-1a prime
+                            }
+                        }
+            }
+
+            return hash;
+        }
+    }
+}

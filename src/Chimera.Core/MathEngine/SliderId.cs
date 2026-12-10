@@ -295,4 +295,20 @@ public enum SliderId : ushort
     CloudHorizonFadeLowElevation = 692,
     CloudHorizonFadeHighElevation = 693,
     WaterSkyReflectionStrength = 694,
+
+    // --- Foveated Detail: gaze-cone and angular-velocity mesh detail priority (910 - 923) ---
+    FoveaDetailEnabled = 910,
+    FoveaConeHalfAngle = 911,
+    FoveaAcuityHalfEccentricity = 912,
+    FoveaLevel1MinAcuity = 913,
+    FoveaHysteresisMarginAngle = 914,
+    FoveaHysteresisPixelMargin = 915,
+    FoveaSaccadeSpeed = 916,
+    FoveaFastTravelSpeed = 917,
+    FoveaSettleTime = 918,
+    FoveaLevel0Budget = 919,
+    FoveaLevel1Budget = 920,
+    FoveaLevel0MinPixelsPerVoxel = 921,
+    FoveaLevel1MinPixelsPerVoxel = 922,
+    FoveaCoarseResidualScale = 923,
 }
