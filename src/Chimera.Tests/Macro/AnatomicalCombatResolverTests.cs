@@ -183,51 +183,55 @@ public class AnatomicalCombatResolverTests
         Assert.Equal(HumanoidCombatAnatomy.PartRadiusMm(PawnBodyPartIndex.LeftHand) * fractions, hand, 2);
     }
 
-    /// <summary>
-    /// Measures the number of strikes of the default Forgotten Beast that kill a fresh Hero, over many strike seeds.
-    /// Physical basis: (1) the damage of a strike is its cut depth over the part radius, so a thick part (torso,
-    /// head) takes several deep wounds; (2) all wounds together cannot bleed faster than the heart pumps (slider
-    /// CombatCardiacOutput, about 6 L/min). Before the cap, one cut into muscle lost about 150 ml/s and a severed leg
-    /// 450 ml/s, more than the full flow of the heart, so four strikes always killed by blood loss. (3) The struck part
-    /// is not fixed: the energy that can deform tissue in a two-body impact is 1/2 mu v^2 with the reduced mass mu of the
-    /// claw and the effective part mass (part mass plus a coupled share of the body behind it). The claw has tens of kJ,
-    /// but a free arm can take only about 0.7 kJ of it; the rest throws the body. The beast stays deadly: each strike
-    /// cuts the tissue wall and breaks bone, and the torso (most mass behind it) takes the heaviest wounds.
-    /// </summary>
-    [Fact]
-    public void ForgottenBeast_FightDuration_OverManySeeds_IsLongerThanBefore_ButTheBeastStillKills()
+    private readonly record struct BeastFightStats(double Mean, int P10, int Median, int P90, int Max, int[] Histogram,
+        int TotalStrikes, int SeveringStrikes, int LimbStrikes, int LimbSevers, int FirstStrikesOnALimb, int FirstStrikeLimbSevers, int FirstStrikeDeaths)
+    {
+        public double LimbSeverShare => LimbStrikes == 0 ? 0.0 : LimbSevers / (double)LimbStrikes;
+    }
+
+    private const int BeastFights = 400;
+    private const int BeastFightMaxStrikes = 200;
+
+    private static bool IsLimb(PawnBodyPartIndex part) => part is PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.RightArm
+        or PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.RightLeg or PawnBodyPartIndex.LeftHand or PawnBodyPartIndex.RightHand
+        or PawnBodyPartIndex.LeftFoot or PawnBodyPartIndex.RightFoot;
+
+    /// <summary>400 fights of the default Forgotten Beast against a fresh, free (not pinned) Hero.</summary>
+    private static BeastFightStats RunDefaultBeastFights(in AnatomicalCombatSettings settings)
     {
         // The default Forgotten Beast of the game (slot 0: seed 0xB3A57001, threat 1.1) and its natural weapon.
         DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
-        StrikerGeometry striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
-        const int fights = 400;
-        const int maxStrikes = 200;
+        StrikerGeometry striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in settings);
         const int ticksBetweenStrikes = 132; // the 2.2 s attack cooldown of DfBeastSimulationEngine
-        var strikesToKill = new int[fights];
-        var histogram = new int[maxStrikes + 1];
-        int totalStrikes = 0, severingStrikes = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0;
+        var strikesToKill = new int[BeastFights];
+        var histogram = new int[BeastFightMaxStrikes + 1];
+        int totalStrikes = 0, severingStrikes = 0, limbStrikes = 0, limbSevers = 0, firstStrikesOnALimb = 0, firstStrikeLimbSevers = 0;
 
-        for (int fight = 0; fight < fights; fight++)
+        for (int fight = 0; fight < BeastFights; fight++)
         {
             var health = PawnHealthSet.CreateFresh();
-            var anatomy = new HumanoidCombatAnatomy();
+            var anatomy = new HumanoidCombatAnatomy(in settings);
             int strikes = 0;
-            while (!health.IsDead && strikes < maxStrikes)
+            while (!health.IsDead && strikes < BeastFightMaxStrikes)
             {
-                var report = AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in Settings, anatomy, ref health);
+                var report = AnatomicalCombatResolver.ResolveStrike(in striker, ((ulong)fight << 20) + (ulong)strikes, in settings, anatomy, ref health);
                 totalStrikes++;
                 if (report.Severed) severingStrikes++;
-                if (strikes == 0 && report.Part is PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.RightArm or PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.RightLeg
-                    or PawnBodyPartIndex.LeftHand or PawnBodyPartIndex.RightHand or PawnBodyPartIndex.LeftFoot or PawnBodyPartIndex.RightFoot)
+                if (IsLimb(report.Part))
                 {
-                    firstStrikesOnALimb++;
-                    if (report.Severed) firstStrikeLimbSevers++;
+                    limbStrikes++;
+                    if (report.Severed) limbSevers++;
+                    if (strikes == 0)
+                    {
+                        firstStrikesOnALimb++;
+                        if (report.Severed) firstStrikeLimbSevers++;
+                    }
                 }
                 strikes++;
                 for (int t = 0; t < ticksBetweenStrikes && !health.IsDead; t++)
                 {
-                    AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
-                    AnatomicalCombatResolver.StepHealing(anatomy, in Settings, ref health);
+                    AnatomicalCombatResolver.StepBleeding(anatomy, in settings, ref health);
+                    AnatomicalCombatResolver.StepHealing(anatomy, in settings, ref health);
                     health.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _); // blood loss can kill
                 }
             }
@@ -236,26 +240,108 @@ public class AnatomicalCombatResolverTests
         }
 
         Array.Sort(strikesToKill);
-        int p10 = strikesToKill[fights / 10], median = strikesToKill[fights / 2], p90 = strikesToKill[fights * 9 / 10], max = strikesToKill[fights - 1];
-        double mean = 0; foreach (int n in strikesToKill) mean += n; mean /= fights;
-        var text = new System.Text.StringBuilder();
-        for (int n = 1; n <= max; n++) if (histogram[n] > 0) text.Append($"{n}:{histogram[n]} ");
-        _output.WriteLine($"Beast {beast.MassKg:F0} kg, weapon {striker.MassKg:F0} kg at {striker.VelocityMs:F1} m/s ({0.5f * striker.MassKg * striker.VelocityMs * striker.VelocityMs / 1000f:F0} kJ), {striker.ContactAreaMm2:F0} mm2, sharpness {striker.SharpnessRatio:F2}");
-        _output.WriteLine($"Strikes to kill a fresh Hero over {fights} fights: mean {mean:F1}, p10 {p10}, median {median}, p90 {p90}, max {max}");
-        _output.WriteLine($"Histogram (strikes:fights): {text}");
-        _output.WriteLine($"Severing strikes {severingStrikes} of {totalStrikes} ({severingStrikes / (double)totalStrikes:P1}); first strikes on a limb {firstStrikesOnALimb}, of which severed {firstStrikeLimbSevers}; first-strike deaths {histogram[1]} of {fights}");
+        double mean = 0; foreach (int n in strikesToKill) mean += n; mean /= BeastFights;
+        return new BeastFightStats(mean, strikesToKill[BeastFights / 10], strikesToKill[BeastFights / 2], strikesToKill[BeastFights * 9 / 10],
+            strikesToKill[BeastFights - 1], histogram, totalStrikes, severingStrikes, limbStrikes, limbSevers, firstStrikesOnALimb, firstStrikeLimbSevers, histogram[1]);
+    }
 
-        // History of this measurement: before the tissue model, mean 2.1, median 2, p90 4, max 5, and 159 of 400 fights
-        // ended at the first strike. With the tissue wall and the heart flow cap but the full beast energy (about 50 kJ):
-        // mean 5.0, median 4, p90 9, 59 first-strike deaths, and each limb hit severed the limb.
-        // Now (reduced-mass energy): the claw meets the effective mass of the part, not a fixed target. A free arm
-        // takes about 0.7 kJ, the torso about 1.9 kJ. That cuts the tissue wall and breaks the bone, but it is less than
-        // the energy to cut through the bone (about 1.4 kJ more for an arm), so a free limb is not severed.
-        Assert.True(max < maxStrikes, "The beast must kill the Hero in each fight.");
-        Assert.InRange(mean, 8.0, 20.0);  // longer than before, but each strike is a deep wound
-        Assert.InRange(p90, 12, 25);      // a beast stays deadly: about 25 strikes (one minute of fight) at most
-        Assert.True(histogram[1] <= fights / 20, $"{histogram[1]} of {fights} fights end at the first strike.");
-        Assert.True(firstStrikesOnALimb > 0 && firstStrikeLimbSevers < firstStrikesOnALimb, "A first strike on a free limb must not always sever it.");
+    private static AnatomicalCombatSettings SettingsWithCoupling(float coupling)
+    {
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.CombatJointMassCoupling, coupling);
+        return AnatomicalCombatSettings.FromBank(bank);
+    }
+
+    private void Print(string label, in BeastFightStats r)
+    {
+        _output.WriteLine($"{label}: mean {r.Mean:F1}, p10 {r.P10}, median {r.Median}, p90 {r.P90}, max {r.Max}; limb strikes that sever {r.LimbSevers} of {r.LimbStrikes} ({r.LimbSeverShare:P1}); all severing strikes {r.SeveringStrikes} of {r.TotalStrikes}; first strikes on a limb {r.FirstStrikesOnALimb}, severed {r.FirstStrikeLimbSevers}; first-strike deaths {r.FirstStrikeDeaths} of {BeastFights}");
+    }
+
+    /// <summary>
+    /// Measurement of slider CombatJointMassCoupling (the share of the mass behind a joint that a strike also moves).
+    /// A standing victim is not a free body: planted feet and braced muscles couple more mass than a limp joint.
+    /// </summary>
+    [Fact]
+    public void JointMassCoupling_Sweep_MoreCoupledMass_SeversMoreAndKillsSooner()
+    {
+        double lastSeverShare = -1.0, lastMean = double.MaxValue;
+        foreach (float coupling in new[] { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f })
+        {
+            var settings = SettingsWithCoupling(coupling);
+            BeastFightStats r = RunDefaultBeastFights(in settings);
+            Print($"coupling {coupling:F1} (arm {AnatomicalCombatResolver.EffectivePartMassKg(PawnBodyPartIndex.LeftArm, in settings):F1} kg)", in r);
+            Assert.True(r.LimbSeverShare >= lastSeverShare, "More coupled mass must not sever less.");
+            Assert.True(r.Mean <= lastMean + 0.5, "More coupled mass must not make the fight much longer.");
+            lastSeverShare = r.LimbSeverShare;
+            lastMean = r.Mean;
+        }
+    }
+
+    [Fact]
+    public void PartMasses_SumToTheBodyMass()
+    {
+        // With coupling 0 the effective mass of a part is its own mass (the torso: its own mass).
+        var settings = SettingsWithCoupling(0.0f);
+        float sum = 0.0f;
+        var text = new System.Text.StringBuilder();
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            ref readonly BodyPartInfo part = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i);
+            bool countsInBody = part.ParentIndex < 0;
+            if (!countsInBody)
+            {
+                ref readonly BodyPartInfo parent = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)part.ParentIndex);
+                var offset = System.Numerics.Vector3.Abs(part.LocalBoxCenter - parent.LocalBoxCenter);
+                var limit = parent.LocalBoxSize * 0.5f;
+                countsInBody = offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z; // an inner part is inside its parent box
+            }
+            if (!countsInBody) continue;
+            float mass = AnatomicalCombatResolver.EffectivePartMassKg((PawnBodyPartIndex)i, in settings);
+            sum += mass;
+            text.Append($"{(PawnBodyPartIndex)i} {mass:F1} kg, ");
+        }
+        _output.WriteLine($"part masses: {text}sum {sum:F2} kg of {settings.HumanoidBodyMassKg:F0} kg");
+        Assert.Equal(settings.HumanoidBodyMassKg, sum, 1);
+    }
+
+    /// <summary>
+    /// Measures the number of strikes of the default Forgotten Beast that kill a fresh, free Hero, over 400 strike seeds.
+    /// Physical basis: (1) the damage of a strike is its cut depth over the part radius, so a thick part (torso,
+    /// head) takes several deep wounds; (2) all wounds together cannot bleed faster than the heart pumps (slider
+    /// CombatCardiacOutput, about 6 L/min); (3) the struck part is not fixed: the energy that can deform tissue in a
+    /// two-body impact is 1/2 mu v^2, with the reduced mass mu of the claw and the effective part mass (part mass plus
+    /// the slider CombatJointMassCoupling share of the mass behind each joint). A standing victim braces: planted feet
+    /// and tense muscles couple most of the body (default 0.9, arm about 60 kg), so the claw severs a part of the limb
+    /// strikes. The rest of its energy throws the body.
+    /// </summary>
+    [Fact]
+    public void ForgottenBeast_FightDuration_OverManySeeds_IsLongerThanBefore_ButTheBeastStillKills()
+    {
+        BeastFightStats r = RunDefaultBeastFights(in Settings);
+        var text = new System.Text.StringBuilder();
+        for (int n = 1; n <= r.Max; n++) if (r.Histogram[n] > 0) text.Append($"{n}:{r.Histogram[n]} ");
+        Print($"default (coupling {Settings.JointMassCoupling:F2})", in r);
+        _output.WriteLine($"Histogram (strikes:fights): {text}");
+
+        // Measured table (JointMassCoupling_Sweep, 400 fights each, free Hero, cardiac output 100 ml/s):
+        //   coupling 0.5: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
+        //   coupling 0.6: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
+        //   coupling 0.7: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
+        //   coupling 0.8: mean 14.0, p90 19, limb strikes that sever 0.0%, first-strike deaths 0
+        //   coupling 0.9: mean 13.9, p90 19, limb strikes that sever 13.3%, first-strike deaths 0  <- default
+        //   coupling 1.0: mean 10.0, p90 15, limb strikes that sever 100%, first-strike deaths 10
+        // Severing is a step in the coupling: the strike energy on one part has no spread (fixed claw speed and area),
+        // so a part is severed at all strikes or at none. Only 0.9 gives a sever share of 10% to 25%. The mean stays near
+        // 14 because the heart flow cap limits the blood loss: a Hero who bleeds at the cap dies after about 42 s
+        // (19 strikes at 2.2 s). With the cap at 200 ml/s the same 0.9 coupling gives mean 9.5; at 400 ml/s, 6.2.
+        // History: before the tissue model, mean 2.1 and 159 first-strike deaths; with the full beast energy, mean 5.0
+        // and each limb hit severed.
+        Assert.True(r.Max < BeastFightMaxStrikes, "The beast must kill the Hero in each fight.");
+        Assert.InRange(r.Mean, 8.0, 16.0);
+        Assert.InRange(r.P90, 10, 22);  // a beast stays deadly: under one minute of fight in nine of ten fights
+        Assert.InRange(r.LimbSeverShare, 0.10, 0.25);
+        Assert.True(r.FirstStrikeDeaths <= BeastFights / 20, $"{r.FirstStrikeDeaths} of {BeastFights} fights end at the first strike.");
+        Assert.True(r.FirstStrikesOnALimb > 0 && r.FirstStrikeLimbSevers < r.FirstStrikesOnALimb, "A first strike on a free limb must not always sever it.");
     }
 
     [Fact]
