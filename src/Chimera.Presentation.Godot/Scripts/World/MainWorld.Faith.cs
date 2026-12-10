@@ -26,7 +26,10 @@ public partial class MainWorld
     private const float FaithBannerSeconds = 6.0f; // UI display time
 
     private readonly FaithPowerSettings _faithSettings = FaithPowerSettings.FromBank(new ContinuousParameterBank());
-    private readonly FaithPowerReservoir[] _faithReservoirs = CreateFaithReservoirs();
+    private readonly FaithPowerReservoir[] _faithReservoirs = CreateFaithReservoirs(); // simulation worker only
+    // Simulation worker -> main thread: a copy of the reservoirs after each step, for /faith, the overlay and the proof.
+    private readonly FaithPowerReservoir[] _faithReservoirsPublished = CreateFaithReservoirs();
+    private readonly object _faithPublishLock = new();
     private PawnFaithProfile _heroFaith;
     private PawnFaithProfile _colonistFaith;
 
@@ -45,6 +48,14 @@ public partial class MainWorld
     private bool IsColonistPraying => _colonistPrayerTicksLeft > 0;
     private bool IsHeroPraying => System.Threading.Volatile.Read(ref _heroPrayerTicksLeft) > 0;
     private ref FaithPowerReservoir ColonyFaithReservoir => ref _faithReservoirs[(int)_colonistFaith.Meme];
+
+    /// <summary>Main thread: a consistent copy of one reservoir from the last simulation step.</summary>
+    private FaithPowerReservoir ReadPublishedFaith(FaithMemeKind meme)
+    {
+        lock (_faithPublishLock) return _faithReservoirsPublished[(int)meme];
+    }
+
+    private FaithPowerReservoir PublishedColonyFaith => ReadPublishedFaith(_colonistFaith.Meme);
 
     private static FaithPowerReservoir[] CreateFaithReservoirs()
     {
@@ -237,6 +248,8 @@ public partial class MainWorld
         }
 
         if ((IsColonistPraying || heroTicks > 0) && _currentSimMicroTick % 60 == 0) StepFaithRitual(heroTicks > 0); // 1 Hz
+
+        lock (_faithPublishLock) System.Array.Copy(_faithReservoirs, _faithReservoirsPublished, _faithReservoirs.Length);
     }
 
     /// <summary>
@@ -313,9 +326,9 @@ public partial class MainWorld
         switch (verb)
         {
             case "/faith":
-                for (int i = 1; i < _faithReservoirs.Length; i++)
+                for (int i = 1; i < _faithReservoirsPublished.Length; i++)
                 {
-                    var r = _faithReservoirs[i];
+                    var r = ReadPublishedFaith((FaithMemeKind)i);
                     _commandChat?.AddLogMessage($"[color=#ffe082]🙏 {r.Meme}:[/color] power [b]{r.Power:F1}[/b] | in {r.LastInflowPerSecond:F3}/s, decay {r.LastDecayPerSecond:F3}/s | believers {r.LastBelieverCount}, praying {r.LastPrayingCount} | in total {r.TotalInflow:F1} (devotion {r.TotalDevotionInflow:F1}, prayer {r.TotalPrayerInflow:F1}, sacrifice {r.TotalSacrificeInflow:F1}), out {r.TotalOutflow:F1} | sacrifices {r.SacrificeCount}, blessings {r.BlessingCount}");
                 }
                 _commandChat?.AddLogMessage($"[color=#b0bec5]Altar: {(_faithAltarPlaced ? $"{HeroDistanceToAltar():F1} m away" : "none")}. Use /pray, /sacrifice (the held item), /bless serenity|mending.[/color]");
@@ -351,7 +364,7 @@ public partial class MainWorld
     /// <summary>F3 debug overlay line of the colony faith.</summary>
     private string FaithOverlayLine()
     {
-        var r = _faithReservoirs[(int)_colonistFaith.Meme];
+        var r = PublishedColonyFaith;
         string praying = IsColonistPraying ? (IsHeroPraying ? "colonist + Hero" : "colonist") : (IsHeroPraying ? "Hero" : "nobody");
         return $"Faith ({r.Meme}): Power {r.Power:F1} | +{r.LastInflowPerSecond:F2}/s, -{r.LastDecayPerSecond:F3}/s | Believers {r.LastBelieverCount}, praying: {praying} | Sacrifices {r.SacrificeCount}, Blessings {r.BlessingCount} [/faith /pray /sacrifice /bless]";
     }
