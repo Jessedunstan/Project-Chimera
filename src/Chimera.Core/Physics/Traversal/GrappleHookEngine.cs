@@ -93,6 +93,8 @@ public enum GrappleEvent : byte
     RopeSnaggedOnTerrain = 7,
     /// <summary>The rope became taut.</summary>
     RopeTaut = 8,
+    /// <summary>The voxel that held the hook is gone (mined or collapsed): the hook falls free.</summary>
+    AnchorLost = 9,
 }
 
 /// <summary>Rope command of the Hero: reel in, hold, or pay out.</summary>
@@ -149,6 +151,9 @@ public static class GrappleHookEngine
 
     /// <summary>Offset out of a surface so that a ray does not start inside the voxel, m (numeric margin).</summary>
     private const float SurfaceOffsetM = 0.02f;
+
+    /// <summary>Depth behind the anchor surface where the anchor voxel is read, m (inside the voxel; numeric probe).</summary>
+    private const float AnchorProbeDepthM = 0.05f;
 
     /// <summary>Throws the hook from the hand along the aim. The hook velocity adds the hand (body) velocity.</summary>
     public static void Throw(ref GrappleHookState state, Vector3 handPosition, Vector3 aimDirection, Vector3 bodyVelocity, in GrappleSettings settings)
@@ -317,6 +322,14 @@ public static class GrappleHookEngine
         ref KinematicInput input)
     {
         if (state.Phase != GrapplePhase.Anchored) return GrappleEvent.None;
+
+        // The hook holds only while the voxel behind the anchor is still solid.
+        Vector3 behind = state.Anchor - state.AnchorNormal * AnchorProbeDepthM;
+        if (!world.GetVoxel((int)MathF.Floor(behind.X), (int)MathF.Floor(behind.Y), (int)MathF.Floor(behind.Z)).IsSolid)
+        {
+            Release(ref state);
+            return GrappleEvent.AnchorLost;
+        }
 
         Vector3 center = BodyRopePoint(in body);
         Vector3 anchorStart = state.Anchor + state.AnchorNormal * SurfaceOffsetM;

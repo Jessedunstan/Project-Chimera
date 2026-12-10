@@ -173,6 +173,7 @@ public partial class MainWorld
             GrappleEvent.AnchorTornOut => $"🪝 The anchor tore out ({g.LastTensionN / 1000f:F1} kN > hold {g.HoldStrengthN / 1000f:F1} kN).",
             GrappleEvent.RopeBroke => $"🪝 The rope broke at {g.LastTensionN / 1000f:F1} kN.",
             GrappleEvent.RopeSnaggedOnTerrain => "🪝 The rope caught on rock and jerked the hook free.",
+            GrappleEvent.AnchorLost => "🪝 The rock that held the hook is gone. The hook falls free.",
             _ => "",
         };
         if (line.Length > 0) _commandChat?.AddLogMessage($"[color=#80cbc4]{line}[/color]");
