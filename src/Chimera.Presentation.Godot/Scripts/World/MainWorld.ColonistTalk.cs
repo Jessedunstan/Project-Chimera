@@ -17,6 +17,9 @@ public partial class MainWorld
     private const float ColonistAnswerBubbleSeconds = 6.0f; // UI display time
     private string? _colonistName;
     private ColonistDialogueHumanizer? _colonistHumanizer;
+    private readonly ColonistAnswerSequence _colonistAnswerSequence = new();
+    // Simulation worker -> main thread: the colonist state that the composer reads (needs, mood, job, health, memory).
+    private readonly PublishedValue<ColonistSpeechState> _colonistSpeechState = new();
     private int _colonistAnswersSent;      // main thread
     private int _colonistHumanizerResults; // background tasks: humanized lines + fallbacks (Interlocked)
 
@@ -36,6 +39,7 @@ public partial class MainWorld
     {
         if (_creatureAgents.Length <= TalkingColonistSlot || !_creatureAgents[TalkingColonistSlot].IsAlive || _colonistNeeds == null) return false;
 
+        if (VoiceIntentParser.IsSpeakerStatusQuestion(in d, sentence)) return false; // "can you check my health": the Hero health report
         ColonistQuestion question = ColonistAnswerComposer.Classify(sentence);
         bool toColonistActor = d.Verb == VoiceVerbClass.Tell && d.Target.Kind == VoiceEntityKind.Actor
             && (VoiceActor)d.Target.Id == VoiceActor.Colonist && d.SubVerb is not (VoiceVerbClass.Build or VoiceVerbClass.Give);
@@ -48,20 +52,13 @@ public partial class MainWorld
             && d.Verb is VoiceVerbClass.Unknown or VoiceVerbClass.Status or VoiceVerbClass.Tell;
         if (!toColonistActor && !byName && !spokenNear) return false;
 
-        long tick = (long)(_snapshotBuffer.Current?.MicroTickIndex ?? 0);
-        _colonistMemoryPool.TryGetStrongestMemory(tick, out var thought, out float thoughtMood);
-        var health = _colonistHealth; // a copy: the simulation worker writes the original
-        ColonistSpeechState.CountParts(in health, out int lost, out int wounded);
-        var state = new ColonistSpeechState(
-            ColonistName, _colonistProfile, _colonistCurrentMood, _colonistMental?.IsInMentalBreak ?? false,
-            _colonistNeeds.FoodSaturation, _colonistNeeds.RestEnergy, _colonistNeeds.JoyLevel, _colonistNeeds.ComfortLevel,
-            _colonistJobDriver?.CurrentJob ?? PawnJobKind.Idle, health.GetOverallHealthFraction(), health.Pain, lost, wounded,
-            _colonistOpinionOfHero, thought, thoughtMood);
+        if (!_colonistSpeechState.TryRead(out var published)) return false; // the worker has not stepped the colonist yet
+        var state = published with { Name = ColonistName };
 
         ColonistAnswer answer = ColonistAnswerComposer.Compose(in state, question);
         string facts = ColonistAnswerComposer.DescribeFacts(in state, question);
         ulong colonistId = _creatureAgents[TalkingColonistSlot].EntityId;
-        _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ColonistName} ({answer.Tone}):[/color] \"{answer.Text}\"");
+        _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ChatMarkup.EscapeBbcode(ColonistName)} ({answer.Tone}):[/color] \"{ChatMarkup.EscapeBbcode(answer.Text)}\"");
         _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(colonistId, $"💬 \"{answer.Text}\"", answer.Tone, ColonistAnswerBubbleSeconds));
         _colonistAnswersSent++;
         GD.Print($"[MainWorld] Colonist talk: '{sentence}' -> {ColonistName} ({question}, {answer.Tone}, {distance:F1} m): \"{answer.Text}\" | {facts}");
@@ -70,12 +67,26 @@ public partial class MainWorld
         return true;
     }
 
+    /// <summary>Simulation worker, after the colonist step: publishes the state that the colonist talk reads.</summary>
+    private void PublishColonistSpeechState(ulong microTick)
+    {
+        if (_colonistNeeds == null) return;
+        _colonistMemoryPool.TryGetStrongestMemory((long)microTick, out var thought, out float thoughtMood);
+        ColonistSpeechState.CountParts(in _colonistHealth, out int lost, out int wounded);
+        _colonistSpeechState.Publish(new ColonistSpeechState(
+            string.Empty, _colonistProfile, _colonistCurrentMood, _colonistMental?.IsInMentalBreak ?? false,
+            _colonistNeeds.FoodSaturation, _colonistNeeds.RestEnergy, _colonistNeeds.JoyLevel, _colonistNeeds.ComfortLevel,
+            _colonistJobDriver?.CurrentJob ?? PawnJobKind.Idle, _colonistHealth.GetOverallHealthFraction(), _colonistHealth.Pain,
+            lost, wounded, _colonistOpinionOfHero, thought, thoughtMood));
+    }
+
     /// <summary>Asks Ollama on a background task. The main thread and the simulation worker never wait for it.</summary>
     private void StartColonistHumanizer(ColonistAnswer answer, string facts, string sentence, ulong colonistId)
     {
         _colonistHumanizer ??= new ColonistDialogueHumanizer(new OllamaClient(), TimeSpan.FromSeconds(_voiceParameterBank.GetSliderValue(SliderId.VoiceHumanizerTimeout)));
         var humanizer = _colonistHumanizer;
         string name = ColonistName;
+        int number = _colonistAnswerSequence.Begin();
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
             string? line = await humanizer.HumanizeAsync(answer, facts, sentence).ConfigureAwait(false);
@@ -85,9 +96,14 @@ public partial class MainWorld
                 GD.Print($"[MainWorld] Colonist talk: no humanized line (Ollama offline, slow or bad output). The composed answer stays.");
                 return;
             }
+            if (!_colonistAnswerSequence.IsCurrent(number, _creatureAgents[TalkingColonistSlot].IsAlive))
+            {
+                GD.Print($"[MainWorld] Colonist talk: humanized line dropped (a newer question came, or the colonist is dead).");
+                return;
+            }
             // The queue and AddLogMessage are safe from any thread; the main thread shows the bubble.
             _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(colonistId, $"💬 \"{line}\"", answer.Tone, ColonistAnswerBubbleSeconds));
-            _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {name}:[/color] \"{line}\"");
+            _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ChatMarkup.EscapeBbcode(name)}:[/color] \"{ChatMarkup.EscapeBbcode(line)}\"");
             GD.Print($"[MainWorld] Colonist talk humanized: \"{line}\"");
         });
     }

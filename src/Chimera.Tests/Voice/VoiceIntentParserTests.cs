@@ -201,4 +201,15 @@ public sealed class VoiceIntentParserTests
     {
         Assert.False(Parse(sentence).IsUnderstood);
     }
+
+    [Theory]
+    [InlineData("can you tell me how hurt I am", true)]
+    [InlineData("can you check my health", true)]
+    [InlineData("how are you", false)]
+    [InlineData("what do you need", false)]
+    public void SpeakerStatusQuestion_GoesToTheHero_NotToTheColonist(string sentence, bool aboutSpeaker)
+    {
+        var d = Parse(sentence);
+        Assert.Equal(aboutSpeaker, VoiceIntentParser.IsSpeakerStatusQuestion(in d, sentence));
+    }
 }

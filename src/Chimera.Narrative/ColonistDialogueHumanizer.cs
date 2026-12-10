@@ -44,7 +44,7 @@ public sealed class ColonistDialogueHumanizer
         return cts.IsCancellationRequested ? null : ParseLine(raw);
     }
 
-    /// <summary>Reads {"line": "..."} from the model output and cleans the line. Returns null for bad output.</summary>
+    /// <summary>Reads {"line": "..."} from the model output and cleans the line. Returns null for bad output and for a line with "[" or "]".</summary>
     public static string? ParseLine(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
@@ -57,7 +57,9 @@ public sealed class ColonistDialogueHumanizer
             {
                 return null;
             }
-            return Sanitize(line.GetString());
+            string? clean = Sanitize(line.GetString());
+            // The chat log reads BBCode: a model line with "[" or "]" could change the markup of all later lines.
+            return clean == null || clean.AsSpan().IndexOfAny('[', ']') >= 0 ? null : clean;
         }
         catch (JsonException)
         {
