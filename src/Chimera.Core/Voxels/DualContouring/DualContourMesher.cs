@@ -754,7 +754,20 @@ public sealed class DualContourMesher : IVoxelMesher
                 int colZ = Math.Clamp((int)v.Position.Z, 0, sizeZ + 1);
                 float surfY = _columnSurfaceY[colX + (CornerStride * colZ)];
                 float openSky = SmoothStep(surfY - 4.5f, surfY - 2.5f, worldVertY);
-                vertexOpenSky = openSky;
+                // Ore: the lowest surface of the 3 x 3 columns around the vertex. A cliff face is below its own column top
+                // but level with the foot of the next column, so cliff ore is open sky; ore in a cave is below them all.
+                if (coreRockOreW >= 2.0f)
+                {
+                    float minSurfY = surfY;
+                    for (int nz = Math.Max(0, colZ - 1); nz <= Math.Min(CornerStride - 1, colZ + 1); nz++)
+                    {
+                        for (int nx = Math.Max(0, colX - 1); nx <= Math.Min(CornerStride - 1, colX + 1); nx++)
+                        {
+                            minSurfY = MathF.Min(minSurfY, _columnSurfaceY[nx + (CornerStride * nz)]);
+                        }
+                    }
+                    vertexOpenSky = SmoothStep(minSurfY - 4.5f, minSurfY - 2.5f, worldVertY);
+                }
                 if (openSky > 0.0f)
                 {
                     float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(
