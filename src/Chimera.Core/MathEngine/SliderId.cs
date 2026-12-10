@@ -221,5 +221,6 @@ public enum SliderId : ushort
     StreamingSurfaceBandMargin = 703,
     StreamingOffBandVerticalWeight = 704,
     TeleportPrewarmRadiusChunks = 705,
-    TeleportPrewarmMaxFrameWaitMs = 706
+    TeleportPrewarmMaxFrameWaitMs = 706,
+    StreamingGenerationThreads = 707
 }

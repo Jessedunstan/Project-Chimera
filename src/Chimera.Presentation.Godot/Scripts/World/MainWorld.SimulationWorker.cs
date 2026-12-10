@@ -20,6 +20,34 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    /// <summary>Simulation worker: the work after a streamed chunk is in the world (fog of war, streamer mark, surface flora, remesh).</summary>
+    private void FinishStreamedChunkLoad(ChunkCoord loadCoord)
+    {
+        if (loadCoord.Y >= -1)
+        {
+            _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
+        }
+        else
+        {
+            _fogOfWar.SeedCavernVisibilityForChunk(loadCoord, _voxelWorld);
+        }
+        _streamer.MarkChunkLoaded(loadCoord);
+
+        // If chunk is at surface elevation level, attempt procedural structure and flora generation
+        if (loadCoord.Y == 4)
+        {
+            ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
+
+            int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
+            int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
+            int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
+            var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
+            ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+        }
+
+        RequestRemesh(RemeshWriter.ChunkStreaming);
+    }
+
     private void StartSimulationWorker()
     {
         _simCts = new CancellationTokenSource();
@@ -31,6 +59,11 @@ public partial class MainWorld
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
             var activeCaveIns = new List<DfCaveInEvent>();
+            int generationThreads = _streamingSettings.GenerationThreads;
+            using var generationPool = generationThreads > 1
+                ? new ChunkGenerationPool(_voxelWorld, generationThreads, capacity: generationThreads * 8,
+                    chunk => VoxelWorld.PopulateChunkTerrain(chunk, _stratigraphy, _cavernGen, _macroGeometryGen, _fluvialDrainageGraph, -256, -256))
+                : null;
             var caveInEvents = new DfCaveInEvent[32];
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
@@ -87,33 +120,34 @@ public partial class MainWorld
 
                     int loadsThisTick = 0;
                     int maxLoads = _streamingSettings.ChunkLoadsPerTick;
-                    while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
+                    if (generationPool == null)
                     {
-                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
-                        if (loadCoord.Y >= -1)
+                        while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
                         {
-                            _fogOfWar.SeedSurfaceVisibilityForChunk(loadCoord, _stratigraphy);
+                            _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, loadCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
+                            FinishStreamedChunkLoad(loadCoord);
+                            loadsThisTick++;
                         }
-                        else
+                    }
+                    else
+                    {
+                        // Generation threads fill chunks ahead; this thread inserts them in the streamer order (deterministic).
+                        if (!_streamer.CurrentCenter.Equals(previousCenter)) generationPool.DropUnwanted(_streamer);
+                        while (generationPool.InFlightCount < generationPool.Capacity && _streamer.TryGetNextChunkToLoad(out var requestCoord))
                         {
-                            _fogOfWar.SeedCavernVisibilityForChunk(loadCoord, _voxelWorld);
+                            if (!generationPool.Contains(requestCoord)) generationPool.TrySubmit(requestCoord);
                         }
-                        _streamer.MarkChunkLoaded(loadCoord);
-
-                        // If chunk is at surface elevation level, attempt procedural structure and flora generation
-                        if (loadCoord.Y == 4)
+                        while (loadsThisTick < maxLoads && generationPool.TryTakeNext(out var generated))
                         {
-                            ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
-
-                            int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
-                            int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
-                            int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
-                            var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
-                            ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+                            if (_streamer.IsChunkLoaded(generated.Coord))
+                            {
+                                _voxelWorld.ReturnDetachedChunk(generated); // the teleport prewarm loaded it meanwhile
+                                continue;
+                            }
+                            _voxelWorld.InsertGeneratedChunk(generated, _stratigraphy);
+                            FinishStreamedChunkLoad(generated.Coord);
+                            loadsThisTick++;
                         }
-
-                        RequestRemesh(RemeshWriter.ChunkStreaming);
-                        loadsThisTick++;
                     }
 
                     // Predictive pre-warming for registered high-relief landmark chunks during idle worker ticks
@@ -132,7 +166,7 @@ public partial class MainWorld
                         loadsThisTick++;
                     }
 
-                    _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount;
+                    _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount + (generationPool?.InFlightCount ?? 0);
                 }
 
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)

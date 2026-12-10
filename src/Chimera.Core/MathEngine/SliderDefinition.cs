@@ -262,5 +262,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.StreamingOffBandVerticalWeight, SliderCategory.Material, "StreamingOffBandVerticalWeight", "priority per squared chunk", 1.0f, 256.0f, 64.0f));
         Register(new SliderDefinition(SliderId.TeleportPrewarmRadiusChunks, SliderCategory.Material, "TeleportPrewarmRadiusChunks", "chunks", 0.0f, 2.0f, 1.0f));
         Register(new SliderDefinition(SliderId.TeleportPrewarmMaxFrameWaitMs, SliderCategory.Material, "TeleportPrewarmMaxFrameWaitMs", "ms", 0.0f, 16.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (0 = from the processor count)", 0.0f, 8.0f, 0.0f));
     }
 }
