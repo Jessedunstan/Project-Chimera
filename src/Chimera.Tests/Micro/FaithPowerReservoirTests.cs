@@ -1,6 +1,7 @@
 using System;
 using Xunit;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Psychology;
@@ -283,5 +284,18 @@ public class FaithPowerReservoirTests
         bool b = FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(42.0), in Settings, FaithPowerEngine.MendingUrgency(in health), out float db);
         Assert.Equal(a, b);
         Assert.Equal(da, db);
+    }
+
+    [Theory]
+    [InlineData(PawnJobKind.Idle, false)]
+    [InlineData(PawnJobKind.SeekRecreation, false)]
+    [InlineData(PawnJobKind.SeekFood, true)]
+    [InlineData(PawnJobKind.SeekBed, true)]
+    [InlineData(PawnJobKind.ExecuteBreakDirective, true)]
+    [InlineData(PawnJobKind.MineVoxel, true)]
+    [InlineData(PawnJobKind.ConstructStructure, true)]
+    public void JobEndsPrayer_OnlyIdleAndRecreationWait(PawnJobKind job, bool endsPrayer)
+    {
+        Assert.Equal(endsPrayer, FaithPowerEngine.JobEndsPrayer(job));
     }
 }

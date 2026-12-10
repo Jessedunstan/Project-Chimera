@@ -326,10 +326,14 @@ public partial class MainWorld
         }
 
         // 2. Job Evaluation if idle and no active path
-        if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath && !IsColonistPraying)
+        if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath)
         {
             var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, out _);
-            if (PawnJobDriver3D.IsArchitectJobKind(nextJob))
+            if (IsColonistPraying && !Chimera.Core.Micro.Fantasy.FaithPowerEngine.JobEndsPrayer(nextJob))
+            {
+                // The prayer goes on: idle and recreation wait. Any other job starts, and StepColonistPrayer ends the prayer.
+            }
+            else if (PawnJobDriver3D.IsArchitectJobKind(nextJob))
             {
                 _colonistJobDriver.TryStartNextQueuedDesignation(_pathfinder, _voxelWorld, _creatureAgents[4].Position, microTick, out _);
             }
