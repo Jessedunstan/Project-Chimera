@@ -360,6 +360,26 @@ public static class GrappleHookEngine
         if (dist >= length && dist > 1e-4f)
         {
             Vector3 u = delta / dist;
+            bool tautEvent = !state.RopeTaut;
+            float vr = Vector3.Dot(body.Velocity, u);
+            float vt2 = (body.Velocity - vr * u).LengthSquared();
+            tension = bodyMassKg * (MathF.Max(0f, vr) / TickSeconds + vt2 / length);
+
+            // The tear-out and break checks come before any change: a broken rope does not touch the body.
+            state.LastTensionN = tension;
+            state.Rope.CurrentTensionMagnitude = tension;
+            if (tension > state.HoldStrengthN)
+            {
+                Release(ref state);
+                state.LastTensionN = tension;
+                return GrappleEvent.AnchorTornOut;
+            }
+            if (tension > state.Rope.MaxTensionBreakForce)
+            {
+                Release(ref state);
+                state.LastTensionN = tension;
+                return GrappleEvent.RopeBroke;
+            }
 
             // Inelastic rope: back onto the rope sphere if that place is free of solid voxels.
             // If a wall blocks the full correction, the body slides along the wall: drop the blocked axis.
@@ -371,45 +391,35 @@ public static class GrappleHookEngine
             if (!moved) correction = Vector3.Zero;
             else correction = body.Position - (center - new Vector3(0f, body.HalfExtents.Y, 0f));
 
-            float vr = Vector3.Dot(body.Velocity, u);
             if (vr > 0f)
             {
-                // The rope does no work: the speed after the correction comes from energy conservation
-                // (0.5 v^2 + g y stays the same); the direction is the tangent of the rope sphere.
-                // The collider integrates gravity with semi-implicit Euler, which loses 0.5 g^2 dt^2 per tick
-                // of free motion (per unit mass). The rope adds that energy back so the swing does not decay.
-                bool freeMotion = (body.Flags & (KinematicCollisionFlags.Grounded | KinematicCollisionFlags.WallX | KinematicCollisionFlags.WallZ | KinematicCollisionFlags.Ceiling)) == 0;
-                float integratorLoss = freeMotion ? input.Gravity * input.Gravity * TickSeconds * TickSeconds : 0f;
-                float speedSq = body.Velocity.LengthSquared() + integratorLoss + (moved ? 2f * input.Gravity * -correction.Y : 0f);
                 Vector3 tangent = body.Velocity - vr * u;
-                float tangentLength = tangent.Length();
-                body.Velocity = tangentLength > 1e-6f ? tangent * (MathF.Sqrt(MathF.Max(0f, speedSq)) / tangentLength) : Vector3.Zero;
+                if (tautEvent)
+                {
+                    // The rope goes taut: an inelastic catch removes the radial speed and its kinetic energy.
+                    body.Velocity = tangent;
+                }
+                else
+                {
+                    // Taut swing: the rope does no work. The speed comes from energy conservation (0.5 v^2 + g y);
+                    // the direction is the tangent. The collider integrates gravity with semi-implicit Euler, which
+                    // loses 0.5 g^2 dt^2 per tick of free motion (per unit mass): the rope gives that back.
+                    bool freeMotion = (body.Flags & (KinematicCollisionFlags.Grounded | KinematicCollisionFlags.WallX | KinematicCollisionFlags.WallZ | KinematicCollisionFlags.Ceiling)) == 0;
+                    float integratorLoss = freeMotion ? input.Gravity * input.Gravity * TickSeconds * TickSeconds : 0f;
+                    float speedSq = body.Velocity.LengthSquared() + integratorLoss + 2f * input.Gravity * -correction.Y;
+                    float tangentLength = tangent.Length();
+                    body.Velocity = tangentLength > 1e-6f ? tangent * (MathF.Sqrt(MathF.Max(0f, speedSq)) / tangentLength) : Vector3.Zero;
+                }
             }
-            float vtSq = body.Velocity.LengthSquared();
-            tension = bodyMassKg * (MathF.Max(0f, vr) / TickSeconds + vtSq / length);
 
-            if (!state.RopeTaut) evt = GrappleEvent.RopeTaut;
+            if (tautEvent) evt = GrappleEvent.RopeTaut;
             state.RopeTaut = true;
         }
         else
         {
             state.RopeTaut = false;
-        }
-
-        state.LastTensionN = tension;
-        state.Rope.CurrentTensionMagnitude = tension;
-
-        if (tension > state.HoldStrengthN)
-        {
-            Release(ref state);
-            state.LastTensionN = tension;
-            return GrappleEvent.AnchorTornOut;
-        }
-        if (tension > state.Rope.MaxTensionBreakForce)
-        {
-            Release(ref state);
-            state.LastTensionN = tension;
-            return GrappleEvent.RopeBroke;
+            state.LastTensionN = 0f;
+            state.Rope.CurrentTensionMagnitude = 0f;
         }
 
         // Reel in or pay out. Reel speed is limited by the arm power against the tension and by the hand speed.

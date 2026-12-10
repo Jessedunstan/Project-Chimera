@@ -291,6 +291,36 @@ public class GrappleHookEngineTests
     }
 
     [Fact]
+    public void RopeGoingTaut_RemovesTheRadialSpeed_AndKeepsOnlyTheTangentialPart()
+    {
+        var anchor = new Vector3(0.5f, 100f, 0.5f);
+        var state = AnchoredAt(anchor, 5f, 1e9f, -Vector3.UnitY);
+        state.Rope.MaxTensionBreakForce = 1e9f;
+        Vector3 dir = Vector3.Normalize(new Vector3(0.2f, -1f, 0f));
+        var body = BodyWithCenterAt(anchor + dir * 5.05f);
+        body.Velocity = new Vector3(0.5f, -6f, 0f); // a slack fall with a small sideways speed
+        Vector3 expected = body.Velocity - Vector3.Dot(body.Velocity, dir) * dir;
+        var input = Gravity();
+        GrappleHookEngine.PrepareBodyForStep(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, ref input);
+        Assert.True(Vector3.Distance(expected, body.Velocity) < 1e-3f, $"velocity {body.Velocity}, expected {expected}");
+    }
+
+    [Fact]
+    public void RopeThatBreaksOnTheCatch_LeavesTheVelocityUnchanged()
+    {
+        var anchor = new Vector3(0.5f, 100f, 0.5f);
+        var state = AnchoredAt(anchor, 5f, 1e9f, -Vector3.UnitY);
+        state.Rope.MaxTensionBreakForce = 500f;
+        var body = BodyWithCenterAt(anchor + new Vector3(0.2f, -5.05f, 0f));
+        body.Velocity = new Vector3(0.5f, -6f, 0f);
+        Vector3 before = body.Velocity;
+        var input = Gravity();
+        var evt = GrappleHookEngine.PrepareBodyForStep(ref state, ref body, TraversalTestVolume.Empty, HeroMassKg, in Settings, ref input);
+        Assert.Equal(GrappleEvent.RopeBroke, evt);
+        Assert.Equal(before, body.Velocity);
+    }
+
+    [Fact]
     public void HookFlight_AndRopeStep_DoNotAllocate()
     {
         var world = new TraversalTestVolume((x, y, z) => x == 40 ? Voxel.CreateSolid(MaterialId.WoodOak) : Voxel.Air);
