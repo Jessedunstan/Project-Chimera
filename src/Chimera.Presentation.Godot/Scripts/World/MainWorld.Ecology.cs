@@ -150,10 +150,10 @@ public partial class MainWorld
         _ecologyLastHazardPhase = phase;
     }
 
-    /// <summary>Worker thread: the White Lizard is concealed when its stealth is above the slider threshold and it does not move.</summary>
+    /// <summary>Worker thread: the White Lizard is concealed when its stealth is above the slider threshold, it is grounded and it does not move.</summary>
     private void UpdateWhiteLizardConcealment()
     {
-        _whiteLizardConcealed = CamouflageConcealment.IsConcealed(_whiteLizardCamo.CamouflageStealthFactor, _whiteLizardBody.Velocity, in _camoConcealSettings);
+        _whiteLizardConcealed = CamouflageConcealment.IsConcealed(_whiteLizardCamo.CamouflageStealthFactor, _whiteLizardBody.Velocity, _whiteLizardBody.IsGrounded, in _camoConcealSettings);
     }
 
     /// <summary>Worker thread, at the 1 Hz hazard step: applies a hazard request of the Command Chat to the real hazard cycle.</summary>
