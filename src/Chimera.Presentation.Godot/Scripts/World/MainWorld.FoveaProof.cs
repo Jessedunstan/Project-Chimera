@@ -94,7 +94,7 @@ public partial class MainWorld
                 }
                 if (++_foveaProofCounter < FoveaProofStableFrames) return;
                 _voxelWorld.MarkAllChunksDirty();
-                _needsRemesh = true;
+                RequestRemesh(RemeshWriter.Fovea);
                 GD.Print($"[MainWorld] Fovea proof: stream-in settled ({_loadedChunkCount} chunks). All chunks meshed again with fovea off.");
                 NextFoveaProofStep(1, now);
                 return;

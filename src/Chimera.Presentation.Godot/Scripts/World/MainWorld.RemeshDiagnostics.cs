@@ -27,6 +27,7 @@ public partial class MainWorld
         Drawbridge,
         SiegeImpact,
         Construction,
+        Fovea,
         Count // buffer capacity of the counters
     }
 
