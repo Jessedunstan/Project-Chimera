@@ -129,13 +129,38 @@ public sealed class FeatureGapHonestAuditTests
         Assert.True(Use("var e = new Engine(3);") >= 0);
         Assert.True(Use("var e = new Chimera.Core.Engine();") >= 0);
         Assert.True(Use("Engine.Step(ref state);") >= 0);
-        Assert.True(Use("Engine e = Make();") >= 0);
-        Assert.True(Use("Try(out Engine e);") >= 0);
+        Assert.True(Use("Engine e = Make(); e.Step(1);") >= 0);
+        Assert.True(Use("Try(out Engine e); var d = e.Run<int>(2);") >= 0);
+        Assert.True(Use("var r = Engine.Create<int>(4);") >= 0);
+
+        // A bare declaration, a constant read and an array of the type do not run the type's code.
+        Assert.Equal(-1, Use("Engine e = Make();"));
+        Assert.Equal(-1, Use("Engine e;"));
+        Assert.Equal(-1, Use("Try(out Engine e);"));
+        Assert.Equal(-1, Use("var d = Engine.MaxDepth;"));
+        Assert.Equal(-1, Use("var a = new Engine[4];"));
 
         Assert.Equal(-1, Use("Assert.Contains(\"new Engine()\", File.ReadAllText(path));"));
         Assert.Equal(-1, Use("Assert.Equal(32, Marshal.SizeOf<Chimera.Core.Engine>());"));
         Assert.Equal(-1, Use("var t = typeof(Engine); var n = nameof(Engine);"));
         Assert.Equal(-1, Use("public sealed class Engine { }"));
+    }
+
+    [Fact]
+    public void RuntimeUseRule_CountsOnlyNonSkippedTestBodies_AndHelpersThatTheyCall()
+    {
+        static string? Where(string code) => FeatureGapHonestAudit.FindRuntimeUseInTests(CSharpTokenizer.Tokenize(code), "Engine");
+
+        Assert.Equal("A", Where("[Fact] public void A() { var e = new Engine(); }"));
+        Assert.Equal("Make (helper called by A)",
+            Where("private static Engine Make() => new Engine(2);\n[Fact] public void A() { var e = Make(); }"));
+
+        // A skipped test, an unused helper and a field initialiser are not runtime evidence.
+        Assert.Null(Where("[Fact(Skip = \"broken\")] public void A() { var e = new Engine(); }\n[Fact] public void B() { var x = 1; }"));
+        Assert.Null(Where("private static Engine Make() => new Engine(2);\n[Fact] public void A() { var x = 1; }"));
+        Assert.Null(Where("private static readonly Engine Shared = new Engine();\n[Fact] public void A() { var x = 1; }"));
+        // One helper level only: a helper of a helper does not count.
+        Assert.Null(Where("static Engine Inner() => new Engine();\nstatic object Outer() => Inner();\n[Fact] public void A() { var o = Outer(); }"));
     }
 
     [Fact]

@@ -107,7 +107,6 @@
         "DfBridgeComponent",
         "DfBridgeEngine",
         "DfCaravanRecord",
-        "DfCaveInEvent",
         "DfCavernStratigraphyGenerator",
         "DfEntityEthicProfile",
         "DfMachineComponent",
@@ -138,8 +137,7 @@
       "keyTypesUsedByGodot": "3/4",
       "keyTypesUsedByGodotAndTested": [
         "FluidSlurryErosionEngine",
-        "SlurryCellState",
-        "SlurryTelemetry"
+        "SlurryCellState"
       ],
       "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.HeroPhysics.cs uses FluidSlurryErosionEngine",
       "runtimeTest": "src/Chimera.Tests/FluidSlurryErosionCoreTests.cs::FluidSlurry_Viscosity_FollowsEinsteinRoscoe uses FluidSlurryErosionEngine",
@@ -283,7 +281,7 @@
         "MinecartCableHoistPhysicsEngine"
       ],
       "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses CableHoistDescriptor",
-      "runtimeTest": "src/Chimera.Tests/MinecartCableHoistTests.cs::(a helper method of the file) uses CableHoistDescriptor",
+      "runtimeTest": "src/Chimera.Tests/MinecartCableHoistTests.cs::CreateTestDescriptor (helper called by CableHoist_LiftingCart_GeneratesValidTensileLoadAndStretch) uses CableHoistDescriptor",
       "missingEvidence": null
     },
     {
@@ -352,7 +350,6 @@
       "keyTypesUsedByGodot": "10/34",
       "keyTypesUsedByGodotAndTested": [
         "AquaticCreatureKinematicsEngine",
-        "CavernDenSettings",
         "CavernDenTrip",
         "CentipedeKinematicsEngine",
         "CyanLizardJetImpulseEngine",
@@ -427,12 +424,11 @@
       "status": "LIVE",
       "keyTypesUsedByGodot": "3/13",
       "keyTypesUsedByGodotAndTested": [
-        "UniversalCellPhase",
         "UniversalCellState",
         "UniversalPhysicsEngine"
       ],
-      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses UniversalCellPhase",
-      "runtimeTest": "src/Chimera.Tests/UniversalPhysicsCoreTests.cs::LawI_ConservationOfMass_DiscreteMassIsStrictlyConservedAcross100Ticks uses UniversalCellPhase",
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses UniversalCellState",
+      "runtimeTest": "src/Chimera.Tests/UniversalPhysicsCoreTests.cs::LawI_ConservationOfMass_DiscreteMassIsStrictlyConservedAcross100Ticks uses UniversalCellState",
       "missingEvidence": null
     },
     {
