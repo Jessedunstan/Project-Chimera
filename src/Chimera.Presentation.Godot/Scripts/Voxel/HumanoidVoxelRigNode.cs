@@ -404,6 +404,32 @@ public partial class HumanoidVoxelRigNode : Node3D
         return true;
     }
 
+    /// <summary>Puts all severed limbs back on the rig and removes the stump caps.</summary>
+    public void RestoreSeveredLimbs()
+    {
+        foreach (byte partId in _amputatedParts)
+        {
+            MeshInstance3D? mesh = partId switch
+            {
+                1 => _headMesh,
+                2 => _leftArmMesh,
+                3 => _rightArmMesh,
+                4 => _leftLegMesh,
+                5 => _rightLegMesh,
+                6 => _leftEarMesh,
+                7 => _rightEarMesh,
+                _ => null
+            };
+            if (mesh != null) mesh.Visible = true;
+            if (GetNodeOrNull($"AmputationStumpCap_{partId}") is { } stumpCap)
+            {
+                RemoveChild(stumpCap);
+                stumpCap.QueueFree();
+            }
+        }
+        _amputatedParts.Clear();
+    }
+
     /// <summary>
     /// Updates compound rig spatial position, procedural limb swings, contact combat IK,
     /// and psychological mood/break visuals.

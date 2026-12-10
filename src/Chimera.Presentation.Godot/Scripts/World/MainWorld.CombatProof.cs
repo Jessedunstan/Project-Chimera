@@ -5,24 +5,27 @@ namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
 /// Proof capture for anatomical combat damage: <c>--capture-combat-proof</c>. Shows the Hero rig from outside, lets the first Forgotten Beast strike (the /beast strike path) until the Hero rig loses a limb or the
-/// Hero is dead, and takes a picture before and after.
+/// Hero is dead, and takes a picture before and after. Then the beast strikes until the Hero is dead, and the capture shows the dead Hero
+/// and the Hero after the respawn at the shelter.
 /// </summary>
 public partial class MainWorld
 {
     private const int CombatProofStableFrames = 240; // frames with a constant chunk count before the first shot
-    private const int CombatProofSettleFrames = 45;  // frames between two strikes, and before a shot
+    private const int CombatProofSettleFrames = 45;  // drawn frames between two strikes, and before a shot
+    private const int CombatProofDeathShotFrames = 3; // drawn frames for the renderer to show the lost limbs of the dead Hero
     private const float CombatProofViewDistanceInEyeHeights = 1.8f; // camera distance for a full-body view
 
     private bool _autoCaptureCombatProof;
     private int _combatProofStep = -1;
     private int _combatProofStableFrames;
-    private int _combatProofSettleFrames;
+    private int _combatProofNextDrawnFrame; // the next step waits for this drawn frame (a hidden window draws no frames)
     private int _combatProofLastLoadedChunks = -1;
     private int _combatProofStrikes;
+    private int _combatProofRespawnWaitSteps;
 
     private void ProcessMainWorldCombatProofCapture()
     {
-        const int done = 3;
+        const int done = 7;
         if (_cameraController == null || _combatProofStep >= done) return;
 
         // The Hero rig shows only in the Commander view. The proof uses the Hero view (no slice, no build dock)
@@ -53,8 +56,15 @@ public partial class MainWorld
             if (++_combatProofStableFrames < CombatProofStableFrames) return;
             if (_combatProofStableFrames == CombatProofStableFrames) AimCombatProofView(); // the terrain is loaded now: find the open side again
         }
-        if (++_combatProofSettleFrames < CombatProofSettleFrames) return;
-        _combatProofSettleFrames = 0;
+        if (_combatProofStep == 3 && _heroHealth.IsDead)
+        {
+            // Each frame: the shot of the dead Hero must be before the respawn, also at a low frame rate.
+            _combatProofNextDrawnFrame = Engine.GetFramesDrawn() + CombatProofDeathShotFrames;
+            _combatProofStep = 4;
+            return;
+        }
+        if (Engine.GetFramesDrawn() < _combatProofNextDrawnFrame) return;
+        _combatProofNextDrawnFrame = Engine.GetFramesDrawn() + CombatProofSettleFrames;
 
         switch (_combatProofStep)
         {
@@ -75,6 +85,41 @@ public partial class MainWorld
             case 2:
                 SaveCombatProofScreenshot("2_hero_after_the_strike.png");
                 GD.Print($"[MainWorld] Combat proof: {_combatProofStrikes} strikes, rig limbs lost {_heroRigLimbsLost}, Hero dead {_heroHealth.IsDead}, health {_heroHealth.GetOverallHealthFraction():P0}.");
+                _combatProofStep = 3;
+                break;
+            case 3:
+                if (_activeBeastCount == 0 || _combatProofStrikes >= MaxCommandedStrikes * MaxCommandedStrikes)
+                {
+                    GD.PrintErr($"[MainWorld] Combat proof: the Hero is not dead after {_combatProofStrikes} strikes.");
+                    _combatProofStep = done;
+                    SafeQuitAutomatedCapture("[MainWorld] Automated combat proof capture failed. Quitting.");
+                    break;
+                }
+                _combatProofStrikes += MaxCommandedStrikes;
+                HandleBeastStrikeCommand(new[] { "/beast", "strike", MaxCommandedStrikes.ToString() });
+                break;
+            case 4:
+                SaveCombatProofScreenshot("3_hero_dead.png");
+                GD.Print($"[MainWorld] Combat proof: Hero dead {_heroHealth.IsDead} at {_cameraController.HeroPosition}, rig limbs lost {_heroRigLimbsLost}, respawn delay {_combatSettings.RespawnDelaySeconds:F0} s, {Engine.GetFramesPerSecond():F0} frames/s.");
+                _combatProofStep = 5;
+                break;
+            case 5:
+                if (_heroHealth.IsDead || _heroRespawnPending)
+                {
+                    if (++_combatProofRespawnWaitSteps > MaxCommandedStrikes)
+                    {
+                        GD.PrintErr("[MainWorld] Combat proof: the Hero did not respawn.");
+                        _combatProofStep = done;
+                        SafeQuitAutomatedCapture("[MainWorld] Automated combat proof capture failed. Quitting.");
+                    }
+                    break;
+                }
+                AimCombatProofView(); // the Hero is at the shelter now
+                _combatProofStep = 6;
+                break;
+            case 6:
+                SaveCombatProofScreenshot("4_hero_respawned_at_the_shelter.png");
+                GD.Print($"[MainWorld] Combat proof respawn: Hero at {_cameraController.HeroPosition}, {_cameraController.HeroPosition.DistanceTo(_shelterCenterPos):F1} m from the shelter centre, health {_heroHealth.GetOverallHealthFraction():P0}, rig limbs lost {_heroRigLimbsLost}, dead {_heroHealth.IsDead}.");
                 _combatProofStep = done;
                 SafeQuitAutomatedCapture("[MainWorld] Automated combat proof capture complete. Quitting.");
                 break;

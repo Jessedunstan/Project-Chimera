@@ -6008,6 +6008,7 @@ public partial class MainWorld : Node3D
                 else
                 {
                     float carriedMalachorKg = ComputeCarriedMalachorMassKg();
+                    if (_heroHealth.IsDead) intent = default; // a dead Hero does not move; gravity still acts
                     AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
                 }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
@@ -6915,6 +6916,7 @@ public partial class MainWorld : Node3D
             _designationOverlay?.Redraw();
         }
         ApplyPendingHeroLimbLoss();
+        ApplyPendingHeroRespawn();
         UpdateBuildingMode();
 
         _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
@@ -13480,6 +13482,7 @@ public partial class MainWorld : Node3D
         }
 
         StepHeroBleeding();
+        StepHeroRespawn();
 
         for (int i = 0; i < _activeBeastCount; i++)
         {

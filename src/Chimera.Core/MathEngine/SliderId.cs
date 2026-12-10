@@ -206,10 +206,11 @@ public enum SliderId : ushort
     ClimateSnowHoldSlope = 635,
     ClimateSnowShedSlope = 636,
 
-    // --- Anatomical Combat: Natural Weapons, Bleeding (640 - 644) ---
+    // --- Anatomical Combat: Natural Weapons, Bleeding, Respawn (640 - 645) ---
     CombatNaturalWeaponMassFraction = 640,
     CombatNaturalStrikeSpeed = 641,
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
-    CombatHumanoidBodyMass = 644
+    CombatHumanoidBodyMass = 644,
+    CombatHeroRespawnDelay = 645
 }
