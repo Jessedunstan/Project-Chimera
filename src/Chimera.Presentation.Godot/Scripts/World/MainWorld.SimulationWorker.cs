@@ -395,6 +395,7 @@ public partial class MainWorld
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
                 StepTroglodyteMicroTick(microTick);
+                StepFaith();
 
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
                 _cavernFloraEngine.StepTick(_voxelWorld, microTick, 1.0f / 60.0f);

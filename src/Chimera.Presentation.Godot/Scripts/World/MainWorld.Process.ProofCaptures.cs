@@ -33,6 +33,11 @@ public partial class MainWorld
             ProcessMainWorldCombatProofCapture();
         }
 
+        if (_autoCaptureFaithProof)
+        {
+            ProcessMainWorldFaithProofCapture();
+        }
+
         if (_autoCaptureMicroVoxelProof)
         {
             ProcessMicroVoxelProofCapture();

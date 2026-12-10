@@ -136,6 +136,7 @@ public partial class MainWorld
         InitializeGeneticsAndPsychologyProfiles();
 
         InitializeColonistHomeAndTroglodytes(playerBaseX, playerBaseZ);
+        SetupFaithAltar();
 
         InitializeWeatherAndClouds();
 

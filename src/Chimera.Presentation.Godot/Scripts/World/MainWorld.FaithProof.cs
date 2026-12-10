@@ -1,0 +1,211 @@
+using Godot;
+using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.UI;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Proof capture for the Faith Power Reservoir: <c>--capture-faith-proof</c>. The colonist walks to the shrine for
+/// recreation and prays at the altar (the normal job path; the proof only lowers the joy need). The Hero offers the
+/// held torch with the right-click altar handler. Then a test wound on the Hero, and /bless mending and /bless serenity.
+/// The log shows the reservoir after each step and the state before and after each blessing.
+/// </summary>
+public partial class MainWorld
+{
+    private const int FaithProofStableFrames = 240;   // frames with a constant chunk count before the proof starts
+    private const int FaithProofSettleFrames = 45;    // drawn frames between two steps, and before a shot
+    private const ulong FaithProofTimeoutMs = 180000; // real time for the colonist to reach the altar, or for a prayer to end
+    private const float FaithProofJoyNeed = 0.05f;    // a low joy need: the colonist then chooses a recreation walk to the shrine
+    private const float FaithProofHeroWoundHp = 15.0f; // the test wound on the Hero torso before the Mending blessing
+    private const float FaithProofViewDistance = 6.0f; // camera distance from the altar, m
+    private const float FaithProofViewHeight = 3.0f;   // camera height above the altar, m
+
+    private bool _autoCaptureFaithProof;
+    private int _faithProofStep = -1;
+    private int _faithProofStableFrames;
+    private int _faithProofLastLoadedChunks = -1;
+    private int _faithProofNextDrawnFrame;
+    private ulong _faithProofWaitStartMs;
+    private float _faithProofHeroWound; // main thread -> simulation worker (Interlocked)
+
+    /// <summary>Simulation worker: applies the test wound of the faith proof (proof set-up only).</summary>
+    private void ServiceFaithProofWound()
+    {
+        float wound = System.Threading.Interlocked.Exchange(ref _faithProofHeroWound, 0.0f);
+        if (wound > 0.0f) _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, wound);
+    }
+
+    private void ProcessMainWorldFaithProofCapture()
+    {
+        const int done = 10;
+        if (_cameraController == null || _faithProofStep >= done) return;
+
+        if (_faithProofStep < 0)
+        {
+            if (_hudCanvas != null) _hudCanvas.Visible = false;
+            _commandChat.Visible = false;
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+            if (_heroArm != null) _heroArm.Visible = false;
+            if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
+            _faithProofStep = 0;
+            return;
+        }
+
+        if (_faithProofStep == 0)
+        {
+            if (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _faithProofLastLoadedChunks)
+            {
+                _faithProofLastLoadedChunks = _loadedChunkCount;
+                _faithProofStableFrames = 0;
+                return;
+            }
+            if (++_faithProofStableFrames < FaithProofStableFrames) return;
+        }
+        if (Engine.GetFramesDrawn() < _faithProofNextDrawnFrame) return;
+        _faithProofNextDrawnFrame = Engine.GetFramesDrawn() + FaithProofSettleFrames;
+        ulong now = Time.GetTicksMsec();
+
+        switch (_faithProofStep)
+        {
+            case 0:
+            {
+                if (!_faithAltarPlaced)
+                {
+                    GD.PrintErr("[MainWorld] Faith proof: no altar was built.");
+                    _faithProofStep = done;
+                    SafeQuitAutomatedCapture("[MainWorld] Automated faith proof capture failed. Quitting.");
+                    break;
+                }
+                int heroX = _faithAltarX + 2;
+                int heroZ = _faithAltarZ + 1;
+                TeleportHero(new Vector3(heroX + 0.5f, _stratigraphy.GetSurfaceElevation(heroX, heroZ) + 1.0f, heroZ + 0.5f));
+                GD.Print($"[MainWorld] Faith proof start: {ColonyFaithReservoir.Meme} power {ColonyFaithReservoir.Power:F2} (devotion only so far, {ColonyFaithReservoir.LastBelieverCount} believers). Hero {HeroDistanceToAltar():F1} m from the altar. Colonist job {_colonistJobDriver.CurrentJob}, joy {_colonistNeeds.JoyLevel:F2} -> {FaithProofJoyNeed:F2}.");
+                _colonistNeeds.JoyLevel = FaithProofJoyNeed;
+                _faithProofWaitStartMs = now;
+                _faithProofStep = 1;
+                break;
+            }
+            case 1:
+                if (!IsColonistPraying)
+                {
+                    if (now - _faithProofWaitStartMs < FaithProofTimeoutMs) break;
+                    GD.PrintErr($"[MainWorld] Faith proof: the colonist did not pray in time (job {_colonistJobDriver.CurrentJob}, at {_creatureAgents[4].Position}). The Hero prays instead.");
+                    TriggerHeroPrayer();
+                }
+                AimFaithProofView();
+                GD.Print($"[MainWorld] Faith proof: prayer starts. Power {ColonyFaithReservoir.Power:F2}, inflow {ColonyFaithReservoir.LastInflowPerSecond:F3}/s, colonist at {_creatureAgents[4].Position}, {System.Numerics.Vector3.Distance(_creatureAgents[4].Position, _faithAltarCenter):F1} m from the altar.");
+                _faithProofWaitStartMs = now;
+                _faithProofStep = 2;
+                break;
+            case 2:
+                SaveFaithProofScreenshot("1_altar_colonist_prays.png");
+                GD.Print($"[MainWorld] Faith proof: while praying, power {ColonyFaithReservoir.Power:F2}, inflow {ColonyFaithReservoir.LastInflowPerSecond:F3}/s, praying {ColonyFaithReservoir.LastPrayingCount} of {ColonyFaithReservoir.LastBelieverCount}.");
+                _faithProofStep = 3;
+                break;
+            case 3:
+                if ((IsColonistPraying || IsHeroPraying) && now - _faithProofWaitStartMs < FaithProofTimeoutMs) break;
+                GD.Print($"[MainWorld] Faith proof: prayer ended. Power {ColonyFaithReservoir.Power:F2} (from prayer in total {ColonyFaithReservoir.TotalPrayerInflow:F2}, from devotion {ColonyFaithReservoir.TotalDevotionInflow:F2}, decay {ColonyFaithReservoir.TotalDecay:F3}).");
+                _faithProofStep = 4;
+                break;
+            case 4:
+                TriggerFaithProofSacrificeAtAltar();
+                _faithProofStep = 5;
+                break;
+            case 5:
+                GD.Print($"[MainWorld] Faith proof: after the sacrifice, power {ColonyFaithReservoir.Power:F2} (from sacrifice {ColonyFaithReservoir.TotalSacrificeInflow:F2}, {ColonyFaithReservoir.SacrificeCount} sacrifices). Backpack items {_heroBackpack?.ItemCount}.");
+                System.Threading.Interlocked.Exchange(ref _faithProofHeroWound, FaithProofHeroWoundHp);
+                _faithProofStep = 6;
+                break;
+            case 6:
+                GD.Print($"[MainWorld] Faith proof: test wound of {FaithProofHeroWoundHp:F0} HP on the Hero torso. Hero health {_heroHealth.GetOverallHealthFraction():P0}, pain {_heroHealth.Pain:P0}.");
+                HandleChatCommand("/bless mending");
+                _faithProofStep = 7;
+                break;
+            case 7:
+                if (_hudCanvas != null) _hudCanvas.Visible = true;
+                _commandChat.Visible = true;
+                HandleChatCommand("/bless serenity");
+                _faithProofStep = 8;
+                break;
+            case 8:
+                SaveFaithProofScreenshot("2_blessing_banner.png");
+                _faithProofStep = 9;
+                break;
+            case 9:
+                GD.Print($"[MainWorld] Faith proof end: {FaithOverlayLine()} | in {ColonyFaithReservoir.TotalInflow:F2}, out {ColonyFaithReservoir.TotalOutflow:F2} (spent {ColonyFaithReservoir.TotalSpent:F2}). Colonist mood {_colonistCurrentMood * 100f:F0}%.");
+                _faithProofStep = done;
+                SafeQuitAutomatedCapture("[MainWorld] Automated faith proof capture complete. Quitting.");
+                break;
+        }
+    }
+
+    /// <summary>Selects the torch (it is in the backpack) and right-clicks the altar from the Hero eye (the same handler as the player).</summary>
+    private void TriggerFaithProofSacrificeAtAltar()
+    {
+        for (int i = 0; i < TactileHotbarHud.SlotCount && _tactileHotbarHud != null; i++)
+        {
+            if (_tactileHotbarHud.GetSlotItem(i).Key == "torch")
+            {
+                _tactileHotbarHud.SelectSlot(i);
+                break;
+            }
+        }
+        var eye = _heroKinematicBody.Position + new System.Numerics.Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f);
+        var toAltar = _faithAltarCenter - eye;
+        float before = (float)ColonyFaithReservoir.Power;
+        if (VoxelRaycast.Cast(_voxelWorld, eye, System.Numerics.Vector3.Normalize(toAltar), toAltar.Length() + 1.0f, out var hit) && TryHandleFaithAltarInput(hit))
+        {
+            GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetActiveHeldSimItemArchetype()}. Power before {before:F2}.");
+            return;
+        }
+        GD.PrintErr("[MainWorld] Faith proof: the ray from the Hero eye did not hit the altar. /sacrifice instead.");
+        HandleChatCommand("/sacrifice");
+    }
+
+    /// <summary>Puts the camera above and beside the altar, on the side with the most free air, and looks at the altar.</summary>
+    private void AimFaithProofView()
+    {
+        var altar = new Vector3(_faithAltarCenter.X, _faithAltarCenter.Y, _faithAltarCenter.Z);
+        const int compassDirections = 8;
+        Vector3 bestEye = altar + new Vector3(0.0f, FaithProofViewHeight, FaithProofViewDistance);
+        int bestFree = -1;
+        for (int d = 0; d < compassDirections; d++)
+        {
+            float angle = d * Mathf.Tau / compassDirections;
+            var dir = new Vector3(Mathf.Sin(angle), 0.0f, Mathf.Cos(angle));
+            Vector3 eye = altar + (dir * FaithProofViewDistance) + new Vector3(0.0f, FaithProofViewHeight, 0.0f);
+            int free = 0;
+            for (float s = 1.0f; s <= FaithProofViewDistance; s += 1.0f)
+            {
+                Vector3 p = altar.Lerp(eye, s / FaithProofViewDistance);
+                if (!_voxelWorld.GetVoxel(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z)).IsAir) break;
+                free++;
+            }
+            if (free > bestFree)
+            {
+                bestFree = free;
+                bestEye = eye;
+            }
+        }
+        _cameraController.SetExplicitCameraView(bestEye, altar);
+        GD.Print($"[MainWorld] Faith proof view: eye {bestEye}, altar {altar}, free air {bestFree} m.");
+    }
+
+    private void SaveFaithProofScreenshot(string fileName)
+    {
+        var img = GetViewport()?.GetTexture()?.GetImage();
+        if (img == null || img.IsEmpty())
+        {
+            GD.PrintErr($"[MainWorld] Faith proof: no viewport image for {fileName}.");
+            return;
+        }
+
+        string targetDir = ResolveProofOutputDirectory("52_faith_power");
+        System.IO.Directory.CreateDirectory(targetDir);
+        string targetFile = System.IO.Path.Combine(targetDir, fileName);
+        Error result = img.SavePng(targetFile);
+        GD.Print($"[MainWorld] Faith proof screenshot {targetFile}: {result}");
+    }
+}
