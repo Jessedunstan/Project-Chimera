@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Godot;
 using Chimera.Core.Voxels;
 using GVector3 = Godot.Vector3;
@@ -71,41 +73,15 @@ public partial class VoxelChunkNode : StaticBody3D
         // 1. Solid Terrain Mesh & Collision
         if (hasSolid)
         {
-            int vertCount = data.VertexCount;
-            int indexCount = data.IndexCount;
-
-            var vertices = new GVector3[vertCount];
-            var normals = new GVector3[vertCount];
-            var colors = new GColor[vertCount];
-            var uvs = new GVector2[vertCount];
-            var uv2s = new GVector2[vertCount];
-
-            var rawVerts = data.VerticesSpan;
-            var rawNormals = data.NormalsSpan;
-            var rawColors = data.ColorsSpan;
-            var rawUVs = data.UVsSpan;
-            var rawUV2s = data.UV2sSpan;
-
-            for (int i = 0; i < vertCount; i++)
-            {
-                vertices[i] = new GVector3(rawVerts[i].X, rawVerts[i].Y, rawVerts[i].Z);
-                normals[i] = new GVector3(rawNormals[i].X, rawNormals[i].Y, rawNormals[i].Z);
-                colors[i] = new GColor(rawColors[i].X, rawColors[i].Y, rawColors[i].Z, rawColors[i].W);
-                uvs[i] = new GVector2(rawUVs[i].X, rawUVs[i].Y);
-                uv2s[i] = new GVector2(rawUV2s[i].X, rawUV2s[i].Y);
-            }
-
-            var indices = new int[indexCount];
-            data.IndicesSpan.CopyTo(indices);
-
+            // The Core spans go straight into the Godot packed arrays: no managed copy (was 5 arrays per chunk, often on the large object heap).
             var arrays = new global::Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-            arrays[(int)Mesh.ArrayType.Normal] = normals;
-            arrays[(int)Mesh.ArrayType.Color] = colors;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.TexUV2] = uv2s;
-            arrays[(int)Mesh.ArrayType.Index] = indices;
+            arrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.VerticesSpan));
+            arrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.NormalsSpan));
+            arrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(AsGodot<System.Numerics.Vector4, GColor>(data.ColorsSpan));
+            arrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.UVsSpan));
+            arrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.UV2sSpan));
+            arrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(AsGodot<int, int>(data.IndicesSpan));
 
             var arrayMesh = new ArrayMesh();
             arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
@@ -128,37 +104,13 @@ public partial class VoxelChunkNode : StaticBody3D
         // 2. Translucent Fluid Mesh (Water & Magma)
         if (hasFluid)
         {
-            int fVertCount = data.FluidVertexCount;
-            int fIndexCount = data.FluidIndexCount;
-
-            var fVertices = new GVector3[fVertCount];
-            var fNormals = new GVector3[fVertCount];
-            var fColors = new GColor[fVertCount];
-            var fUvs = new GVector2[fVertCount];
-
-            var rawFVerts = data.FluidVerticesSpan;
-            var rawFNormals = data.FluidNormalsSpan;
-            var rawFColors = data.FluidColorsSpan;
-            var rawFUVs = data.FluidUVsSpan;
-
-            for (int i = 0; i < fVertCount; i++)
-            {
-                fVertices[i] = new GVector3(rawFVerts[i].X, rawFVerts[i].Y, rawFVerts[i].Z);
-                fNormals[i] = new GVector3(rawFNormals[i].X, rawFNormals[i].Y, rawFNormals[i].Z);
-                fColors[i] = new GColor(rawFColors[i].X, rawFColors[i].Y, rawFColors[i].Z, rawFColors[i].W);
-                fUvs[i] = new GVector2(rawFUVs[i].X, rawFUVs[i].Y);
-            }
-
-            var fIndices = new int[fIndexCount];
-            data.FluidIndicesSpan.CopyTo(fIndices);
-
             var fArrays = new global::Godot.Collections.Array();
             fArrays.Resize((int)Mesh.ArrayType.Max);
-            fArrays[(int)Mesh.ArrayType.Vertex] = fVertices;
-            fArrays[(int)Mesh.ArrayType.Normal] = fNormals;
-            fArrays[(int)Mesh.ArrayType.Color] = fColors;
-            fArrays[(int)Mesh.ArrayType.TexUV] = fUvs;
-            fArrays[(int)Mesh.ArrayType.Index] = fIndices;
+            fArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.FluidVerticesSpan));
+            fArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.FluidNormalsSpan));
+            fArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(AsGodot<System.Numerics.Vector4, GColor>(data.FluidColorsSpan));
+            fArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.FluidUVsSpan));
+            fArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(AsGodot<int, int>(data.FluidIndicesSpan));
 
             var fArrayMesh = new ArrayMesh();
             fArrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fArrays);
@@ -170,5 +122,18 @@ public partial class VoxelChunkNode : StaticBody3D
         {
             FluidMeshInstance.Mesh = null;
         }
+    }
+
+    /// <summary>
+    /// Views a Core vertex span as the Godot type with the same float layout (Vector3 = 3 floats, Vector4 = Color = 4 floats,
+    /// Vector2 = 2 floats). Godot copies the span into its packed array; nothing writes through the view.
+    /// </summary>
+    private static Span<TTo> AsGodot<TFrom, TTo>(ReadOnlySpan<TFrom> raw) where TFrom : struct where TTo : struct
+    {
+        if (Unsafe.SizeOf<TFrom>() != Unsafe.SizeOf<TTo>())
+        {
+            throw new InvalidOperationException($"{typeof(TFrom).Name} and {typeof(TTo).Name} differ in size: a double-precision Godot build needs the per-element copy back.");
+        }
+        return MemoryMarshal.Cast<TFrom, TTo>(MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(raw), raw.Length));
     }
 }

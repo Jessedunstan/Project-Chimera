@@ -83,6 +83,8 @@ public partial class MainWorld
                 microTick++;
                 _currentSimMicroTick = (uint)microTick;
                 activeCaveIns.Clear();
+                long tickStart = BeginWorkerTick(); // worker profiler (--log-frame-sections)
+                long wt = tickStart;
 
                 // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)
                 if (_streamer != null && microTick % 2 == 0)
@@ -170,6 +172,7 @@ public partial class MainWorld
                     _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount + (generationPool?.InFlightCount ?? 0);
                 }
 
+                wt = MarkWorkerSection(WorkerSection.Streaming, wt);
                 // Process pending voxel edits from presentation thread in worker loop (CRIT-01 mitigation)
                 while (_pendingEdits.TryDequeue(out var edit))
                 {
@@ -418,6 +421,7 @@ public partial class MainWorld
 
                 }
 
+                wt = MarkWorkerSection(WorkerSection.Edits, wt);
                 int checkHeroX = (int)MathF.Floor(_heroKinematicBody.Position.X);
                 int checkHeroZ = (int)MathF.Floor(_heroKinematicBody.Position.Z);
                 int checkSurfY = _stratigraphy.GetSurfaceElevation(checkHeroX, checkHeroZ);
@@ -427,6 +431,7 @@ public partial class MainWorld
                 // User Mandate: When hero is deep underground, distant surface creatures step simulation without full 3D A* pathfinder
                 _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, heroDeepUnderground ? null : _pathfinder);
 
+                wt = MarkWorkerSection(WorkerSection.Ecology, wt);
                 // Commander Architect orders and cancel boxes, in the order the player made them
                 ServicePendingDesignationCommands();
                 _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
@@ -434,25 +439,33 @@ public partial class MainWorld
 
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);
+                wt = MarkWorkerSection(WorkerSection.DesignationsAndBlueprints, wt);
                 StepCompanions(microTick);
+                wt = MarkWorkerSection(WorkerSection.Companions, wt);
                 StepElvenSettlement(microTick);
+                wt = MarkWorkerSection(WorkerSection.Elves, wt);
                 StepHumanCastle(microTick);
+                wt = MarkWorkerSection(WorkerSection.Castle, wt);
                 StepCrab(microTick);
+                wt = MarkWorkerSection(WorkerSection.Crab, wt);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
                 PublishColonistSpeechState(microTick);
+                wt = MarkWorkerSection(WorkerSection.Colonists, wt);
                 StepTroglodyteMicroTick(microTick);
                 StepFaith();
                 StepHeroFoodRequests();
                 StepHeroTradeRequests();
 
+                wt = MarkWorkerSection(WorkerSection.TroglodytesFaithFoodTrade, wt);
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
                 ServiceHeroFloraRequestsOnWorker();
                 ServiceHeroInventoryOnWorker(); // after every backpack write of this tick (MainWorld.HeroInventory.cs)
                 ServiceFlumeVoxelRequestsOnWorker(); // the sluice gate's flume voxels (MainWorld.FlumeVoxels.cs)
                 _cavernFloraEngine.StepTick(_voxelWorld, microTick, 1.0f / 60.0f);
 
+                wt = MarkWorkerSection(WorkerSection.FloraAndRequests, wt);
                 // Authoritative Hero Kinematics state stepped at 60Hz in _PhysicsProcess
                 KinematicBodyState currentHeroBody;
                 lock (_heroInputLock)
@@ -505,6 +518,7 @@ public partial class MainWorld
                     }
                 }
 
+                wt = MarkWorkerSection(WorkerSection.TurfAndFogOfWar, wt);
                 // 10 Hz Subterranean Hydrology Step (gravity waterfalls, lateral 0-7 flow, Pascal hydrostatic pressure & breach sealing)
                 if (microTick % 6 == 0 && _hydrologyEngine != null)
                 {
@@ -526,6 +540,7 @@ public partial class MainWorld
                     }
                 }
 
+                wt = MarkWorkerSection(WorkerSection.Hydrology, wt);
                 // 30 Hz Cavern Layer 2 Sunken Sea Hydraulic Flow & Aquatic Predator Simulation
                 if (microTick % 2 == 0)
                 {
@@ -535,6 +550,7 @@ public partial class MainWorld
                     _sunkenSeaPredator.StepSimulation(_voxelWorld, _aquaticKinematics, hPos, inWater, microTick, waterSurfaceY: 56.0f);
                 }
 
+                wt = MarkWorkerSection(WorkerSection.SunkenSea, wt);
                 // 1 Hz Simulation tick for weather progression & den lockdowns
                 if (microTick % 60 == 0)
                 {
@@ -576,6 +592,7 @@ public partial class MainWorld
 
                 // Step Detonate x Teardown Destruction Engine exclusively on Simulation Worker Thread
                 // so VoxelWorld removals are 100% thread-safe and trigger immediate chunk remeshing.
+                wt = MarkWorkerSection(WorkerSection.WeatherAndNarrative, wt);
                 long prevDetonateWorldMut = _detonateEngine.WorldVoxelsMutatedCount;
                 while (_pendingBlastShockwaves.TryDequeue(out var blast))
                 {
@@ -590,6 +607,7 @@ public partial class MainWorld
                     RequestRemesh(RemeshWriter.Detonate);
                 }
 
+                wt = MarkWorkerSection(WorkerSection.Detonate, wt);
                 // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks
                 List<ChunkMeshData>? dirtyMeshes = null;
                 if (_needsRemesh)
@@ -615,6 +633,7 @@ public partial class MainWorld
                     }
                 }
 
+                wt = MarkWorkerSection(WorkerSection.Remesh, wt);
                 while (_pendingEvoCommands.TryDequeue(out string? evoCmd))
                 {
                     if (evoCmd == "start")
@@ -680,7 +699,7 @@ public partial class MainWorld
                 var updated = new WorldRenderSnapshot(
                     microTickIndex: microTick,
                     simulationTickIndex: simTick,
-                    dirtyMeshes: dirtyMeshes,
+                    dirtyMeshes: null, // chunk meshes go to the main thread through _completedChunkMeshes only: in the snapshot too, each was uploaded twice
                     pawns: _publishedPawnsScratch,
                     environment: projectedEnv,
                     heroKinematicState: currentHeroBody,
@@ -691,6 +710,8 @@ public partial class MainWorld
                     siegeProjectiles: siegeBuf);
 
                 _snapshotBuffer.Publish(updated);
+                MarkWorkerSection(WorkerSection.EvolutionAndPublish, wt);
+                EndWorkerTick(tickStart);
             }
         }, token);
     }
