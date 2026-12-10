@@ -19,10 +19,10 @@ public partial class MainWorld
         {
             float bx = sx + dx;
             float bz = sz + dz;
-            float by = _stratigraphy != null
-                ? _stratigraphy.GetContinuousSurfaceElevation(bx, bz) + yOffset
-                : sy + yOffset;
-            return new Vector3(bx, by, bz);
+            if (_stratigraphy == null) return new Vector3(bx, sy + yOffset, bz);
+            // A sea or lake column moves to the nearest dry standable column (the start position rule).
+            var arrival = SpawnPointResolver.ResolveDrySurfaceArrival(_stratigraphy, bx, bz, yOffset);
+            return new Vector3(arrival.X, arrival.Y, arrival.Z);
         }
 
         return testName.ToLowerInvariant() switch
@@ -40,12 +40,12 @@ public partial class MainWorld
             "crate" or "storage" or "depot" or "24" => new Vector3(sx - 1.0f, sy + 1.2f, sz + 1.0f),
             "sunken_sea" or "cavern2" or "lake" or "27" => new Vector3(sx - 28.0f, sy - 50.0f, sz + 18.0f),
             "trade_depot" or "market" or "28" => new Vector3(sx + 5.0f, sy + 1.2f, sz + 5.0f),
-            "crossbow" or "ballistics" or "range" or "30" => new Vector3(sx, sy + 1.2f, sz - 5.0f),
+            "crossbow" or "ballistics" or "range" or "30" => GroundedAnchor(0.0f, -5.0f, 1.2f),
             "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
             "hoist" or "winch" or "cable" or "33" or "shaft" => GroundedAnchor(30.0f, -28.0f),
             "bridge" or "drawbridge" or "atomsmasher" => GroundedAnchor(10.0f, -10.0f),
             "siege" or "catapult" or "ballista" => GroundedAnchor(16.0f, -14.0f),
-            "chasm" or "karst" or "sinkhole" or "ravine" => new Vector3(sx + 8.0f, sy + 2.0f, sz - 16.0f),
+            "chasm" or "karst" or "sinkhole" or "ravine" => GroundedAnchor(8.0f, -16.0f, 2.0f),
             "interior" or "cantilever" or "grammar" or "room" => GroundedAnchor(26.0f, 24.0f),
             "kinematics" or "ik" or "spine" or "vertebral" or "25" => GroundedAnchor(42.0f, -6.0f),
             "waterwheel" => new Vector3(sx - 11.5f, _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)sx - 8, (int)sz + 4) + 2.2f : sy + 1.2f, sz + 4.0f),
@@ -63,14 +63,14 @@ public partial class MainWorld
             "smooth" or "dualcontour" or "dc" or "mesher" or "44" => GroundedAnchor(4.0f, 62.0f),
             "uniphysics" or "physics" or "lattice" or "45" => new Vector3(sx + 2.0f, sy + 1.2f, sz + 1.0f),
             "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
-            "tree_notch" or "notch" => new Vector3(sx - 8.0f, sy + 1.2f, sz - 6.0f),
-            "gaussian_foliage" or "foliage" => new Vector3(sx - 10.0f, sy + 1.2f, sz - 4.0f),
+            "tree_notch" or "notch" => GroundedAnchor(-8.0f, -6.0f, 1.2f),
+            "gaussian_foliage" or "foliage" => GroundedAnchor(-10.0f, -4.0f, 1.2f),
             "lbm_wind" or "wind" => new Vector3(sx, sy + 3.0f, sz),
             "sh_radiance" or "radiance" => new Vector3(sx, sy + 1.2f, sz),
             "seismic_shock" or "shock" => new Vector3(sx, sy + 1.2f, sz),
             "spire" or "necromancer" or "tower" => _chronicleGenerator.Spires != null && _chronicleGenerator.Spires.Length > 0 ? new Vector3(_chronicleGenerator.Spires[0].LocationX, _chronicleGenerator.Spires[0].LocationY + 1.0f, _chronicleGenerator.Spires[0].LocationZ + 5.0f) : new Vector3(sx, sy + 20.0f, sz),
             "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint() + new Vector3(-12f, 5f, -12f),
-            "spawn" or "colony" or "surface" or "shelter" => new Vector3(sx, sy + 1.2f, sz),
+            "spawn" or "colony" or "surface" or "shelter" => new Vector3(sx + 2.5f, sy + 1.2f, sz + 2.5f), // the main room floor centre (the origin is a wall corner)
             _ => null
         };
     }
