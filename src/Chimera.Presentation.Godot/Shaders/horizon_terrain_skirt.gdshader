@@ -28,46 +28,11 @@ varying vec2 v_uv;
 
 #include "res://Shaders/surface_look.gdshaderinc"
 
-// --- Cloud field copy (must stay equal to volumetric_clouds.gdshader) ---
-float cloud_hash3D(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
+#include "res://Shaders/cloud_field.gdshaderinc"
 
-float cloud_noise3D(vec3 x) {
-    vec3 p = floor(x);
-    vec3 w = fract(x);
-    vec3 u = w * w * (3.0 - 2.0 * w);
-    return mix(
-        mix(mix(cloud_hash3D(p), cloud_hash3D(p + vec3(1.0, 0.0, 0.0)), u.x),
-            mix(cloud_hash3D(p + vec3(0.0, 1.0, 0.0)), cloud_hash3D(p + vec3(1.0, 1.0, 0.0)), u.x), u.y),
-        mix(mix(cloud_hash3D(p + vec3(0.0, 0.0, 1.0)), cloud_hash3D(p + vec3(1.0, 0.0, 1.0)), u.x),
-            mix(cloud_hash3D(p + vec3(0.0, 1.0, 1.0)), cloud_hash3D(p + vec3(1.0, 1.0, 1.0)), u.x), u.y),
-        u.z);
-}
-
-float cloud_fbm3D(vec3 p) {
-    float f = 0.0;
-    float amp = 0.5;
-    mat3 m = mat3(vec3(0.00, 0.80, 0.60), vec3(-0.80, 0.36, -0.48), vec3(-0.60, -0.48, 0.64));
-    f += amp * cloud_noise3D(p); p = m * p * 2.02; amp *= 0.5;
-    f += amp * cloud_noise3D(p); p = m * p * 2.03; amp *= 0.5;
-    f += amp * cloud_noise3D(p); p = m * p * 2.01; amp *= 0.5;
-    f += amp * cloud_noise3D(p);
-    return f;
-}
-
+// Sun shadow [0..1] of the cloud deck at a world position (the same cloud field as volumetric_clouds.gdshader).
 float cloud_shadow_at(vec3 world_pos) {
-    vec3 sun_dir = normalize(u_sun_direction);
-    if (sun_dir.y < 0.05) return 0.0;
-    float mid_y = u_cloud_altitude + u_cloud_thickness * 0.45;
-    if (world_pos.y >= mid_y) return 0.0;
-    vec3 p = world_pos + sun_dir * ((mid_y - world_pos.y) / sun_dir.y) + u_cloud_wind_offset;
-    float macro_shape = cloud_fbm3D(p * vec3(0.0028, 0.0055, 0.0028));
-    float cov = clamp(u_cloud_coverage, 0.25, 0.88);
-    float threshold = mix(0.56, 0.30, cov);
-    return smoothstep(threshold, threshold + 0.14, macro_shape - 0.07);
+    return cloud_shadow_from_field(world_pos, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness);
 }
 
 void vertex() {
