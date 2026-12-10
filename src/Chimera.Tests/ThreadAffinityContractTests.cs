@@ -277,6 +277,14 @@ public class ThreadAffinityContractTests
         Assert.True(paused >= 0 && service > paused && service < skip, "The paused branch services the backpack commands.");
     }
 
+    [Fact]
+    public void MainThread_AdvancesTheVoxelReaderEpoch_OnceEachFrame()
+    {
+        // Review F2: a removed chunk is reused only 2 reader epochs later; the main thread is the reader.
+        string process = MethodBody(ReadMainWorld(), "public override void _Process(");
+        Assert.Equal(1, CountOccurrences(process, "_voxelWorld?.AdvanceReaderEpoch();"));
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;
