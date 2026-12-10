@@ -54,4 +54,16 @@ public class FaithInputContractTests
         Assert.DoesNotContain("TriggerFaithSacrifice", altar);
         Assert.DoesNotContain("_heroBackpack", altar);
     }
+
+    [Fact]
+    public void EatingInOpenAir_TakesTheItemFromTheBackpackOnTheWorker_BeforeStaminaRises()
+    {
+        string input = WorldScript("MainWorld.Input.Interactions.cs");
+        string handler = Method(input, "private bool TryHandleEntityAndItemTargetInput(");
+        Assert.DoesNotContain("_heroStaminaCurrent", handler); // no free stamina from the input handler
+        Assert.Contains("_pendingHeroFoodRequests.Enqueue", handler);
+        Assert.Contains("TryTakeFromHeroBackpack(food.Item)", Method(input, "private void StepHeroFoodRequests()"));
+        Assert.Contains("StepHeroFoodRequests();", WorldScript("MainWorld.SimulationWorker.cs"));
+        Assert.Contains("ApplyEatenHeroFood();", WorldScript("MainWorld.HeroPhysics.cs"));
+    }
 }
