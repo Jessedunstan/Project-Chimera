@@ -49,6 +49,10 @@ public readonly struct FaithPowerSettings
     public float BelieverDevotionMin { get; }
     /// <summary>The highest devotion of a new believer.</summary>
     public float BelieverDevotionMax { get; }
+    /// <summary>A praying believer asks for a blessing when urgency x strength of the blessing reaches this value.</summary>
+    public float RitualAskThreshold { get; }
+    /// <summary>The mood [0, 1] below which a believer feels a need for Serenity. The need grows as the mood falls.</summary>
+    public float SerenityMoodNeed { get; }
 
     public FaithPowerSettings(
         float devotionPowerPerSecond, float prayerPowerPerSecond, float decayHalfLifeSeconds,
@@ -56,8 +60,11 @@ public readonly struct FaithPowerSettings
         float blessingMinimumSpend, float blessingSpendFraction, float blessingStrengthScale,
         float serenityMaxMoodPoints, float serenityHalfLifeSeconds, float serenityDurationSeconds,
         float mendingMaxFraction, float prayerSessionSeconds, float altarReachMeters,
-        float believerDevotionMin, float believerDevotionMax)
+        float believerDevotionMin, float believerDevotionMax,
+        float ritualAskThreshold, float serenityMoodNeed)
     {
+        RitualAskThreshold = ritualAskThreshold;
+        SerenityMoodNeed = serenityMoodNeed;
         DevotionPowerPerSecond = devotionPowerPerSecond;
         PrayerPowerPerSecond = prayerPowerPerSecond;
         DecayHalfLifeSeconds = decayHalfLifeSeconds;
@@ -97,7 +104,9 @@ public readonly struct FaithPowerSettings
             bank.GetSliderValue(SliderId.FaithPrayerSessionDuration),
             bank.GetSliderValue(SliderId.FaithAltarReach),
             bank.GetSliderValue(SliderId.FaithBelieverDevotionMin),
-            bank.GetSliderValue(SliderId.FaithBelieverDevotionMax));
+            bank.GetSliderValue(SliderId.FaithBelieverDevotionMax),
+            bank.GetSliderValue(SliderId.FaithRitualAskThreshold),
+            bank.GetSliderValue(SliderId.FaithSerenityMoodNeed));
     }
 }
 
@@ -257,6 +266,49 @@ public static class FaithPowerEngine
         health.Pain = Math.Clamp(health.Pain * (1.0f - fraction), 0.0f, 1.0f);
         health.BloodLoss = Math.Clamp(health.BloodLoss * (1.0f - fraction), 0.0f, 1.0f);
         return healed;
+    }
+
+    /// <summary>
+    /// The urgency [0, 1] of a Mending blessing for one believer: the largest of pain, blood loss and the missing
+    /// health fraction of any part that is not destroyed. A healthy or dead believer has no urgency.
+    /// </summary>
+    public static unsafe float MendingUrgency(in PawnHealthSet health)
+    {
+        if (health.IsDead) return 0.0f;
+        float urgency = MathF.Max(Math.Clamp(health.Pain, 0.0f, 1.0f), Math.Clamp(health.BloodLoss, 0.0f, 1.0f));
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            float current = health.PartHealth[i];
+            if (current <= 0.0f) continue;
+            float maxHp = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i).MaxHp;
+            if (maxHp > 0.0f) urgency = MathF.Max(urgency, Math.Clamp(1.0f - (current / maxHp), 0.0f, 1.0f));
+        }
+        return urgency;
+    }
+
+    /// <summary>The urgency [0, 1] of a Serenity blessing: 0 at or above the mood need, 1 at mood 0, linear between.</summary>
+    public static float SerenityUrgency(in FaithPowerSettings settings, float mood01)
+    {
+        float need = Math.Clamp(settings.SerenityMoodNeed, 1e-3f, 1.0f);
+        return Math.Clamp((need - mood01) / need, 0.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// The ritual rule. A praying believer asks for a blessing when desire = urgency x strength of the next blessing
+    /// reaches the ask threshold. Strength comes from the power that the blessing would spend, so a full reservoir answers
+    /// a small need and a low reservoir answers only a large need. Below the minimum spend nobody asks.
+    /// Each blessing spends power, so the next one needs new prayer (the cool-down).
+    /// </summary>
+    public static bool ShouldAskForBlessing(in FaithPowerReservoir reservoir, in FaithPowerSettings settings, float urgency, out float desire)
+    {
+        double spend = reservoir.Power * Math.Clamp(settings.BlessingSpendFraction, 0.0f, 1.0f);
+        if (spend <= 0.0 || spend < settings.BlessingMinimumSpend)
+        {
+            desire = 0.0f;
+            return false;
+        }
+        desire = Math.Clamp(urgency, 0.0f, 1.0f) * BlessingStrength(in settings, spend);
+        return desire > 0.0f && desire >= settings.RitualAskThreshold;
     }
 
     /// <summary>The devotion of a new believer, from a deterministic unit value (seed hash) in [0, 1].</summary>

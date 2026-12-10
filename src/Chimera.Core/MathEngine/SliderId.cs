@@ -214,7 +214,7 @@ public enum SliderId : ushort
     CombatHumanoidBodyMass = 644,
     CombatHeroRespawnDelay = 645,
 
-    // --- Faith Power Reservoir: Devotion, Prayer, Sacrifice, Blessings (740 - 756) ---
+    // --- Faith Power Reservoir: Devotion, Prayer, Sacrifice, Blessings, Ritual (740 - 758) ---
     FaithDevotionPowerRate = 740,
     FaithPrayerPowerRate = 741,
     FaithDecayHalfLife = 742,
@@ -231,5 +231,7 @@ public enum SliderId : ushort
     FaithPrayerSessionDuration = 753,
     FaithAltarReach = 754,
     FaithBelieverDevotionMin = 755,
-    FaithBelieverDevotionMax = 756
+    FaithBelieverDevotionMax = 756,
+    FaithRitualAskThreshold = 757,
+    FaithSerenityMoodNeed = 758
 }

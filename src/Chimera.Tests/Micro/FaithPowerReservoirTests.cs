@@ -224,4 +224,64 @@ public class FaithPowerReservoirTests
         }
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
+
+    private static FaithPowerReservoir ReservoirWith(double power) => new() { Meme = FaithMemeKind.EarthForge, Power = power };
+
+    [Fact]
+    public void Ritual_WoundedBelieverWithEnoughPower_Asks()
+    {
+        var health = PawnHealthSet.CreateFresh();
+        health.InflictDamage(PawnBodyPartIndex.Torso, 15.0f);
+        float urgency = FaithPowerEngine.MendingUrgency(in health);
+        Assert.True(urgency > 0.3f);
+        Assert.True(FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(30.0), in Settings, urgency, out float desire));
+        Assert.True(desire >= Settings.RitualAskThreshold);
+    }
+
+    [Fact]
+    public void Ritual_HealthyBeliever_DoesNotAsk()
+    {
+        var health = PawnHealthSet.CreateFresh();
+        Assert.Equal(0.0f, FaithPowerEngine.MendingUrgency(in health));
+        Assert.False(FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(1000.0), in Settings, FaithPowerEngine.MendingUrgency(in health), out _));
+        Assert.False(FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(1000.0), in Settings, FaithPowerEngine.SerenityUrgency(in Settings, 0.9f), out _));
+    }
+
+    [Fact]
+    public void Ritual_WithoutPower_DoesNotAsk()
+    {
+        var health = PawnHealthSet.CreateFresh();
+        health.InflictDamage(PawnBodyPartIndex.Torso, 30.0f);
+        float urgency = FaithPowerEngine.MendingUrgency(in health);
+        Assert.False(FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(0.0), in Settings, urgency, out float none));
+        Assert.Equal(0.0f, none);
+        Assert.False(FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(Settings.BlessingMinimumSpend * 1.5), in Settings, urgency, out _));
+    }
+
+    [Fact]
+    public void Ritual_DesireRisesContinuouslyWithUrgencyAndPower()
+    {
+        float previous = -1.0f;
+        for (int step = 1; step <= 20; step++)
+        {
+            FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(100.0), in Settings, step / 20.0f, out float desire);
+            Assert.True(desire > previous);
+            previous = desire;
+        }
+        FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(20.0), in Settings, 0.5f, out float low);
+        FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(80.0), in Settings, 0.5f, out float high);
+        Assert.True(high > low);
+        Assert.True(FaithPowerEngine.SerenityUrgency(in Settings, 0.1f) > FaithPowerEngine.SerenityUrgency(in Settings, 0.3f));
+    }
+
+    [Fact]
+    public void Ritual_IsDeterministic()
+    {
+        var health = PawnHealthSet.CreateFresh();
+        health.InflictDamage(PawnBodyPartIndex.LeftArm, 7.0f);
+        bool a = FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(42.0), in Settings, FaithPowerEngine.MendingUrgency(in health), out float da);
+        bool b = FaithPowerEngine.ShouldAskForBlessing(ReservoirWith(42.0), in Settings, FaithPowerEngine.MendingUrgency(in health), out float db);
+        Assert.Equal(a, b);
+        Assert.Equal(da, db);
+    }
 }

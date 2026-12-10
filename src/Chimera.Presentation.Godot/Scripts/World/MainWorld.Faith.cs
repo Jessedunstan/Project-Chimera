@@ -235,6 +235,35 @@ public partial class MainWorld
         {
             ApplyFaithBlessing(kind);
         }
+
+        if ((IsColonistPraying || heroTicks > 0) && _currentSimMicroTick % 60 == 0) StepFaithRitual(heroTicks > 0); // 1 Hz
+    }
+
+    /// <summary>
+    /// Simulation worker, 1 Hz while a believer prays: the ritual. The praying believers ask by themselves for the
+    /// blessing with the larger desire (urgency x strength), if the ritual rule says yes. Mending urgency comes from the
+    /// health of each believer; Serenity urgency comes from the colonist mood.
+    /// </summary>
+    private void StepFaithRitual(bool heroPrays)
+    {
+        ref var reservoir = ref ColonyFaithReservoir;
+        float mending = 0.0f;
+        if (_heroFaith.Meme == reservoir.Meme) mending = MathF.Max(mending, FaithPowerEngine.MendingUrgency(in _heroHealth));
+        if (_colonistFaith.Meme == reservoir.Meme && _creatureAgents[4].IsAlive) mending = MathF.Max(mending, FaithPowerEngine.MendingUrgency(in _colonistHealth));
+        float serenity = _colonistFaith.Meme == reservoir.Meme && _creatureAgents[4].IsAlive ? FaithPowerEngine.SerenityUrgency(in _faithSettings, _colonistCurrentMood) : 0.0f;
+
+        bool askMending = FaithPowerEngine.ShouldAskForBlessing(in reservoir, in _faithSettings, mending, out float mendingDesire);
+        bool askSerenity = FaithPowerEngine.ShouldAskForBlessing(in reservoir, in _faithSettings, serenity, out float serenityDesire);
+        if (!askMending && !askSerenity) return;
+
+        var kind = askMending && (!askSerenity || mendingDesire >= serenityDesire) ? FaithBlessingKind.Mending : FaithBlessingKind.Serenity;
+        float urgency = kind == FaithBlessingKind.Mending ? mending : serenity;
+        float desire = kind == FaithBlessingKind.Mending ? mendingDesire : serenityDesire;
+        string who = IsColonistPraying ? (heroPrays ? "the colonist and the Hero" : "the colonist") : "the Hero";
+        string line = $"Faith ritual: {who} at the altar ask for {kind} (urgency {urgency:P0}, power {reservoir.Power:F1}, desire {desire:F2} >= {_faithSettings.RitualAskThreshold:F2}).";
+        GD.Print($"[MainWorld] {line}");
+        _commandChat?.AddLogMessage($"[color=#ffe082]🙏 {line}[/color]");
+        ApplyFaithBlessing(kind);
     }
 
     /// <summary>Simulation worker: one blessing of the colony faith. It spends power and changes the state that the mood and health systems read.</summary>
