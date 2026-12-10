@@ -42,7 +42,8 @@ public enum RuinSkipReason : byte
     OutsideWorldBounds = 1,
     UnderWater = 2,
     NearKeepOutZone = 3,
-    WorldCapReached = 4
+    WorldCapReached = 4,
+    OverlapsRuin = 5
 }
 
 /// <summary>A circle (x, z, radius) where no ruin may stand: the shelter, the elven grove, a living capital, the Hero spawn.</summary>
@@ -120,6 +121,10 @@ public sealed class HistoricalRuinPlan
     public int RubbleVoxels { get; private set; }
     public bool Truncated { get; private set; }
     public int PolityId { get; private set; }
+    public int CenterX { get; private set; }
+    public int CenterZ { get; private set; }
+    /// <summary>Wall and rubble columns whose ground is at or below sea level (water is not air, so those voxels would not be written). Skip such a plan.</summary>
+    public int WetColumns { get; private set; }
     public int MinX { get; private set; }
     public int MaxX { get; private set; }
     public int MinY { get; private set; }
@@ -155,6 +160,9 @@ public sealed class HistoricalRuinPlan
         RubbleVoxels = 0;
         Truncated = false;
         PolityId = site.PolityId;
+        CenterX = site.X;
+        CenterZ = site.Z;
+        WetColumns = 0;
 
         float side = MathF.Sqrt(site.PeakPopulation * settings.AreaPerPerson);
         HalfSize = Math.Clamp((int)(side / 2.0f), settings.MinHalfSize, settings.MaxHalfSize);
@@ -186,6 +194,7 @@ public sealed class HistoricalRuinPlan
                 }
 
                 int ground = terrain.Elevation(x, z);
+                if (!terrain.IsLand(ground)) WetColumns++;
                 MaterialId footMaterial = FoundationMaterial(site.SpeciesId, timberGone);
                 Add(x, ground, z, footMaterial, RuinVoxelKind.Foundation);
 
@@ -224,6 +233,7 @@ public sealed class HistoricalRuinPlan
     {
         if (count <= 0) return;
         int ground = terrain.Elevation(x, z);
+        if (!terrain.IsLand(ground)) WetColumns++;
         for (int k = 1; k <= count; k++)
         {
             if (Add(x, ground + k, z, material, RuinVoxelKind.Rubble)) RubbleVoxels++;
@@ -291,6 +301,20 @@ public sealed class HistoricalRuinRegistry
 
     /// <summary>Keeps the plan returned by <see cref="NextFreePlan"/>.</summary>
     public void CommitPlan() => _count++;
+
+    /// <summary>The footprint of placed ruin <paramref name="index"/> (0 to Count - 1): centre and half size, rubble ring included (HalfSize + 1).</summary>
+    public RuinKeepOutZone GetPlacedRuinFootprint(int index) => new(_plans[index].CenterX, _plans[index].CenterZ, _plans[index].HalfSize + 1);
+
+    /// <summary>True when the box of <paramref name="candidate"/> (walls and rubble) touches the box of a placed ruin.</summary>
+    public bool OverlapsPlacedRuin(HistoricalRuinPlan candidate)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            var p = _plans[i];
+            if (candidate.MinX <= p.MaxX && candidate.MaxX >= p.MinX && candidate.MinZ <= p.MaxZ && candidate.MaxZ >= p.MinZ) return true;
+        }
+        return false;
+    }
 
     /// <summary>True when a placed ruin belongs to this polity.</summary>
     public bool HasPolity(int polityId)
