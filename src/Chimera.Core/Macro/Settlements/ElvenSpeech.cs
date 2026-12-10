@@ -21,7 +21,9 @@ public enum ElvenSpeechTopic : byte
     Mourns = 12,
     KeepsWatch = 13,
     Forages = 14,
-    Rests = 15
+    Rests = 15,
+    ChildPlays = 16,
+    ChildAsks = 17
 }
 
 /// <summary>
@@ -51,7 +53,9 @@ public static class ElvenSpeech
         "We mourn the harm done to our trees.",
         "I watch the grove. Walk softly among the redwoods.",
         "The leaves here are sweet and many.",
-        "Let me rest. The heartwood keeps me warm."
+        "Let me rest. The heartwood keeps me warm.",
+        "I am small now, but one day I will sing a whole talan!",
+        "Are you from beyond the forest? Your ears are so round!"
     };
 
     public static int TopicCount => Lines.Length;
@@ -87,6 +91,11 @@ public static class ElvenSpeech
             }
 
             return lowest == needs.X ? ElvenSpeechTopic.Tired : ElvenSpeechTopic.LongsForSong;
+        }
+
+        if (engine.IsElfChild(elfIndex))
+        {
+            return engine.GetElfActivity(elfIndex) == ElvenActivity.Rest ? ElvenSpeechTopic.ChildPlays : ElvenSpeechTopic.ChildAsks;
         }
 
         switch (engine.GetElfActivity(elfIndex))

@@ -222,5 +222,7 @@ public enum SliderId : ushort
     ElvenBirthMinSatiety = 664,
     ElvenSpeechRange = 665,
     ElvenGroundForageBelowSatiety = 666,
-    ElvenGroundForageYield = 667
+    ElvenGroundForageYield = 667,
+    ElvenMaturityYears = 668,
+    ElvenNewbornStatureFraction = 669
 }

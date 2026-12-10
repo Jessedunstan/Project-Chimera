@@ -54,6 +54,7 @@ public readonly record struct ElfRenderState(
     bool IsSinging,
     bool IsClimbing,
     float StatureM,
+    bool IsChild = false,
     int StairCell = -1);
 
 /// <summary>Blittable summary of the settlement for a HUD or chat line.</summary>
@@ -149,6 +150,8 @@ public sealed class ElvenSettlementEngine
     private readonly float _birthMinSatiety01;
     private readonly float _groundForageBelow01;
     private readonly float _groundForageYield;
+    private readonly long _maturityTicks;
+    private readonly float _newbornStatureFraction;
     private int _population;
     private int _housingCapacity;
     private double _birthProgress;
@@ -229,6 +232,8 @@ public sealed class ElvenSettlementEngine
         _birthMinSatiety01 = bank.GetSliderValue(SliderId.ElvenBirthMinSatiety);
         _groundForageBelow01 = bank.GetSliderValue(SliderId.ElvenGroundForageBelowSatiety);
         _groundForageYield = bank.GetSliderValue(SliderId.ElvenGroundForageYield);
+        _maturityTicks = (long)(bank.GetSliderValue(SliderId.ElvenMaturityYears) / _yearsPerTick);
+        _newbornStatureFraction = bank.GetSliderValue(SliderId.ElvenNewbornStatureFraction);
         float cycleTicks = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * SimulationConstants.MicroTicksPerSecond);
         _needRecoveryRatio = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedRecoveryRatio));
         _needDecayPerTick = 1.0f / cycleTicks;
@@ -246,9 +251,10 @@ public sealed class ElvenSettlementEngine
             elf.Phenotype = ElvenPhenotype.FromGenome(bank, in elf.Genome);
             elf.LifespanTicks = LifespanTicks(in elf.Phenotype);
 
-            // Founders are of all adult ages, at most four fifths of their lifespan.
+            // Founders are adults of all ages: from maturity to four fifths of their lifespan.
             ulong ageSeed = ElvenGenome.Mix(lineage, ElfBirthSalt);
-            elf.AgeTicks = (long)(ElvenGenome.NextFloat01(ref ageSeed) * FounderMaxAgeFraction * elf.LifespanTicks);
+            long adultSpan = Math.Max(0L, (long)(FounderMaxAgeFraction * elf.LifespanTicks) - _maturityTicks);
+            elf.AgeTicks = Math.Min(_maturityTicks, elf.LifespanTicks - 1) + (long)(ElvenGenome.NextFloat01(ref ageSeed) * adultSpan);
 
             // Needs start between half and full so that the elves do not all act in step.
             elf.Rest01 = 1.0f - (0.5f * ElvenGenome.NextFloat01(ref needs));
@@ -508,8 +514,17 @@ public sealed class ElvenSettlementEngine
         utility[(int)ElvenActivity.Watch] = phenotype.Vigilance01 * (grief + (night * (1.0f - grief))) / (1 + watchers);
         utility[(int)ElvenActivity.Mourn] = grief * (1.0f - tendShare);
 
-        // When nothing calls, an elf keeps watch.
-        var choice = ElvenActivity.Watch;
+        // A child does no adult work (no song-shaping, tending or sentry duty). It eats, rests and mourns.
+        bool child = IsChild(in elf);
+        if (child)
+        {
+            utility[(int)ElvenActivity.SongShape] = 0.0f;
+            utility[(int)ElvenActivity.Tend] = 0.0f;
+            utility[(int)ElvenActivity.Watch] = 0.0f;
+        }
+
+        // When nothing calls, an elf keeps watch; a child rests.
+        var choice = child ? ElvenActivity.Rest : ElvenActivity.Watch;
         float best = 0.0f;
         for (int a = 0; a < ActivityCount; a++)
         {
@@ -557,8 +572,9 @@ public sealed class ElvenSettlementEngine
 
         if ((choice == ElvenActivity.Tend && targetTree < 0) || (choice == ElvenActivity.Forage && targetNode < 0))
         {
-            // Nothing in reach to tend, or no forage ground in range: keep watch here.
-            choice = ElvenActivity.Watch;
+            // Nothing in reach to tend, or no forage ground in range: keep watch here (a child rests).
+            choice = child ? ElvenActivity.Rest : ElvenActivity.Watch;
+            targetNode = child ? elf.HomeNode : targetNode;
         }
 
         if (targetNode < 0)
@@ -944,6 +960,24 @@ public sealed class ElvenSettlementEngine
 
     private long LifespanTicks(in ElvenPhenotype phenotype) => (long)(phenotype.LifespanYears / _yearsPerTick);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsChild(in ElfState elf) => elf.AgeTicks < _maturityTicks;
+
+    /// <summary>
+    /// Body scale from age: the newborn fraction of the adult stature at birth, then a growth curve that is fast in
+    /// early childhood and slows to the adult size at maturity (t (2 - t), t = age / maturity).
+    /// </summary>
+    private float GrowthScale(in ElfState elf)
+    {
+        if (!IsChild(in elf))
+        {
+            return 1.0f;
+        }
+
+        float t = Math.Clamp((float)elf.AgeTicks / _maturityTicks, 0.0f, 1.0f);
+        return _newbornStatureFraction + ((1.0f - _newbornStatureFraction) * t * (2.0f - t));
+    }
+
     /// <summary>Stair cell under the elf while it walks the stair, or -1.</summary>
     private int StairCellOf(in ElfState elf)
     {
@@ -1031,6 +1065,10 @@ public sealed class ElvenSettlementEngine
         int a = (int)(pick % (ulong)_population);
         int b = (a + 1 + (int)((pick >> 32) % (ulong)(_population - 1))) % _population;
         ref ElfState mother = ref _elves[a];
+        if (IsChild(in mother) || IsChild(in _elves[b]))
+        {
+            return; // Only two adults have a child.
+        }
 
         ref ElfState child = ref _elves[_population];
         child = default;
@@ -1048,12 +1086,12 @@ public sealed class ElvenSettlementEngine
         child.Communion01 = 1.0f;
         child.Mood01 = 1.0f;
         child.Comfort01 = mother.Comfort01;
-        child.Activity = ElvenActivity.Watch;
+        child.Activity = ElvenActivity.Rest; // a newborn rests at home
         child.EdgeIndex = -1;
         child.TargetJob = -1;
         child.TargetTree = -1;
         child.NextDecisionTick = tick + 1;
-        _activityCounts[(int)ElvenActivity.Watch]++;
+        _activityCounts[(int)ElvenActivity.Rest]++;
         _population++;
 
         Births++;
@@ -1202,7 +1240,8 @@ public sealed class ElvenSettlementEngine
                 Mood01: elf.Mood01,
                 IsSinging: elf.IsSinging,
                 IsClimbing: elf.IsClimbing,
-                StatureM: elf.Phenotype.StatureM,
+                StatureM: elf.Phenotype.StatureM * GrowthScale(in elf),
+                IsChild: IsChild(in elf),
                 StairCell: StairCellOf(in elf));
         }
 
@@ -1242,6 +1281,11 @@ public sealed class ElvenSettlementEngine
 
     /// <summary>Age of one elf in elf years (the <c>ElvenYearsPerHour</c> slider sets the pace).</summary>
     public float GetElfAgeYears(int elfIndex) => (float)(_elves[elfIndex].AgeTicks * _yearsPerTick);
+
+    public bool IsElfChild(int elfIndex) => IsChild(in _elves[elfIndex]);
+
+    /// <summary>Body scale of the elf from its age (1 for an adult).</summary>
+    public float GetElfGrowthScale(int elfIndex) => GrowthScale(in _elves[elfIndex]);
 
     /// <summary>Stair cell under the elf while it walks the stair, or -1.</summary>
     public int GetElfStairCell(int elfIndex) => StairCellOf(in _elves[elfIndex]);
