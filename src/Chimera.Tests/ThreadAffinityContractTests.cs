@@ -111,6 +111,17 @@ public class ThreadAffinityContractTests
         Assert.Contains("_simBotTick++;", physics);
     }
 
+    [Fact]
+    public void ColonistDesignationCancel_RunsOnTheSimulationWorker()
+    {
+        // The worker steps the colonist job driver. A right-drag cancel on the main thread changed its queue and
+        // its active job at the same time (race). The main thread sends the box; the worker cancels.
+        string world = ReadMainWorld();
+        Assert.Equal(1, CountOccurrences(world, ".CancelDesignationsInBox("));
+        Assert.Contains("_pendingDesignationCancels.Enqueue(", ReadGodotScript("World", "MainWorld.Input.Mouse.cs"));
+        Assert.Contains("ServicePendingDesignationCancels();", ReadGodotScript("World", "MainWorld.SimulationWorker.cs"));
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;

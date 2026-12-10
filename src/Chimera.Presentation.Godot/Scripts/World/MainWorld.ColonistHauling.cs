@@ -30,6 +30,19 @@ public partial class MainWorld
         _colonistJobTraceShown = driver.TraceCount;
     }
 
+    // Main thread -> worker: right-drag cancel boxes (the job driver belongs to the worker).
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(int MinX, int MinY, int MinZ, int MaxX, int MaxY, int MaxZ)> _pendingDesignationCancels = new();
+
+    /// <summary>Simulation worker: cancels the queued and active designations in each box that the player dragged.</summary>
+    private void ServicePendingDesignationCancels()
+    {
+        while (_pendingDesignationCancels.TryDequeue(out var box))
+        {
+            int cancelled = _colonistJobDriver.CancelDesignationsInBox(box.MinX, box.MinY, box.MinZ, box.MaxX, box.MaxY, box.MaxZ);
+            ShowColonistHaulMessage($"Cancelled {cancelled} colonist designation(s) in box [{box.MinX}..{box.MaxX}, {box.MinZ}..{box.MaxZ}].");
+        }
+    }
+
     /// <summary>Simulation worker: shows the haul and harvest results of this tick (HUD line and chat).</summary>
     private void ReportColonistHaulResults()
     {

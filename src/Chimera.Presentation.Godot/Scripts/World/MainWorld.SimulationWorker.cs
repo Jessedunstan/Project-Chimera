@@ -381,6 +381,8 @@ public partial class MainWorld
                 // User Mandate: When hero is deep underground, distant surface creatures step simulation without full 3D A* pathfinder
                 _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, heroDeepUnderground ? null : _pathfinder);
 
+                ServicePendingDesignationCancels(); // before new orders: a cancel never removes a newer order
+
                 // Drain pending Commander Architect designations into PawnJobDriver3D (zero steady-state allocation)
                 while (_pendingArchitectOrders.TryDequeue(out var archOrder))
                 {
