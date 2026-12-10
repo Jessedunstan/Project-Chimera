@@ -157,7 +157,7 @@ public partial class MainWorld
             int c = roster.BuilderToCompanion(b);
             if (c >= 0) roster.SetWorkPosition(c, crew.GetPosition(b));
         }
-        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile);
+        roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile, _constructionLedger);
         _companionBuilderGate ??= crew.SetBuilderEnabled;
         roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate);
         ServiceCompanionsProof(roster);

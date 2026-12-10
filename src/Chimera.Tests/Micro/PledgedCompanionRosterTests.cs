@@ -628,4 +628,25 @@ public class PledgedCompanionRosterTests
             Assert.True(roster.GetNeeds(i).FoodSaturation > 0f);
         }
     }
+
+    [Fact]
+    public void Meals_DoNotEatTheFoodUnitsThatAnActiveSiteStillNeeds()
+    {
+        var world = FlatWorld();
+        var layout = BlueprintLayout.Resolve(BlueprintCatalog.AllBlueprints.First(b => b.Voxels.Any(v => v.Material == PledgedCompanionRoster.FoodMaterial)));
+        var ledger = new ColonyConstructionLedger();
+        Assert.True(ledger.TryAddSite(BlueprintConstructionSite.Create(world, layout, 0, FloorY + 1, 0)));
+        int demand = PledgedCompanionRoster.OpenDemand(ledger, PledgedCompanionRoster.FoodMaterial);
+        Assert.True(demand > 0);
+
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 7f)));
+        var places = new CompanionSettlementPlaces();
+        var pantry = new ConstructionMaterialStockpile();
+        pantry.Deposit(PledgedCompanionRoster.FoodMaterial, demand + 2); // a surplus of 2 meals
+        for (int i = 0; i < 7; i++) roster.GetNeeds(i).FoodSaturation = 0.1f;
+        ulong t = 0;
+        for (int k = 0; k < 60 * 60; k++) roster.Step(++t, places, Stockpile, null, pantry, ledger);
+
+        Assert.Equal(demand, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
+    }
 }

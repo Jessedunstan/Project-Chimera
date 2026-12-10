@@ -219,6 +219,25 @@ public sealed class PledgedCompanionRoster
     }
 
     private readonly Companion[] _companions;
+    private int _foodSurplus; // pantry food units minus the units that active sites still need (once per second)
+
+    /// <summary>The units of a material that the steps not yet done of the active sites still need. No allocation.</summary>
+    public static int OpenDemand(ColonyConstructionLedger ledger, MaterialId material)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        int units = 0;
+        for (int s = 0; s < ledger.ActiveSiteCount; s++)
+        {
+            var site = ledger.GetActiveSite(s);
+            if (site == null) continue;
+            var steps = site.Steps;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                if (steps[i].Material == material && steps[i].Action == BlueprintBuildAction.PlaceSolid && !site.IsStepDone(i)) units++;
+            }
+        }
+        return units;
+    }
     private readonly VoxelPathfinder _pathfinder = new(BlueprintBuilderCrew.PathSearchNodeBudget); // same budget as the crew
     private int _nextPledgeSequence;
 
@@ -561,9 +580,20 @@ public sealed class PledgedCompanionRoster
     /// As above. With a <paramref name="pantry"/>, a meal takes one <see cref="FoodMaterial"/> unit from it, and a
     /// hungry companion goes to eat only while the pantry holds food. With no pantry, a meal needs no food unit.
     /// </summary>
-    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry)
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry) =>
+        Step(microTick, places, groundPosition, world, pantry, null);
+
+    /// <summary>
+    /// As above. With a <paramref name="ledger"/>, the units of <see cref="FoodMaterial"/> that the active sites still
+    /// need are reserved for construction: companions eat only the surplus.
+    /// </summary>
+    public void Step(ulong microTick, CompanionSettlementPlaces places, Vector3 groundPosition, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, ColonyConstructionLedger? ledger)
     {
         long tick = (long)microTick;
+        if (microTick % MicroTicksPerSecond == 0 && pantry != null)
+        {
+            _foodSurplus = pantry.GetUnits(FoodMaterial) - (ledger == null ? 0 : OpenDemand(ledger, FoodMaterial));
+        }
         float stepMeters = Settings.WalkSpeed / MicroTicksPerSecond;
         for (int i = 0; i < _companions.Length; i++)
         {
@@ -670,7 +700,7 @@ public sealed class PledgedCompanionRoster
                     c.Target = c.RestPlace >= 0 ? places.Get(c.RestPlace).Position : groundPosition;
                     c.Activity = CompanionActivity.WalkingToRest;
                 }
-                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold && (pantry == null || pantry.GetUnits(FoodMaterial) > 0))
+                else if (c.Needs.FoodSaturation < Settings.NeedSeekThreshold && (pantry == null || _foodSurplus > 0))
                 {
                     c.TargetPlace = places.FindNearestDiningPlace(c.Position, world);
                     c.Target = c.TargetPlace >= 0 ? places.Get(c.TargetPlace).Position : groundPosition;
@@ -688,7 +718,7 @@ public sealed class PledgedCompanionRoster
         }
     }
 
-    private static void Arrive(Companion c, CompanionSettlementPlaces places, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, long tick)
+    private void Arrive(Companion c, CompanionSettlementPlaces places, IVoxelVolume? world, ConstructionMaterialStockpile? pantry, long tick)
     {
         c.Locomotion.CancelPath();
         c.Velocity = Vector3.Zero;
@@ -723,7 +753,11 @@ public sealed class PledgedCompanionRoster
         }
 
         c.Activity = CompanionActivity.Working;
-        if (pantry != null && pantry.Withdraw(FoodMaterial, 1) < 1) return; // another companion took the last unit
+        if (pantry != null)
+        {
+            if (_foodSurplus <= 0 || pantry.Withdraw(FoodMaterial, 1) < 1) return; // construction needs the rest, or it is gone
+            _foodSurplus--;
+        }
         c.Needs.IngestFood(1.0f - c.Needs.FoodSaturation); // a meal fills the food need
         c.LastMealThought = c.TargetPlace >= 0 ? StagedThoughtDefId.None : StagedThoughtDefId.AteWithoutTable;
         if (c.TargetPlace < 0) AddMoodThought(c, StagedThoughtDefId.AteWithoutTable, tick);
