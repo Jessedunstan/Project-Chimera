@@ -542,6 +542,15 @@ public partial class MainWorld
                 GD.Print("[SelfTest] In-game self-test active: runtime checks on live objects, then quit with exit code 0 (all pass) or 1.");
                 break;
             }
+            if (arg == "--capture-possession-proof")
+            {
+                _autoCaptureCreaturePossessionProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated creature possession proof capture active!");
+                break;
+            }
             if (arg == "--capture-crab-proof")
             {
                 _autoCaptureCrabProof = true;

@@ -273,6 +273,9 @@ public partial class MainWorld
             float moved = System.Numerics.Vector3.Distance(w._crabLatestPose.BodyCenter, w._selfTestCrabCenter);
             return (moved >= 1.0f, $"body moved {moved:F2} m in {ticks} simulation ticks (need 1 m; no command removes the crab, so it stays)");
         }),
+        ("possession_roundtrip_possess", "/possess", 30, (w, reply, ticks) => w.CheckPossessionBegins(ticks)),
+        ("possession_roundtrip_move", null, 120, (w, reply, ticks) => w.CheckPossessionMoves(ticks)),
+        ("possession_roundtrip", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
         ("hazard_next_moves_phase", "/hazard next", 60, (w, reply, ticks) =>
             (w._hazardCycle.CurrentPhase != w._selfTestHazardPhaseBefore,
              $"phase {w._selfTestHazardPhaseBefore} -> {w._hazardCycle.CurrentPhase} after {ticks} simulation ticks (not restored: the cycle moves on by itself)")),

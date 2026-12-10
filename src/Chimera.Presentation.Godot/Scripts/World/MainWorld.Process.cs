@@ -83,6 +83,7 @@ public partial class MainWorld
         UpdateDebugOverlay(activeName, activeStriker, condPct, pristineSharpness, massPct, pristineMass);
         t = MarkFrameSection(FrameSection.HudLabels, t);
         UpdateLandmarkCompass();
+        UpdatePossessionFrame();
         t = MarkFrameSection(FrameSection.HudCompass, t);
         UpdateMiniMapVision();
         ProcessCavernEcologyFrame();

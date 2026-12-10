@@ -121,6 +121,45 @@ public partial class CameraController : Node3D
     private const float SimTickDuration = 1.0f / 60.0f; // 0.0166667f
     private ulong _lastAppliedMicroTick;
 
+    // Creature possession: third-person follow camera. MainWorld.Possession.cs gives the pivot and the boom length.
+    private bool _possessionFollow;
+    private Vector3 _possessionPrevPivot;
+    private Vector3 _possessionTargetPivot;
+    private Vector3 _possessionVisualPivot;
+    private float _possessionBoom;
+    private float _possessionTimeSinceTick;
+    private ulong _possessionLastTick;
+    private float _possessionHeroYaw;
+
+    /// <summary>True while the camera follows a possessed creature (third person) instead of the Hero eye.</summary>
+    public bool IsPossessionFollowActive => _possessionFollow;
+
+    /// <summary>The look direction of the mouse yaw and pitch (the possession camera sits behind the pivot on it).</summary>
+    public SVector3 LookDirection => new(-MathF.Sin(_heroYaw) * MathF.Cos(_heroPitch), MathF.Sin(_heroPitch), -MathF.Cos(_heroYaw) * MathF.Cos(_heroPitch));
+
+    /// <summary>Starts or stops the third-person follow camera. The idle Hero body is shown while it is on.</summary>
+    public void SetPossessionFollow(bool active)
+    {
+        if (_possessionFollow == active) return;
+        _possessionFollow = active;
+        _possessionHeroYaw = _heroYaw;
+        _possessionLastTick = 0;
+        ApplyModeCursorAndAvatarVisibility();
+    }
+
+    /// <summary>The pivot (above the creature) of simulation tick <paramref name="tick"/> and the boom length for this frame.</summary>
+    public void SetPossessionFollowTarget(Vector3 pivot, ulong tick, float boomDistance)
+    {
+        _possessionBoom = boomDistance;
+        if (tick == _possessionLastTick) return;
+        bool jump = _possessionLastTick == 0 || _possessionTargetPivot.DistanceSquaredTo(pivot) > 4.0f;
+        _possessionPrevPivot = jump ? pivot : _possessionTargetPivot;
+        _possessionTargetPivot = pivot;
+        if (jump) _possessionVisualPivot = pivot;
+        _possessionTimeSinceTick = 0f;
+        _possessionLastTick = tick;
+    }
+
     // Camera Trauma & Screen Shake (Continuous polynomial stress model)
     private float _trauma;
     private float _shakeTime;
@@ -273,11 +312,11 @@ public partial class CameraController : Node3D
 
         if (_heroRig != null)
         {
-            _heroRig.Visible = Mode == CameraMode.CommanderOrbit;
+            _heroRig.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow;
         }
         if (HeroAvatar != null)
         {
-            HeroAvatar.Visible = Mode == CameraMode.CommanderOrbit;
+            HeroAvatar.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow;
         }
 
         ModeChanged?.Invoke(Mode);
@@ -418,6 +457,11 @@ public partial class CameraController : Node3D
 
         HeroAvatar.GlobalPosition = _visualHeroPosition;
         _lastValidHeroPosition = _visualHeroPosition;
+        if (_possessionFollow)
+        {
+            _possessionTimeSinceTick += dt;
+            _possessionVisualPivot = _possessionPrevPivot.Lerp(_possessionTargetPivot, Mathf.Clamp(_possessionTimeSinceTick / SimTickDuration, 0.0f, 1.0f));
+        }
 
         if (!IsUiModalOpen && Mode == CameraMode.CommanderOrbit)
         {
@@ -471,7 +515,7 @@ public partial class CameraController : Node3D
         var renderState = new PawnRenderState(
             EntityId: 0,
             Position: SVector3.Zero,
-            RotationEuler: new SVector3(0.0f, _heroYaw + MathF.PI, 0.0f),
+            RotationEuler: new SVector3(0.0f, (_possessionFollow ? _possessionHeroYaw : _heroYaw) + MathF.PI, 0.0f),
             Scale: new SVector3(0.92f, 0.92f, 0.92f),
             BaseColor: new System.Numerics.Vector4(0.15f, 0.68f, 0.88f, 1.0f), // Hero cyan adventurer tunic
             BioluminescenceIntensity: 0.0f,
@@ -567,6 +611,13 @@ public partial class CameraController : Node3D
 
             Camera.GlobalPosition = _commanderTarget + offset;
             Camera.LookAt(_commanderTarget, Vector3.Up);
+        }
+        else if (Mode == CameraMode.HeroFirstPerson && _possessionFollow)
+        {
+            // Third person behind a possessed creature: on the look direction, the boom length back from the pivot.
+            SVector3 look = LookDirection;
+            Camera.GlobalPosition = _possessionVisualPivot - (new Vector3(look.X, look.Y, look.Z) * _possessionBoom);
+            Camera.LookAt(_possessionVisualPivot, Vector3.Up);
         }
         else if (Mode == CameraMode.HeroFirstPerson)
         {

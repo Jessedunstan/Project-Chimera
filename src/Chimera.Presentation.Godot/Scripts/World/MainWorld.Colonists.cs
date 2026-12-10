@@ -161,7 +161,7 @@ public partial class MainWorld
 
         if (_creatureAgents.Length > 8 && _creatureAgents[8].IsAlive)
         {
-            if (!StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
+            if (!StepPossessedBody(8, ref _whiteLizardBody, microTick) && !StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
             {
                 var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
                 AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);

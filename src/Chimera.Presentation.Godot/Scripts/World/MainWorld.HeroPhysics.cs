@@ -27,6 +27,7 @@ public partial class MainWorld
         if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
         {
             var intent = ElvenProofStairIntent(_cameraController.GetHeroInputIntent());
+            intent = RoutePossessionIntent(intent); // while a creature is possessed, the keys drive it (MainWorld.Possession.cs)
             lock (_heroInputLock)
             {
                 if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)

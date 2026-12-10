@@ -143,6 +143,11 @@ public partial class MainWorld
         {
             ProcessMainWorldCrabProofCapture();
         }
+
+        if (_autoCaptureCreaturePossessionProof)
+        {
+            ProcessMainWorldPossessionProofCapture();
+        }
     }
 
     /// <summary>Runs the second group of automated proof captures (Thermocouple to Magic Sliders).</summary>

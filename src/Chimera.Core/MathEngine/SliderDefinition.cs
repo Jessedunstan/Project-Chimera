@@ -526,7 +526,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.PossessionTrotFroudeNumber, SliderCategory.Biology, "PossessionTrotFroudeNumber", "Froude number v^2/(g h) of the default gait, h = body height", 0.1f, 3f, 1f));
         Register(new SliderDefinition(SliderId.PossessionSprintFroudeNumber, SliderCategory.Biology, "PossessionSprintFroudeNumber", "Froude number v^2/(g h) with Shift held", 0.5f, 6f, 3f));
         Register(new SliderDefinition(SliderId.PossessionJumpHeightPerBodyHeight, SliderCategory.Biology, "PossessionJumpHeightPerBodyHeight", "jump height / body height", 0f, 5f, 2f));
-        Register(new SliderDefinition(SliderId.PossessionStepHeightPerBodyHeight, SliderCategory.Biology, "PossessionStepHeightPerBodyHeight", "step-up height / body height (the collider limits it to 1 voxel)", 0f, 5f, 2.5f));
+        Register(new SliderDefinition(SliderId.PossessionStepHeightPerBodyHeight, SliderCategory.Biology, "PossessionStepHeightPerBodyHeight", "step-up height / body height (the collider limits it to 1 voxel)", 0f, 5f, 3f));
         Register(new SliderDefinition(SliderId.PossessionBodyWidthPerHeight, SliderCategory.Biology, "PossessionBodyWidthPerHeight", "collision box width / body height", 0.3f, 4f, 1.2f));
         Register(new SliderDefinition(SliderId.PossessionHungerPerSecond, SliderCategory.Biology, "PossessionHungerPerSecond", "hunger fraction per s at body size 1 (Kleiber: x size^0.75)", 0f, 0.05f, 0.002f));
         Register(new SliderDefinition(SliderId.PossessionGrowthSecondsToAdult, SliderCategory.Biology, "PossessionGrowthSecondsToAdult", "s from hatchling to adult while fed", 10f, 36000f, 600f));
