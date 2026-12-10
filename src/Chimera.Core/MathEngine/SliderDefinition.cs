@@ -348,5 +348,8 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.NomadRecoveryPerSecond, SliderCategory.Ecology, "NomadRecoveryPerSecond", "need/s", 0.001f, 0.5f, 0.05f));
         Register(new SliderDefinition(SliderId.NomadRestThreshold, SliderCategory.Ecology, "NomadRestThreshold", "need [0..1]", 0.3f, 1.0f, 0.8f));
         Register(new SliderDefinition(SliderId.NomadResumeThreshold, SliderCategory.Ecology, "NomadResumeThreshold", "need [0..1]", 0.0f, 0.7f, 0.2f));
+        Register(new SliderDefinition(SliderId.CrabDeckWidth, SliderCategory.Biology, "CrabDeckWidth", "voxels", 8.0f, 32.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.CrabDeckLength, SliderCategory.Biology, "CrabDeckLength", "voxels", 8.0f, 32.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.CrabSpawnAtStart, SliderCategory.Biology, "CrabSpawnAtStart", "0 off, 1 on", 0.0f, 1.0f, 0.0f));
     }
 }

@@ -165,6 +165,38 @@ public sealed class GiantCrabWalker
         Arrived = false;
     }
 
+    /// <summary>Phase of the gait cycle in [0, 1).</summary>
+    public float GaitPhase01 => (float)(_tick % (ulong)CycleTicks) / CycleTicks;
+
+    /// <summary>World position of the hip of a leg: on the side edge of the deck bottom.</summary>
+    public Vector3 HipWorld(int leg)
+    {
+        Vector3 n = _neutralLocal[leg];
+        var local = new Vector3(0.5f * Deck.SizeX + MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z + 0.5f * Deck.SizeZ);
+        return Deck.LocalToWorld(local);
+    }
+
+    /// <summary>
+    /// Builds a crab deck of real voxels: a bone shell (y = 0), an oak plank floor (y = 1) and a low oak rail (y = 2)
+    /// with a boarding gap in the middle of the rear edge (z = 0).
+    /// </summary>
+    public static MobileVoxelPlatform BuildDeck(int width, int length, in MobilePlatformSettings settings)
+    {
+        var deck = new MobileVoxelPlatform(width, 3, length, in settings);
+        var shell = Voxel.CreateArchitectural(Chimera.Core.Macro.Materials.MaterialId.Bone);
+        var plank = Voxel.CreateArchitectural(Chimera.Core.Macro.Materials.MaterialId.WoodOak);
+        deck.Fill(0, 0, 0, width - 1, 0, length - 1, in shell);
+        deck.Fill(0, 1, 0, width - 1, 1, length - 1, in plank);
+        deck.Fill(0, 2, 0, width - 1, 2, 0, in plank);
+        deck.Fill(0, 2, length - 1, width - 1, 2, length - 1, in plank);
+        deck.Fill(0, 2, 0, 0, 2, length - 1, in plank);
+        deck.Fill(width - 1, 2, 0, width - 1, 2, length - 1, in plank);
+        int gap = width / 2;
+        deck.SetVoxel(gap - 1, 2, 0, Voxel.Air);
+        deck.SetVoxel(gap, 2, 0, Voxel.Air);
+        return deck;
+    }
+
     /// <summary>Stops the walk. Swinging feet finish their step and plant; the deck stays on the planted feet.</summary>
     public void Halt() => HasGoal = false;
 

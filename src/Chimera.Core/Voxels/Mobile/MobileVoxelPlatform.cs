@@ -69,6 +69,15 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
     /// <summary>Inverse of <see cref="InertiaLocal"/> (upper 3×3), or zero when the platform has no mass.</summary>
     public Matrix4x4 InverseInertiaLocal { get; private set; }
 
+    /// <summary>Counts the voxel edits. A presenter remeshes the grid when this value changes.</summary>
+    public int EditVersion { get; private set; }
+
+    /// <summary>Number of <see cref="VoxelChunk"/> storage blocks of the grid (for a mesher).</summary>
+    public int ChunkStorageCount => _chunks.Length;
+
+    /// <summary>One storage block. Its <see cref="VoxelChunk.Coord"/> is its chunk position in the local grid.</summary>
+    public VoxelChunk GetChunkStorage(int index) => _chunks[index];
+
     public int BuoyancySampleCount { get; }
     public int ContactPointCount { get; private set; }
     public ReadOnlySpan<Vector3> ContactPointsLocal => _contactPoints.AsSpan(0, ContactPointCount);
@@ -151,6 +160,7 @@ public sealed class MobileVoxelPlatform : IVoxelVolume
         if (old.IsSolid) Accumulate(x, y, z, -DensityOf(old.Material));
         if (voxel.IsSolid) Accumulate(x, y, z, DensityOf(voxel.Material));
         _solidCount += (voxel.IsSolid ? 1 : 0) - (old.IsSolid ? 1 : 0);
+        EditVersion++;
         UpdateDerivedMass();
         RebuildRegion(RegionOf(x, z));
         return true;
