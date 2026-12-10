@@ -55,13 +55,16 @@ public partial class MainWorld
 
         if (_faithProofStep == 0)
         {
-            if (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _faithProofLastLoadedChunks)
+            if (_faithProofWaitStartMs == 0) _faithProofWaitStartMs = Time.GetTicksMsec();
+            bool streamingTimedOut = Time.GetTicksMsec() - _faithProofWaitStartMs > FaithProofTimeoutMs;
+            if (!streamingTimedOut && (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _faithProofLastLoadedChunks))
             {
                 _faithProofLastLoadedChunks = _loadedChunkCount;
                 _faithProofStableFrames = 0;
                 return;
             }
-            if (++_faithProofStableFrames < FaithProofStableFrames) return;
+            if (!streamingTimedOut && ++_faithProofStableFrames < FaithProofStableFrames) return;
+            if (streamingTimedOut) GD.Print($"[MainWorld] Faith proof: chunk streaming did not settle in {FaithProofTimeoutMs / 1000} s ({_pendingChunkLoadCount} pending, {_loadedChunkCount} loaded). The proof goes on.");
         }
         if (Engine.GetFramesDrawn() < _faithProofNextDrawnFrame) return;
         _faithProofNextDrawnFrame = Engine.GetFramesDrawn() + FaithProofSettleFrames;
@@ -157,7 +160,7 @@ public partial class MainWorld
         float before = (float)ColonyFaithReservoir.Power;
         if (VoxelRaycast.Cast(_voxelWorld, eye, System.Numerics.Vector3.Normalize(toAltar), toAltar.Length() + 1.0f, out var hit) && TryHandleFaithAltarInput(hit))
         {
-            GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetActiveHeldSimItemArchetype()}. Power before {before:F2}.");
+            GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetHeldOfferingArchetype()}. Power before {before:F2}.");
             return;
         }
         GD.PrintErr("[MainWorld] Faith proof: the ray from the Hero eye did not hit the altar. /sacrifice instead.");

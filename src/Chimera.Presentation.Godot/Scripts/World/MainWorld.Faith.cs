@@ -7,6 +7,7 @@ using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -100,9 +101,20 @@ public partial class MainWorld
     private bool TryHandleFaithAltarInput(VoxelRaycastHit hit)
     {
         if (!IsTargetingFaithAltar(hit.VoxelX, hit.VoxelY, hit.VoxelZ)) return false;
-        if (FindBackpackSlotOf(GetActiveHeldSimItemArchetype()) >= 0) TriggerFaithSacrifice();
+        if (FindBackpackSlotOf(GetHeldOfferingArchetype()) >= 0) TriggerFaithSacrifice();
         else TriggerHeroPrayer();
         return true;
+    }
+
+    /// <summary>
+    /// The item kind of the held hotbar item, with the short hotbar keys ("torch") resolved through the catalog alias.
+    /// GetActiveHeldSimItemArchetype does not resolve the aliases: it gives the Iron Pickaxe for them.
+    /// </summary>
+    private SimItemArchetypeId GetHeldOfferingArchetype()
+    {
+        string key = _tactileHotbarHud?.ActiveItem.Key ?? "";
+        var archetype = MicroVoxelItemCatalog.ResolveArchetype(MicroVoxelItemCatalog.Get(key)?.Key ?? key);
+        return archetype != SimItemArchetypeId.None ? archetype : GetActiveHeldSimItemArchetype();
     }
 
     private int FindBackpackSlotOf(SimItemArchetypeId archetype)
@@ -143,7 +155,7 @@ public partial class MainWorld
     private void TriggerFaithSacrifice()
     {
         if (!CheckHeroAtAltar("Sacrifice")) return;
-        var held = GetActiveHeldSimItemArchetype();
+        var held = GetHeldOfferingArchetype();
         int slot = FindBackpackSlotOf(held);
         if (slot < 0 || !_heroBackpack!.TryExtractItem(slot, out _))
         {
