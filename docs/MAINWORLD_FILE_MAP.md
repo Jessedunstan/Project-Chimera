@@ -145,6 +145,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.ProofArgs.cs` | Command line arguments for automated proof captures, and the helpers that all proof captures share |
 | `MainWorld.RemeshDiagnostics.cs` | One counter for each system that asks for a chunk remesh; `--log-remesh-writers` logs the counts and the chunk meshes per second every 10 s |
 | `MainWorld.FrameProfiler.cs` | Frame profiler for capture runs; `--log-frame-sections` logs the mean and worst time of each top-level `_Process` and `_PhysicsProcess` section, the voxel presentation, and the render time every 10 s |
+| `MainWorld.SliderArgs.cs` | `--slider=<SliderIdName>=<value>` command line overrides, read at the start of `_Ready`; the chunk streaming settings (sliders 701-707) read them |
 | `MainWorld.VisualParity.cs` | Proof capture `--capture-visual-parity-proof` (three fixed views) |
 | `MainWorld.Proofs.Systems.cs` | Drainage, colonist thought, lizard, framing, mechanisms, spore light, runesmithing, minecart switch, cable hoist, gear assembly, steam vent, acoustics |
 | `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |
