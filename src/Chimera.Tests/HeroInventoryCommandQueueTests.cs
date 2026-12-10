@@ -272,7 +272,13 @@ public class HeroInventoryCommandQueueTests
         worker.Start();
         sender.Join();
         worker.Join();
-        while (queue.TryDequeueResult(out var last)) if (last.Done) doneResults++;
+        // Service stops while Capacity results wait unread, and the sender no longer reads them here.
+        // So finish as the game does: read the results, then service, until no command is left.
+        do
+        {
+            while (queue.TryDequeueResult(out var last)) if (last.Done) doneResults++;
+        }
+        while (queue.Service(backpack) > 0);
 
         int occupied = 0;
         for (int s = 0; s < backpack.Capacity; s++) if (backpack.IsSlotOccupied(s)) occupied++;
