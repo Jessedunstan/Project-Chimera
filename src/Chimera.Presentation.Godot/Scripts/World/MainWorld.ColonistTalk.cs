@@ -18,6 +18,8 @@ public partial class MainWorld
     private string? _colonistName;
     private ColonistDialogueHumanizer? _colonistHumanizer;
     private readonly ColonistAnswerSequence _colonistAnswerSequence = new();
+    // Simulation worker -> main thread: the colonist state that the composer reads (needs, mood, job, health, memory).
+    private readonly PublishedValue<ColonistSpeechState> _colonistSpeechState = new();
     private int _colonistAnswersSent;      // main thread
     private int _colonistHumanizerResults; // background tasks: humanized lines + fallbacks (Interlocked)
 
@@ -50,15 +52,8 @@ public partial class MainWorld
             && d.Verb is VoiceVerbClass.Unknown or VoiceVerbClass.Status or VoiceVerbClass.Tell;
         if (!toColonistActor && !byName && !spokenNear) return false;
 
-        long tick = (long)(_snapshotBuffer.Current?.MicroTickIndex ?? 0);
-        _colonistMemoryPool.TryGetStrongestMemory(tick, out var thought, out float thoughtMood);
-        var health = _colonistHealth; // a copy: the simulation worker writes the original
-        ColonistSpeechState.CountParts(in health, out int lost, out int wounded);
-        var state = new ColonistSpeechState(
-            ColonistName, _colonistProfile, _colonistCurrentMood, _colonistMental?.IsInMentalBreak ?? false,
-            _colonistNeeds.FoodSaturation, _colonistNeeds.RestEnergy, _colonistNeeds.JoyLevel, _colonistNeeds.ComfortLevel,
-            _colonistJobDriver?.CurrentJob ?? PawnJobKind.Idle, health.GetOverallHealthFraction(), health.Pain, lost, wounded,
-            _colonistOpinionOfHero, thought, thoughtMood);
+        if (!_colonistSpeechState.TryRead(out var published)) return false; // the worker has not stepped the colonist yet
+        var state = published with { Name = ColonistName };
 
         ColonistAnswer answer = ColonistAnswerComposer.Compose(in state, question);
         string facts = ColonistAnswerComposer.DescribeFacts(in state, question);
@@ -70,6 +65,19 @@ public partial class MainWorld
 
         StartColonistHumanizer(answer, facts, sentence, colonistId);
         return true;
+    }
+
+    /// <summary>Simulation worker, after the colonist step: publishes the state that the colonist talk reads.</summary>
+    private void PublishColonistSpeechState(ulong microTick)
+    {
+        if (_colonistNeeds == null) return;
+        _colonistMemoryPool.TryGetStrongestMemory((long)microTick, out var thought, out float thoughtMood);
+        ColonistSpeechState.CountParts(in _colonistHealth, out int lost, out int wounded);
+        _colonistSpeechState.Publish(new ColonistSpeechState(
+            string.Empty, _colonistProfile, _colonistCurrentMood, _colonistMental?.IsInMentalBreak ?? false,
+            _colonistNeeds.FoodSaturation, _colonistNeeds.RestEnergy, _colonistNeeds.JoyLevel, _colonistNeeds.ComfortLevel,
+            _colonistJobDriver?.CurrentJob ?? PawnJobKind.Idle, _colonistHealth.GetOverallHealthFraction(), _colonistHealth.Pain,
+            lost, wounded, _colonistOpinionOfHero, thought, thoughtMood));
     }
 
     /// <summary>Asks Ollama on a background task. The main thread and the simulation worker never wait for it.</summary>

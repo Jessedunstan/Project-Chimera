@@ -239,7 +239,7 @@ public partial class MainWorld
 
     private void ReportHeroHealth()
     {
-        var health = _heroHealth; // a copy: the simulation worker writes the original
+        var health = _heroHealth; // OPEN: the simulation worker writes _heroHealth and _heroCombatAnatomy; this main-thread read has no lock
         float bleedMlPerSecond = _heroCombatAnatomy.ActiveBleedMlPerTick / FixedTimeStep.MicroTickDeltaTime;
         var lost = new System.Text.StringBuilder();
         int wounded = 0;
