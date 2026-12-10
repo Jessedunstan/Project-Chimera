@@ -125,6 +125,7 @@ public partial class ElvenCanopyPresenter : Node3D
                 rig.UpdateThoughtBubble(ActivityIcons[activity], ActivityLabels[activity], state.Mood01, false);
             }
 
+            KeepTextAtAdultSize(rig, scale);
             visible++;
         }
 
@@ -137,6 +138,24 @@ public partial class ElvenCanopyPresenter : Node3D
         }
 
         VisibleElfCount = visible;
+    }
+
+    /// <summary>
+    /// A child has a small body, but its label and speech keep the adult text size: the text nodes take the inverse of
+    /// the body scale. The label stays over the small head; the speech stays the same distance above the label.
+    /// </summary>
+    private static void KeepTextAtAdultSize(Node3D rig, float bodyScale)
+    {
+        float inverse = 1.0f / MathF.Max(bodyScale, float.Epsilon);
+        if (rig.GetNodeOrNull<Node3D>("PawnThoughtBubbleLabel") is { } label)
+        {
+            label.Scale = new Vector3(inverse, inverse, inverse);
+        }
+        if (rig.GetNodeOrNull<Node3D>("ElfSpeech") is { } holder)
+        {
+            holder.Scale = new Vector3(inverse, inverse, inverse);
+            holder.Position = new Vector3(0.0f, HumanoidVoxelRigNode.ThoughtLabelHeightM * (1.0f - inverse), 0.0f);
+        }
     }
 
     /// <summary>

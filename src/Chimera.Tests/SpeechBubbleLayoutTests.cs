@@ -30,4 +30,14 @@ public sealed class SpeechBubbleLayoutTests
         string elves = File.ReadAllText(Path.Combine(ScriptsFolder(), "Voxel", "ElvenCanopyPresenter.cs"));
         Assert.DoesNotContain("SpeechAboveLabelM", elves);
     }
+
+    [Fact]
+    public void ChildText_KeepsTheAdultSize_TheTextNodesTakeTheInverseBodyScale()
+    {
+        string elves = File.ReadAllText(Path.Combine(ScriptsFolder(), "Voxel", "ElvenCanopyPresenter.cs"));
+        Assert.Contains("KeepTextAtAdultSize(rig, scale);", elves);
+        Assert.Contains("label.Scale = new Vector3(inverse, inverse, inverse);", elves);
+        Assert.Contains("holder.Scale = new Vector3(inverse, inverse, inverse);", elves);
+        Assert.Contains("HumanoidVoxelRigNode.ThoughtLabelHeightM * (1.0f - inverse)", elves);
+    }
 }
