@@ -200,14 +200,9 @@ public partial class MainWorld
         int request = Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNone);
         if (request == HazardRequestNone || _hazardCycle == null) return;
 
-        if (request == HazardRequestNextPhase && _hazardCycle.CurrentPhase != RainHazardPhase.LethalDownpour)
+        if (request == HazardRequestNextPhase)
         {
-            var start = _hazardCycle.CurrentPhase;
-            int limit = (_hazardCycle.CycleDurationSeconds * 2) + 1; // more than one full cycle: the loop always ends
-            for (int s = 0; s < limit && _hazardCycle.CurrentPhase == start; s++)
-            {
-                _hazardCycle.StepSimulationTick(simTick);
-            }
+            _hazardCycle.ForceNextPhase(simTick, in _stormSettings);
         }
         else if (request == HazardRequestEnd)
         {

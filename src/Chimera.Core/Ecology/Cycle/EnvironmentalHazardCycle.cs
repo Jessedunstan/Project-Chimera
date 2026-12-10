@@ -132,6 +132,23 @@ public sealed class EnvironmentalHazardCycle
     }
 
     /// <summary>
+    /// A command (for example the /hazard chat command) moves the cycle to its next phase now. The storm water budget is
+    /// at least the start budget after it, so that a forced storm has a real downpour in the storm mode and does not end
+    /// on the next tick for want of water.
+    /// </summary>
+    public void ForceNextPhase(ulong simulationTickIndex, in StormWaterSettings settings)
+    {
+        if (CurrentPhase == RainHazardPhase.LethalDownpour) return;
+        var start = CurrentPhase;
+        int limit = (CycleDurationSeconds * 2) + 1; // more than one full cycle: the loop always ends
+        for (int s = 0; s < limit && CurrentPhase == start; s++)
+        {
+            StepSimulationTick(simulationTickIndex);
+        }
+        StormWaterBudget = MathF.Max(StormWaterBudget, settings.StartBudget);
+    }
+
+    /// <summary>
     /// Macro-tick execution for seasonal cycles (e.g. 1 macro tick per season or multi-cycle epoch).
     /// </summary>
     public void StepMacroTick(ulong macroTickIndex)
