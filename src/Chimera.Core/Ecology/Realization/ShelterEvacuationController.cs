@@ -349,6 +349,17 @@ public sealed class ShelterEvacuationController
         return force;
     }
 
+    /// <summary>
+    /// Shields a creature that rests at its own den, or removes that shield when it leaves. A natural rock den is not a
+    /// registered shelter den, so the lethal downpour killed a creature that rested there. A creature that is in a
+    /// registered den keeps the shield of that den.
+    /// </summary>
+    public void SetShieldedAtOwnDen(ulong entityId, bool atDen)
+    {
+        if (atDen) _shieldedEntityIds.Add(entityId);
+        else if (!_shelteredEntityIds.Contains(entityId)) _shieldedEntityIds.Remove(entityId);
+    }
+
     public void LockdownAllDens()
     {
         for (int i = 0; i < _dens.Count; i++)

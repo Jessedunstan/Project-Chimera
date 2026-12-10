@@ -147,7 +147,7 @@ public partial class MainWorld
         _pendingHeroLimbLoss.Clear();
         if (_cameraController?.HeroRig is { } rig && IsInstanceValid(rig)) rig.RestoreSeveredLimbs();
         _heroRigLimbsLost = 0;
-        TeleportHero(_shelterCenterPos + new Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f));
+        TeleportHero(ShelterFloorCentre());
 
         const string notice = "You are back at the shelter. Your wounds are healed.";
         TriggerAlertBanner(notice, WoundBannerSeconds, new Color(0.55f, 0.9f, 0.55f));

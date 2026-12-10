@@ -143,7 +143,7 @@ public partial class MainWorld
         if (parts.Length > 1 && parts[1].Equals("go", StringComparison.OrdinalIgnoreCase))
         {
             (int gx, int gz) = plan.GateOutside;
-            TeleportHero(new Vector3(gx + 0.5f, plan.G(gx, gz) + 1 + CameraController.PlayerEyeHeight, gz + 0.5f));
+            TeleportHero(DrySurfaceFeet(gx, gz) + new Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f)); // plan.G is the stratigraphy surface
             _commandChat?.AddLogMessage("[color=#ffb74d]🏰 You stand before the gate of the Human castle. The builders work while the site is loaded.[/color]");
             return true;
         }

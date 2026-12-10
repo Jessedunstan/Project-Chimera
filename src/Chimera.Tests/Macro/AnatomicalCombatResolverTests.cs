@@ -991,7 +991,7 @@ public class AnatomicalCombatResolverTests
         string combat = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Combat.cs"));
         Assert.Contains("AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead)", combat);
         Assert.Contains("rig.RestoreSeveredLimbs();", combat);                 // the Hero rig gets its limbs back
-        Assert.Contains("TeleportHero(_shelterCenterPos +", combat);          // Law V: the shelter position comes from the seed
+        Assert.Contains("TeleportHero(ShelterFloorCentre());", combat);       // Law V: the shelter floor centre comes from the seed (_shelterCenterPos)
 
         string world = MainWorldSource.ReadAll(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
         Assert.Contains("StepHeroRespawn();", world);                          // simulation worker
