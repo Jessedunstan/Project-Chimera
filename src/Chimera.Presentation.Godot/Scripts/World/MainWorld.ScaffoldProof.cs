@@ -33,9 +33,11 @@ public partial class MainWorld
     private bool _scaffoldProofSetupDone; // worker only
     private MaterialId _scaffoldProofShortMaterial; // worker only
     private int _scaffoldProofSourceCountBefore; // worker only
-    private bool _scaffoldProofFallbackDone; // worker only
+    private int _scaffoldProofFallbacks; // worker only
     private bool _scaffoldProofSummaryDone; // worker only
     private bool _scaffoldProofPlanLogged; // worker only
+    private MaterialId _scaffoldProofWood; // worker only
+    private int _scaffoldProofWoodBefore; // worker only
 
     // Worker -> main thread: published copies for the capture stages.
     private volatile int _proofScaffoldUp;
@@ -79,13 +81,21 @@ public partial class MainWorld
             _scaffoldProofSourceCountBefore = CountNaturalVoxelsNearStockpile(best, radius, exposedOnly: false);
             GD.Print($"[MainWorld] Scaffold proof: short material {best}: blueprint needs {need}, stock {before} -> {stock.GetUnits(best)}; exposed natural {best} voxels in range {radius}: {bestExposed}; natural {best} voxels in range before: {_scaffoldProofSourceCountBefore}.");
             GD.Print($"[MainWorld] Scaffold proof: wood stock before: Pine {stock.GetUnits(MaterialId.WoodPine)}, Oak {stock.GetUnits(MaterialId.WoodOak)}, Redwood {stock.GetUnits(MaterialId.WoodRedwood)}, TowerCap {stock.GetUnits(MaterialId.WoodTowerCap)}.");
+
+            // The scaffold wood must come from the quarry loop too: the proof takes all wood out of the stock (the
+            // blueprint needs no wood). The crew then selects a wood that a quarrier can find in range.
+            int woodTaken = stock.Withdraw(MaterialId.WoodPine, int.MaxValue) + stock.Withdraw(MaterialId.WoodOak, int.MaxValue)
+                + stock.Withdraw(MaterialId.WoodRedwood, int.MaxValue) + stock.Withdraw(MaterialId.WoodTowerCap, int.MaxValue);
+            GD.Print($"[MainWorld] Scaffold proof: took {woodTaken} wood units out of the stock; natural wood in range {radius}: Pine {CountNaturalVoxelsNearStockpile(MaterialId.WoodPine, radius, false)}, Oak {CountNaturalVoxelsNearStockpile(MaterialId.WoodOak, radius, false)}, Redwood {CountNaturalVoxelsNearStockpile(MaterialId.WoodRedwood, radius, false)}, TowerCap {CountNaturalVoxelsNearStockpile(MaterialId.WoodTowerCap, radius, false)}.");
         }
 
         if (!_scaffoldProofPlanLogged && crew.ScaffoldCellsPlanned > 0)
         {
             _scaffoldProofPlanLogged = true;
             var site = _constructionLedger.GetActiveSite(0);
-            GD.Print($"[MainWorld] Scaffold proof: scaffold planned: {crew.ScaffoldCellsPlanned} cells of {(site != null ? crew.GetScaffoldMaterial(site) : MaterialId.None)}.");
+            _scaffoldProofWood = site != null ? crew.GetScaffoldMaterial(site) : MaterialId.None;
+            _scaffoldProofWoodBefore = CountNaturalVoxelsNearStockpile(_scaffoldProofWood, crew.Settings.QuarrySearchRadiusVoxels, exposedOnly: false);
+            GD.Print($"[MainWorld] Scaffold proof: scaffold planned: {crew.ScaffoldCellsPlanned} cells of {_scaffoldProofWood}; stock {stock.GetUnits(_scaffoldProofWood)}; natural {_scaffoldProofWood} voxels in range {_scaffoldProofWoodBefore}.");
         }
 
         _proofScaffoldUp = crew.ScaffoldVoxelsUp;
@@ -104,9 +114,9 @@ public partial class MainWorld
 
         // No source in range is a real result. Then the proof adds the short units by the /stockpile path, so that the
         // scaffold part still runs, and says so in the log.
-        if (_scaffoldProofSetupDone && !_scaffoldProofFallbackDone && crew.NoSourceReports > 0 && crew.NoSourceMaterial != MaterialId.None)
+        if (_scaffoldProofSetupDone && crew.NoSourceReports > _scaffoldProofFallbacks && crew.NoSourceMaterial != MaterialId.None)
         {
-            _scaffoldProofFallbackDone = true;
+            _scaffoldProofFallbacks = crew.NoSourceReports;
             var missing = crew.NoSourceMaterial;
             GD.Print($"[MainWorld] Scaffold proof: RESULT none in range for {missing} (radius {crew.Settings.QuarrySearchRadiusVoxels}). Proof fallback: /stockpile add {missing} {ScaffoldProofShortUnits * 4}.");
             _pendingStockpileDeposits.Enqueue(new BlueprintMaterialRequirement(missing, ScaffoldProofShortUnits * 4));
@@ -118,6 +128,7 @@ public partial class MainWorld
             var m = _scaffoldProofShortMaterial;
             int after = CountNaturalVoxelsNearStockpile(m, crew.Settings.QuarrySearchRadiusVoxels, exposedOnly: false);
             GD.Print($"[MainWorld] Scaffold proof: COMPLETE. Units quarried {crew.UnitsQuarried}; natural {m} voxels in range {_scaffoldProofSourceCountBefore} -> {after} (lost {_scaffoldProofSourceCountBefore - after}); scaffold placed {crew.ScaffoldUnitsPlaced}, returned {crew.ScaffoldUnitsReturned}, up {crew.ScaffoldVoxelsUp}; blueprint voxels placed from the scaffold {crew.UnitsPlacedFromScaffold}; path requests {crew.PathRequests}; strike removals dropped {crew.StrikeRemovalsDropped}.");
+            GD.Print($"[MainWorld] Scaffold proof: scaffold wood {_scaffoldProofWood}: natural voxels in range {_scaffoldProofWoodBefore} -> {CountNaturalVoxelsNearStockpile(_scaffoldProofWood, crew.Settings.QuarrySearchRadiusVoxels, exposedOnly: false)}.");
             GD.Print($"[MainWorld] Scaffold proof: wood stock after: Pine {stock.GetUnits(MaterialId.WoodPine)}, Oak {stock.GetUnits(MaterialId.WoodOak)}, Redwood {stock.GetUnits(MaterialId.WoodRedwood)}, TowerCap {stock.GetUnits(MaterialId.WoodTowerCap)}; {m} stock {stock.GetUnits(m)}.");
         }
     }
