@@ -225,4 +225,37 @@ public sealed class ChunkGenerationPoolTests
         }
         Assert.True(iterations > 1000, $"only {iterations} iterations");
     }
+
+    [Fact]
+    public void AGenerationError_ReachesTheOwner_AndThePoolContinues()
+    {
+        var world = new VoxelWorld();
+        var failing = new ChunkCoord(5, 9, 0);
+        using var pool = new ChunkGenerationPool(world, workerCount: 2, capacity: 4, chunk =>
+        {
+            if (chunk.Coord.Equals(failing)) throw new InvalidDataException("test failure");
+        });
+        Assert.True(pool.TrySubmit(failing));
+        Assert.True(pool.TrySubmit(new ChunkCoord(6, 9, 0)));
+
+        var timeout = Stopwatch.StartNew();
+        InvalidOperationException? error = null;
+        while (error == null && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            try { pool.TryTakeNext(out _); }
+            catch (InvalidOperationException ex) { error = ex; }
+        }
+        Assert.NotNull(error);
+        Assert.IsType<InvalidDataException>(error!.InnerException);
+
+        VoxelChunk? next = null;
+        while (next == null && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            if (pool.TryTakeNext(out var chunk)) next = chunk;
+        }
+        Assert.NotNull(next);
+        Assert.Equal(new ChunkCoord(6, 9, 0), next!.Coord);
+        Assert.Equal(0, pool.InFlightCount);
+        Assert.Equal(1, world.RecycledChunkCount);
+    }
 }
