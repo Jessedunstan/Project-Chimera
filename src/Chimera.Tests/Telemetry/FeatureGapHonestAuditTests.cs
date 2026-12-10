@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using Xunit.Abstractions;
+
+namespace Chimera.Tests.Telemetry;
+
+/// <summary>
+/// Honest feature telemetry. These tests replace the "36/36 LIVE" claim of scripts/audit_feature_gaps.ps1,
+/// which checks only that a file name occurs as text in MainWorld*.cs.
+/// The rules are in <see cref="FeatureGapHonestAudit"/>. The checked-in status is docs/FEATURE_GAP_HONEST_STATUS.json.
+/// </summary>
+public sealed class FeatureGapHonestAuditTests
+{
+    private const string HonestStatusFile = "docs/FEATURE_GAP_HONEST_STATUS.json";
+    private readonly ITestOutputHelper _output;
+
+    public FeatureGapHonestAuditTests(ITestOutputHelper output) => _output = output;
+
+    [Fact]
+    public void HonestFeatureTable_PrintsTheRealStatusOfEachManifestModule()
+    {
+        string root = FeatureGapHonestAudit.FindRepoRoot();
+        List<HonestModuleReport> reports = FeatureGapHonestAudit.Run(root);
+
+        Assert.Equal(FeatureGapHonestAudit.ReadManifestModuleNames(root).Count, reports.Count);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("module | status | key types used by Godot | key types used by Godot and tested | Godot consumer | runtime test | missing evidence");
+        foreach (HonestModuleReport r in reports)
+        {
+            sb.AppendLine($"{r.Name} | {FeatureGapHonestAudit.ToWire(r.Status)} | {r.ConsumedKeyTypes.Count}/{r.KeyTypes.Count} | " +
+                          $"{(r.WiredAndTestedKeyTypes.Count == 0 ? "none" : string.Join(", ", r.WiredAndTestedKeyTypes))} | " +
+                          $"{r.ConsumerEvidence ?? "-"} | {r.RuntimeTestEvidence ?? "-"} | {(r.MissingEvidence.Length == 0 ? "-" : r.MissingEvidence)}");
+        }
+        foreach (HonestStatus s in Enum.GetValues<HonestStatus>().Reverse())
+        {
+            sb.AppendLine($"{FeatureGapHonestAudit.ToWire(s)}: {reports.Count(r => r.Status == s)} of {reports.Count}");
+        }
+        sb.AppendLine();
+        sb.AppendLine("JSON for " + HonestStatusFile + ":");
+        sb.AppendLine(ToStatusJson(reports));
+        _output.WriteLine(sb.ToString());
+    }
+
+    [Fact]
+    public void HonestFeatureStatusFile_NeverClaimsMoreThanTheSourceTreeProves()
+    {
+        string root = FeatureGapHonestAudit.FindRepoRoot();
+        string path = Path.Combine(root, HonestStatusFile);
+        Assert.True(File.Exists(path), $"{HonestStatusFile} is missing. Run HonestFeatureTable_PrintsTheRealStatusOfEachManifestModule and copy its JSON into the file.");
+
+        var claimed = new Dictionary<string, HonestStatus>(StringComparer.Ordinal);
+        using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path)))
+        {
+            foreach (JsonElement m in doc.RootElement.GetProperty("modules").EnumerateArray())
+            {
+                claimed[m.GetProperty("name").GetString()!] = FeatureGapHonestAudit.FromWire(m.GetProperty("status").GetString()!);
+            }
+        }
+
+        List<HonestModuleReport> reports = FeatureGapHonestAudit.Run(root);
+        var failures = new List<string>();
+        foreach (HonestModuleReport r in reports)
+        {
+            if (!claimed.TryGetValue(r.Name, out HonestStatus fileStatus))
+            {
+                failures.Add($"{r.Name}: the module is in docs/FEATURE_GAP_MANIFEST.json but not in {HonestStatusFile}. " +
+                             $"Add it with status \"{FeatureGapHonestAudit.ToWire(r.Status)}\".");
+                continue;
+            }
+            if (r.Status < fileStatus)
+            {
+                failures.Add($"{r.Name}: {HonestStatusFile} says {FeatureGapHonestAudit.ToWire(fileStatus)}, but the source tree proves only " +
+                             $"{FeatureGapHonestAudit.ToWire(r.Status)} ({r.MissingEvidence}). Add the missing evidence " +
+                             "(a code use of a key type in src/Chimera.Presentation.Godot/Scripts/ and a runtime test that constructs or calls it), " +
+                             $"or lower the status in the file to \"{FeatureGapHonestAudit.ToWire(r.Status)}\".");
+            }
+            else if (r.Status > fileStatus)
+            {
+                // Not a failure: the evidence is better than the file says. Ask for an update only.
+                _output.WriteLine($"UPDATE ASKED: {r.Name} is now {FeatureGapHonestAudit.ToWire(r.Status)} but {HonestStatusFile} says " +
+                                  $"{FeatureGapHonestAudit.ToWire(fileStatus)}. Raise the status in the file.");
+            }
+        }
+        foreach (string name in claimed.Keys.Except(reports.Select(r => r.Name), StringComparer.Ordinal))
+        {
+            failures.Add($"{name}: the module is in {HonestStatusFile} but not in docs/FEATURE_GAP_MANIFEST.json. Remove it from {HonestStatusFile}.");
+        }
+
+        Assert.True(failures.Count == 0, "Honest feature status is wrong:\n" + string.Join("\n", failures));
+    }
+
+    [Fact]
+    public void Tokenizer_SkipsCommentsStringsAndCharLiterals()
+    {
+        const string source = "// Alpha in a line comment\n" +
+                              "/* Beta in a block comment */\n" +
+                              "#region Gamma\n" +
+                              "var a = \"Delta\" + @\"Epsilon \"\"x\"\" \" + $\"{Zeta} text\" + '\\'' + \"\"\"Eta\"\"\";\n" +
+                              "var b = new Theta();";
+        string identifiers = CSharpTokenizer.IdentifiersOf(source);
+        Assert.Equal("var a var b new Theta", identifiers);
+    }
+
+    [Fact]
+    public void RuntimeUseRule_CountsConstructionAndCalls_NotSourceTextOrLayoutChecks()
+    {
+        static int Use(string code) => FeatureGapHonestAudit.FindRuntimeUse(CSharpTokenizer.Tokenize(code), "Engine");
+
+        Assert.True(Use("var e = new Engine(3);") >= 0);
+        Assert.True(Use("var e = new Chimera.Core.Engine();") >= 0);
+        Assert.True(Use("Engine.Step(ref state);") >= 0);
+        Assert.True(Use("Engine e = Make();") >= 0);
+        Assert.True(Use("Try(out Engine e);") >= 0);
+
+        Assert.Equal(-1, Use("Assert.Contains(\"new Engine()\", File.ReadAllText(path));"));
+        Assert.Equal(-1, Use("Assert.Equal(32, Marshal.SizeOf<Chimera.Core.Engine>());"));
+        Assert.Equal(-1, Use("var t = typeof(Engine); var n = nameof(Engine);"));
+        Assert.Equal(-1, Use("public sealed class Engine { }"));
+    }
+
+    [Fact]
+    public void TestMethodRule_IgnoresSkippedTests()
+    {
+        const string code = "[Fact(Skip = \"broken\")] public void A() { var e = new Engine(); }\n" +
+                            "[Fact] public void B() { var x = 1; }";
+        var methods = FeatureGapHonestAudit.TestMethods(CSharpTokenizer.Tokenize(code)).Select(m => m.Name).ToList();
+        Assert.Equal(new[] { "B" }, methods);
+    }
+
+    private static string ToStatusJson(List<HonestModuleReport> reports)
+    {
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        var doc = new
+        {
+            title = "Honest feature status (evidence-based)",
+            rules = "LIVE = key types exist + a code use in src/Chimera.Presentation.Godot/Scripts/ + a runtime test. " +
+                    "CORE-ONLY = key types + runtime test, no Godot consumer. UNTESTED = no runtime test. MISSING = no key type. " +
+                    "Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; " +
+                    "the evidence fields are for the reader and can be old.",
+            summary = Enum.GetValues<HonestStatus>().Reverse().ToDictionary(FeatureGapHonestAudit.ToWire, s => reports.Count(r => r.Status == s)),
+            modules = reports.Select(r => new
+            {
+                name = r.Name,
+                status = FeatureGapHonestAudit.ToWire(r.Status),
+                keyTypesUsedByGodot = $"{r.ConsumedKeyTypes.Count}/{r.KeyTypes.Count}",
+                keyTypesUsedByGodotAndTested = r.WiredAndTestedKeyTypes,
+                godotConsumer = r.ConsumerEvidence,
+                runtimeTest = r.RuntimeTestEvidence,
+                missingEvidence = r.MissingEvidence.Length == 0 ? null : r.MissingEvidence,
+            }),
+        };
+        return JsonSerializer.Serialize(doc, options);
+    }
+}
