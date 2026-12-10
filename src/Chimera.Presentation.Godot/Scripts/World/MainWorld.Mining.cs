@@ -343,6 +343,14 @@ public partial class MainWorld
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
                 // The worker owns the flora engine: it harvests, then ApplyHeroFloraResults gives the item (MainWorld.HeroFlora.cs).
+                // No room in the backpack: the crop stays in the world (the worker never removes a crop that has no place to go).
+                if (!TryReserveHeroHarvestSlot())
+                {
+                    _lastMiningFeedback = $"[HARVEST] Backpack full: the Plump Helmet at ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) stays. Make room first.";
+                    _commandChat?.AddLogMessage("[color=#ba68c8]🍄 Backpack full.[/color] The Plump Helmet stays in the ground.");
+                    _heroStrikeCooldownTimer = 0.25f;
+                    return;
+                }
                 _pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: true, hit.VoxelX, hit.VoxelY, hit.VoxelZ));
                 _heroStrikeCooldownTimer = 0.25f;
                 return;

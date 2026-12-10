@@ -123,6 +123,21 @@ public class ThreadAffinityContractTests
         Assert.Contains("ServicePendingDesignationCommands();", ReadGodotScript("World", "MainWorld.SimulationWorker.cs"));
     }
 
+    [Fact]
+    public void HeroHarvest_ReservesBackpackRoomBeforeTheWorkerRemovesTheCrop_AndNeverDropsItIntoNothing()
+    {
+        // A full backpack lost the crop: the worker removed it, then the main thread printed "Dropped on ground"
+        // and made no item. Now the main thread holds room before it sends the request, and a crop that still finds
+        // no room goes back into the ground.
+        string mining = ReadGodotScript("World", "MainWorld.Mining.cs");
+        int reserve = mining.IndexOf("if (!TryReserveHeroHarvestSlot())", StringComparison.Ordinal);
+        int send = mining.IndexOf("_pendingHeroFloraRequests.Enqueue(new HeroFloraRequest(IsHarvest: true", StringComparison.Ordinal);
+        Assert.True(reserve >= 0 && reserve < send, "The room check must come before the harvest request.");
+        string flora = ReadGodotScript("World", "MainWorld.HeroFlora.cs");
+        Assert.DoesNotContain("Dropped on ground", flora);
+        Assert.Contains("IsReturn: true", flora);
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;
