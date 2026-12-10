@@ -485,7 +485,7 @@ public partial class MainWorld
                 if (microTick % 60 == 0)
                 {
                     simTick++;
-                    _hazardCycle.StepSimulationTick(simTick);
+                    StepHazardCycleFromWeather(simTick, currentHeroBody.Position);
                     ApplyPendingHazardRequest(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
                     _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: _floraOffsetX, offsetY: _floraOffsetY, offsetZ: _floraOffsetZ, growthMultiplier: 1.0f, dtSeconds: 1.0f);
