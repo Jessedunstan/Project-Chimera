@@ -227,6 +227,7 @@ public class ArchitectDesignationJobTests
         var constructed = world.GetVoxel(7, 5, 5);
         Assert.True(constructed.IsSolid);
         Assert.Equal(MaterialId.RockGranite, constructed.Material);
+        Assert.True(constructed.IsPlayerBuilt, "A colonist's construction is a built voxel, not natural rock.");
     }
 
     [Fact]

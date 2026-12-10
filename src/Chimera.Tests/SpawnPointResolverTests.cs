@@ -41,6 +41,28 @@ public class SpawnPointResolverTests
     }
 
     [Fact]
+    public void ResolveDrySurfaceArrival_MovesASeaColumnToTheNearestDryColumn_AndKeepsADryColumn()
+    {
+        // TEST SEED: the /test talus anchor (shelter + (-38, -44)) is a sea column; before the fix the Hero arrived in the water.
+        var strat = new GeologicalStratigraphyGenerator(WorldConfig.HashSeed("3249654f4f44954"));
+        const float wetX = 455f - 38f, wetZ = -343f - 44f;
+        Assert.False(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(wetX), (int)MathF.Floor(wetZ), out _), "Control: the talus anchor column is water.");
+
+        Vector3 arrival = SpawnPointResolver.ResolveDrySurfaceArrival(strat, wetX, wetZ, heightAboveSurface: 1.6f);
+        Assert.True(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(arrival.X), (int)MathF.Floor(arrival.Z), out _),
+            $"The arrival column ({arrival.X}, {arrival.Z}) must be dry and standable.");
+        Assert.True(MathF.Abs(arrival.X - wetX) <= SpawnPointResolver.TeleportDryLandSearchRadiusMeters + 1 && MathF.Abs(arrival.Z - wetZ) <= SpawnPointResolver.TeleportDryLandSearchRadiusMeters + 1);
+        Assert.Equal(strat.GetContinuousSurfaceElevation(arrival.X, arrival.Z) + 1.6f, arrival.Y, 3);
+
+        // A dry column keeps its exact position.
+        const float dryX = 455f + 14f, dryZ = -343f + 10f; // the /test forge anchor
+        Assert.True(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(dryX), (int)MathF.Floor(dryZ), out _));
+        Vector3 same = SpawnPointResolver.ResolveDrySurfaceArrival(strat, dryX, dryZ, heightAboveSurface: 1.6f);
+        Assert.Equal(dryX, same.X);
+        Assert.Equal(dryZ, same.Z);
+    }
+
+    [Fact]
     public void SpawnPointResolver_IsDeterministic_ForSameSeed()
     {
         ulong seed = 987654321UL;

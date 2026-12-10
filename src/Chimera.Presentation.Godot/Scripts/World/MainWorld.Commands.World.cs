@@ -51,7 +51,13 @@ public partial class MainWorld
                     _needsRemesh = true;
                     float overlookX = cx + 10.5f;
                     float overlookZ = cz + 0.5f;
-                    float overlookY = _stratigraphy != null ? _stratigraphy.GetContinuousSurfaceElevation(overlookX, overlookZ) + 0.5f : rimY + 1.5f;
+                    float overlookY = rimY + 1.5f;
+                    if (_stratigraphy != null)
+                    {
+                        // A sea or lake column moves to the nearest dry standable column (the start position rule).
+                        var overlook = Chimera.Core.Voxels.SpawnPointResolver.ResolveDrySurfaceArrival(_stratigraphy, overlookX, overlookZ, 0.5f);
+                        (overlookX, overlookY, overlookZ) = (overlook.X, overlook.Y, overlook.Z);
+                    }
                     TeleportHero(new Vector3(overlookX, overlookY, overlookZ));
                     _commandChat?.AddLogMessage($"[color=#4dd0e1]🕳️ /chasm (Phase 14.2 Karst Sinkhole):[/color] Eroded natural tortuous shaft at ({cx}, {floorY}..{rimY}, {cz}) — {carved:N0} void voxels carved with rim flare & scree ledge.");
                 }

@@ -390,7 +390,10 @@ public partial class MainWorld
                     var from = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(doorX, y + 1, z));
                     var to = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(ox + 2, oy + 1, oz + 2));
                     bool ok = new Chimera.Core.Navigation.VoxelPathfinder().FindPath(_voxelWorld, from, to).Success;
-                    return (ok, $"first standable cell outside the main door ({doorX}, {y}, {z}); path to the floor centre {to}: {ok}; {report}");
+                    // The brewery wing floor centre, through the inside doorway from the main room.
+                    var wing = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(ox - 2, oy + 1, oz + 2));
+                    bool wingOk = new Chimera.Core.Navigation.VoxelPathfinder().FindPath(_voxelWorld, from, wing).Success;
+                    return (ok && wingOk, $"first standable cell outside the main door ({doorX}, {y}, {z}); path to the floor centre {to}: {ok}; path to the brewery wing floor centre {wing}: {wingOk}; {report}");
                 }
             }
             return (false, $"no standable cell within {VoxelShelterBuilder.DoorApproachMaxCells + 1} cells south of the main door ({doorX}, {doorZ}); {report}");

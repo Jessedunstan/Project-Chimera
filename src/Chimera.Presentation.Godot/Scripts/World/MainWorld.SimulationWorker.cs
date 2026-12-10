@@ -387,12 +387,12 @@ public partial class MainWorld
                         {
                             _lastMiningFeedback = $"Placement cancelled at ({edit.X}, {edit.Y}, {edit.Z}): overlaps hero body!";
                         }
-                        else if (_voxelWorld.PlaceOrSealVoxel(edit.X, edit.Y, edit.Z, edit.Material, out bool displacedFluid))
+                        else if (_voxelWorld.PlaceOrSealVoxel(edit.X, edit.Y, edit.Z, edit.Material, out bool displacedFluid, playerBuilt: true))
                         {
                             bool sealedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                             if (edit.Material == MaterialId.FloraPlumpHelmet)
                             {
-                                _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, Chimera.Core.Voxels.Voxel.StandardRoomTemperatureK, bioluminescence: 80));
+                                _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, Chimera.Core.Voxels.Voxel.StandardRoomTemperatureK, bioluminescence: 80).WithPlayerBuilt());
                                 int fx = edit.X - _floraOffsetX;
                                 int fy = edit.Y - _floraOffsetY;
                                 int fz = edit.Z - _floraOffsetZ;
