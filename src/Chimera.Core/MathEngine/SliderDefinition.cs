@@ -512,7 +512,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.TerrainAerialHazeMax, SliderCategory.Thermodynamics, "TerrainAerialHazeMax", "ratio", 0.0f, 1.0f, 0.30f));
         Register(new SliderDefinition(SliderId.TerrainAerialHazeDensity, SliderCategory.Thermodynamics, "TerrainAerialHazeDensity", "1/m", 0.0f, 0.01f, 0.0012f));
         Register(new SliderDefinition(SliderId.GrappleRopeStretchAtBreak, SliderCategory.Material, "GrappleRopeStretchAtBreak", "strain", 0.01f, 0.5f, 0.1f));
-        Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (0 = from the processor count)", 0.0f, 8.0f, 0.0f));
         // --- Pre-Play History: voxel ruins of fallen realms (980 - 988) ---
         Register(new SliderDefinition(SliderId.RuinAreaPerPerson, SliderCategory.Social, "RuinAreaPerPerson", "m2 per person", 0.0f, 1.0f, 0.02f));
         Register(new SliderDefinition(SliderId.RuinMinHalfSize, SliderCategory.Social, "RuinMinHalfSize", "m", 1f, 16f, 3f));
@@ -531,5 +530,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.BuilderQuarryGiveUpFactor, SliderCategory.Social, "BuilderQuarryGiveUpFactor", "x expected strikes", 1.5f, 20.0f, 4.0f));
         Register(new SliderDefinition(SliderId.ElvenNeedUrgencyFloor, SliderCategory.Biology, "ElvenNeedUrgencyFloor", "need fraction (below it the need comes first)", 0.0f, 0.9f, 0.25f));
         Register(new SliderDefinition(SliderId.EcologyStormStaticWindowSeconds, SliderCategory.Ecology, "EcologyStormStaticWindowSeconds", "s", 30.0f, 3600.0f, 300.0f));
+        Register(new SliderDefinition(SliderId.StreamingGenerationThreads, SliderCategory.Material, "StreamingGenerationThreads", "threads (1 = single thread, the default; 0 = auto: half the processors, 1 to 4)", 0.0f, 8.0f, 1.0f));
     }
 }

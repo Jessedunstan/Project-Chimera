@@ -125,24 +125,34 @@ public sealed class ChunkGenerationPool : IDisposable
     /// </summary>
     public bool TryTakeNext(out VoxelChunk chunk)
     {
-        ReleaseFinishedHead();
-        if (_count > 0)
+        // One state read for each head slot: a cancelled request that finishes at any moment is released here and is
+        // never given to the owner.
+        while (_count > 0)
         {
             Slot slot = _slots[_head];
-            if (Volatile.Read(ref slot.State) == StateDone)
+            if (Volatile.Read(ref slot.State) != StateDone) break;
+
+            if (slot.Cancelled)
             {
-                if (slot.Error != null)
-                {
-                    Exception error = slot.Error;
-                    slot.Error = null;
-                    Advance();
-                    throw new InvalidOperationException($"Chunk generation failed for {slot.Coord}. See the inner exception.", error);
-                }
-                chunk = slot.Chunk!;
+                if (slot.Chunk != null) _world.ReturnDetachedChunk(slot.Chunk);
                 slot.Chunk = null;
+                slot.Error = null;
                 Advance();
-                return true;
+                continue;
             }
+
+            if (slot.Error != null)
+            {
+                Exception error = slot.Error;
+                slot.Error = null;
+                Advance();
+                throw new InvalidOperationException($"Chunk generation failed for {slot.Coord}. See the inner exception.", error);
+            }
+
+            chunk = slot.Chunk!;
+            slot.Chunk = null;
+            Advance();
+            return true;
         }
         chunk = null!;
         return false;
@@ -157,6 +167,7 @@ public sealed class ChunkGenerationPool : IDisposable
             if (!slot.Cancelled || Volatile.Read(ref slot.State) != StateDone) return;
             if (slot.Chunk != null) _world.ReturnDetachedChunk(slot.Chunk);
             slot.Chunk = null;
+            slot.Error = null;
             Advance();
         }
     }
@@ -179,16 +190,19 @@ public sealed class ChunkGenerationPool : IDisposable
                 Slot slot = _slots[index];
                 if (!slot.Cancelled)
                 {
-                    VoxelChunk chunk = _world.RentDetachedChunk(slot.Coord);
+                    // The rent is inside the try: an exception on this thread must not end the process, and the slot
+                    // must always reach StateDone so that the in-order take does not wait for ever.
+                    VoxelChunk? chunk = null;
                     try
                     {
+                        chunk = _world.RentDetachedChunk(slot.Coord);
                         _populate(chunk);
                         slot.Chunk = chunk;
                     }
                     catch (Exception ex)
                     {
                         // The owner rethrows it at TryTakeNext, on its own thread.
-                        _world.ReturnDetachedChunk(chunk);
+                        if (chunk != null) _world.ReturnDetachedChunk(chunk);
                         slot.Error = ex;
                     }
                 }

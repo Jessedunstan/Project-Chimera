@@ -201,4 +201,61 @@ public sealed class ChunkGenerationPoolTests
 
         Assert.Equal(0, allocated);
     }
+
+    [Fact]
+    public void ACancelledRequest_IsNeverGivenToTheOwner_EvenWhenItFinishesDuringTheTake()
+    {
+        // The race: DropUnwanted cancels the head; a pool thread finishes it between the release check and the take.
+        // A streamer with no center awaits nothing, so DropUnwanted cancels every request.
+        var world = new VoxelWorld();
+        var noCenter = new VoxelChunkStreamer(new WorldConfig(Seed, SeedText, renderDistanceChunks: 1));
+        using var pool = new ChunkGenerationPool(world, workerCount: 1, capacity: 1, _ => { });
+        var timeout = Stopwatch.StartNew();
+        int iterations = 0;
+        while (timeout.Elapsed < TimeSpan.FromSeconds(3))
+        {
+            Assert.True(pool.TrySubmit(new ChunkCoord(iterations % 7, 9, 0)));
+            Assert.Equal(1, pool.DropUnwanted(noCenter));
+            while (pool.InFlightCount > 0)
+            {
+                bool taken = pool.TryTakeNext(out var chunk);
+                Assert.False(taken, $"iteration {iterations}: the owner got a cancelled request (chunk null: {chunk == null})");
+            }
+            iterations++;
+        }
+        Assert.True(iterations > 1000, $"only {iterations} iterations");
+    }
+
+    [Fact]
+    public void AGenerationError_ReachesTheOwner_AndThePoolContinues()
+    {
+        var world = new VoxelWorld();
+        var failing = new ChunkCoord(5, 9, 0);
+        using var pool = new ChunkGenerationPool(world, workerCount: 2, capacity: 4, chunk =>
+        {
+            if (chunk.Coord.Equals(failing)) throw new InvalidDataException("test failure");
+        });
+        Assert.True(pool.TrySubmit(failing));
+        Assert.True(pool.TrySubmit(new ChunkCoord(6, 9, 0)));
+
+        var timeout = Stopwatch.StartNew();
+        InvalidOperationException? error = null;
+        while (error == null && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            try { pool.TryTakeNext(out _); }
+            catch (InvalidOperationException ex) { error = ex; }
+        }
+        Assert.NotNull(error);
+        Assert.IsType<InvalidDataException>(error!.InnerException);
+
+        VoxelChunk? next = null;
+        while (next == null && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            if (pool.TryTakeNext(out var chunk)) next = chunk;
+        }
+        Assert.NotNull(next);
+        Assert.Equal(new ChunkCoord(6, 9, 0), next!.Coord);
+        Assert.Equal(0, pool.InFlightCount);
+        Assert.Equal(1, world.RecycledChunkCount);
+    }
 }
