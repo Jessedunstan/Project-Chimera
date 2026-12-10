@@ -422,7 +422,7 @@ public class ArchitectDesignationJobTests
             // Same as MainWorld.StepColonistMicroTick: gravity grounding, and a path cancel when the height changes.
             float prevY = pawnPos.Y;
             bool grounded = AgentGravityGrounding.Step(world, ref pawnPos, ref verticalVelocity);
-            if (!grounded || MathF.Abs(pawnPos.Y - prevY) > 0.05f)
+            if (grounded && MathF.Abs(pawnPos.Y - prevY) > 0.05f)
             {
                 driver.Locomotion.CancelPath();
                 pathCancels++;

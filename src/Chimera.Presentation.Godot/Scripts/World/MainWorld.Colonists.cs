@@ -422,8 +422,10 @@ public partial class MainWorld
         _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
         ReportColonistHaulResults();
 
-        // 60Hz gravitational grounding: colonist falls if the ground beneath is mined away (never floats)
-        float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity); if (!grounded || MathF.Abs(pos.Y - prevY) > 0.05f) { _colonistJobDriver.Locomotion.CancelPath(); }
+        // 60Hz gravitational grounding: colonist falls if the ground beneath is mined away (never floats).
+        // A new path only when the colonist stands again at a new height (a step or the end of a fall). A cancel on
+        // each airborne tick reset the path at every step down, so the colonist never came down (job ended).
+        float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity); if (grounded && MathF.Abs(pos.Y - prevY) > 0.05f) { _colonistJobDriver.Locomotion.CancelPath(); }
         _creatureAgents[4].Position = pos;
         if (_colonistVelocity.LengthSquared() > 0.001f)
         {
