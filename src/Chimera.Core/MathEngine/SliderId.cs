@@ -533,6 +533,8 @@ public enum SliderId : ushort
     BuilderQuarryGiveUpFactor = 876,
 
     ElvenNeedUrgencyFloor = 674,
+    ElvenNightSongDrainRatio = 675,
+    ElvenBirthFoodMealsPerElf = 676,
 
     EcologyStormStaticWindowSeconds = 808,
 
