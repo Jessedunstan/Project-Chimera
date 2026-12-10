@@ -6,12 +6,17 @@ using Chimera.Core.Macro.Settlements;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Voxels;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Chimera.Tests.Macro;
 
 public sealed class HumanCastleTests
 {
     private const ulong TestSeed = 0x3249654f4f44954UL;
+
+    private readonly ITestOutputHelper _output;
+
+    public HumanCastleTests(ITestOutputHelper output) => _output = output;
 
     private static HumanCastleSettings DefaultSettings() => HumanCastleSettings.FromBank(new ContinuousParameterBank());
 
@@ -89,6 +94,13 @@ public sealed class HumanCastleTests
         var (_, b) = PlanFor(TestSeed);
         Assert.Equal(a.ComputePlanHash(), b.ComputePlanHash());
         Assert.False(a.IsTruncated);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (_, timed) = PlanFor(TestSeed);
+        _output.WriteLine($"Site and plan: {watch.ElapsedMilliseconds} ms. Centre ({timed.Site.CenterX}, {timed.Site.SurfaceY}, {timed.Site.CenterZ}), " +
+            $"{timed.Site.HeightAboveRing:F1} m above ring, spread {timed.Site.FootprintStdDev:F2} m, water {timed.Site.WaterDistance} m, rock {timed.Stone}; " +
+            $"{timed.JobCount} jobs, {timed.OpCount} ops, {timed.StoneVoxelCount} stone, {timed.TerrainVoxelsReplaced} terrain replaced; ward half {timed.WardHalf}, " +
+            $"wall top {timed.WallTopY}, gate side {timed.GateSide}, keep half {timed.KeepHalf} floors {timed.KeepFloorCount}.");
         Assert.InRange(a.OpCount, 1, HumanCastlePlan.MaxVoxelOps);
         foreach (HumanCastleJob job in a.Jobs) Assert.InRange(job.OpCount, 1, HumanCastlePlan.MaxOpsPerJob);
 
@@ -430,6 +442,40 @@ public sealed class HumanCastleTests
         }
         int doneOps = engine.OpsDone - InCurrentJob(engine);
         Assert.True(laid + CountDigs(plan, engine.JobsDone) + engine.BlockedOps >= doneOps, $"{laid} laid of {doneOps} ops in finished courses.");
+    }
+
+    [Fact]
+    public void Engine_AfterTheStreamerRegeneratesTheSite_WritesTheCastleAndTheQuarryBack()
+    {
+        var settings = FastSettings(6);
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var plan = HumanCastlePlan.CreateNear(strat, settings, 0, 0, ReadOnlySpan<int>.Empty, ReadOnlySpan<int>.Empty)!;
+        var engine = new HumanCastleSettlementEngine(plan, settings);
+        ulong tick = 0;
+        var world = TerrainWorld(strat, plan);
+        for (int i = 0; i < 8000; i++) engine.StepMicroTick(tick++, world);
+        Assert.True(engine.StonePlaced > 0);
+        int quarryAfterBuild = CountStoneInQuarryBand(world, plan);
+
+        // The Hero walks away (the site unloads), then comes back: the streamer generates the chunks from the seed.
+        engine.StepMicroTick(tick++, new VoxelWorld());
+        var regenerated = TerrainWorld(strat, plan);
+        engine.StepMicroTick(tick++, regenerated);
+        Assert.True(engine.RestampedVoxels > 0);
+
+        int missing = 0;
+        for (int j = 0; j < engine.JobsDone; j++)
+        {
+            HumanCastleJob job = plan.Jobs[j];
+            for (int i = job.OpStart; i < job.OpStart + job.OpCount; i++)
+            {
+                HumanCastleVoxelOp op = plan.Ops[i];
+                Voxel v = regenerated.GetVoxel(op.X, op.Y, op.Z);
+                if (op.IsDig ? !v.IsAir : v.Material != op.Material) missing++;
+            }
+        }
+        Assert.True(missing <= engine.BlockedOps, $"{missing} voxels of finished courses are missing after the reload.");
+        Assert.True(CountStoneInQuarryBand(regenerated, plan) <= quarryAfterBuild, "The quarry cuts must stay cut.");
     }
 
     private static int CountDigs(HumanCastlePlan plan, int jobsDone)

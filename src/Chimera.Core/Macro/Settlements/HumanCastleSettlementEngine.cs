@@ -76,6 +76,9 @@ public sealed class HumanCastleSettlementEngine
     private const int QuarryScanRingWidth = 8;        // width of the band that the quarry scan searches (scan bound)
     private const float ArriveDistance = 1.5f;        // a worker reaches a cell when it is this near (reach of an arm and a tool)
 
+    /// <summary>Buffer capacity of the record of quarry cuts (for the restamp after a chunk reload).</summary>
+    public const int MaxCutCells = 65536;
+
     private struct Human
     {
         public PawnNeedTracker Needs;
@@ -97,6 +100,10 @@ public sealed class HumanCastleSettlementEngine
     private readonly float _stepPerTick;
     private readonly float _workPerTick;
     private readonly int[] _activityCounts = new int[8];
+    private readonly bool[] _opLaid;
+    private readonly int[] _cutCells = new int[MaxCutCells * 3];
+    private int _cutCount;
+    private bool _siteWasLoaded;
 
     private int _currentJob;
     private int _claimCursor;
@@ -119,6 +126,9 @@ public sealed class HumanCastleSettlementEngine
     public (int X, int Z) QuarryColumn => (_quarryX, _quarryZ);
     public bool HasQuarry => _hasQuarry;
 
+    /// <summary>Voxels written again after the streamer reloaded (regenerated) the castle site.</summary>
+    public int RestampedVoxels { get; private set; }
+
     public int StoneInHands
     {
         get
@@ -138,6 +148,7 @@ public sealed class HumanCastleSettlementEngine
         _stepPerTick = settings.WalkSpeed / SimulationConstants.MicroTicksPerSecond;
         _workPerTick = 1.0f / MathF.Max(1.0f, settings.MasonSecondsPerVoxel * SimulationConstants.MicroTicksPerSecond);
         _jobLaid = new int[plan.JobCount];
+        _opLaid = new bool[plan.OpCount];
         foreach (ref readonly HumanCastleVoxelOp op in plan.Ops)
         {
             _stoneOpsRemaining += op.Material == plan.Stone ? 1 : 0;
@@ -179,6 +190,7 @@ public sealed class HumanCastleSettlementEngine
         else if (!IsLoaded(world, _plan.Site.CenterX, _plan.Site.SurfaceY, _plan.Site.CenterZ))
         {
             WaitReason = HumanCastleWaitReason.ChunksNotLoaded;
+            _siteWasLoaded = false;
             return;
         }
         else
@@ -190,6 +202,14 @@ public sealed class HumanCastleSettlementEngine
                 FindQuarry(world);
             }
         }
+
+        // The streamer regenerates a chunk from the seed when it loads it again: write the castle back once.
+        bool siteLoaded = IsLoaded(world, _plan.Site.CenterX, _plan.Site.SurfaceY, _plan.Site.CenterZ);
+        if (siteLoaded && !_siteWasLoaded && (OpsDone > 0 || _cutCount > 0))
+        {
+            RestampBuiltVoxels(world);
+        }
+        _siteWasLoaded = siteLoaded;
 
         for (int i = 0; i < _population; i++)
         {
@@ -335,6 +355,13 @@ public sealed class HumanCastleSettlementEngine
                 break;
             }
             WorldModifiedThisTick = true;
+            if (_cutCount < MaxCutCells)
+            {
+                _cutCells[_cutCount * 3] = _quarryX;
+                _cutCells[(_cutCount * 3) + 1] = y;
+                _cutCells[(_cutCount * 3) + 2] = _quarryZ;
+                _cutCount++;
+            }
             if (HumanCastleSiteLocator.IsBuildingStone(v.Material))
             {
                 StoneQuarried++;
@@ -369,26 +396,8 @@ public sealed class HumanCastleSettlementEngine
         }
         h.ClaimedOp = -1;
         bool stone = op.Material == _plan.Stone;
-        bool changed;
-        bool blocked = false;
-        if (op.IsDig)
-        {
-            changed = world.SetVoxel(op.X, op.Y, op.Z, Voxel.Air);
-        }
-        else if (op.Material == MaterialId.LiquidWater)
-        {
-            changed = world.SetVoxel(op.X, op.Y, op.Z, Voxel.CreateFluid(MaterialId.LiquidWater));
-        }
-        else if (op.ReplacesTerrain)
-        {
-            changed = world.SetVoxel(op.X, op.Y, op.Z, Voxel.CreateArchitectural(op.Material));
-        }
-        else
-        {
-            Voxel current = world.GetVoxel(op.X, op.Y, op.Z);
-            blocked = !current.IsAir && current.Material != op.Material;
-            changed = !blocked && world.PlaceVoxel(op.X, op.Y, op.Z, op.Material);
-        }
+        bool changed = WriteOp(world, in op, out bool blocked);
+        _opLaid[index] = !blocked;
 
         WorldModifiedThisTick |= changed;
         if (blocked)
@@ -414,6 +423,60 @@ public sealed class HumanCastleSettlementEngine
         _jobLaid[_currentJob]++;
         OpsDone++;
         return true;
+    }
+
+    /// <summary>Writes one planned voxel. Only foundation and cistern ops replace terrain; other ops fill air only.</summary>
+    private static bool WriteOp(VoxelWorld world, in HumanCastleVoxelOp op, out bool blocked)
+    {
+        blocked = false;
+        if (op.IsDig)
+        {
+            return world.SetVoxel(op.X, op.Y, op.Z, Voxel.Air);
+        }
+        if (op.Material == MaterialId.LiquidWater)
+        {
+            return world.SetVoxel(op.X, op.Y, op.Z, Voxel.CreateFluid(MaterialId.LiquidWater));
+        }
+        if (op.ReplacesTerrain)
+        {
+            return world.SetVoxel(op.X, op.Y, op.Z, Voxel.CreateArchitectural(op.Material));
+        }
+
+        Voxel current = world.GetVoxel(op.X, op.Y, op.Z);
+        blocked = !current.IsAir && current.Material != op.Material;
+        return !blocked && world.PlaceVoxel(op.X, op.Y, op.Z, op.Material);
+    }
+
+    /// <summary>
+    /// Writes back every laid voxel and every quarry cut that the world lost when the streamer regenerated the site.
+    /// It runs once each time the site chunk comes back, not each tick, so a block that the Hero breaks stays broken.
+    /// </summary>
+    private void RestampBuiltVoxels(VoxelWorld world)
+    {
+        int written = 0;
+        for (int i = 0; i < _opLaid.Length; i++)
+        {
+            if (!_opLaid[i]) continue;
+            ref readonly HumanCastleVoxelOp op = ref _plan.Ops[i];
+            Voxel current = world.GetVoxel(op.X, op.Y, op.Z);
+            bool matches = op.IsDig ? current.IsAir : current.Material == op.Material;
+            if (matches || !IsLoaded(world, op.X, op.Y, op.Z)) continue;
+            if (!op.IsDig && !op.ReplacesTerrain && !current.IsAir)
+            {
+                world.SetVoxel(op.X, op.Y, op.Z, Voxel.Air); // regenerated terrain or flora in a laid cell
+            }
+            written += WriteOp(world, in op, out _) ? 1 : 0;
+        }
+        for (int c = 0; c < _cutCount; c++)
+        {
+            int x = _cutCells[c * 3], y = _cutCells[(c * 3) + 1], z = _cutCells[(c * 3) + 2];
+            if (!world.GetVoxel(x, y, z).IsAir && IsLoaded(world, x, y, z))
+            {
+                written += world.SetVoxel(x, y, z, Voxel.Air) ? 1 : 0;
+            }
+        }
+        RestampedVoxels += written;
+        WorldModifiedThisTick |= written > 0;
     }
 
     private void AdvanceFinishedJobs()
