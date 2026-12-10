@@ -42,13 +42,6 @@ public readonly struct AnatomicalCombatSettings
     /// <summary>Blood flow of the heart, ml/s. All open wounds together cannot bleed faster than this flow.</summary>
     public float CardiacOutputMlPerSecond { get; }
 
-    public AnatomicalCombatSettings(float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds)
-        : this(naturalWeaponMassFraction, naturalStrikeSpeedMs, clottingSeconds, humanoidBloodVolumeMl, respawnDelaySeconds,
-               DefaultTissue.SkinThicknessFraction, DefaultTissue.FatThicknessFraction, DefaultTissue.MuscleThicknessFraction, DefaultTissue.BoneThicknessFraction,
-               DefaultTissue.WoundHealSeconds, DefaultTissue.BloodRecoverySeconds, DefaultTissue.CardiacOutputMlPerSecond)
-    {
-    }
-
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
         float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
@@ -69,8 +62,7 @@ public readonly struct AnatomicalCombatSettings
     }
 
     /// <summary>The settings of the default slider bank.</summary>
-    public static AnatomicalCombatSettings Default => DefaultTissue;
-    private static readonly AnatomicalCombatSettings DefaultTissue = FromBank(new ContinuousParameterBank());
+    public static AnatomicalCombatSettings Default { get; } = FromBank(new ContinuousParameterBank());
 
     public static AnatomicalCombatSettings FromBank(ContinuousParameterBank bank)
     {
