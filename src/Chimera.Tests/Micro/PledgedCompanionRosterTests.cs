@@ -674,4 +674,29 @@ public class PledgedCompanionRosterTests
         Assert.Equal(1, maxInOneTick);
         for (int i = 0; i < 7; i++) Assert.Equal(CompanionActivity.Resting, roster.GetActivity(i));
     }
+
+    [Fact]
+    public void ACompanionInTheAir_FallsBeforeItRests_AndARestingOneFallsWhenItsFloorIsGone()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(3.5f, FloorY + 1, 5.5f), hut);
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(8.5f, FloorY + 1, 9.5f), hut);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 2f)));
+        roster.SetWorkPosition(0, new Vector3(3.5f, FloorY + 7, 3.5f)); // in the air
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        roster.SetWorkPosition(1, new Vector3(8.5f, FloorY + 1, 8.5f));
+        roster.GetNeeds(1).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 20);
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(0));
+        Assert.InRange(roster.GetPosition(0).Y, FloorY + 0.9f, FloorY + 1.1f);
+
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(1));
+        var p = roster.GetPosition(1);
+        for (int y = FloorY - 3; y <= FloorY; y++) world.SetVoxel((int)MathF.Floor(p.X), y, (int)MathF.Floor(p.Z), Voxel.Air);
+        world.SetVoxel((int)MathF.Floor(p.X), FloorY - 4, (int)MathF.Floor(p.Z), Voxel.CreateSolid(MaterialId.RockGranite));
+        StepSecondsInWorld(roster, places, world, t, 5);
+        Assert.InRange(roster.GetPosition(1).Y, FloorY - 3.1f, FloorY - 2.9f);
+    }
 }

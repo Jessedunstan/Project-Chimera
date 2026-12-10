@@ -602,6 +602,12 @@ public sealed class PledgedCompanionRoster
         for (int i = 0; i < _companions.Length; i++)
         {
             var c = _companions[i];
+            if (c.Activity is CompanionActivity.Resting or CompanionActivity.Hungry)
+            {
+                // The roster owns the position of an off-work companion: gravity acts when its support is gone.
+                if (world != null) AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity);
+                continue;
+            }
             if (c.Activity is not (CompanionActivity.WalkingToRest or CompanionActivity.WalkingToMeal)) continue;
             Vector3 toTarget = c.Target - c.Position;
             float distance = toTarget.Length();
@@ -639,6 +645,8 @@ public sealed class PledgedCompanionRoster
     {
         if (!c.Locomotion.HasActivePath)
         {
+            // A companion in the air falls first: a path search from an air cell fails, and it must not rest in the air.
+            if (!AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity)) return;
             if (_pathSearchTick == microTick) return; // one path search in each tick: this companion waits one tick
             _pathSearchTick = microTick;
             PathSearchCount++;
