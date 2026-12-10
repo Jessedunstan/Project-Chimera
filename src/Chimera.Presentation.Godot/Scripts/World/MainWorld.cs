@@ -653,8 +653,8 @@ public partial class MainWorld : Node3D
     private void SavePlayerSession()
     {
         if (_cameraController == null) return;
-        // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
-        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureTeleportStreamingProof) return;
+        // A capture run starts from the seed only, so it must not change the spawn of normal play.
+        if (_isAutomatedCaptureRun) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(

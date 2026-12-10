@@ -8,6 +8,19 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    /// <summary>True when any --capture-* argument is given. Such a run does not load or save the player session.</summary>
+    private bool _isAutomatedCaptureRun;
+
+    /// <summary>Returns true when the arguments ask for an automated capture (any argument that starts with "--capture-").</summary>
+    private static bool IsAutomatedCaptureRun(IReadOnlyList<string> args)
+    {
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith("--capture-", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
     private void CheckMainWorldAutoCaptureArgs()
     {
         var allArgs = new List<string>(OS.GetCmdlineArgs());

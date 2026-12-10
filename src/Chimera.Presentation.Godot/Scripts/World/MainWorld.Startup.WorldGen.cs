@@ -21,6 +21,7 @@ public partial class MainWorld
         _config = GameManager.ActiveConfig;
         var allCmdArgs = new List<string>(OS.GetCmdlineArgs());
         allCmdArgs.AddRange(OS.GetCmdlineUserArgs());
+        _isAutomatedCaptureRun = IsAutomatedCaptureRun(allCmdArgs);
         for (int i = 0; i < allCmdArgs.Count; i++)
         {
             var arg = allCmdArgs[i];
@@ -134,10 +135,10 @@ public partial class MainWorld
         _subterraneanFlora.InoculateCaverns();
     }
 
-    /// <summary>Finds the player spawn point from the saved session or from a safe surface position.</summary>
+    /// <summary>Finds the player spawn point from the saved session or from a safe surface position. A capture run uses the seed only.</summary>
     private void InitializePlayerSpawnPoint(out Vector3 spawnPos)
     {
-        if (PlayerSessionPersistence.TryLoadSession(_config.Seed, out var savedSession))
+        if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out var savedSession))
         {
             int savedSurfaceY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(savedSession.PositionX), (int)MathF.Floor(savedSession.PositionZ));
             // Guard against stale sessions that saved while falling in unstreamed air
