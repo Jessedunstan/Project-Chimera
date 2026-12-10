@@ -56,8 +56,6 @@ public partial class MainWorld
         VoxelPresentationProcess, // VoxelWorldPresentation._Process: queued mesh uploads, pawn sync, rigs
         OutsideProcess, // the time between frames that is not in a measured section: render (RenderCpu is part of it), engine, other nodes
         RenderCpu, // engine: CPU render time of the main viewport plus the frame setup, previous frame
-        EngineProcessAll, // engine: the process step of all nodes (this _Process included), previous frame
-        EnginePhysicsAll, // engine: the physics step of all nodes and the physics server, previous frame
         WholeFrame,
         Count // buffer capacity of the counters
     }
@@ -122,8 +120,6 @@ public partial class MainWorld
             frame[(int)FrameSection.WholeFrame] = now - _frameSectionLastProcessStart;
             Rid viewport = GetViewport().GetViewportRid();
             frame[(int)FrameSection.RenderCpu] = MsToTicks(RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewport) + RenderingServer.GetFrameSetupTimeCpu());
-            frame[(int)FrameSection.EngineProcessAll] = MsToTicks(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0);
-            frame[(int)FrameSection.EnginePhysicsAll] = MsToTicks(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0);
             int drawCalls = (int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
             _drawCallsSum += drawCalls;
             _drawCallsWorst = Math.Max(_drawCallsWorst, drawCalls);
