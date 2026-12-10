@@ -210,27 +210,85 @@ public static class AnatomicalCombatResolver
     // of the boxes of the parts whose centre is outside their parent box (the organs are inside the trunk: no double count).
     private static readonly float[] PartMassFraction = BuildPartMassFractions();
 
+    /// <summary>
+    /// Share of the body mass in each body segment, for the parts that are on the outside of the body (the torso and
+    /// the parts whose centre is outside the box of their parent). Source: Dempster, via D. A. Winter, Biomechanics
+    /// and Motor Control of Human Movement, 4th ed. (2009), Table 4.1: trunk 0.497; head and neck 0.081; upper arm
+    /// 0.028 + forearm 0.016 = 0.044 (the arm box); hand 0.006; thigh 0.100 + leg 0.0465 + foot 0.0145 = 0.161 (the leg
+    /// box holds the foot). The shares sum to 1. The head group (head, neck, ears, nose) shares 0.081 by box volume.
+    /// </summary>
+    private static float SegmentMassShare(PawnBodyPartIndex segment) => segment switch
+    {
+        PawnBodyPartIndex.Torso => 0.497f,
+        PawnBodyPartIndex.Head => 0.081f,
+        PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.RightArm => 0.044f,
+        PawnBodyPartIndex.LeftHand or PawnBodyPartIndex.RightHand => 0.006f,
+        PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.RightLeg => 0.161f,
+        _ => 0.0f,
+    };
+
+    /// <summary>The body segment of a part: the head group, or the nearest outside part (an organ: its torso or head).</summary>
+    private static PawnBodyPartIndex SegmentOf(PawnBodyPartIndex part)
+    {
+        for (int p = (int)part; p >= 0; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
+        {
+            var index = (PawnBodyPartIndex)p;
+            if (index is PawnBodyPartIndex.Neck or PawnBodyPartIndex.Head) return PawnBodyPartIndex.Head;
+            if (SegmentMassShare(index) > 0.0f) return index;
+        }
+        return PawnBodyPartIndex.Torso;
+    }
+
+    private static bool IsOutsidePart(int i)
+    {
+        ref readonly BodyPartInfo part = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i);
+        if (part.ParentIndex < 0) return true;
+        ref readonly BodyPartInfo parent = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)part.ParentIndex);
+        var offset = System.Numerics.Vector3.Abs(part.LocalBoxCenter - parent.LocalBoxCenter);
+        var limit = parent.LocalBoxSize * 0.5f;
+        return offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z;
+    }
+
+    private static float BoxVolume(int i)
+    {
+        var size = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i).LocalBoxSize;
+        return size.X * size.Y * size.Z;
+    }
+
+    // The volume of the outside parts of each segment (the boxes that hold the segment mass), m3.
+    private static float SegmentVolume(PawnBodyPartIndex segment)
+    {
+        float volume = 0.0f;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            if (IsOutsidePart(i) && SegmentOf((PawnBodyPartIndex)i) == segment) volume += BoxVolume(i);
+        }
+        return volume;
+    }
+
+    // Mass fraction of each part: the segment share, split by box volume. An inner part (an organ, the foot in the leg
+    // box) has the tissue density of its segment, so its fraction is the segment share times its volume share.
     private static float[] BuildPartMassFractions()
     {
         var fractions = new float[PawnBodyPartRegistry.TotalParts];
-        float bodyVolume = 0.0f;
         for (int i = 0; i < fractions.Length; i++)
         {
-            ref readonly BodyPartInfo part = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i);
-            fractions[i] = part.LocalBoxSize.X * part.LocalBoxSize.Y * part.LocalBoxSize.Z;
-            bool countsInBody = part.ParentIndex < 0;
-            if (!countsInBody)
-            {
-                ref readonly BodyPartInfo parent = ref PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)part.ParentIndex);
-                var offset = System.Numerics.Vector3.Abs(part.LocalBoxCenter - parent.LocalBoxCenter);
-                var limit = parent.LocalBoxSize * 0.5f;
-                countsInBody = offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z;
-            }
-            if (countsInBody) bodyVolume += fractions[i];
+            PawnBodyPartIndex segment = SegmentOf((PawnBodyPartIndex)i);
+            fractions[i] = SegmentMassShare(segment) * BoxVolume(i) / MathF.Max(SegmentVolume(segment), float.Epsilon);
         }
-        for (int i = 0; i < fractions.Length; i++) fractions[i] /= bodyVolume;
         return fractions;
     }
+
+    /// <summary>The share of the box volume of a part that is tissue (a head or a torso is not a solid box), 0 to 1.</summary>
+    public static float PartFillFactor(PawnBodyPartIndex part, in AnatomicalCombatSettings settings, float tissueDensityKgM3)
+    {
+        PawnBodyPartIndex segment = SegmentOf(part);
+        return SegmentMassShare(segment) * settings.HumanoidBodyMassKg / (tissueDensityKgM3 * MathF.Max(SegmentVolume(segment), float.Epsilon));
+    }
+
+    /// <summary>Mass of one body part alone, kg (its segment share of the body mass, by box volume).</summary>
+    public static float PartMassKg(PawnBodyPartIndex part, in AnatomicalCombatSettings settings) =>
+        PartMassFraction[(int)part] * settings.HumanoidBodyMassKg;
 
     /// <summary>
     /// Effective mass (kg) of a body part in an impact: the mass of the part plus a share of the mass behind it. Each

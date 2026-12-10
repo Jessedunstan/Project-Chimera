@@ -298,10 +298,10 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
-    public void PartMasses_SumToTheBodyMass()
+    public void PartMasses_SumToTheBodyMass_AndMatchHumanSegmentData()
     {
-        // With coupling 0 the effective mass of a part is its own mass (the torso: its own mass).
-        var settings = SettingsWithCoupling(0.0f);
+        var settings = Settings;
+        float body = settings.HumanoidBodyMassKg;
         float sum = 0.0f;
         var text = new System.Text.StringBuilder();
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
@@ -316,12 +316,31 @@ public class AnatomicalCombatResolverTests
                 countsInBody = offset.X > limit.X || offset.Y > limit.Y || offset.Z > limit.Z; // an inner part is inside its parent box
             }
             if (!countsInBody) continue;
-            float mass = AnatomicalCombatResolver.EffectivePartMassKg((PawnBodyPartIndex)i, in settings);
+            float mass = AnatomicalCombatResolver.PartMassKg((PawnBodyPartIndex)i, in settings);
             sum += mass;
-            text.Append($"{(PawnBodyPartIndex)i} {mass:F1} kg, ");
+            text.Append($"{(PawnBodyPartIndex)i} {mass:F2} kg, ");
         }
-        _output.WriteLine($"part masses: {text}sum {sum:F2} kg of {settings.HumanoidBodyMassKg:F0} kg");
-        Assert.Equal(settings.HumanoidBodyMassKg, sum, 1);
+        _output.WriteLine($"part masses: {text}sum {sum:F2} kg of {body:F0} kg");
+        Assert.Equal(body, sum, 1);
+
+        float Mass(PawnBodyPartIndex p) => AnatomicalCombatResolver.PartMassKg(p, in settings);
+        float head = Mass(PawnBodyPartIndex.Head);
+        float arm = Mass(PawnBodyPartIndex.LeftArm) + Mass(PawnBodyPartIndex.LeftHand);
+        float leg = Mass(PawnBodyPartIndex.LeftLeg); // the leg box holds the foot
+        float torso = Mass(PawnBodyPartIndex.Torso);
+        _output.WriteLine($"head {head / body:P1} ({head:F1} kg), torso {torso / body:P1}, arm {arm / body:P1}, leg {leg / body:P1}");
+        Assert.InRange(head / body, 0.07f, 0.08f);   // head about 5 kg (Dempster head and neck 8.1%)
+        Assert.InRange(torso / body, 0.43f, 0.50f);
+        Assert.InRange(arm / body, 0.045f, 0.055f);
+        Assert.InRange(leg / body, 0.16f, 0.17f);
+
+        // A box is not solid: the tissue (about 1,050 kg/m3, Winter Table 4.1 segment densities) fills only a share of it.
+        foreach (var p in new[] { PawnBodyPartIndex.Torso, PawnBodyPartIndex.Head, PawnBodyPartIndex.LeftArm, PawnBodyPartIndex.LeftHand, PawnBodyPartIndex.LeftLeg })
+        {
+            float fill = AnatomicalCombatResolver.PartFillFactor(p, in settings, tissueDensityKgM3: 1050.0f);
+            _output.WriteLine($"fill factor {p}: {fill:F2}");
+            Assert.InRange(fill, 0.05f, 1.0f);
+        }
     }
 
     /// <summary>
