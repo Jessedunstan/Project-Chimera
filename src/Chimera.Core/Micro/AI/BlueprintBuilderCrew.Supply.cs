@@ -122,6 +122,17 @@ public sealed partial class BlueprintBuilderCrew
         return MaterialId.None;
     }
 
+    /// <summary>The voxel that builder <paramref name="builderIndex"/> quarries now, if it is a quarrier.</summary>
+    public bool TryGetQuarryTarget(int builderIndex, out int x, out int y, out int z, out MaterialId material)
+    {
+        var b = _builders[builderIndex];
+        x = b.QuarryX;
+        y = b.QuarryY;
+        z = b.QuarryZ;
+        material = b.QuarryMaterial;
+        return b.Kind == CrewTripKind.Quarry;
+    }
+
     /// <summary>Scaffold cells planned (not yet placed) now.</summary>
     public int ScaffoldCellsPlanned => CountScaffoldCells(ScaffoldPlanned) + CountScaffoldCells(ScaffoldBuildClaimed);
 

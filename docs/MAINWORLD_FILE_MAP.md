@@ -123,6 +123,7 @@ The result: two agents that work on two features edit different files. They shar
 | File | Content |
 |---|---|
 | `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
+| `MainWorld.ScaffoldProof.cs` | Proof capture `--capture-scaffold-proof`: builders build higher than their reach with a scaffold, and quarry a short material |
 | `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
 | `MainWorld.TeleportStreaming.cs` | Chunk streaming priority (surface band first), the teleport streaming watch (log of the seconds until each ring is complete) and proof capture `--capture-teleport-streaming-proof` |
 | `MainWorld.ProofArgs.cs` | Command line arguments for automated proof captures, and the helpers that all proof captures share |
