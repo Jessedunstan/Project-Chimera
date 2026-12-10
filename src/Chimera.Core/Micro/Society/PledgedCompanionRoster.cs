@@ -216,6 +216,8 @@ public sealed class PledgedCompanionRoster
         public float LegSwing;
         public float ArmSwing;
         public bool BuilderEnabledSent = true; // the crew starts with every builder enabled
+        public Vector3 CrewPosition;           // the position of this companion's crew builder (last sync)
+        public bool CrewCarrying;              // the crew builder still carries units back to the stockpile
     }
 
     private readonly Companion[] _companions;
@@ -395,13 +397,13 @@ public sealed class PledgedCompanionRoster
     /// Sends a change of "this builder may work" to the crew: true only for a Pledged companion at work. Calls
     /// <paramref name="setBuilderEnabled"/> (the crew seam SetBuilderEnabled) only when the value changes.
     /// </summary>
-    public void SyncBuilderGate(int builderCount, Action<int, bool>? setBuilderEnabled)
+    public void SyncBuilderGate(int builderCount, Action<int, bool>? setBuilderEnabled, bool sendAll = false)
     {
         if (setBuilderEnabled == null) return;
         for (int b = 0; b < builderCount && b < _companions.Length; b++)
         {
             bool enabled = IsBuilderWorking(b);
-            if (enabled == _companions[b].BuilderEnabledSent) continue;
+            if (!sendAll && enabled == _companions[b].BuilderEnabledSent) continue; // sendAll: a new crew has its own state
             _companions[b].BuilderEnabledSent = enabled;
             setBuilderEnabled(b, enabled);
         }
@@ -415,9 +417,9 @@ public sealed class PledgedCompanionRoster
     {
         int i = BuilderToCompanion(builderIndex);
         var c = i >= 0 ? _companions[i] : null;
-        if (c == null || c.Activity is CompanionActivity.Working or CompanionActivity.Idle)
+        if (c == null || c.CrewCarrying || c.Activity is CompanionActivity.Working or CompanionActivity.Idle)
         {
-            position = default; legSwing = 0f; armSwing = 0f;
+            position = default; legSwing = 0f; armSwing = 0f; // the crew draws its own builder (a carrying builder walks to the stockpile)
             return false;
         }
         position = c.Position;
@@ -427,6 +429,19 @@ public sealed class PledgedCompanionRoster
     }
 
     /// <summary>A working companion is where the crew puts its builder: the caller copies the builder position here.</summary>
+    /// <summary>
+    /// Simulation thread, each tick: the position and the carried units of companion <paramref name="i"/>'s crew
+    /// builder. A working companion is where its builder is. While the builder carries units back to the stockpile
+    /// (a disabled builder deposits them first), an off-work companion follows it and its walk waits.
+    /// </summary>
+    public void SyncCrewBuilder(int i, Vector3 crewPosition, int carriedUnits)
+    {
+        var c = _companions[i];
+        c.CrewPosition = crewPosition;
+        c.CrewCarrying = carriedUnits > 0;
+        if (c.CrewCarrying || c.Activity is CompanionActivity.Working or CompanionActivity.Idle) c.Position = crewPosition;
+    }
+
     public void SetWorkPosition(int i, Vector3 position)
     {
         var c = _companions[i];
@@ -604,6 +619,11 @@ public sealed class PledgedCompanionRoster
         for (int i = 0; i < _companions.Length; i++)
         {
             var c = _companions[i];
+            if (c.CrewCarrying && c.Activity is not (CompanionActivity.Working or CompanionActivity.Idle))
+            {
+                c.Locomotion.CancelPath(); // the builder deposits first; the walk starts where the deposit ends
+                continue;
+            }
             if (c.Activity is CompanionActivity.Resting or CompanionActivity.Hungry)
             {
                 // The roster owns the position of an off-work companion: gravity acts when its support is gone.

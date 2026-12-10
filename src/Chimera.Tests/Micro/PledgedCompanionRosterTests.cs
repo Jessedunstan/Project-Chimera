@@ -713,4 +713,42 @@ public class PledgedCompanionRosterTests
         Assert.True(roster.GetMemory(0).GetAggregateMoodOffset(10) < 0f);
         Assert.Equal(0f, roster.GetMemory(1).GetAggregateMoodOffset(10));
     }
+
+    [Fact]
+    public void BuilderGate_SendAll_SendsEachBuilderAgain_ForANewCrew()
+    {
+        var roster = Roster(PledgedCompanionSettings.Default);
+        var sent = new List<(int, bool)>();
+        roster.SyncBuilderGate(7, (b, on) => sent.Add((b, on)));
+        Assert.Empty(sent); // all 7 work, and a crew starts enabled
+        roster.SyncBuilderGate(7, (b, on) => sent.Add((b, on)), sendAll: true);
+        Assert.Equal(7, sent.Count);
+        Assert.All(sent, x => Assert.True(x.Item2));
+    }
+
+    [Fact]
+    public void AnOffWorkCompanion_FollowsItsCarryingBuilder_ThenWalks()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(14.5f, FloorY + 1, 0.5f), hut);
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var crew = new Vector3(1.5f, FloorY + 1, 0.5f);
+        roster.SyncCrewBuilder(0, crew, 3);
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 3, tick =>
+        {
+            crew += new Vector3(0f, 0f, 0.01f); // the builder walks the units back
+            roster.SyncCrewBuilder(0, crew, 3);
+        });
+        Assert.Equal(CompanionActivity.WalkingToRest, roster.GetActivity(0));
+        Assert.Equal(crew, roster.GetPosition(0));
+        Assert.False(roster.TryGetOffWorkPose(0, out _, out _, out _));
+
+        roster.SyncCrewBuilder(0, crew, 0); // deposited
+        StepSecondsInWorld(roster, places, world, t, 2);
+        Assert.True(roster.TryGetOffWorkPose(0, out var pose, out _, out _));
+        Assert.True(Vector3.Distance(pose, crew) > 1f);
+    }
 }

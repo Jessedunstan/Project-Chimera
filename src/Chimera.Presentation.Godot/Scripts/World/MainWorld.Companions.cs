@@ -154,11 +154,11 @@ public partial class MainWorld
         for (int b = 0; b < crew.BuilderCount; b++)
         {
             int c = roster.BuilderToCompanion(b);
-            if (c >= 0) roster.SetWorkPosition(c, crew.GetPosition(b));
+            if (c >= 0) roster.SyncCrewBuilder(c, crew.GetPosition(b), crew.GetCarriedUnits(b));
         }
         roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile, _constructionLedger);
         _companionBuilderGate ??= crew.SetBuilderEnabled;
-        roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate);
+        roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate, sendAll: microTick % 60 == 0); // each second: a new crew gets the gate too
         ServiceCompanionsProof(roster);
         for (int i = 0; i < roster.Count; i++)
         {
