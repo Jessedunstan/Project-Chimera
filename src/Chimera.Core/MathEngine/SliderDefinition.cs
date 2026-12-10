@@ -477,5 +477,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.HistoryCapitalMinSpacing, SliderCategory.Social, "HistoryCapitalMinSpacing", "m", 0f, 400f, 160f));
         Register(new SliderDefinition(SliderId.HistoryWarChance, SliderCategory.Social, "HistoryWarChance", "chance per year", 0f, 1f, 0.17f));
         Register(new SliderDefinition(SliderId.HistorySurvivorFraction, SliderCategory.Social, "HistorySurvivorFraction", "fraction", 0.01f, 1.0f, 0.3f));
+        Register(new SliderDefinition(SliderId.EvolutionTemperatureWeight, SliderCategory.Biology, "EvolutionTemperatureWeight", "ratio", 0.0f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.EvolutionAltitudeWeight, SliderCategory.Biology, "EvolutionAltitudeWeight", "ratio", 0.0f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionHazardWeight, SliderCategory.Biology, "EvolutionHazardWeight", "ratio", 0.0f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionFoodWeight, SliderCategory.Biology, "EvolutionFoodWeight", "ratio", 0.0f, 2.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionLizardLifespanYears, SliderCategory.Biology, "EvolutionLizardLifespanYears", "years", 2.0f, 60.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.EvolutionLizardGeneRange, SliderCategory.Biology, "EvolutionLizardGeneRange", "fraction of spawn value", 0.05f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.EvolutionEffectiveToCensusRatio, SliderCategory.Biology, "EvolutionEffectiveToCensusRatio", "Ne / N", 0.01f, 1.0f, 0.1f));
     }
 }

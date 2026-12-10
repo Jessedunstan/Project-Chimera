@@ -460,4 +460,14 @@ public enum SliderId : ushort
     HistoryCapitalMinSpacing = 827,
     HistoryWarChance = 828,
     HistorySurvivorFraction = 829,
+
+    EvolutionTemperatureWeight = 846,
+    EvolutionAltitudeWeight = 847,
+    EvolutionHazardWeight = 848,
+    EvolutionFoodWeight = 849,
+
+    // --- Lineage Evolution: creature lineage (970 - 979) ---
+    EvolutionLizardLifespanYears = 970,
+    EvolutionLizardGeneRange = 971,
+    EvolutionEffectiveToCensusRatio = 972,
 }

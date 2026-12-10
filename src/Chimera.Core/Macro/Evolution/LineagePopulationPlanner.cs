@@ -27,7 +27,8 @@ public static class LineagePopulationPlanner
     }
 
     /// <summary>
-    /// Builds the population list. Pass <paramref name="elfGroveX"/> as NaN when the world has no elf grove.
+    /// Builds the population list. Pass <paramref name="elfGroveX"/> as NaN when the world has no elf grove, and
+    /// <paramref name="lizardX"/> as NaN when the world has no cavern lizard.
     /// </summary>
     public static LineagePopulationSpec[] Plan(
         ulong worldSeed,
@@ -38,7 +39,9 @@ public static class LineagePopulationPlanner
         float shelterX,
         float shelterZ,
         float elfGroveX,
-        float elfGroveZ)
+        float elfGroveZ,
+        float lizardX = float.NaN,
+        float lizardZ = float.NaN)
     {
         ArgumentNullException.ThrowIfNull(stratigraphy);
         var list = new List<LineagePopulationSpec>();
@@ -68,6 +71,13 @@ public static class LineagePopulationPlanner
             float y = stratigraphy.GetSurfaceElevation((int)MathF.Round(elfGroveX), (int)MathF.Round(elfGroveZ));
             list.Add(new LineagePopulationSpec("Elves of the redwood grove", LineageSpecies.Elf,
                 SampleEnvironment(worldSeed, elfGroveX, y, elfGroveZ, seaLevelY, in climate), elfGroveX, elfGroveZ, size));
+        }
+
+        if (!float.IsNaN(lizardX))
+        {
+            float y = stratigraphy.GetSurfaceElevation((int)MathF.Round(lizardX), (int)MathF.Round(lizardZ));
+            list.Add(new LineagePopulationSpec("White Lizards", LineageSpecies.CavernLizard,
+                SampleEnvironment(worldSeed, lizardX, y, lizardZ, seaLevelY, in climate), lizardX, lizardZ, size));
         }
 
         return list.ToArray();

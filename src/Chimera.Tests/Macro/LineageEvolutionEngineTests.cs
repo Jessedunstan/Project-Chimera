@@ -71,25 +71,35 @@ public class LineageEvolutionEngineTests
     }
 
     [Fact]
-    public void ZeroSelection_MeanStaysInsideDriftBand()
+    public void ZeroSelection_MeanStaysInsideDriftBand_AndSelectionLeavesIt()
     {
-        var settings = DefaultSettings with { SelectionStrength = 0.0f };
-        var engine = Build(new[] { Pop("cold", LineageSpecies.Dwarf, ColdK, 0), Pop("cold elves", LineageSpecies.Elf, ColdK, FarApartM) }, settings);
-        engine.EvolveYears(2000);
+        LineagePopulationSpec[] pops = { Pop("cold", LineageSpecies.Dwarf, ColdK, 0), Pop("cold elves", LineageSpecies.Elf, ColdK, FarApartM) };
+        var neutral = Build(pops, DefaultSettings with { SelectionStrength = 0.0f });
+        var selected = Build(pops, DefaultSettings);
 
-        for (int p = 0; p < 2; p++)
+        // The band comes from the real start variance V0 of each gene. Without selection the variance stays at or
+        // below V0 (the blend-mutation balance minus drift loss), so the mean drift after G generations has a standard
+        // deviation of at most sqrt(G x V0 / N). The band is 5 standard deviations.
+        float[,] band = new float[pops.Length, LineageEvolutionEngine.MaxGenes];
+        neutral.EvolveYears(2000);
+        selected.EvolveYears(2000);
+        for (int p = 0; p < pops.Length; p++)
         {
-            LineageSpecies species = engine.GetSpec(p).Species;
-            int generations = engine.GetGenerations(p);
-            for (int g = 0; g < LineageEvolutionEngine.MaxGenes; g++)
+            var fresh = Build(pops, DefaultSettings);
+            for (int g = 0; g < LineageEvolutionEngine.GeneCount[(int)pops[p].Species]; g++)
             {
-                // The drift of the mean after G generations has a standard deviation of at most sqrt(G x V / N).
-                float ancestral = engine.GetAncestralMean(species, g);
-                float band = 5.0f * MathF.Sqrt(generations * MaxVariance(engine, species, g) / 400.0f);
-                float moved = MathF.Abs(engine.GetMean(p, g) - ancestral);
-                Assert.True(moved <= band, $"{species} gene {g} moved {moved}, drift band {band}");
+                band[p, g] = 5.0f * MathF.Sqrt(neutral.GetGenerations(p) * fresh.GetVariance(p, g) / pops[p].EffectiveSize);
+                float moved = MathF.Abs(neutral.GetMean(p, g) - neutral.GetAncestralMean(pops[p].Species, g));
+                Assert.True(moved <= band[p, g], $"{pops[p].Species} gene {g} moved {moved} without selection, drift band {band[p, g]}");
             }
         }
+
+        // With selection on, the genes that the cold pushes leave the same band.
+        float dwarfMove = MathF.Abs(selected.GetMean(0, Metabolic) - selected.GetAncestralMean(LineageSpecies.Dwarf, Metabolic));
+        float elfMove = MathF.Abs(selected.GetMean(1, ElfBuild) - selected.GetAncestralMean(LineageSpecies.Elf, ElfBuild));
+        _output.WriteLine($"MetabolicRate: moved {dwarfMove:F3}, band {band[0, Metabolic]:F3}; elf build: moved {elfMove:F3}, band {band[1, ElfBuild]:F3}");
+        Assert.True(dwarfMove > band[0, Metabolic]);
+        Assert.True(elfMove > band[1, ElfBuild]);
     }
 
     [Fact]
@@ -301,24 +311,11 @@ public class LineageEvolutionEngineTests
     }
 
     [Fact]
-    public void TwoThousandYears_For32Populations_IsCheap()
-    {
-        var engine = Build(ManyPopulations(32), DefaultSettings);
-        var watch = Stopwatch.StartNew();
-        engine.EvolveYears(2000);
-        watch.Stop();
-        int generations = 0;
-        for (int p = 0; p < engine.PopulationCount; p++) generations += engine.GetGenerations(p);
-        _output.WriteLine($"2,000 years for 32 populations: {watch.Elapsed.TotalMilliseconds:F2} ms, {generations} population generations");
-        Assert.True(generations > 32 * 10);
-    }
-
-    [Fact]
     public void Report_HasOneLinePerPopulation_WithAncestralAndEvolvedTraits()
     {
         var engine = Build(new[] { Pop("Dwarves of the shelter", LineageSpecies.Dwarf, ColdK, 0), Pop("Elves of the redwood grove", LineageSpecies.Elf, HotK, FarApartM) }, DefaultSettings);
         engine.EvolveYears(2000);
-        string[] lines = LineageEvolutionReport.BuildLines(engine);
+        string[] lines = LineageEvolutionReport.BuildLines(engine, new[] { "spawns: the elder dwarf", "spawns: the grove elves" });
 
         Assert.Equal(3, lines.Length);
         Assert.Contains("2000 years", lines[0]);
@@ -327,6 +324,7 @@ public class LineageEvolutionEngineTests
         Assert.Contains("MetabolicRate 1 -> ", lines[1]);
         Assert.Contains("BodyMassIndex", lines[2]);
         Assert.Contains("LegLengthRatio", lines[2]);
+        Assert.EndsWith("| spawns: the elder dwarf", lines[1]);
         foreach (string line in lines) _output.WriteLine(line);
     }
 
@@ -338,6 +336,9 @@ public class LineageEvolutionEngineTests
         var climate = AlpineClimateSettings.Default;
         var settings = DefaultSettings;
         LineagePopulationSpec[] pops = LineagePopulationPlanner.Plan(TestSeed, stratigraphy, sea, in climate, in settings, 100, 200, 900, -400);
+        LineagePopulationSpec[] withLizards = LineagePopulationPlanner.Plan(TestSeed, stratigraphy, sea, in climate, in settings, 100, 200, 900, -400, 120, 210);
+        Assert.Equal(pops.Length + 1, withLizards.Length);
+        Assert.Equal(LineageSpecies.CavernLizard, withLizards[^1].Species);
         LineagePopulationSpec[] noElves = LineagePopulationPlanner.Plan(TestSeed, stratigraphy, sea, in climate, in settings, 100, 200, float.NaN, 0);
 
         Assert.Equal(settings.DwarfHoldCount + 1, pops.Length);
@@ -357,6 +358,131 @@ public class LineageEvolutionEngineTests
         }
     }
 
+    [Theory]
+    [InlineData(0)] // temperature (cold and thermal stress)
+    [InlineData(1)] // altitude
+    [InlineData(2)] // hazard
+    [InlineData(3)] // food
+    public void EachWeightSliderAtZero_RemovesItsEnvironmentTerm(int term)
+    {
+        // An environment where only this term pushes: neutral values for the others.
+        var neutral = DefaultSettings;
+        var env = term switch
+        {
+            0 => new LineageEnvironment(ColdK, 0.0f, 0.0f, 0.5f),
+            1 => new LineageEnvironment(neutral.NeutralTemperatureK, 3000.0f, 0.0f, 0.5f),
+            2 => new LineageEnvironment(neutral.NeutralTemperatureK, 0.0f, 1.0f, 0.5f),
+            _ => new LineageEnvironment(neutral.NeutralTemperatureK, 0.0f, 0.0f, 1.0f)
+        };
+        var off = term switch
+        {
+            0 => neutral with { TemperatureWeight = 0.0f },
+            1 => neutral with { AltitudeWeight = 0.0f },
+            2 => neutral with { HazardWeight = 0.0f },
+            _ => neutral with { FoodWeight = 0.0f }
+        };
+        LineagePopulationSpec[] pops =
+        {
+            new("dwarves", LineageSpecies.Dwarf, env, 0, 0, 400),
+            new("elves", LineageSpecies.Elf, env, FarApartM, 0, 400),
+            new("lizards", LineageSpecies.CavernLizard, env, 2 * FarApartM, 0, 400)
+        };
+        var withTerm = Build(pops, neutral);
+        var withoutTerm = Build(pops, off);
+
+        bool anyMoved = false;
+        for (int p = 0; p < pops.Length; p++)
+        {
+            for (int g = 0; g < LineageEvolutionEngine.GeneCount[(int)pops[p].Species]; g++)
+            {
+                float ancestral = withoutTerm.GetAncestralMean(pops[p].Species, g);
+                Assert.Equal(ancestral, withoutTerm.GetOptimum(p, g), 5);
+                anyMoved |= MathF.Abs(withTerm.GetOptimum(p, g) - ancestral) > 1e-4f;
+            }
+        }
+        Assert.True(anyMoved, $"term {term} must move at least one optimum when its weight is on");
+    }
+
+    [Fact]
+    public void ColdLizards_GetSmaller_ConverseBergmann()
+    {
+        var engine = Build(new[] { Pop("cold", LineageSpecies.CavernLizard, ColdK, 0), Pop("hot", LineageSpecies.CavernLizard, HotK, FarApartM) }, DefaultSettings);
+        engine.EvolveYears(2000);
+        _output.WriteLine($"Lizard body size gene: cold {engine.GetMean(0, 0):F3}, hot {engine.GetMean(1, 0):F3}; generations {engine.GetGenerations(0)}");
+        Assert.True(engine.GetMean(0, 0) < -0.05f);
+        Assert.True(engine.GetMean(1, 0) > 0.05f);
+        for (ulong s = 0; s < 100; s++)
+        {
+            Assert.InRange(engine.SampleIndividualGenome(0, s).Genes[0], engine.GetGeneMin(LineageSpecies.CavernLizard, 0), engine.GetGeneMax(LineageSpecies.CavernLizard, 0));
+            Assert.Equal(0.0f, engine.SampleIndividualGenome(0, s).Genes[1]); // the lizard lineage has one gene only
+        }
+    }
+
+    [Fact]
+    public void PopulationHistory_Bottleneck_LosesVarianceAndDriftsMore()
+    {
+        var settings = DefaultSettings with { SelectionStrength = 0.0f };
+        const int centuries = 20;
+        const int lineages = 16;
+        // Lineages 0..15 stay at 20,000 people; lineages 16..31 fall to 200 people for centuries 5, 6 and 7.
+        var pops = new LineagePopulationSpec[lineages * 2];
+        int[] census = new int[pops.Length * centuries];
+        for (int p = 0; p < pops.Length; p++)
+        {
+            pops[p] = Pop($"realm {p}", LineageSpecies.Dwarf, 288.0f, p * FarApartM);
+            for (int c = 0; c < centuries; c++)
+            {
+                census[(p * centuries) + c] = p >= lineages && c >= 5 && c <= 7 ? 200 : 20000;
+            }
+        }
+        var engine = Build(pops, settings);
+        float ratio = new ContinuousParameterBank().GetSliderValue(SliderId.EvolutionEffectiveToCensusRatio);
+        LineagePopulationHistory.EvolveWithPopulationHistory(engine, census, centuries, 2000, ratio);
+
+        float ancestral = engine.GetAncestralMean(LineageSpecies.Dwarf, Metabolic);
+        float stableDrift = 0, bottleDrift = 0, stableVar = 0, bottleVar = 0;
+        for (int p = 0; p < lineages; p++)
+        {
+            stableDrift += MathF.Abs(engine.GetMean(p, Metabolic) - ancestral);
+            bottleDrift += MathF.Abs(engine.GetMean(lineages + p, Metabolic) - ancestral);
+            stableVar += engine.GetVariance(p, ThermalWidth);
+            bottleVar += engine.GetVariance(lineages + p, ThermalWidth);
+        }
+        _output.WriteLine($"Drift of MetabolicRate: stable {stableDrift / lineages:F4}, bottleneck {bottleDrift / lineages:F4}; variance of ThermalToleranceWidth: stable {stableVar / lineages:F3}, bottleneck {bottleVar / lineages:F3}");
+        Assert.Equal(20000 * ratio, engine.GetEffectiveSize(0), 0);
+        Assert.True(bottleDrift > 1.5f * stableDrift);
+
+        // Variance just after the bottleneck: evolve a second set only to the end of century 7.
+        var shortEngine = Build(pops, settings);
+        int[] firstEight = new int[pops.Length * 8];
+        for (int p = 0; p < pops.Length; p++) Array.Copy(census, p * centuries, firstEight, p * 8, 8);
+        LineagePopulationHistory.EvolveWithPopulationHistory(shortEngine, firstEight, 8, 800, ratio);
+        float stableAfter = 0, bottleAfter = 0;
+        for (int p = 0; p < lineages; p++)
+        {
+            stableAfter += shortEngine.GetVariance(p, ThermalWidth);
+            bottleAfter += shortEngine.GetVariance(lineages + p, ThermalWidth);
+        }
+        _output.WriteLine($"Variance of ThermalToleranceWidth after the bottleneck: stable {stableAfter / lineages:F3}, bottleneck {bottleAfter / lineages:F3}");
+        Assert.True(bottleAfter < stableAfter);
+    }
+
+    [Fact]
+    public void CenturyCensus_IsTheHarmonicMeanOfMinAndEnd_AndZeroBeforeTheFounding()
+    {
+        Assert.Equal(20000, LineagePopulationHistory.CenturyCensus(20000, 20000));
+        Assert.Equal(396, LineagePopulationHistory.CenturyCensus(200, 20000)); // 2 / (1/200 + 1/20000) = 396.04: the bottleneck dominates
+        Assert.Equal(0, LineagePopulationHistory.CenturyCensus(0, 500));
+        Assert.Equal(0, LineagePopulationHistory.CenturyCensus(500, 0));
+    }
+
+    [Fact]
+    public void PopulationHistory_RejectsAShortCensusTable()
+    {
+        var engine = Build(new[] { Pop("a", LineageSpecies.Dwarf, 288, 0), Pop("b", LineageSpecies.Dwarf, 288, FarApartM) }, DefaultSettings);
+        Assert.Throws<ArgumentException>(() => LineagePopulationHistory.EvolveWithPopulationHistory(engine, new int[3], 2, 200, 0.1f));
+    }
+
     private static LineagePopulationSpec[] ManyPopulations(int count)
     {
         var pops = new LineagePopulationSpec[count];
@@ -368,13 +494,41 @@ public class LineageEvolutionEngineTests
         }
         return pops;
     }
+}
 
-    private static float MaxVariance(LineageEvolutionEngine engine, LineageSpecies species, int gene)
+/// <summary>Timing test of the evolution engine. It runs in the serial Perf collection.</summary>
+[Collection(PerfTestCollection.Name)]
+public class LineageEvolutionPerfTests
+{
+    private readonly ITestOutputHelper _output;
+
+    public LineageEvolutionPerfTests(ITestOutputHelper output) => _output = output;
+
+    [Fact]
+    public void TwoThousandYears_For32Populations_StepsEveryGeneration_InUnder100Ms()
     {
-        // The variance never rises above the blend-mutation balance of the ancestors by more than the drift noise.
-        float range = engine.GetGeneMax(species, gene) - engine.GetGeneMin(species, gene);
-        return species == LineageSpecies.Dwarf
-            ? 3.0f * MathF.Pow(0.20f * 0.25f * range, 2) // the highest legal mutation rate
-            : MathF.Pow(new ContinuousParameterBank().GetSliderValue(SliderId.ElvenTraitVariation), 2);
+        // 16 dwarf holds and 16 lizard populations: both have a fixed generation time, so the count is exact.
+        var pops = new LineagePopulationSpec[32];
+        for (int i = 0; i < pops.Length; i++)
+        {
+            var species = i < 16 ? LineageSpecies.Dwarf : LineageSpecies.CavernLizard;
+            pops[i] = new LineagePopulationSpec($"p{i}", species, new LineageEnvironment(250.0f + (i * 2.5f), i * 50.0f, (i % 4) / 4.0f, (i % 3) / 2.0f), i * 1000.0f, 0.0f, 100 + (i * 50));
+        }
+        var settings = LineageEvolutionSettings.FromBank(new ContinuousParameterBank());
+        var engine = new LineageEvolutionEngine(0x3249654f4f44954UL, pops, in settings, new ContinuousParameterBank());
+
+        var watch = Stopwatch.StartNew();
+        engine.EvolveYears(2000);
+        watch.Stop();
+
+        int expected = 0, actual = 0;
+        for (int p = 0; p < pops.Length; p++)
+        {
+            expected += (int)Math.Floor(2000.0 / engine.GenerationYears(p));
+            actual += engine.GetGenerations(p);
+        }
+        _output.WriteLine($"2,000 years for 32 populations: {watch.Elapsed.TotalMilliseconds:F2} ms, {actual} population generations");
+        Assert.Equal(expected, actual);
+        Assert.True(watch.Elapsed.TotalMilliseconds < 100.0, $"took {watch.Elapsed.TotalMilliseconds:F1} ms");
     }
 }
