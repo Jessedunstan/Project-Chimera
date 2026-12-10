@@ -37,9 +37,7 @@ uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
 
 // Surface look (Core SurfaceLookSettings, sliders 680 - 691): bare rock, exposed ore and near-field grass.
-uniform vec3 u_rock_patina_color = vec3(0.30, 0.24, 0.18);          // linear albedo of the weathered oxide/lichen patina
-uniform float u_rock_patina_coverage : hint_range(0.0, 1.0) = 0.50; // part of the rock albedo that the patina replaces
-uniform float u_rock_brightness : hint_range(0.3, 2.0) = 1.0;
+#include "res://Shaders/surface_look.gdshaderinc"
 uniform float u_rock_strata_contrast : hint_range(0.0, 1.0) = 0.10;
 uniform float u_rock_crevice_shade : hint_range(0.0, 1.0) = 0.15;
 uniform float u_rock_relief_strength : hint_range(0.0, 1.0) = 0.24;
@@ -66,38 +64,6 @@ float bayer4x4(vec2 screen_pos) {
         15.0/16.0, 7.0/16.0, 13.0/16.0,  5.0/16.0
     );
     return bayer_table[idx];
-}
-
-// Continuous 2D Smooth Value Noise & Multi-Octave FBM (Zero 1m Block Checkerboard Artifacts)
-// Lattice hash "hash12" (Dave Hoskins, "Hash without Sine"). The old hash, fract(p.x * p.y * (p.x + p.y)), lost all
-// float precision for lattice coordinates above about 300: every high-frequency noise (grass tussocks, grit,
-// micro-normals) became one constant value, so the near terrain was a flat colour. 0.1031 and 33.33 are the
-// published constants of hash12; fract() keeps the values small, so the precision holds at any world position.
-float hash2D_smooth(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-}
-
-float smooth_noise2D(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash2D_smooth(i);
-    float b = hash2D_smooth(i + vec2(1.0, 0.0));
-    float c = hash2D_smooth(i + vec2(0.0, 1.0));
-    float d = hash2D_smooth(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-float terrain_fbm2D(vec2 p) {
-    float v = 0.0;
-    float amp = 0.5;
-    mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-    v += amp * smooth_noise2D(p); p = rot * p * 2.03; amp *= 0.5;
-    v += amp * smooth_noise2D(p); p = rot * p * 2.01; amp *= 0.5;
-    v += amp * smooth_noise2D(p);
-    return v;
 }
 
 // World-space triplanar blend weights (eliminates 45-deg diagonal UV stretching on steep cliffs)
@@ -410,11 +376,7 @@ void fragment() {
 
         // 3. CORE BEDROCK: the material colour (sRGB vertex colour to linear albedo) under a weathered oxide and lichen
         // patina. Form comes from the sun on the faceted rock normals, not from dark colour bands.
-        vec3 rock_material = pow(clamp(base_color, vec3(0.04), vec3(0.95)), vec3(2.2)); // 2.2: sRGB to linear transfer
-        vec3 phys_rock_albedo = mix(rock_material, u_rock_patina_color, u_rock_patina_coverage) * u_rock_brightness;
-        // Regional mineral warmth/coolness variation across huge cliff faces (iron ochre vs cool alpine slate)
-        vec3 mineral_var = mix(vec3(0.94, 0.96, 0.98), vec3(1.06, 0.99, 0.92), smoothstep(0.25, 0.78, macro_biome));
-        phys_rock_albedo *= mineral_var;
+        vec3 phys_rock_albedo = weathered_rock_albedo(base_color, macro_biome); // shared with the far terrain
 
         float strata_warp = terrain_fbm2D(v_world_position.xz * 0.08) * 3.6;
         float strata_wave = sin(v_world_position.y * 2.1 + strata_warp);
@@ -486,9 +448,7 @@ void fragment() {
         base_color = mix(base_color, base_color * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
 
         // 6. Aerial perspective: cool blue-violet haze that grows with distance (depth separation, no whiteout).
-        float aerial_haze = (1.0 - exp(-max(cam_dist - 96.0, 0.0) * 0.0012)) * 0.30;
-        vec3 horizon_sky = mix(vec3(0.44, 0.56, 0.78), vec3(0.56, 0.66, 0.84), smoothstep(u_sea_level_y, u_sea_level_y + 64.0, v_world_position.y));
-        base_color = mix(base_color, horizon_sky, clamp(aerial_haze, 0.0, 0.30));
+        base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class
         bump_strength = (w_rock * u_rock_relief_strength) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);

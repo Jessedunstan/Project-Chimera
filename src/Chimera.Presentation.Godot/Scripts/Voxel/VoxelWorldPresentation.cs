@@ -187,6 +187,7 @@ public partial class VoxelWorldPresentation : Node3D
     {
         EnsureMaterialLoaded();
         SurfaceClimateShaderUniforms.ApplyTerrainLook(_terrainMaterial, in look);
+        _terrainMaterial.SetShaderParameter("u_haze_sky_color", skyHorizon);
         SurfaceClimateShaderUniforms.ApplyWaterLook(_fluidMaterial, in look, skyTop, skyHorizon);
     }
 

@@ -143,4 +143,35 @@ public class SurfaceLookPass2Tests
         Assert.True(smooth > 0f);
         Assert.InRange(greedy, smooth * 0.85f, MathF.Min(1f, smooth * 1.15f));
     }
+
+    [Fact]
+    public void NearAndFarTerrainShaders_ShareTheSurfaceLookInclude()
+    {
+        // The far heightfield must use the same noise and rock colour rule as the voxel terrain (no colour change at
+        // the boundary). Both shaders include one file; the include declares the rock uniforms that the C# side sets.
+        string? dir = AppContext.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+        {
+            dir = System.IO.Path.GetDirectoryName(dir);
+        }
+        Assert.NotNull(dir);
+        string shaders = System.IO.Path.Combine(dir!, "src", "Chimera.Presentation.Godot", "Shaders");
+        const string include = "#include \"res://Shaders/surface_look.gdshaderinc\"";
+
+        foreach (string shader in new[] { "voxel_terrain.gdshader", "horizon_terrain_skirt.gdshader" })
+        {
+            string text = System.IO.File.ReadAllText(System.IO.Path.Combine(shaders, shader));
+            Assert.Contains(include, text);
+            Assert.DoesNotContain("float hash2D_smooth(", text);
+            Assert.Contains("weathered_rock_albedo(", text);
+            Assert.Contains("apply_aerial_haze(", text);
+        }
+
+        string shared = System.IO.File.ReadAllText(System.IO.Path.Combine(shaders, "surface_look.gdshaderinc"));
+        foreach (string uniform in new[] { "u_rock_patina_color", "u_rock_patina_coverage", "u_rock_brightness", "u_haze_sky_color" })
+        {
+            Assert.Contains("uniform", shared);
+            Assert.Contains(uniform, shared);
+        }
+    }
 }
