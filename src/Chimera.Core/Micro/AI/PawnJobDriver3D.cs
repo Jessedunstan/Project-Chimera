@@ -529,16 +529,16 @@ public sealed class PawnJobDriver3D
     {
         ArgumentNullException.ThrowIfNull(pathfinder);
         ArgumentNullException.ThrowIfNull(volume);
+        if (!TryPutDownOldLoad(volume, currentPosition))
+        {
+            return false; // no free cell for the old load here: the pawn keeps it and starts no new job
+        }
 
         ActiveOrder = order;
         ActiveJobAccumulatedDamage = 0.0f;
         CurrentJob = order.JobKind;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
-        if (CarriedMaterial != MaterialId.None && volume is VoxelWorld startWorld)
-        {
-            PutDownLoad(startWorld, currentPosition); // a new job never loses the old load
-        }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
         _replansInOnePlace = 0;
@@ -637,6 +637,12 @@ public sealed class PawnJobDriver3D
         ulong currentTick,
         out ArchitectDesignationOrder startedOrder)
     {
+        if (!TryPutDownOldLoad(volume, currentPosition))
+        {
+            startedOrder = default;
+            return false; // the orders stay queued until the old load is down
+        }
+
         while (TryDequeueDesignation(out var nextOrder))
         {
             if (StartArchitectJob(in nextOrder, pathfinder, volume, currentPosition, currentTick))
@@ -666,15 +672,16 @@ public sealed class PawnJobDriver3D
             return false; // the pawn rests (goal reached) or backs off (failed path): no path request
         }
 
+        if (!TryPutDownOldLoad(volume, currentPosition))
+        {
+            return false; // no free cell for the old load here: the pawn keeps it and starts no new job
+        }
+
         CurrentJob = job;
         CurrentGoalPosition = goalPosition;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
         ActiveJobAccumulatedDamage = 0.0f;
-        if (CarriedMaterial != MaterialId.None && volume is VoxelWorld startWorld)
-        {
-            PutDownLoad(startWorld, currentPosition); // a new job never loses the old load
-        }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
         _replansInOnePlace = 0;
@@ -1128,29 +1135,41 @@ public sealed class PawnJobDriver3D
     /// Puts the carried load down as a real voxel: on the first free cell next to the feet that has solid ground
     /// below. If no such cell exists, the load goes into the cell of the feet (the pawn then steps up onto it).
     /// </summary>
-    private void PutDownLoad(VoxelWorld voxelWorld, Vector3 feet)
+    /// <summary>True when the pawn carries nothing, or when it put its old load down (a new job never loses it).</summary>
+    private bool TryPutDownOldLoad(IVoxelVolume volume, Vector3 feet) =>
+        CarriedMaterial == MaterialId.None || (volume is VoxelWorld world && PutDownLoad(world, feet));
+
+    /// <summary>
+    /// Puts the carried load down as a voxel: in the first cell next to the feet column (nearest first) that is air
+    /// with solid ground below, searched from the feet level down. The feet column is never used (the pawn stands
+    /// there), and a cell that is not air (solid, fluid, a placed voxel) is never written: mass is kept.
+    /// If no cell is free, the pawn keeps the load and tries again on the next tick.
+    /// </summary>
+    private bool PutDownLoad(VoxelWorld voxelWorld, Vector3 feet)
     {
+        const int maxDropCells = 3; // a load can drop to the ground at most 3 cells below the feet (the pathfinder drop limit)
         int fx = (int)MathF.Floor(feet.X);
         int fy = (int)MathF.Floor(feet.Y + 1e-3f); // same foot-cell rule as AgentGravityGrounding
         int fz = (int)MathF.Floor(feet.Z);
-        int cx = fx;
-        int cz = fz;
         foreach (var (dx, dz) in PutDownOffsets)
         {
-            if (voxelWorld.GetVoxel(fx + dx, fy, fz + dz).IsAir && voxelWorld.GetVoxel(fx + dx, fy - 1, fz + dz).IsSolid)
+            int cx = fx + dx, cz = fz + dz;
+            for (int cy = fy; cy >= fy - maxDropCells; cy--)
             {
-                cx = fx + dx;
-                cz = fz + dz;
-                break;
+                if (!voxelWorld.GetVoxel(cx, cy, cz).IsAir) break; // the drop stops at the first cell that is not air
+                if (!voxelWorld.GetVoxel(cx, cy - 1, cz).IsSolid) continue;
+
+                voxelWorld.SetVoxel(cx, cy, cz, in _carriedVoxel);
+                LastPutDownCell = (cx, cy, cz);
+                LastPutDownMaterial = CarriedMaterial;
+                TotalLoadsPutDown++;
+                CarriedMaterial = MaterialId.None;
+                CarriedUnits = 0;
+                return true;
             }
         }
 
-        voxelWorld.SetVoxel(cx, fy, cz, in _carriedVoxel);
-        LastPutDownCell = (cx, fy, cz);
-        LastPutDownMaterial = CarriedMaterial;
-        TotalLoadsPutDown++;
-        CarriedMaterial = MaterialId.None;
-        CarriedUnits = 0;
+        return false;
     }
 
     /// <summary>Cell of the last load that the pawn put down (see <see cref="TotalLoadsPutDown"/>). The caller remeshes it.</summary>

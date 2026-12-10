@@ -591,4 +591,88 @@ public class ArchitectDesignationJobTests
         Assert.Equal(JobTraceKind.OrderDropped, last.Kind);
         Assert.Equal(PathFailReason.NoPathInSearchBudget, last.Reason);
     }
+
+    /// <summary>Starts a haul of the limestone block at (6, 5, 2) and steps until the colonist carries it.</summary>
+    private static PawnJobDriver3D PickUpLimestone(VoxelWorld world, ref Vector3 pawnPos, PawnNeedTracker needs, in PawnHealthSet health)
+    {
+        world.SetVoxel(6, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        var driver = new PawnJobDriver3D { Stockpile = new ConstructionMaterialStockpile { Position = new Vector3(2.5f, 5.0f, 10.5f) } };
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(6, 5, 2, MaterialId.RockLimestone)));
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(new VoxelPathfinder(), world, pawnPos, 1, out _));
+        for (ulong tick = 1; tick <= 600 && driver.CarriedMaterial == MaterialId.None; tick++)
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+        Assert.Equal(MaterialId.RockLimestone, driver.CarriedMaterial);
+        return driver;
+    }
+
+    private static void CancelAndStep(PawnJobDriver3D driver, VoxelWorld world, Vector3 pawnPos, PawnNeedTracker needs, in PawnHealthSet health)
+    {
+        driver.CancelDesignationsInBox(6, 5, 2, 6, 5, 2);
+        Vector3 velocity = Vector3.Zero;
+        driver.StepJobMicroTick(1000, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+    }
+
+    [Fact]
+    public void PutDown_WhileTheColonistIsInTheAir_TheBlockGoesOnTheGround_NotInTheAir()
+    {
+        var world = CreateFlatFloorWorld();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        var driver = PickUpLimestone(world, ref pawnPos, needs, in health);
+
+        pawnPos = new Vector3(4.5f, 8.0f, 6.5f); // falling: feet 3 cells above the floor top
+        CancelAndStep(driver, world, pawnPos, needs, in health);
+
+        Assert.Equal(MaterialId.None, driver.CarriedMaterial);
+        Assert.Equal(1, CountVoxels(world, MaterialId.RockLimestone));
+        Assert.Equal(5, driver.LastPutDownCell.Y); // on the floor (floor top y 4)
+    }
+
+    [Fact]
+    public void PutDown_InAOneCellPocket_KeepsTheLoad_NeverFillsTheColonistCell()
+    {
+        var world = CreateFlatFloorWorld();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        var driver = PickUpLimestone(world, ref pawnPos, needs, in health);
+
+        int fx = (int)MathF.Floor(pawnPos.X), fz = (int)MathF.Floor(pawnPos.Z);
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int y = 5; y <= 7; y++)
+                    if (dx != 0 || dz != 0 || y == 7) world.SetVoxel(fx + dx, y, fz + dz, Voxel.CreateSolid(MaterialId.RockBasalt));
+        CancelAndStep(driver, world, pawnPos, needs, in health);
+
+        Assert.Equal(MaterialId.RockLimestone, driver.CarriedMaterial); // kept: tried again next tick
+        Assert.Equal(0, CountVoxels(world, MaterialId.RockLimestone));
+        Assert.True(world.GetVoxel(fx, 5, fz).IsAir && world.GetVoxel(fx, 6, fz).IsAir, "The colonist cell stays free.");
+    }
+
+    [Fact]
+    public void PutDown_NextToWaterAndPlacedBlocks_OverwritesNothing()
+    {
+        var world = CreateFlatFloorWorld();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        var driver = PickUpLimestone(world, ref pawnPos, needs, in health);
+
+        int fx = (int)MathF.Floor(pawnPos.X), fz = (int)MathF.Floor(pawnPos.Z);
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                world.SetVoxel(fx + dx, 5, fz + dz, dx == 0 || dz == 0
+                    ? Voxel.CreateFluid(MaterialId.LiquidWater)
+                    : Voxel.CreateSolid(MaterialId.RockBasalt));
+            }
+        CancelAndStep(driver, world, pawnPos, needs, in health);
+
+        Assert.Equal(MaterialId.RockLimestone, driver.CarriedMaterial);
+        Assert.Equal(0, CountVoxels(world, MaterialId.RockLimestone));
+        Assert.True(world.GetVoxel(fx + 1, 5, fz).IsFluid, "The water stays.");
+    }
 }
