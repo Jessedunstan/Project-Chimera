@@ -100,7 +100,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Commands.Siege.cs` | The drawbridge, siege engines and trade |
 | `MainWorld.Commands.Teleport.cs` | Teleport, cavern biome travel and test scenarios |
 | `MainWorld.Commands.World.cs` | Weather, chasms, detonation, tornadoes and the plank deck |
-| `MainWorld.History.cs` | /history: the chronicle of the realms that rose and fell before play, the eras of one realm line, and the nearest ruins |
+| `MainWorld.History.cs` | /history: the chronicle of the realms that rose and fell before play, the eras of one realm line, and the nearest ruins; voxel ruins placed at world start (`PlaceHistoricalRuins`), `--capture-ruins-proof` |
 
 ### Features
 
