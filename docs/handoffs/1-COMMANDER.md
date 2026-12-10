@@ -19,6 +19,7 @@
 - **Step 3 (PR, branch `feat/building-mode-1`, not merged):** Commander Building Mode part 1. Core `BlueprintConstructionSite.cs` + Godot `MainWorld.BuildingMode.cs` + Architect dock `[Blueprints]` + `/blueprint` + `--capture-building-mode-proof`. Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Step 4 (PR, branch `feat/building-mode-2`, stacked on step 3, not merged):** Building Mode part 2. Core `BlueprintBuilderCrew.cs` + `ConstructionMaterialStockpile.cs`; Godot `BuilderCrewPresenter.cs`; `/stockpile`; `--capture-builder-crew-proof`. Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Step 5 (PR, branch `feat/visual-parity-p1i`, stacked on step 4, not merged):** `P1-I` visual pass 1. Core `AlpineSurfaceClimate.cs` (snow line from climate, no fixed altitude); terrain, far-terrain, water and cloud shaders; `--capture-visual-parity-proof`. Details and open items: `HANDOFF_STATE.md` section 1, first entry.
+- **Step 6 (PR, branch `feat/elven-canopy`, stacked on step 5, not merged):** Elves of the giant redwoods. Core in `Macro/Settlements/` and `Micro/Races/` (sliders 600-625); game wiring in `MainWorld.Elves.cs` + `ElvenCanopyPresenter.cs`; `/elves go` teleports to the grove. Details: `HANDOFF_STATE.md` section 1, first entry.
 - **Rituals skipped by owner decision:** prompt counter, 8-seat Tribunal, 12-role swarm. Code Laws were followed.
 
 ---

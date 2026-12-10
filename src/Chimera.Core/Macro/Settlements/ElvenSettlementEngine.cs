@@ -1,0 +1,1029 @@
+using System;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Chimera.Core.Common;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.Races;
+using Chimera.Core.Voxels;
+
+namespace Chimera.Core.Macro.Settlements;
+
+public enum ElvenActivity : byte
+{
+    /// <summary>Sleep or reverie in the home chamber. Restores the rest need.</summary>
+    Rest = 0,
+
+    /// <summary>Gather food among the leaves at a talan. Yield follows the real foliage of that tree.</summary>
+    Forage = 1,
+
+    /// <summary>Sing living wood into shape: advances the nearest growth job, or a choir at home when no job is open.</summary>
+    SongShape = 2,
+
+    /// <summary>Regrow missing trunk and leaf voxels of a wounded tree.</summary>
+    Tend = 3,
+
+    /// <summary>Stand sentry at a talan and watch the trees with full attention.</summary>
+    Watch = 4,
+
+    /// <summary>Lament at the most wounded tree. Mourners make grief fade faster once the trees are healed.</summary>
+    Mourn = 5
+}
+
+/// <summary>
+/// Blittable render state of one elf for the presentation layer (copy it through a DoubleBufferedSnapshot).
+/// </summary>
+public readonly record struct ElfRenderState(
+    int ElfId,
+    Vector3 Position,
+    float YawRad,
+    byte Activity,
+    float Mood01,
+    bool IsSinging,
+    bool IsClimbing,
+    float StatureM);
+
+/// <summary>Blittable summary of the settlement for a HUD or chat line.</summary>
+public readonly record struct ElvenSettlementTelemetry(
+    int Population,
+    float MeanMood01,
+    float Grief01,
+    int GrowthJobsDone,
+    int GrowthJobsTotal,
+    int BridgesComplete,
+    int BridgesTotal,
+    int VoxelsGrown,
+    int TreeCount,
+    float MeanTreeHealth01,
+    float MinTreeHealth01,
+    int KnownMissingVoxels,
+    float DiplomaticGrievance,
+    int Resting,
+    int Foraging,
+    int SongShaping,
+    int Tending,
+    int Watching,
+    int Mourning);
+
+/// <summary>
+/// Fixed-tick (60 Hz) simulation of the elves of one canopy settlement.
+/// Small rules, no scripted outcomes: each elf has needs, a mood and a utility choice among six activities.
+/// The world closes the loop. Missing tree voxels lower tree health; lost health raises grief; grief moves elves
+/// from singing and foraging to tending, watching and mourning; fewer happy singers means slower growth of the
+/// settlement; tending regrows the voxels; grief fades when the trees are whole again.
+/// All state is pre-allocated. <see cref="StepMicroTick"/> and <see cref="ProjectRenderStates"/> allocate nothing.
+/// </summary>
+public sealed class ElvenSettlementEngine
+{
+    /// <summary>Buffer capacity. The live count comes from the <c>ElvenSettlementPopulation</c> slider.</summary>
+    public const int MaxElves = 64;
+
+    public const int ActivityCount = 6;
+
+    /// <summary>Anthropometry: shoulder breadth is about one quarter of stature. Used only to keep elves that share a nav node apart.</summary>
+    private const float ShoulderBreadthPerStature = 0.25f;
+
+    private const ulong ElfLineageSalt = 0x454C56454E4C494EUL; // "ELVENLIN"
+
+    private struct ElfState
+    {
+        public ElvenPhenotype Phenotype;
+        public ulong Lineage;
+        public Vector3 Position;
+        public float YawRad;
+        public int Node;
+        public int TargetNode;
+        public int HomeNode;
+        public int EdgeIndex;
+        public float EdgeDistance;
+        public int TargetJob;
+        public int TargetTree;
+        public ElvenActivity Activity;
+        public float Rest01;
+        public float Satiety01;
+        public float Communion01;
+        public float Mood01;
+        public float Comfort01;
+        public float Perception;
+        public float Work;
+        public ulong NextDecisionTick;
+        public bool IsSinging;
+        public bool IsClimbing;
+    }
+
+    private readonly ElvenCanopySettlement _settlement;
+    private readonly ElvenGroveWarden _warden;
+    private readonly ElfState[] _elves = new ElfState[MaxElves];
+    private readonly int[] _activityCounts = new int[ActivityCount];
+    private readonly bool[] _treeLoaded = new bool[ElvenCanopySettlement.MaxTrees];
+    private readonly bool[] _treeReachable = new bool[ElvenCanopySettlement.MaxTrees];
+    private readonly int[] _residents = new int[ElvenCanopySettlement.MaxNodes];
+
+    private readonly int _population;
+    private readonly float _needDecayPerTick;
+    private readonly float _needRecoveryRatio;
+    private readonly ulong _decisionPeriodTicks;
+    private readonly float _natureSanctity01;
+
+    private int _availableJobs;
+    private int _reachableMissing;
+    private int _mournersAtSite;
+    private int _seenCompletionSerial = -1;
+    private uint _observeCounter;
+    private float _grievanceDrained;
+    private bool _elvesPlaced;
+
+    /// <summary>
+    /// Daylight, 0 = night, 1 = full day. Core has no time-of-day source, so the caller sets this field
+    /// (it is a field, not a step parameter). Default 1. Elves rest and watch at night, forage by day,
+    /// and sing most at dusk and dawn (values near 0.5).
+    /// </summary>
+    public float Daylight01 = 1.0f;
+
+    public ElvenCanopySettlement Settlement => _settlement;
+    public ElvenGroveWarden Warden => _warden;
+    public ElvenCultureProfile Culture { get; }
+    public int Population => _population;
+
+    /// <summary>[0..1] shared grief of the settlement over harm to its trees.</summary>
+    public float Grief01 { get; private set; }
+
+    /// <summary>
+    /// Running total of grievance against whoever harms the trees: lost tree health x grief sensitivity x nature
+    /// sanctity. It never falls. The unit is the same as the friction of <c>DfTradeAndDiplomacyEngine</c>.
+    /// </summary>
+    public float DiplomaticGrievance { get; private set; }
+
+    /// <summary>True when the last <see cref="StepMicroTick"/> changed at least one world voxel.</summary>
+    public bool WorldModifiedThisTick { get; private set; }
+
+    /// <summary>False until the heart tree is loaded and the foundation dwelling is grown. A dormant engine does nothing.</summary>
+    public bool IsAwake => _elvesPlaced;
+
+    public ElvenSettlementEngine(ElvenCanopySettlement settlement, ContinuousParameterBank bank)
+    {
+        ArgumentNullException.ThrowIfNull(settlement);
+        ArgumentNullException.ThrowIfNull(bank);
+
+        _settlement = settlement;
+        _warden = new ElvenGroveWarden(settlement);
+        Culture = ElvenCultureProfile.FromParameterBank(bank);
+        _natureSanctity01 = Culture.WoodTabooStrength01;
+
+        _population = Math.Clamp((int)MathF.Round(bank.GetSliderValue(SliderId.ElvenSettlementPopulation)), 1, MaxElves);
+        float cycleTicks = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * SimulationConstants.MicroTicksPerSecond);
+        _needRecoveryRatio = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedRecoveryRatio));
+        _needDecayPerTick = 1.0f / cycleTicks;
+
+        // An elf thinks again about what to do once in the time that a need takes to refill.
+        _decisionPeriodTicks = Math.Max(1UL, (ulong)(cycleTicks / _needRecoveryRatio));
+
+        for (int i = 0; i < _population; i++)
+        {
+            ulong lineage = ElvenGenome.Mix(settlement.WorldSeed ^ ElfLineageSalt, (ulong)i);
+            ulong needs = lineage;
+            ref ElfState elf = ref _elves[i];
+            elf.Lineage = lineage;
+            elf.Phenotype = ElvenPhenotype.FromParameterBank(bank, lineage);
+
+            // Needs start between half and full so that the elves do not all act in step.
+            elf.Rest01 = 1.0f - (0.5f * ElvenGenome.NextFloat01(ref needs));
+            elf.Satiety01 = 1.0f - (0.5f * ElvenGenome.NextFloat01(ref needs));
+            elf.Communion01 = 1.0f - (0.5f * ElvenGenome.NextFloat01(ref needs));
+            elf.Comfort01 = 1.0f;
+            elf.Mood01 = (elf.Rest01 + elf.Satiety01 + elf.Communion01) / 3.0f;
+            elf.Activity = ElvenActivity.Watch;
+            elf.EdgeIndex = -1;
+            elf.TargetJob = -1;
+            elf.TargetTree = -1;
+            elf.NextDecisionTick = ElvenGenome.NextPrng(ref needs) % _decisionPeriodTicks;
+        }
+
+        _activityCounts[(int)ElvenActivity.Watch] = _population;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Step
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Advances the settlement by one 60 Hz micro-tick. Reads and writes real voxels of <paramref name="world"/>.
+    /// Zero heap allocations in steady state (a write into a chunk that does not exist yet makes the world create
+    /// that chunk once).
+    /// </summary>
+    public void StepMicroTick(ulong microTickIndex, VoxelWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ulong modificationsBefore = _settlement.ModificationCount;
+
+        if (!_elvesPlaced)
+        {
+            if (!_settlement.GrowFoundation(world))
+            {
+                WorldModifiedThisTick = false;
+                return;
+            }
+
+            PlaceElvesAtHome(microTickIndex, world);
+        }
+
+        _settlement.MaintainGrownVoxels(world, verifyBudget: 1);
+
+        for (int t = 0; t < _settlement.TreeCount; t++)
+        {
+            _treeLoaded[t] = _settlement.IsTreeLoaded(world, t);
+        }
+
+        if (_settlement.CompletionSerial != _seenCompletionSerial)
+        {
+            _seenCompletionSerial = _settlement.CompletionSerial;
+            RefreshReachability();
+            RebalanceHomes();
+        }
+
+        _availableJobs = CountAvailableJobs();
+        _reachableMissing = 0;
+        for (int t = 0; t < _settlement.TreeCount; t++)
+        {
+            if (_treeReachable[t] && _treeLoaded[t])
+            {
+                _reachableMissing += _warden.GetKnownMissing(t);
+            }
+        }
+
+        // Grief follows the harm that is known now. It rises at once and fades only after the trees heal.
+        float justifiedGrief = Math.Clamp(Culture.GriefPerLostTreeHealth * _warden.TotalDeficit, 0.0f, 1.0f);
+        if (Grief01 < justifiedGrief)
+        {
+            Grief01 = justifiedGrief;
+        }
+        else
+        {
+            Grief01 = MathF.Max(justifiedGrief, Grief01 - (_needDecayPerTick * (1 + _mournersAtSite)));
+        }
+
+        int mourners = 0;
+        for (int i = 0; i < _population; i++)
+        {
+            StepElf(ref _elves[i], i, microTickIndex, world, ref mourners);
+        }
+        _mournersAtSite = mourners;
+
+        // One elf each tick senses its surroundings again (amortised voxel sampling).
+        int senseIndex = (int)(microTickIndex % (ulong)_population);
+        SenseComfort(ref _elves[senseIndex], world);
+
+        WorldModifiedThisTick = _settlement.ModificationCount != modificationsBefore;
+    }
+
+    private void PlaceElvesAtHome(ulong microTickIndex, VoxelWorld world)
+    {
+        const int baseTier = 0;
+        int ring = _settlement.GetTalanFirstNode(_settlement.HeartTreeIndex, baseTier);
+        for (int i = 0; i < _population; i++)
+        {
+            ref ElfState elf = ref _elves[i];
+            elf.Node = ring + (i % ElvenCanopySettlement.RingNodeCount);
+            elf.TargetNode = elf.Node;
+            elf.HomeNode = _settlement.HeartDwellingNode;
+            elf.Position = StandPosition(in elf, elf.Node);
+            elf.NextDecisionTick += microTickIndex;
+            SenseComfort(ref elf, world);
+        }
+
+        // The spawn is the one moment for a full look at the grove: it sets the baseline of every loaded tree.
+        _warden.ObserveAll(world);
+        _elvesPlaced = true;
+    }
+
+    private void StepElf(ref ElfState elf, int index, ulong tick, VoxelWorld world, ref int mourners)
+    {
+        bool arrived = elf.EdgeIndex < 0 && elf.Node == elf.TargetNode;
+
+        // 1. Needs drain. Hunger follows Kleiber's law through the phenotype.
+        elf.Satiety01 = MathF.Max(0.0f, elf.Satiety01 - (_needDecayPerTick * elf.Phenotype.MetabolicPaceScale));
+        if (!(arrived && elf.Activity == ElvenActivity.Rest))
+        {
+            elf.Rest01 = MathF.Max(0.0f, elf.Rest01 - _needDecayPerTick);
+        }
+
+        bool singing = arrived && (elf.Activity == ElvenActivity.SongShape || elf.Activity == ElvenActivity.Mourn);
+        if (!singing)
+        {
+            elf.Communion01 = MathF.Max(0.0f, elf.Communion01 - _needDecayPerTick);
+        }
+        elf.IsSinging = singing;
+
+        // 2. Perception: each look checks one real voxel of a tree. Sentries and tenders look every tick,
+        //    other waking elves for the share of ticks given by their vigilance, sleepers not at all.
+        bool asleep = arrived && elf.Activity == ElvenActivity.Rest;
+        if (!asleep)
+        {
+            bool focused = arrived && (elf.Activity == ElvenActivity.Watch || elf.Activity == ElvenActivity.Tend);
+            elf.Perception += focused ? 1.0f : elf.Phenotype.Vigilance01;
+            while (elf.Perception >= 1.0f)
+            {
+                elf.Perception -= 1.0f;
+                Observe(in elf, focused, world);
+            }
+        }
+
+        // 3. Choice.
+        if (tick >= elf.NextDecisionTick)
+        {
+            Decide(ref elf, index, tick);
+            arrived = elf.EdgeIndex < 0 && elf.Node == elf.TargetNode;
+        }
+
+        // 4. Travel or act.
+        if (!arrived)
+        {
+            Travel(ref elf, tick);
+        }
+        else
+        {
+            Act(ref elf, tick, world, ref mourners);
+        }
+
+        // 5. Mood relaxes toward what needs, surroundings and grief justify.
+        float needs = (elf.Rest01 + elf.Satiety01 + elf.Communion01) / 3.0f;
+        float moodTarget = needs * elf.Comfort01 * (1.0f - FeltGrief(in elf));
+        float moodRate = MathF.Min(1.0f, _needDecayPerTick * _needRecoveryRatio);
+        elf.Mood01 = Math.Clamp(elf.Mood01 + ((moodTarget - elf.Mood01) * moodRate), 0.0f, 1.0f);
+    }
+
+    /// <summary>Settlement grief scaled by how the elf's own sensitivity compares with the culture's.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float FeltGrief(in ElfState elf)
+    {
+        float cultural = Culture.GriefPerLostTreeHealth;
+        return cultural > 0.0f ? Math.Clamp(Grief01 * (elf.Phenotype.GriefSensitivity / cultural), 0.0f, 1.0f) : 0.0f;
+    }
+
+    private void Observe(in ElfState elf, bool focused, VoxelWorld world)
+    {
+        uint counter = _observeCounter++;
+        int tree;
+        if (focused && elf.Activity == ElvenActivity.Tend && elf.TargetTree >= 0)
+        {
+            tree = elf.TargetTree;
+        }
+        else if ((counter & 1u) == 0u)
+        {
+            tree = _settlement.Nodes[elf.Node].Tree;
+        }
+        else
+        {
+            tree = (int)((counter >> 2) % (uint)_settlement.TreeCount);
+        }
+
+        if (!_treeLoaded[tree])
+        {
+            return;
+        }
+
+        bool leafPass = (counter & 2u) != 0u;
+        NoteDeficitChange(_warden.ObserveNext(world, tree, leafPass));
+    }
+
+    private void NoteDeficitChange(float deficitDelta)
+    {
+        if (deficitDelta > 0.0f)
+        {
+            DiplomaticGrievance += Culture.GrievancePerLostTreeHealth * deficitDelta;
+        }
+    }
+
+    /// <summary>
+    /// Tells the elves to look at one world position now (for example the voxel the player just struck), instead
+    /// of waiting for the sweep to reach it. The engine still reads the real voxel. Returns true when the position
+    /// belongs to a tree of the grove.
+    /// </summary>
+    public bool ReportDisturbance(VoxelWorld world, int x, int y, int z)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (!_warden.ObserveAt(world, x, y, z, out float delta))
+        {
+            return false;
+        }
+
+        NoteDeficitChange(delta);
+        return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Utility choice
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void Decide(ref ElfState elf, int index, ulong tick)
+    {
+        float grief = FeltGrief(in elf);
+        float day = Math.Clamp(Daylight01, 0.0f, 1.0f);
+        float night = 1.0f - day;
+        float twilight = 4.0f * day * night;
+        ref readonly ElvenPhenotype phenotype = ref elf.Phenotype;
+
+        int tenders = _activityCounts[(int)ElvenActivity.Tend] - (elf.Activity == ElvenActivity.Tend ? 1 : 0);
+        int watchers = _activityCounts[(int)ElvenActivity.Watch] - (elf.Activity == ElvenActivity.Watch ? 1 : 0);
+        float tendShare = _reachableMissing > 0 ? (float)_reachableMissing / (_reachableMissing + tenders) : 0.0f;
+
+        float songDrive = MathF.Max(1.0f - elf.Communion01, _availableJobs > 0 ? phenotype.CanopyAffinity01 * elf.Mood01 : 0.0f);
+
+        Span<float> utility = stackalloc float[ActivityCount];
+        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * (1.0f + night);
+        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (1.0f + day) * (1.0f - (grief * phenotype.Vigilance01));
+        utility[(int)ElvenActivity.SongShape] = songDrive * (day + twilight) * (1.0f - grief);
+        utility[(int)ElvenActivity.Tend] = _natureSanctity01 * (1.0f + grief) * tendShare;
+        utility[(int)ElvenActivity.Watch] = phenotype.Vigilance01 * (grief + (night * (1.0f - grief))) / (1 + watchers);
+        utility[(int)ElvenActivity.Mourn] = grief * (1.0f - tendShare);
+
+        // When nothing calls, an elf keeps watch.
+        var choice = ElvenActivity.Watch;
+        float best = 0.0f;
+        for (int a = 0; a < ActivityCount; a++)
+        {
+            if (utility[a] > best)
+            {
+                best = utility[a];
+                choice = (ElvenActivity)a;
+            }
+        }
+
+        int targetNode = -1;
+        int targetJob = -1;
+        int targetTree = -1;
+        ulong pick = ElvenGenome.Mix(elf.Lineage, tick);
+        switch (choice)
+        {
+            case ElvenActivity.Rest:
+                targetNode = elf.HomeNode;
+                break;
+
+            case ElvenActivity.Forage:
+                targetNode = PickForageNode(pick, in elf);
+                break;
+
+            case ElvenActivity.SongShape:
+                targetJob = FindNearestAvailableJob(elf.Position);
+                targetNode = targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : GatherNode(index);
+                break;
+
+            case ElvenActivity.Tend:
+            case ElvenActivity.Mourn:
+                targetTree = FindMostWoundedReachableTree();
+                targetNode = targetTree >= 0 ? FindNearestOpenNodeOnTree(targetTree, elf.Position) : GatherNode(index);
+                break;
+
+            default:
+                targetNode = PickTalanNode(pick, elf.Position, float.MaxValue);
+                break;
+        }
+
+        if ((choice == ElvenActivity.Tend && targetTree < 0) || (choice == ElvenActivity.Forage && targetNode < 0))
+        {
+            // Nothing in reach to tend, or no forage ground in range: keep watch here.
+            choice = ElvenActivity.Watch;
+        }
+
+        if (targetNode < 0)
+        {
+            targetNode = elf.Node;
+        }
+
+        SetActivity(ref elf, choice);
+        elf.TargetJob = targetJob;
+        elf.TargetTree = targetTree;
+        elf.Work = 0.0f;
+
+        // An elf on an edge finishes the edge first. The new target takes effect at the next node.
+        elf.TargetNode = targetNode;
+
+        // Commitment: an elf on its way does not change its mind. The time to think again starts on arrival.
+        bool mustTravel = elf.EdgeIndex >= 0 || elf.Node != targetNode;
+        elf.NextDecisionTick = mustTravel ? ulong.MaxValue : tick + _decisionPeriodTicks;
+    }
+
+    /// <summary>Place of an elf in the circle on the heart tree's lowest talan (choir and lament without a wounded tree).</summary>
+    private int GatherNode(int elfIndex)
+    {
+        const int baseTier = 0;
+        return _settlement.GetTalanFirstNode(_settlement.HeartTreeIndex, baseTier) + (elfIndex % ElvenCanopySettlement.RingNodeCount);
+    }
+
+    private int CountAvailableJobs()
+    {
+        int count = 0;
+        ReadOnlySpan<ElvenGrowthJob> jobs = _settlement.Jobs;
+        for (int j = 0; j < jobs.Length; j++)
+        {
+            if (IsJobAvailable(in jobs[j]))
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsJobAvailable(in ElvenGrowthJob job) =>
+        !job.IsDone &&
+        job.AnchorNode >= 0 &&
+        _settlement.Nodes[job.AnchorNode].IsOpen &&
+        _treeLoaded[job.TreeA] &&
+        (job.TreeB < 0 || _treeLoaded[job.TreeB]);
+
+    private int FindNearestAvailableJob(Vector3 from)
+    {
+        ReadOnlySpan<ElvenGrowthJob> jobs = _settlement.Jobs;
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        int best = -1;
+        float bestDistSq = float.MaxValue;
+        for (int j = 0; j < jobs.Length; j++)
+        {
+            if (!IsJobAvailable(in jobs[j]))
+            {
+                continue;
+            }
+
+            float distSq = Vector3.DistanceSquared(from, nodes[jobs[j].AnchorNode].Position);
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                best = j;
+            }
+        }
+        return best;
+    }
+
+    private int FindMostWoundedReachableTree()
+    {
+        int best = -1;
+        int bestMissing = 0;
+        for (int t = 0; t < _settlement.TreeCount; t++)
+        {
+            if (!_treeReachable[t] || !_treeLoaded[t])
+            {
+                continue;
+            }
+
+            int missing = _warden.GetKnownMissing(t);
+            if (missing > bestMissing)
+            {
+                bestMissing = missing;
+                best = t;
+            }
+        }
+        return best;
+    }
+
+    private int FindNearestOpenNodeOnTree(int tree, Vector3 from)
+    {
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        int best = -1;
+        float bestDistSq = float.MaxValue;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (!nodes[n].IsOpen || nodes[n].Tree != tree)
+            {
+                continue;
+            }
+
+            float distSq = Vector3.DistanceSquared(from, nodes[n].Position);
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                best = n;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Forage spot: the open talan nearest to the elf that lies within the elf's forage range of its home.
+    /// The hash picks one of the eight places on that talan. Returns -1 when no talan is in range.
+    /// </summary>
+    private int PickForageNode(ulong pick, in ElfState elf)
+    {
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        Vector3 home = nodes[elf.HomeNode].Position;
+        float rangeSq = elf.Phenotype.ForageRangeM * elf.Phenotype.ForageRangeM;
+        int nearest = -1;
+        float nearestDistSq = float.MaxValue;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (!nodes[n].IsOpen || nodes[n].Kind != ElvenNavNodeKind.Talan || Vector3.DistanceSquared(home, nodes[n].Position) > rangeSq)
+            {
+                continue;
+            }
+
+            float distSq = Vector3.DistanceSquared(elf.Position, nodes[n].Position);
+            if (distSq < nearestDistSq)
+            {
+                nearestDistSq = distSq;
+                nearest = n;
+            }
+        }
+
+        if (nearest < 0)
+        {
+            return -1;
+        }
+
+        int ring = _settlement.GetTalanFirstNode(nodes[nearest].Tree, nodes[nearest].Tier);
+        return ring + (int)(pick % ElvenCanopySettlement.RingNodeCount);
+    }
+
+    /// <summary>Picks one open talan node within <paramref name="range"/> of <paramref name="center"/> by hash.</summary>
+    private int PickTalanNode(ulong pick, Vector3 center, float range)
+    {
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        float rangeSq = range >= float.MaxValue ? float.MaxValue : range * range;
+        int candidates = 0;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (nodes[n].IsOpen && nodes[n].Kind == ElvenNavNodeKind.Talan && Vector3.DistanceSquared(center, nodes[n].Position) <= rangeSq)
+            {
+                candidates++;
+            }
+        }
+
+        if (candidates == 0)
+        {
+            return _settlement.HeartTalanNode;
+        }
+
+        int wanted = (int)(pick % (ulong)candidates);
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (nodes[n].IsOpen && nodes[n].Kind == ElvenNavNodeKind.Talan && Vector3.DistanceSquared(center, nodes[n].Position) <= rangeSq)
+            {
+                if (wanted-- == 0)
+                {
+                    return n;
+                }
+            }
+        }
+
+        return _settlement.HeartTalanNode;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Travel and activities
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void SetActivity(ref ElfState elf, ElvenActivity activity)
+    {
+        _activityCounts[(int)elf.Activity]--;
+        _activityCounts[(int)activity]++;
+        elf.Activity = activity;
+    }
+
+    private void Travel(ref ElfState elf, ulong tick)
+    {
+        if (elf.EdgeIndex < 0)
+        {
+            int next = _settlement.FindNextHop(elf.Node, elf.TargetNode);
+            bool cannotClimb = next >= 0 && _settlement.Edges[next].Kind == ElvenNavEdgeKind.Climb && elf.Phenotype.ClimbSpeedMps <= 0.0f;
+            if (next < 0 || cannotClimb)
+            {
+                // No open way, or the elf is too weak to climb it. Stay here and keep watch until the next choice.
+                elf.TargetNode = elf.Node;
+                elf.TargetJob = -1;
+                elf.TargetTree = -1;
+                elf.NextDecisionTick = tick + _decisionPeriodTicks;
+                SetActivity(ref elf, ElvenActivity.Watch);
+                return;
+            }
+
+            elf.EdgeIndex = next;
+            elf.EdgeDistance = 0.0f;
+        }
+
+        ref readonly ElvenNavEdge edge = ref _settlement.Edges[elf.EdgeIndex];
+        elf.IsClimbing = edge.Kind == ElvenNavEdgeKind.Climb;
+        float speed = elf.IsClimbing ? elf.Phenotype.ClimbSpeedMps : elf.Phenotype.WalkSpeedMps;
+        elf.EdgeDistance += speed * SimulationConstants.FixedMicroDeltaTime;
+
+        Vector3 previous = elf.Position;
+        if (elf.EdgeDistance >= edge.Length)
+        {
+            elf.Node = _settlement.GetOtherNode(elf.EdgeIndex, elf.Node);
+            elf.EdgeIndex = -1;
+            elf.EdgeDistance = 0.0f;
+            elf.IsClimbing = false;
+            elf.Position = StandPosition(in elf, elf.Node);
+            if (elf.Node == elf.TargetNode)
+            {
+                elf.NextDecisionTick = tick + _decisionPeriodTicks;
+            }
+        }
+        else
+        {
+            elf.Position = _settlement.EvaluateEdgePosition(elf.EdgeIndex, elf.Node, elf.EdgeDistance);
+        }
+
+        Vector3 delta = elf.Position - previous;
+        if ((delta.X * delta.X) + (delta.Z * delta.Z) > float.Epsilon)
+        {
+            elf.YawRad = MathF.Atan2(delta.X, delta.Z);
+        }
+    }
+
+    private void Act(ref ElfState elf, ulong tick, VoxelWorld world, ref int mourners)
+    {
+        float recovery = _needDecayPerTick * _needRecoveryRatio;
+        float songWork = elf.Phenotype.SongShapingVoxelsPerSecond * SimulationConstants.FixedMicroDeltaTime * elf.Mood01;
+        switch (elf.Activity)
+        {
+            case ElvenActivity.Rest:
+                // Rest is as good as the place: an elf at home in living wood rests well.
+                elf.Position = RestPosition(in elf);
+                elf.Rest01 = MathF.Min(1.0f, elf.Rest01 + (recovery * elf.Comfort01));
+                if (elf.Rest01 >= 1.0f)
+                {
+                    elf.NextDecisionTick = tick + 1;
+                }
+                break;
+
+            case ElvenActivity.Forage:
+            {
+                // The yield is the share of the tree's leaves that are still there.
+                int tree = _settlement.Nodes[elf.Node].Tree;
+                elf.Satiety01 = MathF.Min(1.0f, elf.Satiety01 + (recovery * _warden.GetFoliage01(tree)));
+                if (elf.Satiety01 >= 1.0f)
+                {
+                    elf.NextDecisionTick = tick + 1;
+                }
+                break;
+            }
+
+            case ElvenActivity.SongShape:
+                elf.Communion01 = MathF.Min(1.0f, elf.Communion01 + recovery);
+                if (elf.TargetJob >= 0)
+                {
+                    if (IsJobAvailable(in _settlement.Jobs[elf.TargetJob]))
+                    {
+                        // Growth = singers at the job x song power x mood.
+                        _settlement.AdvanceJob(elf.TargetJob, songWork, world);
+                    }
+                    else
+                    {
+                        elf.TargetJob = -1;
+                        elf.NextDecisionTick = tick + 1;
+                    }
+                }
+                break;
+
+            case ElvenActivity.Tend:
+                if (elf.TargetTree < 0 || _warden.GetKnownMissing(elf.TargetTree) == 0 || !_treeLoaded[elf.TargetTree])
+                {
+                    elf.NextDecisionTick = tick + 1;
+                    break;
+                }
+
+                // The healing song draws on sorrow as well as on joy. Without this rule a deep grief would
+                // silence the elves and the tree would never heal.
+                float healingDrive = MathF.Max(elf.Mood01, FeltGrief(in elf));
+                elf.Work = MathF.Min(1.0f, elf.Work + (elf.Phenotype.SongShapingVoxelsPerSecond * SimulationConstants.FixedMicroDeltaTime * healingDrive));
+                if (elf.Work >= 1.0f && _warden.TryRegrowNext(world, elf.TargetTree, out ElvenVoxelChange change))
+                {
+                    elf.Work -= 1.0f;
+                    _settlement.RecordModification(change.X, change.Y, change.Z, change.Material);
+                }
+                break;
+
+            case ElvenActivity.Mourn:
+                elf.Communion01 = MathF.Min(1.0f, elf.Communion01 + recovery);
+                mourners++;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    private void SenseComfort(ref ElfState elf, VoxelWorld world)
+    {
+        int tree = _settlement.Nodes[elf.Node].Tree;
+        if (!_settlement.IsTreeLoaded(world, tree))
+        {
+            return; // Unloaded space reads as air. Keep the last reading.
+        }
+
+        elf.Comfort01 = ElvenArborealComfort.Evaluate(world, elf.Position, in elf.Phenotype).Comfort01;
+    }
+
+    /// <summary>Position at a node, shifted inside the voxel so that elves that share a node do not overlap.</summary>
+    private Vector3 StandPosition(in ElfState elf, int node)
+    {
+        Vector3 position = _settlement.Nodes[node].Position;
+        float room = MathF.Max(0.0f, SimulationConstants.VoxelSizeMeters - (elf.Phenotype.StatureM * ShoulderBreadthPerStature)) * 0.5f;
+        ulong scatter = elf.Lineage;
+        position.X += ((ElvenGenome.NextFloat01(ref scatter) * 2.0f) - 1.0f) * room;
+        position.Z += ((ElvenGenome.NextFloat01(ref scatter) * 2.0f) - 1.0f) * room;
+        return position;
+    }
+
+    /// <summary>Resting place in the home chamber: one of the chamber floor cells around the vine.</summary>
+    private Vector3 RestPosition(in ElfState elf)
+    {
+        ref readonly ElvenNavNode node = ref _settlement.Nodes[elf.Node];
+        if (node.Kind != ElvenNavNodeKind.Landing || node.ChamberRadius == 0)
+        {
+            return elf.Position;
+        }
+
+        GiantRedwoodSite site = _settlement.GetTree(node.Tree);
+        int slot = (int)(elf.Lineage % ElvenCanopySettlement.RingNodeCount);
+        int diagonal = Math.Max(1, (int)MathF.Floor(node.ChamberRadius * MathF.Sqrt(0.5f)));
+        ElvenCanopySettlement.GetRingOffset(slot, node.ChamberRadius, diagonal, out int dx, out int dz);
+        return new Vector3(site.OriginX + dx + 0.5f, node.Position.Y, site.OriginZ + dz + 0.5f);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Homes
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void RefreshReachability()
+    {
+        Array.Clear(_treeReachable);
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (nodes[n].IsOpen)
+            {
+                _treeReachable[nodes[n].Tree] = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A chamber sleeps as many elves as it has resting places. When a chamber opens, elves from a dwelling that
+    /// is over that count move to the nearest chamber with room, so the settlement spreads as it grows.
+    /// </summary>
+    private void RebalanceHomes()
+    {
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        Array.Clear(_residents, 0, nodes.Length);
+        for (int i = 0; i < _population; i++)
+        {
+            _residents[_elves[i].HomeNode]++;
+        }
+
+        const int restingPlaces = ElvenCanopySettlement.RingNodeCount;
+        for (int i = 0; i < _population; i++)
+        {
+            ref ElfState elf = ref _elves[i];
+            if (_residents[elf.HomeNode] <= restingPlaces)
+            {
+                continue;
+            }
+
+            Vector3 home = nodes[elf.HomeNode].Position;
+            int best = -1;
+            float bestDistSq = float.MaxValue;
+            for (int n = 0; n < nodes.Length; n++)
+            {
+                if (!nodes[n].IsOpen || nodes[n].Kind != ElvenNavNodeKind.Landing || nodes[n].ChamberRadius == 0 || _residents[n] >= restingPlaces)
+                {
+                    continue;
+                }
+
+                float distSq = Vector3.DistanceSquared(home, nodes[n].Position);
+                if (distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    best = n;
+                }
+            }
+
+            if (best >= 0)
+            {
+                _residents[elf.HomeNode]--;
+                _residents[best]++;
+                elf.HomeNode = best;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Outputs
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Copies the render state of every elf into <paramref name="dest"/> and returns the count written.
+    /// Zero heap allocations. Returns 0 while the engine is dormant.
+    /// </summary>
+    public int ProjectRenderStates(Span<ElfRenderState> dest)
+    {
+        if (!_elvesPlaced)
+        {
+            return 0;
+        }
+
+        int n = Math.Min(_population, dest.Length);
+        for (int i = 0; i < n; i++)
+        {
+            ref readonly ElfState elf = ref _elves[i];
+            dest[i] = new ElfRenderState(
+                ElfId: i,
+                Position: elf.Position,
+                YawRad: elf.YawRad,
+                Activity: (byte)elf.Activity,
+                Mood01: elf.Mood01,
+                IsSinging: elf.IsSinging,
+                IsClimbing: elf.IsClimbing,
+                StatureM: elf.Phenotype.StatureM);
+        }
+
+        return n;
+    }
+
+    /// <summary>Moves queued world voxel changes into <paramref name="dest"/> (see <see cref="ElvenCanopySettlement.DrainModifiedVoxels"/>).</summary>
+    public int DrainModifiedVoxels(Span<ElvenVoxelChange> dest) => _settlement.DrainModifiedVoxels(dest);
+
+    /// <summary>Returns the grievance gained since the last call. Add it to the diplomatic friction of the offender.</summary>
+    public float DrainDiplomaticGrievance()
+    {
+        float delta = DiplomaticGrievance - _grievanceDrained;
+        _grievanceDrained = DiplomaticGrievance;
+        return delta;
+    }
+
+    public float GetTreeHealth01(int treeIndex) => _warden.GetHealth01(treeIndex);
+
+    public float GetTreeFoliage01(int treeIndex) => _warden.GetFoliage01(treeIndex);
+
+    /// <summary>Copies the health of each tree into <paramref name="dest"/> and returns the count written.</summary>
+    public int CopyTreeHealth(Span<float> dest)
+    {
+        int n = Math.Min(_settlement.TreeCount, dest.Length);
+        for (int t = 0; t < n; t++)
+        {
+            dest[t] = _warden.GetHealth01(t);
+        }
+        return n;
+    }
+
+    /// <summary>Count of elves whose current activity is <paramref name="activity"/>.</summary>
+    public int GetActivityCount(ElvenActivity activity) => _activityCounts[(int)activity];
+
+    public ElvenPhenotype GetElfPhenotype(int elfIndex) => _elves[elfIndex].Phenotype;
+    public ElvenActivity GetElfActivity(int elfIndex) => _elves[elfIndex].Activity;
+    public Vector3 GetElfPosition(int elfIndex) => _elves[elfIndex].Position;
+    public float GetElfMood01(int elfIndex) => _elves[elfIndex].Mood01;
+    public float GetElfComfort01(int elfIndex) => _elves[elfIndex].Comfort01;
+
+    /// <summary>Needs of one elf, each [0..1] with 1 = satisfied: X = rest, Y = satiety, Z = communion (song).</summary>
+    public Vector3 GetElfNeeds(int elfIndex) => new(_elves[elfIndex].Rest01, _elves[elfIndex].Satiety01, _elves[elfIndex].Communion01);
+
+    /// <summary>True when the elf stands at the place of its current activity (not on the way).</summary>
+    public bool IsElfAtTarget(int elfIndex) => _elves[elfIndex].EdgeIndex < 0 && _elves[elfIndex].Node == _elves[elfIndex].TargetNode;
+
+    /// <summary>Nav node the elf stands on or left last.</summary>
+    public int GetElfNode(int elfIndex) => _elves[elfIndex].Node;
+
+    /// <summary>Nav edge the elf is on, or -1 when it stands on a node.</summary>
+    public int GetElfEdge(int elfIndex) => _elves[elfIndex].EdgeIndex;
+
+    public int GetElfHomeNode(int elfIndex) => _elves[elfIndex].HomeNode;
+
+    /// <summary>Summary for a HUD or chat line. Zero heap allocations.</summary>
+    public ElvenSettlementTelemetry GetTelemetry()
+    {
+        float moodSum = 0.0f;
+        for (int i = 0; i < _population; i++)
+        {
+            moodSum += _elves[i].Mood01;
+        }
+
+        float healthSum = 0.0f;
+        float healthMin = 1.0f;
+        for (int t = 0; t < _settlement.TreeCount; t++)
+        {
+            float health = _warden.GetHealth01(t);
+            healthSum += health;
+            healthMin = MathF.Min(healthMin, health);
+        }
+
+        return new ElvenSettlementTelemetry(
+            Population: _population,
+            MeanMood01: moodSum / _population,
+            Grief01: Grief01,
+            GrowthJobsDone: _settlement.JobsDone,
+            GrowthJobsTotal: _settlement.JobCount,
+            BridgesComplete: _settlement.BridgesDone,
+            BridgesTotal: _settlement.BridgesTotal,
+            VoxelsGrown: _settlement.VoxelsGrown,
+            TreeCount: _settlement.TreeCount,
+            MeanTreeHealth01: healthSum / _settlement.TreeCount,
+            MinTreeHealth01: healthMin,
+            KnownMissingVoxels: _warden.TotalKnownMissing,
+            DiplomaticGrievance: DiplomaticGrievance,
+            Resting: _activityCounts[(int)ElvenActivity.Rest],
+            Foraging: _activityCounts[(int)ElvenActivity.Forage],
+            SongShaping: _activityCounts[(int)ElvenActivity.SongShape],
+            Tending: _activityCounts[(int)ElvenActivity.Tend],
+            Watching: _activityCounts[(int)ElvenActivity.Watch],
+            Mourning: _activityCounts[(int)ElvenActivity.Mourn]);
+    }
+}

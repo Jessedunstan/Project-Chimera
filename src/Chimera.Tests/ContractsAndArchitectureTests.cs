@@ -2313,6 +2313,46 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_ElvenSettlement_MustStepOnTheSimulationWorker_WithGodotCommandAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.cs"));
+        string elvesText = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Elves.cs"));
+
+        // 1. The simulation worker steps the engine; the player has a command and a proof capture.
+        Assert.Contains("StepElvenSettlement(microTick);", mainWorldText);
+        Assert.Contains("NotifyElvesOfBrokenVoxel(edit.X, edit.Y, edit.Z);", mainWorldText);
+        Assert.Contains("case \"/elves\":", mainWorldText);
+        Assert.Contains("--capture-elven-canopy-proof", mainWorldText);
+
+        // 2. The grove comes from the seed and the traits from the slider bank (Law V): no fixed grove position.
+        Assert.Contains("ElvenCanopySettlement.CreateForLargestGroveAmongNearest(", elvesText);
+        Assert.Contains("_config.Seed", elvesText);
+        Assert.Contains("_elvenParameterBank", elvesText);
+        Assert.DoesNotContain("2968", elvesText); // the TEST SEED heart tree Z must not be in the code
+
+        // 3. Harm to the trees feeds the diplomacy value that trade and war read.
+        Assert.Contains("_elvenDiplomaticFriction += grievance;", elvesText);
+
+        // 4. The elves are articulated voxel rigs, not primitive mesh mockups (Law IV).
+        string presenterText = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "Voxel", "ElvenCanopyPresenter.cs"));
+        Assert.Contains("HumanoidVoxelRigNode", presenterText);
+        Assert.DoesNotContain("new BoxMesh", presenterText);
+        Assert.DoesNotContain("new SphereMesh", presenterText);
+        Assert.DoesNotContain("new CylinderMesh", presenterText);
+
+        // 5. Living wiki coverage.
+        string matrixContent = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("ElvenSettlementEngine.cs", matrixContent);
+        Assert.Contains("ElvenCanopyPresenter.cs", matrixContent);
+    }
+
+    [Fact]
     public void Architecture_SurfaceClimate_SnowMustComeFromCoreTemperature_NotFromAFixedAltitude()
     {
         string? dir = AppDomain.CurrentDomain.BaseDirectory;
