@@ -330,5 +330,23 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CloudHorizonFadeLowElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeLowElevation", "deg", 0.0f, 30.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CloudHorizonFadeHighElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeHighElevation", "deg", 0.0f, 45.0f, 14.0f));
         Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
+        // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 826) ---
+        Register(new SliderDefinition(SliderId.HistorySpanYears, SliderCategory.Social, "HistorySpanYears", "years", 250f, 4000f, 2000f));
+        Register(new SliderDefinition(SliderId.HistoryDetailWindowYears, SliderCategory.Social, "HistoryDetailWindowYears", "years", 0f, 4000f, 250f));
+        Register(new SliderDefinition(SliderId.HistoryGrowthRate, SliderCategory.Social, "HistoryGrowthRate", "fraction per year", 0.001f, 0.2f, 0.05f));
+        Register(new SliderDefinition(SliderId.HistoryCarryingCapacity, SliderCategory.Social, "HistoryCarryingCapacity", "people", 500f, 200000f, 20000f));
+        Register(new SliderDefinition(SliderId.HistoryFoundingPopulationFraction, SliderCategory.Social, "HistoryFoundingPopulationFraction", "fraction of capacity", 0.05f, 1.0f, 0.3f));
+        Register(new SliderDefinition(SliderId.HistoryFamineChance, SliderCategory.Social, "HistoryFamineChance", "chance per year", 0.0f, 0.5f, 0.06f));
+        Register(new SliderDefinition(SliderId.HistoryFamineLossFraction, SliderCategory.Social, "HistoryFamineLossFraction", "fraction", 0.0f, 0.9f, 0.25f));
+        Register(new SliderDefinition(SliderId.HistoryPlagueChanceAtCapacity, SliderCategory.Social, "HistoryPlagueChanceAtCapacity", "chance per year", 0.0f, 0.5f, 0.012f));
+        Register(new SliderDefinition(SliderId.HistoryPlagueLossFraction, SliderCategory.Social, "HistoryPlagueLossFraction", "fraction", 0.0f, 0.9f, 0.4f));
+        Register(new SliderDefinition(SliderId.HistoryWarLossFraction, SliderCategory.Social, "HistoryWarLossFraction", "fraction", 0.0f, 0.9f, 0.2f));
+        Register(new SliderDefinition(SliderId.HistoryCollapsePopulationFraction, SliderCategory.Social, "HistoryCollapsePopulationFraction", "fraction of capacity", 0.01f, 0.5f, 0.12f));
+        Register(new SliderDefinition(SliderId.HistoryStabilityShockFactor, SliderCategory.Social, "HistoryStabilityShockFactor", "stability per loss fraction", 0.0f, 5.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.HistoryStabilityRecovery, SliderCategory.Social, "HistoryStabilityRecovery", "stability per year", 0.0f, 0.5f, 0.04f));
+        Register(new SliderDefinition(SliderId.HistorySchismStabilityFloor, SliderCategory.Social, "HistorySchismStabilityFloor", "stability [0..1]", -1.0f, 0.9f, 0.0f));
+        Register(new SliderDefinition(SliderId.HistoryMeanReignYears, SliderCategory.Social, "HistoryMeanReignYears", "years", 1f, 200f, 28f));
+        Register(new SliderDefinition(SliderId.HistoryMeanRuinsYears, SliderCategory.Social, "HistoryMeanRuinsYears", "years", 1f, 1000f, 40f));
+        Register(new SliderDefinition(SliderId.HistorySuccessorCapitalDrift, SliderCategory.Social, "HistorySuccessorCapitalDrift", "m", 0f, 160f, 64f));
     }
 }
