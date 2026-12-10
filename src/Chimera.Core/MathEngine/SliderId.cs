@@ -212,5 +212,13 @@ public enum SliderId : ushort
     CombatClottingTime = 642,
     CombatBloodVolumePerBodyMass = 643,
     CombatHumanoidBodyMass = 644,
-    CombatHeroRespawnDelay = 645
+    CombatHeroRespawnDelay = 645,
+
+    // --- Elves part 2: Stair, Births and Deaths, Speech (660 - 679) ---
+    ElvenStairTreadLength = 660,
+    ElvenLifespanHours = 661,
+    ElvenStarvationDeathHours = 662,
+    ElvenBirthIntervalHours = 663,
+    ElvenBirthMinSatiety = 664,
+    ElvenSpeechRange = 665
 }
