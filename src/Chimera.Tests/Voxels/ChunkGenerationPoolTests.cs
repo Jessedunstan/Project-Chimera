@@ -231,9 +231,14 @@ public sealed class ChunkGenerationPoolTests
     {
         var world = new VoxelWorld();
         var failing = new ChunkCoord(5, 9, 0);
+        VoxelChunk? failedBuffer = null;
         using var pool = new ChunkGenerationPool(world, workerCount: 2, capacity: 4, chunk =>
         {
-            if (chunk.Coord.Equals(failing)) throw new InvalidDataException("test failure");
+            if (chunk.Coord.Equals(failing))
+            {
+                Volatile.Write(ref failedBuffer, chunk);
+                throw new InvalidDataException("test failure");
+            }
         });
         Assert.True(pool.TrySubmit(failing));
         Assert.True(pool.TrySubmit(new ChunkCoord(6, 9, 0)));
@@ -256,6 +261,17 @@ public sealed class ChunkGenerationPoolTests
         Assert.NotNull(next);
         Assert.Equal(new ChunkCoord(6, 9, 0), next!.Coord);
         Assert.Equal(0, pool.InFlightCount);
-        Assert.Equal(1, world.RecycledChunkCount);
+        // The failed buffer went back to the recycling pool. The other pool thread can have rented it again for
+        // the second request (then the count is 0), so the count alone depends on the thread order.
+        VoxelChunk failed = Volatile.Read(ref failedBuffer)!;
+        if (ReferenceEquals(next, failed))
+        {
+            Assert.Equal(0, world.RecycledChunkCount);
+        }
+        else
+        {
+            Assert.Equal(1, world.RecycledChunkCount);
+            Assert.Same(failed, world.RentDetachedChunk(new ChunkCoord(7, 9, 0)));
+        }
     }
 }
