@@ -21,12 +21,16 @@ public partial class MainWorld
     private int _scaffoldProofStage;
     private int _scaffoldProofFrames;
     private int _scaffoldProofWaitFrames;
-    private ulong _scaffoldProofStartMs;
     private Vector3I _scaffoldProofOrigin;
     private int _scaffoldProofStableFrames;
     private int _scaffoldProofLastChunks;
     private bool _scaffoldProofQuarryShotSaved;
     private bool _scaffoldProofScaffoldShotSaved;
+    private int _scaffoldProofTimedStage = -1;
+    private ulong _scaffoldProofStageStartMs;
+
+    // Wall-clock limit of each stage (index = stage), in minutes. Stage 3 is the whole build with the quarry loop.
+    private static readonly int[] ScaffoldProofStageLimitMinutes = { 3, 3, 1, 20, 1 };
 
     // Main thread -> worker: the stock set-up runs on the worker, which owns the stockpile.
     private volatile bool _scaffoldProofSetupRequested;
@@ -46,6 +50,8 @@ public partial class MainWorld
     private volatile int _proofQuarrierY;
     private volatile int _proofQuarrierZ;
     private volatile bool _proofCrewAllIdle;
+    private volatile int _proofUnitsQuarried;
+    private volatile int _proofNoSourceReports;
 
     /// <summary>Simulation worker: the stock set-up, the published copies, and the log lines of the proof.</summary>
     private void StepScaffoldProofOnWorker()
@@ -110,7 +116,11 @@ public partial class MainWorld
         _proofQuarrierY = qy;
         _proofQuarrierZ = qz;
         _proofQuarrierX = qx;
-        _proofCrewAllIdle = allIdle;
+        // Idle with empty hands is not enough: a builder that removed the last scaffold voxels is idle for one tick at
+        // the stair before it carries them home. All scaffold units must be back in the stock.
+        _proofCrewAllIdle = allIdle && crew.ScaffoldUnitsReturned == crew.ScaffoldUnitsPlaced;
+        _proofUnitsQuarried = crew.UnitsQuarried;
+        _proofNoSourceReports = crew.NoSourceReports;
 
         // No source in range is a real result. Then the proof adds the short units by the /stockpile path, so that the
         // scaffold part still runs, and says so in the log.
@@ -122,7 +132,7 @@ public partial class MainWorld
             _pendingStockpileDeposits.Enqueue(new BlueprintMaterialRequirement(missing, ScaffoldProofShortUnits * 4));
         }
 
-        if (_scaffoldProofSetupDone && !_scaffoldProofSummaryDone && _constructionCompletedSites > 0 && crew.ScaffoldVoxelsUp == 0 && allIdle)
+        if (_scaffoldProofSetupDone && !_scaffoldProofSummaryDone && _constructionCompletedSites > 0 && crew.ScaffoldVoxelsUp == 0 && _proofCrewAllIdle)
         {
             _scaffoldProofSummaryDone = true;
             var m = _scaffoldProofShortMaterial;
@@ -155,11 +165,17 @@ public partial class MainWorld
     private void ProcessMainWorldScaffoldProofCapture()
     {
         _scaffoldProofFrames++;
-        if (_scaffoldProofStartMs == 0) _scaffoldProofStartMs = Time.GetTicksMsec();
-        if (Time.GetTicksMsec() - _scaffoldProofStartMs > 22UL * 60_000UL) // wall-clock limit: 22 minutes
+        ulong nowMs = Time.GetTicksMsec();
+        if (_scaffoldProofTimedStage != _scaffoldProofStage)
         {
-            GD.PrintErr($"[MainWorld] Scaffold proof timed out at stage {_scaffoldProofStage} | {_builderCrewHudStatus}");
-            SafeQuitAutomatedCapture("[MainWorld] Automated scaffold proof capture stopped (timeout). Quitting.");
+            _scaffoldProofTimedStage = _scaffoldProofStage;
+            _scaffoldProofStageStartMs = nowMs;
+        }
+        if (_scaffoldProofStage < ScaffoldProofStageLimitMinutes.Length
+            && nowMs - _scaffoldProofStageStartMs > (ulong)ScaffoldProofStageLimitMinutes[_scaffoldProofStage] * 60_000UL)
+        {
+            GD.PrintErr($"[MainWorld] Scaffold proof FAILED: stage {_scaffoldProofStage} took more than {ScaffoldProofStageLimitMinutes[_scaffoldProofStage]} min. Not met: {DescribeScaffoldProofWait()} | {_builderCrewHudStatus}");
+            SafeQuitAutomatedCapture("[MainWorld] Automated scaffold proof capture stopped (stage time limit). Quitting.");
             return;
         }
 
@@ -246,6 +262,13 @@ public partial class MainWorld
                 if (++_scaffoldProofWaitFrames < 60) return;
                 SaveScaffoldProofScreenshot("screenshot_3_complete_no_scaffold.png");
                 GD.Print($"[MainWorld] Scaffold proof: final | {_builderCrewHudStatus}");
+                // The site is complete and the scaffold is down. The proof also needs the scaffold in use and the supply
+                // loop at work: a quarried block, or a "none in range" report that the player sees.
+                string notMet = string.Empty;
+                if (!_scaffoldProofScaffoldShotSaved) notMet += " no blueprint voxel was placed from a scaffold;";
+                if (_proofUnitsQuarried == 0 && _proofNoSourceReports == 0) notMet += " no block was quarried and no 'none in range' report came;";
+                if (notMet.Length == 0) GD.Print($"[MainWorld] Scaffold proof: RESULT PASS | quarried {_proofUnitsQuarried} blocks, {_proofNoSourceReports} 'none in range' reports.");
+                else GD.PrintErr($"[MainWorld] Scaffold proof: RESULT FAIL:{notMet} quarried {_proofUnitsQuarried}, 'none in range' reports {_proofNoSourceReports}.");
                 _scaffoldProofStage = 5;
                 break;
 
@@ -254,6 +277,18 @@ public partial class MainWorld
                 break;
         }
     }
+
+    /// <summary>The conditions that the current stage waits for, with their values (for the time-limit failure line).</summary>
+    private string DescribeScaffoldProofWait() => _scaffoldProofStage switch
+    {
+        0 => $"crew mustered and a site near the stockpile (crew ready {_builderCrewReady})",
+        1 => $"chunk streaming stable for 240 frames (stable {_scaffoldProofStableFrames}, loaded chunks {_loadedChunkCount})",
+        2 => "blueprint placement",
+        3 => $"quarry picture {_scaffoldProofQuarryShotSaved} (quarried {_proofUnitsQuarried}, 'none in range' reports {_proofNoSourceReports}); "
+             + $"scaffold picture {_scaffoldProofScaffoldShotSaved} (scaffold up {_proofScaffoldUp}, blueprint voxels placed from it {_proofPlacedFromScaffold}); "
+             + $"site complete {_constructionCompletedSites > 0}; scaffold down {_proofScaffoldUp == 0}; crew idle with all scaffold units back {_proofCrewAllIdle}",
+        _ => "final picture"
+    };
 
     private void SetScaffoldProofSiteCamera(Vector3 siteCenter, float span)
     {

@@ -361,7 +361,22 @@ public partial class MainWorld
         var (sx, surfaceY, sz) = ResolveColonyStockpileCell();
         if (!_voxelWorld.GetVoxel(sx, surfaceY, sz).IsSolid) return; // chunk not loaded (or the surface was mined): try again
 
-        _constructionStockpile.Position = new SVector3(sx + 0.5f, surfaceY + 1.0f, sz + 0.5f);
+        // The landmark can be under water (TEST SEED: a pond 2 blocks deep). No builder can walk to the bottom of a pond,
+        // so the stockpile goes to the nearest dry ground cell (slider 877).
+        int dryRadius = BuilderCrewSettings.Default.StockpileDrySearchRadiusVoxels;
+        if (BlueprintBuilderCrew.TryFindDryStockpileFeet(_voxelWorld, sx, sz, dryRadius, _stratigraphy.GetSurfaceElevation, out var dryFeet))
+        {
+            _constructionStockpile.Position = dryFeet;
+            if ((int)MathF.Floor(dryFeet.X) != sx || (int)MathF.Floor(dryFeet.Z) != sz)
+            {
+                GD.Print($"[Chimera.Construction] Stockpile landmark ({sx}, {surfaceY + 1}, {sz}) is under water: the stockpile is on dry ground at ({dryFeet.X - 0.5f:F0}, {dryFeet.Y:F0}, {dryFeet.Z - 0.5f:F0}).");
+            }
+        }
+        else
+        {
+            _constructionStockpile.Position = new SVector3(sx + 0.5f, surfaceY + 1.0f, sz + 0.5f);
+            GD.PrintErr($"[Chimera.Construction] No dry ground within {dryRadius} blocks of the stockpile landmark ({sx}, {surfaceY + 1}, {sz}): the builders cannot walk to the stockpile. Raise slider BuilderStockpileDrySearchRadius.");
+        }
         foreach (var blueprint in BlueprintCatalog.AllBlueprints)
         {
             _constructionStockpile.DepositBillOfMaterials(BlueprintLayout.Resolve(blueprint));
@@ -371,7 +386,7 @@ public partial class MainWorld
         _builderCrew = new BlueprintBuilderCrew(BlueprintBuilderCrew.MaxBuilders, FirstBuilderEntityId, _heroBackpack.MaxWeightCapacityKg, BuilderTunicColorRgb);
         _builderCrew.Muster(_voxelWorld, _constructionStockpile.Position);
         _builderCrewReady = true;
-        GD.Print($"[Chimera.Construction] Builder crew mustered: {_builderCrew.BuilderCount} builders at the stockpile ({sx}, {surfaceY + 1}, {sz}), {_constructionStockpile.TotalUnits} block units in stock, carry limit {_heroBackpack.MaxWeightCapacityKg:F0} kg.");
+        GD.Print($"[Chimera.Construction] Builder crew mustered: {_builderCrew.BuilderCount} builders at the stockpile ({_constructionStockpile.Position.X - 0.5f:F0}, {_constructionStockpile.Position.Y:F0}, {_constructionStockpile.Position.Z - 0.5f:F0}), {_constructionStockpile.TotalUnits} block units in stock, carry limit {_heroBackpack.MaxWeightCapacityKg:F0} kg.");
     }
 
     /// <summary>
