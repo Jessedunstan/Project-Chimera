@@ -299,23 +299,9 @@ public partial class MainWorld
 
     private const int GroundSearchDepthVoxels = 64; // search bound for the ground below a falling body part
 
-    private const float PinnedContactDistanceM = 0.5f; // a wall this close behind the body stops it (about the half body depth plus a gap)
-
-    /// <summary>
-    /// Simulation worker: true when a solid voxel is right behind the Hero at chest height, in the direction of the
-    /// strike. Then the body cannot move away and the strike delivers its full energy.
-    /// </summary>
-    private bool IsHeroPinnedAgainstVoxels(in System.Numerics.Vector3 heroPosition, in System.Numerics.Vector3 beastPosition)
-    {
-        if (_voxelWorld == null) return false;
-        var away = heroPosition - beastPosition;
-        away.Y = 0.0f;
-        if (away.LengthSquared() <= float.Epsilon) return false;
-        away = System.Numerics.Vector3.Normalize(away);
-        float chestHeight = PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso).LocalBoxCenter.Y;
-        var behind = heroPosition + (away * PinnedContactDistanceM) + new System.Numerics.Vector3(0.0f, chestHeight, 0.0f);
-        return !_voxelWorld.GetVoxel(Mathf.FloorToInt(behind.X), Mathf.FloorToInt(behind.Y), Mathf.FloorToInt(behind.Z)).IsAir;
-    }
+    /// <summary>Simulation worker: true when a solid voxel behind the Hero stops the body (Core rule, slider CombatPinnedWallGap).</summary>
+    private bool IsHeroPinnedAgainstVoxels(in System.Numerics.Vector3 heroPosition, in System.Numerics.Vector3 beastPosition) =>
+        _voxelWorld != null && AnatomicalCombatResolver.IsPinnedAgainstVoxels(_voxelWorld, heroPosition, beastPosition, in _combatSettings);
 
     /// <summary>Main thread: the top of the first solid voxel below a point (world Y), for a severed part that falls.</summary>
     private float GroundHeightBelow(Vector3 point)

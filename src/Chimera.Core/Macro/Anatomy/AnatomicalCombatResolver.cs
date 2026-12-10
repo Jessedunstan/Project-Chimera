@@ -1,9 +1,11 @@
 using System;
+using System.Numerics;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Anatomy;
 
@@ -58,14 +60,17 @@ public readonly struct AnatomicalCombatSettings
     public float ExertionCardiacFactor { get; }
     /// <summary>Time after the last strike for which the victim is still in the fight (raised heart output), s.</summary>
     public float ExertionSeconds { get; }
+    /// <summary>Gap between the back of the body and a wall that still pins the body (it cannot move away), m.</summary>
+    public float PinnedWallGapM { get; }
 
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
         float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
         float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
         float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages,
-        float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds)
+        float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds, float pinnedWallGapM)
     {
+        PinnedWallGapM = pinnedWallGapM;
         StrikeSpeedSpread = strikeSpeedSpread;
         MaxGlancingAngleDeg = maxGlancingAngleDeg;
         ExertionCardiacFactor = exertionCardiacFactor;
@@ -112,7 +117,8 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatStrikeSpeedSpread),
             bank.GetSliderValue(SliderId.CombatMaxGlancingAngle),
             bank.GetSliderValue(SliderId.CombatExertionCardiacFactor),
-            bank.GetSliderValue(SliderId.CombatExertionSeconds));
+            bank.GetSliderValue(SliderId.CombatExertionSeconds),
+            bank.GetSliderValue(SliderId.CombatPinnedWallGap));
     }
 }
 
@@ -478,6 +484,24 @@ public static class AnatomicalCombatResolver
     /// Resolves one strike: selects the body part, runs the tissue layer physics, and applies the wound to the
     /// health set (part damage, amputation). The wound adds its bleed rate to the open wounds of the victim.
     /// </summary>
+    /// <summary>
+    /// True when a solid voxel is right behind the victim at chest height, in the direction of the strike. Then the
+    /// body cannot move away and the strike delivers its full energy. The probe is half the torso depth plus the slider
+    /// gap CombatPinnedWallGap behind the body centre. Water, air and other fluids do not pin a body.
+    /// </summary>
+    public static bool IsPinnedAgainstVoxels(IVoxelVolume world, Vector3 victimFeet, Vector3 strikerPosition, in AnatomicalCombatSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        Vector3 away = victimFeet - strikerPosition;
+        away.Y = 0.0f;
+        if (away.LengthSquared() <= float.Epsilon) return false;
+        away = Vector3.Normalize(away);
+        ref readonly BodyPartInfo torso = ref PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso);
+        float distance = (torso.LocalBoxSize.Z * 0.5f) + MathF.Max(0.0f, settings.PinnedWallGapM);
+        Vector3 behind = victimFeet + (away * distance) + new Vector3(0.0f, torso.LocalBoxCenter.Y, 0.0f);
+        return world.GetVoxel((int)MathF.Floor(behind.X), (int)MathF.Floor(behind.Y), (int)MathF.Floor(behind.Z)).IsSolid;
+    }
+
     public static AnatomicalStrikeReport ResolveStrike(
         in StrikerGeometry striker,
         ulong strikeSeed,

@@ -494,6 +494,34 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void PinnedProbe_ASolidWallPinsTheVictim_WaterAndAirDoNot_TheGapIsASlider()
+    {
+        // The victim stands at x = 10.5 with its feet at y = 5; the beast strikes from the west (-x), so "behind" is +x.
+        var feet = new System.Numerics.Vector3(10.5f, 5.0f, 10.5f);
+        var beast = new System.Numerics.Vector3(8.0f, 5.0f, 10.5f);
+        ref readonly BodyPartInfo torso = ref PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Torso);
+        float reach = (torso.LocalBoxSize.Z * 0.5f) + Settings.PinnedWallGapM;
+        int wallX = (int)MathF.Floor(feet.X + reach);
+        int chestY = (int)MathF.Floor(feet.Y + torso.LocalBoxCenter.Y);
+
+        var world = new Chimera.Core.Voxels.VoxelWorld();
+        Assert.False(AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in Settings)); // open air
+
+        world.SetVoxel(wallX, chestY, 10, Chimera.Core.Voxels.Voxel.CreateFluid(MaterialId.LiquidWater));
+        Assert.False(AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in Settings)); // water at chest height
+
+        world.SetVoxel(wallX, chestY, 10, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockGranite));
+        Assert.True(AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in Settings)); // a rock wall
+
+        // A smaller gap slider: the same wall is now too far behind the body to pin it.
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.CombatPinnedWallGap, 0.0f);
+        var tight = AnatomicalCombatSettings.FromBank(bank);
+        Assert.Equal(0.0f, tight.PinnedWallGapM);
+        Assert.Equal(wallX > (int)MathF.Floor(feet.X + (torso.LocalBoxSize.Z * 0.5f)), !AnatomicalCombatResolver.IsPinnedAgainstVoxels(world, feet, beast, in tight));
+    }
+
+    [Fact]
     public void ReducedMass_TorsoMeetsMoreMassThanAHand_AndAPinnedVictimTakesTheFullStrike()
     {
         var fresh = PawnHealthSet.CreateFresh();

@@ -227,5 +227,6 @@ public enum SliderId : ushort
     CombatStrikeSpeedSpread = 655,
     CombatMaxGlancingAngle = 656,
     CombatExertionCardiacFactor = 657,
-    CombatExertionSeconds = 658
+    CombatExertionSeconds = 658,
+    CombatPinnedWallGap = 659
 }

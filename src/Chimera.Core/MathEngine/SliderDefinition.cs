@@ -270,5 +270,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatMaxGlancingAngle, SliderCategory.Biology, "CombatMaxGlancingAngle", "deg", 0.0f, 80.0f, 60.0f));
         Register(new SliderDefinition(SliderId.CombatExertionCardiacFactor, SliderCategory.Biology, "CombatExertionCardiacFactor", "x resting output", 1.0f, 4.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CombatExertionSeconds, SliderCategory.Biology, "CombatExertionSeconds", "s", 1.0f, 120.0f, 10.0f));
+        Register(new SliderDefinition(SliderId.CombatPinnedWallGap, SliderCategory.Biology, "CombatPinnedWallGap", "m", 0.0f, 1.0f, 0.375f));
     }
 }
