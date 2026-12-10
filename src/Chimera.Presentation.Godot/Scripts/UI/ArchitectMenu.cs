@@ -279,6 +279,7 @@ public partial class ArchitectMenu : Control
                 list.Add(new ArchitectSelection("🧹 Clear Silt", cat, MaterialId.None, isOrder: true, jobKind: PawnJobKind.ClearSilt));
                 list.Add(new ArchitectSelection("🪓 Fell Flora", cat, MaterialId.None, isOrder: true, jobKind: PawnJobKind.FellFlora));
                 list.Add(new ArchitectSelection("🍄 Harvest Crop", cat, MaterialId.None, isOrder: true, jobKind: PawnJobKind.HarvestCrop));
+                list.Add(new ArchitectSelection("📦 Haul To Stockpile", cat, MaterialId.None, isOrder: true, jobKind: PawnJobKind.HaulToStockpile));
                 list.Add(new ArchitectSelection("✨ Smooth Rock", cat, MaterialId.None, isOrder: true, jobKind: PawnJobKind.SmoothRock));
                 list.Add(new ArchitectSelection("❌ Deconstruct", cat, MaterialId.None, isOrder: true, jobKind: PawnJobKind.MineVoxel));
                 break;

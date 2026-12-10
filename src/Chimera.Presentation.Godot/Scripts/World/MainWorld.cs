@@ -414,6 +414,7 @@ public partial class MainWorld : Node3D
     private readonly ColonistRenderState[][] _colonistSnapshotBuffers = { new ColonistRenderState[256], new ColonistRenderState[256] };
     private int _colonistSnapshotBufIdx;
     private SimBotPlaytestHarness? _simBotHarness;
+    private ulong _simBotTick; // main thread only: one count for each _PhysicsProcess step of the SimBots
     private HumanoidVoxelRigNode? _simBotRig;
     private readonly List<SimBotPlaytestHarness> _simBotSquadHarnesses = new();
     private readonly List<HumanoidVoxelRigNode> _simBotSquadRigs = new();

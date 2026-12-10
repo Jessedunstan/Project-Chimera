@@ -468,6 +468,14 @@ public partial class MainWorld
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
+            if (arg == "--capture-haul-harvest-proof")
+            {
+                _autoCaptureHaulHarvestProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                GD.Print("[MainWorld] Automated haul and harvest proof capture active!");
+                break;
+            }
             if (arg == "--capture-combat-proof")
             {
                 _autoCaptureCombatProof = true;

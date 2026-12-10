@@ -348,10 +348,7 @@ public partial class MainWorld
     {
         if (_colonistLogistics == null || _stratigraphy == null || _heroBackpack == null) return;
 
-        var landmark = _colonistLogistics.OreStockpilePos;
-        int sx = (int)MathF.Floor(landmark.X);
-        int sz = (int)MathF.Floor(landmark.Z);
-        int surfaceY = _stratigraphy.GetSurfaceElevation(sx, sz);
+        var (sx, surfaceY, sz) = ResolveColonyStockpileCell();
         if (!_voxelWorld.GetVoxel(sx, surfaceY, sz).IsSolid) return; // chunk not loaded (or the surface was mined): try again
 
         _constructionStockpile.Position = new SVector3(sx + 0.5f, surfaceY + 1.0f, sz + 0.5f);
@@ -365,6 +362,18 @@ public partial class MainWorld
         _builderCrew.Muster(_voxelWorld, _constructionStockpile.Position);
         _builderCrewReady = true;
         GD.Print($"[Chimera.Construction] Builder crew mustered: {_builderCrew.BuilderCount} builders at the stockpile ({sx}, {surfaceY + 1}, {sz}), {_constructionStockpile.TotalUnits} block units in stock, carry limit {_heroBackpack.MaxWeightCapacityKg:F0} kg.");
+    }
+
+    /// <summary>
+    /// The ground cell of the colony stockpile: the ore stockpile landmark of the logistics engine (derived from the
+    /// shelter position) on the seed surface. The stockpile feet position is one block above it.
+    /// </summary>
+    private (int X, int SurfaceY, int Z) ResolveColonyStockpileCell()
+    {
+        var landmark = _colonistLogistics.OreStockpilePos;
+        int sx = (int)MathF.Floor(landmark.X);
+        int sz = (int)MathF.Floor(landmark.Z);
+        return (sx, _stratigraphy.GetSurfaceElevation(sx, sz), sz);
     }
 
     /// <summary>Simulation worker: copies the carried-block states into the back buffer and swaps the buffers.</summary>

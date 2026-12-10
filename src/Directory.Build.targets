@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Test projects run with the blocking (non-concurrent) garbage collector.
+    Reason: the zero-allocation tests read GC.GetAllocatedBytesForCurrentThread().
+    With background GC on, GC work that other test threads start can raise that counter on the measuring
+    thread by 3 to 7 KB (less than one allocation buffer), although the thread allocates nothing.
+    The tests then fail at random under load. A real allocation in the measured code still changes the counter.
+    The game process is not a test project: this setting does not change it.
+  -->
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+</Project>

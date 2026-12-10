@@ -148,12 +148,11 @@ public partial class MainWorld
 
                     if (drag.Button == MouseButton.Right)
                     {
-                        int cancelled = _colonistJobDriver?.CancelDesignationsInBox(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ) ?? 0;
+                        // The job driver belongs to the simulation worker: it cancels the box there and shows the count.
+                        _pendingDesignationCancels.Enqueue((minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ));
                         _colonyRegistry.CancelVolume(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ);
                         _designationOverlay?.Redraw();
-                        _lastMiningFeedback = cancelled > 0
-                            ? $"Cancelled {cancelled} designation(s) in box [{minX}..{maxX}, {minZ}..{maxZ}]"
-                            : "No designations to cancel in box.";
+                        _lastMiningFeedback = $"Cancelling designations in box [{minX}..{maxX}, {minZ}..{maxZ}]...";
                         return true;
                     }
 

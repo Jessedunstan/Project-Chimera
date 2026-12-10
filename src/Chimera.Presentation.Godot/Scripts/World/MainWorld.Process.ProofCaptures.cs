@@ -48,6 +48,11 @@ public partial class MainWorld
             ProcessTeleportStreamingProofCapture();
         }
 
+        if (_autoCaptureHaulHarvestProof)
+        {
+            ProcessMainWorldHaulHarvestProofCapture();
+        }
+
         if (_autoCaptureMicroVoxelProof)
         {
             ProcessMicroVoxelProofCapture();

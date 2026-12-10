@@ -383,12 +383,15 @@ public partial class MainWorld
                 // User Mandate: When hero is deep underground, distant surface creatures step simulation without full 3D A* pathfinder
                 _ecologyRealizer.StepMicroTick(_creatureAgents.AsSpan(0, 4), _hazardCycle, _evacuationController, _agentStates, microTick, _voxelWorld, heroDeepUnderground ? null : _pathfinder);
 
+                ServicePendingDesignationCancels(); // before new orders: a cancel never removes a newer order
+
                 // Drain pending Commander Architect designations into PawnJobDriver3D (zero steady-state allocation)
                 while (_pendingArchitectOrders.TryDequeue(out var archOrder))
                 {
                     _colonistJobDriver.EnqueueDesignation(in archOrder);
                 }
                 _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+                ServiceHaulHarvestProofOnWorker();
 
                 // Commander Building Mode: open queued blueprint sites and build each active site one voxel per tick
                 StepBlueprintConstruction(microTick);
@@ -400,6 +403,7 @@ public partial class MainWorld
                 StepFaith();
 
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
+                ServiceHeroFloraRequestsOnWorker();
                 _cavernFloraEngine.StepTick(_voxelWorld, microTick, 1.0f / 60.0f);
 
                 // Authoritative Hero Kinematics state stepped at 60Hz in _PhysicsProcess
@@ -615,6 +619,8 @@ public partial class MainWorld
                 StepAndCopySkyCreatures(microTick, skyBuf);
 
                 // Wave 2 Recipe 8: Project SIMD ColonistLogisticsEngine transforms & haul states into DoubleBufferedSnapshot (0B GC)
+                // The worker is the only thread that steps the logistics engine. The main thread reads the snapshot.
+                _colonistLogistics?.StepMicroTick(microTick);
                 _colonistSnapshotBufIdx ^= 1;
                 var colBuf = _colonistSnapshotBuffers[_colonistSnapshotBufIdx];
                 _colonistLogistics?.ProjectRenderStates(colBuf, _stratigraphy);
