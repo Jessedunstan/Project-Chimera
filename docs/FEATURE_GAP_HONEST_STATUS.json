@@ -1,0 +1,489 @@
+﻿{
+  "title": "Honest feature status (evidence-based)",
+  "rules": "LIVE = key types exist + a code use in src/Chimera.Presentation.Godot/Scripts/ + a runtime test. CORE-ONLY = key types + runtime test, no Godot consumer. UNTESTED = no runtime test. MISSING = no key type. Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; the evidence fields are for the reader and can be old.",
+  "summary": {
+    "LIVE": 35,
+    "CORE-ONLY": 0,
+    "UNTESTED": 0,
+    "MISSING": 1
+  },
+  "modules": [
+    {
+      "name": "AcousticWaveSimulation",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/4",
+      "keyTypesUsedByGodotAndTested": [
+        "VolumetricAcousticWaveEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses VolumetricAcousticWaveEngine",
+      "runtimeTest": "src/Chimera.Tests/AcousticWaveSimulationTests.cs::AcousticWave_PropagatesThroughOpenAir uses VolumetricAcousticWaveEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "AssetStudio",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "7/33",
+      "keyTypesUsedByGodotAndTested": [
+        "ContinuousMorphEvaluator",
+        "CreatureMicroVoxelSculptor",
+        "GaussianSplatAnchorTable",
+        "MasterCatalogSplatGenerator",
+        "MicroVoxelExtruder",
+        "PixelArtRasterizer"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Creatures.cs uses ContinuousMorphEvaluator",
+      "runtimeTest": "src/Staging/AssetStudio/AssetStudioTests.cs::ContinuousMorphEvaluator_DeformsFeaturesDeterministically uses ContinuousMorphEvaluator",
+      "missingEvidence": null
+    },
+    {
+      "name": "AtmosphericWeather",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/2",
+      "keyTypesUsedByGodotAndTested": [
+        "AtmosphericWeatherEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs uses AtmosphericWeatherEngine",
+      "runtimeTest": "src/Chimera.Tests/AtmosphericWeatherTests.cs::Atmospheric_Temperature_FollowsDryAdiabaticLapseRate uses AtmosphericWeatherEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "CavernAcousticReverb",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/3",
+      "keyTypesUsedByGodotAndTested": [
+        "CavernAcousticSampleRecord",
+        "CavernReverbImpulseEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses CavernAcousticSampleRecord",
+      "runtimeTest": "src/Chimera.Tests/CavernReverbCoreTests.cs::SabineReverberation_GraniteVault_ProducesLongCathedralDecay uses CavernAcousticSampleRecord",
+      "missingEvidence": null
+    },
+    {
+      "name": "CavernFlora",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "1/4",
+      "keyTypesUsedByGodotAndTested": [
+        "CavernFloraSimEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses CavernFloraSimEngine",
+      "runtimeTest": "src/Chimera.Tests/ArchitectDesignationJobTests.cs::PawnJobDriver3D_HarvestCropDesignation_HarvestsTheMatureCropAndEndsTheJob uses CavernFloraSimEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "ContinuousVoxelSliders",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/13",
+      "keyTypesUsedByGodotAndTested": [
+        "ContinuousKinematicsModifier",
+        "ContinuousMaterialBlendEngine",
+        "Voxel"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.HeroPhysics.cs uses ContinuousKinematicsModifier",
+      "runtimeTest": "src/Chimera.Tests/Physics/FluvialHydrologyAndMudSiltTests.cs::ContinuousKinematicsModifier_MudSiltDragAndSinkage_ScalesMonotonically uses ContinuousKinematicsModifier",
+      "missingEvidence": null
+    },
+    {
+      "name": "DualContouring",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "1/4",
+      "keyTypesUsedByGodotAndTested": [
+        "DualContourMesher"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.cs uses DualContourMesher",
+      "runtimeTest": "src/Chimera.Tests/AdaptiveOctreeQefCollapseTests.cs::DualContourMesher_LiveAdaptiveOctreeCollapse_ReducesTrianglesOnSmoothTerrainWithZeroGc uses DualContourMesher",
+      "missingEvidence": null
+    },
+    {
+      "name": "DwarfFortress",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "31/63",
+      "keyTypesUsedByGodotAndTested": [
+        "DfActiveSyndrome",
+        "DfArtifactRecord",
+        "DfArtifactWorkshopEngine",
+        "DfAtmosphericWeatherEngine",
+        "DfBodyPartAnatomy",
+        "DfBrewingEngine",
+        "DfBridgeComponent",
+        "DfBridgeEngine",
+        "DfCaravanRecord",
+        "DfCaveInEvent",
+        "DfCavernStratigraphyGenerator",
+        "DfEntityEthicProfile",
+        "DfMachineComponent",
+        "DfMaterialTensor",
+        "DfMechanicalPowerGrid",
+        "DfMinecart",
+        "DfMinecartKinematicsEngine",
+        "DfPressurePlate",
+        "DfSiegeBallisticsEngine",
+        "DfSiegeEngineState",
+        "DfSiegeProjectile",
+        "DfStrangeMoodState",
+        "DfStructuralIntegrityScanner",
+        "DfSubterraneanEcosystemEngine",
+        "DfSubterraneanHydrologyEngine",
+        "DfSyndromeDefinition",
+        "DfSyndromeEngine",
+        "DfTradeAgreement",
+        "DfTradeAndDiplomacyEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Beasts.cs uses DfActiveSyndrome",
+      "runtimeTest": "src/Chimera.Tests/Macro/DfBeastSimulationTests.cs::DfBeastSimulationEngine_ArmorPenetrationAndSyndromeInoculation_WorkEndToEnd uses DfActiveSyndrome",
+      "missingEvidence": null
+    },
+    {
+      "name": "FluidSlurryErosion",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/4",
+      "keyTypesUsedByGodotAndTested": [
+        "FluidSlurryErosionEngine",
+        "SlurryCellState",
+        "SlurryTelemetry"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.HeroPhysics.cs uses FluidSlurryErosionEngine",
+      "runtimeTest": "src/Chimera.Tests/FluidSlurryErosionCoreTests.cs::FluidSlurry_Viscosity_FollowsEinsteinRoscoe uses FluidSlurryErosionEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "FluvialHydrology",
+      "status": "MISSING",
+      "keyTypesUsedByGodot": "0/0",
+      "keyTypesUsedByGodotAndTested": [],
+      "godotConsumer": null,
+      "runtimeTest": null,
+      "missingEvidence": "no key type: the module folder declares no class or struct outside tests and scenes"
+    },
+    {
+      "name": "FogOfWar",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "1/2",
+      "keyTypesUsedByGodotAndTested": [
+        "SubterraneanFogOfWarEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/UI/MiniMapHudNode2D.cs uses SubterraneanFogOfWarEngine",
+      "runtimeTest": "src/Chimera.Tests/Macro/MiniMapElevationSamplerTests.cs::MiniMapSampler_MultiBiomeFogOfWar_SwitchesToSubterraneanSonar_AndTracksExploration uses SubterraneanFogOfWarEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "GeothermalGeyser",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/2",
+      "keyTypesUsedByGodotAndTested": [
+        "GeothermalGeyserCellState",
+        "GeothermalGeyserEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses GeothermalGeyserCellState",
+      "runtimeTest": "src/Chimera.Tests/GeothermalGeyserCoreTests.cs::ZeroSteadyStateHeapAllocationsAcross1000Ticks uses GeothermalGeyserCellState",
+      "missingEvidence": null
+    },
+    {
+      "name": "GpuCavernAcoustics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/3",
+      "keyTypesUsedByGodotAndTested": [
+        "StochasticAcousticRaytracer"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.HeroPhysics.cs uses StochasticAcousticRaytracer",
+      "runtimeTest": "src/Chimera.Tests/GpuCavernAcousticsCoreTests.cs::FibonacciSphere_GeneratesUnitVectors_WithoutAllocation uses StochasticAcousticRaytracer",
+      "missingEvidence": null
+    },
+    {
+      "name": "GpuVoxelPipeline",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/3",
+      "keyTypesUsedByGodotAndTested": [
+        "SimdGreedyVoxelMesher"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Presentation.cs uses SimdGreedyVoxelMesher",
+      "runtimeTest": "src/Chimera.Tests/GpuVoxelPipelineCoreTests.cs::SimdGreedyVoxelMesher_Full16x16Wall_MergesIntoSingleQuad uses SimdGreedyVoxelMesher",
+      "missingEvidence": null
+    },
+    {
+      "name": "GranularAvalanche",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "4/4",
+      "keyTypesUsedByGodotAndTested": [
+        "GranularAvalanchePhysicsEngine",
+        "GranularCellState"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs uses GranularAvalanchePhysicsEngine",
+      "runtimeTest": "src/Chimera.Tests/GranularAvalanchePhysicsEngineTests.cs::AngleOfRepose_EnforcesCriticalSlopeThreshold uses GranularAvalanchePhysicsEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "GranularMechanics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/5",
+      "keyTypesUsedByGodotAndTested": [
+        "GranularCellState",
+        "KineticSievingKernel",
+        "MohrCoulombSolver"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs uses GranularCellState",
+      "runtimeTest": "src/Chimera.Tests/GranularAvalanchePhysicsEngineTests.cs::AngleOfRepose_EnforcesCriticalSlopeThreshold uses GranularCellState",
+      "missingEvidence": null
+    },
+    {
+      "name": "HypergraphGenetics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "1/9",
+      "keyTypesUsedByGodotAndTested": [
+        "CavernGeneticDriftSimulator"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Creatures.cs uses CavernGeneticDriftSimulator",
+      "runtimeTest": "src/Chimera.Tests/Micro/MultiSpeciesHypergraphGeneticsTests.cs::CavernGeneticDriftSimulator_RunsDeterministicGenerations_WithZeroAllocations uses CavernGeneticDriftSimulator",
+      "missingEvidence": null
+    },
+    {
+      "name": "MagicSliders",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "5/6",
+      "keyTypesUsedByGodotAndTested": [
+        "ContinuousMagicSliderEngine",
+        "DynamicArcaneVoxelImpactEngine",
+        "SpellTensorDescriptor",
+        "SpellcraftingMasteryRecord"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/Magic/ArcaneHotbarController.cs uses ContinuousMagicSliderEngine",
+      "runtimeTest": "src/Staging/MagicSliders/Tests/MagicSliderEngineTests.cs::ContinuousMagicSliderEngine_SteadyStateEvaluation_MustHaveZeroByteGcAllocation uses ContinuousMagicSliderEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "MagmaObsidianQuenching",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/4",
+      "keyTypesUsedByGodotAndTested": [
+        "MagmaObsidianQuenchingEngine",
+        "MagmaThermalCellState"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.Physics.cs uses MagmaObsidianQuenchingEngine",
+      "runtimeTest": "src/Chimera.Tests/MagmaObsidianQuenchingCoreTests.cs::RapidWaterQuench_SolidifiesAmorphousObsidian_WithNanometerSharpness uses MagmaObsidianQuenchingEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "MicroSeismicAcoustics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/3",
+      "keyTypesUsedByGodotAndTested": [
+        "MicroSeismicAcousticsEngine",
+        "RunicResonatorSensor"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses MicroSeismicAcousticsEngine",
+      "runtimeTest": "src/Chimera.Tests/MicroSeismicAcousticsCoreTests.cs::ZeroSteadyStateHeapAllocationsAcross1000Ticks uses MicroSeismicAcousticsEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "MinecartCableHoist",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "4/4",
+      "keyTypesUsedByGodotAndTested": [
+        "CableHoistDescriptor",
+        "CableHoistRuntimeState",
+        "MinecartCableHoistPhysicsEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses CableHoistDescriptor",
+      "runtimeTest": "src/Chimera.Tests/MinecartCableHoistTests.cs::(a helper method of the file) uses CableHoistDescriptor",
+      "missingEvidence": null
+    },
+    {
+      "name": "MinecartRail",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/3",
+      "keyTypesUsedByGodotAndTested": [
+        "MinecartRailPhysicsEngine",
+        "RailTrackPiece"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses MinecartRailPhysicsEngine",
+      "runtimeTest": "src/Chimera.Tests/MinecartRailPhysicsCoreTests.cs::Minecart_SlopeSouthUp_AcceleratesDownhillNorth uses MinecartRailPhysicsEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "MinecraftVoxel",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/3",
+      "keyTypesUsedByGodotAndTested": [
+        "VoxelMiningCrackMath",
+        "VoxelMiningOverlayState"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/Voxel/MiningOverlayNode3D.cs uses VoxelMiningCrackMath",
+      "runtimeTest": "src/Chimera.Tests/VoxelFractureCoreTests.cs::CalculateDamageStage_MapsProgressCorrectlyTo10Stages uses VoxelMiningCrackMath",
+      "missingEvidence": null
+    },
+    {
+      "name": "ProceduralInteriors",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/10",
+      "keyTypesUsedByGodotAndTested": [
+        "CantileverMiningSafetyEvaluator",
+        "ProceduralInteriorGrammarEngine",
+        "SubterraneanChunkPortalGraph"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs uses CantileverMiningSafetyEvaluator",
+      "runtimeTest": "src/Chimera.Tests/ProceduralInteriorsCoreTests.cs::MiningSafetyEvaluator_SafeSpan_ReturnsZeroHazard uses CantileverMiningSafetyEvaluator",
+      "missingEvidence": null
+    },
+    {
+      "name": "ProceduralKinematics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "4/4",
+      "keyTypesUsedByGodotAndTested": [
+        "KinematicVertebra",
+        "VertebralSpineKinematicEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.HeroPhysics.cs uses KinematicVertebra",
+      "runtimeTest": "src/Chimera.Tests/ProceduralKinematicsCoreTests.cs::VertebralChain_AngularSpring_SettlesTowardTargetAngle uses KinematicVertebra",
+      "missingEvidence": null
+    },
+    {
+      "name": "ProceduralMagicSliders",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "1/2",
+      "keyTypesUsedByGodotAndTested": [
+        "ProceduralSpellTensorEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.Item.cs uses ProceduralSpellTensorEngine",
+      "runtimeTest": "src/Staging/MagicSliders/Tests/MagicSliderEngineTests.cs::ProceduralSpellTensorEngine_ThermodynamicPower_MatchesClassicalThermodynamics uses ProceduralSpellTensorEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "RainWorldEcology",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "10/34",
+      "keyTypesUsedByGodotAndTested": [
+        "AquaticCreatureKinematicsEngine",
+        "CavernDenSettings",
+        "CavernDenTrip",
+        "CentipedeKinematicsEngine",
+        "CyanLizardJetImpulseEngine",
+        "DropbugAmbushEngine",
+        "ScavengerTribeAndBallisticsEngine",
+        "VoxelChromaticCamouflageEngine",
+        "VultureKinematicsAndHarpoonEngine",
+        "ZeroAllocPathfinderSteering"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses AquaticCreatureKinematicsEngine",
+      "runtimeTest": "src/Chimera.Tests/Ecology/SunkenSeaAquaticPredatorTests.cs::SunkenSeaAquaticPredator_LateralLineSensing_TransitionsFromCruisingToStalkingAndLunge uses AquaticCreatureKinematicsEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "RimWorldPsychology",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "10/26",
+      "keyTypesUsedByGodotAndTested": [
+        "AdventureSocialDialogueEngine",
+        "BrawlStrikeAttempt",
+        "ChronicTraumaRecord",
+        "DialogueEvaluationContext",
+        "FantasyAlchemicalRegistry",
+        "PawnFaithProfile",
+        "PawnJobDriver3D",
+        "RunicAugmentationRegistry",
+        "SocialBrawlCombatResolver",
+        "TraumaAndCatharsisSystem"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs uses AdventureSocialDialogueEngine",
+      "runtimeTest": "src/Chimera.Tests/Micro/AdventureSocialDialogueTests.cs::EvaluateDialogue_GreetingWithHighOpinion_ReturnsWarmAgreement uses AdventureSocialDialogueEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "StructuralCrackPropagation",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/4",
+      "keyTypesUsedByGodotAndTested": [
+        "CrackLatticeNode",
+        "StructuralCrackPropagationEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs uses CrackLatticeNode",
+      "runtimeTest": "src/Chimera.Tests/StructuralCrackPropagationCoreTests.cs::OverstressedNode_CleavesAndEmitsMicroSeismicBurstEnergy uses CrackLatticeNode",
+      "missingEvidence": null
+    },
+    {
+      "name": "SubterraneanFauna",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/3",
+      "keyTypesUsedByGodotAndTested": [
+        "TroglodyteKinematics",
+        "TroglodyteState"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs uses TroglodyteKinematics",
+      "runtimeTest": "src/Staging/SubterraneanFauna/SubterraneanTroglodyteTests.cs::Troglodyte_ClimbsTowerCap_AndNestsInCanopy uses TroglodyteKinematics",
+      "missingEvidence": null
+    },
+    {
+      "name": "ThermalThermodynamics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/2",
+      "keyTypesUsedByGodotAndTested": [
+        "ThermalThermodynamicsEngine",
+        "ThermodynamicCellState"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses ThermalThermodynamicsEngine",
+      "runtimeTest": "src/Chimera.Tests/ThermalThermodynamicsCoreTests.cs::ZeroSteadyStateHeapAllocationsAcross1000Ticks uses ThermalThermodynamicsEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "UnifiedPhysics",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "3/13",
+      "keyTypesUsedByGodotAndTested": [
+        "UniversalCellPhase",
+        "UniversalCellState",
+        "UniversalPhysicsEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Machinery.cs uses UniversalCellPhase",
+      "runtimeTest": "src/Chimera.Tests/UniversalPhysicsCoreTests.cs::LawI_ConservationOfMass_DiscreteMassIsStrictlyConservedAcross100Ticks uses UniversalCellPhase",
+      "missingEvidence": null
+    },
+    {
+      "name": "VerticalShaftNavigation",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "4/5",
+      "keyTypesUsedByGodotAndTested": [
+        "MultiLevelShaftPortalRouter",
+        "VerticalShaftDescriptor",
+        "VerticalShaftTransitEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses MultiLevelShaftPortalRouter",
+      "runtimeTest": "src/Chimera.Tests/VerticalShaftNavigationCoreTests.cs::MultiLevelRouter_GreedyVerticalMultiHop_ConnectsSurfaceToDeepCavern uses MultiLevelShaftPortalRouter",
+      "missingEvidence": null
+    },
+    {
+      "name": "VoxelFracture",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "2/3",
+      "keyTypesUsedByGodotAndTested": [
+        "VoxelMiningCrackMath",
+        "VoxelMiningOverlayState"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/Voxel/MiningOverlayNode3D.cs uses VoxelMiningCrackMath",
+      "runtimeTest": "src/Chimera.Tests/VoxelFractureCoreTests.cs::CalculateDamageStage_MapsProgressCorrectlyTo10Stages uses VoxelMiningCrackMath",
+      "missingEvidence": null
+    },
+    {
+      "name": "VoxelTexturing",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "1/7",
+      "keyTypesUsedByGodotAndTested": [
+        "VoxelStratigraphyEngine"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.Physics.cs uses VoxelStratigraphyEngine",
+      "runtimeTest": "src/Chimera.Tests/VoxelStratigraphyCoreTests.cs::ZeroAllocation_StratigraphyAndHydrologyEvaluation uses VoxelStratigraphyEngine",
+      "missingEvidence": null
+    },
+    {
+      "name": "WorldGen",
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "4/11",
+      "keyTypesUsedByGodotAndTested": [
+        "HydrologicalDrainageGraph",
+        "KarstChasmDescriptor",
+        "KarstChasmErosionEngine",
+        "MacroGeometryVolumeGenerator"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses HydrologicalDrainageGraph",
+      "runtimeTest": "src/Staging/WorldGen/MacroGeometry/Tests/MacroGeometryTests.cs::HydrologicalDrainage_RunoffConservation uses HydrologicalDrainageGraph",
+      "missingEvidence": null
+    }
+  ]
+}
