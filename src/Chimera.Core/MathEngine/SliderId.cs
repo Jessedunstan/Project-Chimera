@@ -204,5 +204,12 @@ public enum SliderId : ushort
     ClimateFrostOnsetAboveFreezing = 633,
     ClimateDeepFrostBelowFreezing = 634,
     ClimateSnowHoldSlope = 635,
-    ClimateSnowShedSlope = 636
+    ClimateSnowShedSlope = 636,
+
+    // --- Anatomical Combat: Natural Weapons, Bleeding (640 - 644) ---
+    CombatNaturalWeaponMassFraction = 640,
+    CombatNaturalStrikeSpeed = 641,
+    CombatClottingTime = 642,
+    CombatBloodVolumePerBodyMass = 643,
+    CombatHumanoidBodyMass = 644
 }

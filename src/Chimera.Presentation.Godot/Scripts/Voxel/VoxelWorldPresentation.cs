@@ -276,23 +276,12 @@ public partial class VoxelWorldPresentation : Node3D
                     if (_pawnNodes.TryGetValue(limbEvt.VictimEntityId, out var victimNode) &&
                         victimNode is HumanoidVoxelRigNode victimRig)
                     {
-                        if (victimRig.TrySeverLimb(limbEvt.PartId, out var detachedPos, out var detachedExtents, out var limbColor))
-                        {
-                            if (_severedCapShader != null)
-                            {
-                                var flyingLimb = new SeveredVoxelLimbNode();
-                                flyingLimb.Initialize(
-                                    limbEvt.VictimEntityId,
-                                    limbEvt.PartId,
-                                    detachedPos,
-                                    new Vector3(limbEvt.LinearVelocity.X, limbEvt.LinearVelocity.Y, limbEvt.LinearVelocity.Z),
-                                    new Vector3(limbEvt.AngularVelocity.X, limbEvt.AngularVelocity.Y, limbEvt.AngularVelocity.Z),
-                                    detachedExtents,
-                                    limbColor,
-                                    _severedCapShader);
-                                AddChild(flyingLimb);
-                            }
-                        }
+                        SeverLimbOnRig(
+                            victimRig,
+                            limbEvt.VictimEntityId,
+                            limbEvt.PartId,
+                            new Vector3(limbEvt.LinearVelocity.X, limbEvt.LinearVelocity.Y, limbEvt.LinearVelocity.Z),
+                            new Vector3(limbEvt.AngularVelocity.X, limbEvt.AngularVelocity.Y, limbEvt.AngularVelocity.Z));
                     }
                 }
             }
@@ -724,5 +713,24 @@ public partial class VoxelWorldPresentation : Node3D
             }
         }
         _chunkNodes.Clear();
+    }
+
+    /// <summary>
+    /// Removes a limb from a humanoid rig and makes the limb a free body. Main thread only.
+    /// Returns false if the rig has no such limb or the limb is already gone.
+    /// </summary>
+    public bool SeverLimbOnRig(HumanoidVoxelRigNode rig, ulong victimEntityId, byte rigPartId, Vector3 linearVelocity, Vector3 angularVelocity)
+    {
+        if (!rig.TrySeverLimb(rigPartId, out var detachedPos, out var detachedExtents, out var limbColor))
+        {
+            return false;
+        }
+        if (_severedCapShader != null)
+        {
+            var flyingLimb = new SeveredVoxelLimbNode();
+            flyingLimb.Initialize(victimEntityId, rigPartId, detachedPos, linearVelocity, angularVelocity, detachedExtents, limbColor, _severedCapShader);
+            AddChild(flyingLimb);
+        }
+        return true;
     }
 }

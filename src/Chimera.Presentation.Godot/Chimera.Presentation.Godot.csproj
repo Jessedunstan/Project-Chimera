@@ -24,8 +24,4 @@
     <ProjectReference Include="..\Staging\GranularMechanics\Chimera.Staging.GranularMechanics.csproj" />
     <ProjectReference Include="..\Staging\ContinuousVoxelSliders\Chimera.Staging.ContinuousVoxelSliders.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\Staging\DwarfFortress\Thermal\*.cs" Link="Staging\Thermal\%(Filename)%(Extension)" />
-  </ItemGroup>
 </Project>

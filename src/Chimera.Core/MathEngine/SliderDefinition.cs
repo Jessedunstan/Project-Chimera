@@ -245,5 +245,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ClimateDeepFrostBelowFreezing, SliderCategory.Thermodynamics, "ClimateDeepFrostBelowFreezing", "K", 0.0f, 30.0f, 3.0f));
         Register(new SliderDefinition(SliderId.ClimateSnowHoldSlope, SliderCategory.Thermodynamics, "ClimateSnowHoldSlope", "deg", 0.0f, 90.0f, 32.0f));
         Register(new SliderDefinition(SliderId.ClimateSnowShedSlope, SliderCategory.Thermodynamics, "ClimateSnowShedSlope", "deg", 0.0f, 90.0f, 52.0f));
+
+        // --- Anatomical Combat (640 - 644) ---
+        Register(new SliderDefinition(SliderId.CombatNaturalWeaponMassFraction, SliderCategory.Biology, "CombatNaturalWeaponMassFraction", "ratio", 0.005f, 0.5f, 0.05f));
+        Register(new SliderDefinition(SliderId.CombatNaturalStrikeSpeed, SliderCategory.Biology, "CombatNaturalStrikeSpeed", "m/s", 1.0f, 40.0f, 9.0f));
+        Register(new SliderDefinition(SliderId.CombatClottingTime, SliderCategory.Biology, "CombatClottingTime", "s", 1.0f, 600.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
+        Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
     }
 }

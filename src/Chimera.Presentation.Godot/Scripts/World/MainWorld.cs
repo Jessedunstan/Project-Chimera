@@ -117,8 +117,19 @@ public partial class MainWorld : Node3D
     private volatile int _pendingChunkLoadCount; // chunks in the streaming queue that are not generated yet
     private float _alertBannerTimer = 0f;
 
+    // Godot makes this node on the main thread. Scene nodes are for the main thread only.
+    private readonly int _mainThreadId = System.Environment.CurrentManagedThreadId;
+    private volatile bool _designationOverlayDirty;
+
     private void TriggerAlertBanner(string message, float durationSeconds, Color color)
     {
+        if (System.Environment.CurrentManagedThreadId != _mainThreadId)
+        {
+            // Called from the simulation worker or the director thread: run it on the main thread.
+            Callable.From(() => TriggerAlertBanner(message, durationSeconds, color)).CallDeferred();
+            return;
+        }
+
         if (_alertBanner != null)
         {
             _alertBanner.Visible = true;
@@ -2200,6 +2211,14 @@ public partial class MainWorld : Node3D
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = true;
                 GD.Print("[MainWorld] Automated Dual Contouring Smooth Geometry proof capture active!");
+                break;
+            }
+            if (arg == "--capture-combat-proof")
+            {
+                _autoCaptureCombatProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
             if (arg == "--capture-elven-canopy-proof")
@@ -5705,7 +5724,7 @@ public partial class MainWorld : Node3D
                 _lastMiningFeedback = $"Colonist completed [{priorJob}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
             _colonyRegistry.RemoveDesignation(priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, out _);
-            _designationOverlay?.Redraw();
+            _designationOverlayDirty = true; // simulation worker: the main thread redraws the overlay mesh
         }
 
         _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
@@ -6890,6 +6909,12 @@ public partial class MainWorld : Node3D
         }
 
         UpdatePlacementPreview();
+        if (_designationOverlayDirty)
+        {
+            _designationOverlayDirty = false;
+            _designationOverlay?.Redraw();
+        }
+        ApplyPendingHeroLimbLoss();
         UpdateBuildingMode();
 
         _heroHealth.CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
@@ -7174,6 +7199,11 @@ public partial class MainWorld : Node3D
         if (_autoCaptureElvenCanopyProof)
         {
             ProcessMainWorldElvenCanopyProofCapture();
+        }
+
+        if (_autoCaptureCombatProof)
+        {
+            ProcessMainWorldCombatProofCapture();
         }
 
         if (_autoCaptureMicroVoxelProof)
@@ -10505,6 +10535,8 @@ public partial class MainWorld : Node3D
         }
     }
 
+    private const float StorytellerBannerSeconds = 5.0f; // UI display time
+
     private void ApplyNarrativeDirective(in NarrativeDirectiveRecord directive)
     {
         switch (directive.Kind)
@@ -10514,12 +10546,8 @@ public partial class MainWorld : Node3D
                 if (!string.IsNullOrEmpty(directive.ParameterKey))
                 {
                     GD.Print($"[Chimera.Director] Executing incident directive: '{directive.ParameterKey}' (Value={directive.ParameterValue})");
-                    if (_alertBanner != null)
-                    {
-                        _alertBanner.Visible = true;
-                        _alertBanner.Text = $"📜 STORYTELLER INCIDENT: {directive.ParameterKey.ToUpperInvariant()}!";
-                        _alertBanner.AddThemeColorOverride("font_color", new Color(0.95f, 0.8f, 0.2f));
-                    }
+                    // This method runs on the simulation worker: the banner goes through the main-thread path.
+                    TriggerAlertBanner($"📜 STORYTELLER INCIDENT: {directive.ParameterKey.ToUpperInvariant()}!", StorytellerBannerSeconds, new Color(0.95f, 0.8f, 0.2f));
                 }
                 break;
             }
@@ -12680,7 +12708,7 @@ public partial class MainWorld : Node3D
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof)
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof)
         {
             _placementPreviewBox.Visible = false;
             _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
@@ -13379,7 +13407,7 @@ public partial class MainWorld : Node3D
     {
         if (_cameraController == null) return;
         // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
-        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof) return;
+        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(
@@ -13451,18 +13479,26 @@ public partial class MainWorld : Node3D
             }
         }
 
+        StepHeroBleeding();
+
         for (int i = 0; i < _activeBeastCount; i++)
         {
             ref var beast = ref _forgottenBeasts[i];
             DfBeastSimulationEngine.StepMicroTick(ref beast, _voxelWorld, in heroPos, 1.0f / 60.0f, microTick, out var atk);
+            if (i == 0) ServiceCommandedBeastStrikes(in beast, in heroPos, microTick);
             if (atk.Triggered == 1)
             {
-                _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
+                // A contact attack is an anatomical strike on one body part. A breath attack keeps the area damage.
+                bool struck = TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, BeastStrikeSeed(in beast, microTick));
+                if (!struck)
+                {
+                    _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
+                }
                 if (atk.SyndromeId != 0 && DfSyndromeDefinition.TryGetById(atk.SyndromeId, out var synDef))
                 {
                     InoculateHeroSyndrome(in synDef, microTick);
                 }
-                if (microTick - _lastBeastFeedbackTick > 120UL)
+                if (!struck && microTick - _lastBeastFeedbackTick > 120UL)
                 {
                     _lastBeastFeedbackTick = microTick;
                     _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId}: {atk.AttackVector} (Syndrome #{atk.SyndromeId}) | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
@@ -13500,6 +13536,11 @@ public partial class MainWorld : Node3D
 
     private void HandleBeastCommand(string[] parts)
     {
+        if (parts.Length >= 2 && parts[1].Equals("strike", StringComparison.OrdinalIgnoreCase))
+        {
+            HandleBeastStrikeCommand(parts);
+            return;
+        }
         if (parts.Length >= 3 && parts[1].Equals("tp", StringComparison.OrdinalIgnoreCase))
         {
             if (int.TryParse(parts[2], out int idx) && idx >= 0 && idx < _activeBeastCount)

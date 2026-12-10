@@ -67,13 +67,15 @@ public partial class CameraController : Node3D
     public bool IsGrounded => _kinematicBody.IsGrounded;
     public bool IsSprinting => Input.IsKeyPressed(Key.Shift);
     private Vector3 _lastValidHeroPosition = new(8.0f, 70.0f, 8.0f);
+    private readonly int _mainThreadId = System.Environment.CurrentManagedThreadId; // this node is made on the main thread
     public Vector3 HeroPosition
     {
         get
         {
             try
             {
-                if (HeroAvatar != null && IsInstanceValid(HeroAvatar) && HeroAvatar.IsInsideTree())
+                // A scene node is read on the main thread only. Other threads get the cached position.
+                if (System.Environment.CurrentManagedThreadId == _mainThreadId && HeroAvatar != null && IsInstanceValid(HeroAvatar) && HeroAvatar.IsInsideTree())
                 {
                     _lastValidHeroPosition = HeroAvatar.GlobalPosition;
                 }
