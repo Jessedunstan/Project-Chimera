@@ -654,7 +654,7 @@ public partial class MainWorld : Node3D
     {
         if (_cameraController == null) return;
         // The visual parity capture teleports the Hero to its camera points: do not make one of them the saved spawn.
-        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof) return;
+        if (_autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureFaithProof) return;
         var pos = _cameraController.HeroPosition;
         if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
         var state = new PlayerSessionState(
