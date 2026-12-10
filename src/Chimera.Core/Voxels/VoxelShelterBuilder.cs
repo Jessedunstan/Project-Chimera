@@ -376,7 +376,7 @@ public static class VoxelShelterBuilder
         for (int dx = 1; dx <= 3; dx++)
         {
             world.SetVoxel(damX + dx, surfaceY, damZ, Voxel.CreateArchitectural(MaterialId.RockLimestone));
-            world.SetVoxel(damX + dx, surfaceY + 1, damZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 7));
+            world.SetVoxel(damX + dx, surfaceY + 1, damZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidDepth: 7));
         }
 
         // 5. Downstream Oak Timber Flume Chute (damX - 1 to damX - 3)
@@ -420,9 +420,9 @@ public static class VoxelShelterBuilder
         world.SetVoxel(farmX - 2, surfaceY + 1, farmZ + 1, Voxel.CreateSolid(MaterialId.FloraCaveWheat, 293));
 
         // 3. Central Irrigation Canal Feeder (carries river water through center row dz = 0)
-        world.SetVoxel(farmX, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 4));
-        world.SetVoxel(farmX - 1, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 3));
-        world.SetVoxel(farmX - 2, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, 2));
+        world.SetVoxel(farmX, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidDepth: 4));
+        world.SetVoxel(farmX - 1, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidDepth: 3));
+        world.SetVoxel(farmX - 2, surfaceY + 1, farmZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidDepth: 2));
     }
 
     /// <summary>
