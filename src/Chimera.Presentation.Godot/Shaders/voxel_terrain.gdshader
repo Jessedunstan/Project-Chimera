@@ -164,6 +164,8 @@ void fragment() {
     float core_turf_w = is_dual_contour ? clamp(-v_uv.y - 2000.0, 0.0, 1.0) : 0.0;
     float core_rock_w = is_dual_contour ? clamp(v_uv2.y, 0.0, 1.0) : 0.0;
     float core_ore_w  = is_dual_contour ? clamp(v_uv2.y - 1.0, 0.0, 1.0) : 0.0;
+    // Open sky over ore (Core, the same factor as for frost): UV2.y 2.0 under open sky, 2.5 in a cave.
+    float ore_open_sky = is_dual_contour ? 1.0 - clamp((v_uv2.y - 2.0) * 2.0, 0.0, 1.0) : 0.0;
     float core_sediment_snow_w = is_dual_contour ? clamp(1.0 - core_soil_w - core_rock_w, 0.0, 1.0) : 0.0;
 
     // Legacy RGB classification ONLY for GreedyVoxelMesher / architectural blocks (never misclassifying Core rock on DC!)
@@ -390,7 +392,7 @@ void fragment() {
             vec3 ore_hue = ore_lin / max(dot(ore_lin, vec3(0.3333)), 0.02);
             float stain = smoothstep(0.30, 0.70, tri_mid * 0.6 + fine_grain * 0.4);
             vec3 ore_weathered = rock_col * mix(vec3(1.0), clamp(ore_hue, vec3(0.6), vec3(1.5)), 0.20 * stain);
-            rock_col = mix(rock_col, mix(ore_fresh, ore_weathered, u_ore_surface_weathering), ore_w);
+            rock_col = mix(rock_col, mix(ore_fresh, ore_weathered, u_ore_surface_weathering * ore_open_sky), ore_w);
         }
 
         // 4. CORE NON-ROCK/NON-EARTH MATERIALS (Sand, Snow, Ice, Flora): Preserve & modulate Core base_color (zero RGB guessing!)
@@ -463,7 +465,7 @@ void fragment() {
 
     // 2b. Embedded Crystalline Mineral & Ore Vein Flecks (Scenario 10 Ingestion)
     // Exposed surface ore of the smooth terrain is weathered above (no fresh crystal flecks); caves keep the flecks.
-    bool ore_weathered_surface = is_dual_contour && !is_subterranean && u_ore_surface_weathering > 0.0;
+    bool ore_weathered_surface = is_dual_contour && ore_open_sky > 0.5 && u_ore_surface_weathering > 0.0;
     if (!ore_weathered_surface && (is_gold_ore || is_malachite || is_hematite || is_cassiterite || is_diamond || is_opal || is_obsidian || is_lapis_lazuli)) {
         float ore_cell = fract(sin(dot(floor(block_uv * 12.0), vec2(127.1, 311.7))) * 43758.5453);
         if (is_gold_ore && ore_cell > 0.62) {

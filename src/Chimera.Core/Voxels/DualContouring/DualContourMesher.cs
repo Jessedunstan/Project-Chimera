@@ -740,6 +740,7 @@ public sealed class DualContourMesher : IVoxelMesher
                 : (IsRockCategory(matCat) ? 1.0f : 0.0f);
             float moisture = v.Moisture01;
             float frost = 0.0f;
+            float vertexOpenSky = useContinuousSdf ? 0.0f : 1.0f; // no stratigraphy: no surface height, old default (open)
             if (useContinuousSdf)
             {
                 float worldVertY = chunkWorldY + v.Position.Y;
@@ -753,6 +754,7 @@ public sealed class DualContourMesher : IVoxelMesher
                 int colZ = Math.Clamp((int)v.Position.Z, 0, sizeZ + 1);
                 float surfY = _columnSurfaceY[colX + (CornerStride * colZ)];
                 float openSky = SmoothStep(surfY - 4.5f, surfY - 2.5f, worldVertY);
+                vertexOpenSky = openSky;
                 if (openSky > 0.0f)
                 {
                     float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(
@@ -760,6 +762,11 @@ public sealed class DualContourMesher : IVoxelMesher
                     frost = AlpineSurfaceClimate.FrostIndex01(tempK, in _climate) * openSky * (1.0f - shoreWet);
                 }
             }
+
+            // Ore and gem: the closed-sky part goes into the free half band above 2.0 (2.0 under open sky, 2.5 in a
+            // cave; 0.5 keeps the band below 3). A border vertex mixed with rock reads as open sky, the old default.
+            // The shader weathers only exposed surface ore; cave ore keeps its crystal flecks.
+            if (coreRockOreW >= 2.0f) coreRockOreW += 0.5f * (1.0f - vertexOpenSky);
 
             // UV2.X: moisture [0..1], or the frost index as a negative value [-1..0) on frosted ground.
             Vector2 uv2 = new(frost > 0.0f ? -frost : moisture, coreRockOreW);
