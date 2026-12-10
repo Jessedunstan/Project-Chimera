@@ -114,6 +114,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Ecology.cs` | Cavern ecology: the hazard cycle, lizard den trips, camouflage, and the proof capture `--capture-cavern-ecology-proof` |
 | `MainWorld.Elves.cs` | The Elves of the giant redwoods: settlement plan, growth, presenter |
 | `MainWorld.Faith.cs` | Faith power: prayer at the altar, sacrifice, blessings, and the ritual |
+| `MainWorld.Castle.cs` | The Human castle: site and plan on a background task, builders on the simulation worker, `/castle` |
 | `MainWorld.HaulHarvestProof.cs` | Proof capture `--capture-haul-harvest-proof`: a colonist hauls a block and harvests a crop into the stockpile |
 | `MainWorld.HeroFlora.cs` | Hero crop harvest and planting: main thread -> worker request queue, result back to the main thread |
 | `MainWorld.Narrative.cs` | Narrative director, speech audio and the storyteller |
