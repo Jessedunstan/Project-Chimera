@@ -31,6 +31,15 @@ public enum PawnJobKind : byte
 }
 
 /// <summary>Why a haul or harvest delivery did not start.</summary>
+/// <summary>Kind of a job trace entry (see <see cref="PawnJobDriver3D.GetTraceEntry"/>).</summary>
+public enum JobTraceKind : byte { PathFound = 0, PathFailed = 1, JobStarted = 2, OrderDropped = 3, JobEnded = 4 }
+
+/// <summary>Why a path request failed.</summary>
+public enum PathFailReason : byte { None = 0, StartNotStandable = 1, GoalNotStandable = 2, NoPathInSearchBudget = 3 }
+
+/// <summary>One job or path event of the driver, for the log (From and To are foot cells for path events).</summary>
+public readonly record struct JobTraceEntry(JobTraceKind Kind, PawnJobKind Job, Vector3 From, Vector3 To, PathFailReason Reason, ulong Tick);
+
 public enum HaulRefusal : byte
 {
     None = 0,
@@ -107,6 +116,43 @@ public sealed class PawnJobDriver3D
 
     // Horizontal position of the last path request after a path stop (NaN: none yet for this job).
     private Vector2 _lastReplanPosition = new(float.NaN);
+    // Path requests after a path stop without horizontal movement; the job ends at MaxReplansInOnePlace.
+    private int _replansInOnePlace;
+    private const int MaxReplansInOnePlace = 8; // capacity: retries in one place before the job ends (no endless requests)
+
+    // Job and path trace for the log: fixed ring buffer (zero allocation). The reader keeps its own count.
+    private const int TraceCapacity = 32; // capacity: entries kept between two reads (one read each tick)
+    private readonly JobTraceEntry[] _trace = new JobTraceEntry[TraceCapacity];
+    private PathFailReason _lastPathFailReason;
+
+    /// <summary>Number of trace entries written since the driver was made.</summary>
+    public long TraceCount { get; private set; }
+
+    /// <summary>The trace entry with the given number (only the last 32 are kept).</summary>
+    public JobTraceEntry GetTraceEntry(long index) => _trace[index % TraceCapacity];
+
+    private void Trace(JobTraceKind kind, Vector3 from, Vector3 to, PathFailReason reason, ulong tick)
+    {
+        _trace[TraceCount % TraceCapacity] = new JobTraceEntry(kind, CurrentJob, from, to, reason, tick);
+        TraceCount++;
+    }
+
+    /// <summary>
+    /// Requests a job path with the full node budget of the pathfinder, and writes the trace entry.
+    /// On a failure, the reason says if the start or the goal has no stand cell, or if the search budget ran out.
+    /// </summary>
+    private bool RequestJobPath(VoxelPathfinder pathfinder, IVoxelVolume volume, Vector3 from, Vector3 to, ulong tick)
+    {
+        bool found = Locomotion.RequestPath(pathfinder, volume, from, to, tick, VoxelPathfinder.DefaultMaxSteps);
+        Vector3 fromFoot = ZeroAllocPathfinderSteering.ResolveFootBlock(volume, from);
+        Vector3 toFoot = ZeroAllocPathfinderSteering.ResolveFootBlock(volume, to);
+        _lastPathFailReason = found ? PathFailReason.None
+            : !VoxelPathfinder.IsValidStandPosition(volume, fromFoot) ? PathFailReason.StartNotStandable
+            : !VoxelPathfinder.IsValidStandPosition(volume, toFoot) ? PathFailReason.GoalNotStandable
+            : PathFailReason.NoPathInSearchBudget;
+        Trace(found ? JobTraceKind.PathFound : JobTraceKind.PathFailed, fromFoot, toFoot, _lastPathFailReason, tick);
+        return found;
+    }
 
     // Pre-allocated fixed-capacity ring buffer for Architect designations (zero heap allocation)
     private readonly ArchitectDesignationOrder[] _orderBuffer = new ArchitectDesignationOrder[MaxQueuedOrders];
@@ -485,6 +531,7 @@ public sealed class PawnJobDriver3D
         }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
+        _replansInOnePlace = 0;
         LastHaulRefusal = HaulRefusal.None;
 
         if (!TryResolveAdjacentStandPosition(volume, order.TargetX, order.TargetY, order.TargetZ, currentPosition, out Vector3 standPos))
@@ -493,6 +540,7 @@ public sealed class PawnJobDriver3D
         }
 
         CurrentGoalPosition = standPos;
+        Trace(JobTraceKind.JobStarted, currentPosition, new Vector3(order.TargetX, order.TargetY, order.TargetZ), PathFailReason.None, currentTick);
 
         // If already within work reach of target or standing spot (and not standing inside a block to be constructed), succeed immediately
         if (HasReachedArchitectWorkRange(currentPosition, 1.25f))
@@ -501,12 +549,13 @@ public sealed class PawnJobDriver3D
             return true;
         }
 
-        if (Locomotion.RequestPath(pathfinder, volume, currentPosition, standPos, currentTick))
+        if (RequestJobPath(pathfinder, volume, currentPosition, standPos, currentTick))
         {
             return true;
         }
 
-        // Target is unreachable; reset to Idle so colonist does not freeze
+        // Target is unreachable; reset to Idle so colonist does not freeze (the trace says why: OrderDropped)
+        Trace(JobTraceKind.OrderDropped, currentPosition, standPos, _lastPathFailReason, currentTick);
         CurrentJob = PawnJobKind.Idle;
         ActiveOrder = default;
         IsInteractingAtGoal = false;
@@ -523,17 +572,26 @@ public sealed class PawnJobDriver3D
 
     /// <summary>
     /// The path stopped before the goal: MainWorld cancels it when the pawn steps up, steps down or falls.
-    /// The job stays: ask for a new path from the current position. Each new path needs horizontal movement
-    /// since the last one, so a pawn that cannot move ends the job (no endless path requests in one place).
+    /// The job stays: ask for a new path from the current position. A failed request is tried again on the next
+    /// tick. Only <see cref="MaxReplansInOnePlace"/> requests in one place (no horizontal movement) end the job,
+    /// so a pawn that cannot move does not ask for paths for ever.
     /// </summary>
     private bool TryReplanActiveJob(IVoxelVolume volume, Vector3 currentPosition, ulong currentTick)
     {
         if (CurrentJob == PawnJobKind.Idle || _jobPathfinder == null) return false;
 
         var horizontal = new Vector2(currentPosition.X, currentPosition.Z);
-        if (horizontal == _lastReplanPosition) return false;
+        _replansInOnePlace = horizontal == _lastReplanPosition ? _replansInOnePlace + 1 : 0;
         _lastReplanPosition = horizontal;
-        return Locomotion.RequestPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        if (_replansInOnePlace >= MaxReplansInOnePlace)
+        {
+            Trace(JobTraceKind.JobEnded, currentPosition, CurrentGoalPosition, _lastPathFailReason, currentTick);
+            return false;
+        }
+
+        // A failed request keeps the job: the next tick asks again (the count above ends it).
+        RequestJobPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        return true;
     }
 
     private bool IsDeliveringHaul =>
@@ -604,6 +662,7 @@ public sealed class PawnJobDriver3D
         }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
+        _replansInOnePlace = 0;
         LastHaulRefusal = HaulRefusal.None;
 
         if (IsArchitectJobKind(job) && ActiveOrder.JobKind != job)
@@ -619,7 +678,8 @@ public sealed class PawnJobDriver3D
         }
 
         // Pathfind to goal
-        return Locomotion.RequestPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
+        Trace(JobTraceKind.JobStarted, currentPosition, CurrentGoalPosition, PathFailReason.None, currentTick);
+        return RequestJobPath(pathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
     }
 
     /// <summary>
@@ -985,7 +1045,8 @@ public sealed class PawnJobDriver3D
             return false;
         }
 
-        if (!Locomotion.RequestPath(_jobPathfinder, voxelWorld, currentPosition, Stockpile.Position, currentTick))
+        _deliveryGoal = ResolveStockpileStandPosition(voxelWorld, Stockpile.Position);
+        if (!RequestJobPath(_jobPathfinder, voxelWorld, currentPosition, _deliveryGoal, currentTick))
         {
             LastHaulRefusal = HaulRefusal.NoPathToStockpile;
             return false;
@@ -994,15 +1055,42 @@ public sealed class PawnJobDriver3D
         return true;
     }
 
+    private Vector3 _deliveryGoal;
+
+    /// <summary>
+    /// The delivery goal: the stockpile feet position if a pawn can stand there, else the nearest stand cell
+    /// within 3 cells (the stockpile cell can hold blocks or a structure).
+    /// </summary>
+    private static Vector3 ResolveStockpileStandPosition(VoxelWorld world, Vector3 stockpilePosition)
+    {
+        Vector3 foot = ZeroAllocPathfinderSteering.ResolveFootBlock(world, stockpilePosition);
+        if (VoxelPathfinder.IsValidStandPosition(world, foot)) return new Vector3(foot.X + 0.5f, foot.Y + 1.0f, foot.Z + 0.5f);
+
+        const int searchRadius = 3; // cells around the stockpile (UI bound of the stockpile area)
+        int fx = (int)foot.X, fy = (int)foot.Y, fz = (int)foot.Z;
+        for (int r = 1; r <= searchRadius; r++)
+            for (int dx = -r; dx <= r; dx++)
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue; // ring r only: nearest first
+                    for (int dy = -searchRadius; dy <= searchRadius; dy++)
+                        if (VoxelPathfinder.IsValidStandPosition(world, fx + dx, fy + dy, fz + dz))
+                            return new Vector3(fx + dx + 0.5f, fy + dy + 1.0f, fz + dz + 0.5f);
+                }
+
+        return stockpilePosition;
+    }
+
     /// <summary>Starts the delivery leg: the pawn carries <paramref name="load"/> to the stockpile on the requested path.</summary>
     private void BeginCarry(in Voxel load, int units)
     {
         _carriedVoxel = load;
         CarriedMaterial = load.Material;
         CarriedUnits = units;
-        CurrentGoalPosition = Stockpile!.Position;
+        CurrentGoalPosition = _deliveryGoal;
         IsInteractingAtGoal = false;
         _lastReplanPosition = new Vector2(float.NaN);
+        _replansInOnePlace = 0;
     }
 
     // Cells next to the feet where a load can go down, nearest first.
@@ -1052,6 +1140,7 @@ public sealed class PawnJobDriver3D
 
     private void CompleteCurrentJob(PawnNeedTracker needTracker)
     {
+        Trace(JobTraceKind.JobEnded, CurrentGoalPosition, CurrentGoalPosition, PathFailReason.None, 0);
         needTracker.PhysicalExertion = 0.0f;
         CarriedMaterial = MaterialId.None;
         CarriedUnits = 0;

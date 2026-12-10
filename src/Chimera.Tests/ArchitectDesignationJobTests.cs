@@ -516,4 +516,78 @@ public class ArchitectDesignationJobTests
         Assert.Equal(HaulRefusal.NoStockpile, driver.LastHaulRefusal);
         Assert.Equal(MaterialId.RockLimestone, world.GetVoxel(6, 5, 2).Material);
     }
+
+    [Fact]
+    public void PawnJobDriver3D_HaulDelivery_ReachesAStockpileCellThatHoldsBlocks()
+    {
+        // In the game the stockpile cell can hold blocks or a structure: no pawn can stand in it.
+        // The delivery goes to the nearest stand cell next to the stockpile.
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(6, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        for (int y = 5; y <= 7; y++) world.SetVoxel(2, y, 10, Voxel.CreateSolid(MaterialId.RockGranite)); // a 3-block pile
+        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(2.5f, 5.0f, 10.5f) };
+        var driver = new PawnJobDriver3D { Stockpile = stockpile };
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(6, 5, 2, MaterialId.RockLimestone)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(new VoxelPathfinder(), world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 1200 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+        }
+
+        Assert.Equal(HaulRefusal.None, driver.LastHaulRefusal);
+        Assert.Equal(1, stockpile.GetUnits(MaterialId.RockLimestone));
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_TwoPathCancelsInOnePlace_DoNotEndTheJob()
+    {
+        // MainWorld can cancel the path on two ticks in a row before the pawn moves (step up, then grounding snap).
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(9, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        var driver = new PawnJobDriver3D();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Assert.True(driver.EnqueueDesignation(new ArchitectDesignationOrder(PawnJobKind.MineVoxel, 9, 5, 2)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(new VoxelPathfinder(), world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 3; tick++)
+        {
+            driver.Locomotion.CancelPath();
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            Assert.Equal(PawnJobKind.MineVoxel, driver.CurrentJob);
+        }
+
+        for (ulong tick = 4; tick <= 3000 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+        }
+        Assert.True(world.GetVoxel(9, 5, 2).IsAir, "The job continues after the cancels and mines the block.");
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_UnreachableOrder_IsDroppedWithAReasonInTheTrace()
+    {
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(9, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        // Walls 3 blocks high around the target: no stand cell next to it can be reached.
+        for (int x = 7; x <= 11; x++)
+            for (int z = 0; z <= 4; z++)
+                if (x == 7 || x == 11 || z == 0 || z == 4)
+                    for (int y = 5; y <= 7; y++) world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite));
+        var driver = new PawnJobDriver3D();
+        Assert.True(driver.EnqueueDesignation(new ArchitectDesignationOrder(PawnJobKind.MineVoxel, 9, 5, 2)));
+
+        Assert.False(driver.TryStartNextQueuedDesignation(new VoxelPathfinder(), world, new Vector3(1.5f, 5.0f, 2.5f), 1, out _));
+
+        var last = driver.GetTraceEntry(driver.TraceCount - 1);
+        Assert.Equal(JobTraceKind.OrderDropped, last.Kind);
+        Assert.Equal(PathFailReason.NoPathInSearchBudget, last.Reason);
+    }
 }

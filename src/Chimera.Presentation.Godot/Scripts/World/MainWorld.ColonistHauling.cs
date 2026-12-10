@@ -12,11 +12,29 @@ public partial class MainWorld
     private int _colonistUnitsHauledShown;
     private int _colonistLoadsPutDownShown;
     private bool _colonistHaulRefusalShown;
+    private long _colonistJobTraceShown;
+
+    /// <summary>
+    /// Simulation worker, proof captures only: prints the new job and path trace entries of the colonist driver
+    /// (path requests with from, to, result and reason; job starts; dropped orders; job ends).
+    /// </summary>
+    private void LogColonistJobTrace()
+    {
+        var driver = _colonistJobDriver;
+        long first = Math.Max(_colonistJobTraceShown, driver.TraceCount - 32); // the driver keeps the last 32 entries
+        for (long i = first; i < driver.TraceCount; i++)
+        {
+            var e = driver.GetTraceEntry(i);
+            global::Godot.GD.Print($"[MainWorld] Colonist trace: {e.Kind} job {e.Job} from {e.From} to {e.To} reason {e.Reason} tick {e.Tick}");
+        }
+        _colonistJobTraceShown = driver.TraceCount;
+    }
 
     /// <summary>Simulation worker: shows the haul and harvest results of this tick (HUD line and chat).</summary>
     private void ReportColonistHaulResults()
     {
         var driver = _colonistJobDriver;
+        if (_autoCaptureHaulHarvestProof) LogColonistJobTrace();
         if (driver.TotalUnitsHauled != _colonistUnitsHauledShown)
         {
             _colonistUnitsHauledShown = driver.TotalUnitsHauled;
