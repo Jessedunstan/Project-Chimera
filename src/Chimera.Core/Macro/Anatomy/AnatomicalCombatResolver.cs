@@ -584,7 +584,10 @@ public static class AnatomicalCombatResolver
         float damage = PawnBodyPartRegistry.GetPart(organ).MaxHp * Math.Clamp(cutDepthMm / MathF.Max(PartRadiusMm[(int)organ], float.Epsilon), 0.0f, 1.0f);
         if (organ == PawnBodyPartIndex.Heart)
         {
-            organTissue.CurrentBleedRateMlPerTick = MathF.Max(organTissue.CurrentBleedRateMlPerTick, HeartOutputMlPerSecond(anatomy, in settings) / TicksPerSecond);
+            // The heart pumps its blood out through the cut: the bleed is the share of the heart output that the depth
+            // of the cut opens (a nick in the wall leaks, a cut through the wall lets the full output out).
+            float depthFraction = Math.Clamp(cutDepthMm / MathF.Max(PartRadiusMm[(int)organ], float.Epsilon), 0.0f, 1.0f);
+            organTissue.CurrentBleedRateMlPerTick = depthFraction * HeartOutputMlPerSecond(anatomy, in settings) / TicksPerSecond;
         }
         health.InflictDamage(organ, damage);
         return damage;
@@ -661,7 +664,23 @@ public static class AnatomicalCombatResolver
     }
 
     /// <summary>
-    /// A bandage on all open wounds: the bleeding stops at once. Returns the bleed rate that stopped, ml for each tick.
+    /// The bleed rate of the wounds that a bandage can close, ml for each tick: all open wounds except the organ
+    /// wounds. An organ bleeds inside the body, and a cloth roll cannot reach it.
+    /// </summary>
+    public static float BandageableBleedMlPerTick(HumanoidCombatAnatomy anatomy)
+    {
+        ArgumentNullException.ThrowIfNull(anatomy);
+        float rate = 0.0f;
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            if (!IsOrgan((PawnBodyPartIndex)i)) rate += anatomy.GetPart((PawnBodyPartIndex)i).CurrentBleedRateMlPerTick;
+        }
+        return rate;
+    }
+
+    /// <summary>
+    /// A bandage on all open outside wounds: their bleeding stops at once. An organ wound (internal bleeding) stays
+    /// open. Returns the bleed rate that stopped, ml for each tick.
     /// </summary>
     public static float ApplyBandage(HumanoidCombatAnatomy anatomy)
     {
@@ -669,6 +688,7 @@ public static class AnatomicalCombatResolver
         float stopped = 0.0f;
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
         {
+            if (IsOrgan((PawnBodyPartIndex)i)) continue;
             ref DfBodyPartAnatomy part = ref anatomy.GetPart((PawnBodyPartIndex)i);
             stopped += part.CurrentBleedRateMlPerTick;
             part.CurrentBleedRateMlPerTick = 0.0f;

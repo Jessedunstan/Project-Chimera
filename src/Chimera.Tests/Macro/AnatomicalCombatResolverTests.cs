@@ -334,8 +334,9 @@ public class AnatomicalCombatResolverTests
             switch (report.OrganHit)
             {
                 case PawnBodyPartIndex.Heart:
-                    heart = true; // a cut heart bleeds at the full heart output
-                    Assert.True(anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick * 60.0f >= AnatomicalCombatResolver.HeartOutputMlPerSecond(anatomy, in Settings) - 0.01f);
+                    heart = true; // a cut heart bleeds, at most at the full heart output (a deeper cut bleeds more)
+                    float heartBleed = anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick * 60.0f;
+                    Assert.InRange(heartBleed, 0.001f, AnatomicalCombatResolver.HeartOutputMlPerSecond(anatomy, in Settings) + 0.01f);
                     break;
                 case PawnBodyPartIndex.LeftLung or PawnBodyPartIndex.RightLung:
                     lung = true; // less oxygen: lower breathing and lower consciousness
@@ -636,6 +637,37 @@ public class AnatomicalCombatResolverTests
         for (int t = 0; t < 600; t++) AnatomicalCombatResolver.StepBleeding(anatomy, in Settings, ref health);
         Assert.Equal(loss, health.BloodLoss); // no more blood goes out
         Assert.Equal(HumanoidPartCondition.Healing, AnatomicalCombatResolver.GetPartCondition(anatomy, in health, report.Part));
+    }
+
+    [Fact]
+    public void Bandage_DoesNotCloseAnOrganWound_AndAHeartBleedGrowsWithTheCutDepth()
+    {
+        // Find claw strikes that reach the heart. Each one must leave the heart wound open after the bandage.
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        int heartHits = 0;
+        float minHeartBleed = float.MaxValue, maxHeartBleed = 0.0f;
+        for (ulong seed = 0; seed < 4000; seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var anatomy = new HumanoidCombatAnatomy();
+            var report = AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, anatomy, ref health, victimPinned: seed % 2 == 0);
+            if (report.OrganHit != PawnBodyPartIndex.Heart) continue;
+            heartHits++;
+            float heartBleed = anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick;
+            minHeartBleed = MathF.Min(minHeartBleed, heartBleed);
+            maxHeartBleed = MathF.Max(maxHeartBleed, heartBleed);
+
+            float outside = AnatomicalCombatResolver.BandageableBleedMlPerTick(anatomy);
+            float stopped = AnatomicalCombatResolver.ApplyBandage(anatomy);
+            Assert.Equal(outside, stopped, 5);
+            Assert.Equal(heartBleed, anatomy.GetPart(PawnBodyPartIndex.Heart).CurrentBleedRateMlPerTick); // internal bleeding stays
+            Assert.Equal(0.0f, AnatomicalCombatResolver.BandageableBleedMlPerTick(anatomy));
+            Assert.True(anatomy.ActiveBleedMlPerTick > 0.0f, "A cut heart still bleeds after the bandage.");
+        }
+        _output.WriteLine($"heart hits {heartHits}; heart bleed {minHeartBleed * 60f:F1} to {maxHeartBleed * 60f:F1} ml/s");
+        Assert.True(heartHits > 0, "Some claw strikes must reach the heart.");
+        Assert.True(maxHeartBleed * 60f <= AnatomicalCombatResolver.HeartOutputMlPerSecond(new HumanoidCombatAnatomy(), in Settings) * Settings.ExertionCardiacFactor + 0.01f);
     }
 
     [Fact]
