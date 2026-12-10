@@ -24,7 +24,7 @@ public partial class MainWorld
     private const ulong ElvenProofTimeoutMs = 45UL * 60_000UL; // wall-clock bound of the capture run
     private const ulong ElvenProofLogIntervalMs = 30_000UL;
     private const ulong ElvenProofQuietWaitCapMs = 120_000UL;      // wall-clock bound of the wait for a quiet world
-    private const ulong ElvenProofGrowthWaitCapMs = 5UL * 60_000UL; // bound of the wait for all works once the stair is grown
+    private const ulong ElvenProofGrowthWaitCapMs = 15UL * 60_000UL; // bound of the wait for all works (the stair must be grown)
     private const ulong ElvenProofChildWaitCapMs = 180_000UL;      // bound of the wait for a child next to an adult
     private const ulong ElvenProofStairUseWaitCapMs = 420_000UL;   // bound of the wait for an elf trip down and up the stair
     private const float ElvenProofYearsPerHour = 3000.0f;          // proof only: maturity of 50 years = 1 minute
@@ -131,9 +131,13 @@ public partial class MainWorld
                 _elvenProofSettleFrames = 0;
                 return;
             }
+            if (allGrown && _elvenProofSettleFrames == 0)
+            {
+                GD.Print($"[MainWorld] Elven canopy proof: all {_elvenGrowthJobsTotal} works grown after {elapsedMs / 1000UL} s.");
+            }
             if (!allGrown && _elvenProofSettleFrames == 0)
             {
-                GD.Print($"[MainWorld] Elven canopy proof: {_elvenGrowthJobsDone}/{_elvenGrowthJobsTotal} works after {elapsedMs / 1000UL} s. The stair is grown; the proof goes on without the rest.");
+                GD.Print($"[MainWorld] Elven canopy proof: {_elvenGrowthJobsDone}/{_elvenGrowthJobsTotal} works after {elapsedMs / 1000UL} s. The growth did not complete within the {ElvenProofGrowthWaitCapMs / 60_000UL}-minute bound; the stair is grown, so the proof goes on without the rest.");
             }
         }
         if (++_elvenProofSettleFrames < ElvenProofSettleFrames) return;
