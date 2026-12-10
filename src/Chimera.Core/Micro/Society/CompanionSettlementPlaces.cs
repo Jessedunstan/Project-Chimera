@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Micro.Society;
 
@@ -44,6 +45,7 @@ public sealed class CompanionSettlementPlaces
 
     private readonly CompanionPlace[] _places = new CompanionPlace[MaxPlaces];
     private readonly string[] _buildingNames = new string[MaxBuildings];
+    private readonly BlueprintConstructionSite?[] _trackedSites = new BlueprintConstructionSite?[ColonyConstructionLedger.MaxActiveSites];
 
     public int Count { get; private set; }
     public int BuildingCount { get; private set; }
@@ -84,27 +86,66 @@ public sealed class CompanionSettlementPlaces
         return added;
     }
 
+    /// <summary>
+    /// Simulation worker, once per tick: adds each site of the ledger that is finished since the last call.
+    /// The ledger removes a finished site from its active list, so this class remembers the active sites;
+    /// two sites that finish in the same tick both add their places. Returns the number of buildings added.
+    /// </summary>
+    public int TrackFinishedSites(ColonyConstructionLedger ledger)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        int added = 0;
+        for (int i = 0; i < _trackedSites.Length; i++)
+        {
+            var site = _trackedSites[i];
+            if (site == null || !site.IsComplete) continue;
+            AddFinishedSite(site);
+            _trackedSites[i] = null;
+            added++;
+        }
+        for (int a = 0; a < ledger.ActiveSiteCount; a++)
+        {
+            var site = ledger.GetActiveSite(a);
+            if (site == null || Array.IndexOf(_trackedSites, site) >= 0) continue;
+            int free = Array.IndexOf(_trackedSites, null);
+            if (free >= 0) _trackedSites[free] = site;
+        }
+        return added;
+    }
+
+    /// <summary>
+    /// True when the world voxels still offer the place: the floor (or seat) voxel below is solid and the two cells
+    /// of the body are not solid. A place that the player mined away or filled is not usable.
+    /// </summary>
+    public bool IsUsable(IVoxelVolume world, int placeIndex)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var p = _places[placeIndex].Position;
+        int x = (int)MathF.Floor(p.X), y = (int)MathF.Floor(p.Y), z = (int)MathF.Floor(p.Z);
+        return world.GetVoxel(x, y - 1, z).IsSolid && !world.GetVoxel(x, y, z).IsSolid && !world.GetVoxel(x, y + 1, z).IsSolid;
+    }
+
     /// <summary>Sets the owner of a place.</summary>
     public void SetOwner(int placeIndex, int owner) => _places[placeIndex].Owner = owner;
 
-    /// <summary>The first resting place with no owner, or -1.</summary>
-    public int FindFreeRestPlace()
+    /// <summary>The first resting place with no owner that the world still offers (no world: no check), or -1.</summary>
+    public int FindFreeRestPlace(IVoxelVolume? world = null)
     {
         for (int i = 0; i < Count; i++)
         {
-            if (_places[i].Kind == CompanionPlaceKind.Rest && _places[i].Owner == NoOwner) return i;
+            if (_places[i].Kind == CompanionPlaceKind.Rest && _places[i].Owner == NoOwner && (world == null || IsUsable(world, i))) return i;
         }
         return -1;
     }
 
     /// <summary>The nearest dining place to a position, or -1 when the settlement has none.</summary>
-    public int FindNearestDiningPlace(Vector3 from)
+    public int FindNearestDiningPlace(Vector3 from, IVoxelVolume? world = null)
     {
         int best = -1;
         float bestSq = float.MaxValue;
         for (int i = 0; i < Count; i++)
         {
-            if (_places[i].Kind != CompanionPlaceKind.Dining) continue;
+            if (_places[i].Kind != CompanionPlaceKind.Dining || (world != null && !IsUsable(world, i))) continue;
             float d = Vector3.DistanceSquared(from, _places[i].Position);
             if (d < bestSq) { bestSq = d; best = i; }
         }

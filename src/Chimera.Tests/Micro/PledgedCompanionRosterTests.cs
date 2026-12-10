@@ -2,6 +2,9 @@ using System;
 using System.Linq;
 using System.Numerics;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
+using System.Collections.Generic;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Society;
@@ -332,6 +335,165 @@ public class PledgedCompanionRosterTests
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         StepSeconds(roster, places, t, 40);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    // --- Round 2: crew gate, render pose, pathfinder walk, world checks, finished sites ---
+
+    private const int FloorY = 10;
+
+    private static VoxelWorld FlatWorld()
+    {
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 24; x++)
+        for (int z = -4; z <= 24; z++)
+            world.SetVoxel(x, FloorY, z, Voxel.CreateSolid(MaterialId.RockGranite));
+        return world;
+    }
+
+    private static void Wall(VoxelWorld world, int x, int z) { for (int y = FloorY + 1; y <= FloorY + 3; y++) world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite)); }
+
+    private static ulong StepSecondsInWorld(PledgedCompanionRoster roster, CompanionSettlementPlaces places, VoxelWorld world, ulong fromTick, int seconds, Action<ulong>? eachTick = null)
+    {
+        ulong end = fromTick + (ulong)(seconds * TicksPerSecond);
+        for (ulong t = fromTick + 1; t <= end; t++)
+        {
+            roster.Step(t, places, Stockpile, world);
+            eachTick?.Invoke(t);
+        }
+        return end;
+    }
+
+    [Fact]
+    public void BuilderGate_SendsOnlyChanges_AndDisablesABuilderWhoseOathBroke()
+    {
+        var settings = Settings((SliderId.CompanionOpinionBaseline, 0f), (SliderId.CompanionOathBreakThreshold, -10f),
+            (SliderId.CompanionOathBreakSeconds, 2f), (SliderId.CompanionOpinionInsulted, -40f), (SliderId.CompanionPledgeBaseThreshold, -100f),
+            (SliderId.CompanionOpinionMended, 50f));
+        var roster = Roster(in settings);
+        var calls = new List<(int Builder, bool Enabled)>();
+        Action<int, bool> fakeCrew = (b, e) => calls.Add((b, e));
+
+        roster.SyncBuilderGate(7, fakeCrew);
+        Assert.Empty(calls); // all 7 start enabled
+
+        roster.RecordEvent(4, CompanionEvent.Insulted, 0);
+        ulong t = StepSeconds(roster, new CompanionSettlementPlaces(), 0, 4);
+        roster.SyncBuilderGate(7, fakeCrew);
+        roster.SyncBuilderGate(7, fakeCrew);
+        Assert.Equal(new[] { (4, false) }, calls);
+
+        roster.RecordEvent(4, CompanionEvent.Mended, (long)t);
+        Assert.Equal(CompanionPledgeAnswerKind.RenewedOath, roster.AskForOath(4, (long)t).Kind);
+        roster.SyncBuilderGate(7, fakeCrew);
+        Assert.Equal(new[] { (4, false), (4, true) }, calls);
+    }
+
+    [Fact]
+    public void OffWorkCompanion_GivesTheRenderPose_AWorkingOneDoesNot()
+    {
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 2f)));
+        var places = new CompanionSettlementPlaces();
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+        StepSeconds(roster, places, 0, 2);
+        Assert.True(roster.TryGetOffWorkPose(0, out var pose, out _, out _));
+        Assert.Equal(roster.GetPosition(0), pose);
+        Assert.False(roster.TryGetOffWorkPose(1, out _, out _, out _));
+    }
+
+    [Fact]
+    public void Walk_UsesThePathfinder_AroundAWall_AndNeverEntersSolidVoxels()
+    {
+        var world = FlatWorld();
+        for (int z = -4; z <= 6; z++) Wall(world, 5, z); // the straight line is blocked; the way is round the wall end
+        var places = new CompanionSettlementPlaces();
+        var bed = new Vector3(9.5f, FloorY + 1, 0.5f);
+        places.AddPlace(CompanionPlaceKind.Rest, bed, places.AddBuilding("Hut"));
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        roster.SetWorkPosition(0, new Vector3(1.5f, FloorY + 1, 0.5f));
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+
+        bool enteredSolid = false;
+        StepSecondsInWorld(roster, places, world, 0, 90, _ =>
+        {
+            var p = roster.GetPosition(0);
+            if (world.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y + 0.1f), (int)MathF.Floor(p.Z)).IsSolid) enteredSolid = true;
+        });
+
+        Assert.False(enteredSolid);
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(0));
+        Assert.True(Vector3.Distance(roster.GetPosition(0), bed) <= 1.0f);
+        Assert.Equal(StagedThoughtDefId.DecentBedroom, roster.GetLastRestThought(0));
+    }
+
+    [Fact]
+    public void NoPath_CompanionStays_SleepsOnTheGround_AndRestsSlower()
+    {
+        var world = FlatWorld();
+        Wall(world, 8, 0); Wall(world, 10, 0); Wall(world, 9, -1); Wall(world, 9, 1); // the bed cell is walled in
+        var places = new CompanionSettlementPlaces();
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(9.5f, FloorY + 1, 0.5f), places.AddBuilding("Sealed hut"));
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        var start = new Vector3(1.5f, FloorY + 1, 0.5f);
+        roster.SetWorkPosition(0, start);
+        roster.GetNeeds(0).RestEnergy = 0.1f;
+
+        StepSecondsInWorld(roster, places, world, 0, 5);
+
+        Assert.Equal(CompanionActivity.Resting, roster.GetActivity(0));
+        Assert.Equal(StagedThoughtDefId.SleptOnGround, roster.GetLastRestThought(0));
+        Assert.True(Vector3.Distance(roster.GetPosition(0), start) < 1.0f);
+        Assert.Equal(0.0f, roster.GetNeeds(0).BedQualityComfort);
+    }
+
+    [Fact]
+    public void AMinedAwayPlace_IsNotARestingPlace()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        places.AddPlace(CompanionPlaceKind.Rest, new Vector3(4.5f, FloorY + 1, 0.5f), hut);
+        world.SetVoxel(4, FloorY, 0, Voxel.Air); // the floor under the bed is mined away
+        Assert.False(places.IsUsable(world, 0));
+        Assert.Equal(-1, places.FindFreeRestPlace(world));
+
+        var roster = Roster(Settings((SliderId.CompanionsPledgedAtStart, 1f)));
+        StepSecondsInWorld(roster, places, world, 0, 2);
+        Assert.Equal(-1, roster.GetRestPlace(0));
+    }
+
+    [Fact]
+    public void TwoSitesThatFinishInTheSameTick_BothAddTheirPlaces()
+    {
+        var world = FlatWorld();
+        var layout = BlueprintLayout.Resolve(BlueprintCatalog.Get("dwarven_bunker_shelter")!);
+        var ledger = new ColonyConstructionLedger();
+        Assert.True(ledger.TryAddSite(BlueprintConstructionSite.Create(world, layout, 0, FloorY + 1, 0)));
+        Assert.True(ledger.TryAddSite(BlueprintConstructionSite.Create(world, layout, 10, FloorY + 1, 10)));
+        var places = new CompanionSettlementPlaces();
+        Assert.Equal(0, places.TrackFinishedSites(ledger));
+
+        ledger.StepAssembly(world, stepsPerSite: 100_000, new BlueprintBuildStep[256]); // both finish in one step
+        Assert.Equal(2, places.TrackFinishedSites(ledger));
+        Assert.Equal(2, places.BuildingCount);
+        Assert.Equal(18, places.Count);
+        Assert.Equal(0, places.TrackFinishedSites(ledger));
+    }
+
+    [Fact]
+    public void RosterTick_WithTheWorldAndPathfinder_DoesNotAllocate()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        for (int k = 0; k < 3; k++) places.AddPlace(CompanionPlaceKind.Rest, new Vector3(12.5f + k, FloorY + 1, 6.5f), hut);
+        var roster = Roster(PledgedCompanionSettings.Default);
+        for (int i = 0; i < 7; i++) roster.SetWorkPosition(i, new Vector3(1.5f + i, FloorY + 1, 1.5f));
+        for (int i = 0; i < 7; i++) roster.GetNeeds(i).RestEnergy = 0.1f;
+        ulong t = StepSecondsInWorld(roster, places, world, 0, 1); // warm-up: path requests start
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        StepSecondsInWorld(roster, places, world, t, 20);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 }
