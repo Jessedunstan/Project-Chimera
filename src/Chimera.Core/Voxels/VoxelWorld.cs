@@ -481,8 +481,11 @@ public sealed class VoxelWorld : IVoxelVolume
     /// Places a solid voxel at WORLD coordinates, replacing Air or displacing permeable fluid (<see cref="Voxel.IsFluid"/>)
     /// so players can seal subterranean water/magma breaches. Rejects placement if the target cell is already solid
     /// or if <paramref name="material"/> is non-solid.
+    /// A placement by the player or a builder passes <paramref name="playerBuilt"/> = true, so the voxel gets
+    /// <see cref="VoxelFlags.PlayerBuilt"/> for every material (also soil and flora, which are not architectural).
+    /// World generation and structure stamps keep the default (no mark).
     /// </summary>
-    public bool PlaceOrSealVoxel(int worldX, int worldY, int worldZ, MaterialId material, out bool displacedFluid, bool isArchitectural = true)
+    public bool PlaceOrSealVoxel(int worldX, int worldY, int worldZ, MaterialId material, out bool displacedFluid, bool isArchitectural = true, bool playerBuilt = false)
     {
         displacedFluid = false;
         if (material == MaterialId.None || material == MaterialId.LiquidWater || material == MaterialId.LiquidMagma)
@@ -500,6 +503,7 @@ public sealed class VoxelWorld : IVoxelVolume
         Voxel voxel = isArchitectural && IsArchitecturalPlacementMaterial(material)
             ? Voxel.CreateArchitectural(material)
             : Voxel.CreateSolid(material);
+        if (playerBuilt) voxel = voxel.WithPlayerBuilt();
         return SetVoxel(worldX, worldY, worldZ, voxel);
     }
 

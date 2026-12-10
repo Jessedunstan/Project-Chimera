@@ -1009,7 +1009,7 @@ public sealed class PawnJobDriver3D
                     ? ActiveOrder.BuildMaterial
                     : MaterialId.RockGranite;
 
-                if (voxelWorld.PlaceOrSealVoxel(tx, ty, tz, mat, out _))
+                if (voxelWorld.PlaceOrSealVoxel(tx, ty, tz, mat, out _, playerBuilt: true))
                 {
                     worldModified = true;
                 }
