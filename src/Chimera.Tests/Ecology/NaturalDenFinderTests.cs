@@ -6,11 +6,16 @@ using Chimera.Core.MathEngine;
 using Chimera.Core.Navigation;
 using Chimera.Core.Voxels;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Chimera.Tests.Ecology;
 
 public sealed class NaturalDenFinderTests
 {
+    private readonly ITestOutputHelper _output;
+
+    public NaturalDenFinderTests(ITestOutputHelper output) => _output = output;
+
     private static readonly NaturalDenSettings Settings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
 
     private static void Solid(VoxelWorld world, int x, int y, int z) => world.SetVoxel(x, y, z, new Voxel(MaterialId.RockGranite));
@@ -74,12 +79,11 @@ public sealed class NaturalDenFinderTests
         }
 
         var finder = new NaturalDenFinder();
-        var pathfinder = new VoxelPathfinder();
         var homes = new[] { new Vector3(0.5f, 1.0f, 0.5f), new Vector3(0.5f, 1.0f, 2.5f), new Vector3(0.5f, 1.0f, -2.5f) };
         var dens = new Vector3[3];
         for (int i = 0; i < 3; i++) // the fixed search order (by entity id); each den is claimed when it is assigned
         {
-            Assert.True(finder.TryFindDen(world, pathfinder, homes[i], in Settings, dens.AsSpan(0, i), out dens[i]));
+            Assert.True(finder.TryFindDen(world, homes[i], in Settings, dens.AsSpan(0, i), out dens[i]));
         }
 
         var half = new Vector3(0.35f, 0.30f, 0.35f); // the lizard body
@@ -97,7 +101,7 @@ public sealed class NaturalDenFinderTests
         }
 
         // Released claims: with no claims, the second lizard gets the first lizard's cell again.
-        Assert.True(finder.TryFindDen(world, pathfinder, homes[1], in Settings, out Vector3 unclaimed));
+        Assert.True(finder.TryFindDen(world, homes[1], in Settings, out Vector3 unclaimed));
         Assert.Equal(dens[0], unclaimed);
     }
 
@@ -127,7 +131,7 @@ public sealed class NaturalDenFinderTests
         Assert.True(NaturalDenFinder.IsDenCell(world, 4, 0, 0, in Settings), "The sealed pocket is a den cell by its shape.");
 
         var finder = new NaturalDenFinder();
-        Assert.True(finder.TryFindDen(world, new VoxelPathfinder(), new Vector3(0.5f, 1.0f, 0.5f), in Settings, out Vector3 den));
+        Assert.True(finder.TryFindDen(world, new Vector3(0.5f, 1.0f, 0.5f), in Settings, out Vector3 den));
 
         // The sealed pocket at x = 4 is nearer but has no path; the alcove at x = 8 is nearer than the one at x = 14
         Assert.Equal(new Vector3(8.5f, 1.0f, 0.5f), den);
@@ -172,7 +176,49 @@ public sealed class NaturalDenFinderTests
         }
 
         var finder = new NaturalDenFinder();
-        Assert.False(finder.TryFindDen(world, new VoxelPathfinder(), new Vector3(0.5f, 1.0f, 0.5f), in Settings, out _));
+        Assert.False(finder.TryFindDen(world, new Vector3(0.5f, 1.0f, 0.5f), in Settings, out _));
+    }
+
+    [Fact]
+    public void FindsAFarReachableDen_BehindManyNearSealedPockets_AndReportsTheCost()
+    {
+        // 40 sealed rock pockets near the creature (den cells by shape, but with no path) and one open alcove far away.
+        // A search that path-tests only the nearest candidates misses the far den; the walking search finds it.
+        var world = new VoxelWorld();
+        for (int x = -30; x <= 30; x++)
+        {
+            for (int z = -30; z <= 30; z++) Solid(world, x, 0, z);
+        }
+        for (int i = 0; i < 40; i++)
+        {
+            int px = -12 + ((i % 8) * 3);
+            int pz = -12 + ((i / 8) * 3);
+            if (px == 0 && pz == 0) continue;
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    Solid(world, px + dx, 4, pz + dz);
+                    if (dx == 0 && dz == 0) continue;
+                    for (int y = 1; y <= 3; y++) Solid(world, px + dx, y, pz + dz);
+                }
+            }
+        }
+        AddAlcove(world, 25);
+
+        var finder = new NaturalDenFinder();
+        var settings = new NaturalDenSettings(searchRadius: 30, maxRoofHeight: 6, minEnclosedSides: 2, maxCells: 8192);
+        var start = new Vector3(0.5f, 1.0f, 0.5f);
+        Assert.True(finder.TryFindDen(world, start, in settings, out Vector3 den));
+        Assert.Equal(new Vector3(25.5f, 1.0f, 0.5f), den);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        finder.TryFindDen(world, start, in settings, out _);
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        _output.WriteLine($"One den search: {finder.LastVisitedCells} cells visited in {ms:F3} ms, {allocated} bytes allocated.");
+        Assert.Equal(0L, allocated);
     }
 
     [Fact]
@@ -180,13 +226,12 @@ public sealed class NaturalDenFinderTests
     {
         var world = CaveWorld();
         var finder = new NaturalDenFinder();
-        var pathfinder = new VoxelPathfinder();
         var settings = new NaturalDenSettings(searchRadius: 10, maxRoofHeight: 6, minEnclosedSides: 2);
         var start = new Vector3(0.5f, 1.0f, 0.5f);
-        finder.TryFindDen(world, pathfinder, start, in settings, out _);
+        finder.TryFindDen(world, start, in settings, out _);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        bool found = finder.TryFindDen(world, pathfinder, start, in settings, out Vector3 den);
+        bool found = finder.TryFindDen(world, start, in settings, out Vector3 den);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.True(found);
