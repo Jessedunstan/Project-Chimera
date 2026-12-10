@@ -321,4 +321,24 @@ public enum SliderId : ushort
 
     EcologyHomeReturnTimeoutTicks = 804,
     EcologyDenSearchMaxCells = 805,
+
+    // --- Grapple Hook and Surface-Friction Climbing (950 - 969) ---
+    GrappleHookMass = 950,
+    GrappleLaunchSpeed = 951,
+    GrappleMaxRopeLength = 952,
+    GrappleRopeBreakingStrength = 953,
+    GrappleTineWidth = 954,
+    GrappleTineWedgeSlope = 955,
+    GrappleTineLength = 956,
+    GrappleTineCount = 957,
+    GrappleMinBiteDepth = 958,
+    GrappleBounceRestitution = 959,
+    GrappleArmPower = 960,
+    GrappleMaxHandSpeed = 961,
+    GrappleHookDragArea = 962,
+    ClimbGripNormalForce = 963,
+    ClimbMaxSpeed = 964,
+    ClimbFallGripRatio = 965,
+    ClimbStaminaSeconds = 966,
+    ClimbStaminaRecoverySeconds = 967,
 }
