@@ -504,6 +504,7 @@ public static class AnatomicalCombatResolver
         {
             destroyed = health.InflictDamage(zone, damage);
         }
+        if (destroyed) CloseWoundsBelow(anatomy, zone); // the stump wound carries the bleed of the lost parts
 
         // Organs: when the contact patch went through the bone layer of the wall (momentum is left), the rest of the
         // strike goes on along its path into the part and hits the first organ whose box the path crosses.
@@ -519,6 +520,25 @@ public static class AnatomicalCombatResolver
         }
 
         return new AnatomicalStrikeReport(zone, wound.PenetratedLayerIndex, wound.BoneFractured, severed, destroyed, damage, wound.BleedRateAddedMlPerTick, health.IsDead, organ, organDamage);
+    }
+
+    /// <summary>
+    /// A severed or destroyed part takes its child parts with it. Their open wounds have no blood supply any more:
+    /// their bleed rate goes to 0. The wound of the part itself (the stump) carries the bleed.
+    /// </summary>
+    private static void CloseWoundsBelow(HumanoidCombatAnatomy anatomy, PawnBodyPartIndex lost)
+    {
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            for (int p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)i).ParentIndex; p >= 0; p = PawnBodyPartRegistry.GetPart((PawnBodyPartIndex)p).ParentIndex)
+            {
+                if (p == (int)lost)
+                {
+                    anatomy.GetPart((PawnBodyPartIndex)i).CurrentBleedRateMlPerTick = 0.0f;
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>True for an organ that a strike can reach through the wall: brain, heart, lungs and gut (stomach).</summary>

@@ -671,6 +671,50 @@ public class AnatomicalCombatResolverTests
     }
 
     [Fact]
+    public void SeveredPart_TheWoundsOfItsChildPartsStopBleeding_TheStumpCarriesTheBleed()
+    {
+        var anatomy = new HumanoidCombatAnatomy();
+        var health = PawnHealthSet.CreateFresh();
+
+        // 1. A light cut on the left hand: it bleeds.
+        var knife = new StrikerGeometry(massKg: 3.0f, velocityMs: 9.0f, contactAreaMm2: 40.0f, sharpnessRatio: 0.8f);
+        bool handBleeds = false;
+        ulong handSeed = 0;
+        for (ulong seed = 0; seed < 5000 && !handBleeds; seed++)
+        {
+            if (AnatomicalCombatResolver.SelectStrikeZone(seed, in health) != PawnBodyPartIndex.LeftHand) continue;
+            var trial = new HumanoidCombatAnatomy();
+            var trialHealth = PawnHealthSet.CreateFresh();
+            var r = AnatomicalCombatResolver.ResolveStrike(in knife, seed, in Settings, trial, ref trialHealth);
+            if (r.Severed || r.PartDestroyed || trial.GetPart(PawnBodyPartIndex.LeftHand).CurrentBleedRateMlPerTick <= 0.0f) continue;
+            AnatomicalCombatResolver.ResolveStrike(in knife, seed, in Settings, anatomy, ref health);
+            handSeed = seed;
+            handBleeds = true;
+        }
+        Assert.True(handBleeds, "No seed gives a bleeding left hand without losing it.");
+
+        // 2. A pinned claw strike cuts off the left arm.
+        DfBeastDescriptor beast = DfBeastGenerator.GenerateBeast(seed: 0xB3A57001u, threatMultiplier: 1.1f);
+        StrikerGeometry claw = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast, in Settings);
+        bool armSevered = false;
+        for (ulong seed = 0; seed < 20000 && !armSevered; seed++)
+        {
+            if (AnatomicalCombatResolver.SelectStrikeZone(seed, in health) != PawnBodyPartIndex.LeftArm) continue;
+            var trial = new HumanoidCombatAnatomy(); // the same hand cut, then this claw strike
+            var trialHealth = PawnHealthSet.CreateFresh();
+            AnatomicalCombatResolver.ResolveStrike(in knife, handSeed, in Settings, trial, ref trialHealth);
+            if (!AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, trial, ref trialHealth, victimPinned: true).Severed) continue;
+            AnatomicalCombatResolver.ResolveStrike(in claw, seed, in Settings, anatomy, ref health, victimPinned: true);
+            armSevered = true;
+        }
+        Assert.True(armSevered, "No seed gives a severed left arm.");
+
+        Assert.Equal(0.0f, anatomy.GetPart(PawnBodyPartIndex.LeftHand).CurrentBleedRateMlPerTick); // the lost hand does not bleed
+        Assert.True(anatomy.GetPart(PawnBodyPartIndex.LeftArm).CurrentBleedRateMlPerTick > 0.0f, "The stump bleeds.");
+        Assert.Equal(AnatomicalCombatResolver.GetPartCondition(anatomy, in health, PawnBodyPartIndex.LeftHand), HumanoidPartCondition.Severed);
+    }
+
+    [Fact]
     public void BandageItem_IsConsumedFromTheBackpack_AndRefusedWhenThereIsNone()
     {
         var backpack = new Chimera.Core.Macro.Items.SimItemContainer(containerId: 7, name: new Chimera.Core.Macro.History.FixedString64("test backpack"), capacity: 6, maxWeightKg: 80.0f);
