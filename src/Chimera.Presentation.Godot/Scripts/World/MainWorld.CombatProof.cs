@@ -72,12 +72,14 @@ public partial class MainWorld
         if (_combatProofStep == 10 && _heroHealth.IsDead)
         {
             // Each frame: the shot of the dead Hero must be before the respawn, also at a low frame rate.
+            AimCombatProofSideView();
             _combatProofNextDrawnFrame = Engine.GetFramesDrawn() + CombatProofDeathShotFrames;
             _combatProofStep = 11;
             return;
         }
         if (Engine.GetFramesDrawn() < _combatProofNextDrawnFrame) return;
         _combatProofNextDrawnFrame = Engine.GetFramesDrawn() + CombatProofSettleFrames;
+        HideCombatProofWorldLabels();
 
         switch (_combatProofStep)
         {
@@ -93,7 +95,7 @@ public partial class MainWorld
                     break;
                 }
                 _combatProofStrikes++;
-                HandleBeastStrikeCommand(new[] { "/beast", "strike", "1", FindSeedOfAnArmStrike().ToString() });
+                HandleBeastStrikeCommand(new[] { "/beast", "strike", "1", FindSeedOfAnArmStrike().ToString(), "pinned" }); // pinned: full energy, the arm is severed
                 break;
             case 2:
                 // One strike on the torso: the trunk cannot be severed, so this wound can heal.
@@ -189,6 +191,35 @@ public partial class MainWorld
             if (zone is Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.LeftArm or Chimera.Core.Micro.Anatomy.PawnBodyPartIndex.RightArm) return seed;
         }
         return 0;
+    }
+
+    /// <summary>Hides the 3D text labels of other systems (thought bubbles, banners) for the proof pictures. Capture only.</summary>
+    private void HideCombatProofWorldLabels()
+    {
+        foreach (Node node in GetTree().Root.FindChildren("*", "Label3D", true, false))
+        {
+            if (node is Label3D label) label.Visible = false;
+        }
+    }
+
+    /// <summary>Puts the camera at the side of the lying Hero rig, so that the full length of the body shows.</summary>
+    private void AimCombatProofSideView()
+    {
+        var rig = _cameraController.HeroRig;
+        Basis basis = rig.GlobalTransform.Basis;
+        // The body axis: the rig Y axis when the rig lies already, else the axis that the death pose turns it to (-Z).
+        Vector3 bodyAxis = (Mathf.Abs(basis.Y.Normalized().Y) < 0.5f ? basis.Y : -basis.Z).Normalized();
+        Vector3 bodyCentre = rig.GlobalPosition + (bodyAxis * CameraController.PlayerEyeHeight * 0.5f);
+        Vector3 side = basis.X.Normalized();
+        float distance = CameraController.PlayerEyeHeight * CombatProofViewDistanceInEyeHeights;
+        var lift = new Vector3(0.0f, CameraController.PlayerEyeHeight * 0.6f, 0.0f);
+        Vector3 eye = bodyCentre + (side * distance) + lift;
+        if (_voxelWorld != null && !_voxelWorld.GetVoxel(Mathf.FloorToInt(eye.X), Mathf.FloorToInt(eye.Y), Mathf.FloorToInt(eye.Z)).IsAir)
+        {
+            eye = bodyCentre - (side * distance) + lift; // the other side has free air
+        }
+        _cameraController.SetExplicitCameraView(eye, bodyCentre);
+        GD.Print($"[MainWorld] Combat proof side view: eye {eye}, body centre {bodyCentre}, first-person dead view {_cameraController.IsHeroDeadView}.");
     }
 
     /// <summary>The first strike seed that hits the given body part of the Hero.</summary>
