@@ -1,5 +1,6 @@
 using Godot;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.UI;
@@ -9,7 +10,8 @@ namespace Chimera.Presentation.Godot.World;
 /// <summary>
 /// Proof capture for the Faith Power Reservoir: <c>--capture-faith-proof</c>. The colonist walks to the shrine for
 /// recreation and prays at the altar (the normal job path; the proof only lowers the joy need). The Hero offers the
-/// held torch with the right-click altar handler. Then a test wound on the Hero, and /bless mending and /bless serenity.
+/// held torch with the right-click altar handler. Then a test wound on the Hero; the Hero prays and the ritual asks for
+/// Mending with no /bless. Last, /bless serenity (the debug path).
 /// The log shows the reservoir after each step and the state before and after each blessing.
 /// </summary>
 public partial class MainWorld
@@ -29,6 +31,7 @@ public partial class MainWorld
     private int _faithProofNextDrawnFrame;
     private ulong _faithProofWaitStartMs;
     private float _faithProofHeroWound; // main thread -> simulation worker (Interlocked)
+    private int _faithProofBlessingsBefore;
 
     /// <summary>Simulation worker: applies the test wound of the faith proof (proof set-up only).</summary>
     private void ServiceFaithProofWound()
@@ -39,7 +42,7 @@ public partial class MainWorld
 
     private void ProcessMainWorldFaithProofCapture()
     {
-        const int done = 10;
+        const int done = 12;
         if (_cameraController == null || _faithProofStep >= done) return;
 
         if (_faithProofStep < 0)
@@ -84,7 +87,7 @@ public partial class MainWorld
                 int heroX = _faithAltarX + 2;
                 int heroZ = _faithAltarZ + 1;
                 TeleportHero(new Vector3(heroX + 0.5f, _stratigraphy.GetSurfaceElevation(heroX, heroZ) + 1.0f, heroZ + 0.5f));
-                GD.Print($"[MainWorld] Faith proof start: {ColonyFaithReservoir.Meme} power {ColonyFaithReservoir.Power:F2} (devotion only so far, {ColonyFaithReservoir.LastBelieverCount} believers). Hero {HeroDistanceToAltar():F1} m from the altar. Colonist job {_colonistJobDriver.CurrentJob}, joy {_colonistNeeds.JoyLevel:F2} -> {FaithProofJoyNeed:F2}.");
+                GD.Print($"[MainWorld] Faith proof start: {PublishedColonyFaith.Meme} power {PublishedColonyFaith.Power:F2} (devotion only so far, {PublishedColonyFaith.LastBelieverCount} believers). Hero {HeroDistanceToAltar():F1} m from the altar. Colonist job {_colonistJobDriver.CurrentJob}, joy {_colonistNeeds.JoyLevel:F2} -> {FaithProofJoyNeed:F2}.");
                 _colonistNeeds.JoyLevel = FaithProofJoyNeed;
                 _faithProofWaitStartMs = now;
                 _faithProofStep = 1;
@@ -98,18 +101,18 @@ public partial class MainWorld
                     TriggerHeroPrayer();
                 }
                 AimFaithProofView();
-                GD.Print($"[MainWorld] Faith proof: prayer starts. Power {ColonyFaithReservoir.Power:F2}, inflow {ColonyFaithReservoir.LastInflowPerSecond:F3}/s, colonist at {_creatureAgents[4].Position}, {System.Numerics.Vector3.Distance(_creatureAgents[4].Position, _faithAltarCenter):F1} m from the altar.");
+                GD.Print($"[MainWorld] Faith proof: prayer starts. Power {PublishedColonyFaith.Power:F2}, inflow {PublishedColonyFaith.LastInflowPerSecond:F3}/s, colonist at {_creatureAgents[4].Position}, {System.Numerics.Vector3.Distance(_creatureAgents[4].Position, _faithAltarCenter):F1} m from the altar.");
                 _faithProofWaitStartMs = now;
                 _faithProofStep = 2;
                 break;
             case 2:
                 SaveFaithProofScreenshot("1_altar_colonist_prays.png");
-                GD.Print($"[MainWorld] Faith proof: while praying, power {ColonyFaithReservoir.Power:F2}, inflow {ColonyFaithReservoir.LastInflowPerSecond:F3}/s, praying {ColonyFaithReservoir.LastPrayingCount} of {ColonyFaithReservoir.LastBelieverCount}.");
+                GD.Print($"[MainWorld] Faith proof: while praying, power {PublishedColonyFaith.Power:F2}, inflow {PublishedColonyFaith.LastInflowPerSecond:F3}/s, praying {PublishedColonyFaith.LastPrayingCount} of {PublishedColonyFaith.LastBelieverCount}.");
                 _faithProofStep = 3;
                 break;
             case 3:
                 if ((IsColonistPraying || IsHeroPraying) && now - _faithProofWaitStartMs < FaithProofTimeoutMs) break;
-                GD.Print($"[MainWorld] Faith proof: prayer ended. Power {ColonyFaithReservoir.Power:F2} (from prayer in total {ColonyFaithReservoir.TotalPrayerInflow:F2}, from devotion {ColonyFaithReservoir.TotalDevotionInflow:F2}, decay {ColonyFaithReservoir.TotalDecay:F3}).");
+                GD.Print($"[MainWorld] Faith proof: prayer ended. Power {PublishedColonyFaith.Power:F2} (from prayer in total {PublishedColonyFaith.TotalPrayerInflow:F2}, from devotion {PublishedColonyFaith.TotalDevotionInflow:F2}, decay {PublishedColonyFaith.TotalDecay:F3}).");
                 _faithProofStep = 4;
                 break;
             case 4:
@@ -117,27 +120,38 @@ public partial class MainWorld
                 _faithProofStep = 5;
                 break;
             case 5:
-                GD.Print($"[MainWorld] Faith proof: after the sacrifice, power {ColonyFaithReservoir.Power:F2} (from sacrifice {ColonyFaithReservoir.TotalSacrificeInflow:F2}, {ColonyFaithReservoir.SacrificeCount} sacrifices). Backpack items {_heroBackpack?.ItemCount}.");
+                GD.Print($"[MainWorld] Faith proof: after the sacrifice, power {PublishedColonyFaith.Power:F2} (from sacrifice {PublishedColonyFaith.TotalSacrificeInflow:F2}, {PublishedColonyFaith.SacrificeCount} sacrifices). Backpack items {_heroBackpack?.ItemCount}.");
                 System.Threading.Interlocked.Exchange(ref _faithProofHeroWound, FaithProofHeroWoundHp);
                 _faithProofStep = 6;
                 break;
             case 6:
-                GD.Print($"[MainWorld] Faith proof: test wound of {FaithProofHeroWoundHp:F0} HP on the Hero torso. Hero health {_heroHealth.GetOverallHealthFraction():P0}, pain {_heroHealth.Pain:P0}.");
-                HandleChatCommand("/bless mending");
+                GD.Print($"[MainWorld] Faith proof: test wound of {FaithProofHeroWoundHp:F0} HP on the Hero torso. Hero health {_heroHealth.GetOverallHealthFraction():P0}, pain {_heroHealth.Pain:P0}, Mending urgency {FaithPowerEngine.MendingUrgency(in _heroHealth):P0}. The Hero prays (no /bless).");
+                _faithProofBlessingsBefore = PublishedColonyFaith.BlessingCount;
+                if (_hudCanvas != null) _hudCanvas.Visible = true;
+                _commandChat.Visible = true;
+                TriggerHeroPrayer();
+                _faithProofWaitStartMs = now;
                 _faithProofStep = 7;
                 break;
             case 7:
-                if (_hudCanvas != null) _hudCanvas.Visible = true;
-                _commandChat.Visible = true;
-                HandleChatCommand("/bless serenity");
+                if (PublishedColonyFaith.BlessingCount == _faithProofBlessingsBefore && IsHeroPraying && now - _faithProofWaitStartMs < FaithProofTimeoutMs) break;
+                GD.Print($"[MainWorld] Faith proof: ritual result: blessings {_faithProofBlessingsBefore} -> {PublishedColonyFaith.BlessingCount}, power {PublishedColonyFaith.Power:F2}, Hero health {_heroHealth.GetOverallHealthFraction():P0}, pain {_heroHealth.Pain:P0}, Hero still praying {IsHeroPraying}.");
                 _faithProofStep = 8;
                 break;
             case 8:
-                SaveFaithProofScreenshot("2_blessing_banner.png");
+                SaveFaithProofScreenshot("3_ritual_mending_without_bless.png");
                 _faithProofStep = 9;
                 break;
             case 9:
-                GD.Print($"[MainWorld] Faith proof end: {FaithOverlayLine()} | in {ColonyFaithReservoir.TotalInflow:F2}, out {ColonyFaithReservoir.TotalOutflow:F2} (spent {ColonyFaithReservoir.TotalSpent:F2}). Colonist mood {_colonistCurrentMood * 100f:F0}%.");
+                HandleChatCommand("/bless serenity"); // the debug path still works
+                _faithProofStep = 10;
+                break;
+            case 10:
+                SaveFaithProofScreenshot("2_blessing_banner.png");
+                _faithProofStep = 11;
+                break;
+            case 11:
+                GD.Print($"[MainWorld] Faith proof end: {FaithOverlayLine()} | in {PublishedColonyFaith.TotalInflow:F2}, out {PublishedColonyFaith.TotalOutflow:F2} (spent {PublishedColonyFaith.TotalSpent:F2}). Colonist mood {_colonistCurrentMood * 100f:F0}%.");
                 _faithProofStep = done;
                 SafeQuitAutomatedCapture("[MainWorld] Automated faith proof capture complete. Quitting.");
                 break;
@@ -158,10 +172,10 @@ public partial class MainWorld
         var eye = _heroKinematicBody.Position + new System.Numerics.Vector3(0.0f, CameraController.PlayerEyeHeight, 0.0f);
         var altarTop = new System.Numerics.Vector3(_faithAltarX + 0.5f, _faithAltarMaxY + 0.5f, _faithAltarZ + 0.5f); // aim at the top block, as a player does
         var toAltar = altarTop - eye;
-        float before = (float)ColonyFaithReservoir.Power;
+        float before = (float)PublishedColonyFaith.Power;
         if (VoxelRaycast.Cast(_voxelWorld, eye, System.Numerics.Vector3.Normalize(toAltar), toAltar.Length() + 1.0f, out var hit) && TryHandleFaithAltarInput(hit))
         {
-            GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetHeldOfferingArchetype()}. Power before {before:F2}.");
+            GD.Print($"[MainWorld] Faith proof: right click on the altar voxel ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) with {GetActiveHeldSimItemArchetype()}. Power before {before:F2}.");
             return;
         }
         GD.PrintErr($"[MainWorld] Faith proof: the ray from the Hero eye did not hit the altar (hit {hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}). /sacrifice instead.");
