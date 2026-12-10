@@ -529,5 +529,6 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CrabDeckLength, SliderCategory.Biology, "CrabDeckLength", "voxels", 8.0f, 32.0f, 12.0f));
         Register(new SliderDefinition(SliderId.CrabSpawnAtStart, SliderCategory.Biology, "CrabSpawnAtStart", "0 off, 1 on", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.BuilderQuarryGiveUpFactor, SliderCategory.Social, "BuilderQuarryGiveUpFactor", "x expected strikes", 1.5f, 20.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.ElvenNeedUrgencyFloor, SliderCategory.Biology, "ElvenNeedUrgencyFloor", "need fraction (below it the need comes first)", 0.0f, 0.9f, 0.25f));
     }
 }

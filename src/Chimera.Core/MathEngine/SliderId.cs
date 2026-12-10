@@ -527,4 +527,6 @@ public enum SliderId : ushort
     CrabSpawnAtStart = 869,
 
     BuilderQuarryGiveUpFactor = 876,
+
+    ElvenNeedUrgencyFloor = 674,
 }

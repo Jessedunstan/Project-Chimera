@@ -151,6 +151,7 @@ public sealed class ElvenSettlementEngine
     private readonly double _birthIntervalTicks;
     private readonly float _birthMinSatiety01;
     private readonly float _groundForageYield;
+    private readonly float _needUrgencyFloor01;   // below this level a need grows urgent and comes before other work
     private readonly float[] _canopyFood;          // leaf food store of each tree, in full meals (one meal = satiety 0 to 1)
     private readonly float _canopyFoodCapacity;
     private readonly float _canopyRegrowPerTick;   // share of the store that grows back each tick (full leaves, full light)
@@ -258,6 +259,7 @@ public sealed class ElvenSettlementEngine
         float cycleTicks = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedCycleSeconds) * SimulationConstants.MicroTicksPerSecond);
         _needRecoveryRatio = MathF.Max(1.0f, bank.GetSliderValue(SliderId.ElvenNeedRecoveryRatio));
         _needDecayPerTick = 1.0f / cycleTicks;
+        _needUrgencyFloor01 = bank.GetSliderValue(SliderId.ElvenNeedUrgencyFloor);
 
         // An elf thinks again about what to do once in the time that a need takes to refill.
         _decisionPeriodTicks = Math.Max(1UL, (ulong)(cycleTicks / _needRecoveryRatio));
@@ -411,8 +413,9 @@ public sealed class ElvenSettlementEngine
             elf.Rest01 = MathF.Max(0.0f, elf.Rest01 - _needDecayPerTick);
         }
 
+        // A child does not sing yet, so it has no song need to lose: its communion stays where it was at birth.
         bool singing = arrived && (elf.Activity == ElvenActivity.SongShape || elf.Activity == ElvenActivity.Mourn);
-        if (!singing)
+        if (!singing && !IsChild(in elf))
         {
             elf.Communion01 = MathF.Max(0.0f, elf.Communion01 - _needDecayPerTick);
         }
@@ -533,10 +536,11 @@ public sealed class ElvenSettlementEngine
 
         float songDrive = MathF.Max(1.0f - elf.Communion01, _availableJobs > 0 ? phenotype.CanopyAffinity01 * elf.Mood01 : 0.0f);
 
+        // A need below the urgency floor comes first, whatever the hour: its weight grows without bound as it empties.
         Span<float> utility = stackalloc float[ActivityCount];
-        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * (1.0f + night);
-        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (1.0f + day) * (1.0f - (grief * phenotype.Vigilance01));
-        utility[(int)ElvenActivity.SongShape] = songDrive * (day + twilight) * (1.0f - grief);
+        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * ((1.0f + night) + Urgency(elf.Rest01));
+        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (((1.0f + day) * (1.0f - (grief * phenotype.Vigilance01))) + Urgency(elf.Satiety01));
+        utility[(int)ElvenActivity.SongShape] = ((songDrive * (1.0f - grief)) + ((1.0f - elf.Communion01) * Urgency(elf.Communion01))) * (day + twilight); // no song in full darkness
         utility[(int)ElvenActivity.Tend] = _natureSanctity01 * (1.0f + grief) * tendShare;
         utility[(int)ElvenActivity.Watch] = phenotype.Vigilance01 * (grief + (night * (1.0f - grief))) / (1 + watchers);
         utility[(int)ElvenActivity.Mourn] = grief * (1.0f - tendShare);
@@ -621,6 +625,11 @@ public sealed class ElvenSettlementEngine
         bool mustTravel = elf.EdgeIndex >= 0 || elf.Node != targetNode;
         elf.NextDecisionTick = mustTravel ? ulong.MaxValue : tick + _decisionPeriodTicks;
     }
+
+    /// <summary>Extra weight of a need below the urgency floor: 0 at the floor, without bound toward empty.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float Urgency(float need01) =>
+        need01 >= _needUrgencyFloor01 ? 0.0f : (_needUrgencyFloor01 / (need01 + _needDecayPerTick)) - 1.0f; // decay step keeps the division finite
 
     /// <summary>Place of an elf in the circle on the heart tree's lowest talan (choir and lament without a wounded tree).</summary>
     private int GatherNode(int elfIndex)
@@ -718,7 +727,8 @@ public sealed class ElvenSettlementEngine
     }
 
     /// <summary>
-    /// Forage spot: the open talan nearest to the elf that lies within the elf's forage range of its home.
+    /// Forage spot: the open talan nearest to the elf that lies within the elf's forage range of its home and whose
+    /// tree has enough leaf food for the elf's hunger. When every tree in range is short, the nearest talan.
     /// The hash picks one of the eight places on that talan. Returns -1 when no talan is in range.
     /// </summary>
     private int PickForageNode(ulong pick, in ElfState elf)
@@ -726,8 +736,11 @@ public sealed class ElvenSettlementEngine
         ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
         Vector3 home = nodes[elf.HomeNode].Position;
         float rangeSq = elf.Phenotype.ForageRangeM * elf.Phenotype.ForageRangeM;
+        float hunger = 1.0f - elf.Satiety01;
         int nearest = -1;
+        int nearestStocked = -1;
         float nearestDistSq = float.MaxValue;
+        float nearestStockedDistSq = float.MaxValue;
         for (int n = 0; n < nodes.Length; n++)
         {
             if (!nodes[n].IsOpen || nodes[n].Kind != ElvenNavNodeKind.Talan || Vector3.DistanceSquared(home, nodes[n].Position) > rangeSq)
@@ -741,8 +754,15 @@ public sealed class ElvenSettlementEngine
                 nearestDistSq = distSq;
                 nearest = n;
             }
+
+            if (distSq < nearestStockedDistSq && FoodLeft(nodes[n].Tree) >= hunger)
+            {
+                nearestStockedDistSq = distSq;
+                nearestStocked = n;
+            }
         }
 
+        nearest = nearestStocked >= 0 ? nearestStocked : nearest;
         if (nearest < 0)
         {
             return -1;
